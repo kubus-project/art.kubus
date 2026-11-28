@@ -103,6 +103,25 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   /// not name both variants as reviewed.
   static const _variantsNotReviewedCode = 'SPATIAL_DRAFT_VARIANTS_NOT_REVIEWED';
 
+  /// The refusal the backend sends, with HTTP 409, when the candidate it holds
+  /// is not the one the artist named: it changed after the artist opened it.
+  static const _candidateChangedCode = 'SPATIAL_DRAFT_CANDIDATE_CHANGED';
+
+  /// The candidate's digest as the artist's read gave it: the digest of both
+  /// variants when there is a lightweight companion. Null until a read gives a
+  /// usable one. It names the candidate the artist reviews.
+  String? _candidateDigest;
+
+  /// The candidate digest the opened variants were checked against: the one
+  /// the read gave when the first of them was shown. Only a submission that
+  /// names it is sent, so a candidate changed since then is refused by the
+  /// backend, not reviewed as its new bytes.
+  String? _openedDigest;
+
+  /// Set when the backend refused the submission because the candidate changed
+  /// after both variants were opened. The line says so; a read clears it.
+  bool _candidateChanged = false;
+
   late final bool _constrained = SpatialDeviceClass.constrained;
 
   /// Whether requests may be sent and their answers shown. While another
@@ -135,12 +154,34 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   SpatialUploadDraft get _previewDraft =>
       _previewIsLightweight ? _lightweight! : _draft;
 
-  /// Both variants were opened in this session. A candidate without a
-  /// companion has only the full file, so the rule does not apply to it.
+  /// Both variants were opened in this session, for the candidate the read
+  /// named. A candidate without a companion has only the full file, so the rule
+  /// does not apply to it.
   bool get _variantsOpened =>
       _lightweight == null ||
-      (_openedVariants.contains(_variantFull) &&
+      (_openedDigest != null &&
+          _openedVariants.contains(_variantFull) &&
           _openedVariants.contains(_variantLightweight));
+
+  /// Counts a variant as opened, for the candidate [digest] names. Variants
+  /// opened for another candidate do not count with these: the artist reviewed a
+  /// different candidate for them. Without a digest nothing counts, so the
+  /// submit stays closed.
+  void _countOpened(String name, String? digest) {
+    if (digest == null) return;
+    if (_openedDigest != digest) {
+      _openedVariants.clear();
+      _openedDigest = digest;
+    }
+    _openedVariants.add(name);
+  }
+
+  /// The candidate digest a read gives, when it is a usable one.
+  static String? _digestOf(Object? value) =>
+      value is String && _candidateDigestPattern.hasMatch(value) ? value : null;
+
+  /// A candidate digest is a SHA-256 in lowercase hex, as the backend writes it.
+  static final _candidateDigestPattern = RegExp(r'^[0-9a-f]{64}$');
 
   @override
   void initState() {
@@ -177,6 +218,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
       _busy = true;
       _failed = false;
       _variantsRefused = false;
+      _candidateChanged = false;
     });
     try {
       final details = await _api.getSpatialDraftReview(_draft);
@@ -189,6 +231,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
       final markers = (details['markers'] as List).cast<Map<String, dynamic>>();
       setState(() {
         _details = details;
+        _candidateDigest = _digestOf(details['candidateDigest']);
         _markerId = prior?['markerId'] as String? ??
             (markers.length == 1 ? markers.single['id'] as String : null);
         _captureDate =
@@ -222,6 +265,9 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     if (!_readable) throw StateError('Spatial preview session changed');
     final lightweight = _previewIsLightweight;
     final shown = _previewDraft;
+    // The candidate the read named when this request started. The variant is
+    // counted for that candidate, and the submit names it (see _countOpened).
+    final digest = _candidateDigest;
     // The view this request was made for. The artist may have moved to the
     // other variant, asked for a retry, or closed the preview while the bytes
     // were in flight. Only a request whose view is still on screen may change
@@ -241,7 +287,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
       // screen, count as opened: the artist looked at them, and the backend
       // checks the same digests on submit.
       if (onScreen()) {
-        _openedVariants.add(lightweight ? _variantLightweight : _variantFull);
+        _countOpened(lightweight ? _variantLightweight : _variantFull, digest);
         setState(() => _previewFailed = false);
       }
       return bytes;
@@ -299,10 +345,13 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     final owner = details['ownerAccountId'] as String;
     final holders =
         (details['attributions'] as List).cast<Map<String, dynamic>>();
+    // Checked by _variantsOpened: both variants were opened for this digest.
+    final candidate = _openedDigest;
     setState(() {
       _busy = true;
       _failed = false;
       _variantsRefused = false;
+      _candidateChanged = false;
     });
     try {
       await _api.submitSpatialDraft(_draft, {
@@ -341,8 +390,11 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
         // A candidate with a lightweight companion is reviewed in both
         // variants. The backend refuses the submission unless both are named,
         // so the key is sent only in that case, as it was before this change.
+        // The candidate both variants were opened for is named with them: the
+        // backend refuses the submission if it holds another candidate by now.
         if (_lightweight != null)
           'variantsReviewed': const [_variantFull, _variantLightweight],
+        if (_lightweight != null) 'candidateDigest': candidate,
       });
       // In its own session the screen shows the submission's new state. Once
       // the account has changed the submission is still accepted, so the screen
@@ -357,6 +409,27 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
       final refused = error is BackendApiRequestException &&
           error.statusCode == 422 &&
           error.apiCode == _variantsNotReviewedCode;
+      // The candidate the backend holds is not the one the artist opened both
+      // variants of (it changed since). Those opened marks are for the earlier
+      // candidate, so they go, and the candidate is read again.
+      final changed = error is BackendApiRequestException &&
+          error.statusCode == 409 &&
+          error.apiCode == _candidateChangedCode;
+      // The backend did not read both variants as reviewed, so the ones opened
+      // here must be opened again before a submit can be enabled, whichever
+      // session the refusal came in. Without this the same submit would be
+      // refused again.
+      if (refused || changed) {
+        _openedVariants.clear();
+        _openedDigest = null;
+      }
+      if (changed && _readable) {
+        setState(() => _busy = false);
+        await _refresh();
+        // The line says so after the read, because a read clears it.
+        if (mounted && _readable) setState(() => _candidateChanged = true);
+        return;
+      }
       setState(() {
         // The refusal is shown only in the artist's own session. The busy flag
         // is this screen's own, so it is cleared whatever the session is now.
@@ -364,11 +437,6 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
           _failed = true;
           _variantsRefused = refused;
         }
-        // The backend did not read both variants as reviewed, so the ones opened
-        // here must be opened again before a submit can be enabled, whichever
-        // session the refusal came in. Without this the same submit would be
-        // refused again.
-        if (refused) _openedVariants.clear();
         _busy = false;
       });
     }
@@ -562,6 +630,11 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                           : l10n.spatialReviewFailed,
                       style: TextStyle(
                           color: Theme.of(context).colorScheme.error)),
+                if (_candidateChanged)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(l10n.spatialReviewCandidateChanged),
+                  ),
                 Wrap(spacing: KubusSpacing.sm, children: [
                   if (node != null)
                     OutlinedButton(

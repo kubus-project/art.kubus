@@ -8301,6 +8301,7 @@
   "spatialReviewVariantExplainer": "Lažji predogled ohrani osnovno barvo, izpusti pa barvne odtenke, ki se spreminjajo s kotom gledanja. Naložijo ga telefoni in domača stran.",
   "spatialReviewVariantsRequired": "Pred oddajo odpri obe različici: polno kakovost in lažji predogled.",
   "spatialReviewVariantsNotReviewed": "Oddaja v pregled ni uspela. Odpri obe različici, polno kakovost in lažji predogled, nato oddaj znova.",
+  "spatialReviewCandidateChanged": "Rekonstrukcija se je po odprtju spremenila. Znova odpri obe različici in jo nato oddaj.",
   "spatialReviewVariantsConfirmed": "Pregled zajema obe različici: polno kakovost ({fullSize}) in lažji predogled ({lightweightSize}).",
   "@spatialReviewVariantsConfirmed": {
     "placeholders": {

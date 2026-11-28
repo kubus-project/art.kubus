@@ -34104,7 +34104,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewChoicesCleared.
   ///
   /// In en, this message translates to:
-  /// **'The review changed before your decisions were sent, so they were cleared. Check the photos again, then decide.'**
+  /// **'The photos were prepared again, so your choices were cleared. Check the blurred areas once more.'**
   String get spatialMaskReviewChoicesCleared;
 
   /// No description provided for @spatialMaskReviewImageFailed.
@@ -34310,6 +34310,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The review was not sent. Open both previews, full quality and lightweight, then submit again.'**
   String get spatialReviewVariantsNotReviewed;
+
+  /// No description provided for @spatialReviewCandidateChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'This reconstruction changed after you opened it. Open both versions again, then submit.'**
+  String get spatialReviewCandidateChanged;
 
   /// No description provided for @spatialReviewVariantsConfirmed.
   ///

@@ -8456,6 +8456,7 @@
   "spatialReviewVariantExplainer": "The lightweight preview keeps the base colour but drops colour that changes with the viewing angle. Phones and the homepage load it.",
   "spatialReviewVariantsRequired": "Open both previews, full quality and lightweight, before you submit.",
   "spatialReviewVariantsNotReviewed": "The review was not sent. Open both previews, full quality and lightweight, then submit again.",
+  "spatialReviewCandidateChanged": "This reconstruction changed after you opened it. Open both versions again, then submit.",
   "spatialReviewVariantsConfirmed": "The review covers both variants: full quality ({fullSize}) and lightweight preview ({lightweightSize}).",
   "@spatialReviewVariantsConfirmed": {
     "placeholders": {

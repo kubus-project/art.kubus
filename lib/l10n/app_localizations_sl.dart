@@ -19992,6 +19992,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Oddaja v pregled ni uspela. Odpri obe različici, polno kakovost in lažji predogled, nato oddaj znova.';
 
   @override
+  String get spatialReviewCandidateChanged =>
+      'Rekonstrukcija se je po odprtju spremenila. Znova odpri obe različici in jo nato oddaj.';
+
+  @override
   String spatialReviewVariantsConfirmed(
       String fullSize, String lightweightSize) {
     return 'Pregled zajema obe različici: polno kakovost ($fullSize) in lažji predogled ($lightweightSize).';

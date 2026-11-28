@@ -63,6 +63,22 @@ void main() {
 
   String sha(Uint8List bytes) => crypto.sha256.convert(bytes).toString();
 
+  // The candidate digest as the backend writes it for a candidate with a
+  // companion: the digest of both variants' sha256 values, keys sorted (contract
+  // 36). The read gives it, and a submission names it.
+  String candidateDigestOf(String full, String light) => crypto.sha256
+      .convert(utf8.encode(jsonEncode({'full': full, 'lightweight': light})))
+      .toString();
+  final candidateDigest = candidateDigestOf(sha(fullBytes), sha(lightBytes));
+  // The digest once the Node has replaced the candidate's lightweight companion.
+  final changedCandidateDigest =
+      candidateDigestOf(sha(fullBytes), sha(otherLightBytes));
+  // The candidate digest the backend holds now: a read gives it, and a
+  // submission naming another one is refused.
+  var candidateDigestNow = candidateDigest;
+  // When set, a read names no candidate digest at all.
+  var omitCandidateDigest = false;
+
   Map<String, dynamic> draftJson(String id, Uint8List bytes) => {
         'id': id,
         'artworkId': 'artwork-1',
@@ -105,6 +121,7 @@ void main() {
         'artworkTitle': 'Mural',
         'ownerAccountId': 'review-owner',
         'requiredScopes': <String, Object>{'capture': true},
+        'candidateDigest': omitCandidateDigest ? null : candidateDigestNow,
         'grant': {
           'validFrom': '2026-01-01T00:00:00.000Z',
           'validUntil': '2027-01-01T00:00:00.000Z',
@@ -151,6 +168,8 @@ void main() {
     failFull = false;
     refuseSubmission = false;
     failReadsAfterPost = false;
+    candidateDigestNow = candidateDigest;
+    omitCandidateDigest = false;
     detailReads = 0;
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == '${base()}/submission') {
@@ -166,6 +185,20 @@ void main() {
                   'errorCode': 'SPATIAL_DRAFT_VARIANTS_NOT_REVIEWED',
                 }),
                 422,
+                headers: {'content-type': 'application/json'});
+          }
+          // A submission of a candidate with a companion names the candidate it
+          // reviewed. Another one, or none, is refused and nothing is stored.
+          final sent = posts.last;
+          if (sent.containsKey('variantsReviewed') &&
+              sent['candidateDigest'] != candidateDigestNow) {
+            return http.Response(
+                jsonEncode({
+                  'success': false,
+                  'error': 'SPATIAL_DRAFT_CANDIDATE_CHANGED',
+                  'errorCode': 'SPATIAL_DRAFT_CANDIDATE_CHANGED',
+                }),
+                409,
                 headers: {'content-type': 'application/json'});
           }
         }
@@ -337,6 +370,9 @@ void main() {
       'changes with the viewing angle. Phones and the homepage load it.';
   const whyLine =
       'Open both previews, full quality and lightweight, before you submit.';
+  const candidateChangedLine =
+      'This reconstruction changed after you opened it. Open both versions '
+      'again, then submit.';
   const variantsLine =
       'The review covers both variants: full quality (64 B) and lightweight '
       'preview (16 B).';
@@ -824,6 +860,8 @@ void main() {
     expect(posts, hasLength(1));
     final body = posts.single;
     expect(body['variantsReviewed'], ['full', 'lightweight']);
+    expect(body['candidateDigest'], candidateDigest,
+        reason: 'the candidate both variants were opened for is named');
     expect(body['markerId'], 'marker-1');
     expect(body['expectedSubmissionId'], 'submission-1');
     expect(body['expectedRevision'], 1);
@@ -850,6 +888,67 @@ void main() {
 
     expect(posts, hasLength(1));
     expect(posts.single.containsKey('variantsReviewed'), isFalse);
+    expect(posts.single.containsKey('candidateDigest'), isFalse);
+    await unmount(tester);
+  });
+
+  // The submission names the candidate both variants were opened for. The Node
+  // replaces the candidate under the same draft id after that: the backend refuses
+  // the submission, the opened marks go, the candidate is read again, and the
+  // artist is told to open both versions again (contract 36).
+  testWidgets(
+      'a candidate that changed after both variants were opened is refused, and the artist is told to open both again',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    await mount(tester, candidate());
+    await completeForm(tester);
+    await tapText(tester, 'Open private preview');
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(submitEnabled(tester), isTrue);
+
+    candidateDigestNow = changedCandidateDigest;
+    final readsBefore = detailReads;
+    await tapText(tester, 'Submit for review');
+    await tester.runAsync(() async {
+      for (var i = 0; i < 300 && posts.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await settle(tester);
+
+    expect(posts, hasLength(1), reason: 'the submission was sent once');
+    expect(posts.single['candidateDigest'], candidateDigest,
+        reason: 'it names the candidate that was opened, not the one now held');
+    expect(detailReads, greaterThan(readsBefore),
+        reason: 'the candidate is read again after the refusal');
+    expect(find.text(candidateChangedLine), findsOneWidget);
+    expect(find.text(whyLine), findsOneWidget,
+        reason: 'both variants must be opened again');
+    expect(submitEnabled(tester), isFalse,
+        reason: 'the marks of the earlier candidate do not count');
+    await unmount(tester);
+  });
+
+  // A candidate read that names no digest gives the opened variants nothing to be
+  // bound to. The bytes still show, but they do not count, so the submit stays
+  // closed however both are opened.
+  testWidgets(
+      'a candidate read that names no digest does not count the variants as opened',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    omitCandidateDigest = true;
+    await mount(tester, candidate());
+    await completeForm(tester);
+    await tapText(tester, 'Open private preview');
+    await tapText(tester, 'Lightweight preview (16 B)');
+
+    expect(find.text('loaded 16'), findsOneWidget,
+        reason: 'the bytes still show, they just do not count');
+    expect(submitEnabled(tester), isFalse);
+    expect(find.text(whyLine), findsOneWidget);
+    expect(posts, isEmpty);
     await unmount(tester);
   });
 }
