@@ -19682,22 +19682,22 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewAwaiting =>
-      'Pred nadaljevanjem obdelave je treba preveriti nekatera zamegljena območja.';
+      'Preden se obdelava nadaljuje, je treba preveriti zamegljena območja.';
 
   @override
   String get spatialMaskReviewOpen => 'Preveri zamegljena območja';
 
   @override
   String get spatialMaskReviewExpired =>
-      'Zamegljenih območij nihče ni preveril pravočasno, zato je bil poskus zaprt. Za nov poskus izberi možnost Poskusi znova.';
+      'Zamegljena območja niso bila pravočasno pregledana, zato se je ta poskus končal. Za nov poskus izberi možnost Poskusi znova.';
 
   @override
   String get spatialMaskReviewUnsupported =>
-      'Vozlišče kubus Node zamegljenih območij še ne zna preveriti. Posodobi ga in poskusi znova.';
+      'To vozlišče kubus Node še ne podpira pregleda zamegljenih območij. Posodobi ga in poskusi znova.';
 
   @override
   String get spatialMaskReviewFailed =>
-      'Priprava zamegljenih območij za pregled ni bila končana. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Priprava zamegljenih območij za pregled ni uspela. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String get spatialMaskReviewIncomplete =>
@@ -19705,7 +19705,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewInvalid =>
-      'Odločitev o zamegljenih območjih ni bilo mogoče uporabiti, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Odločitev o zamegljenih območjih ni bilo mogoče upoštevati, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String get spatialMaskReviewTooManyRegions =>
@@ -19713,30 +19713,30 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewTooLarge =>
-      'Preveč fotografij ima zamegljena območja, da bi jih bilo mogoče pregledati naenkrat. Uporabi manj fotografij in poskusi znova.';
+      'Fotografij z zamegljenimi območji je preveč, da bi jih bilo mogoče pregledati naenkrat. Uporabi manj fotografij in poskusi znova.';
 
   @override
   String get spatialFaceMaskingFailed =>
-      'Zamegljevanje obrazov na tem zajemu ni bilo končano, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Zamegljevanje obrazov na tem zajemu ni uspelo, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String get spatialMaskReviewTitle => 'Preveri zamegljena območja';
 
   @override
   String get spatialMaskReviewIntro =>
-      'Odpri vsako fotografijo z zamegljenimi območji in odloči, kaj se zgodi z vsakim območjem.';
+      'Odpri vsako fotografijo z zamegljenimi območji in za vsako območje odloči, kaj naj se z njim zgodi.';
 
   @override
   String get spatialMaskReviewNotice =>
-      'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba, čigar obraz je, dala dovoljenje.';
+      'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba dovolila, da je njen obraz viden.';
 
   @override
   String get spatialMaskReviewNoticeAccept =>
-      'Prebral(-a) sem obvestilo in moje odločitve se ravnajo po njem.';
+      'Obvestilo razumem in ga pri svojih odločitvah upoštevam.';
 
   @override
   String get spatialMaskReviewUnfinished =>
-      'Če želiš poslati odločitve, se odloči o vseh območjih, ki to zahtevajo, in označi obvestilo.';
+      'Pred pošiljanjem se odloči o vseh območjih, ki čakajo na odločitev, in potrdi obvestilo.';
 
   @override
   String get spatialMaskReviewSubmit => 'Pošlji odločitve';
@@ -19831,11 +19831,11 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialMaskReviewChoiceNotAFace => 'Ni obraz: del umetnine';
 
   @override
-  String get spatialMaskReviewChoicePermission => 'Oseba je dala dovoljenje';
+  String get spatialMaskReviewChoicePermission => 'Ta oseba je dala dovoljenje';
 
   @override
   String get spatialMaskReviewAttest =>
-      'Potrjujem, da je oseba, čigar obraz je, dala dovoljenje.';
+      'Potrjujem, da je ta oseba dovolila, da je njen obraz viden.';
 
   @override
   String get spatialMaskReviewNote => 'Opomba (neobvezno)';
@@ -19849,7 +19849,8 @@ class AppLocalizationsSl extends AppLocalizations {
       'Pregleda ni bilo mogoče naložiti. Poskusi znova.';
 
   @override
-  String get spatialMaskReviewClosed => 'Ta pregled ni več odprt za odločanje.';
+  String get spatialMaskReviewClosed =>
+      'V tem pregledu ni več mogoče odločati.';
 
   @override
   String get spatialMaskReviewNoticeChanged =>
@@ -19972,15 +19973,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialReviewVariantExplainer =>
-      'Lažji predogled ohrani osnovno barvo, vendar izpusti barvo, ki se spreminja s kotom gledanja. Telefoni in domača stran naložijo prav ta predogled.';
+      'Lažji predogled ohrani osnovno barvo, izpusti pa barvne odtenke, ki se spreminjajo s kotom gledanja. Naložijo ga telefoni in domača stran.';
 
   @override
   String get spatialReviewVariantsRequired =>
-      'Pred oddajo odpri oba predogleda: polno kakovost in lažji predogled.';
+      'Pred oddajo odpri obe različici: polno kakovost in lažji predogled.';
 
   @override
   String get spatialReviewVariantsNotReviewed =>
-      'Pregled ni bil poslan. Odpri oba predogleda, polno kakovost in lažji predogled, nato ga znova pošlji.';
+      'Oddaja v pregled ni uspela. Odpri obe različici, polno kakovost in lažji predogled, nato oddaj znova.';
 
   @override
   String spatialReviewVariantsConfirmed(
@@ -20019,7 +20020,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialAccountSignInRequired =>
-      'Za nadaljevanje se prijavi v račun, ki je odprl ta zaslon.';
+      'Za nadaljevanje se prijavi z računom, s katerim je bil ta zaslon odprt.';
 
   @override
   String get spatialDraftUploadFailed =>

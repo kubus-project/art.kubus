@@ -16,7 +16,7 @@ void main() {
   test('the Slovenian notice keeps the imperative of the English notice', () {
     expect(
       sl.spatialMaskReviewNotice,
-      'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba, čigar obraz je, dala dovoljenje.',
+      'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba dovolila, da je njen obraz viden.',
     );
   });
 
@@ -48,7 +48,7 @@ void main() {
   test('a submission refused for its variants says to open both again', () {
     expect(en.spatialReviewVariantsNotReviewed, contains('Open both previews'));
     expect(
-        sl.spatialReviewVariantsNotReviewed, contains('Odpri oba predogleda'));
+        sl.spatialReviewVariantsNotReviewed, contains('Odpri obe različici'));
   });
 
   test('blurred-area counts follow Slovenian plural forms', () {

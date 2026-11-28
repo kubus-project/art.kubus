@@ -609,7 +609,7 @@ void main() {
     await mount(tester, locale: 'sl');
     expect(
         find.text(
-            'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba, čigar obraz je, dala dovoljenje.'),
+            'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba dovolila, da je njen obraz viden.'),
         findsOneWidget);
     expect(find.text('Pošlji odločitve'), findsOneWidget);
     expect(find.text('Preveri zamegljena območja'), findsOneWidget);
