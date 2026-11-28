@@ -28,10 +28,17 @@ const double _maskDetailMaxWidth = 880;
 class ArtworkSpatialMaskReviewScreen extends StatefulWidget {
   const ArtworkSpatialMaskReviewScreen({
     required this.reconstructionId,
+    required this.accountKey,
     super.key,
   });
 
   final String reconstructionId;
+
+  /// The account the opening screen belongs to, passed by that screen. The
+  /// review is bound to it, not to whoever holds the session when this route
+  /// is built: a switch that began as the route was pushed would otherwise
+  /// bind the review to the other account.
+  final String accountKey;
 
   @override
   State<ArtworkSpatialMaskReviewScreen> createState() =>
@@ -50,7 +57,7 @@ class _ArtworkSpatialMaskReviewScreenState
   ///
   /// The check is what refuses a request. The rebuild from
   /// [SpatialAccountRebuild] is what removes the pictures from the screen.
-  late final String _accountKey = _api.authAccountKey;
+  late final String _accountKey = widget.accountKey;
   SpatialMaskReviewSet? _set;
   SpatialMaskDecisions? _decisions;
   bool _loading = true;
@@ -58,7 +65,25 @@ class _ArtworkSpatialMaskReviewScreenState
   bool _loadFailed = false;
   bool _submitFailed = false;
 
+  /// Whether the review must be read again once its own session is back. It is
+  /// set when the screen holds no set to show: it opened while another account
+  /// held the session, or the session moved on while the review was on screen.
+  /// A read that failed is not read again by itself: its failure and Retry stay.
+  bool _readDue = false;
+
+  /// Counts the reads started. Only the latest read may change the screen. A
+  /// read sent before an account change may return the set the Node has since
+  /// replaced, and it must not land after the read that followed the change.
+  int _readSerial = 0;
+
   bool get _inSession => mounted && _api.isSessionOfAccount(_accountKey);
+
+  /// Whether requests may be sent and their answers shown. While another
+  /// account's switch is being stored, the commit target already names this
+  /// account but the live token still belongs to the other one, and a request
+  /// sent then would carry that token. Nothing is read or sent until the live
+  /// token is this account's too.
+  bool get _readable => _inSession && _api.authAccountKey == _accountKey;
 
   /// Decisions are offered only while the review awaits them, under the
   /// notice this app shows, with images to decide on.
@@ -76,8 +101,19 @@ class _ArtworkSpatialMaskReviewScreenState
     _load();
   }
 
+  /// Reads the review for the screen's own session. Without that session no
+  /// read is made: the screen waits, and reads once the session is its own
+  /// again (see [onAccountIdentityChanged]).
   Future<void> _load() async {
-    if (!_inSession) return;
+    if (!_readable) {
+      // Nothing is read for another account's session, so the spinner stops
+      // here, rather than waiting for a read that is not coming.
+      _readDue = true;
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    final serial = ++_readSerial;
+    _readDue = false;
     // The read in hand replaces what was on screen only when it succeeds. Until
     // then, and after a failed read, nothing from the earlier read is offered:
     // a review the Node has closed must not keep its grid and its send. A
@@ -91,11 +127,17 @@ class _ArtworkSpatialMaskReviewScreenState
     });
     try {
       final set = await _api.getSpatialMaskReview(widget.reconstructionId);
-      if (!_inSession) {
-        // A read that ends while another account is signed in has nothing to
-        // show. It counts as failed, so that once the artist's own session is
-        // back the screen offers Retry, rather than reporting the review closed.
-        if (mounted) setState(() => _loadFailed = true);
+      if (!mounted || serial != _readSerial) return;
+      if (!_readable) {
+        // A read that ends while another account (or none) holds the session
+        // has nothing to show. It counts as failed, so that once the artist's
+        // own session is back the screen offers Retry, rather than reporting
+        // the review closed. It is not read again on the return by itself: the
+        // failure is the answer that was given, and Retry asks again.
+        setState(() {
+          _readDue = false;
+          _loadFailed = true;
+        });
         return;
       }
       setState(() {
@@ -105,25 +147,50 @@ class _ArtworkSpatialMaskReviewScreenState
             : null;
       });
     } catch (_) {
-      if (mounted) setState(() => _loadFailed = true);
+      if (mounted && serial == _readSerial) {
+        setState(() => _loadFailed = true);
+      }
     } finally {
-      // The loading flag is the screen's own: it is cleared whatever the
-      // session is now, or a superseded switch would return a spinner for good.
-      if (mounted) setState(() => _loading = false);
+      // The loading flag is the screen's own: it is cleared whatever the session
+      // is now, or a superseded switch would return a spinner for good. A read
+      // that was superseded leaves the flag to the read that replaced it.
+      if (mounted && serial == _readSerial) {
+        setState(() => _loading = false);
+      }
     }
+  }
+
+  /// Runs after each announced change, once the rebuild is queued. A change
+  /// that leaves the session with another account, or with none, drops the set
+  /// and the decisions made on it: the Node may replace the set while the
+  /// session is away, and the decisions must not outlive the set they were made
+  /// on. When the session is the screen's own again, a review that was dropped,
+  /// or never read, is read now.
+  @override
+  void onAccountIdentityChanged() {
+    if (!mounted) return;
+    if (!_readable) {
+      setState(() {
+        _set = null;
+        _decisions = null;
+        _readDue = true;
+      });
+      return;
+    }
+    if (_readDue) _load();
   }
 
   /// Image bytes for one tile or detail view. The address is built from the
   /// review's own ids in the API client; the session is checked on both sides
   /// of the request.
   Future<Uint8List> _loadImage(String name, {required bool original}) async {
-    if (!_inSession) throw StateError('Mask review session changed');
+    if (!_readable) throw StateError('Mask review session changed');
     final bytes = await _api.getSpatialMaskReviewImage(
       widget.reconstructionId,
       kind: original ? 'original' : 'thumb',
       name: name,
     );
-    if (!_inSession) throw StateError('Mask review session changed');
+    if (!_readable) throw StateError('Mask review session changed');
     return bytes;
   }
 
@@ -134,25 +201,25 @@ class _ArtworkSpatialMaskReviewScreenState
 
   Future<void> _openImage(SpatialMaskReviewImage image) async {
     final decisions = _decisions;
-    if (!_inSession || !_canDecide || decisions == null) return;
+    if (!_readable || !_canDecide || decisions == null) return;
     await Navigator.of(context).push<void>(MaterialPageRoute<void>(
       builder: (_) => _MaskImageDetailScreen(
         image: image,
         decisions: decisions,
         loadImage: (original) => _loadImage(image.name, original: original),
         onChanged: () {
-          if (_inSession) setState(() {});
+          if (_readable) setState(() {});
         },
-        inSession: () => _inSession,
+        inSession: () => _readable,
         canDecide: () => _canDecide,
       ),
     ));
-    if (_inSession) setState(() {});
+    if (_readable) setState(() {});
   }
 
   Future<void> _send() async {
     final decisions = _decisions;
-    if (!_inSession || _busy || decisions == null || !decisions.canSend) {
+    if (!_readable || _busy || decisions == null || !decisions.canSend) {
       return;
     }
     final l10n = AppLocalizations.of(context)!;
@@ -185,7 +252,7 @@ class _ArtworkSpatialMaskReviewScreenState
         ],
       ),
     );
-    if (confirmed != true || !_inSession) return;
+    if (confirmed != true || !_readable) return;
     setState(() {
       _busy = true;
       _submitFailed = false;
@@ -200,7 +267,7 @@ class _ArtworkSpatialMaskReviewScreenState
       // only while its own account is signed in.
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      if (!_inSession) {
+      if (!_readable) {
         // The busy flag is this screen's own, so it is cleared even though the
         // refusal is not shown for another account.
         if (mounted) setState(() => _busy = false);
@@ -231,7 +298,7 @@ class _ArtworkSpatialMaskReviewScreenState
     final decisions = _decisions;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.spatialMaskReviewTitle)),
-      body: !_inSession
+      body: !_readable
           ? Center(child: Text(l10n.spatialDraftUploadUnavailable))
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -306,7 +373,7 @@ class _ArtworkSpatialMaskReviewScreenState
                     busy: _busy,
                     submitFailed: _submitFailed,
                     onChanged: () {
-                      if (_inSession) setState(() {});
+                      if (_readable) setState(() {});
                     },
                     onSend: _send,
                   ),
@@ -617,7 +684,8 @@ class _MaskImageDetailScreen extends StatefulWidget {
   final Future<Uint8List> Function(bool original) loadImage;
   final VoidCallback onChanged;
 
-  /// Whether the review's session is still the one it opened for.
+  /// Whether the review's session is still the one it opened for, with its live
+  /// token. Read when the route is built and when an announcement arrives.
   final bool Function() inSession;
 
   /// Whether the decisions may change now. Read each time this screen builds.

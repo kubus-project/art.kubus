@@ -173,9 +173,13 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   Future<void> _openMaskReview() async {
     final attempt = _attempt;
     if (!_activeSession || _busy || attempt == null) return;
+    // The review belongs to the account this screen belongs to. It is passed
+    // on, because the review reads the live session when it is built.
     await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
-        builder: (_) =>
-            ArtworkSpatialMaskReviewScreen(reconstructionId: attempt.id)));
+        builder: (_) => ArtworkSpatialMaskReviewScreen(
+              reconstructionId: attempt.id,
+              accountKey: _accountKey,
+            )));
     if (_activeSession) await _refresh();
   }
 
