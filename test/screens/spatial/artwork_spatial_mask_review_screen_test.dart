@@ -1,0 +1,449 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/spatial_mask_review.dart';
+import 'package:art_kubus/screens/spatial/artwork_spatial_mask_review_screen.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/account_session_fixture.dart';
+
+/// A 4 by 3 JPEG, so the image decoder has real bytes to show.
+final Uint8List _jpeg = base64Decode(
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAADAAQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwChRRRXxp+hn//Z');
+
+const _base = '/api/spatial/reconstructions/attempt-1/mask-review';
+const _notice = 'mask-review-notice/1';
+
+Map<String, dynamic> _region(int index, String kind) => {
+      'index': index,
+      'kind': kind,
+      'box': [0.1, 0.2, 0.5, 0.6]
+    };
+
+Map<String, dynamic> _image(
+        String name, String input, List<Map<String, dynamic>> regions) =>
+    {
+      'name': name,
+      'kind': 'photo',
+      'input': input,
+      'width': 4,
+      'height': 3,
+      'regions': regions,
+      'thumbUrl': '$_base/images/thumb/$name',
+      if (regions.isNotEmpty) 'originalUrl': '$_base/images/original/$name',
+    };
+
+// Three images: one with a masked area, one with none, one with a flagged area
+// the artist must decide. The grid shows the flagged one first.
+List<Map<String, dynamic>> get _images => [
+      _image('photo_00000', 'IMG_1.jpg', [_region(0, 'masked')]),
+      _image('photo_00001', 'IMG_2.jpg', const []),
+      _image('photo_00002', 'IMG_3.jpg', [_region(0, 'flagged')]),
+    ];
+
+Map<String, dynamic> _set({
+  String state = 'awaiting',
+  String notice = _notice,
+  List<Map<String, dynamic>>? images,
+}) =>
+    {
+      'state': state,
+      'noticeVersion': notice,
+      'counts': {'images': 3, 'regions': 2, 'flagged': 1},
+      'decision': null,
+      'images': images ?? _images,
+    };
+
+http.Response _ok(Object data) => http.Response(
+      jsonEncode({'success': true, 'data': data}),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+
+http.Response _jpegResponse() => http.Response.bytes(
+      _jpeg,
+      200,
+      headers: {
+        'content-type': 'image/jpeg',
+        'cache-control': 'private, no-store',
+      },
+    );
+
+void main() {
+  final api = BackendApiService();
+
+  // Requests complete on real async work, as in the other spatial tests.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+  }
+
+  late List<http.Request> requests;
+  late Map<String, dynamic>? posted;
+  late int postStatus;
+
+  // Mounts the screen the way the source screen does: pushed from a parent route,
+  // so a successful send can pop back to it.
+  Future<void> mount(
+    WidgetTester tester, {
+    Map<String, dynamic>? set,
+    int setStatus = 200,
+    String locale = 'en',
+  }) async {
+    // A tall surface keeps an image and its decisions on screen together, so
+    // the finders see them without scrolling.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1400);
+    addTearDown(tester.view.resetPhysicalSize);
+    api.setHttpClient(MockClient((request) async {
+      requests.add(request);
+      if (request.method == 'GET' && request.url.path == _base) {
+        if (setStatus != 200) return http.Response('{}', setStatus);
+        return _ok(set ?? _set());
+      }
+      if (request.method == 'GET' &&
+          request.url.path.startsWith('$_base/images/')) {
+        return _jpegResponse();
+      }
+      if (request.method == 'POST' && request.url.path == _base) {
+        posted = jsonDecode(request.body) as Map<String, dynamic>;
+        if (postStatus != 200) return http.Response('{}', postStatus);
+        return _ok({
+          'state': 'decided',
+          'noticeVersion': _notice,
+          'counts': <String, dynamic>{},
+        });
+      }
+      return http.Response('{}', 404);
+    }));
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(locale),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: FilledButton(
+                onPressed: () => Navigator.of(context).push<bool>(
+                  MaterialPageRoute<bool>(
+                    builder: (_) => const ArtworkSpatialMaskReviewScreen(
+                        reconstructionId: 'attempt-1'),
+                  ),
+                ),
+                child: const Text('open review'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open review'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await settle(tester);
+  }
+
+  // A route transition finishes only once fake time advances; until then its
+  // widgets are off stage and finders skip them.
+  Future<void> finishRoute(WidgetTester tester) async {
+    await settle(tester);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openImage(WidgetTester tester, String name) async {
+    await tester.tap(find.byKey(ValueKey('mask-tile-$name')));
+    await tester.pump();
+    await finishRoute(tester);
+  }
+
+  Future<void> tickNotice(WidgetTester tester) async {
+    await tester
+        .tap(find.text('I have read the notice, and my decisions follow it.'));
+    await tester.pump();
+  }
+
+  FilledButton sendButton(WidgetTester tester) => tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Send decisions').first);
+
+  Future<void> confirmSend(WidgetTester tester) async {
+    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.pump();
+    await tester.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await settle(tester);
+    // The dialog and the screen's own pop run their exit transitions in fake time.
+    await tester.pumpAndSettle();
+  }
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // A fresh credential store per test, so one test's pending storage read
+    // cannot hold up the next test's requests.
+    api.resetCredentialStoreForTesting();
+    api.setAuthTokenForTesting(
+        AccountSessionFixture.jwt(accountId: 'mask-review-owner'));
+    requests = [];
+    posted = null;
+    postStatus = 200;
+  });
+
+  tearDown(() => api.setAuthTokenForTesting(null));
+
+  testWidgets('shows the owner notice at the top in English', (tester) async {
+    await mount(tester);
+    expect(
+        find.text(
+            'Keep all faces blurred unless the person whose face it is has given permission.'),
+        findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'lists images with a flagged area first, then masked, then the rest',
+      (tester) async {
+    await mount(tester);
+    final flagged =
+        tester.getTopLeft(find.byKey(const ValueKey('mask-tile-photo_00002')));
+    final masked =
+        tester.getTopLeft(find.byKey(const ValueKey('mask-tile-photo_00000')));
+    final plain =
+        tester.getTopLeft(find.byKey(const ValueKey('mask-tile-photo_00001')));
+    expect(flagged.dy, lessThanOrEqualTo(masked.dy));
+    expect(flagged.dx < masked.dx || flagged.dy < masked.dy, isTrue);
+    expect(masked.dx < plain.dx || masked.dy < plain.dy, isTrue);
+    expect(find.text('Needs a decision'), findsOneWidget);
+    expect(find.text('1 blurred area'), findsOneWidget);
+    expect(find.text('No blurred areas'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'the send button stays disabled until the notice is ticked and the flagged area is decided',
+      (tester) async {
+    await mount(tester);
+    expect(sendButton(tester).onPressed, isNull);
+
+    await tickNotice(tester);
+    expect(sendButton(tester).onPressed, isNull,
+        reason: 'the flagged area has no decision yet');
+    expect(
+        find.text(
+            'To send, decide every area that needs a decision and tick the notice.'),
+        findsOneWidget);
+
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    expect(sendButton(tester).onPressed, isNotNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'a permission choice is not complete until its attestation is ticked',
+      (tester) async {
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('This person gave permission'));
+    await tester.pump();
+    expect(
+        find.text(
+            'I confirm that the person whose face it is gave permission.'),
+        findsOneWidget);
+    await tester.pageBack();
+    await finishRoute(tester);
+    expect(sendButton(tester).onPressed, isNull,
+        reason: 'the permission is not attested yet');
+
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find
+        .text('I confirm that the person whose face it is gave permission.'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    expect(sendButton(tester).onPressed, isNotNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('sends the exact request body and pops back on success',
+      (tester) async {
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('This person gave permission'));
+    await tester.pump();
+    await tester.tap(find
+        .text('I confirm that the person whose face it is gave permission.'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextFormField), '  the artist herself ');
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+
+    await confirmSend(tester);
+
+    expect(posted, {
+      'noticeVersion': 'mask-review-notice/1',
+      'noticeAccepted': true,
+      'images': {
+        'photo_00000': {
+          'exclude': false,
+          'regions': {
+            '0': {'action': 'mask'},
+          },
+        },
+        'photo_00001': {'exclude': false, 'regions': <String, dynamic>{}},
+        'photo_00002': {
+          'exclude': false,
+          'regions': {
+            '0': {
+              'action': 'show',
+              'reason': 'consent',
+              'consentAttested': true,
+              'note': 'the artist herself',
+            },
+          },
+        },
+      },
+    });
+    expect(find.byType(ArtworkSpatialMaskReviewScreen), findsNothing);
+  });
+
+  testWidgets('a not-a-face choice sends the show reason with no attestation',
+      (tester) async {
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    await confirmSend(tester);
+    final regions = (posted!['images'] as Map)['photo_00002']['regions'] as Map;
+    expect(regions['0'], {'action': 'show', 'reason': 'not_a_face'});
+  });
+
+  testWidgets('leaving a photo out needs no decision for its flagged area',
+      (tester) async {
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Leave this photo out'));
+    await tester.pump();
+    // The area's choices are disabled while the photo is left out.
+    final radio = tester.widget<RadioListTile<SpatialMaskAction>>(
+        find.widgetWithText(RadioListTile<SpatialMaskAction>, 'Blur it'));
+    expect(radio.enabled, isFalse);
+    await tester.pageBack();
+    await finishRoute(tester);
+    expect(sendButton(tester).onPressed, isNotNull);
+    await confirmSend(tester);
+    expect((posted!['images'] as Map)['photo_00002'], {'exclude': true});
+  });
+
+  testWidgets('the original view exists only for images that have areas',
+      (tester) async {
+    await mount(tester);
+    await openImage(tester, 'photo_00001');
+    expect(find.text('Original'), findsNothing);
+    expect(find.text('No blurred areas in this image.'), findsOneWidget);
+    await tester.pageBack();
+    await finishRoute(tester);
+
+    await openImage(tester, 'photo_00000');
+    expect(find.text('Original'), findsOneWidget);
+    expect(find.text('As it will be sent'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'images load through the session with a bearer and no token in the address',
+      (tester) async {
+    await mount(tester);
+    final images = requests
+        .where((request) => request.url.path.startsWith('$_base/images/'))
+        .toList();
+    expect(images, isNotEmpty);
+    for (final request in images) {
+      expect(request.headers['Authorization'], startsWith('Bearer '));
+      expect(request.url.hasQuery, isFalse);
+      expect(request.url.toString(), isNot(contains('token')));
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a review that is no longer awaiting offers no decisions',
+      (tester) async {
+    await mount(tester, set: _set(state: 'closed', images: const []));
+    expect(find.text('This review is no longer open for decisions.'),
+        findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a notice version this app does not show blocks decisions',
+      (tester) async {
+    await mount(tester, set: _set(notice: 'mask-review-notice/2'));
+    expect(
+        find.text(
+            'This review uses a notice that this version of the app does not show. Update the app to decide.'),
+        findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a failed load says so and offers a retry', (tester) async {
+    await mount(tester, setStatus: 500);
+    expect(find.text('The review could not be loaded. Try again.'),
+        findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'a refused send keeps the decisions and says it could not be sent',
+      (tester) async {
+    postStatus = 409;
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    await confirmSend(tester);
+    expect(
+        find.text(
+            'The decisions could not be sent. Reload the review and check them again.'),
+        findsOneWidget);
+    expect(find.byType(ArtworkSpatialMaskReviewScreen), findsOneWidget);
+    expect(sendButton(tester).onPressed, isNotNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('the Slovenian notice and actions are translated',
+      (tester) async {
+    await mount(tester, locale: 'sl');
+    expect(
+        find.text(
+            'Vsi obrazi ostanejo zamegljeni, razen če je oseba, čigar obraz je, dala dovoljenje.'),
+        findsOneWidget);
+    expect(find.text('Pošlji odločitve'), findsOneWidget);
+    expect(find.text('Preveri zamegljena območja'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

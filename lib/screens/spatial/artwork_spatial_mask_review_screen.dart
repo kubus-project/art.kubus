@@ -1,0 +1,848 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+
+import '../../l10n/app_localizations.dart';
+import '../../models/spatial_mask_review.dart';
+import '../../services/backend_api_service.dart';
+import '../../utils/design_tokens.dart';
+import '../../widgets/inline_loading.dart';
+
+/// The artist's decision on the blurred areas of one attempt, before it trains.
+///
+/// The requester's Node masked every face it found and kept the unmasked
+/// originals on its own disk. The artist sees the masked copies, outlines every
+/// area, and decides: keep an area blurred, show it because it is part of the
+/// artwork, or show it because the person whose face it is gave permission.
+/// Confirming sends the reduced decisions. Nothing here trains or publishes.
+///
+/// Images are fetched as bytes through the API client and held in memory only
+/// while they are on screen. Nothing is written to disk, and every image is
+/// evicted from Flutter's image cache when its widget is disposed.
+class ArtworkSpatialMaskReviewScreen extends StatefulWidget {
+  const ArtworkSpatialMaskReviewScreen({
+    required this.reconstructionId,
+    super.key,
+  });
+
+  final String reconstructionId;
+
+  @override
+  State<ArtworkSpatialMaskReviewScreen> createState() =>
+      _ArtworkSpatialMaskReviewScreenState();
+}
+
+class _ArtworkSpatialMaskReviewScreenState
+    extends State<ArtworkSpatialMaskReviewScreen> {
+  final _api = BackendApiService();
+  late final int _epoch = _api.authSessionEpoch;
+  SpatialMaskReviewSet? _set;
+  SpatialMaskDecisions? _decisions;
+  bool _loading = true;
+  bool _busy = false;
+  bool _loadFailed = false;
+  bool _submitFailed = false;
+
+  bool get _inSession => mounted && _api.authSessionEpoch == _epoch;
+
+  /// Decisions are offered only while the review awaits them, under the
+  /// notice this app shows, with images to decide on.
+  bool get _reviewable {
+    final set = _set;
+    return set != null &&
+        set.awaitingDecision &&
+        set.noticeIsCurrent &&
+        set.images.isNotEmpty;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (!_inSession) return;
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    try {
+      final set = await _api.getSpatialMaskReview(widget.reconstructionId);
+      if (!_inSession) return;
+      setState(() {
+        _set = set;
+        _decisions = set.awaitingDecision && set.noticeIsCurrent
+            ? SpatialMaskDecisions(set.images)
+            : null;
+      });
+    } catch (_) {
+      if (_inSession) setState(() => _loadFailed = true);
+    } finally {
+      if (_inSession) setState(() => _loading = false);
+    }
+  }
+
+  /// Image bytes for one tile or detail view. The address is built from the
+  /// review's own ids in the API client; the session is checked on both sides
+  /// of the request.
+  Future<Uint8List> _loadImage(String name, {required bool original}) async {
+    if (!_inSession) throw StateError('Mask review session changed');
+    final bytes = await _api.getSpatialMaskReviewImage(
+      widget.reconstructionId,
+      kind: original ? 'original' : 'thumb',
+      name: name,
+    );
+    if (!_inSession) throw StateError('Mask review session changed');
+    return bytes;
+  }
+
+  Future<void> _openImage(SpatialMaskReviewImage image) async {
+    final decisions = _decisions;
+    if (!_inSession || decisions == null) return;
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
+      builder: (_) => _MaskImageDetailScreen(
+        image: image,
+        decisions: decisions,
+        loadImage: (original) => _loadImage(image.name, original: original),
+        onChanged: () {
+          if (_inSession) setState(() {});
+        },
+      ),
+    ));
+    if (_inSession) setState(() {});
+  }
+
+  Future<void> _send() async {
+    final decisions = _decisions;
+    if (!_inSession || _busy || decisions == null || !decisions.canSend) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context)!;
+    final summary = decisions.summary();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.spatialMaskReviewSummaryTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.spatialMaskReviewSummaryBody),
+            const SizedBox(height: KubusSpacing.md),
+            Text(l10n.spatialMaskReviewSummaryLeftOut(summary.leftOut)),
+            Text(l10n.spatialMaskReviewSummaryBlurred(summary.blurred)),
+            Text(l10n.spatialMaskReviewSummaryNotAFace(summary.notAFace)),
+            Text(l10n.spatialMaskReviewSummaryPermission(summary.permission)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.spatialMaskReviewSubmit),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !_inSession) return;
+    setState(() {
+      _busy = true;
+      _submitFailed = false;
+    });
+    try {
+      await _api.submitSpatialMaskReview(
+          widget.reconstructionId, decisions.requestBody());
+      // The attempt view is refreshed by the screen that opened this one.
+      if (!mounted) return;
+      if (_inSession) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (_inSession) {
+        setState(() {
+          _busy = false;
+          _submitFailed = true;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final decisions = _decisions;
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.spatialMaskReviewTitle)),
+      body: !_inSession
+          ? Center(child: Text(l10n.spatialDraftUploadUnavailable))
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(KubusSpacing.md,
+                      KubusSpacing.md, KubusSpacing.md, KubusSpacing.sm),
+                  child: Semantics(
+                    container: true,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(KubusRadius.md),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(KubusSpacing.md),
+                        child: Text(
+                          l10n.spatialMaskReviewNotice,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (_loading) const InlineLoading(height: 4),
+                if (_loadFailed)
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(l10n.spatialMaskReviewLoadFailed,
+                              style: TextStyle(color: scheme.error)),
+                        ),
+                        TextButton(
+                          onPressed: _loading ? null : _load,
+                          child: Text(l10n.commonRetry),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (!_loading && !_loadFailed && !_reviewable)
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
+                    child: Text(_set != null &&
+                            _set!.awaitingDecision &&
+                            !_set!.noticeIsCurrent
+                        ? l10n.spatialMaskReviewNoticeChanged
+                        : l10n.spatialMaskReviewClosed),
+                  ),
+                if (_reviewable && decisions != null) ...[
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
+                    child: Text(l10n.spatialMaskReviewIntro),
+                  ),
+                  Expanded(
+                    child: _MaskImageGrid(
+                      images: _set!.images,
+                      decisions: decisions,
+                      loadThumb: (image) =>
+                          _loadImage(image.name, original: false),
+                      onOpen: _openImage,
+                    ),
+                  ),
+                  _SendBar(
+                    decisions: decisions,
+                    busy: _busy,
+                    submitFailed: _submitFailed,
+                    onChanged: () {
+                      if (_inSession) setState(() {});
+                    },
+                    onSend: _send,
+                  ),
+                ],
+              ],
+            ),
+    );
+  }
+}
+
+/// Orders the set as the artist reviews it: images with a flagged area, then
+/// images with blurred areas, then the rest. Each group keeps the set's order.
+List<SpatialMaskReviewImage> _reviewOrder(List<SpatialMaskReviewImage> images) {
+  return [
+    for (final rank in const [0, 1, 2])
+      for (final image in images)
+        if (rank == _reviewRank(image)) image,
+  ];
+}
+
+int _reviewRank(SpatialMaskReviewImage image) =>
+    image.hasFlagged ? 0 : (image.hasRegions ? 1 : 2);
+
+/// The label a tile shows: left out, needs a decision, a count of blurred areas,
+/// or none. Counted from the artist's decisions, so it changes as they decide.
+String _tileStatus(AppLocalizations l10n, SpatialMaskDecisions decisions,
+    SpatialMaskReviewImage image) {
+  if (decisions.isLeftOut(image.name)) return l10n.spatialMaskReviewTileLeftOut;
+  if (!image.hasRegions) return l10n.spatialMaskReviewTileNone;
+  var blurred = 0;
+  for (final region in image.regions) {
+    final choice = decisions.choiceFor(image, region);
+    if (choice == null) return l10n.spatialMaskReviewTileNeedsDecision;
+    if (choice.action == SpatialMaskAction.blur) blurred += 1;
+  }
+  return blurred == 0
+      ? l10n.spatialMaskReviewTileNone
+      : l10n.spatialMaskReviewTileBlurred(blurred);
+}
+
+class _MaskImageGrid extends StatelessWidget {
+  const _MaskImageGrid({
+    required this.images,
+    required this.decisions,
+    required this.loadThumb,
+    required this.onOpen,
+  });
+
+  final List<SpatialMaskReviewImage> images;
+  final SpatialMaskDecisions decisions;
+  final Future<Uint8List> Function(SpatialMaskReviewImage image) loadThumb;
+  final void Function(SpatialMaskReviewImage image) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final ordered = _reviewOrder(images);
+    return GridView.builder(
+      padding: const EdgeInsets.all(KubusSpacing.md),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 180,
+        mainAxisSpacing: KubusSpacing.sm,
+        crossAxisSpacing: KubusSpacing.sm,
+        childAspectRatio: 0.8,
+      ),
+      itemCount: ordered.length,
+      itemBuilder: (context, index) {
+        final image = ordered[index];
+        final status = _tileStatus(l10n, decisions, image);
+        return _MaskTile(
+          key: ValueKey('mask-tile-${image.name}'),
+          label: '${image.input}: $status',
+          status: status,
+          load: () => loadThumb(image),
+          onTap: () => onOpen(image),
+        );
+      },
+    );
+  }
+}
+
+class _MaskTile extends StatelessWidget {
+  const _MaskTile({
+    required this.label,
+    required this.status,
+    required this.load,
+    required this.onTap,
+    super.key,
+  });
+
+  final String label;
+  final String status;
+  final Future<Uint8List> Function() load;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(KubusRadius.sm),
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(KubusRadius.sm),
+                child: _SecureImage(
+                  load: load,
+                  fit: BoxFit.cover,
+                  label: label,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: KubusSpacing.xs),
+              child: Text(
+                status,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One image whose bytes come from [load]. The bytes live in this state only;
+/// dispose evicts them from Flutter's image cache so they outlive the widget
+/// for no longer than the screen.
+class _SecureImage extends StatefulWidget {
+  const _SecureImage({
+    required this.load,
+    required this.fit,
+    required this.label,
+    super.key,
+  });
+
+  final Future<Uint8List> Function() load;
+  final BoxFit fit;
+  final String label;
+
+  @override
+  State<_SecureImage> createState() => _SecureImageState();
+}
+
+class _SecureImageState extends State<_SecureImage> {
+  MemoryImage? _image;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    try {
+      final bytes = await widget.load();
+      if (!mounted) return;
+      setState(() => _image = MemoryImage(bytes));
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    final image = _image;
+    _image = null;
+    if (image != null) PaintingBinding.instance.imageCache.evict(image);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final image = _image;
+    final scheme = Theme.of(context).colorScheme;
+    if (image == null) {
+      final l10n = AppLocalizations.of(context)!;
+      // A static placeholder: the image has no motion to wait on.
+      return Semantics(
+        label: _failed ? l10n.spatialMaskReviewImageFailed : null,
+        child: ColoredBox(
+          color: scheme.surfaceContainerHighest,
+          child: Center(
+            child: Icon(
+              _failed ? Icons.broken_image_outlined : Icons.image_outlined,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+    }
+    return Semantics(
+      image: true,
+      label: widget.label,
+      child: Image(
+        image: image,
+        fit: widget.fit,
+        gaplessPlayback: true,
+        excludeFromSemantics: true,
+        errorBuilder: (context, error, stack) => Center(
+          child:
+              Icon(Icons.broken_image_outlined, color: scheme.onSurfaceVariant),
+        ),
+      ),
+    );
+  }
+}
+
+/// The bar under the grid: the notice tick, why sending is not yet possible,
+/// and the send action.
+class _SendBar extends StatelessWidget {
+  const _SendBar({
+    required this.decisions,
+    required this.busy,
+    required this.submitFailed,
+    required this.onChanged,
+    required this.onSend,
+  });
+
+  final SpatialMaskDecisions decisions;
+  final bool busy;
+  final bool submitFailed;
+  final VoidCallback onChanged;
+  final VoidCallback onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final canSend = !busy && decisions.canSend;
+    return SafeArea(
+      top: false,
+      child: Material(
+        color: scheme.surface,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(KubusSpacing.md, KubusSpacing.sm,
+              KubusSpacing.md, KubusSpacing.md),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: decisions.noticeAccepted,
+                onChanged: busy
+                    ? null
+                    : (value) {
+                        decisions.noticeAccepted = value == true;
+                        onChanged();
+                      },
+                title: Text(l10n.spatialMaskReviewNoticeAccept),
+              ),
+              if (busy) const InlineLoading(height: 4),
+              if (!decisions.canSend)
+                Text(l10n.spatialMaskReviewUnfinished,
+                    style: Theme.of(context).textTheme.bodySmall),
+              if (submitFailed)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(l10n.spatialMaskReviewSubmitFailed,
+                      style: TextStyle(color: scheme.error)),
+                ),
+              const SizedBox(height: KubusSpacing.sm),
+              FilledButton(
+                onPressed: canSend ? onSend : null,
+                child: Text(l10n.spatialMaskReviewSubmit),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One image in full, with its areas outlined and decided below it.
+class _MaskImageDetailScreen extends StatefulWidget {
+  const _MaskImageDetailScreen({
+    required this.image,
+    required this.decisions,
+    required this.loadImage,
+    required this.onChanged,
+  });
+
+  final SpatialMaskReviewImage image;
+  final SpatialMaskDecisions decisions;
+
+  /// Bytes for this image: the masked thumbnail, or the unmasked original
+  /// (`true`) for an image with areas.
+  final Future<Uint8List> Function(bool original) loadImage;
+  final VoidCallback onChanged;
+
+  @override
+  State<_MaskImageDetailScreen> createState() => _MaskImageDetailScreenState();
+}
+
+class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
+  bool _showOriginal = false;
+  final Map<int, GlobalKey> _areaKeys = {};
+
+  SpatialMaskReviewImage get _image => widget.image;
+  SpatialMaskDecisions get _decisions => widget.decisions;
+
+  GlobalKey _keyFor(int index) =>
+      _areaKeys.putIfAbsent(index, () => GlobalKey());
+
+  void _changed() {
+    widget.onChanged();
+    if (mounted) setState(() {});
+  }
+
+  void _focusArea(int index) {
+    final context = _keyFor(index).currentContext;
+    if (context == null) return;
+    Scrollable.ensureVisible(
+      context,
+      duration: Duration.zero,
+      alignment: 0.2,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final image = _image;
+    final leftOut = _decisions.isLeftOut(image.name);
+    final caption = image.isVideoFrame && image.seconds != null
+        ? l10n.spatialMaskReviewFrameAt(image.seconds!.round())
+        : null;
+    return Scaffold(
+      appBar: AppBar(title: Text(image.input)),
+      body: ListView(
+        padding: const EdgeInsets.all(KubusSpacing.md),
+        children: [
+          if (caption != null) Text(caption),
+          if (image.hasRegions) ...[
+            const SizedBox(height: KubusSpacing.sm),
+            SegmentedButton<bool>(
+              segments: [
+                ButtonSegment<bool>(
+                  value: false,
+                  label: Text(l10n.spatialMaskReviewViewSent),
+                ),
+                ButtonSegment<bool>(
+                  value: true,
+                  label: Text(l10n.spatialMaskReviewViewOriginal),
+                ),
+              ],
+              selected: {_showOriginal},
+              onSelectionChanged: (selection) =>
+                  setState(() => _showOriginal = selection.first),
+            ),
+            const SizedBox(height: KubusSpacing.sm),
+          ],
+          AspectRatio(
+            aspectRatio: image.aspectRatio,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _SecureImage(
+                  key: ValueKey('detail-${image.name}-$_showOriginal'),
+                  load: () => widget.loadImage(_showOriginal),
+                  fit: BoxFit.contain,
+                  label: image.input,
+                ),
+                if (image.hasRegions)
+                  Positioned.fill(
+                      child: _AreaOverlay(
+                    image: image,
+                    decisions: _decisions,
+                    onTap: _focusArea,
+                  )),
+              ],
+            ),
+          ),
+          const SizedBox(height: KubusSpacing.md),
+          if (!image.hasRegions) Text(l10n.spatialMaskReviewNoRegions),
+          if (image.hasRegions)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: leftOut,
+              onChanged: (value) {
+                _decisions.setLeftOut(image.name, value == true);
+                _changed();
+              },
+              title: Text(image.isVideoFrame
+                  ? l10n.spatialMaskReviewLeaveOutFrame
+                  : l10n.spatialMaskReviewLeaveOut),
+            ),
+          for (final region in image.regions)
+            _AreaCard(
+              key: _keyFor(region.index),
+              image: image,
+              region: region,
+              decisions: _decisions,
+              enabled: !leftOut,
+              onChanged: _changed,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The areas drawn over the image. Each is a labelled button; tapping one
+/// scrolls to its decision below.
+class _AreaOverlay extends StatelessWidget {
+  const _AreaOverlay({
+    required this.image,
+    required this.decisions,
+    required this.onTap,
+  });
+
+  final SpatialMaskReviewImage image;
+  final SpatialMaskDecisions decisions;
+  final void Function(int index) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final height = constraints.maxHeight;
+        return Stack(
+          children: [
+            for (final region in image.regions)
+              Positioned(
+                left: region.box[0] * width,
+                top: region.box[1] * height,
+                width: (region.box[2] - region.box[0]) * width,
+                height: (region.box[3] - region.box[1]) * height,
+                child: Semantics(
+                  button: true,
+                  label: l10n.spatialMaskReviewAreaSemantics(
+                    region.index + 1,
+                    _areaStatus(l10n, decisions, image, region),
+                  ),
+                  excludeSemantics: true,
+                  child: InkWell(
+                    onTap: () => onTap(region.index),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: _areaColor(decisions, image, region, scheme),
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Outline colour: an undecided flagged area is the strongest, a shown area the
+/// quietest. The status is also in the label and the card, never colour alone.
+Color _areaColor(SpatialMaskDecisions decisions, SpatialMaskReviewImage image,
+    SpatialMaskRegion region, ColorScheme scheme) {
+  final choice = decisions.choiceFor(image, region);
+  if (choice == null) return scheme.error;
+  return choice.shown ? scheme.onSurfaceVariant : scheme.primary;
+}
+
+String _areaStatus(AppLocalizations l10n, SpatialMaskDecisions decisions,
+    SpatialMaskReviewImage image, SpatialMaskRegion region) {
+  final choice = decisions.choiceFor(image, region);
+  if (choice == null) return l10n.spatialMaskReviewTileNeedsDecision;
+  return _choiceLabel(l10n, choice.action, flagged: region.flagged);
+}
+
+String _choiceLabel(AppLocalizations l10n, SpatialMaskAction action,
+    {required bool flagged}) {
+  switch (action) {
+    case SpatialMaskAction.blur:
+      return flagged
+          ? l10n.spatialMaskReviewChoiceBlurFlagged
+          : l10n.spatialMaskReviewChoiceBlur;
+    case SpatialMaskAction.notAFace:
+      return l10n.spatialMaskReviewChoiceNotAFace;
+    case SpatialMaskAction.permission:
+      return l10n.spatialMaskReviewChoicePermission;
+  }
+}
+
+/// The decision for one area: the three choices, the attestation and the note
+/// for a permission choice. A flagged area starts with no choice selected.
+class _AreaCard extends StatelessWidget {
+  const _AreaCard({
+    required this.image,
+    required this.region,
+    required this.decisions,
+    required this.enabled,
+    required this.onChanged,
+    super.key,
+  });
+
+  final SpatialMaskReviewImage image;
+  final SpatialMaskRegion region;
+  final SpatialMaskDecisions decisions;
+
+  /// False while the photo is left out: its areas need no decision.
+  final bool enabled;
+  final VoidCallback onChanged;
+
+  void _choose(SpatialMaskAction action,
+      {bool attested = false, String note = ''}) {
+    decisions.choose(image, region, action, attested: attested, note: note);
+    onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final choice = decisions.choiceFor(image, region);
+    final permission =
+        choice?.action == SpatialMaskAction.permission ? choice : null;
+    final status = _areaStatus(l10n, decisions, image, region);
+    final title = l10n.spatialMaskReviewAreaTitle(region.index + 1);
+    return Padding(
+      padding: const EdgeInsets.only(top: KubusSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text('$title: $status',
+                style: Theme.of(context).textTheme.titleSmall),
+          ),
+          if (region.flagged && choice == null)
+            Text(l10n.spatialMaskReviewChooseOne,
+                style: TextStyle(color: scheme.error)),
+          RadioGroup<SpatialMaskAction>(
+            groupValue: choice?.action,
+            onChanged: (SpatialMaskAction? value) {
+              if (enabled && value != null) _choose(value);
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final action in const [
+                  SpatialMaskAction.blur,
+                  SpatialMaskAction.notAFace,
+                  SpatialMaskAction.permission,
+                ])
+                  RadioListTile<SpatialMaskAction>(
+                    contentPadding: EdgeInsets.zero,
+                    value: action,
+                    enabled: enabled,
+                    title: Text(
+                        _choiceLabel(l10n, action, flagged: region.flagged)),
+                  ),
+              ],
+            ),
+          ),
+          if (enabled && permission != null) ...[
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: permission.attested,
+              onChanged: (value) => _choose(SpatialMaskAction.permission,
+                  attested: value == true, note: permission.note),
+              title: Text(l10n.spatialMaskReviewAttest),
+            ),
+            TextFormField(
+              key: ValueKey('note-${image.name}-${region.index}'),
+              initialValue: permission.note,
+              maxLength: spatialMaskReviewNoteMaxLength,
+              decoration:
+                  InputDecoration(labelText: l10n.spatialMaskReviewNote),
+              onChanged: (value) => _choose(SpatialMaskAction.permission,
+                  attested: permission.attested, note: value),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
