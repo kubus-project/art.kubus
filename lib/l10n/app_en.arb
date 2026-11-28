@@ -8391,7 +8391,7 @@
   "spatialMaskReviewLoadFailed": "The review could not be loaded. Try again.",
   "spatialMaskReviewClosed": "This review is no longer open for decisions.",
   "spatialMaskReviewNoticeChanged": "This review uses a notice that this version of the app does not show. Update the app to decide.",
-  "spatialMaskReviewSubmitFailed": "The decisions could not be sent. Reload the review and check them again.",
+  "spatialMaskReviewSubmitFailed": "The decisions could not be sent. Try sending them again.",
   "spatialMaskReviewImageFailed": "This image could not be loaded.",
   "spatialMaskReviewFaceUnconfirmed": "Some faces could not be confirmed as blurred, so processing stopped. Your verified files are kept, so you can retry.",
   "spatialSourceUsableViews": "Usable views: {count}",

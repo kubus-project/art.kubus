@@ -19857,7 +19857,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewSubmitFailed =>
-      'Odločitev ni bilo mogoče poslati. Ponovno naloži pregled in jih znova preveri.';
+      'Odločitev ni bilo mogoče poslati. Poskusi jih poslati znova.';
 
   @override
   String get spatialMaskReviewImageFailed =>

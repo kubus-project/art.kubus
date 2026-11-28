@@ -520,8 +520,7 @@ void main() {
         findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
     expect(
-        find.text(
-            'The decisions could not be sent. Reload the review and check them again.'),
+        find.text('The decisions could not be sent. Try sending them again.'),
         findsNothing);
     expect(
         requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
@@ -529,7 +528,9 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  // Any other failure may be fixed by sending again, so the decisions stay.
+  // Any other failure may be fixed by sending again, so the decisions stay. The
+  // message names that action, so the send button must still be there to take
+  // it: the screen has no reload control after a failed send.
   testWidgets(
       'a failed send that is not a refusal keeps the decisions and says it could not be sent',
       (tester) async {
@@ -543,8 +544,7 @@ void main() {
     await finishRoute(tester);
     await confirmSend(tester);
     expect(
-        find.text(
-            'The decisions could not be sent. Reload the review and check them again.'),
+        find.text('The decisions could not be sent. Try sending them again.'),
         findsOneWidget);
     expect(find.byType(ArtworkSpatialMaskReviewScreen), findsOneWidget);
     expect(sendButton(tester).onPressed, isNotNull);
