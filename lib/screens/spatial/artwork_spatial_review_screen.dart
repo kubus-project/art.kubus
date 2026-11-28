@@ -23,12 +23,20 @@ import '../../widgets/spatial/spatial_viewer.dart';
 class ArtworkSpatialReviewScreen extends StatefulWidget {
   const ArtworkSpatialReviewScreen({
     required this.draft,
+    required this.accountKey,
     this.posterUrl,
     @visibleForTesting this.viewerBuilder,
     super.key,
   });
 
   final SpatialUploadDraft draft;
+
+  /// The account the opening screen belongs to, passed by that screen. The
+  /// review is bound to it, not to whoever holds the session when this route is
+  /// built: a switch that began as the route was pushed would otherwise bind
+  /// the review to the other account, and show that account the candidate's
+  /// file name. The mask review takes its account the same way.
+  final String accountKey;
 
   /// The artwork's poster, shown while the preview loads and when it cannot.
   final String? posterUrl;
@@ -54,9 +62,9 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   final _document = TextEditingController();
   final _placement = TextEditingController();
   final _form = GlobalKey<FormState>();
-  // Bound to the account this review opened for, not the session epoch: a
-  // same-account token refresh commits a new epoch and must not end the review.
-  late final String _accountKey = _api.authAccountKey;
+  // Bound to the account the opening screen belongs to, not the session epoch:
+  // a same-account token refresh commits a new epoch and must not end the review.
+  late final String _accountKey = widget.accountKey;
   Map<String, dynamic>? _details;
   String? _markerId;
   DateTime? _captureDate;

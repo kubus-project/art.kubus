@@ -21,12 +21,18 @@ import 'artwork_spatial_review_screen.dart';
 class ArtworkSpatialSourceScreen extends StatefulWidget {
   const ArtworkSpatialSourceScreen({
     required this.artworkId,
+    required this.accountKey,
     this.posterUrl,
     this.pickMedia = pickSpatialSourceMedia,
     super.key,
   });
 
   final String artworkId;
+
+  /// The account the opening screen belongs to, passed by that screen. The
+  /// screen is bound to it, not to whoever holds the session when its route is
+  /// built, and the review it opens takes the same account.
+  final String accountKey;
 
   /// The artwork's poster, handed on to the review screen.
   final String? posterUrl;
@@ -43,9 +49,9 @@ class ArtworkSpatialSourceScreen extends StatefulWidget {
 class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     with SpatialAccountRebuild<ArtworkSpatialSourceScreen> {
   final _api = BackendApiService();
-  // Bound to the account this screen opened for, not the session epoch: a
-  // same-account token refresh during an upload must not stop the upload.
-  late final String _accountKey = _api.authAccountKey;
+  // Bound to the account the opening screen belongs to, not the session epoch:
+  // a same-account token refresh during an upload must not stop the upload.
+  late final String _accountKey = widget.accountKey;
   SpatialSourceIntake? _intake;
   SpatialReconstructionStatus? _status;
   Timer? _poll;
@@ -199,7 +205,9 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
       if (!mounted || !_readable) return;
       await Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => ArtworkSpatialReviewScreen(
-              draft: draft, posterUrl: widget.posterUrl)));
+              draft: draft,
+              accountKey: _accountKey,
+              posterUrl: widget.posterUrl)));
     } catch (_) {
       if (_readable) setState(() => _failed = true);
     }

@@ -140,6 +140,7 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: ArtworkSpatialSourceScreen(
           artworkId: 'artwork-1',
+          accountKey: api.authAccountKey,
           pickMedia: pickMedia ?? _noMedia,
         ),
       ));

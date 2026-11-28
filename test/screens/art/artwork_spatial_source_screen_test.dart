@@ -75,7 +75,9 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: ArtworkSpatialSourceScreen(
-            artworkId: 'artwork-1', posterUrl: posterUrl),
+            artworkId: 'artwork-1',
+            accountKey: api.authAccountKey,
+            posterUrl: posterUrl),
       ));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
@@ -264,7 +266,8 @@ void main() {
         locale: const Locale('sl'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const ArtworkSpatialSourceScreen(artworkId: 'artwork-1'),
+        home: ArtworkSpatialSourceScreen(
+            artworkId: 'artwork-1', accountKey: api.authAccountKey),
       ));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });

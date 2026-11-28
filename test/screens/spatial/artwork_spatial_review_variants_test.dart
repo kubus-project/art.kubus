@@ -203,7 +203,11 @@ void main() {
     }
   }
 
-  Future<void> mount(WidgetTester tester, SpatialUploadDraft draft) async {
+  // [accountKey] is the account the opening screen belongs to. The screens that
+  // open this review pass theirs; a test opens it for the signed-in account
+  // unless it says otherwise.
+  Future<void> mount(WidgetTester tester, SpatialUploadDraft draft,
+      {String? accountKey}) async {
     // Tall enough that the preview, the form and the submit are all on screen,
     // so no test has to scroll back up to a control it already used.
     tester.view.physicalSize = const Size(800, 2400);
@@ -218,6 +222,7 @@ void main() {
           value: KubusNodeProvider(),
           child: ArtworkSpatialReviewScreen(
             draft: draft,
+            accountKey: accountKey ?? api.authAccountKey,
             posterUrl: 'https://example.test/poster.jpg',
             viewerBuilder: (content, node, privateBytes, poster) =>
                 _FakeViewer(privateBytes: privateBytes),
@@ -251,6 +256,7 @@ void main() {
                     MaterialPageRoute<void>(
                       builder: (_) => ArtworkSpatialReviewScreen(
                         draft: draft,
+                        accountKey: api.authAccountKey,
                         posterUrl: 'https://example.test/poster.jpg',
                         viewerBuilder: (content, node, privateBytes, poster) =>
                             _FakeViewer(privateBytes: privateBytes),
@@ -449,6 +455,22 @@ void main() {
 
   // The preview is the account's own reconstruction. An announced switch to
   // another account must take it off the screen, not only refuse new requests.
+  // The review is bound to the account of the screen that opened it, not to
+  // whoever holds the session when its route is built. A route opened for one
+  // account and built after the session has moved to another must show none of
+  // the candidate, and read nothing for the account that holds the session.
+  testWidgets(
+      'a review opened for another account shows nothing of the candidate and reads nothing',
+      (tester) async {
+    final draft = candidate();
+    await mount(tester, draft, accountKey: 'someone-else');
+    expect(find.text(draft.fileName), findsNothing,
+        reason: 'the candidate is not shown to the signed-in account');
+    expect(detailReads, 0, reason: 'no review is read for the other account');
+    expect(previews, isEmpty);
+    await unmount(tester);
+  });
+
   testWidgets('an announced account switch removes the preview from the screen',
       (tester) async {
     SpatialDeviceClass.debugSignals =
