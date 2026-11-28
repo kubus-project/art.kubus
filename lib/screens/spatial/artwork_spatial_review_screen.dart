@@ -166,7 +166,10 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
         });
       }
     } finally {
-      if (_inSession) setState(() => _busy = false);
+      // The busy flag is this screen's own: it is cleared whatever the session
+      // has become, or a superseded switch would return the screen with its
+      // actions disabled.
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -318,6 +321,10 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
           if (refused) _openedVariants.clear();
           _busy = false;
         });
+      } else if (mounted) {
+        // The send ended while another account was signed in. Its busy flag is
+        // this screen's own, so it is cleared here too.
+        setState(() => _busy = false);
       }
     }
   }
@@ -336,12 +343,12 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
       // is now, as the mask review leaves once its decisions are accepted.
       if (mounted) Navigator.of(context).pop();
     } catch (_) {
-      if (_inSession) {
-        setState(() {
-          _failed = true;
-          _busy = false;
-        });
-      }
+      // The busy flag is cleared whatever the session is now (see _refresh).
+      if (!mounted) return;
+      setState(() {
+        if (_inSession) _failed = true;
+        _busy = false;
+      });
     }
   }
 

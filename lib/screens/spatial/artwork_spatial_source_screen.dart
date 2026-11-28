@@ -105,11 +105,17 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     } catch (_) {
       if (_activeSession) setState(() => _failed = true);
     } finally {
-      if (_activeSession) {
-        setState(() => _busy = false);
-        _schedulePoll();
-      }
+      _endBusy();
+      if (_activeSession) _schedulePoll();
     }
+  }
+
+  // The busy flag is the screen's own, so it is cleared whatever the session
+  // has become. A read or a send that ends while another account is signed in
+  // would otherwise leave the flag set, and a superseded switch would return
+  // the screen with its actions disabled.
+  void _endBusy() {
+    if (mounted && _busy) setState(() => _busy = false);
   }
 
   Future<void> _startReconstruction() async {
@@ -128,6 +134,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     } catch (_) {
       if (_activeSession) setState(() => _failed = true);
     } finally {
+      _endBusy();
       if (_activeSession) await _refresh();
     }
   }
@@ -141,6 +148,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     } catch (_) {
       if (_activeSession) setState(() => _failed = true);
     } finally {
+      _endBusy();
       if (_activeSession) await _refresh();
     }
   }
@@ -392,10 +400,11 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     } catch (_) {
       if (_activeSession && !_paused) setState(() => _failed = true);
     } finally {
-      if (_activeSession) {
-        setState(() => _transferring = false);
-        await _refresh();
-      }
+      // The transfer flag and the busy flag are the screen's own: both are
+      // cleared whatever the session has become, as _endBusy explains.
+      _endBusy();
+      if (mounted) setState(() => _transferring = false);
+      if (_activeSession) await _refresh();
     }
   }
 
@@ -429,6 +438,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     } catch (_) {
       if (_activeSession) setState(() => _failed = true);
     } finally {
+      _endBusy();
       if (_activeSession) await _refresh();
     }
   }

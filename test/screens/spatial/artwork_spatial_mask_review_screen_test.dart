@@ -887,6 +887,109 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  // The read is in flight when another account signs in, and it ends while
+  // that account is signed in. Its result has no screen to go to, so the loading
+  // flag is cleared and the failed state is shown; once the owner's session is
+  // back, the screen offers Retry instead of a spinner or a closed review.
+  testWidgets(
+      'a review read that ends during another account\'s session is offered again',
+      (tester) async {
+    const other = 'someone-else';
+    final otherToken = AccountSessionFixture.jwt(
+        accountId: other, email: 'other@example.test');
+    final store = HeldSessionCredentialStore(otherToken);
+    api.resetCredentialStoreForTesting(store: store);
+    final readGate = Completer<void>();
+    await mount(tester, setGate: readGate.future);
+
+    unawaited(api.setAuthToken(otherToken).then((_) {}, onError: (_) {}));
+    await _untilTrue(tester, () => store.entered.isCompleted,
+        reason: "the other account's credential reaches the store");
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
+        reason: 'the precondition: the switch blanks the review');
+
+    readGate.complete();
+    await settle(tester);
+
+    var restored = false;
+    unawaited(api
+        .setAuthToken(AccountSessionFixture.jwt(
+            accountId: 'mask-review-owner', email: 'owner@example.test'))
+        .then((_) => restored = true, onError: (_) {}));
+    await settle(tester);
+    expect(
+        find.text('The review could not be loaded. Try again.'), findsOneWidget,
+        reason: 'the read that ended in the other session is offered again');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
+        reason: 'and nothing from it is shown');
+
+    store.release.complete();
+    await _untilTrue(tester, () => restored,
+        reason: 'the owner is stored once the held save has returned');
+    await settle(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The send is in flight when another account signs in, and the Node refuses
+  // it while that account is signed in. The busy flag is the screen's own, so
+  // it is cleared then; otherwise the decisions stay locked once the owner's
+  // session is back, and the send can never be made again on this screen.
+  testWidgets(
+      'a send refused during another account\'s session leaves the decisions sendable',
+      (tester) async {
+    const other = 'someone-else';
+    final otherToken = AccountSessionFixture.jwt(
+        accountId: other, email: 'other@example.test');
+    final store = HeldSessionCredentialStore(otherToken);
+    api.resetCredentialStoreForTesting(store: store);
+    final gate = Completer<void>();
+    postStatus = 422;
+    await mount(tester, postGate: gate.future);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.pump();
+    await tester.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    await tester.pump();
+    await untilRequested(tester,
+        (request) => request.method == 'POST' && request.url.path == _base);
+
+    unawaited(api.setAuthToken(otherToken).then((_) {}, onError: (_) {}));
+    await _untilTrue(tester, () => store.entered.isCompleted,
+        reason: "the other account's credential reaches the store");
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
+        reason: 'the precondition: the switch blanks the review');
+
+    // The refusal is answered while the other account is signed in.
+    gate.complete();
+    await settle(tester);
+
+    var restored = false;
+    unawaited(api
+        .setAuthToken(AccountSessionFixture.jwt(
+            accountId: 'mask-review-owner', email: 'owner@example.test'))
+        .then((_) => restored = true, onError: (_) {}));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'the superseded switch shows the review again');
+    expect(sendButton(tester).onPressed, isNotNull,
+        reason: 'the refused send ended, so the decisions can be sent again');
+
+    store.release.complete();
+    await _untilTrue(tester, () => restored,
+        reason: 'the owner is stored once the held save has returned');
+    await settle(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   // The image detail is a route above the review: the review's own rebuild
   // does not reach it, so the open image must leave on its own.
   testWidgets('an announced account switch closes an open image',
