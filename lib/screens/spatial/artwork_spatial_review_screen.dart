@@ -98,6 +98,18 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   late final bool _constrained = SpatialDeviceClass.constrained;
 
   bool get _inSession => mounted && _api.isSessionOfAccount(_accountKey);
+
+  /// Whether requests may be sent and their answers shown. While another
+  /// account's switch is being stored, the live token still belongs to the other
+  /// account, and a read sent then would carry that token. See the mask review.
+  bool get _readable => _inSession && _api.authAccountKey == _accountKey;
+
+  /// Whether the review must be read again once its own session is back: it
+  /// was built, or a read ended, while another account held the session.
+  bool _readDue = false;
+
+  /// Counts the reads started. Only the latest read may change the screen.
+  int _readSerial = 0;
   SpatialUploadDraft get _draft => widget.draft;
 
   /// The companion of the candidate, when it is complete. A candidate
@@ -134,8 +146,22 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     super.dispose();
   }
 
+  /// Runs after each announced change. The review is read again once its own
+  /// session is back, if it was not read for it.
+  @override
+  void onAccountIdentityChanged() {
+    if (_readDue && _readable) _refresh();
+  }
+
   Future<void> _refresh() async {
-    if (!_inSession) return;
+    if (!_readable) {
+      // Nothing is read for another account's session. The review is read when
+      // the session is the screen's own again (see onAccountIdentityChanged).
+      _readDue = true;
+      return;
+    }
+    final serial = ++_readSerial;
+    _readDue = false;
     setState(() {
       _busy = true;
       _failed = false;
@@ -143,7 +169,11 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     });
     try {
       final details = await _api.getSpatialDraftReview(_draft);
-      if (!_inSession) return;
+      if (serial != _readSerial) return;
+      if (!_readable) {
+        _readDue = true;
+        return;
+      }
       final prior = details['submission'] as Map<String, dynamic>?;
       final markers = (details['markers'] as List).cast<Map<String, dynamic>>();
       setState(() {
@@ -155,21 +185,25 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
         _attribution.text = prior?['capturedBy'] as String? ?? '';
       });
     } catch (_) {
+      if (serial != _readSerial) return;
       // The read that failed replaces what was on screen. The form and its
       // submit are built from the last read, so after a failed reread (a
       // submission that was just accepted, say) they must not stay open on
       // the state the backend has already moved past.
-      if (_inSession) {
+      if (_readable) {
         setState(() {
           _details = null;
           _failed = true;
         });
+      } else {
+        _readDue = true;
       }
     } finally {
       // The busy flag is this screen's own: it is cleared whatever the session
       // has become, or a superseded switch would return the screen with its
-      // actions disabled.
-      if (mounted) setState(() => _busy = false);
+      // actions disabled. A read that was superseded leaves it to the read that
+      // replaced it.
+      if (mounted && serial == _readSerial) setState(() => _busy = false);
     }
   }
 
@@ -496,7 +530,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     final companion = _lightweight;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.spatialReviewTitle)),
-      body: !_inSession
+      body: !_readable
           ? Center(child: Text(l10n.spatialDraftUploadUnavailable))
           : ListView(
               padding: const EdgeInsets.all(KubusSpacing.lg),
