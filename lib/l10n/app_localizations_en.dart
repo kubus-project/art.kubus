@@ -19498,7 +19498,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewExpired =>
-      'No one checked the blurred areas in time, so this attempt was closed. Create a new reconstruction to try again.';
+      'No one checked the blurred areas in time, so this attempt was closed. Choose Retry to start a new attempt.';
 
   @override
   String get spatialMaskReviewUnsupported =>

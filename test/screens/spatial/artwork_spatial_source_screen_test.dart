@@ -19,6 +19,9 @@ const _sourcesPath = '/api/publications/spatial/drafts/artwork-1/sources';
 const _attemptPath =
     '/api/publications/spatial/drafts/artwork-1/reconstructions';
 const _unavailable = 'Spatial uploads are unavailable on this server.';
+const _expiredMessage =
+    'No one checked the blurred areas in time, so this attempt was closed. '
+    'Choose Retry to start a new attempt.';
 
 http.Response _json(Object data) => http.Response(
       jsonEncode({'success': true, 'data': data}),
@@ -50,8 +53,26 @@ Map<String, dynamic> get _processing => {
       },
     };
 
+// An attempt whose review nobody decided in time: it is closed, and the card
+// offers Retry, the control the message names.
+Map<String, dynamic> get _closedReview => {
+      'remoteProcessingEnabled': true,
+      'reconstruction': {
+        'id': 'attempt-1',
+        'attempt': 1,
+        'state': 'failed',
+        'stage': null,
+        'cancelRequested': false,
+        'problemCode': 'mask_review_expired',
+        'candidateDraftId': null,
+        'feedback': null,
+        'maskReview': {'required': true, 'state': 'closed'},
+      },
+    };
+
 void main() {
   final api = BackendApiService();
+  var attemptStatus = _processing;
 
   // Requests complete on real async work, as in the other spatial tests.
   Future<void> settle(WidgetTester tester) async {
@@ -76,13 +97,14 @@ void main() {
     api.setAuthTokenForTesting(AccountSessionFixture.jwt(
         accountId: _owner, email: 'owner@example.test'));
     requests = [];
+    attemptStatus = _processing;
     api.setHttpClient(MockClient((request) async {
       requests.add(request);
       if (request.method == 'GET' && request.url.path == _sourcesPath) {
         return _json(_intake);
       }
       if (request.method == 'GET' && request.url.path == _attemptPath) {
-        return _json(_processing);
+        return _json(attemptStatus);
       }
       return http.Response('{}', 404);
     }));
@@ -154,6 +176,19 @@ void main() {
     await settle(tester);
     expect(attemptReads(), 2,
         reason: 'the poll runs again once the session is the screen\'s own');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The message names the control that starts the next attempt, so the card
+  // must offer that control: the word on the button is the one the message uses.
+  testWidgets('a closed review says to choose Retry, and the card offers Retry',
+      (tester) async {
+    attemptStatus = _closedReview;
+    await mount(tester);
+    expect(find.text(_expiredMessage), findsOneWidget,
+        reason: 'the closed review says what happened');
+    expect(find.text('Retry'), findsOneWidget,
+        reason: 'the control the message names is on the card');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

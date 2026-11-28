@@ -8290,7 +8290,7 @@
   "spatialReconstructionCancelled": "Reconstruction cancelled. Your verified files are kept.",
   "spatialMaskReviewAwaiting": "Some blurred areas need checking before processing continues.",
   "spatialMaskReviewOpen": "Check blurred areas",
-  "spatialMaskReviewExpired": "No one checked the blurred areas in time, so this attempt was closed. Create a new reconstruction to try again.",
+  "spatialMaskReviewExpired": "No one checked the blurred areas in time, so this attempt was closed. Choose Retry to start a new attempt.",
   "spatialMaskReviewUnsupported": "This kubus Node cannot check blurred areas yet. Update it, then try again.",
   "spatialMaskReviewFailed": "Preparing the blurred areas for checking did not finish. Your verified files are kept, so you can retry.",
   "spatialMaskReviewIncomplete": "Some blurred areas had no decision, so processing stopped. Your verified files are kept, so you can retry.",

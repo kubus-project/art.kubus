@@ -8208,7 +8208,7 @@
   "spatialReconstructionCancelled": "Rekonstrukcija je preklicana. Tvoje preverjene datoteke ostanejo shranjene.",
   "spatialMaskReviewAwaiting": "Pred nadaljevanjem obdelave je treba preveriti nekatera zamegljena območja.",
   "spatialMaskReviewOpen": "Preveri zamegljena območja",
-  "spatialMaskReviewExpired": "Zamegljenih območij nihče ni preveril pravočasno, zato je bil poskus zaprt. Za nov poskus ustvari novo rekonstrukcijo.",
+  "spatialMaskReviewExpired": "Zamegljenih območij nihče ni preveril pravočasno, zato je bil poskus zaprt. Za nov poskus izberi možnost Poskusi znova.",
   "spatialMaskReviewUnsupported": "Vozlišče kubus Node zamegljenih območij še ne zna preveriti. Posodobi ga in poskusi znova.",
   "spatialMaskReviewFailed": "Priprava zamegljenih območij za pregled ni bila končana. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.",
   "spatialMaskReviewIncomplete": "Pri nekaterih zamegljenih območjih ni bilo odločitve, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.",
