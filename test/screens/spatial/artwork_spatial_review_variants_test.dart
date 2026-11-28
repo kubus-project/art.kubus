@@ -6,6 +6,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/spatial_upload_draft.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_review_screen.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/spatial_device_class.dart';
@@ -117,6 +118,9 @@ void main() {
   // Holds the full variant's answer back, so a test can finish it after the
   // artist has moved to the lightweight variant.
   Completer<void>? holdFull;
+  // Holds the submission's answer back, so an account can change while the
+  // backend is still accepting it.
+  Completer<void>? holdSubmission;
   var failLightweight = false;
   var failFull = false;
 
@@ -133,12 +137,14 @@ void main() {
     failPreview = false;
     sendOtherLightBytes = false;
     holdFull = null;
+    holdSubmission = null;
     failLightweight = false;
     failFull = false;
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == '${base()}/submission') {
         if (request.method == 'POST') {
           posts.add(jsonDecode(request.body) as Map<String, dynamic>);
+          if (holdSubmission != null) await holdSubmission!.future;
         }
         return ok(reviewDetails());
       }
@@ -195,6 +201,48 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await settle(tester);
+  }
+
+  // Pushes the screen from a root route, as the source screen does, so a
+  // submission that succeeds can pop back to it.
+  Future<void> mountPushed(
+      WidgetTester tester, SpatialUploadDraft draft) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() async {
+      await tester.pumpWidget(ChangeNotifierProvider<KubusNodeProvider?>.value(
+        value: KubusNodeProvider(),
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ArtworkSpatialReviewScreen(
+                        draft: draft,
+                        posterUrl: 'https://example.test/poster.jpg',
+                        viewerBuilder: (content, node, privateBytes, poster) =>
+                            _FakeViewer(privateBytes: privateBytes),
+                      ),
+                    ),
+                  ),
+                  child: const Text('open variants'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open variants'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await settle(tester);
+    await tester.pumpAndSettle();
   }
 
   Future<void> tapFinder(WidgetTester tester, Finder finder) async {
@@ -295,6 +343,63 @@ void main() {
     await tapText(tester, 'Lightweight preview (16 B)');
     expect(find.text('loaded 16'), findsOneWidget);
     expect(submitEnabled(tester), isTrue);
+    await unmount(tester);
+  });
+
+  // The preview is the account's own reconstruction. An announced switch to
+  // another account must take it off the screen, not only refuse new requests.
+  testWidgets('an announced account switch removes the preview from the screen',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    await mount(tester, candidate());
+    await completeForm(tester);
+    await tapText(tester, 'Open private preview');
+    expect(find.text('loaded 64'), findsOneWidget,
+        reason: 'the precondition: the preview is on screen');
+
+    api.setAuthTokenForTesting(AccountSessionFixture.jwt(
+        accountId: 'someone-else', email: 'other@example.test'));
+    AccountIdentity.notifyListenersChanged();
+    await settle(tester);
+    expect(find.text('loaded 64'), findsNothing,
+        reason: 'the previous account\'s preview is not shown');
+    expect(find.text(explainerLine), findsNothing);
+    expect(submitButton(), findsNothing);
+    await unmount(tester);
+  });
+
+  // The backend took the submission, so the screen leaves even though the
+  // account changed while the answer was on its way.
+  testWidgets(
+      'a submission the backend accepted leaves the screen after a switch',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    final gate = Completer<void>();
+    holdSubmission = gate;
+    await mountPushed(tester, candidate());
+    await completeForm(tester);
+    await tapText(tester, 'Open private preview');
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(submitEnabled(tester), isTrue);
+
+    await tapText(tester, 'Submit for review');
+    await tester.runAsync(() async {
+      for (var i = 0; i < 300 && posts.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    expect(posts, isNotEmpty, reason: 'the submission was sent');
+    api.setAuthTokenForTesting(AccountSessionFixture.jwt(
+        accountId: 'someone-else', email: 'other@example.test'));
+    AccountIdentity.notifyListenersChanged();
+    gate.complete();
+    await settle(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(ArtworkSpatialReviewScreen), findsNothing,
+        reason: 'the submission is done, so the screen is left');
+    expect(find.text('open variants'), findsOneWidget);
     await unmount(tester);
   });
 

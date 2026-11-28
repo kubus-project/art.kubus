@@ -17,6 +17,7 @@ import '../../services/spatial_web_delivery.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/node_state_presentation.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../../widgets/spatial/spatial_viewer.dart';
 
 class ArtworkSpatialReviewScreen extends StatefulWidget {
@@ -45,8 +46,8 @@ class ArtworkSpatialReviewScreen extends StatefulWidget {
       _ArtworkSpatialReviewScreenState();
 }
 
-class _ArtworkSpatialReviewScreenState
-    extends State<ArtworkSpatialReviewScreen> {
+class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
+    with SpatialAccountRebuild<ArtworkSpatialReviewScreen> {
   final _api = BackendApiService();
   final _attribution = TextEditingController();
   final _summary = TextEditingController();
@@ -269,7 +270,14 @@ class _ArtworkSpatialReviewScreenState
         if (_lightweight != null)
           'variantsReviewed': const [_variantFull, _variantLightweight],
       });
-      if (_inSession) await _refresh();
+      // In its own session the screen shows the submission's new state. Once
+      // the account has changed the submission is still accepted, so the screen
+      // leaves rather than sit on the unavailable state with the submit made.
+      if (_inSession) {
+        await _refresh();
+      } else if (mounted && Navigator.canPop(context)) {
+        Navigator.of(context).pop();
+      }
     } catch (_) {
       if (_inSession) {
         setState(() {
@@ -289,7 +297,9 @@ class _ArtworkSpatialReviewScreenState
     try {
       await _api.retireSpatialDraft(
           _draft, prior['id'] as String, prior['revision'] as int);
-      if (mounted && _inSession) Navigator.of(context).pop();
+      // The retirement is accepted, so the screen is done whatever the session
+      // is now, as the mask review leaves once its decisions are accepted.
+      if (mounted) Navigator.of(context).pop();
     } catch (_) {
       if (_inSession) {
         setState(() {
