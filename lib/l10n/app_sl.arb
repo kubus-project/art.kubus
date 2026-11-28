@@ -8279,6 +8279,35 @@
   "spatialReviewRequiredField": "Vnesi ta podatek",
   "spatialReviewConfirm": "Potrjujem umetnino, oznako, datum zajema in navedbo avtorstva. Imam dovoljenje za zajem in reproduciranje dela, izdelavo modela ter njegovo javno prikazovanje, prenos in distribucijo prek IPFS po vsem svetu po odobritvi.",
   "spatialReviewSubmit": "Oddaj v pregled",
+  "spatialReviewVariantFull": "Polna kakovost ({size})",
+  "@spatialReviewVariantFull": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialReviewVariantLightweight": "Lažji predogled ({size})",
+  "@spatialReviewVariantLightweight": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialReviewVariantExplainer": "Lažji predogled ohrani osnovno barvo, vendar izpusti barvo, ki se spreminja s kotom gledanja. Telefoni in domača stran naložijo prav ta predogled.",
+  "spatialReviewVariantsRequired": "Pred oddajo odpri oba predogleda: polno kakovost in lažji predogled.",
+  "spatialReviewVariantsConfirmed": "Pregled zajema obe različici: polno kakovost ({fullSize}) in lažji predogled ({lightweightSize}).",
+  "@spatialReviewVariantsConfirmed": {
+    "placeholders": {
+      "fullSize": {
+        "type": "String"
+      },
+      "lightweightSize": {
+        "type": "String"
+      }
+    }
+  },
   "spatialPilotNodeExplanation": "Umetniki z združljivim kubus Node lahko model rekonstruirajo na svoji opremi in sem naložijo dokončane podatke splat.",
   "kubusNodeDownloadAction": "Prenesi kubus Node",
   "kubusNodeInstallAction": "Navodila za namestitev",

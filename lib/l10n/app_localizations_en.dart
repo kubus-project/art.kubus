@@ -19762,6 +19762,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialReviewSubmit => 'Submit for review';
 
   @override
+  String spatialReviewVariantFull(String size) {
+    return 'Full quality ($size)';
+  }
+
+  @override
+  String spatialReviewVariantLightweight(String size) {
+    return 'Lightweight preview ($size)';
+  }
+
+  @override
+  String get spatialReviewVariantExplainer =>
+      'The lightweight preview keeps the base colour but drops colour that changes with the viewing angle. Phones and the homepage load it.';
+
+  @override
+  String get spatialReviewVariantsRequired =>
+      'Open both previews, full quality and lightweight, before you submit.';
+
+  @override
+  String spatialReviewVariantsConfirmed(
+      String fullSize, String lightweightSize) {
+    return 'The review covers both variants: full quality ($fullSize) and lightweight preview ($lightweightSize).';
+  }
+
+  @override
   String get spatialPilotNodeExplanation =>
       'Artists with a compatible kubus Node can reconstruct on their own hardware and upload the finished splat here.';
 

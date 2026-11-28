@@ -19957,6 +19957,30 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialReviewSubmit => 'Oddaj v pregled';
 
   @override
+  String spatialReviewVariantFull(String size) {
+    return 'Polna kakovost ($size)';
+  }
+
+  @override
+  String spatialReviewVariantLightweight(String size) {
+    return 'Lažji predogled ($size)';
+  }
+
+  @override
+  String get spatialReviewVariantExplainer =>
+      'Lažji predogled ohrani osnovno barvo, vendar izpusti barvo, ki se spreminja s kotom gledanja. Telefoni in domača stran naložijo prav ta predogled.';
+
+  @override
+  String get spatialReviewVariantsRequired =>
+      'Pred oddajo odpri oba predogleda: polno kakovost in lažji predogled.';
+
+  @override
+  String spatialReviewVariantsConfirmed(
+      String fullSize, String lightweightSize) {
+    return 'Pregled zajema obe različici: polno kakovost ($fullSize) in lažji predogled ($lightweightSize).';
+  }
+
+  @override
   String get spatialPilotNodeExplanation =>
       'Umetniki z združljivim kubus Node lahko model rekonstruirajo na svoji opremi in sem naložijo dokončane podatke splat.';
 
