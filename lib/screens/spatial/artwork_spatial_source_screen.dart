@@ -14,6 +14,7 @@ import '../../services/spatial_upload_source.dart';
 import '../../utils/design_tokens.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/inline_loading.dart';
+import 'artwork_spatial_mask_review_screen.dart';
 import 'artwork_spatial_review_screen.dart';
 
 class ArtworkSpatialSourceScreen extends StatefulWidget {
@@ -149,11 +150,32 @@ class _ArtworkSpatialSourceScreenState
     }
   }
 
+  // The blurred areas are checked on their own screen; the status is read again
+  // when the artist comes back, so the attempt card shows what was sent.
+  Future<void> _openMaskReview() async {
+    final attempt = _attempt;
+    if (!_activeSession || _busy || attempt == null) return;
+    await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
+        builder: (_) =>
+            ArtworkSpatialMaskReviewScreen(reconstructionId: attempt.id)));
+    if (_activeSession) await _refresh();
+  }
+
   String _statusText(AppLocalizations l10n, SpatialReconstruction attempt) {
     if (attempt.cancelRequested && attempt.active) {
       return l10n.spatialReconstructionCancelling;
     }
+    if (attempt.maskReviewAwaitingDecision) {
+      return l10n.spatialMaskReviewAwaiting;
+    }
+    if (attempt.state == 'failed' && attempt.maskReviewProblem) {
+      return _maskReviewProblemText(l10n, attempt.problemCode);
+    }
+    // With the review gate on, a file is never refused for a face: its areas
+    // are reviewed instead, so the remove-or-replace advice is for attempts
+    // that have no review.
     if (attempt.faceReviewRequired &&
+        !attempt.maskReview.isRequired &&
         (attempt.state == 'needs_more_views' || attempt.state == 'failed')) {
       return l10n.spatialReconstructionFaceReview;
     }
@@ -173,6 +195,17 @@ class _ArtworkSpatialSourceScreenState
       _ => l10n.spatialReconstructionFailed,
     };
   }
+
+  String _maskReviewProblemText(AppLocalizations l10n, String? code) =>
+      switch (code) {
+        'mask_review_expired' => l10n.spatialMaskReviewExpired,
+        'mask_review_unsupported' => l10n.spatialMaskReviewUnsupported,
+        'mask_review_incomplete' => l10n.spatialMaskReviewIncomplete,
+        'mask_review_invalid' => l10n.spatialMaskReviewInvalid,
+        'mask_review_too_many_regions' => l10n.spatialMaskReviewTooManyRegions,
+        'face_masking_failed' => l10n.spatialFaceMaskingFailed,
+        _ => l10n.spatialMaskReviewFailed,
+      };
 
   List<Widget> _reconstructionSection(
       AppLocalizations l10n, List<SpatialSourceFile> files) {
@@ -194,13 +227,22 @@ class _ArtworkSpatialSourceScreenState
         Semantics(
             liveRegion: true,
             child: KubusFamilyBrandText(_statusText(l10n, attempt))),
-      if (running && !attempt.cancelRequested) const InlineLoading(height: 4),
+      // While the artist decides, the attempt waits; a spinner would say it moves.
+      if (running &&
+          !attempt.cancelRequested &&
+          !attempt.maskReviewAwaitingDecision)
+        const InlineLoading(height: 4),
       if (canStart) ...[
         if (attempt != null) const SizedBox(height: KubusSpacing.xs),
         KubusFamilyBrandText(l10n.spatialReconstructionFree),
       ],
       const SizedBox(height: KubusSpacing.sm),
       Wrap(spacing: KubusSpacing.sm, runSpacing: KubusSpacing.sm, children: [
+        if (attempt != null && attempt.maskReviewAwaitingDecision)
+          FilledButton.icon(
+              onPressed: _busy ? null : _openMaskReview,
+              icon: const Icon(Icons.blur_on),
+              label: Text(l10n.spatialMaskReviewOpen)),
         if (canStart)
           FilledButton.icon(
               onPressed: ready && !_busy && !_transferring
