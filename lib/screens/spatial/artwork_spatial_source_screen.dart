@@ -53,6 +53,16 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   bool _overLimit = false;
 
   bool get _activeSession => mounted && _api.isSessionOfAccount(_accountKey);
+
+  /// Whether requests may be sent and their answers shown. While another
+  /// account's switch is being stored, the live token still belongs to the
+  /// other account, and a read sent then would carry that token. See the mask
+  /// review.
+  bool get _readable => _activeSession && _api.authAccountKey == _accountKey;
+
+  /// Whether the attempt must be read again once the session is the screen's
+  /// own: the screen opened, or a read ended, while another account held it.
+  bool _readDue = false;
   String get _artwork => widget.artworkId;
   SpatialReconstruction? get _attempt => _status?.reconstruction;
   bool get _locked => _attempt?.active == true;
@@ -72,7 +82,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   // An attempt runs for minutes to hours on another Node; follow it while it is active.
   void _schedulePoll() {
     _poll?.cancel();
-    if (_locked && _activeSession) {
+    if (_locked && _readable) {
       _poll = Timer(const Duration(seconds: 10), _refresh);
     }
   }
@@ -80,18 +90,33 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   // While the session is another account's, a poll pass finds no session and
   // does not schedule the next one, so the poll stops. The announced change back
   // to this account restarts it here, and the rebuild alone would not: the
-  // attempt would then stay as it was when the session was lost.
+  // attempt would then stay as it was when the session was lost. A screen that
+  // opened, or whose read ended, while another account held the session has no
+  // read to show, so the read is made now, and it starts the poll itself.
   @override
-  void onAccountIdentityChanged() => _schedulePoll();
+  void onAccountIdentityChanged() {
+    if (_readDue && _readable) {
+      _refresh();
+      return;
+    }
+    _schedulePoll();
+  }
 
   Future<void> _refresh() async {
-    if (!_activeSession) return;
+    if (!_readable) {
+      _readDue = true;
+      return;
+    }
+    _readDue = false;
     setState(() => _busy = true);
     try {
       final intake = await _api.getSpatialSourceIntake(_artwork);
       final status =
           intake == null ? null : await _api.getSpatialReconstruction(_artwork);
-      if (!_activeSession) return;
+      if (!_readable) {
+        _readDue = true;
+        return;
+      }
       setState(() {
         _intake = intake;
         _status = status;
@@ -103,10 +128,14 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
               .map((file) => MapEntry(file.id, file)));
       });
     } catch (_) {
-      if (_activeSession) setState(() => _failed = true);
+      if (_readable) {
+        setState(() => _failed = true);
+      } else {
+        _readDue = true;
+      }
     } finally {
       _endBusy();
-      if (_activeSession) _schedulePoll();
+      if (_readable) _schedulePoll();
     }
   }
 
@@ -456,7 +485,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
       ..sort((left, right) => left.name.compareTo(right.name));
     return Scaffold(
       appBar: AppBar(title: Text(l10n.spatialSourceTitle)),
-      body: !_activeSession
+      body: !_readable
           ? Center(child: Text(l10n.spatialDraftUploadUnavailable))
           : ListView(padding: const EdgeInsets.all(KubusSpacing.lg), children: [
               Text(l10n.spatialSourceFormats),
