@@ -1,0 +1,378 @@
+import 'package:art_kubus/models/spatial_mask_review.dart';
+import 'package:art_kubus/models/spatial_source_intake.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Map<String, dynamic> _region(int index, String kind, [List<num>? box]) => {
+      'index': index,
+      'kind': kind,
+      'box': box ?? [0.1, 0.2, 0.3, 0.4],
+    };
+
+Map<String, dynamic> _photo(String name, List<Map<String, dynamic>> regions) =>
+    {
+      'name': name,
+      'kind': 'photo',
+      'input': '$name.jpg',
+      'width': 1600,
+      'height': 1200,
+      'regions': regions,
+      'thumbUrl':
+          '/api/spatial/reconstructions/r/mask-review/images/thumb/$name',
+      if (regions.isNotEmpty)
+        'originalUrl':
+            '/api/spatial/reconstructions/r/mask-review/images/original/$name',
+    };
+
+Map<String, dynamic> _attempt(Map<String, dynamic>? maskReview,
+        {String state = 'preparing'}) =>
+    {
+      'id': 'attempt-1',
+      'attempt': 1,
+      'state': state,
+      'stage': 'awaiting_mask_review',
+      'feedback': <String, dynamic>{},
+      if (maskReview != null) 'maskReview': maskReview,
+    };
+
+void main() {
+  group('attempt view', () {
+    test('parses an awaiting review with its set counts and decided time', () {
+      final attempt = SpatialReconstruction.fromJson(_attempt({
+        'required': true,
+        'state': 'awaiting',
+        'counts': {'images': 3, 'regions': 4, 'flagged': 1},
+        'decidedAt': null,
+      }));
+      expect(attempt.maskReview.isRequired, isTrue);
+      expect(attempt.maskReview.state, 'awaiting');
+      expect(attempt.maskReview.counts!.images, 3);
+      expect(attempt.maskReview.counts!.flagged, 1);
+      expect(attempt.maskReview.decidedAt, isNull);
+      expect(attempt.maskReviewAwaitingDecision, isTrue);
+    });
+
+    test('parses a decided review with the artist counts and the time', () {
+      final attempt = SpatialReconstruction.fromJson(_attempt({
+        'required': true,
+        'state': 'decided',
+        'counts': {
+          'images': 3,
+          'shownNotAFace': 1,
+          'shownConsent': 2,
+          'addedMasks': 0,
+          'excludedImages': 1,
+        },
+        'decidedAt': '2026-11-28T10:15:00Z',
+      }));
+      expect(attempt.maskReview.counts!.shownConsent, 2);
+      expect(attempt.maskReview.counts!.excludedImages, 1);
+      expect(attempt.maskReview.decidedAt, isNotNull);
+      expect(attempt.maskReviewAwaitingDecision, isFalse);
+    });
+
+    test('no maskReview key means no review and nothing to decide', () {
+      final attempt = SpatialReconstruction.fromJson(_attempt(null));
+      expect(attempt.maskReview.isRequired, isFalse);
+      expect(attempt.maskReview.state, isNull);
+      expect(attempt.maskReview.counts, isNull);
+      expect(attempt.maskReviewAwaitingDecision, isFalse);
+    });
+
+    test('the closed state has no review action', () {
+      final attempt = SpatialReconstruction.fromJson(_attempt({
+        'required': true,
+        'state': 'closed',
+        'counts': null,
+        'decidedAt': null,
+      }));
+      expect(attempt.maskReview.state, 'closed');
+      expect(attempt.maskReviewAwaitingDecision, isFalse);
+    });
+
+    test('an awaiting review of an ended attempt is not actionable', () {
+      for (final state in ['failed', 'cancelled', 'ready']) {
+        final attempt = SpatialReconstruction.fromJson(_attempt({
+          'required': true,
+          'state': 'awaiting',
+          'counts': null,
+          'decidedAt': null,
+        }, state: state));
+        expect(attempt.maskReview.state, 'awaiting', reason: state);
+        expect(attempt.maskReviewAwaitingDecision, isFalse, reason: state);
+      }
+    });
+
+    test('recognises the mask review problem codes, and no others', () {
+      for (final code in [
+        'mask_review_expired',
+        'mask_review_unsupported',
+        'mask_review_failed',
+        'mask_review_incomplete',
+        'mask_review_invalid',
+        'mask_review_too_many_regions',
+        'face_masking_failed',
+      ]) {
+        final attempt = SpatialReconstruction.fromJson({
+          ..._attempt(null, state: 'failed'),
+          'problemCode': code,
+        });
+        expect(attempt.maskReviewProblem, isTrue, reason: code);
+        expect(attempt.faceReviewRequired, isFalse, reason: code);
+      }
+      final other = SpatialReconstruction.fromJson({
+        ..._attempt(null, state: 'failed'),
+        'problemCode': 'processing_failed',
+      });
+      expect(other.maskReviewProblem, isFalse);
+    });
+  });
+
+  group('review set', () {
+    test('parses images, regions and the notice version', () {
+      final set = SpatialMaskReviewSet.fromJson({
+        'state': 'awaiting',
+        'noticeVersion': 'mask-review-notice/1',
+        'counts': {'images': 2, 'regions': 1, 'flagged': 1},
+        'decision': null,
+        'images': [
+          _photo('photo_00000', [
+            _region(0, 'flagged', [0.0, 0.0, 0.5, 0.5]),
+          ]),
+          {
+            'name': 'video_00001',
+            'kind': 'frame',
+            'input': 'orbit.mp4',
+            'seconds': 3.2,
+            'width': 1920,
+            'height': 1080,
+            'regions': <Map<String, dynamic>>[],
+            'thumbUrl':
+                '/api/spatial/reconstructions/r/mask-review/images/thumb/video_00001',
+          },
+        ],
+      });
+      expect(set.awaitingDecision, isTrue);
+      expect(set.noticeIsCurrent, isTrue);
+      expect(set.images, hasLength(2));
+
+      final photo = set.images.first;
+      expect(photo.name, 'photo_00000');
+      expect(photo.isVideoFrame, isFalse);
+      expect(photo.hasRegions, isTrue);
+      expect(photo.hasFlagged, isTrue);
+      expect(photo.aspectRatio, closeTo(1600 / 1200, 1e-9));
+      expect(photo.regions.single.flagged, isTrue);
+      expect(photo.regions.single.box, [0.0, 0.0, 0.5, 0.5]);
+
+      final frame = set.images[1];
+      expect(frame.isVideoFrame, isTrue);
+      expect(frame.seconds, closeTo(3.2, 1e-9));
+      expect(frame.hasRegions, isFalse);
+      expect(frame.hasFlagged, isFalse);
+    });
+
+    test('a masked region is not flagged', () {
+      final set = SpatialMaskReviewSet.fromJson({
+        'state': 'awaiting',
+        'noticeVersion': 'mask-review-notice/1',
+        'images': [
+          _photo('photo_00000', [_region(0, 'masked')]),
+        ],
+      });
+      expect(set.images.single.regions.single.flagged, isFalse);
+      expect(set.images.single.hasFlagged, isFalse);
+    });
+
+    test('an empty or closed view lists nothing and marks no current notice',
+        () {
+      final set = SpatialMaskReviewSet.fromJson({
+        'state': 'closed',
+        'noticeVersion': 'mask-review-notice/2',
+        'images': <Map<String, dynamic>>[],
+      });
+      expect(set.awaitingDecision, isFalse);
+      expect(set.noticeIsCurrent, isFalse);
+      expect(set.images, isEmpty);
+      expect(set.counts, isNull);
+      expect(set.decision, isNull);
+    });
+  });
+
+  group('decisions', () {
+    SpatialMaskReviewImage photo(String name, List<SpatialMaskRegion> regions) {
+      return SpatialMaskReviewImage.fromJson({
+        'name': name,
+        'kind': 'photo',
+        'input': '$name.jpg',
+        'width': 100,
+        'height': 100,
+        'regions': [
+          for (final region in regions)
+            {
+              'index': region.index,
+              'kind': region.flagged ? 'flagged' : 'masked',
+              'box': region.box,
+            },
+        ],
+      });
+    }
+
+    SpatialMaskRegion region(int index, {bool flagged = false}) =>
+        SpatialMaskRegion.fromJson({
+          'index': index,
+          'kind': flagged ? 'flagged' : 'masked',
+          'box': [0.0, 0.0, 0.5, 0.5],
+        });
+
+    test('a masked area starts blurred and a flagged area starts undecided',
+        () {
+      final image = photo('photo_00000', [region(0), region(1, flagged: true)]);
+      final decisions = SpatialMaskDecisions([image]);
+      expect(decisions.choiceFor(image, image.regions[0])!.action,
+          SpatialMaskAction.blur);
+      expect(decisions.choiceFor(image, image.regions[1]), isNull);
+    });
+
+    test(
+        'nothing sends until the notice is ticked and flagged areas are decided',
+        () {
+      final image = photo('photo_00000', [region(0, flagged: true)]);
+      final decisions = SpatialMaskDecisions([image]);
+      expect(decisions.canSend, isFalse);
+      decisions.noticeAccepted = true;
+      expect(decisions.canSend, isFalse, reason: 'flagged area undecided');
+      decisions.choose(image, image.regions[0], SpatialMaskAction.notAFace);
+      expect(decisions.canSend, isTrue);
+    });
+
+    test('a permission choice needs its attestation before it counts', () {
+      final image = photo('photo_00000', [region(0, flagged: true)]);
+      final decisions = SpatialMaskDecisions([image])..noticeAccepted = true;
+      decisions.choose(image, image.regions[0], SpatialMaskAction.permission);
+      expect(decisions.canSend, isFalse);
+      decisions.choose(image, image.regions[0], SpatialMaskAction.permission,
+          attested: true);
+      expect(decisions.canSend, isTrue);
+    });
+
+    test('a choice other than permission drops an earlier attestation and note',
+        () {
+      final image = photo('photo_00000', [region(0)]);
+      final decisions = SpatialMaskDecisions([image]);
+      decisions.choose(image, image.regions[0], SpatialMaskAction.permission,
+          attested: true, note: 'the artist herself');
+      decisions.choose(image, image.regions[0], SpatialMaskAction.notAFace);
+      final choice = decisions.choiceFor(image, image.regions[0])!;
+      expect(choice.attested, isFalse);
+      expect(choice.note, isEmpty);
+    });
+
+    test('leaving every image out is refused, and one kept image is enough',
+        () {
+      final first = photo('photo_00000', const []);
+      final second = photo('photo_00001', const []);
+      final decisions = SpatialMaskDecisions([first, second])
+        ..noticeAccepted = true
+        ..setLeftOut('photo_00000', true)
+        ..setLeftOut('photo_00001', true);
+      expect(decisions.canSend, isFalse);
+      decisions.setLeftOut('photo_00001', false);
+      expect(decisions.canSend, isTrue);
+    });
+
+    test('a left-out image needs no decision for its flagged areas', () {
+      final image = photo('photo_00000', [region(0, flagged: true)]);
+      final other = photo('photo_00001', const []);
+      final decisions = SpatialMaskDecisions([image, other])
+        ..noticeAccepted = true
+        ..setLeftOut('photo_00000', true);
+      expect(decisions.canSend, isTrue);
+    });
+
+    test(
+        'the request body names every image and every area, with the reduced form',
+        () {
+      final kept = photo('photo_00000', [
+        region(0),
+        region(1, flagged: true),
+        region(2, flagged: true),
+        region(3, flagged: true),
+      ]);
+      final left = photo('photo_00001', [region(0, flagged: true)]);
+      final plain = photo('photo_00002', const []);
+      final decisions = SpatialMaskDecisions([kept, left, plain])
+        ..noticeAccepted = true
+        ..setLeftOut('photo_00001', true);
+      decisions.choose(kept, kept.regions[1], SpatialMaskAction.notAFace);
+      decisions.choose(kept, kept.regions[2], SpatialMaskAction.permission,
+          attested: true, note: '  the artist herself\u0000  ');
+      decisions.choose(kept, kept.regions[3], SpatialMaskAction.permission,
+          attested: true);
+
+      expect(decisions.requestBody(), {
+        'noticeVersion': 'mask-review-notice/1',
+        'noticeAccepted': true,
+        'images': {
+          'photo_00000': {
+            'exclude': false,
+            'regions': {
+              '0': {'action': 'mask'},
+              '1': {'action': 'show', 'reason': 'not_a_face'},
+              '2': {
+                'action': 'show',
+                'reason': 'consent',
+                'consentAttested': true,
+                'note': 'the artist herself',
+              },
+              '3': {
+                'action': 'show',
+                'reason': 'consent',
+                'consentAttested': true,
+              },
+            },
+          },
+          'photo_00001': {'exclude': true},
+          'photo_00002': {'exclude': false, 'regions': <String, dynamic>{}},
+        },
+      });
+    });
+
+    test('an incomplete set cannot build a body', () {
+      final image = photo('photo_00000', [region(0, flagged: true)]);
+      final decisions = SpatialMaskDecisions([image]);
+      expect(decisions.requestBody, throwsStateError);
+    });
+
+    test(
+        'the note is trimmed, stripped of control characters and capped at 200',
+        () {
+      expect(cleanSpatialMaskNote('  hi\n there\t '), 'hi there');
+      final long = 'a' * 250;
+      expect(cleanSpatialMaskNote(long), 'a' * 200);
+      // Code points, not UTF-16 units: an emoji counts once.
+      final emoji = '😀' * 201;
+      expect(cleanSpatialMaskNote(emoji).runes.length, 200);
+      expect(cleanSpatialMaskNote('   '), isEmpty);
+    });
+
+    test('summary counts match what the backend will count', () {
+      final kept = photo('photo_00000', [
+        region(0),
+        region(1, flagged: true),
+        region(2, flagged: true),
+      ]);
+      final left = photo('photo_00001', [region(0, flagged: true)]);
+      final decisions = SpatialMaskDecisions([kept, left])
+        ..noticeAccepted = true
+        ..setLeftOut('photo_00001', true);
+      decisions.choose(kept, kept.regions[1], SpatialMaskAction.notAFace);
+      decisions.choose(kept, kept.regions[2], SpatialMaskAction.permission,
+          attested: true);
+      final summary = decisions.summary();
+      expect(summary.leftOut, 1);
+      expect(summary.blurred, 1);
+      expect(summary.notAFace, 1);
+      expect(summary.permission, 1);
+    });
+  });
+}
