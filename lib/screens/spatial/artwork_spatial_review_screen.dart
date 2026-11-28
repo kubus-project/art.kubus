@@ -97,12 +97,15 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
 
   late final bool _constrained = SpatialDeviceClass.constrained;
 
-  bool get _inSession => mounted && _api.isSessionOfAccount(_accountKey);
-
   /// Whether requests may be sent and their answers shown. While another
   /// account's switch is being stored, the live token still belongs to the other
-  /// account, and a read sent then would carry that token. See the mask review.
-  bool get _readable => _inSession && _api.authAccountKey == _accountKey;
+  /// account, and a request sent then would carry that token. That holds for the
+  /// submit and the retirement as much as for the reads: a submission made then
+  /// would be stored under the other account's token. See the mask review.
+  bool get _readable =>
+      mounted &&
+      _api.isSessionOfAccount(_accountKey) &&
+      _api.authAccountKey == _accountKey;
 
   /// Whether the review must be read again once its own session is back: it
   /// was built, or a read ended, while another account held the session.
@@ -208,7 +211,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   }
 
   Future<Uint8List> _preview() async {
-    if (!_inSession) throw StateError('Spatial preview session changed');
+    if (!_readable) throw StateError('Spatial preview session changed');
     final lightweight = _previewIsLightweight;
     final shown = _previewDraft;
     // The view this request was made for. The artist may have moved to the
@@ -218,11 +221,11 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     // artist has moved on were never shown, so they are not a review of that
     // variant, however well they verify.
     final attempt = _previewAttempt;
-    bool onScreen() => _inSession && _showPreview && attempt == _previewAttempt;
+    bool onScreen() => _readable && _showPreview && attempt == _previewAttempt;
     try {
       final bytes =
           await _api.getSpatialDraftPreview(_draft, lightweight: lightweight);
-      if (!_inSession ||
+      if (!_readable ||
           crypto.sha256.convert(bytes).toString() != shown.sha256) {
         throw StateError('Spatial preview could not be verified');
       }
@@ -271,7 +274,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   Future<void> _submit() async {
     final details = _details;
     final capture = _captureDate;
-    if (!_inSession ||
+    if (!_readable ||
         _busy ||
         !_confirmed ||
         !_variantsOpened ||
@@ -336,35 +339,35 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
       // In its own session the screen shows the submission's new state. Once
       // the account has changed the submission is still accepted, so the screen
       // leaves rather than sit on the unavailable state with the submit made.
-      if (_inSession) {
+      if (_readable) {
         await _refresh();
       } else if (mounted && Navigator.canPop(context)) {
         Navigator.of(context).pop();
       }
     } catch (error) {
-      if (_inSession) {
-        final refused = error is BackendApiRequestException &&
-            error.statusCode == 422 &&
-            error.apiCode == _variantsNotReviewedCode;
-        setState(() {
+      if (!mounted) return;
+      final refused = error is BackendApiRequestException &&
+          error.statusCode == 422 &&
+          error.apiCode == _variantsNotReviewedCode;
+      setState(() {
+        // The refusal is shown only in the artist's own session. The busy flag
+        // is this screen's own, so it is cleared whatever the session is now.
+        if (_readable) {
           _failed = true;
           _variantsRefused = refused;
-          // The backend did not read both variants as reviewed, so the ones
-          // opened here must be opened again before a submit can be enabled.
-          // Without this the same submit would be refused again.
-          if (refused) _openedVariants.clear();
-          _busy = false;
-        });
-      } else if (mounted) {
-        // The send ended while another account was signed in. Its busy flag is
-        // this screen's own, so it is cleared here too.
-        setState(() => _busy = false);
-      }
+        }
+        // The backend did not read both variants as reviewed, so the ones opened
+        // here must be opened again before a submit can be enabled, whichever
+        // session the refusal came in. Without this the same submit would be
+        // refused again.
+        if (refused) _openedVariants.clear();
+        _busy = false;
+      });
     }
   }
 
   Future<void> _newCandidate(Map<String, dynamic> prior) async {
-    if (!_inSession || _busy) return;
+    if (!_readable || _busy) return;
     setState(() {
       _busy = true;
       _failed = false;
@@ -380,7 +383,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
       // The busy flag is cleared whatever the session is now (see _refresh).
       if (!mounted) return;
       setState(() {
-        if (_inSession) _failed = true;
+        if (_readable) _failed = true;
         _busy = false;
       });
     }
@@ -531,7 +534,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     return Scaffold(
       appBar: AppBar(title: Text(l10n.spatialReviewTitle)),
       body: !_readable
-          ? Center(child: Text(l10n.spatialDraftUploadUnavailable))
+          ? Center(child: Text(l10n.spatialAccountSignInRequired))
           : ListView(
               padding: const EdgeInsets.all(KubusSpacing.lg),
               children: [
@@ -622,7 +625,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                                           initialDate: _captureDate ?? now,
                                           firstDate: DateTime(1900),
                                           lastDate: now);
-                                      if (_inSession && date != null) {
+                                      if (_readable && date != null) {
                                         setState(() => _captureDate = date);
                                       }
                                     },
