@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -111,6 +112,11 @@ void main() {
   late List<Uri> previews;
   var failPreview = false;
   var sendOtherLightBytes = false;
+  // Holds the full variant's answer back, so a test can finish it after the
+  // artist has moved to the lightweight variant.
+  Completer<void>? holdFull;
+  var failLightweight = false;
+  var failFull = false;
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -124,6 +130,9 @@ void main() {
     previews = <Uri>[];
     failPreview = false;
     sendOtherLightBytes = false;
+    holdFull = null;
+    failLightweight = false;
+    failFull = false;
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == '${base()}/submission') {
         if (request.method == 'POST') {
@@ -133,8 +142,11 @@ void main() {
       }
       if (request.url.path == '${base()}/preview') {
         previews.add(request.url);
-        if (failPreview) return http.Response('nope', 500);
         final light = request.url.queryParameters['variant'] == 'lightweight';
+        if (!light && holdFull != null) await holdFull!.future;
+        if (failPreview || (light ? failLightweight : failFull)) {
+          return http.Response('nope', 500);
+        }
         if (light && sendOtherLightBytes) {
           return http.Response.bytes(otherLightBytes, 200);
         }
@@ -301,6 +313,47 @@ void main() {
     await tapText(tester, 'Lightweight preview (16 B)');
     expect(find.text('loaded 16'), findsOneWidget);
     expect(submitEnabled(tester), isTrue);
+    await unmount(tester);
+  });
+
+  // On a desktop device the full variant is shown first. Its answer is held,
+  // the artist moves to the lightweight variant, which fails, and then the full
+  // bytes arrive and verify.
+  testWidgets(
+      'a late success of the variant that is no longer shown does not clear the failure on screen',
+      (tester) async {
+    holdFull = Completer<void>();
+    failLightweight = true;
+    await mount(tester, candidate());
+    await tapText(tester, 'Open private preview');
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(find.text('The preview could not be loaded. You can try again.'),
+        findsOneWidget);
+
+    // The full bytes verify, so that variant counts as opened, but the
+    // lightweight view on screen still failed and keeps its message.
+    holdFull!.complete();
+    await settle(tester);
+    expect(find.text('The preview could not be loaded. You can try again.'),
+        findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets(
+      'a late failure of the variant that is no longer shown is not shown on screen',
+      (tester) async {
+    holdFull = Completer<void>();
+    failFull = true;
+    await mount(tester, candidate());
+    await tapText(tester, 'Open private preview');
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(find.text('loaded 16'), findsOneWidget);
+
+    holdFull!.complete();
+    await settle(tester);
+    expect(find.text('The preview could not be loaded. You can try again.'),
+        findsNothing);
+    expect(find.text('loaded 16'), findsOneWidget);
     await unmount(tester);
   });
 
