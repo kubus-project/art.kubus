@@ -1,0 +1,379 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/kubus_node_models.dart';
+import 'package:art_kubus/models/spatial_upload_draft.dart';
+import 'package:art_kubus/providers/kubus_node_provider.dart';
+import 'package:art_kubus/screens/spatial/artwork_spatial_review_screen.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/spatial_device_class.dart';
+import 'package:crypto/crypto.dart' as crypto;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/account_session_fixture.dart';
+
+/// Stands in for the spatial viewer: it asks for the private bytes exactly as
+/// the real viewer does and shows what came back.
+class _FakeViewer extends StatefulWidget {
+  const _FakeViewer({required this.privateBytes});
+
+  final Future<Uint8List> Function() privateBytes;
+
+  @override
+  State<_FakeViewer> createState() => _FakeViewerState();
+}
+
+class _FakeViewerState extends State<_FakeViewer> {
+  String _text = 'loading';
+
+  @override
+  void initState() {
+    super.initState();
+    widget.privateBytes().then((bytes) {
+      if (mounted) setState(() => _text = 'loaded ${bytes.length}');
+    }, onError: (Object _) {
+      if (mounted) setState(() => _text = 'viewer failed');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(_text);
+}
+
+void main() {
+  final api = BackendApiService();
+  // GET and POST responses are reused by URL, so every test gets its own id.
+  var runs = 0;
+  late String draftId;
+  String base() => '/api/publications/spatial/drafts/artwork-1/$draftId';
+  final fullBytes = Uint8List.fromList(List<int>.filled(64, 1));
+  final lightBytes = Uint8List.fromList(List<int>.filled(16, 2));
+  // The lightweight size, but other bytes: its digest must refuse it.
+  final otherLightBytes = Uint8List.fromList(List<int>.filled(16, 3));
+
+  String sha(Uint8List bytes) => crypto.sha256.convert(bytes).toString();
+
+  Map<String, dynamic> draftJson(String id, Uint8List bytes) => {
+        'id': id,
+        'artworkId': 'artwork-1',
+        'origin': 'reconstruction',
+        'fileName': 'reconstruction.ply',
+        'format': 'ply',
+        'sizeBytes': bytes.length,
+        'receivedBytes': bytes.length,
+        'sha256': sha(bytes),
+        'state': 'ready',
+        'chunkSizeBytes': 4194304,
+      };
+
+  SpatialUploadDraft candidate({bool withLightweight = true}) =>
+      SpatialUploadDraft.fromJson({
+        ...draftJson(draftId, fullBytes),
+        if (withLightweight)
+          'lightweight': draftJson('$draftId-light', lightBytes),
+      });
+
+  http.Response ok(Object data) =>
+      http.Response(jsonEncode({'success': true, 'data': data}), 200);
+
+  // An earlier submission asked for information, so the form is open again and
+  // the artist can submit. The marker and the capture date come from it.
+  Map<String, dynamic> reviewDetails() => {
+        'submission': {
+          'id': 'submission-1',
+          'revision': 1,
+          'state': 'information_required',
+          'markerId': 'marker-1',
+          'capturedAt': '2026-05-01T00:00:00.000Z',
+          'capturedBy': 'The artist',
+          'transform': null,
+        },
+        'markers': [
+          {'id': 'marker-1', 'name': 'Wall'}
+        ],
+        'attributions': <Object>[],
+        'artworkTitle': 'Mural',
+        'ownerAccountId': 'review-owner',
+        'requiredScopes': <String, Object>{'capture': true},
+        'grant': {
+          'validFrom': '2026-01-01T00:00:00.000Z',
+          'validUntil': '2027-01-01T00:00:00.000Z',
+          'status': 'active',
+        },
+      };
+
+  late List<Map<String, dynamic>> posts;
+  late List<Uri> previews;
+  var failPreview = false;
+  var sendOtherLightBytes = false;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // A fresh credential store per test, so one test's pending storage read
+    // cannot hold up the next test's requests.
+    api.resetCredentialStoreForTesting();
+    api.setAuthTokenForTesting(
+        AccountSessionFixture.jwt(accountId: 'review-owner'));
+    draftId = 'variants-${runs++}';
+    posts = <Map<String, dynamic>>[];
+    previews = <Uri>[];
+    failPreview = false;
+    sendOtherLightBytes = false;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '${base()}/submission') {
+        if (request.method == 'POST') {
+          posts.add(jsonDecode(request.body) as Map<String, dynamic>);
+        }
+        return ok(reviewDetails());
+      }
+      if (request.url.path == '${base()}/preview') {
+        previews.add(request.url);
+        if (failPreview) return http.Response('nope', 500);
+        final light = request.url.queryParameters['variant'] == 'lightweight';
+        if (light && sendOtherLightBytes) {
+          return http.Response.bytes(otherLightBytes, 200);
+        }
+        return http.Response.bytes(light ? lightBytes : fullBytes, 200);
+      }
+      return http.Response('{}', 404);
+    }));
+  });
+
+  tearDown(() {
+    api.setAuthTokenForTesting(null);
+    SpatialDeviceClass.debugSignals = null;
+  });
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 30; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+  }
+
+  Future<void> mount(WidgetTester tester, SpatialUploadDraft draft) async {
+    // Tall enough that the preview, the form and the submit are all on screen,
+    // so no test has to scroll back up to a control it already used.
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ChangeNotifierProvider<KubusNodeProvider?>.value(
+          value: KubusNodeProvider(),
+          child: ArtworkSpatialReviewScreen(
+            draft: draft,
+            posterUrl: 'https://example.test/poster.jpg',
+            viewerBuilder: (content, node, privateBytes, poster) =>
+                _FakeViewer(privateBytes: privateBytes),
+          ),
+        ),
+      ));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await settle(tester);
+  }
+
+  Future<void> tapFinder(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pump();
+    await tester.runAsync(() async {
+      await tester.tap(finder);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await settle(tester);
+  }
+
+  Future<void> tapText(WidgetTester tester, String text) =>
+      tapFinder(tester, find.text(text));
+
+  /// Fills the two required fields and ticks the confirmation.
+  Future<void> completeForm(WidgetTester tester) async {
+    final summary =
+        find.widgetWithText(TextFormField, 'Private rights summary');
+    await tester.ensureVisible(summary);
+    await tester.enterText(summary, 'Permission on file');
+    final document = find.widgetWithText(
+        TextFormField, 'Private permission record reference');
+    await tester.ensureVisible(document);
+    await tester.enterText(document, 'REC-1');
+    await settle(tester);
+    await tapFinder(tester, find.byType(CheckboxListTile));
+  }
+
+  Finder submitButton() =>
+      find.widgetWithText(FilledButton, 'Submit for review');
+
+  bool submitEnabled(WidgetTester tester) =>
+      tester.widget<FilledButton>(submitButton()).onPressed != null;
+
+  ChoiceChip chip(WidgetTester tester, String text) =>
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, text));
+
+  const explainerLine =
+      'The lightweight preview keeps the base colour but drops colour that '
+      'changes with the viewing angle. Phones and the homepage load it.';
+  const whyLine =
+      'Open both previews, full quality and lightweight, before you submit.';
+  const variantsLine =
+      'The review covers both variants: full quality (64 B) and lightweight '
+      'preview (16 B).';
+
+  Future<void> unmount(WidgetTester tester) =>
+      tester.pumpWidget(const SizedBox.shrink());
+
+  testWidgets(
+      'submit stays disabled until both variants are opened, and says why',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    await mount(tester, candidate());
+    await completeForm(tester);
+
+    expect(submitEnabled(tester), isFalse);
+    expect(find.text(whyLine), findsOneWidget);
+    expect(find.text(variantsLine), findsOneWidget);
+
+    await tapText(tester, 'Open private preview');
+    // A desktop device opens the full file on its own. Both sizes stay on the
+    // control, with the explanation under it.
+    expect(find.text('loaded 64'), findsOneWidget);
+    expect(chip(tester, 'Full quality (64 B)').selected, isTrue);
+    expect(chip(tester, 'Lightweight preview (16 B)').selected, isFalse);
+    expect(find.text(explainerLine), findsOneWidget);
+    expect(submitEnabled(tester), isFalse);
+    expect(find.text(whyLine), findsOneWidget);
+
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(find.text('loaded 16'), findsOneWidget);
+    expect(submitEnabled(tester), isTrue);
+    expect(find.text(whyLine), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('a constrained device must open the full variant before submit',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(nativeMobile: true);
+    await mount(tester, candidate());
+    await completeForm(tester);
+    await tapText(tester, 'Open private preview');
+
+    // The lightweight file opens first on a constrained device. The full file
+    // keeps its explanation that it is the larger download.
+    expect(find.text('loaded 16'), findsOneWidget);
+    expect(chip(tester, 'Lightweight preview (16 B)').selected, isTrue);
+    expect(
+        find.byTooltip('Load the full-quality model. It is a larger download.'),
+        findsOneWidget);
+    expect(submitEnabled(tester), isFalse);
+
+    await tapText(tester, 'Full quality (64 B)');
+    expect(find.text('loaded 64'), findsOneWidget);
+    expect(submitEnabled(tester), isTrue);
+    await unmount(tester);
+  });
+
+  testWidgets('bytes that fail the digest check do not count as opened',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(nativeMobile: true);
+    sendOtherLightBytes = true;
+    await mount(tester, candidate());
+    await completeForm(tester);
+    await tapText(tester, 'Open private preview');
+
+    expect(find.text('viewer failed'), findsOneWidget);
+    await tapText(tester, 'Full quality (64 B)');
+    expect(find.text('loaded 64'), findsOneWidget);
+    expect(submitEnabled(tester), isFalse);
+
+    sendOtherLightBytes = false;
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(find.text('loaded 16'), findsOneWidget);
+    expect(submitEnabled(tester), isTrue);
+    await unmount(tester);
+  });
+
+  testWidgets('a failed variant can be retried from its own option',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(nativeMobile: true);
+    failPreview = true;
+    await mount(tester, candidate());
+    await tapText(tester, 'Open private preview');
+
+    expect(find.text('viewer failed'), findsOneWidget);
+    expect(find.text('The preview could not be loaded. You can try again.'),
+        findsOneWidget);
+
+    // The transport retries a failed request on its own, so count only the
+    // requests the retry tap adds.
+    final failedRequests = previews.length;
+    failPreview = false;
+    // Tapping the variant already on screen asks for its bytes again.
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(previews.length, greaterThan(failedRequests));
+    expect(previews.last.queryParameters['variant'], 'lightweight');
+    expect(find.text('loaded 16'), findsOneWidget);
+    expect(find.text('The preview could not be loaded. You can try again.'),
+        findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets(
+      'the request names both variants once both were opened and '
+      'confirmed', (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    await mount(tester, candidate());
+    await tapText(tester, 'Open private preview');
+    await tapText(tester, 'Lightweight preview (16 B)');
+    await completeForm(tester);
+
+    expect(submitEnabled(tester), isTrue);
+    expect(find.text(variantsLine), findsOneWidget);
+    await tapFinder(tester, submitButton());
+
+    expect(posts, hasLength(1));
+    final body = posts.single;
+    expect(body['variantsReviewed'], ['full', 'lightweight']);
+    expect(body['markerId'], 'marker-1');
+    expect(body['expectedSubmissionId'], 'submission-1');
+    expect(body['expectedRevision'], 1);
+    await unmount(tester);
+  });
+
+  testWidgets(
+      'a candidate without a lightweight companion is reviewed as before',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    await mount(tester, candidate(withLightweight: false));
+
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.text(explainerLine), findsNothing);
+    expect(
+        find.textContaining('The review covers both variants'), findsNothing);
+    await completeForm(tester);
+
+    // No preview was opened, and the submit is open all the same.
+    expect(find.text(whyLine), findsNothing);
+    expect(submitEnabled(tester), isTrue);
+    await tapFinder(tester, submitButton());
+
+    expect(posts, hasLength(1));
+    expect(posts.single.containsKey('variantsReviewed'), isFalse);
+    await unmount(tester);
+  });
+}
