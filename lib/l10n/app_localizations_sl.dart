@@ -19775,10 +19775,10 @@ class AppLocalizationsSl extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# zamegljenih območij',
-      few: '# zamegljena območja',
-      two: '# zamegljeni območji',
-      one: '# zamegljeno območje',
+      other: '$count zamegljenih območij',
+      few: '$count zamegljena območja',
+      two: '$count zamegljeni območji',
+      one: '$count zamegljeno območje',
     );
     return '$_temp0';
   }

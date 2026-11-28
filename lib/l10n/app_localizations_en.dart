@@ -19584,8 +19584,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# blurred areas',
-      one: '# blurred area',
+      other: '$count blurred areas',
+      one: '$count blurred area',
     );
     return '$_temp0';
   }

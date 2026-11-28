@@ -33966,7 +33966,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewTileBlurred.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one {# blurred area} other {# blurred areas}}'**
+  /// **'{count, plural, one {{count} blurred area} other {{count} blurred areas}}'**
   String spatialMaskReviewTileBlurred(int count);
 
   /// No description provided for @spatialMaskReviewTileNone.
