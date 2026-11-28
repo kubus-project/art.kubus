@@ -26,6 +26,19 @@ final Uint8List _jpeg = base64Decode(
 const _base = '/api/spatial/reconstructions/attempt-1/mask-review';
 const _notice = 'mask-review-notice/1';
 
+/// Two sets of the same review: the one the Node posted first, and the one it
+/// posted after it replaced the first. Each is a SHA-256 as the backend writes
+/// it, 64 lowercase hex digits.
+const String _digestA =
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const String _digestB =
+    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
+/// What the artist reads when the Node replaced the set under the decisions:
+/// the choices are cleared and the review is read again (contract 34).
+const _choicesCleared =
+    'The photos were prepared again, so your choices were cleared. Check the blurred areas once more.';
+
 /// The account the review opens for. The screen is passed it, as the source
 /// screen passes its own account.
 const _owner = 'mask-review-owner';
@@ -63,6 +76,20 @@ Map<String, dynamic> _image(
       if (regions.isNotEmpty) 'originalUrl': '$_base/images/original/$name',
     };
 
+/// The pictures as the artist's read gives them: each address names the set it
+/// belongs to in its `set` query parameter (contract 34).
+List<Map<String, dynamic>> _pictures(
+        List<Map<String, dynamic>> images, String? digest) =>
+    [
+      for (final image in images)
+        {
+          ...image,
+          if (digest != null) 'thumbUrl': '${image['thumbUrl']}?set=$digest',
+          if (digest != null && image['originalUrl'] != null)
+            'originalUrl': '${image['originalUrl']}?set=$digest',
+        },
+    ];
+
 // Three images: one with a masked area, one with none, one with a flagged area
 // the artist must decide. The grid shows the flagged one first.
 List<Map<String, dynamic>> get _images => [
@@ -75,13 +102,16 @@ Map<String, dynamic> _set({
   String state = 'awaiting',
   String notice = _notice,
   List<Map<String, dynamic>>? images,
+  // Null is the backend giving no usable digest for the set.
+  String? manifestSha256 = _digestA,
 }) =>
     {
       'state': state,
       'noticeVersion': notice,
+      'manifestSha256': manifestSha256,
       'counts': {'images': 3, 'regions': 2, 'flagged': 1},
       'decision': null,
-      'images': images ?? _images,
+      'images': _pictures(images ?? _images, manifestSha256),
     };
 
 http.Response _ok(Object data) => http.Response(
@@ -126,6 +156,11 @@ void main() {
   // the set by then.
   var reviewReads = 0;
   Map<String, dynamic>? laterSet;
+  // The digest of the latest review read the fake answered. The pictures are
+  // served only for the set the Node holds, which is that digest unless a test
+  // replaces the set on its own (the Node re-posts while the artist looks).
+  String? lastReadDigest;
+  String? imageSetNow;
 
   // Mounts the screen the way the source screen does: pushed from a parent route,
   // so a successful send can pop back to it.
@@ -154,6 +189,11 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(800, 1400);
     addTearDown(tester.view.resetPhysicalSize);
+    http.Response answerSet(Map<String, dynamic> value) {
+      lastReadDigest = value['manifestSha256'] as String?;
+      return _ok(value);
+    }
+
     api.setHttpClient(MockClient((request) async {
       requests.add(request);
       if (request.method == 'GET' && request.url.path == _base) {
@@ -170,14 +210,27 @@ void main() {
           return http.Response('{}', reviewStatusAfterRefusal);
         }
         if (refused && reviewAfterRefusal != null) {
-          return _ok(reviewAfterRefusal!);
+          return answerSet(reviewAfterRefusal!);
         }
-        if (laterSet != null && read > 1) return _ok(laterSet!);
-        return _ok(set ?? _set());
+        if (laterSet != null && read > 1) return answerSet(laterSet!);
+        return answerSet(set ?? _set());
       }
       if (request.method == 'GET' &&
           request.url.path.startsWith('$_base/images/')) {
         if (imageGate != null) await imageGate;
+        // A picture of a set the Node has replaced is refused with the code the
+        // backend sends, and no bytes.
+        final current = imageSetNow ?? lastReadDigest;
+        if (request.url.queryParameters['set'] != current) {
+          return http.Response(
+            jsonEncode({
+              'success': false,
+              'code': 'SPATIAL_MASK_REVIEW_SET_SUPERSEDED',
+            }),
+            409,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         final segments = request.url.pathSegments;
         final kind = segments[segments.length - 2];
         return _jpegResponse(imageBytes?.call(kind));
@@ -304,6 +357,8 @@ void main() {
     reviewStatusAfterRefusal = 200;
     reviewReads = 0;
     laterSet = null;
+    lastReadDigest = null;
+    imageSetNow = null;
   });
 
   tearDown(() => api.setAuthTokenForTesting(null));
@@ -404,6 +459,7 @@ void main() {
     await confirmSend(tester);
 
     expect(posted, {
+      'manifestSha256': _digestA,
       'noticeVersion': 'mask-review-notice/1',
       'noticeAccepted': true,
       'images': {
@@ -594,7 +650,7 @@ void main() {
   });
 
   testWidgets(
-      'images load through the session with a bearer and no token in the address',
+      'images load through the session with a bearer, naming their set, and no token in the address',
       (tester) async {
     await mount(tester);
     final images = requests
@@ -603,7 +659,9 @@ void main() {
     expect(images, isNotEmpty);
     for (final request in images) {
       expect(request.headers['Authorization'], startsWith('Bearer '));
-      expect(request.url.hasQuery, isFalse);
+      // The only query is the set the picture belongs to (contract 34).
+      expect(request.url.queryParameters.keys, ['set']);
+      expect(request.url.queryParameters['set'], _digestA);
       expect(request.url.toString(), isNot(contains('token')));
     }
     await tester.pumpWidget(const SizedBox.shrink());
@@ -652,9 +710,10 @@ void main() {
   });
 
   // A 409 means the review is no longer open for these decisions. Sending again
-  // cannot help, so the review is read again and its closed state shows.
+  // cannot help, so the review is read again and its closed state shows. It is
+  // not a changed set, so the line about cleared choices does not show.
   testWidgets(
-      'a send refused with 409 reads the review again and says it is closed',
+      'a send refused with 409 for another reason reads the review again and says it is closed',
       (tester) async {
     postStatus = 409;
     reviewAfterRefusal = _set(state: 'decided');
@@ -668,6 +727,8 @@ void main() {
     await confirmSend(tester);
     expect(find.text('This review is no longer open for decisions.'),
         findsOneWidget);
+    expect(find.text(_choicesCleared), findsNothing,
+        reason: 'no set changed, so no choice was cleared for that reason');
     expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
     expect(
         find.text('The decisions could not be sent. Try sending them again.'),
@@ -747,7 +808,7 @@ void main() {
       'code': 'SPATIAL_MASK_REVIEW_DECISION_INVALID',
       'field': 'images',
     });
-    reviewAfterRefusal = _set(images: [
+    reviewAfterRefusal = _set(manifestSha256: _digestB, images: [
       _image('photo_00009', 'IMG_9.jpg', [_region(0, 'flagged')]),
     ]);
     await mount(tester);
@@ -773,6 +834,160 @@ void main() {
         reason: 'the refused decisions are not offered again for the new set');
     expect(sendButton(tester).onPressed, isNull,
         reason: 'the decisions made on the refused set are not kept');
+    expect(find.text(_choicesCleared), findsOneWidget,
+        reason: 'the artist is told why the choices are gone');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The Node replaced the set while the artist was deciding: the send is refused
+  // with the backend's code for that, and the artist is told why the choices
+  // are gone.
+  testWidgets(
+      'a send refused because the set was replaced says the choices were cleared',
+      (tester) async {
+    postStatus = 409;
+    postRefusalBody = jsonEncode({
+      'success': false,
+      'code': 'SPATIAL_MASK_REVIEW_SET_SUPERSEDED',
+    });
+    reviewAfterRefusal = _set(manifestSha256: _digestB);
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    await confirmSend(tester);
+
+    expect(
+        requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
+        2,
+        reason: 'the set is read again after the refusal');
+    expect(find.text(_choicesCleared), findsOneWidget);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'the set the Node holds now is the one shown');
+    expect(sendButton(tester).onPressed, isNull,
+        reason: 'the choice made on the replaced set is not carried over');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The class of defect the review found: the Node replaces the set with one
+  // that has the same image names and areas, so a decision made on the old set
+  // still matches the new one by names and counts. The backend refuses it by
+  // the digest, and the screen must not carry the choice to the new set.
+  testWidgets(
+      'a decision made on a set the Node replaced is refused, and the pictures after it name the new set',
+      (tester) async {
+    postStatus = 409;
+    postRefusalBody = jsonEncode({
+      'success': false,
+      'code': 'SPATIAL_MASK_REVIEW_SET_SUPERSEDED',
+    });
+    reviewAfterRefusal = _set(manifestSha256: _digestB);
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    await confirmSend(tester);
+
+    expect(posted!['manifestSha256'], _digestA,
+        reason: 'the choices were made on the first set and name it');
+    final pictureDigests = [
+      for (final request in requests)
+        if (request.method == 'GET' &&
+            request.url.path.startsWith('$_base/images/'))
+          request.url.queryParameters['set'],
+    ];
+    expect(pictureDigests, isNotEmpty);
+    expect(pictureDigests.first, _digestA);
+    expect(pictureDigests.last, _digestB,
+        reason: 'the pictures shown after the refusal are the new set\'s');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget);
+    expect(sendButton(tester).onPressed, isNull,
+        reason: 'the choice made on the first set is not carried over');
+    expect(find.text(_choicesCleared), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The Node replaced the set while the review was being read: the first read
+  // names set A, but the pictures are refused for it (the set is B by then). The
+  // picture refusal reads the review again, so the pictures shown are set B's,
+  // and the artist is told why no choice carried over.
+  testWidgets(
+      'a picture refused for a replaced set reads the review again and shows the new set',
+      (tester) async {
+    laterSet = _set(manifestSha256: _digestB);
+    await mount(tester, beforeReview: () async {
+      imageSetNow = _digestB;
+    });
+    expect(find.byKey(const ValueKey('mask-tile-photo_00000')), findsOneWidget);
+    expect(find.byType(Image), findsWidgets,
+        reason: 'the pictures of the new set are shown');
+    expect(
+        requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
+        2,
+        reason: 'the set is read again after the refusal');
+    final refused = requests.where((r) =>
+        r.url.path.startsWith('$_base/images/') &&
+        r.url.queryParameters['set'] == _digestA);
+    expect(refused, isNotEmpty, reason: 'the first set\'s pictures were asked');
+    expect(
+        requests.where((r) =>
+            r.url.path.startsWith('$_base/images/') &&
+            r.url.queryParameters['set'] == _digestB),
+        isNotEmpty,
+        reason: 'the new set\'s pictures were asked for after the reread');
+    expect(find.text(_choicesCleared), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The detail view of an image shows decisions of the set it was opened on. If
+  // the Node replaces the set while it is open, the picture is refused, so the
+  // detail view closes with the decisions it shows, and the review is read again.
+  testWidgets(
+      'a picture refused for a replaced set closes the open detail view and reads the review again',
+      (tester) async {
+    laterSet = _set(manifestSha256: _digestB);
+    await mount(tester);
+    await openImage(tester, 'photo_00000');
+    expect(detailPicture('photo_00000', original: false), findsOneWidget);
+    // The Node replaces the set while the artist has the image open.
+    imageSetNow = _digestB;
+    await tester.tap(find.text('Original'));
+    await tester.pump();
+    await finishRoute(tester);
+
+    expect(detailPicture('photo_00000', original: true), findsNothing,
+        reason: 'the detail view with the dropped decisions is closed');
+    expect(
+        requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
+        2,
+        reason: 'the set is read again after the refusal');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00000')), findsOneWidget);
+    expect(find.text(_choicesCleared), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // A set that awaits decisions but names no usable digest cannot be bound to
+  // what the artist decides. It is unreadable (with a retry), not a closed review.
+  testWidgets(
+      'a review awaiting decisions that names no usable set digest is unreadable, not closed',
+      (tester) async {
+    await mount(tester, set: _set(manifestSha256: null));
+    expect(find.text('The review could not be loaded. Try again.'),
+        findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('This review is no longer open for decisions.'),
+        findsNothing);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(
+        requests.where((r) => r.url.path.startsWith('$_base/images/')), isEmpty,
+        reason: 'no picture is asked for without a set to name');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1312,7 +1527,7 @@ void main() {
   testWidgets(
       'a review read again after an account change does not keep the decisions made on the earlier set',
       (tester) async {
-    laterSet = _set(images: [
+    laterSet = _set(manifestSha256: _digestB, images: [
       _image('photo_00000', 'IMG_1.jpg', [_region(0, 'masked')]),
       _image('photo_00002', 'IMG_3.jpg', [_region(0, 'flagged')]),
     ]);
@@ -1435,7 +1650,7 @@ void main() {
       'a read sent before an account change does not replace the read that followed it',
       (tester) async {
     final firstRead = Completer<void>();
-    laterSet = _set(images: [
+    laterSet = _set(manifestSha256: _digestB, images: [
       _image('photo_00007', 'IMG_7.jpg', [_region(0, 'flagged')]),
     ]);
     await mount(tester,

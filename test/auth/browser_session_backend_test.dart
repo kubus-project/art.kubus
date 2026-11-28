@@ -719,9 +719,14 @@ void main() {
             'data': {'token': sessionJwt('rotated')},
           });
 
+      final digest = 'a' * 64;
       await expectLater(
         api.getSpatialMaskReviewImage('attempt-1',
-            kind: 'thumb', name: 'photo_00000'),
+            url:
+                '/api/spatial/reconstructions/attempt-1/mask-review/images/thumb/photo_00000?set=$digest',
+            kind: 'thumb',
+            name: 'photo_00000',
+            reviewSet: digest),
         throwsA(isA<FormatException>()),
       );
       expect(calls, 2);
