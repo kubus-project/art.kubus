@@ -8,6 +8,10 @@ import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
 import '../../widgets/inline_loading.dart';
 
+/// The widest the picture and its decisions go on a wide window. A phone is
+/// narrower than this and is unchanged.
+const double _maskDetailMaxWidth = 880;
+
 /// The artist's decision on the blurred areas of one attempt, before it trains.
 ///
 /// The requester's Node masked every face it found and kept the unmasked
@@ -596,70 +600,83 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
       body: ListView(
         padding: const EdgeInsets.all(KubusSpacing.md),
         children: [
-          if (caption != null) Text(caption),
-          if (image.hasRegions) ...[
-            const SizedBox(height: KubusSpacing.sm),
-            SegmentedButton<bool>(
-              segments: [
-                ButtonSegment<bool>(
-                  value: false,
-                  label: Text(l10n.spatialMaskReviewViewSent),
-                ),
-                ButtonSegment<bool>(
-                  value: true,
-                  label: Text(l10n.spatialMaskReviewViewOriginal),
-                ),
-              ],
-              selected: {_showOriginal},
-              onSelectionChanged: (selection) =>
-                  setState(() => _showOriginal = selection.first),
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-          ],
-          AspectRatio(
-            aspectRatio: image.aspectRatio,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _SecureImage(
-                  key: ValueKey('detail-${image.name}-$_showOriginal'),
-                  load: () => widget.loadImage(_showOriginal),
-                  fit: BoxFit.contain,
-                  label: image.input,
-                ),
-                if (image.hasRegions)
-                  Positioned.fill(
-                      child: _AreaOverlay(
-                    image: image,
-                    decisions: _decisions,
-                    onTap: _focusArea,
-                  )),
-              ],
+          // On a wide window the picture and its decisions keep a reading width:
+          // the image is not stretched across the window, and the decisions sit
+          // directly under it, within reach of the picture they decide on.
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _maskDetailMaxWidth),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (caption != null) Text(caption),
+                  if (image.hasRegions) ...[
+                    const SizedBox(height: KubusSpacing.sm),
+                    SegmentedButton<bool>(
+                      segments: [
+                        ButtonSegment<bool>(
+                          value: false,
+                          label: Text(l10n.spatialMaskReviewViewSent),
+                        ),
+                        ButtonSegment<bool>(
+                          value: true,
+                          label: Text(l10n.spatialMaskReviewViewOriginal),
+                        ),
+                      ],
+                      selected: {_showOriginal},
+                      onSelectionChanged: (selection) =>
+                          setState(() => _showOriginal = selection.first),
+                    ),
+                    const SizedBox(height: KubusSpacing.sm),
+                  ],
+                  AspectRatio(
+                    aspectRatio: image.aspectRatio,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _SecureImage(
+                          key: ValueKey('detail-${image.name}-$_showOriginal'),
+                          load: () => widget.loadImage(_showOriginal),
+                          fit: BoxFit.contain,
+                          label: image.input,
+                        ),
+                        if (image.hasRegions)
+                          Positioned.fill(
+                              child: _AreaOverlay(
+                            image: image,
+                            decisions: _decisions,
+                            onTap: _focusArea,
+                          )),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: KubusSpacing.md),
+                  if (!image.hasRegions) Text(l10n.spatialMaskReviewNoRegions),
+                  if (image.hasRegions)
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: leftOut,
+                      onChanged: (value) {
+                        _decisions.setLeftOut(image.name, value == true);
+                        _changed();
+                      },
+                      title: Text(image.isVideoFrame
+                          ? l10n.spatialMaskReviewLeaveOutFrame
+                          : l10n.spatialMaskReviewLeaveOut),
+                    ),
+                  for (final region in image.regions)
+                    _AreaCard(
+                      key: _keyFor(region.index),
+                      image: image,
+                      region: region,
+                      decisions: _decisions,
+                      enabled: !leftOut,
+                      onChanged: _changed,
+                    ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: KubusSpacing.md),
-          if (!image.hasRegions) Text(l10n.spatialMaskReviewNoRegions),
-          if (image.hasRegions)
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: leftOut,
-              onChanged: (value) {
-                _decisions.setLeftOut(image.name, value == true);
-                _changed();
-              },
-              title: Text(image.isVideoFrame
-                  ? l10n.spatialMaskReviewLeaveOutFrame
-                  : l10n.spatialMaskReviewLeaveOut),
-            ),
-          for (final region in image.regions)
-            _AreaCard(
-              key: _keyFor(region.index),
-              image: image,
-              region: region,
-              decisions: _decisions,
-              enabled: !leftOut,
-              onChanged: _changed,
-            ),
         ],
       ),
     );
