@@ -33825,6 +33825,276 @@ abstract class AppLocalizations {
   /// **'Reconstruction cancelled. Your verified files are kept.'**
   String get spatialReconstructionCancelled;
 
+  /// No description provided for @spatialMaskReviewAwaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Some blurred areas need checking before processing continues.'**
+  String get spatialMaskReviewAwaiting;
+
+  /// No description provided for @spatialMaskReviewOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Check blurred areas'**
+  String get spatialMaskReviewOpen;
+
+  /// No description provided for @spatialMaskReviewExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'No one checked the blurred areas in time, so this attempt was closed. Create a new reconstruction to try again.'**
+  String get spatialMaskReviewExpired;
+
+  /// No description provided for @spatialMaskReviewUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This kubus Node cannot check blurred areas yet. Update it, then try again.'**
+  String get spatialMaskReviewUnsupported;
+
+  /// No description provided for @spatialMaskReviewFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing the blurred areas for checking did not finish. Your verified files are kept, so you can retry.'**
+  String get spatialMaskReviewFailed;
+
+  /// No description provided for @spatialMaskReviewIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Some blurred areas had no decision, so processing stopped. Your verified files are kept, so you can retry.'**
+  String get spatialMaskReviewIncomplete;
+
+  /// No description provided for @spatialMaskReviewInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The decisions on the blurred areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.'**
+  String get spatialMaskReviewInvalid;
+
+  /// No description provided for @spatialMaskReviewTooManyRegions.
+  ///
+  /// In en, this message translates to:
+  /// **'One photo has more blurred areas than can be checked. Replace it with a clearer photo, then retry.'**
+  String get spatialMaskReviewTooManyRegions;
+
+  /// No description provided for @spatialFaceMaskingFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Blurring the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.'**
+  String get spatialFaceMaskingFailed;
+
+  /// No description provided for @spatialMaskReviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check blurred areas'**
+  String get spatialMaskReviewTitle;
+
+  /// No description provided for @spatialMaskReviewIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Open each photo with blurred areas and decide what happens to each area.'**
+  String get spatialMaskReviewIntro;
+
+  /// No description provided for @spatialMaskReviewNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep all faces blurred unless the person whose face it is has given permission.'**
+  String get spatialMaskReviewNotice;
+
+  /// No description provided for @spatialMaskReviewNoticeAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'I have read the notice, and my decisions follow it.'**
+  String get spatialMaskReviewNoticeAccept;
+
+  /// No description provided for @spatialMaskReviewUnfinished.
+  ///
+  /// In en, this message translates to:
+  /// **'To send, decide every area that needs a decision and tick the notice.'**
+  String get spatialMaskReviewUnfinished;
+
+  /// No description provided for @spatialMaskReviewSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Send decisions'**
+  String get spatialMaskReviewSubmit;
+
+  /// No description provided for @spatialMaskReviewSummaryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send these decisions?'**
+  String get spatialMaskReviewSummaryTitle;
+
+  /// No description provided for @spatialMaskReviewSummaryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Once sent, the decisions cannot be changed. Processing then continues with them.'**
+  String get spatialMaskReviewSummaryBody;
+
+  /// No description provided for @spatialMaskReviewSummaryLeftOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos and frames left out: {count}'**
+  String spatialMaskReviewSummaryLeftOut(int count);
+
+  /// No description provided for @spatialMaskReviewSummaryBlurred.
+  ///
+  /// In en, this message translates to:
+  /// **'Areas that stay blurred: {count}'**
+  String spatialMaskReviewSummaryBlurred(int count);
+
+  /// No description provided for @spatialMaskReviewSummaryNotAFace.
+  ///
+  /// In en, this message translates to:
+  /// **'Shown, not a face: {count}'**
+  String spatialMaskReviewSummaryNotAFace(int count);
+
+  /// No description provided for @spatialMaskReviewSummaryPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Shown with permission: {count}'**
+  String spatialMaskReviewSummaryPermission(int count);
+
+  /// No description provided for @spatialMaskReviewTileLeftOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Left out'**
+  String get spatialMaskReviewTileLeftOut;
+
+  /// No description provided for @spatialMaskReviewTileNeedsDecision.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs a decision'**
+  String get spatialMaskReviewTileNeedsDecision;
+
+  /// No description provided for @spatialMaskReviewTileBlurred.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one {# blurred area} other {# blurred areas}}'**
+  String spatialMaskReviewTileBlurred(int count);
+
+  /// No description provided for @spatialMaskReviewTileNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No blurred areas'**
+  String get spatialMaskReviewTileNone;
+
+  /// No description provided for @spatialMaskReviewViewSent.
+  ///
+  /// In en, this message translates to:
+  /// **'As it will be sent'**
+  String get spatialMaskReviewViewSent;
+
+  /// No description provided for @spatialMaskReviewViewOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Original'**
+  String get spatialMaskReviewViewOriginal;
+
+  /// No description provided for @spatialMaskReviewLeaveOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave this photo out'**
+  String get spatialMaskReviewLeaveOut;
+
+  /// No description provided for @spatialMaskReviewLeaveOutFrame.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave this video frame out'**
+  String get spatialMaskReviewLeaveOutFrame;
+
+  /// No description provided for @spatialMaskReviewFrameAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Video frame at {seconds} s'**
+  String spatialMaskReviewFrameAt(int seconds);
+
+  /// No description provided for @spatialMaskReviewNoRegions.
+  ///
+  /// In en, this message translates to:
+  /// **'No blurred areas in this image.'**
+  String get spatialMaskReviewNoRegions;
+
+  /// No description provided for @spatialMaskReviewAreaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Area {number}'**
+  String spatialMaskReviewAreaTitle(int number);
+
+  /// No description provided for @spatialMaskReviewAreaSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Area {number}: {status}'**
+  String spatialMaskReviewAreaSemantics(int number, String status);
+
+  /// No description provided for @spatialMaskReviewChoiceBlur.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep blurred'**
+  String get spatialMaskReviewChoiceBlur;
+
+  /// No description provided for @spatialMaskReviewChoiceBlurFlagged.
+  ///
+  /// In en, this message translates to:
+  /// **'Blur it'**
+  String get spatialMaskReviewChoiceBlurFlagged;
+
+  /// No description provided for @spatialMaskReviewChoiceNotAFace.
+  ///
+  /// In en, this message translates to:
+  /// **'Not a face: part of the artwork'**
+  String get spatialMaskReviewChoiceNotAFace;
+
+  /// No description provided for @spatialMaskReviewChoicePermission.
+  ///
+  /// In en, this message translates to:
+  /// **'This person gave permission'**
+  String get spatialMaskReviewChoicePermission;
+
+  /// No description provided for @spatialMaskReviewAttest.
+  ///
+  /// In en, this message translates to:
+  /// **'I confirm that the person whose face it is gave permission.'**
+  String get spatialMaskReviewAttest;
+
+  /// No description provided for @spatialMaskReviewNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note (optional)'**
+  String get spatialMaskReviewNote;
+
+  /// No description provided for @spatialMaskReviewChooseOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what happens to this area.'**
+  String get spatialMaskReviewChooseOne;
+
+  /// No description provided for @spatialMaskReviewLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The review could not be loaded. Try again.'**
+  String get spatialMaskReviewLoadFailed;
+
+  /// No description provided for @spatialMaskReviewClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'This review is no longer open for decisions.'**
+  String get spatialMaskReviewClosed;
+
+  /// No description provided for @spatialMaskReviewNoticeChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'This review uses a notice that this version of the app does not show. Update the app to decide.'**
+  String get spatialMaskReviewNoticeChanged;
+
+  /// No description provided for @spatialMaskReviewSubmitFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The decisions could not be sent. Reload the review and check them again.'**
+  String get spatialMaskReviewSubmitFailed;
+
+  /// No description provided for @spatialMaskReviewImageFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This image could not be loaded.'**
+  String get spatialMaskReviewImageFailed;
+
   /// No description provided for @spatialSourceUsableViews.
   ///
   /// In en, this message translates to:

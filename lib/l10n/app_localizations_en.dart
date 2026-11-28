@@ -19490,6 +19490,182 @@ class AppLocalizationsEn extends AppLocalizations {
       'Reconstruction cancelled. Your verified files are kept.';
 
   @override
+  String get spatialMaskReviewAwaiting =>
+      'Some blurred areas need checking before processing continues.';
+
+  @override
+  String get spatialMaskReviewOpen => 'Check blurred areas';
+
+  @override
+  String get spatialMaskReviewExpired =>
+      'No one checked the blurred areas in time, so this attempt was closed. Create a new reconstruction to try again.';
+
+  @override
+  String get spatialMaskReviewUnsupported =>
+      'This kubus Node cannot check blurred areas yet. Update it, then try again.';
+
+  @override
+  String get spatialMaskReviewFailed =>
+      'Preparing the blurred areas for checking did not finish. Your verified files are kept, so you can retry.';
+
+  @override
+  String get spatialMaskReviewIncomplete =>
+      'Some blurred areas had no decision, so processing stopped. Your verified files are kept, so you can retry.';
+
+  @override
+  String get spatialMaskReviewInvalid =>
+      'The decisions on the blurred areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.';
+
+  @override
+  String get spatialMaskReviewTooManyRegions =>
+      'One photo has more blurred areas than can be checked. Replace it with a clearer photo, then retry.';
+
+  @override
+  String get spatialFaceMaskingFailed =>
+      'Blurring the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.';
+
+  @override
+  String get spatialMaskReviewTitle => 'Check blurred areas';
+
+  @override
+  String get spatialMaskReviewIntro =>
+      'Open each photo with blurred areas and decide what happens to each area.';
+
+  @override
+  String get spatialMaskReviewNotice =>
+      'Keep all faces blurred unless the person whose face it is has given permission.';
+
+  @override
+  String get spatialMaskReviewNoticeAccept =>
+      'I have read the notice, and my decisions follow it.';
+
+  @override
+  String get spatialMaskReviewUnfinished =>
+      'To send, decide every area that needs a decision and tick the notice.';
+
+  @override
+  String get spatialMaskReviewSubmit => 'Send decisions';
+
+  @override
+  String get spatialMaskReviewSummaryTitle => 'Send these decisions?';
+
+  @override
+  String get spatialMaskReviewSummaryBody =>
+      'Once sent, the decisions cannot be changed. Processing then continues with them.';
+
+  @override
+  String spatialMaskReviewSummaryLeftOut(int count) {
+    return 'Photos and frames left out: $count';
+  }
+
+  @override
+  String spatialMaskReviewSummaryBlurred(int count) {
+    return 'Areas that stay blurred: $count';
+  }
+
+  @override
+  String spatialMaskReviewSummaryNotAFace(int count) {
+    return 'Shown, not a face: $count';
+  }
+
+  @override
+  String spatialMaskReviewSummaryPermission(int count) {
+    return 'Shown with permission: $count';
+  }
+
+  @override
+  String get spatialMaskReviewTileLeftOut => 'Left out';
+
+  @override
+  String get spatialMaskReviewTileNeedsDecision => 'Needs a decision';
+
+  @override
+  String spatialMaskReviewTileBlurred(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '# blurred areas',
+      one: '# blurred area',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get spatialMaskReviewTileNone => 'No blurred areas';
+
+  @override
+  String get spatialMaskReviewViewSent => 'As it will be sent';
+
+  @override
+  String get spatialMaskReviewViewOriginal => 'Original';
+
+  @override
+  String get spatialMaskReviewLeaveOut => 'Leave this photo out';
+
+  @override
+  String get spatialMaskReviewLeaveOutFrame => 'Leave this video frame out';
+
+  @override
+  String spatialMaskReviewFrameAt(int seconds) {
+    return 'Video frame at $seconds s';
+  }
+
+  @override
+  String get spatialMaskReviewNoRegions => 'No blurred areas in this image.';
+
+  @override
+  String spatialMaskReviewAreaTitle(int number) {
+    return 'Area $number';
+  }
+
+  @override
+  String spatialMaskReviewAreaSemantics(int number, String status) {
+    return 'Area $number: $status';
+  }
+
+  @override
+  String get spatialMaskReviewChoiceBlur => 'Keep blurred';
+
+  @override
+  String get spatialMaskReviewChoiceBlurFlagged => 'Blur it';
+
+  @override
+  String get spatialMaskReviewChoiceNotAFace =>
+      'Not a face: part of the artwork';
+
+  @override
+  String get spatialMaskReviewChoicePermission => 'This person gave permission';
+
+  @override
+  String get spatialMaskReviewAttest =>
+      'I confirm that the person whose face it is gave permission.';
+
+  @override
+  String get spatialMaskReviewNote => 'Note (optional)';
+
+  @override
+  String get spatialMaskReviewChooseOne => 'Choose what happens to this area.';
+
+  @override
+  String get spatialMaskReviewLoadFailed =>
+      'The review could not be loaded. Try again.';
+
+  @override
+  String get spatialMaskReviewClosed =>
+      'This review is no longer open for decisions.';
+
+  @override
+  String get spatialMaskReviewNoticeChanged =>
+      'This review uses a notice that this version of the app does not show. Update the app to decide.';
+
+  @override
+  String get spatialMaskReviewSubmitFailed =>
+      'The decisions could not be sent. Reload the review and check them again.';
+
+  @override
+  String get spatialMaskReviewImageFailed => 'This image could not be loaded.';
+
+  @override
   String spatialSourceUsableViews(int count) {
     return 'Usable views: $count';
   }
