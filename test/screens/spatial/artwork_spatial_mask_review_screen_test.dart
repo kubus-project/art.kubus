@@ -569,7 +569,10 @@ void main() {
     await confirmSend(tester);
 
     expect(posted, isNotNull, reason: 'the decisions were sent once');
-    expect(requests.where((r) => r.method == 'POST'), hasLength(1),
+    // Only the review route's POSTs count. A 5xx read also reports itself to
+    // /api/diagnostics/error, a POST this test is not about.
+    expect(requests.where((r) => r.method == 'POST' && r.url.path == _base),
+        hasLength(1),
         reason: 'the refused decisions are not sent again');
     expect(find.text('The review could not be loaded. Try again.'),
         findsOneWidget);
@@ -594,13 +597,18 @@ void main() {
 
   // Waits, in real time, until the fake server has received a request that
   // matches [matches]. The session must end while that request is held.
+  //
+  // Each pass also pumps. Without the pump the send never reaches the fake
+  // server: the two tests that wait this way failed when run alone. So the
+  // outcome used to depend on what an earlier test had pumped. With the pump,
+  // each test proves its claim on its own.
   Future<void> untilRequested(
       WidgetTester tester, bool Function(http.Request) matches) async {
-    await tester.runAsync(() async {
-      for (var i = 0; i < 500 && !requests.any(matches); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-    });
+    for (var i = 0; i < 500 && !requests.any(matches); i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
     expect(requests.any(matches), isTrue, reason: 'the request was never made');
   }
 
@@ -668,7 +676,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(posted, isNull,
         reason: 'the decisions belong to the session that made them');
-    expect(requests.where((request) => request.method == 'POST'), isEmpty);
+    expect(
+        requests.where(
+            (request) => request.method == 'POST' && request.url.path == _base),
+        isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -721,7 +732,10 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing,
         reason: 'no summary is offered for the previous account\'s review');
     expect(posted, isNull);
-    expect(requests.where((request) => request.method == 'POST'), isEmpty);
+    expect(
+        requests.where(
+            (request) => request.method == 'POST' && request.url.path == _base),
+        isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -793,7 +807,8 @@ void main() {
     await tester.tap(find.descendant(
         of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
     await tester.pump();
-    await untilRequested(tester, (request) => request.method == 'POST');
+    await untilRequested(tester,
+        (request) => request.method == 'POST' && request.url.path == _base);
     switchAccount();
     gate.complete();
     await settle(tester);
@@ -825,7 +840,8 @@ void main() {
     await tester.tap(find.descendant(
         of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
     await tester.pump();
-    await untilRequested(tester, (request) => request.method == 'POST');
+    await untilRequested(tester,
+        (request) => request.method == 'POST' && request.url.path == _base);
 
     // Only short pumps while the send is in flight: its progress bar never
     // settles, and a pumpAndSettle would run the fake clock past the request
