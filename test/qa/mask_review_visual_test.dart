@@ -38,6 +38,9 @@ BackendApiService get api => BackendApiService();
 const _attemptBase = '/api/publications/spatial/drafts/artwork-1';
 const _base = '/api/spatial/reconstructions/attempt-1/mask-review';
 const _notice = 'mask-review-notice/1';
+// The digest of the set the review shows; the screen decides only on a set that
+// names one.
+final String _digest = 'c' * 64;
 const _phone = Size(390, 844);
 const _web = Size(1280, 900);
 
@@ -179,15 +182,17 @@ http.Response _imageResponse(Uint8List bytes) => http.Response.bytes(
 Map<String, dynamic> _reviewSet() => {
       'state': 'awaiting',
       'noticeVersion': _notice,
+      'manifestSha256': _digest,
       'counts': {'images': _images.length, 'regions': 4, 'flagged': 2},
       'decision': null,
       'images': [
         for (final image in _images)
           {
             ...image,
-            'thumbUrl': '$_base/images/thumb/${image['name']}',
+            'thumbUrl': '$_base/images/thumb/${image['name']}?set=$_digest',
             if ((image['regions'] as List).isNotEmpty)
-              'originalUrl': '$_base/images/original/${image['name']}',
+              'originalUrl':
+                  '$_base/images/original/${image['name']}?set=$_digest',
           },
       ],
     };

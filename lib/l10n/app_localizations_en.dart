@@ -19672,7 +19672,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewChoicesCleared =>
-      'The review changed before your decisions were sent, so they were cleared. Check the photos again, then decide.';
+      'The photos were prepared again, so your choices were cleared. Check the blurred areas once more.';
 
   @override
   String get spatialMaskReviewImageFailed => 'This image could not be loaded.';

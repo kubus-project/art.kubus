@@ -22,6 +22,16 @@ String _jwt(String account, {String nonce = 'first'}) =>
 
 final Uint8List _jpegBytes = Uint8List.fromList(List<int>.filled(64, 7));
 
+/// The digest of the set the decisions and pictures belong to: 64 lowercase
+/// hex digits, as the backend writes it.
+const _digest =
+    'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
+
+/// The address the artist's read gives for a picture: this API's own route for
+/// the picture, with the set it belongs to in its `set` query parameter.
+const _thumbUrl =
+    '/api/spatial/reconstructions/attempt-1/mask-review/images/thumb/photo_00000?set=$_digest';
+
 http.Response _jpeg() => http.Response.bytes(_jpegBytes, 200, headers: {
       'content-type': 'image/jpeg',
       'cache-control': 'private, no-store',
@@ -55,7 +65,8 @@ void main() {
               200,
               headers: {'content-type': 'application/json'},
             )));
-        await api.submitSpatialMaskReview('attempt-1', {'images': {}});
+        await api.submitSpatialMaskReview(
+            'attempt-1', {'manifestSha256': _digest, 'images': {}});
       });
     }
 
@@ -69,9 +80,32 @@ void main() {
             headers: {'content-type': 'application/json'},
           )));
       await expectLater(
-        api.submitSpatialMaskReview('attempt-1', {'images': {}}),
+        api.submitSpatialMaskReview(
+            'attempt-1', {'manifestSha256': _digest, 'images': {}}),
         throwsA(isA<FormatException>()),
       );
+    });
+  });
+
+  group('the decision digest', () {
+    // The digest is the only thing that ties a decision to the set it was made
+    // on. A decision without one must never reach the backend.
+    test('a decision that names no set digest is refused unsent', () async {
+      var sent = 0;
+      api.setHttpClient(MockClient((request) async {
+        sent += 1;
+        return http.Response('{}', 200);
+      }));
+      for (final bad in <Object?>[null, '', 'A' * 64, 'a' * 63]) {
+        await expectLater(
+          api.submitSpatialMaskReview('attempt-1', {
+            'manifestSha256': bad,
+            'images': {},
+          }),
+          throwsArgumentError,
+        );
+      }
+      expect(sent, 0);
     });
   });
 
@@ -114,6 +148,80 @@ void main() {
   });
 
   group('the image read', () {
+    test('the picture is asked at the address the read gave, naming its set',
+        () async {
+      http.Request? sent;
+      api.setHttpClient(MockClient((request) async {
+        sent = request;
+        return _jpeg();
+      }));
+      await api.getSpatialMaskReviewImage('attempt-1',
+          url: _thumbUrl,
+          kind: 'thumb',
+          name: 'photo_00000',
+          reviewSet: _digest);
+      expect(sent!.method, 'GET');
+      expect(sent!.url.path,
+          '/api/spatial/reconstructions/attempt-1/mask-review/images/thumb/photo_00000');
+      expect(sent!.url.queryParameters, {'set': _digest});
+      expect(sent!.headers['Authorization'], startsWith('Bearer '));
+    });
+
+    // The bearer goes only to the route the read named for this picture and set.
+    // An address that names another picture, kind, set or host, or that carries
+    // anything else, is refused before a request is sent.
+    test('an address the read did not give for this picture and set is refused',
+        () async {
+      var sent = 0;
+      api.setHttpClient(MockClient((request) async {
+        sent += 1;
+        return _jpeg();
+      }));
+      const route = '/api/spatial/reconstructions/attempt-1/mask-review/images';
+      final otherSet = 'b' * 64;
+      for (final bad in <String>[
+        '$route/thumb/photo_00001?set=$_digest',
+        '$route/original/photo_00000?set=$_digest',
+        '$route/thumb/photo_00000?set=$otherSet',
+        '$route/thumb/photo_00000',
+        '$route/thumb/photo_00000?set=$_digest&token=leak',
+        '$route/thumb/photo_00000?set=$_digest#frag',
+        'https://evil.example$route/thumb/photo_00000?set=$_digest',
+        '/api/spatial/reconstructions/attempt-2/mask-review/images/thumb/photo_00000?set=$_digest',
+      ]) {
+        await expectLater(
+          api.getSpatialMaskReviewImage('attempt-1',
+              url: bad, kind: 'thumb', name: 'photo_00000', reviewSet: _digest),
+          throwsA(isA<ArgumentError>()),
+          reason: bad,
+        );
+      }
+      expect(sent, 0);
+    });
+
+    test('a picture of a set the Node has replaced is refused with its answer',
+        () async {
+      api.setHttpClient(MockClient((request) async => http.Response(
+            jsonEncode({
+              'success': false,
+              'code': 'SPATIAL_MASK_REVIEW_SET_SUPERSEDED',
+            }),
+            409,
+            headers: {'content-type': 'application/json'},
+          )));
+      await expectLater(
+        api.getSpatialMaskReviewImage('attempt-1',
+            url: _thumbUrl,
+            kind: 'thumb',
+            name: 'photo_00000',
+            reviewSet: _digest),
+        throwsA(isA<BackendApiRequestException>()
+            .having((e) => e.statusCode, 'statusCode', 409)
+            .having((e) => e.apiCode, 'apiCode',
+                'SPATIAL_MASK_REVIEW_SET_SUPERSEDED')),
+      );
+    });
+
     test(
         'a bearer refreshed for the same account during the read still delivers the image',
         () async {
@@ -123,7 +231,10 @@ void main() {
         return _jpeg();
       }));
       final bytes = await api.getSpatialMaskReviewImage('attempt-1',
-          kind: 'thumb', name: 'photo_00000');
+          url: _thumbUrl,
+          kind: 'thumb',
+          name: 'photo_00000',
+          reviewSet: _digest);
       expect(bytes, _jpegBytes);
     });
 
@@ -135,7 +246,10 @@ void main() {
       }));
       await expectLater(
         api.getSpatialMaskReviewImage('attempt-1',
-            kind: 'thumb', name: 'photo_00000'),
+            url: _thumbUrl,
+            kind: 'thumb',
+            name: 'photo_00000',
+            reviewSet: _digest),
         throwsA(isA<StateError>()),
       );
     });
@@ -147,7 +261,10 @@ void main() {
       }));
       await expectLater(
         api.getSpatialMaskReviewImage('attempt-1',
-            kind: 'thumb', name: 'photo_00000'),
+            url: _thumbUrl,
+            kind: 'thumb',
+            name: 'photo_00000',
+            reviewSet: _digest),
         throwsA(isA<StateError>()),
       );
     });
@@ -171,7 +288,10 @@ void main() {
       }));
       await expectLater(
         api.getSpatialMaskReviewImage('attempt-1',
-            kind: 'thumb', name: 'photo_00000'),
+            url: _thumbUrl,
+            kind: 'thumb',
+            name: 'photo_00000',
+            reviewSet: _digest),
         throwsA(isA<StateError>()),
       );
       store.release.complete();
@@ -182,7 +302,7 @@ void main() {
     // Each check below refuses the image on its own, so a response that fails
     // one of them never reaches the screen. Each has its own test.
     Future<Uint8List> readThumb() => api.getSpatialMaskReviewImage('attempt-1',
-        kind: 'thumb', name: 'photo_00000');
+        url: _thumbUrl, kind: 'thumb', name: 'photo_00000', reviewSet: _digest);
 
     test('a body that is not a JPEG is refused', () async {
       api.setHttpClient(MockClient((request) async => http.Response.bytes(
@@ -277,7 +397,10 @@ void main() {
       }));
       await expectLater(
         api.getSpatialMaskReviewImage('attempt-1',
-            kind: 'crop', name: 'photo_00000'),
+            url: _thumbUrl,
+            kind: 'crop',
+            name: 'photo_00000',
+            reviewSet: _digest),
         throwsA(isA<ArgumentError>()),
       );
       expect(sent, 0);

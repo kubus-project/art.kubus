@@ -333,22 +333,69 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
     return SpatialMaskReviewSet.fromJson(_spatialReviewResponse(response, uri));
   }
 
-  /// One image of the review as JPEG bytes, for the screen's memory only.
+  /// The address of one picture of the review, as the artist's read gave it.
   ///
-  /// The address is built from the ids here, never taken from the response, so
-  /// the bearer token only ever goes to this API's own review route. The body
-  /// is bounded to the backend's image limit and dropped when the session that
-  /// asked for it has moved on.
-  Future<Uint8List> getSpatialMaskReviewImage(
+  /// The read names every picture's address with the set in its `set` query
+  /// parameter. The address is used only when it is this API's own review route
+  /// for this picture and this set: a relative address with the same path and
+  /// exactly `set=<reviewSet>`. Anything else is refused before a request is
+  /// sent, so the bearer token never goes to an address the read did not give
+  /// for this picture, and a picture is never asked for on a set the decisions
+  /// were not made on.
+  Uri _spatialMaskReviewImageUri(
     String reconstructionId, {
+    required String given,
     required String kind,
     required String name,
+    required String reviewSet,
+  }) {
+    final expected = _spatialMaskReviewUri(
+            reconstructionId, '/images/$kind/${Uri.encodeComponent(name)}')
+        .replace(queryParameters: {'set': reviewSet});
+    final returned = Uri.tryParse(given);
+    if (returned == null ||
+        returned.hasScheme ||
+        returned.hasAuthority ||
+        returned.hasFragment ||
+        returned.path != expected.path ||
+        returned.query != expected.query) {
+      throw ArgumentError.value(given, 'url');
+    }
+    return expected;
+  }
+
+  /// One image of the review as JPEG bytes, for the screen's memory only.
+  ///
+  /// The address is the one the artist's read gave for this picture, checked by
+  /// [_spatialMaskReviewImageUri], so the bearer token only ever goes to this
+  /// API's own review route. The body is bounded to the backend's image limit
+  /// and dropped when the session that asked for it has moved on.
+  ///
+  /// [reviewSet] is the digest of the set the picture is read for. The backend
+  /// answers 409 once the Node has replaced the set, so a picture of an earlier
+  /// set is never shown beside decisions made on the set it belongs to.
+  Future<Uint8List> getSpatialMaskReviewImage(
+    String reconstructionId, {
+    required String url,
+    required String kind,
+    required String name,
+    required String reviewSet,
   }) async {
     if (kind != 'thumb' && kind != 'original') {
       throw ArgumentError.value(kind, 'kind');
     }
-    final uri = _spatialMaskReviewUri(
-        reconstructionId, '/images/$kind/${Uri.encodeComponent(name)}');
+    // Refused before anything is sent: a picture with no set to name is not
+    // fetched at all.
+    if (!isSpatialMaskSetDigest(reviewSet)) {
+      throw ArgumentError.value(reviewSet, 'reviewSet');
+    }
+    final uri = _spatialMaskReviewImageUri(
+      reconstructionId,
+      given: url,
+      kind: kind,
+      name: name,
+      reviewSet: reviewSet,
+    );
     await ensureAuthLoaded();
     final token = (_authToken ?? '').trim();
     if (token.isEmpty) throw StateError('Authentication required');
@@ -370,9 +417,11 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
     );
     if (!isCurrent()) throw StateError('Authentication session changed');
     if (response.statusCode != 200) {
+      // The body is kept: its code tells a replaced set from any other refusal.
       throw BackendApiRequestException(
         statusCode: response.statusCode,
         path: uri.path,
+        body: response.body,
       );
     }
     final contentType = (response.headers['content-type'] ?? '').toLowerCase();
@@ -395,10 +444,18 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
   /// once the Node has applied these same decisions: an identical repost gets
   /// the stored state back. Any other answer is refused here, so the screen
   /// never reads success it did not get.
+  ///
+  /// The body must name the set the choices were made on. Without that digest
+  /// nothing is sent, so a decision can never reach the backend unbound to a
+  /// set.
   Future<void> submitSpatialMaskReview(
     String reconstructionId,
     Map<String, dynamic> decisions,
   ) async {
+    final digest = decisions['manifestSha256'];
+    if (digest is! String || !isSpatialMaskSetDigest(digest)) {
+      throw ArgumentError.value(digest, 'manifestSha256');
+    }
     final uri = _spatialMaskReviewUri(reconstructionId);
     final response = await _post(uri,
         body: jsonEncode(decisions), allowImplicitBackendFailover: false);

@@ -2,6 +2,10 @@ import 'package:art_kubus/models/spatial_mask_review.dart';
 import 'package:art_kubus/models/spatial_source_intake.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// A set digest as the backend writes it: 64 lowercase hex digits.
+const _digest =
+    'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
+
 Map<String, dynamic> _region(int index, String kind, [List<num>? box]) => {
       'index': index,
       'kind': kind,
@@ -184,6 +188,119 @@ void main() {
       expect(set.images.single.hasFlagged, isFalse);
     });
 
+    // The digest names the set every decision and picture belongs to. Anything
+    // that is not a lowercase SHA-256 is no digest at all, so nothing is offered
+    // to decide and no picture is fetched for it.
+    test('the set digest is kept only when it is a lowercase SHA-256', () {
+      Map<String, dynamic> setWith(Object? digest) => {
+            'state': 'awaiting',
+            'noticeVersion': 'mask-review-notice/1',
+            'manifestSha256': digest,
+            'images': <Map<String, dynamic>>[],
+          };
+      final good = SpatialMaskReviewSet.fromJson(setWith(_digest));
+      expect(good.manifestSha256, _digest);
+      expect(good.decidable, isTrue);
+      for (final bad in <Object?>[
+        null,
+        '',
+        'a' * 63,
+        'a' * 65,
+        'A' * 64,
+        'g' * 64,
+        42,
+      ]) {
+        final set = SpatialMaskReviewSet.fromJson(setWith(bad));
+        expect(set.manifestSha256, isNull, reason: '$bad');
+        expect(set.decidable, isFalse, reason: '$bad');
+      }
+    });
+
+    test('a set is decidable only while it awaits under the current notice',
+        () {
+      final awaiting = {
+        'state': 'awaiting',
+        'noticeVersion': 'mask-review-notice/1',
+        'manifestSha256': _digest,
+        'images': <Map<String, dynamic>>[],
+      };
+      expect(SpatialMaskReviewSet.fromJson(awaiting).decidable, isTrue);
+      expect(
+          SpatialMaskReviewSet.fromJson({...awaiting, 'state': 'decided'})
+              .decidable,
+          isFalse);
+      expect(
+          SpatialMaskReviewSet.fromJson({...awaiting, 'noticeVersion': 'x/9'})
+              .decidable,
+          isFalse);
+    });
+
+    // An awaiting set with no usable digest is unreadable: not decidable, and not
+    // the closed review that an ended attempt gives.
+    test(
+        'an awaiting set that names no usable digest is unreadable, not closed',
+        () {
+      final awaiting = {
+        'state': 'awaiting',
+        'noticeVersion': 'mask-review-notice/1',
+        'manifestSha256': null,
+        'images': <Map<String, dynamic>>[],
+      };
+      final set = SpatialMaskReviewSet.fromJson(awaiting);
+      expect(set.unreadable, isTrue);
+      expect(set.decidable, isFalse);
+      expect(
+          SpatialMaskReviewSet.fromJson({...awaiting, 'state': 'closed'})
+              .unreadable,
+          isFalse);
+      expect(
+          SpatialMaskReviewSet.fromJson(
+              {...awaiting, 'manifestSha256': _digest}).unreadable,
+          isFalse);
+    });
+
+    // The picture addresses are kept as the read gives them: the set rides in
+    // their query, and the app fetches exactly these addresses.
+    test('the picture addresses the read gives are kept as they are', () {
+      final set = SpatialMaskReviewSet.fromJson({
+        'state': 'awaiting',
+        'noticeVersion': 'mask-review-notice/1',
+        'manifestSha256': _digest,
+        'images': [
+          {
+            'name': 'photo_00000',
+            'kind': 'photo',
+            'input': 'IMG_1.jpg',
+            'width': 4,
+            'height': 3,
+            'regions': [_region(0, 'masked')],
+            'thumbUrl':
+                '/api/spatial/reconstructions/a/mask-review/images/thumb/photo_00000?set=$_digest',
+            'originalUrl':
+                '/api/spatial/reconstructions/a/mask-review/images/original/photo_00000?set=$_digest',
+          },
+          {
+            'name': 'photo_00001',
+            'kind': 'photo',
+            'input': 'IMG_2.jpg',
+            'width': 4,
+            'height': 3,
+            'regions': <Map<String, dynamic>>[],
+            'thumbUrl':
+                '/api/spatial/reconstructions/a/mask-review/images/thumb/photo_00001?set=$_digest',
+          },
+        ],
+      });
+      expect(
+          set.images[0].thumbUrl, endsWith('thumb/photo_00000?set=$_digest'));
+      expect(set.images[0].originalUrl,
+          endsWith('original/photo_00000?set=$_digest'));
+      expect(
+          set.images[1].thumbUrl, endsWith('thumb/photo_00001?set=$_digest'));
+      expect(set.images[1].originalUrl, isNull,
+          reason: 'an original exists only for an image with areas');
+    });
+
     test('an empty or closed view lists nothing and marks no current notice',
         () {
       final set = SpatialMaskReviewSet.fromJson({
@@ -228,7 +345,7 @@ void main() {
     test('a masked area starts blurred and a flagged area starts undecided',
         () {
       final image = photo('photo_00000', [region(0), region(1, flagged: true)]);
-      final decisions = SpatialMaskDecisions([image]);
+      final decisions = SpatialMaskDecisions([image], manifestSha256: _digest);
       expect(decisions.choiceFor(image, image.regions[0])!.action,
           SpatialMaskAction.blur);
       expect(decisions.choiceFor(image, image.regions[1]), isNull);
@@ -238,7 +355,7 @@ void main() {
         'nothing sends until the notice is ticked and flagged areas are decided',
         () {
       final image = photo('photo_00000', [region(0, flagged: true)]);
-      final decisions = SpatialMaskDecisions([image]);
+      final decisions = SpatialMaskDecisions([image], manifestSha256: _digest);
       expect(decisions.canSend, isFalse);
       decisions.noticeAccepted = true;
       expect(decisions.canSend, isFalse, reason: 'flagged area undecided');
@@ -248,7 +365,8 @@ void main() {
 
     test('a permission choice needs its attestation before it counts', () {
       final image = photo('photo_00000', [region(0, flagged: true)]);
-      final decisions = SpatialMaskDecisions([image])..noticeAccepted = true;
+      final decisions = SpatialMaskDecisions([image], manifestSha256: _digest)
+        ..noticeAccepted = true;
       decisions.choose(image, image.regions[0], SpatialMaskAction.permission);
       expect(decisions.canSend, isFalse);
       decisions.choose(image, image.regions[0], SpatialMaskAction.permission,
@@ -259,7 +377,7 @@ void main() {
     test('a choice other than permission drops an earlier attestation and note',
         () {
       final image = photo('photo_00000', [region(0)]);
-      final decisions = SpatialMaskDecisions([image]);
+      final decisions = SpatialMaskDecisions([image], manifestSha256: _digest);
       decisions.choose(image, image.regions[0], SpatialMaskAction.permission,
           attested: true, note: 'the artist herself');
       decisions.choose(image, image.regions[0], SpatialMaskAction.notAFace);
@@ -272,10 +390,11 @@ void main() {
         () {
       final first = photo('photo_00000', const []);
       final second = photo('photo_00001', const []);
-      final decisions = SpatialMaskDecisions([first, second])
-        ..noticeAccepted = true
-        ..setLeftOut('photo_00000', true)
-        ..setLeftOut('photo_00001', true);
+      final decisions =
+          SpatialMaskDecisions([first, second], manifestSha256: _digest)
+            ..noticeAccepted = true
+            ..setLeftOut('photo_00000', true)
+            ..setLeftOut('photo_00001', true);
       expect(decisions.canSend, isFalse);
       decisions.setLeftOut('photo_00001', false);
       expect(decisions.canSend, isTrue);
@@ -284,9 +403,10 @@ void main() {
     test('a left-out image needs no decision for its flagged areas', () {
       final image = photo('photo_00000', [region(0, flagged: true)]);
       final other = photo('photo_00001', const []);
-      final decisions = SpatialMaskDecisions([image, other])
-        ..noticeAccepted = true
-        ..setLeftOut('photo_00000', true);
+      final decisions =
+          SpatialMaskDecisions([image, other], manifestSha256: _digest)
+            ..noticeAccepted = true
+            ..setLeftOut('photo_00000', true);
       expect(decisions.canSend, isTrue);
     });
 
@@ -301,9 +421,10 @@ void main() {
       ]);
       final left = photo('photo_00001', [region(0, flagged: true)]);
       final plain = photo('photo_00002', const []);
-      final decisions = SpatialMaskDecisions([kept, left, plain])
-        ..noticeAccepted = true
-        ..setLeftOut('photo_00001', true);
+      final decisions =
+          SpatialMaskDecisions([kept, left, plain], manifestSha256: _digest)
+            ..noticeAccepted = true
+            ..setLeftOut('photo_00001', true);
       decisions.choose(kept, kept.regions[1], SpatialMaskAction.notAFace);
       decisions.choose(kept, kept.regions[2], SpatialMaskAction.permission,
           attested: true, note: '  the artist herself\u0000  ');
@@ -311,6 +432,7 @@ void main() {
           attested: true);
 
       expect(decisions.requestBody(), {
+        'manifestSha256': _digest,
         'noticeVersion': 'mask-review-notice/1',
         'noticeAccepted': true,
         'images': {
@@ -338,9 +460,16 @@ void main() {
       });
     });
 
+    test('the request body names the set the choices were made on', () {
+      final image = photo('photo_00000', [region(0)]);
+      final decisions = SpatialMaskDecisions([image], manifestSha256: _digest)
+        ..noticeAccepted = true;
+      expect(decisions.requestBody()['manifestSha256'], _digest);
+    });
+
     test('an incomplete set cannot build a body', () {
       final image = photo('photo_00000', [region(0, flagged: true)]);
-      final decisions = SpatialMaskDecisions([image]);
+      final decisions = SpatialMaskDecisions([image], manifestSha256: _digest);
       expect(decisions.requestBody, throwsStateError);
     });
 
@@ -363,9 +492,10 @@ void main() {
         region(2, flagged: true),
       ]);
       final left = photo('photo_00001', [region(0, flagged: true)]);
-      final decisions = SpatialMaskDecisions([kept, left])
-        ..noticeAccepted = true
-        ..setLeftOut('photo_00001', true);
+      final decisions =
+          SpatialMaskDecisions([kept, left], manifestSha256: _digest)
+            ..noticeAccepted = true
+            ..setLeftOut('photo_00001', true);
       decisions.choose(kept, kept.regions[1], SpatialMaskAction.notAFace);
       decisions.choose(kept, kept.regions[2], SpatialMaskAction.permission,
           attested: true);

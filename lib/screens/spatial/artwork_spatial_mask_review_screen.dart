@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -65,6 +66,12 @@ class _ArtworkSpatialMaskReviewScreenState
   bool _loadFailed = false;
   bool _submitFailed = false;
 
+  /// Set when a refused send sent the artist to read the review again: the
+  /// set changed under the decisions, so the choices were cleared. It tells
+  /// the artist why their choices are gone. A read clears it, so it stays with
+  /// the set it was shown for.
+  bool _choicesCleared = false;
+
   /// Whether the review must be read again once its own session is back. It is
   /// set when the screen holds no set to show: it opened while another account
   /// held the session, or the session moved on while the review was on screen.
@@ -80,6 +87,14 @@ class _ArtworkSpatialMaskReviewScreenState
   /// fit the set the Node holds: a different image, region or flagged area.
   static const _decisionInvalidCode = 'SPATIAL_MASK_REVIEW_DECISION_INVALID';
 
+  /// The refusal the backend sends, with HTTP 409, when the set the decisions
+  /// or a picture names is no longer the set the Node holds.
+  static const _setSupersededCode = 'SPATIAL_MASK_REVIEW_SET_SUPERSEDED';
+
+  /// The detail view of one image, while it is open. Closed with the set it
+  /// shows, since its decisions belong to that set alone.
+  Route<void>? _detailRoute;
+
   bool get _inSession => mounted && _api.isSessionOfAccount(_accountKey);
 
   /// Whether requests may be sent and their answers shown. While another
@@ -93,10 +108,7 @@ class _ArtworkSpatialMaskReviewScreenState
   /// notice this app shows, with images to decide on.
   bool get _reviewable {
     final set = _set;
-    return set != null &&
-        set.awaitingDecision &&
-        set.noticeIsCurrent &&
-        set.images.isNotEmpty;
+    return set != null && set.decidable && set.images.isNotEmpty;
   }
 
   @override
@@ -126,6 +138,7 @@ class _ArtworkSpatialMaskReviewScreenState
     setState(() {
       _loading = true;
       _loadFailed = false;
+      _choicesCleared = false;
       _set = null;
       _decisions = null;
     });
@@ -144,10 +157,20 @@ class _ArtworkSpatialMaskReviewScreenState
         });
         return;
       }
+      // A set that awaits decisions but names no usable digest cannot be bound
+      // to anything the artist decides, so it is unreadable: the screen offers a
+      // retry, and does not say the review is over.
+      if (set.unreadable) {
+        setState(() => _loadFailed = true);
+        return;
+      }
+      // The decisions take the digest of the set they are made on. A set that
+      // is not decidable gets no decisions at all.
+      final digest = set.manifestSha256;
       setState(() {
         _set = set;
-        _decisions = set.awaitingDecision && set.noticeIsCurrent
-            ? SpatialMaskDecisions(set.images)
+        _decisions = set.decidable && digest != null
+            ? SpatialMaskDecisions(set.images, manifestSha256: digest)
             : null;
       });
     } catch (_) {
@@ -184,18 +207,79 @@ class _ArtworkSpatialMaskReviewScreenState
     if (_readDue) _load();
   }
 
-  /// Image bytes for one tile or detail view. The address is built from the
-  /// review's own ids in the API client; the session is checked on both sides
-  /// of the request.
-  Future<Uint8List> _loadImage(String name, {required bool original}) async {
+  /// Image bytes for one tile or detail view. The address is the one the read
+  /// gave for this picture, and the set asked for is the set the decisions on
+  /// screen were made on, so the picture is asked for that set and no other.
+  /// The session is checked on both sides of the request.
+  ///
+  /// A picture refused because the Node replaced its set is the same case as a
+  /// refused send: the review is read again (see [_setSuperseded]). The refusal
+  /// still reaches the tile, which shows that the picture could not be loaded.
+  Future<Uint8List> _loadImage(
+    SpatialMaskReviewImage image, {
+    required bool original,
+    required SpatialMaskDecisions decisions,
+  }) async {
     if (!_readable) throw StateError('Mask review session changed');
-    final bytes = await _api.getSpatialMaskReviewImage(
-      widget.reconstructionId,
-      kind: original ? 'original' : 'thumb',
-      name: name,
-    );
-    if (!_readable) throw StateError('Mask review session changed');
-    return bytes;
+    final url = original ? image.originalUrl : image.thumbUrl;
+    if (url == null) throw StateError('Mask review picture has no address');
+    final reviewSet = decisions.manifestSha256;
+    try {
+      final bytes = await _api.getSpatialMaskReviewImage(
+        widget.reconstructionId,
+        url: url,
+        kind: original ? 'original' : 'thumb',
+        name: image.name,
+        reviewSet: reviewSet,
+      );
+      if (!_readable) throw StateError('Mask review session changed');
+      return bytes;
+    } catch (error) {
+      if (_refusedWith(error, 409, _setSupersededCode)) {
+        unawaited(_setSuperseded(reviewSet));
+      }
+      rethrow;
+    }
+  }
+
+  /// The Node replaced the set the decisions were made on. Those decisions are
+  /// dropped and the review is read again, so the artist decides on the set
+  /// shown now, and a line says why the choices are gone. An open detail view
+  /// closes as well, since it shows decisions that were just dropped.
+  ///
+  /// Once per replaced set: a refusal for a set that is no longer the one on
+  /// screen changes nothing, so several pictures refused together read the set
+  /// once. A read that gives the refused digest again is not trusted, since the
+  /// Node refused that set: the screen then offers a retry rather than looping.
+  Future<void> _setSuperseded(String refusedSet) async {
+    if (!mounted || !_readable || _decisions?.manifestSha256 != refusedSet) {
+      return;
+    }
+    _closeDetail();
+    setState(() {
+      _busy = false;
+      _submitFailed = false;
+    });
+    await _load();
+    if (!mounted || !_readable) return;
+    if (_decisions?.manifestSha256 == refusedSet) {
+      setState(() {
+        _set = null;
+        _decisions = null;
+        _loadFailed = true;
+      });
+    }
+    // The choices are gone whatever the read gave, so the line stays.
+    setState(() => _choicesCleared = true);
+  }
+
+  /// Closes the detail view of one image, if one is open.
+  void _closeDetail() {
+    final route = _detailRoute;
+    _detailRoute = null;
+    if (route != null && route.isActive && mounted) {
+      Navigator.of(context).removeRoute(route);
+    }
   }
 
   /// Whether the artist may change a decision now. Not while the decisions are
@@ -205,19 +289,28 @@ class _ArtworkSpatialMaskReviewScreenState
 
   Future<void> _openImage(SpatialMaskReviewImage image) async {
     final decisions = _decisions;
-    if (!_readable || !_canDecide || decisions == null) return;
-    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
+    if (!_readable ||
+        !_canDecide ||
+        decisions == null ||
+        _detailRoute != null) {
+      return;
+    }
+    final route = MaterialPageRoute<void>(
       builder: (_) => _MaskImageDetailScreen(
         image: image,
         decisions: decisions,
-        loadImage: (original) => _loadImage(image.name, original: original),
+        loadImage: (original) =>
+            _loadImage(image, original: original, decisions: decisions),
         onChanged: () {
           if (_readable) setState(() {});
         },
         inSession: () => _readable,
         canDecide: () => _canDecide,
       ),
-    ));
+    );
+    _detailRoute = route;
+    await Navigator.of(context).push<void>(route);
+    if (identical(_detailRoute, route)) _detailRoute = null;
     if (_readable) setState(() {});
   }
 
@@ -284,19 +377,22 @@ class _ArtworkSpatialMaskReviewScreenState
         if (mounted) setState(() => _busy = false);
         return;
       }
-      // A 409 says the review is no longer open for these decisions: it was
-      // decided elsewhere, it expired, or a cancel was asked. Sending again
-      // cannot help, so the review is read again and its closed state shows.
+      // A set the Node replaced refuses the decisions with 409 (or, for
+      // decisions that no longer fit, 422 decision-invalid). The choices were
+      // made on the set that is gone, so they are dropped, the set is read
+      // again, and the line says why (see _setSuperseded).
       //
-      // A 422 decision-invalid says the decisions do not fit the set the Node
-      // holds now (the Node re-prepared it with other regions or images). It is
-      // the same case as a replaced set, so the set is read again and the
-      // artist decides on what is then shown, rather than sending the same
-      // decisions again until the screen is left.
-      if (error is BackendApiRequestException &&
-          (error.statusCode == 409 ||
-              (error.statusCode == 422 &&
-                  error.apiCode == _decisionInvalidCode))) {
+      // Any other 409 says the review is no longer open for these decisions:
+      // it was decided elsewhere, it expired, or a cancel was asked. Sending
+      // again cannot help, so the review is read again and its closed state
+      // shows. Its line is not about a changed set, so none is shown.
+      final setChanged = _refusedWith(error, 409, _setSupersededCode) ||
+          _refusedWith(error, 422, _decisionInvalidCode);
+      if (setChanged) {
+        await _setSuperseded(decisions.manifestSha256);
+        return;
+      }
+      if (error is BackendApiRequestException && error.statusCode == 409) {
         setState(() {
           _busy = false;
           _submitFailed = false;
@@ -373,6 +469,15 @@ class _ArtworkSpatialMaskReviewScreenState
                         ? l10n.spatialMaskReviewNoticeChanged
                         : l10n.spatialMaskReviewClosed),
                   ),
+                if (_choicesCleared)
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(l10n.spatialMaskReviewChoicesCleared),
+                    ),
+                  ),
                 if (_reviewable && decisions != null) ...[
                   Padding(
                     padding:
@@ -380,11 +485,17 @@ class _ArtworkSpatialMaskReviewScreenState
                     child: Text(l10n.spatialMaskReviewIntro),
                   ),
                   Expanded(
+                    // Keyed by the decisions of this read. A read that replaces
+                    // the set can land before a frame is drawn, and the tiles
+                    // would then keep the pictures of the set they were built
+                    // for. A new read always builds its own tiles, so every
+                    // picture on screen is the one its set asked for.
                     child: _MaskImageGrid(
+                      key: ObjectKey(decisions),
                       images: _set!.images,
                       decisions: decisions,
-                      loadThumb: (image) =>
-                          _loadImage(image.name, original: false),
+                      loadThumb: (image) => _loadImage(image,
+                          original: false, decisions: decisions),
                       onOpen: _canDecide ? _openImage : null,
                     ),
                   ),
@@ -403,6 +514,13 @@ class _ArtworkSpatialMaskReviewScreenState
     );
   }
 }
+
+/// Whether [error] is the backend's refusal with HTTP [status] and the machine
+/// [code]. Callers compare the exact code, never the message.
+bool _refusedWith(Object error, int status, String code) =>
+    error is BackendApiRequestException &&
+    error.statusCode == status &&
+    error.apiCode == code;
 
 /// Orders the set as the artist reviews it: images with a flagged area, then
 /// images with blurred areas, then the rest. Each group keeps the set's order.
@@ -440,6 +558,7 @@ class _MaskImageGrid extends StatelessWidget {
     required this.decisions,
     required this.loadThumb,
     required this.onOpen,
+    super.key,
   });
 
   final List<SpatialMaskReviewImage> images;

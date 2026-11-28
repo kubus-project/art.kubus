@@ -29,6 +29,17 @@ String cleanSpatialMaskNote(String raw) {
 
 int? _intOrNull(Object? value) => value is int ? value : null;
 
+/// A set digest as the backend writes it: a SHA-256, 64 lowercase hex digits.
+final _setDigestPattern = RegExp(r'^[0-9a-f]{64}$');
+
+/// Whether [value] has the shape of the backend's set digest. The digest names
+/// the set a decision or a picture belongs to, so anything else is refused
+/// before a request is sent.
+bool isSpatialMaskSetDigest(String value) => _setDigestPattern.hasMatch(value);
+
+String? _setDigestOrNull(Object? value) =>
+    value is String && isSpatialMaskSetDigest(value) ? value : null;
+
 /// The review's numbers. The attempt view and the review itself describe
 /// different things with the same shape, so every field is optional: the set
 /// counts (images, regions, flagged) and the artist's decision counts
@@ -135,7 +146,9 @@ class SpatialMaskReviewImage {
         regions = [
           for (final region in value['regions'] as List? ?? const [])
             SpatialMaskRegion.fromJson(region as Map<String, dynamic>),
-        ];
+        ],
+        thumbUrl = value['thumbUrl'] as String?,
+        originalUrl = value['originalUrl'] as String?;
 
   final String name;
   final bool isVideoFrame;
@@ -144,6 +157,14 @@ class SpatialMaskReviewImage {
   final int height;
   final double? seconds;
   final List<SpatialMaskRegion> regions;
+
+  /// The address of the masked picture, as the artist's read gave it. It names
+  /// the set in its `set` query parameter, so the picture is fetched from this
+  /// address and from no other. Null only when the backend gave none.
+  final String? thumbUrl;
+
+  /// The address of the unmasked original, given for an image with areas only.
+  final String? originalUrl;
 
   bool get hasRegions => regions.isNotEmpty;
   bool get hasFlagged => regions.any((region) => region.flagged);
@@ -156,6 +177,7 @@ class SpatialMaskReviewSet {
   SpatialMaskReviewSet.fromJson(Map<String, dynamic> value)
       : state = value['state'] as String?,
         noticeVersion = value['noticeVersion'] as String?,
+        manifestSha256 = _setDigestOrNull(value['manifestSha256']),
         counts = value['counts'] is Map
             ? SpatialMaskCounts.fromJson(
                 (value['counts'] as Map).cast<String, dynamic>())
@@ -171,12 +193,30 @@ class SpatialMaskReviewSet {
 
   final String? state;
   final String? noticeVersion;
+
+  /// The digest of this set, which the backend names as `manifestSha256`. The
+  /// decisions carry it and every picture is read for it, so a set the Node has
+  /// replaced since this read is refused instead of taking the artist's
+  /// decisions. Null when the backend gave no usable digest: then nothing is
+  /// offered to decide, and no picture is fetched.
+  final String? manifestSha256;
   final SpatialMaskCounts? counts;
   final SpatialMaskCounts? decision;
   final List<SpatialMaskReviewImage> images;
 
   bool get awaitingDecision => state == 'awaiting';
   bool get noticeIsCurrent => noticeVersion == spatialMaskReviewNoticeVersion;
+
+  /// Whether decisions may be made on this set: it awaits them, under the notice
+  /// this app shows, and it names the digest the decisions must carry.
+  bool get decidable =>
+      awaitingDecision && noticeIsCurrent && manifestSha256 != null;
+
+  /// A set that awaits decisions under this notice but names no usable digest.
+  /// It cannot be decided on, and it is not a closed review either: the screen
+  /// reports it as unreadable, so the artist can try again.
+  bool get unreadable =>
+      awaitingDecision && noticeIsCurrent && manifestSha256 == null;
 }
 
 /// What the artist does with one area.
@@ -234,9 +274,14 @@ class SpatialMaskDecisionSummary {
 /// choice until the artist makes one, and the decisions cannot be sent until
 /// every flagged area of a kept image has one.
 class SpatialMaskDecisions {
-  SpatialMaskDecisions(this.images);
+  SpatialMaskDecisions(this.images, {required this.manifestSha256});
 
   final List<SpatialMaskReviewImage> images;
+
+  /// The digest of the set these decisions were made on. It is sent with them,
+  /// so the backend refuses them when the Node has replaced the set since the
+  /// artist read it, even when the image names and areas still match.
+  final String manifestSha256;
 
   /// Set when the artist has ticked the notice.
   bool noticeAccepted = false;
@@ -300,10 +345,12 @@ class SpatialMaskDecisions {
 
   /// The body of `POST /api/spatial/reconstructions/:id/mask-review`. Every image
   /// is named, and every area of a kept image is listed, so the backend never
-  /// has to guess a default.
+  /// has to guess a default. The set digest names the set the choices were made
+  /// on; the backend checks it before it reads any choice.
   Map<String, dynamic> requestBody() {
     if (!canSend) throw StateError('Mask review decisions are incomplete');
     return {
+      'manifestSha256': manifestSha256,
       'noticeVersion': spatialMaskReviewNoticeVersion,
       'noticeAccepted': true,
       'images': {

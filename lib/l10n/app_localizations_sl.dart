@@ -19866,7 +19866,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewChoicesCleared =>
-      'Pregled se je spremenil, preden so bile tvoje odločitve poslane, zato so bile odstranjene. Znova preglej fotografije in se odloči.';
+      'Fotografije so bile znova pripravljene, zato so se tvoje odločitve izbrisale. Zamegljena območja preveri še enkrat.';
 
   @override
   String get spatialMaskReviewImageFailed =>
