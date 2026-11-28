@@ -50,6 +50,18 @@ void main() {
     expect(light.lightweight, isNull, reason: 'companions do not nest');
   });
 
+  test('a companion keeps its own digest, which its preview is checked against',
+      () {
+    final draft = SpatialUploadDraft.fromJson(_draftJson(
+      lightweight: <String, dynamic>{
+        ..._draftJson(id: 'draft-light', size: 16),
+        'sha256': 'b' * 64,
+      },
+    ));
+    expect(draft.lightweight!.sha256, 'b' * 64);
+    expect(draft.lightweight!.sha256, isNot(draft.sha256));
+  });
+
   test('an unfinished companion is kept but not ready', () {
     final draft = SpatialUploadDraft.fromJson(_draftJson(
       lightweight: _draftJson(id: 'draft-light', size: 16, state: 'uploading'),

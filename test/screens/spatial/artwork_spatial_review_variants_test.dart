@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/models/kubus_node_models.dart';
 import 'package:art_kubus/models/spatial_upload_draft.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_review_screen.dart';
