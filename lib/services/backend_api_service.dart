@@ -1438,6 +1438,21 @@ class BackendApiService
     await ensureAuthLoaded(walletAddress: desiredCanonical);
   }
 
+  /// Whether the signed-in session is still the one [token] belonged to.
+  ///
+  /// A session is compared by its account, not by its bearer. [_request] may
+  /// refresh the bearer before it sends a request: its pre-send restore commits
+  /// a new token and a new session epoch for the same account. Comparing the raw
+  /// token or the epoch would then refuse a private body the same account is
+  /// entitled to. A sign-out, or a different account, still refuses it. A token
+  /// with no account id (not a JWT) can only be matched exactly.
+  bool _isSameSession(String token) {
+    final current = (_authToken ?? '').trim();
+    final account = _accountKeyOf(token);
+    if (account.isEmpty) return current == token;
+    return _accountKeyOf(current) == account;
+  }
+
   /// The account a token belongs to: its wallet and user id from the payload.
   /// Empty when the token cannot be read.
   String _authIdentityOf(String? token) {
@@ -2057,6 +2072,8 @@ class BackendApiService
 
     // Web browser session: a 401 for the bearer this request sent. One restore,
     // then one retry. A failed restore falls through to the re-auth path below.
+    // The retry keeps this request's bounds and redirect rule, so a bounded
+    // private read stays bounded after a restore.
     if (response.statusCode == 401 &&
         includeAuth &&
         (isIdempotent || replaySafe) &&
@@ -2078,8 +2095,10 @@ class BackendApiService
         timeout: timeout,
         retriedAfterReauth: true,
         retriedAfterWritableRedirect: retriedAfterWritableRedirect,
+        allowWritableRedirect: allowWritableRedirect,
         allowImplicitBackendFailover: allowImplicitBackendFailover,
         attemptedBackendOrigins: attemptedOrigins,
+        boundedBody: boundedBody,
       );
     }
 
@@ -2214,6 +2233,7 @@ class BackendApiService
         timeout: timeout,
         retriedAfterReauth: true,
         retriedAfterWritableRedirect: retriedAfterWritableRedirect,
+        allowWritableRedirect: allowWritableRedirect,
         allowImplicitBackendFailover: allowImplicitBackendFailover,
         attemptedBackendOrigins: attemptedOrigins,
         boundedBody: boundedBody,
@@ -6416,7 +6436,6 @@ class BackendApiService
     await ensureAuthLoaded();
     final token = (_authToken ?? '').trim();
     if (token.isEmpty) throw StateError('Authentication required');
-    final epoch = _authSessionEpoch;
     final uri = Uri.parse('$baseUrl/api/artworks/${Uri.encodeComponent(id)}');
     final response = await _request(
       'GET',
@@ -6427,7 +6446,7 @@ class BackendApiService
       allowWritableRedirect: false,
       allowImplicitBackendFailover: false,
     );
-    if (epoch != _authSessionEpoch || token != (_authToken ?? '').trim()) {
+    if (!_isSameSession(token)) {
       throw StateError('Authentication session changed');
     }
     if (response.statusCode != 200) {
@@ -6463,8 +6482,7 @@ class BackendApiService
     final epoch = _authSessionEpoch;
     final token = (_authToken ?? '').trim();
     bool isCurrent() =>
-        epoch == _authSessionEpoch &&
-        (!includeAuth || token == (_authToken ?? '').trim());
+        includeAuth ? _isSameSession(token) : epoch == _authSessionEpoch;
     final uri = Uri.parse(
       '$baseUrl/api/artworks/${Uri.encodeComponent(id)}?currentMedia=true',
     );
@@ -6555,11 +6573,10 @@ class BackendApiService
     await ensureAuthLoaded();
     final token = (_authToken ?? '').trim();
     if (token.isEmpty) throw StateError('Authentication required');
-    final epoch = _authSessionEpoch;
     // Checked per chunk while the body arrives, so bytes that land after an
-    // account switch are dropped rather than collected.
-    bool isCurrent() =>
-        epoch == _authSessionEpoch && token == (_authToken ?? '').trim();
+    // account switch are dropped rather than collected. The session is the
+    // account, not the bearer: see _isSameSession.
+    bool isCurrent() => _isSameSession(token);
     final uri = Uri.parse('$baseUrl$descriptorPath');
     final response = await _request(
       'GET',
@@ -6574,7 +6591,7 @@ class BackendApiService
         isCurrent: isCurrent,
       ),
     );
-    if (epoch != _authSessionEpoch || token != (_authToken ?? '').trim()) {
+    if (!isCurrent()) {
       throw StateError('Authentication session changed');
     }
     if (response.statusCode != 200) {
