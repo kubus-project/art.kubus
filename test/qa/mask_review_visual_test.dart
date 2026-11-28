@@ -19,8 +19,8 @@ import '../support/product_surface_harness.dart';
 import '../support/qa_font_loader.dart';
 
 /// Opt-in screenshot QA of the mask review: the attempt card that opens it, the
-/// review grid, one image with its areas and decisions, and the send summary,
-/// at phone and web widths.
+/// review grid, one image with its areas and decisions, its original view, and
+/// the send summary, at phone and web widths.
 ///
 /// ```
 /// KUBUS_RUN_VISUAL_QA=1 flutter test test/qa/mask_review_visual_test.dart
@@ -211,7 +211,14 @@ void main() {
       final name = image['name'] as String;
       final width = image['width'] as int;
       final height = image['height'] as int;
-      _originals[name] = _picture(width, height, i + 1);
+      // The original is served as the worker writes it (ruling 26): at most
+      // 320 px on its long side. The blurred picture keeps the manifest size.
+      final scale = 320 / (width > height ? width : height);
+      _originals[name] = _picture(
+        (width * scale).round(),
+        (height * scale).round(),
+        i + 1,
+      );
       _thumbs[name] =
           _picture(width, height, i + 1, fills: _maskedBoxes(image));
     }
@@ -421,6 +428,60 @@ void main() {
     );
     await openTile(tester, 'photo_00000');
     await shot(tester, 'review-image-web-en');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The Original view: the small original drawn up in the same frame as the
+  // blurred view, with the one line that says why it looks soft.
+  testWidgets('one image in its original view at phone width', (tester) async {
+    await mount(
+      tester,
+      'review-original-phone-en',
+      const ArtworkSpatialMaskReviewScreen(
+          reconstructionId: 'attempt-1', accountKey: 'mask-review-qa-owner'),
+      _phone,
+    );
+    await openTile(tester, 'photo_00000');
+    // The detail route is still in its transition: finders skip it until the
+    // frames have run, so the view is settled before the toggle is tapped.
+    await settle(tester);
+    await tester.tap(find.text('Original'));
+    await settle(tester);
+    await shot(tester, 'review-original-phone-en');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('one image in its original view at web width', (tester) async {
+    await mount(
+      tester,
+      'review-original-web-en',
+      const ArtworkSpatialMaskReviewScreen(
+          reconstructionId: 'attempt-1', accountKey: 'mask-review-qa-owner'),
+      _web,
+    );
+    await openTile(tester, 'photo_00000');
+    await settle(tester);
+    await tester.tap(find.text('Original'));
+    await settle(tester);
+    await shot(tester, 'review-original-web-en');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('one image in its original view in Slovenian at phone width',
+      (tester) async {
+    await mount(
+      tester,
+      'review-original-phone-sl',
+      const ArtworkSpatialMaskReviewScreen(
+          reconstructionId: 'attempt-1', accountKey: 'mask-review-qa-owner'),
+      _phone,
+      locale: 'sl',
+    );
+    await openTile(tester, 'photo_00000');
+    await settle(tester);
+    await tester.tap(find.text('Izvirnik'));
+    await settle(tester);
+    await shot(tester, 'review-original-phone-sl');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
