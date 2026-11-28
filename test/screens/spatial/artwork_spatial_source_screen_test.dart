@@ -189,6 +189,45 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  // The screen is built while another account's sign-in is being stored, so its
+  // first read is not made: the session is not its own yet. The owner signs in
+  // again, and the attempt is read then, without a tap on Retry.
+  testWidgets(
+      'an attempt screen built during another account\'s switch is read once the owner signs in again',
+      (tester) async {
+    const other = 'someone-else';
+    final otherToken = AccountSessionFixture.jwt(
+        accountId: other, email: 'other@example.test');
+    final store = HeldSessionCredentialStore(otherToken);
+    api.resetCredentialStoreForTesting(store: store);
+    unawaited(api.setAuthToken(otherToken).then((_) {}, onError: (_) {}));
+    await _untilTrue(tester, () => store.entered.isCompleted,
+        reason: "the other account's credential reaches the store");
+    expect(api.pendingAuthAccountKey, other,
+        reason: 'the precondition: the other account is the commit target');
+
+    await mount(tester);
+    expect(attemptReads(), 0, reason: 'no attempt is read for another account');
+    expect(find.text(_unavailable), findsOneWidget);
+
+    var restored = false;
+    unawaited(api
+        .setAuthToken(AccountSessionFixture.jwt(
+            accountId: _owner, email: 'owner@example.test'))
+        .then((_) => restored = true, onError: (_) {}));
+    await settle(tester);
+    expect(attemptReads(), 1,
+        reason: 'the owner signed in again: the attempt is read');
+    expect(find.text(_unavailable), findsNothing,
+        reason: 'and the screen shows its content again');
+
+    store.release.complete();
+    await _untilTrue(tester, () => restored,
+        reason: 'the owner is stored once the held save has returned');
+    await settle(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   // The message names the control that starts the next attempt, so the card
   // must offer that control: the word on the button is the one the message uses.
   testWidgets('a closed review says to choose Retry, and the card offers Retry',
