@@ -39,7 +39,12 @@ class ArtworkSpatialMaskReviewScreen extends StatefulWidget {
 class _ArtworkSpatialMaskReviewScreenState
     extends State<ArtworkSpatialMaskReviewScreen> {
   final _api = BackendApiService();
-  late final int _epoch = _api.authSessionEpoch;
+
+  /// The account this review opened for. The screen is bound to that account,
+  /// not to the session epoch: a token refresh for the same person commits a
+  /// new epoch while the review is still theirs, so an epoch check would end a
+  /// live review for no reason. Another account, or a sign-out, still ends it.
+  late final String _accountKey = _api.authAccountKey;
   SpatialMaskReviewSet? _set;
   SpatialMaskDecisions? _decisions;
   bool _loading = true;
@@ -47,7 +52,7 @@ class _ArtworkSpatialMaskReviewScreenState
   bool _loadFailed = false;
   bool _submitFailed = false;
 
-  bool get _inSession => mounted && _api.authSessionEpoch == _epoch;
+  bool get _inSession => mounted && _api.isSessionOfAccount(_accountKey);
 
   /// Decisions are offered only while the review awaits them, under the
   /// notice this app shows, with images to decide on.

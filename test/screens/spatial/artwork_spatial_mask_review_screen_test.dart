@@ -7,6 +7,7 @@ import 'package:art_kubus/models/spatial_mask_review.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_mask_review_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -106,6 +107,7 @@ void main() {
     String locale = 'en',
     Future<void>? setGate,
     Future<void>? imageGate,
+    Future<void> Function()? beforeReview,
   }) async {
     // A tall surface keeps an image and its decisions on screen together, so
     // the finders see them without scrolling.
@@ -116,6 +118,9 @@ void main() {
       requests.add(request);
       if (request.method == 'GET' && request.url.path == _base) {
         if (setGate != null) await setGate;
+        // Runs while the screen's own review request is in flight, so a test
+        // can change the session under the screen after it has opened.
+        if (beforeReview != null) await beforeReview();
         if (setStatus != 200) return http.Response('{}', setStatus);
         if (refused && reviewAfterRefusal != null) {
           return _ok(reviewAfterRefusal!);
@@ -601,6 +606,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(posted, isNull,
         reason: 'the decisions belong to the session that made them');
+    expect(requests.where((request) => request.method == 'POST'), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // A same-account token refresh commits a new session epoch while the review
+  // is open. The review belongs to the account, so it must keep working. The
+  // refresh lands inside the review's own request, after the screen has taken
+  // its session: that is the order the refresh has in the app.
+  testWidgets('a token refresh for the same account keeps the review open',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await mount(tester, beforeReview: () async {
+      await api.setAuthToken(AccountSessionFixture.jwt(
+          accountId: 'mask-review-owner', email: 'owner@example.test'));
+    });
+    await settle(tester);
+
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'the review is still on screen after the refresh');
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+
+    await confirmSend(tester);
+    expect(posted, isNotNull,
+        reason: 'the decisions made after the refresh are sent');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // Another account's session replaces the artist's while the review is open.
+  // The screen is not rebuilt by a session change, so the check is the send:
+  // with every decision made, it must still be refused, and nothing is posted.
+  testWidgets('another account signing in ends the review', (tester) async {
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+
+    api.setAuthTokenForTesting(AccountSessionFixture.jwt(
+        accountId: 'someone-else', email: 'other@example.test'));
+    await settle(tester);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await settle(tester);
+    expect(find.byType(AlertDialog), findsNothing,
+        reason: 'no summary is offered for the previous account\'s review');
+    expect(posted, isNull);
     expect(requests.where((request) => request.method == 'POST'), isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });

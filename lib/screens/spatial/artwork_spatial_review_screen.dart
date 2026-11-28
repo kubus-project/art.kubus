@@ -53,7 +53,9 @@ class _ArtworkSpatialReviewScreenState
   final _document = TextEditingController();
   final _placement = TextEditingController();
   final _form = GlobalKey<FormState>();
-  late final int _epoch = _api.authSessionEpoch;
+  // Bound to the account this review opened for, not the session epoch: a
+  // same-account token refresh commits a new epoch and must not end the review.
+  late final String _accountKey = _api.authAccountKey;
   Map<String, dynamic>? _details;
   String? _markerId;
   DateTime? _captureDate;
@@ -85,7 +87,7 @@ class _ArtworkSpatialReviewScreenState
 
   late final bool _constrained = SpatialDeviceClass.constrained;
 
-  bool get _inSession => mounted && _api.authSessionEpoch == _epoch;
+  bool get _inSession => mounted && _api.isSessionOfAccount(_accountKey);
   SpatialUploadDraft get _draft => widget.draft;
 
   /// The companion of the candidate, when it is complete. A candidate
