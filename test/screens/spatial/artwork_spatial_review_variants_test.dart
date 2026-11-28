@@ -123,6 +123,9 @@ void main() {
   Completer<void>? holdSubmission;
   var failLightweight = false;
   var failFull = false;
+  // Fails every read of the review once a submission has been sent, so the
+  // screen cannot read the state the backend moved to.
+  var failReadsAfterPost = false;
   // Refuses the submission the way the backend does for a submission that does
   // not name both variants as reviewed: HTTP 422 with the machine code.
   var refuseSubmission = false;
@@ -144,6 +147,7 @@ void main() {
     failLightweight = false;
     failFull = false;
     refuseSubmission = false;
+    failReadsAfterPost = false;
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == '${base()}/submission') {
         if (request.method == 'POST') {
@@ -159,6 +163,9 @@ void main() {
                 422,
                 headers: {'content-type': 'application/json'});
           }
+        }
+        if (request.method == 'GET' && failReadsAfterPost && posts.isNotEmpty) {
+          return http.Response('nope', 500);
         }
         return ok(reviewDetails());
       }
@@ -294,6 +301,22 @@ void main() {
 
   ChoiceChip chip(WidgetTester tester, String text) =>
       tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, text));
+
+  bool fieldReadOnly(WidgetTester tester, String label) => tester
+      .widget<TextField>(find.descendant(
+          of: find.widgetWithText(TextFormField, label),
+          matching: find.byType(TextField)))
+      .readOnly;
+
+  // Waits, in real time, until the fake backend has received a submission.
+  Future<void> untilPosted(WidgetTester tester) async {
+    await tester.runAsync(() async {
+      for (var i = 0; i < 300 && posts.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    expect(posts, isNotEmpty, reason: 'the submission was sent');
+  }
 
   const explainerLine =
       'The lightweight preview keeps the base colour but drops colour that '
@@ -588,6 +611,104 @@ void main() {
     expect(find.text('loaded 16'), findsOneWidget);
     expect(find.text('The preview could not be loaded. You can try again.'),
         findsNothing);
+    await unmount(tester);
+  });
+
+  // The refused submission cleared the count of the variant on screen too. The
+  // artist must be able to count it again by tapping it, not only by switching
+  // away and back.
+  testWidgets(
+      'after a refusal, the variant on screen counts again when it is tapped',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    refuseSubmission = true;
+    // The backend answers the submission only when the test lets it, so the
+    // refusal lands after the screen has settled on its send.
+    final gate = Completer<void>();
+    holdSubmission = gate;
+    await mount(tester, candidate());
+    await completeForm(tester);
+    await tapText(tester, 'Open private preview');
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(submitEnabled(tester), isTrue);
+
+    // Sending rebuilds the viewer, which fetches the variant on screen again
+    // and counts it. The refusal comes after that and clears the counts.
+    await tapText(tester, 'Submit for review');
+    await untilPosted(tester);
+    await settle(tester);
+    gate.complete();
+    await settle(tester);
+    expect(submitEnabled(tester), isFalse);
+
+    final before = previews.length;
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(previews.length, greaterThan(before),
+        reason: 'the variant on screen is fetched and counted again');
+    expect(find.text('loaded 16'), findsOneWidget);
+    expect(submitEnabled(tester), isFalse,
+        reason: 'the full variant is not opened yet');
+
+    await tapText(tester, 'Full quality (64 B)');
+    expect(find.text('loaded 64'), findsOneWidget);
+    expect(submitEnabled(tester), isTrue);
+    await unmount(tester);
+  });
+
+  // The backend accepted the submission, and the screen could not read the
+  // review again. The form was built from the read before the submission, so it
+  // must not stay open for a second submit.
+  testWidgets(
+      'a failed reread after an accepted submission takes the form away',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    failReadsAfterPost = true;
+    await mount(tester, candidate());
+    await completeForm(tester);
+    await tapText(tester, 'Open private preview');
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(submitEnabled(tester), isTrue);
+
+    await tapText(tester, 'Submit for review');
+    await untilPosted(tester);
+    await settle(tester);
+    expect(posts, hasLength(1));
+    expect(
+        find.text(
+            'Could not complete the request. Refresh the review and try again.'),
+        findsOneWidget);
+    expect(submitButton(), findsNothing,
+        reason: 'the submit of the read before the submission is not offered');
+    await unmount(tester);
+  });
+
+  // While the submission is sent its fields are read-only: an edit would not
+  // be in the request, and it would be lost once the backend accepts it.
+  testWidgets('the submission fields are read-only while it is sent',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    final gate = Completer<void>();
+    holdSubmission = gate;
+    await mount(tester, candidate());
+    await completeForm(tester);
+    await tapText(tester, 'Open private preview');
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(fieldReadOnly(tester, 'Private rights summary'), isFalse,
+        reason: 'the precondition: the fields are editable before a submit');
+
+    await tapText(tester, 'Submit for review');
+    await untilPosted(tester);
+    await settle(tester);
+    expect(fieldReadOnly(tester, 'Public capture credit (optional)'), isTrue);
+    expect(fieldReadOnly(tester, 'Private rights summary'), isTrue);
+    expect(
+        fieldReadOnly(tester, 'Private permission record reference'), isTrue);
+
+    gate.complete();
+    await settle(tester);
     await unmount(tester);
   });
 

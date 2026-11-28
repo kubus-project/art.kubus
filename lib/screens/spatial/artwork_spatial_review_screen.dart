@@ -155,7 +155,16 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
         _attribution.text = prior?['capturedBy'] as String? ?? '';
       });
     } catch (_) {
-      if (_inSession) setState(() => _failed = true);
+      // The read that failed replaces what was on screen. The form and its
+      // submit are built from the last read, so after a failed reread (a
+      // submission that was just accepted, say) they must not stay open on
+      // the state the backend has already moved past.
+      if (_inSession) {
+        setState(() {
+          _details = null;
+          _failed = true;
+        });
+      }
     } finally {
       if (_inSession) setState(() => _busy = false);
     }
@@ -195,10 +204,16 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   }
 
   /// Shows one of the two variants. Tapping the variant already on screen
-  /// only retries it after a failure; otherwise the bytes are not fetched
-  /// again.
+  /// only fetches it again after a failure, or while it is not counted as
+  /// opened. A refused submission clears the count of the variant on screen,
+  /// so tapping it must fetch and count it again rather than do nothing.
   void _showVariant(bool lightweight) {
-    if (_previewIsLightweight == lightweight && !_previewFailed) return;
+    final name = lightweight ? _variantLightweight : _variantFull;
+    if (_previewIsLightweight == lightweight &&
+        !_previewFailed &&
+        _openedVariants.contains(name)) {
+      return;
+    }
     setState(() {
       _lightweightChoice = lightweight;
       _previewFailed = false;
@@ -567,8 +582,13 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                                   : MaterialLocalizations.of(context)
                                       .formatMediumDate(_captureDate!)),
                             ),
+                            // The fields below are read as the submission is
+                            // built, so they are read-only while it is sent: an
+                            // edit made then would not be in the request, and
+                            // would be lost once the backend accepts it.
                             TextFormField(
                                 controller: _attribution,
+                                readOnly: _busy,
                                 maxLength: 160,
                                 decoration: InputDecoration(
                                     labelText: l10n.spatialReviewAttribution)),
@@ -578,6 +598,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                               children: [
                                 TextFormField(
                                   controller: _placement,
+                                  readOnly: _busy,
                                   maxLines: 3,
                                   decoration: InputDecoration(
                                       helperText:
@@ -592,6 +613,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                             ),
                             TextFormField(
                                 controller: _summary,
+                                readOnly: _busy,
                                 maxLength: 2000,
                                 maxLines: 3,
                                 validator: (value) =>
@@ -602,6 +624,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                                     labelText: l10n.spatialReviewEvidence)),
                             TextFormField(
                                 controller: _document,
+                                readOnly: _busy,
                                 maxLength: 128,
                                 validator: (value) =>
                                     value == null || value.trim().isEmpty
