@@ -8318,6 +8318,7 @@
   "kubusNodeComputeRewardGuide": "Lokalna rekonstrukcija sama po sebi ne prinaša nagrade za računsko delo. Upravljavci so lahko upravičeni do nagrade za ustrezne arhivske prispevke ali preverjeno delo za druge upravljavce. Evidentirani prispevki v obdelavi in poravnani KUB8 so prikazani ločeno.",
   "spatialDraftUploadIncomplete": "Nalaganje ni končano. Za nadaljevanje izberi isto datoteko.",
   "spatialDraftUploadUnavailable": "Ta strežnik trenutno ne sprejema prostorskih modelov.",
+  "spatialAccountSignInRequired": "Za nadaljevanje se prijavi v račun, ki je odprl ta zaslon.",
   "spatialDraftUploadFailed": "Zahteve ni bilo mogoče dokončati. Že naloženi deli ostanejo shranjeni.",
   "spatialDraftUploadUnsupported": "Izberi neprazno datoteko PLY, SPZ, SPLAT ali KSPLAT.",
   "spatialDraftUploadTooLarge": "Datoteka presega omejitev 512 MiB.",
