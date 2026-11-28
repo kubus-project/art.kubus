@@ -51,6 +51,14 @@ void main() {
         sl.spatialReviewVariantsNotReviewed, contains('Odpri obe različici'));
   });
 
+  test('the original view says on purpose why it looks soft, in both languages',
+      () {
+    expect(en.spatialMaskReviewOriginalLowResolution,
+        'The original is shown at low resolution on purpose.');
+    expect(sl.spatialMaskReviewOriginalLowResolution,
+        'Izvirnik je namenoma prikazan v nizki ločljivosti.');
+  });
+
   test('blurred-area counts follow Slovenian plural forms', () {
     expect(sl.spatialMaskReviewTileBlurred(1), '1 zamegljeno območje');
     expect(sl.spatialMaskReviewTileBlurred(2), '2 zamegljeni območji');
@@ -106,6 +114,7 @@ void main() {
       en.spatialMaskReviewSubmitFailed,
       en.spatialMaskReviewImageFailed,
       en.spatialMaskReviewFaceUnconfirmed,
+      en.spatialMaskReviewOriginalLowResolution,
     ];
     final slovene = <String>[
       sl.spatialMaskReviewAwaiting,
@@ -146,6 +155,7 @@ void main() {
       sl.spatialMaskReviewSubmitFailed,
       sl.spatialMaskReviewImageFailed,
       sl.spatialMaskReviewFaceUnconfirmed,
+      sl.spatialMaskReviewOriginalLowResolution,
     ];
     for (var i = 0; i < english.length; i++) {
       expect(slovene[i], isNotEmpty, reason: 'string $i');

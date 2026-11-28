@@ -8351,6 +8351,7 @@
   "spatialMaskReviewTileNone": "No blurred areas",
   "spatialMaskReviewViewBlurred": "Blurred",
   "spatialMaskReviewViewOriginal": "Original",
+  "spatialMaskReviewOriginalLowResolution": "The original is shown at low resolution on purpose.",
   "spatialMaskReviewLeaveOut": "Leave this photo out",
   "spatialMaskReviewLeaveOutFrame": "Leave this video frame out",
   "spatialMaskReviewFrameAt": "Video frame at {seconds} s",

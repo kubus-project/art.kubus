@@ -13,6 +13,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/account_session_fixture.dart';
@@ -35,14 +36,28 @@ Map<String, dynamic> _region(int index, String kind) => {
       'box': [0.1, 0.2, 0.5, 0.6]
     };
 
+/// The blurred picture and its original as the backend serves them. They differ
+/// in pixel size on purpose: the original is at most 320 pixels on its long side.
+final Uint8List _blurredPicture =
+    Uint8List.fromList(img.encodeJpg(img.Image(width: 1024, height: 768)));
+final Uint8List _originalPicture =
+    Uint8List.fromList(img.encodeJpg(img.Image(width: 320, height: 240)));
+
+const _softLine = 'The original is shown at low resolution on purpose.';
+
+/// Screen rectangles of one detail view: the frame, the picture fitted into it,
+/// and the outline of area 1.
+typedef _Layout = ({Rect frame, Rect picture, Rect outline});
+
 Map<String, dynamic> _image(
-        String name, String input, List<Map<String, dynamic>> regions) =>
+        String name, String input, List<Map<String, dynamic>> regions,
+        {int width = 4, int height = 3}) =>
     {
       'name': name,
       'kind': 'photo',
       'input': input,
-      'width': 4,
-      'height': 3,
+      'width': width,
+      'height': height,
       'regions': regions,
       'thumbUrl': '$_base/images/thumb/$name',
       if (regions.isNotEmpty) 'originalUrl': '$_base/images/original/$name',
@@ -75,8 +90,8 @@ http.Response _ok(Object data) => http.Response(
       headers: {'content-type': 'application/json'},
     );
 
-http.Response _jpegResponse() => http.Response.bytes(
-      _jpeg,
+http.Response _jpegResponse([Uint8List? bytes]) => http.Response.bytes(
+      bytes ?? _jpeg,
       200,
       headers: {
         'content-type': 'image/jpeg',
@@ -124,6 +139,9 @@ void main() {
     Future<void>? setGate,
     Future<void>? imageGate,
     Future<void>? postGate,
+    // The bytes of each image by its kind ('thumb' or 'original'); the 4 by 3
+    // JPEG when a test does not pick them.
+    Uint8List? Function(String kind)? imageBytes,
     Future<void> Function()? beforeReview,
     // Holds each review read by its number (the first is 1) until the gate
     // completes, so a test can end an account's session while that read is out.
@@ -158,7 +176,9 @@ void main() {
       if (request.method == 'GET' &&
           request.url.path.startsWith('$_base/images/')) {
         if (imageGate != null) await imageGate;
-        return _jpegResponse();
+        final segments = request.url.pathSegments;
+        final kind = segments[segments.length - 2];
+        return _jpegResponse(imageBytes?.call(kind));
       }
       if (request.method == 'POST' && request.url.path == _base) {
         posted = jsonDecode(request.body) as Map<String, dynamic>;
@@ -213,6 +233,36 @@ void main() {
     await tester.tap(find.byKey(ValueKey('mask-tile-$name')));
     await tester.pump();
     await finishRoute(tester);
+  }
+
+  // The detail picture of [name] in one of its two views.
+  Finder detailPicture(String name, {required bool original}) =>
+      find.byKey(ValueKey('detail-$name-$original'));
+
+  FilterQuality filterOf(WidgetTester tester, String name,
+          {required bool original}) =>
+      tester
+          .widget<Image>(find.descendant(
+              of: detailPicture(name, original: original),
+              matching: find.byType(Image)))
+          .filterQuality;
+
+  // Where the frame, the picture in it and the outline of area 1 are on screen.
+  _Layout layoutOf(WidgetTester tester, String name, {required bool original}) {
+    final picture = detailPicture(name, original: original);
+    final frame =
+        find.ancestor(of: picture, matching: find.byType(AspectRatio)).first;
+    final outline = find.descendant(
+        of: frame,
+        matching: find.byWidgetPredicate((widget) =>
+            widget is Semantics &&
+            (widget.properties.label ?? '').startsWith('Area 1:')));
+    return (
+      frame: tester.getRect(frame),
+      picture: tester
+          .getRect(find.descendant(of: picture, matching: find.byType(Image))),
+      outline: tester.getRect(outline),
+    );
   }
 
   Future<void> tickNotice(WidgetTester tester) async {
@@ -460,6 +510,83 @@ void main() {
     await openImage(tester, 'photo_00000');
     expect(find.text('Original'), findsOneWidget);
     expect(find.text('Blurred'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // A 1024 by 768 picture with one masked area; its original is 320 by 240.
+  Future<void> mountLargeImage(WidgetTester tester) => mount(
+        tester,
+        set: _set(images: [
+          _image('photo_00000', 'IMG_1.jpg', [_region(0, 'masked')],
+              width: 1024, height: 768),
+        ]),
+        imageBytes: (kind) =>
+            kind == 'original' ? _originalPicture : _blurredPicture,
+      );
+
+  testWidgets(
+      'the original is scaled with medium filtering or better, and only its view says it is soft',
+      (tester) async {
+    await mountLargeImage(tester);
+    await openImage(tester, 'photo_00000');
+    expect(find.text(_softLine), findsNothing);
+    expect(filterOf(tester, 'photo_00000', original: false).index,
+        greaterThanOrEqualTo(FilterQuality.medium.index));
+
+    await tester.tap(find.text('Original'));
+    await tester.pump();
+    await settle(tester);
+    expect(find.text(_softLine), findsOneWidget);
+    expect(filterOf(tester, 'photo_00000', original: true).index,
+        greaterThanOrEqualTo(FilterQuality.medium.index));
+
+    await tester.tap(find.text('Blurred'));
+    await tester.pump();
+    await settle(tester);
+    expect(find.text(_softLine), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'the outlines sit on the same part of the picture in both views, though the pictures differ in pixel size',
+      (tester) async {
+    // The two pictures really do differ in pixel size, so the test proves
+    // something: the frame is the manifest's, not the picture's.
+    expect(img.decodeJpg(_blurredPicture)!.width, 1024);
+    expect(img.decodeJpg(_originalPicture)!.width, 320);
+
+    await mountLargeImage(tester);
+    await openImage(tester, 'photo_00000');
+    final blurred = layoutOf(tester, 'photo_00000', original: false);
+
+    await tester.tap(find.text('Original'));
+    await tester.pump();
+    await settle(tester);
+    final original = layoutOf(tester, 'photo_00000', original: true);
+
+    for (final layout in [blurred, original]) {
+      // The picture fills the frame, and the outline is the region's fraction
+      // of that frame: 0.1 to 0.5 across, 0.2 to 0.6 down.
+      expect(layout.picture.left, closeTo(layout.frame.left, 0.5));
+      expect(layout.picture.top, closeTo(layout.frame.top, 0.5));
+      expect(layout.picture.width, closeTo(layout.frame.width, 0.5));
+      expect(layout.picture.height, closeTo(layout.frame.height, 0.5));
+      expect(layout.outline.left,
+          closeTo(layout.frame.left + 0.1 * layout.frame.width, 0.5));
+      expect(layout.outline.top,
+          closeTo(layout.frame.top + 0.2 * layout.frame.height, 0.5));
+      expect(layout.outline.width, closeTo(0.4 * layout.frame.width, 0.5));
+      expect(layout.outline.height, closeTo(0.4 * layout.frame.height, 0.5));
+    }
+    // Both views use one frame, on the same place on screen.
+    expect(original.frame.left, closeTo(blurred.frame.left, 0.5));
+    expect(original.frame.top, closeTo(blurred.frame.top, 0.5));
+    expect(original.frame.width, closeTo(blurred.frame.width, 0.5));
+    expect(original.frame.height, closeTo(blurred.frame.height, 0.5));
+    expect(original.outline.left, closeTo(blurred.outline.left, 0.5));
+    expect(original.outline.top, closeTo(blurred.outline.top, 0.5));
+    expect(original.outline.width, closeTo(blurred.outline.width, 0.5));
+    expect(original.outline.height, closeTo(blurred.outline.height, 0.5));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

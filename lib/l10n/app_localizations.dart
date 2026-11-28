@@ -33993,6 +33993,12 @@ abstract class AppLocalizations {
   /// **'Original'**
   String get spatialMaskReviewViewOriginal;
 
+  /// No description provided for @spatialMaskReviewOriginalLowResolution.
+  ///
+  /// In en, this message translates to:
+  /// **'The original is shown at low resolution on purpose.'**
+  String get spatialMaskReviewOriginalLowResolution;
+
   /// No description provided for @spatialMaskReviewLeaveOut.
   ///
   /// In en, this message translates to:

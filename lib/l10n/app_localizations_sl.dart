@@ -19797,6 +19797,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialMaskReviewViewOriginal => 'Izvirnik';
 
   @override
+  String get spatialMaskReviewOriginalLowResolution =>
+      'Izvirnik je namenoma prikazan v nizki ločljivosti.';
+
+  @override
   String get spatialMaskReviewLeaveOut => 'Izpusti to fotografijo';
 
   @override

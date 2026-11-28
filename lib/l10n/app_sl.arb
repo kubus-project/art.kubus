@@ -8234,6 +8234,7 @@
   "spatialMaskReviewTileNone": "Brez zamegljenih območij",
   "spatialMaskReviewViewBlurred": "Zamegljeno",
   "spatialMaskReviewViewOriginal": "Izvirnik",
+  "spatialMaskReviewOriginalLowResolution": "Izvirnik je namenoma prikazan v nizki ločljivosti.",
   "spatialMaskReviewLeaveOut": "Izpusti to fotografijo",
   "spatialMaskReviewLeaveOutFrame": "Izpusti to sličico iz videa",
   "spatialMaskReviewFrameAt": "Sličica iz videa pri {seconds} s",
