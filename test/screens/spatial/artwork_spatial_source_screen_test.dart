@@ -129,8 +129,11 @@ void main() {
 
   tearDown(() => api.setAuthTokenForTesting(null));
 
+  // [accountKey] is the account the opening screen belongs to. A test opens the
+  // screen for the signed-in account unless it says otherwise.
   Future<void> mount(WidgetTester tester,
-      {Future<List<SpatialUploadSource>> Function()? pickMedia}) async {
+      {Future<List<SpatialUploadSource>> Function()? pickMedia,
+      String? accountKey}) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(800, 1400);
     addTearDown(tester.view.resetPhysicalSize);
@@ -140,7 +143,7 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: ArtworkSpatialSourceScreen(
           artworkId: 'artwork-1',
-          accountKey: api.authAccountKey,
+          accountKey: accountKey ?? api.authAccountKey,
           pickMedia: pickMedia ?? _noMedia,
         ),
       ));
@@ -413,6 +416,21 @@ void main() {
     await _untilTrue(tester, () => ownerRestored,
         reason: 'the owner is stored once the held save has returned');
     await settle(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The screen belongs to the account that opened it, not to whoever holds the
+  // session when its route is built. A screen opened for another account says
+  // that its account has to sign in, and reads nothing for the signed-in one.
+  testWidgets(
+      'a screen opened for another account reads nothing and says to sign in',
+      (tester) async {
+    await mount(tester, accountKey: 'someone-else');
+    final l10n = AppLocalizations.of(
+        tester.element(find.byType(ArtworkSpatialSourceScreen)))!;
+    expect(find.text(l10n.spatialAccountSignInRequired), findsOneWidget);
+    expect(requests, isEmpty,
+        reason: 'nothing is read for the signed-in account on this screen');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }
