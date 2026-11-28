@@ -19604,6 +19604,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialMaskReviewViewOriginal => 'Original';
 
   @override
+  String get spatialMaskReviewOriginalLowResolution =>
+      'The original is shown at low resolution on purpose.';
+
+  @override
   String get spatialMaskReviewLeaveOut => 'Leave this photo out';
 
   @override

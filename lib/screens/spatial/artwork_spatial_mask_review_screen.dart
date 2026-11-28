@@ -529,12 +529,17 @@ class _SecureImage extends StatefulWidget {
     required this.load,
     required this.fit,
     required this.label,
+    this.filterQuality = FilterQuality.low,
     super.key,
   });
 
   final Future<Uint8List> Function() load;
   final BoxFit fit;
   final String label;
+
+  /// How the picture is scaled to its frame. Flutter's default for a small
+  /// tile; the detail picture asks for more, see its call.
+  final FilterQuality filterQuality;
 
   @override
   State<_SecureImage> createState() => _SecureImageState();
@@ -594,6 +599,7 @@ class _SecureImageState extends State<_SecureImage> {
       child: Image(
         image: image,
         fit: widget.fit,
+        filterQuality: widget.filterQuality,
         gaplessPlayback: true,
         excludeFromSemantics: true,
         errorBuilder: (context, error, stack) => Center(
@@ -797,6 +803,12 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
                     ),
                     const SizedBox(height: KubusSpacing.sm),
                   ],
+                  // Both pictures are fitted inside this one frame, whose
+                  // proportions come from the manifest. An outline is a fraction
+                  // of the frame, so it lands on the same part of the picture in
+                  // either view. The original is at most 320 px on its long side,
+                  // so it is scaled up here: medium filtering keeps that smooth,
+                  // where nearest-neighbour would show blocks.
                   AspectRatio(
                     aspectRatio: image.aspectRatio,
                     child: Stack(
@@ -806,6 +818,7 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
                           key: ValueKey('detail-${image.name}-$_showOriginal'),
                           load: () => widget.loadImage(_showOriginal),
                           fit: BoxFit.contain,
+                          filterQuality: FilterQuality.medium,
                           label: image.input,
                         ),
                         if (image.hasRegions)
@@ -818,6 +831,12 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
                       ],
                     ),
                   ),
+                  // The original is low resolution on purpose, so it can look
+                  // soft; one plain line says so, and only in that view.
+                  if (_showOriginal) ...[
+                    const SizedBox(height: KubusSpacing.sm),
+                    Text(l10n.spatialMaskReviewOriginalLowResolution),
+                  ],
                   const SizedBox(height: KubusSpacing.md),
                   if (!image.hasRegions) Text(l10n.spatialMaskReviewNoRegions),
                   // Every image can be left out, a clean photo or frame too:
