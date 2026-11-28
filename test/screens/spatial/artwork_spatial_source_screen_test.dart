@@ -19,6 +19,7 @@ const _sourcesPath = '/api/publications/spatial/drafts/artwork-1/sources';
 const _attemptPath =
     '/api/publications/spatial/drafts/artwork-1/reconstructions';
 const _unavailable = 'Spatial uploads are unavailable on this server.';
+const _cancelLabel = 'Cancel reconstruction';
 const _expiredMessage =
     'No one checked the blurred areas in time, so this attempt was closed. '
     'Choose Retry to start a new attempt.';
@@ -84,6 +85,9 @@ void main() {
   }
 
   late List<http.Request> requests;
+  // Holds the cancel answer until a test releases it, so a session can end
+  // while the cancel is in flight.
+  Completer<void>? cancelGate;
 
   int attemptReads() => requests
       .where((request) =>
@@ -98,6 +102,7 @@ void main() {
         accountId: _owner, email: 'owner@example.test'));
     requests = [];
     attemptStatus = _processing;
+    cancelGate = null;
     api.setHttpClient(MockClient((request) async {
       requests.add(request);
       if (request.method == 'GET' && request.url.path == _sourcesPath) {
@@ -105,6 +110,11 @@ void main() {
       }
       if (request.method == 'GET' && request.url.path == _attemptPath) {
         return _json(attemptStatus);
+      }
+      if (request.method == 'POST' &&
+          request.url.path == '$_attemptPath/attempt-1/cancel') {
+        if (cancelGate != null) await cancelGate!.future;
+        return _json(attemptStatus['reconstruction'] as Map<String, dynamic>);
       }
       return http.Response('{}', 404);
     }));
@@ -189,6 +199,60 @@ void main() {
         reason: 'the closed review says what happened');
     expect(find.text('Retry'), findsOneWidget,
         reason: 'the control the message names is on the card');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The busy flag is the screen's own. A cancel that ends while another
+  // account is signed in does not refresh the attempt, so only the flag can
+  // clear it; left set, the cancel would stay disabled after the switch back.
+  testWidgets(
+      'a cancel that ends during another account\'s session leaves the cancel usable',
+      (tester) async {
+    const other = 'someone-else';
+    final otherToken = AccountSessionFixture.jwt(
+        accountId: other, email: 'other@example.test');
+    final store = HeldSessionCredentialStore(otherToken);
+    api.resetCredentialStoreForTesting(store: store);
+    cancelGate = Completer<void>();
+    await mount(tester);
+    await tester.tap(find.widgetWithText(OutlinedButton, _cancelLabel));
+    await tester.pump();
+    await _untilTrue(
+        tester,
+        () => requests.any((request) =>
+            request.method == 'POST' &&
+            request.url.path == '$_attemptPath/attempt-1/cancel'),
+        reason: 'the cancel reaches the fake backend');
+
+    unawaited(api.setAuthToken(otherToken).then((_) {}, onError: (_) {}));
+    await _untilTrue(tester, () => store.entered.isCompleted,
+        reason: "the other account's credential reaches the store");
+    await settle(tester);
+    expect(find.text(_unavailable), findsOneWidget,
+        reason: 'the precondition: the switch blanks the screen');
+
+    // The cancel is answered while the other account is signed in, so its
+    // finally block runs with no session of the screen's own.
+    cancelGate!.complete();
+    await settle(tester);
+
+    var restored = false;
+    unawaited(api
+        .setAuthToken(AccountSessionFixture.jwt(
+            accountId: _owner, email: 'owner@example.test'))
+        .then((_) => restored = true, onError: (_) {}));
+    await settle(tester);
+    expect(find.text(_unavailable), findsNothing,
+        reason: 'the superseded switch shows the screen its content again');
+    final cancel = tester.widget<OutlinedButton>(
+        find.widgetWithText(OutlinedButton, _cancelLabel));
+    expect(cancel.onPressed, isNotNull,
+        reason: 'the cancel ended, so the artist can use it again');
+
+    store.release.complete();
+    await _untilTrue(tester, () => restored,
+        reason: 'the owner is stored once the held save has returned');
+    await settle(tester);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

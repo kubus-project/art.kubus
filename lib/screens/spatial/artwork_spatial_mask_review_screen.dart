@@ -91,7 +91,13 @@ class _ArtworkSpatialMaskReviewScreenState
     });
     try {
       final set = await _api.getSpatialMaskReview(widget.reconstructionId);
-      if (!_inSession) return;
+      if (!_inSession) {
+        // A read that ends while another account is signed in has nothing to
+        // show. It counts as failed, so that once the artist's own session is
+        // back the screen offers Retry, rather than reporting the review closed.
+        if (mounted) setState(() => _loadFailed = true);
+        return;
+      }
       setState(() {
         _set = set;
         _decisions = set.awaitingDecision && set.noticeIsCurrent
@@ -99,9 +105,11 @@ class _ArtworkSpatialMaskReviewScreenState
             : null;
       });
     } catch (_) {
-      if (_inSession) setState(() => _loadFailed = true);
+      if (mounted) setState(() => _loadFailed = true);
     } finally {
-      if (_inSession) setState(() => _loading = false);
+      // The loading flag is the screen's own: it is cleared whatever the
+      // session is now, or a superseded switch would return a spinner for good.
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -192,7 +200,12 @@ class _ArtworkSpatialMaskReviewScreenState
       // only while its own account is signed in.
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      if (!_inSession) return;
+      if (!_inSession) {
+        // The busy flag is this screen's own, so it is cleared even though the
+        // refusal is not shown for another account.
+        if (mounted) setState(() => _busy = false);
+        return;
+      }
       // A 409 says the review is no longer open for these decisions: it was
       // decided elsewhere, it expired, or a cancel was asked. Sending again
       // cannot help, so the review is read again and its closed state shows.
