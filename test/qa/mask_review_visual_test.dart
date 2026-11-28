@@ -363,7 +363,8 @@ void main() {
     await mount(
       tester,
       'review-grid-phone-en',
-      const ArtworkSpatialMaskReviewScreen(reconstructionId: 'attempt-1'),
+      const ArtworkSpatialMaskReviewScreen(
+          reconstructionId: 'attempt-1', accountKey: 'mask-review-qa-owner'),
       _phone,
     );
     await shot(tester, 'review-grid-phone-en');
@@ -374,7 +375,8 @@ void main() {
     await mount(
       tester,
       'review-grid-web-en',
-      const ArtworkSpatialMaskReviewScreen(reconstructionId: 'attempt-1'),
+      const ArtworkSpatialMaskReviewScreen(
+          reconstructionId: 'attempt-1', accountKey: 'mask-review-qa-owner'),
       _web,
     );
     await shot(tester, 'review-grid-web-en');
@@ -385,7 +387,8 @@ void main() {
     await mount(
       tester,
       'review-grid-phone-sl-x13',
-      const ArtworkSpatialMaskReviewScreen(reconstructionId: 'attempt-1'),
+      const ArtworkSpatialMaskReviewScreen(
+          reconstructionId: 'attempt-1', accountKey: 'mask-review-qa-owner'),
       _phone,
       locale: 'sl',
       textScale: 1.3,
@@ -398,7 +401,8 @@ void main() {
     await mount(
       tester,
       'review-image-phone-en',
-      const ArtworkSpatialMaskReviewScreen(reconstructionId: 'attempt-1'),
+      const ArtworkSpatialMaskReviewScreen(
+          reconstructionId: 'attempt-1', accountKey: 'mask-review-qa-owner'),
       _phone,
     );
     await openTile(tester, 'photo_00002');
@@ -411,7 +415,8 @@ void main() {
     await mount(
       tester,
       'review-image-web-en',
-      const ArtworkSpatialMaskReviewScreen(reconstructionId: 'attempt-1'),
+      const ArtworkSpatialMaskReviewScreen(
+          reconstructionId: 'attempt-1', accountKey: 'mask-review-qa-owner'),
       _web,
     );
     await openTile(tester, 'photo_00000');
@@ -424,7 +429,8 @@ void main() {
     await mount(
       tester,
       'review-summary-phone-en',
-      const ArtworkSpatialMaskReviewScreen(reconstructionId: 'attempt-1'),
+      const ArtworkSpatialMaskReviewScreen(
+          reconstructionId: 'attempt-1', accountKey: 'mask-review-qa-owner'),
       _phone,
     );
     await tester
