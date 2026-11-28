@@ -45,6 +45,38 @@ void main() {
     );
   }
 
+  // The upload entry is checked for the live account. While another account's
+  // switch is pending the live token is still the old account's, so the check
+  // must not run for it: a check keyed on the old account would keep the entry
+  // visible for the switch, and the same key is never checked again. The check
+  // reruns for the account that is stored, once the switch is over.
+  group('uploadCheckFor', () {
+    (String, String)? check({
+      bool signedIn = true,
+      bool switchPending = false,
+      String live = 'owner',
+    }) =>
+        uploadCheckFor(
+          artworkId: 'art-1',
+          signedIn: signedIn,
+          switchPending: switchPending,
+          liveAccountKey: live,
+        );
+
+    test('checks the live account when no switch is pending', () {
+      expect(check(), ('art-1', 'owner'));
+    });
+
+    test('runs no check while another account\'s switch is pending', () {
+      expect(check(switchPending: true), isNull,
+          reason: 'the live token is not the account the switch is for');
+    });
+
+    test('runs no check for a guest', () {
+      expect(check(signedIn: false), isNull);
+    });
+  });
+
   testWidgets('empty archive state is explicit without inventing a record',
       (tester) async {
     final provider = ArtworkProvider();

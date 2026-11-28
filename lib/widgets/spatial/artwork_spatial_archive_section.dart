@@ -31,6 +31,25 @@ import 'spatial_account_rebuild.dart';
 import 'spatial_lazy_reveal.dart';
 import 'spatial_viewer.dart';
 
+/// The upload check the archive section should be running now: the artwork and
+/// the account that asked, or null when no check may run.
+///
+/// The account is the live one, so a same-account token refresh while a check
+/// runs keeps the upload entry, and another account ends it. While another
+/// account's switch is pending the live token still belongs to the account
+/// signed in before it, and a check keyed on that account would confirm an
+/// upload entry for a session that is about to be replaced. No check runs then,
+/// so the entry is hidden for the switch and checked again for the account that
+/// is stored.
+@visibleForTesting
+(String, String)? uploadCheckFor({
+  required String artworkId,
+  required bool signedIn,
+  required bool switchPending,
+  required String liveAccountKey,
+}) =>
+    signedIn && !switchPending ? (artworkId, liveAccountKey) : null;
+
 /// The artwork's spatial presence, on the artwork's own screen.
 ///
 /// Spatial content that only exists inside the Spatial Library is a service,
@@ -78,9 +97,12 @@ class _ArtworkSpatialArchiveSectionState
 
   void _checkUploadAccess(bool signedIn) {
     final api = BackendApiService();
-    // The check belongs to the account that asked, so a same-account token
-    // refresh while it runs keeps the upload entry; another account ends it.
-    final check = signedIn ? (widget.artwork.id, api.authAccountKey) : null;
+    final check = uploadCheckFor(
+      artworkId: widget.artwork.id,
+      signedIn: signedIn,
+      switchPending: api.hasPendingAccountSwitch,
+      liveAccountKey: api.authAccountKey,
+    );
     if (_uploadCheck == check) return;
     _uploadCheck = check;
     _canUpload = false;
