@@ -316,35 +316,50 @@ void main() {
     await unmount(tester);
   });
 
-  // On a desktop device the full variant is shown first. Its answer is held,
-  // the artist moves to the lightweight variant, which fails, and then the full
-  // bytes arrive and verify.
+  // On a desktop device the full variant is shown first, and its answer is
+  // held. The artist moves to the lightweight variant, which verifies and is
+  // shown. Then the full bytes arrive and verify too. The artist never saw the
+  // full variant, so it is not reviewed: the submit stays closed. Nothing on
+  // the form rebuilds after the late answer, so the gate is read again once the
+  // preview is closed and reopened.
   testWidgets(
-      'a late success of the variant that is no longer shown does not clear the failure on screen',
+      'a late success of the variant that is no longer shown does not count as opened',
       (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
     holdFull = Completer<void>();
-    failLightweight = true;
     await mount(tester, candidate());
+    await completeForm(tester);
     await tapText(tester, 'Open private preview');
     await tapText(tester, 'Lightweight preview (16 B)');
-    expect(find.text('The preview could not be loaded. You can try again.'),
-        findsOneWidget);
+    expect(find.text('loaded 16'), findsOneWidget);
 
-    // The full bytes verify, so that variant counts as opened, but the
-    // lightweight view on screen still failed and keeps its message.
     holdFull!.complete();
     await settle(tester);
-    expect(find.text('The preview could not be loaded. You can try again.'),
-        findsOneWidget);
+    await tapText(tester, 'Close preview');
+    await tapText(tester, 'Open private preview');
+    expect(find.text('loaded 16'), findsOneWidget);
+    expect(submitEnabled(tester), isFalse);
+    expect(find.text(whyLine), findsOneWidget);
+
+    // Looking at the full variant now counts it, and the gate opens.
+    await tapText(tester, 'Full quality (64 B)');
+    expect(find.text('loaded 64'), findsOneWidget);
+    expect(submitEnabled(tester), isTrue);
     await unmount(tester);
   });
 
+  // The same rule for a failure: the full variant's late failure is not shown,
+  // and it does not block the submit once the artist opens that variant.
   testWidgets(
       'a late failure of the variant that is no longer shown is not shown on screen',
       (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
     holdFull = Completer<void>();
     failFull = true;
     await mount(tester, candidate());
+    await completeForm(tester);
     await tapText(tester, 'Open private preview');
     await tapText(tester, 'Lightweight preview (16 B)');
     expect(find.text('loaded 16'), findsOneWidget);
@@ -354,6 +369,13 @@ void main() {
     expect(find.text('The preview could not be loaded. You can try again.'),
         findsNothing);
     expect(find.text('loaded 16'), findsOneWidget);
+    // Only the lightweight variant was opened, so the submit stays closed.
+    expect(submitEnabled(tester), isFalse);
+
+    failFull = false;
+    await tapText(tester, 'Full quality (64 B)');
+    expect(find.text('loaded 64'), findsOneWidget);
+    expect(submitEnabled(tester), isTrue);
     await unmount(tester);
   });
 
