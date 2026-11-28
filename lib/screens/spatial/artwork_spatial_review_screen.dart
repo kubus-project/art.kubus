@@ -63,24 +63,47 @@ class _ArtworkSpatialReviewScreenState
   bool _failed = false;
   bool _previewFailed = false;
 
-  /// The artist asked for the full-quality preview on a constrained device.
-  bool _fullRequested = false;
+  /// The variant the artist picked in the preview control. Null until the
+  /// artist picks one: a constrained device then starts on the lightweight
+  /// companion, and every other device starts on the full file.
+  bool? _lightweightChoice;
+
+  /// Bumped on every request for a preview, so a retry after a failure gets a
+  /// fresh viewer and asks for the bytes again.
+  int _previewAttempt = 0;
+
+  /// The variants whose private bytes were fetched and checked against their
+  /// digest in this session. When the candidate has a lightweight companion,
+  /// the submit stays closed until both are in here (contract 4.2).
+  final Set<String> _openedVariants = <String>{};
+
+  /// The variant names the backend accepts in `variantsReviewed`.
+  static const _variantFull = 'full';
+  static const _variantLightweight = 'lightweight';
+
   late final bool _constrained = SpatialDeviceClass.constrained;
 
   bool get _inSession => mounted && _api.authSessionEpoch == _epoch;
   SpatialUploadDraft get _draft => widget.draft;
 
-  /// The companion a constrained device previews first, when the candidate
-  /// has a complete one.
+  /// The companion of the candidate, when it is complete. A candidate
+  /// without one is reviewed in its full file alone.
   SpatialUploadDraft? get _lightweight {
     final light = _draft.lightweight;
     return light != null && light.ready ? light : null;
   }
 
   bool get _previewIsLightweight =>
-      _constrained && !_fullRequested && _lightweight != null;
+      _lightweight != null && (_lightweightChoice ?? _constrained);
   SpatialUploadDraft get _previewDraft =>
       _previewIsLightweight ? _lightweight! : _draft;
+
+  /// Both variants were opened in this session. A candidate without a
+  /// companion has only the full file, so the rule does not apply to it.
+  bool get _variantsOpened =>
+      _lightweight == null ||
+      (_openedVariants.contains(_variantFull) &&
+          _openedVariants.contains(_variantLightweight));
 
   @override
   void initState() {
@@ -134,7 +157,13 @@ class _ArtworkSpatialReviewScreenState
           crypto.sha256.convert(bytes).toString() != shown.sha256) {
         throw StateError('Spatial preview could not be verified');
       }
-      if (_previewFailed && mounted) setState(() => _previewFailed = false);
+      // Only bytes that match the digest count as opened: they are what the
+      // artist looked at, and the backend checks the same digests on submit.
+      final opened =
+          _openedVariants.add(lightweight ? _variantLightweight : _variantFull);
+      if (mounted && (opened || _previewFailed)) {
+        setState(() => _previewFailed = false);
+      }
       return bytes;
     } catch (_) {
       if (mounted) setState(() => _previewFailed = true);
@@ -142,10 +171,17 @@ class _ArtworkSpatialReviewScreenState
     }
   }
 
-  void _loadFullPreview() => setState(() {
-        _fullRequested = true;
-        _previewFailed = false;
-      });
+  /// Shows one of the two variants. Tapping the variant already on screen
+  /// only retries it after a failure; otherwise the bytes are not fetched
+  /// again.
+  void _showVariant(bool lightweight) {
+    if (_previewIsLightweight == lightweight && !_previewFailed) return;
+    setState(() {
+      _lightweightChoice = lightweight;
+      _previewFailed = false;
+      _previewAttempt++;
+    });
+  }
 
   Map<String, dynamic>? _newPlacement(String value) {
     try {
@@ -163,6 +199,7 @@ class _ArtworkSpatialReviewScreenState
     if (!_inSession ||
         _busy ||
         !_confirmed ||
+        !_variantsOpened ||
         details == null ||
         _markerId == null ||
         capture == null ||
@@ -214,6 +251,11 @@ class _ArtworkSpatialReviewScreenState
           'summary': _summary.text.trim(),
           'documentReference': _document.text.trim()
         },
+        // A candidate with a lightweight companion is reviewed in both
+        // variants. The backend refuses the submission unless both are named,
+        // so the key is sent only in that case, as it was before this change.
+        if (_lightweight != null)
+          'variantsReviewed': const [_variantFull, _variantLightweight],
       });
       if (_inSession) await _refresh();
     } catch (_) {
@@ -253,6 +295,7 @@ class _ArtworkSpatialReviewScreenState
   ) {
     final shown = _previewDraft;
     final light = _previewIsLightweight;
+    final companion = _lightweight;
     final content = SpatialContent(
       id: shown.id,
       type: 'gaussianSplat',
@@ -273,7 +316,7 @@ class _ArtworkSpatialReviewScreenState
     );
     final builder = widget.viewerBuilder;
     final viewerKey =
-        '${prior?['id'] ?? _draft.id}-${light ? 'light' : 'full'}';
+        '${prior?['id'] ?? _draft.id}-${light ? 'light' : 'full'}-$_previewAttempt';
     return [
       if (light)
         Padding(
@@ -302,22 +345,57 @@ class _ArtworkSpatialReviewScreenState
           child: Text(l10n.spatialReviewPreviewUnavailable,
               style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ),
-      if (light)
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Semantics(
-            button: true,
-            label: l10n.spatialLoadFullQualitySemantics,
-            excludeSemantics: true,
-            child: OutlinedButton.icon(
-              onPressed: _loadFullPreview,
-              icon: const Icon(Icons.threed_rotation_rounded),
-              label: Text(l10n.spatialLoadFullQualityWithSize(
-                  NodeStatePresentation.formatBytes(_draft.sizeBytes))),
+      if (companion != null) _variantControl(l10n, companion, light),
+    ];
+  }
+
+  /// The two-option control of a candidate with a lightweight companion. Both
+  /// sizes are always visible, and the line under the choice says what the
+  /// lightweight variant is, so the artist knows what they are checking.
+  Widget _variantControl(
+    AppLocalizations l10n,
+    SpatialUploadDraft companion,
+    bool lightweightShown,
+  ) {
+    final fullChip = ChoiceChip(
+      label: Text(l10n.spatialReviewVariantFull(
+          NodeStatePresentation.formatBytes(_draft.sizeBytes))),
+      selected: !lightweightShown,
+      onSelected: (_) => _showVariant(false),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: KubusSpacing.sm),
+        Wrap(
+          spacing: KubusSpacing.sm,
+          runSpacing: KubusSpacing.sm,
+          children: [
+            // On a constrained device the full file is the larger download. Its
+            // option keeps the explanation the old load button carried.
+            if (_constrained)
+              Tooltip(
+                  message: l10n.spatialLoadFullQualitySemantics,
+                  child: fullChip)
+            else
+              fullChip,
+            ChoiceChip(
+              label: Text(l10n.spatialReviewVariantLightweight(
+                  NodeStatePresentation.formatBytes(companion.sizeBytes))),
+              selected: lightweightShown,
+              onSelected: (_) => _showVariant(true),
             ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: KubusSpacing.sm),
+          child: Text(
+            l10n.spatialReviewVariantExplainer,
+            style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
-    ];
+      ],
+    );
   }
 
   @override
@@ -342,6 +420,7 @@ class _ArtworkSpatialReviewScreenState
     final editable =
         details != null && (prior == null || state == 'information_required');
     final node = context.read<KubusNodeProvider?>();
+    final companion = _lightweight;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.spatialReviewTitle)),
       body: !_inSession
@@ -483,16 +562,31 @@ class _ArtworkSpatialReviewScreenState
                                 decoration: InputDecoration(
                                     labelText: l10n.spatialReviewDocument)),
                             CheckboxListTile(
-                                contentPadding: EdgeInsets.zero,
-                                value: _confirmed,
-                                onChanged: _busy
-                                    ? null
-                                    : (value) => setState(
-                                        () => _confirmed = value == true),
-                                title: Text(l10n.spatialReviewConfirm)),
+                              contentPadding: EdgeInsets.zero,
+                              value: _confirmed,
+                              onChanged: _busy
+                                  ? null
+                                  : (value) => setState(
+                                      () => _confirmed = value == true),
+                              title: Text(l10n.spatialReviewConfirm),
+                              subtitle: companion == null
+                                  ? null
+                                  : Text(l10n.spatialReviewVariantsConfirmed(
+                                      NodeStatePresentation.formatBytes(
+                                          _draft.sizeBytes),
+                                      NodeStatePresentation.formatBytes(
+                                          companion.sizeBytes))),
+                            ),
+                            if (!_variantsOpened)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                    bottom: KubusSpacing.sm),
+                                child: Text(l10n.spatialReviewVariantsRequired),
+                              ),
                             FilledButton(
                               onPressed: _busy ||
                                       !_confirmed ||
+                                      !_variantsOpened ||
                                       _markerId == null ||
                                       _captureDate == null
                                   ? null
