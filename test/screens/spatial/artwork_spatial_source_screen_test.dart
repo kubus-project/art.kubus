@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_source_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/spatial_upload_source.dart';
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,7 +21,8 @@ const _owner = 'source-owner';
 const _sourcesPath = '/api/publications/spatial/drafts/artwork-1/sources';
 const _attemptPath =
     '/api/publications/spatial/drafts/artwork-1/reconstructions';
-const _unavailable = 'Spatial uploads are unavailable on this server.';
+const _unavailable =
+    'Sign in to the account that opened this screen to continue.';
 const _cancelLabel = 'Cancel reconstruction';
 const _expiredMessage =
     'No one checked the blurred areas in time, so this attempt was closed. '
@@ -29,6 +33,9 @@ http.Response _json(Object data) => http.Response(
       200,
       headers: {'content-type': 'application/json'},
     );
+
+// The picker a test gets when it does not choose files: none are chosen.
+Future<List<SpatialUploadSource>> _noMedia() async => const [];
 
 // No workspace yet is enough for the screen to be built; the attempt is what
 // the test follows. An attempt in processing is active, so the screen polls it.
@@ -122,15 +129,19 @@ void main() {
 
   tearDown(() => api.setAuthTokenForTesting(null));
 
-  Future<void> mount(WidgetTester tester) async {
+  Future<void> mount(WidgetTester tester,
+      {Future<List<SpatialUploadSource>> Function()? pickMedia}) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(800, 1400);
     addTearDown(tester.view.resetPhysicalSize);
     await tester.runAsync(() async {
-      await tester.pumpWidget(const MaterialApp(
+      await tester.pumpWidget(MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: ArtworkSpatialSourceScreen(artworkId: 'artwork-1'),
+        home: ArtworkSpatialSourceScreen(
+          artworkId: 'artwork-1',
+          pickMedia: pickMedia ?? _noMedia,
+        ),
       ));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
@@ -290,6 +301,115 @@ void main() {
 
     store.release.complete();
     await _untilTrue(tester, () => restored,
+        reason: 'the owner is stored once the held save has returned');
+    await settle(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // A file transfer is waiting for a chunk when another account signs in, and
+  // the owner signs in again while that account still holds the live token. The
+  // chunk's answer then arrives, and the next chunk must not go out with the
+  // other account's token. The transfer checks the session before each write,
+  // and the session is the screen's own only while its token is the live one.
+  testWidgets(
+      'a transfer answered while another account holds the live token sends no further chunk',
+      (tester) async {
+    final body = Uint8List.fromList([1, 2, 3, 4, 5, 6, 7, 8]);
+    final digest = crypto.sha256.convert(body).toString();
+    const otherAccount = 'someone-else';
+    final otherToken = AccountSessionFixture.jwt(
+        accountId: otherAccount, email: 'other@example.test');
+    final ownerToken = AccountSessionFixture.jwt(
+        accountId: _owner, email: 'owner@example.test');
+    final chunkStarted = Completer<void>();
+    final chunkGate = Completer<void>();
+    final chunks = <http.Request>[];
+    Map<String, dynamic> file(int received) => {
+          'id': 'file-1',
+          'fileName': 'model.ply',
+          'sizeBytes': body.length,
+          'receivedBytes': received,
+          'sha256': digest,
+        };
+    api.setHttpClient(MockClient((request) async {
+      requests.add(request);
+      final path = request.url.path;
+      if (request.method == 'GET' && path == _sourcesPath) {
+        return _json({
+          'maxSourceBytes': 1000,
+          'chunkSizeBytes': 4,
+          'maxFiles': 5,
+          'workspace': {'id': 'ws-1', 'revision': 1, 'files': []},
+        });
+      }
+      if (request.method == 'GET' && path == _attemptPath) {
+        return _json(attemptStatus);
+      }
+      if (request.method == 'POST' && path == '$_sourcesPath/ws-1/files') {
+        return _json(file(0));
+      }
+      if (request.method == 'PUT') {
+        chunks.add(request);
+        if (!chunkStarted.isCompleted) {
+          chunkStarted.complete();
+          await chunkGate.future;
+          return _json(file(4));
+        }
+        return _json(file(8));
+      }
+      return http.Response('{}', 404);
+    }));
+
+    // No attempt is active: an active attempt disables the choose control.
+    attemptStatus = {'remoteProcessingEnabled': true, 'reconstruction': null};
+    await mount(tester,
+        pickMedia: () async => [
+              SpatialUploadSource(
+                name: 'model.ply',
+                size: body.length,
+                read: (start, end) async => body.sublist(start, end),
+              ),
+            ]);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Choose files or resume upload'));
+    });
+    await _untilTrue(tester, () => chunkStarted.isCompleted,
+        reason: 'the first chunk is in flight');
+    expect(chunks, hasLength(1),
+        reason: 'the precondition: the first chunk is in flight');
+
+    final otherStore = HeldSessionCredentialStore(otherToken);
+    api.resetCredentialStoreForTesting(store: otherStore);
+    unawaited(api.setAuthToken(otherToken).then((_) {}, onError: (_) {}));
+    await _untilTrue(tester, () => otherStore.entered.isCompleted,
+        reason: "the other account's credential reaches the store");
+    otherStore.release.complete();
+    await _untilTrue(
+        tester,
+        () =>
+            api.authAccountKey == otherAccount && !api.hasPendingAccountSwitch,
+        reason: 'the other account is stored and live');
+
+    final ownerStore = HeldSessionCredentialStore(ownerToken);
+    api.resetCredentialStoreForTesting(store: ownerStore);
+    var ownerRestored = false;
+    unawaited(api
+        .setAuthToken(ownerToken)
+        .then((_) => ownerRestored = true, onError: (_) {}));
+    await _untilTrue(tester, () => ownerStore.entered.isCompleted,
+        reason: "the owner's credential reaches the store");
+    expect(api.pendingAuthAccountKey, _owner,
+        reason: 'the precondition: the owner is the commit target');
+    expect(api.authAccountKey, otherAccount,
+        reason: 'the precondition: the other account holds the live token');
+
+    chunkGate.complete();
+    await settle(tester);
+    expect(chunks, hasLength(1),
+        reason: 'no chunk is sent while the other account holds the token');
+
+    ownerStore.release.complete();
+    await _untilTrue(tester, () => ownerRestored,
         reason: 'the owner is stored once the held save has returned');
     await settle(tester);
     await tester.pumpWidget(const SizedBox.shrink());
