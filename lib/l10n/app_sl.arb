@@ -8229,7 +8229,7 @@
   "spatialMaskReviewSummaryPermission": "Prikazano z dovoljenjem: {count}",
   "spatialMaskReviewTileLeftOut": "Izpuščeno",
   "spatialMaskReviewTileNeedsDecision": "Čaka na odločitev",
-  "spatialMaskReviewTileBlurred": "{count, plural, one {# zamegljeno območje} two {# zamegljeni območji} few {# zamegljena območja} other {# zamegljenih območij}}",
+  "spatialMaskReviewTileBlurred": "{count, plural, one {{count} zamegljeno območje} two {{count} zamegljeni območji} few {{count} zamegljena območja} other {{count} zamegljenih območij}}",
   "spatialMaskReviewTileNone": "Brez zamegljenih območij",
   "spatialMaskReviewViewSent": "Kot bo poslana",
   "spatialMaskReviewViewOriginal": "Izvirnik",

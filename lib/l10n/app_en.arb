@@ -8339,7 +8339,7 @@
   },
   "spatialMaskReviewTileLeftOut": "Left out",
   "spatialMaskReviewTileNeedsDecision": "Needs a decision",
-  "spatialMaskReviewTileBlurred": "{count, plural, one {# blurred area} other {# blurred areas}}",
+  "spatialMaskReviewTileBlurred": "{count, plural, one {{count} blurred area} other {{count} blurred areas}}",
   "@spatialMaskReviewTileBlurred": {
     "placeholders": {
       "count": {
