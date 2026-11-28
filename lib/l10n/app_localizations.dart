@@ -34095,6 +34095,12 @@ abstract class AppLocalizations {
   /// **'This image could not be loaded.'**
   String get spatialMaskReviewImageFailed;
 
+  /// No description provided for @spatialMaskReviewFaceUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Some faces could not be confirmed as blurred, so processing stopped. Your verified files are kept, so you can retry.'**
+  String get spatialMaskReviewFaceUnconfirmed;
+
   /// No description provided for @spatialSourceUsableViews.
   ///
   /// In en, this message translates to:

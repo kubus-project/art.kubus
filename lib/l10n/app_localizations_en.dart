@@ -19666,6 +19666,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialMaskReviewImageFailed => 'This image could not be loaded.';
 
   @override
+  String get spatialMaskReviewFaceUnconfirmed =>
+      'Some faces could not be confirmed as blurred, so processing stopped. Your verified files are kept, so you can retry.';
+
+  @override
   String spatialSourceUsableViews(int count) {
     return 'Usable views: $count';
   }

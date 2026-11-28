@@ -19642,7 +19642,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialReconstructionPreparing =>
-      'Pripravljamo tvoje fotografije in posnetke: zakrivamo obraze in določamo položaje kamere.';
+      'Pripravljamo tvoje fotografije in posnetke: zamegljujemo obraze in določamo položaje kamere.';
 
   @override
   String get spatialReconstructionWaiting =>
@@ -19724,7 +19724,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewNotice =>
-      'Vsi obrazi ostanejo zamegljeni, razen če je oseba, čigar obraz je, dala dovoljenje.';
+      'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba, čigar obraz je, dala dovoljenje.';
 
   @override
   String get spatialMaskReviewNoticeAccept =>
@@ -19756,12 +19756,12 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String spatialMaskReviewSummaryNotAFace(int count) {
-    return 'Prikazano, ni obraz: $count';
+    return 'Prikazana območja, ki niso obraz: $count';
   }
 
   @override
   String spatialMaskReviewSummaryPermission(int count) {
-    return 'Prikazano z dovoljenjem: $count';
+    return 'Prikazana z dovoljenjem: $count';
   }
 
   @override
@@ -19858,6 +19858,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get spatialMaskReviewImageFailed =>
       'Te slike ni bilo mogoče naložiti.';
+
+  @override
+  String get spatialMaskReviewFaceUnconfirmed =>
+      'Pri nekaterih obrazih ni bilo mogoče potrditi, da so zamegljeni, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String spatialSourceUsableViews(int count) {
