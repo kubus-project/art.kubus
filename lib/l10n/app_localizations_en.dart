@@ -19671,6 +19671,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The decisions could not be sent. Try sending them again.';
 
   @override
+  String get spatialMaskReviewChoicesCleared =>
+      'The review changed before your decisions were sent, so they were cleared. Check the photos again, then decide.';
+
+  @override
   String get spatialMaskReviewImageFailed => 'This image could not be loaded.';
 
   @override
