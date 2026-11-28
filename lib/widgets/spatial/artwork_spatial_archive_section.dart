@@ -62,7 +62,7 @@ class _ArtworkSpatialArchiveSectionState
   /// While the fullscreen dialog is open the inline viewer is unmounted, so a
   /// page never holds two WebGL contexts (and two downloads) for one piece.
   bool _dialogOpen = false;
-  (String, int)? _uploadCheck;
+  (String, String)? _uploadCheck;
   bool _canUpload = false;
 
   @override
@@ -76,7 +76,9 @@ class _ArtworkSpatialArchiveSectionState
 
   void _checkUploadAccess(bool signedIn) {
     final api = BackendApiService();
-    final check = signedIn ? (widget.artwork.id, api.authSessionEpoch) : null;
+    // The check belongs to the account that asked, so a same-account token
+    // refresh while it runs keeps the upload entry; another account ends it.
+    final check = signedIn ? (widget.artwork.id, api.authAccountKey) : null;
     if (_uploadCheck == check) return;
     _uploadCheck = check;
     _canUpload = false;
@@ -86,14 +88,16 @@ class _ArtworkSpatialArchiveSectionState
 
   Future<void> _loadUploadAccess(
     BackendApiService api,
-    (String, int) check,
+    (String, String) check,
   ) async {
     try {
       await api.getSpatialUploadDraft(check.$1);
     } on Exception {
       return;
     }
-    if (!mounted || _uploadCheck != check || api.authSessionEpoch != check.$2) {
+    if (!mounted ||
+        _uploadCheck != check ||
+        !api.isSessionOfAccount(check.$2)) {
       return;
     }
     setState(() => _canUpload = true);

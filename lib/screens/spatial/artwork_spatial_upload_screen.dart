@@ -57,8 +57,10 @@ class _UploadPaused implements Exception {
 class _ArtworkSpatialUploadScreenState
     extends State<ArtworkSpatialUploadScreen> {
   final _api = BackendApiService();
-  late final int _sessionEpoch;
-  bool get _currentSession => mounted && _api.authSessionEpoch == _sessionEpoch;
+  // The account this screen opened for. A same-account token refresh during an
+  // upload must not stop it, so the session is judged by account, not epoch.
+  late final String _accountKey;
+  bool get _currentSession => mounted && _api.isSessionOfAccount(_accountKey);
   SpatialUploadDraft? _draft;
   _UploadPhase _phase = _UploadPhase.loading;
   _UploadProblem? _problem;
@@ -69,7 +71,7 @@ class _ArtworkSpatialUploadScreenState
   @override
   void initState() {
     super.initState();
-    _sessionEpoch = _api.authSessionEpoch;
+    _accountKey = _api.authAccountKey;
     _load();
     _checkSourceAvailability();
   }

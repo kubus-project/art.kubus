@@ -37,7 +37,9 @@ class ArtworkSpatialSourceScreen extends StatefulWidget {
 class _ArtworkSpatialSourceScreenState
     extends State<ArtworkSpatialSourceScreen> {
   final _api = BackendApiService();
-  late final int _epoch = _api.authSessionEpoch;
+  // Bound to the account this screen opened for, not the session epoch: a
+  // same-account token refresh during an upload must not stop the upload.
+  late final String _accountKey = _api.authAccountKey;
   SpatialSourceIntake? _intake;
   SpatialReconstructionStatus? _status;
   Timer? _poll;
@@ -49,7 +51,7 @@ class _ArtworkSpatialSourceScreenState
   bool _failed = false;
   bool _overLimit = false;
 
-  bool get _activeSession => mounted && _epoch == _api.authSessionEpoch;
+  bool get _activeSession => mounted && _api.isSessionOfAccount(_accountKey);
   String get _artwork => widget.artworkId;
   SpatialReconstruction? get _attempt => _status?.reconstruction;
   bool get _locked => _attempt?.active == true;
