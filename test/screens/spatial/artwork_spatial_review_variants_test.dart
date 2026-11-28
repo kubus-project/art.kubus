@@ -6,6 +6,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/spatial_upload_draft.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_review_screen.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/spatial_device_class.dart';
 import 'package:crypto/crypto.dart' as crypto;
@@ -16,6 +17,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
 
 /// Stands in for the spatial viewer: it asks for the private bytes exactly as
@@ -269,6 +271,30 @@ void main() {
     expect(find.text('loaded 16'), findsOneWidget);
     expect(submitEnabled(tester), isTrue);
     expect(find.text(whyLine), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('a token refresh for the same account keeps the review open',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    installEmptySecureStorage();
+    api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+    await mount(tester, candidate());
+    await completeForm(tester);
+    await tapText(tester, 'Open private preview');
+    expect(find.text('loaded 64'), findsOneWidget);
+
+    // A same-account refresh commits a new session epoch mid-review. The
+    // review still belongs to the same account, so it must keep working.
+    await tester.runAsync(() => api.setAuthToken(
+          AccountSessionFixture.jwt(
+              accountId: 'review-owner', email: 'owner@example.test'),
+        ));
+    await settle(tester);
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(find.text('loaded 16'), findsOneWidget);
+    expect(submitEnabled(tester), isTrue);
     await unmount(tester);
   });
 
