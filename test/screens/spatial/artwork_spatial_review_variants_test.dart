@@ -187,11 +187,11 @@ void main() {
                 422,
                 headers: {'content-type': 'application/json'});
           }
-          // A submission of a candidate with a companion names the candidate it
-          // reviewed. Another one, or none, is refused and nothing is stored.
+          // Every submission names the candidate it reviewed, with or without a
+          // companion (contract 36). Another one, or none, is refused and nothing
+          // is stored, as the backend does.
           final sent = posts.last;
-          if (sent.containsKey('variantsReviewed') &&
-              sent['candidateDigest'] != candidateDigestNow) {
+          if (sent['candidateDigest'] != candidateDigestNow) {
             return http.Response(
                 jsonEncode({
                   'success': false,
@@ -868,11 +868,16 @@ void main() {
     await unmount(tester);
   });
 
+  // The backend's digest of a candidate without a companion is its full
+  // variant's sha256 alone (contract 36, backend `candidateDigestOf`).
+  final fullOnlyDigest = sha(fullBytes);
+
   testWidgets(
-      'a candidate without a lightweight companion is reviewed as before',
+      'a candidate without a lightweight companion is reviewed as before, and names its digest',
       (tester) async {
     SpatialDeviceClass.debugSignals =
         const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    candidateDigestNow = fullOnlyDigest;
     await mount(tester, candidate(withLightweight: false));
 
     expect(find.byType(ChoiceChip), findsNothing);
@@ -888,7 +893,58 @@ void main() {
 
     expect(posts, hasLength(1));
     expect(posts.single.containsKey('variantsReviewed'), isFalse);
-    expect(posts.single.containsKey('candidateDigest'), isFalse);
+    expect(posts.single['candidateDigest'], fullOnlyDigest,
+        reason: 'the backend refuses a submission that names no candidate');
+    expect(find.text(candidateChangedLine), findsNothing);
+    await unmount(tester);
+  });
+
+  // A candidate without a companion that the Node replaced after the read is
+  // refused like any other: nothing is stored, the candidate is read again, and
+  // the artist is told it changed.
+  testWidgets(
+      'a candidate without a companion that changed after it was read is refused',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    candidateDigestNow = fullOnlyDigest;
+    await mount(tester, candidate(withLightweight: false));
+    await completeForm(tester);
+
+    candidateDigestNow = sha(otherLightBytes);
+    final readsBefore = detailReads;
+    await tapFinder(tester, submitButton());
+    await tester.runAsync(() async {
+      for (var i = 0; i < 300 && posts.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await settle(tester);
+
+    expect(posts, hasLength(1), reason: 'the submission was sent once');
+    expect(posts.single['candidateDigest'], fullOnlyDigest,
+        reason: 'it names the candidate that was read, not the one now held');
+    expect(detailReads, greaterThan(readsBefore),
+        reason: 'the candidate is read again after the refusal');
+    expect(find.text(candidateChangedLine), findsOneWidget);
+    await unmount(tester);
+  });
+
+  // A candidate read that names no digest gives the submission nothing to name,
+  // so it is not sent, even without a companion.
+  testWidgets(
+      'a candidate without a companion that names no digest is not submitted',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    omitCandidateDigest = true;
+    await mount(tester, candidate(withLightweight: false));
+    await completeForm(tester);
+
+    expect(submitEnabled(tester), isFalse,
+        reason: 'the submit stays closed without a digest to name');
+    await tapFinder(tester, submitButton());
+    expect(posts, isEmpty);
     await unmount(tester);
   });
 
