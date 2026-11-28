@@ -76,6 +76,10 @@ class _ArtworkSpatialMaskReviewScreenState
   /// replaced, and it must not land after the read that followed the change.
   int _readSerial = 0;
 
+  /// The refusal the backend sends, with HTTP 422, for decisions that do not
+  /// fit the set the Node holds: a different image, region or flagged area.
+  static const _decisionInvalidCode = 'SPATIAL_MASK_REVIEW_DECISION_INVALID';
+
   bool get _inSession => mounted && _api.isSessionOfAccount(_accountKey);
 
   /// Whether requests may be sent and their answers shown. While another
@@ -283,7 +287,16 @@ class _ArtworkSpatialMaskReviewScreenState
       // A 409 says the review is no longer open for these decisions: it was
       // decided elsewhere, it expired, or a cancel was asked. Sending again
       // cannot help, so the review is read again and its closed state shows.
-      if (error is BackendApiRequestException && error.statusCode == 409) {
+      //
+      // A 422 decision-invalid says the decisions do not fit the set the Node
+      // holds now (the Node re-prepared it with other regions or images). It is
+      // the same case as a replaced set, so the set is read again and the
+      // artist decides on what is then shown, rather than sending the same
+      // decisions again until the screen is left.
+      if (error is BackendApiRequestException &&
+          (error.statusCode == 409 ||
+              (error.statusCode == 422 &&
+                  error.apiCode == _decisionInvalidCode))) {
         setState(() {
           _busy = false;
           _submitFailed = false;
