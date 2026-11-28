@@ -317,11 +317,20 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
 
   /// The artist's mask review of one attempt. Images are listed only while the
   /// review awaits a decision.
+  ///
+  /// Like the image read, it never repeats on another host. The bearer goes to
+  /// this API's review route only, so a server error from this host is an
+  /// error, not a reason to send the same bearer to another host.
   Future<SpatialMaskReviewSet> getSpatialMaskReview(
       String reconstructionId) async {
     final uri = _spatialMaskReviewUri(reconstructionId);
-    return SpatialMaskReviewSet.fromJson(
-        _spatialReviewResponse(await _get(uri), uri));
+    final response = await _request(
+      'GET',
+      uri,
+      isIdempotent: true,
+      allowImplicitBackendFailover: false,
+    );
+    return SpatialMaskReviewSet.fromJson(_spatialReviewResponse(response, uri));
   }
 
   /// One image of the review as JPEG bytes, for the screen's memory only.
