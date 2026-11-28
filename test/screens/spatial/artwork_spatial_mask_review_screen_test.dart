@@ -391,6 +391,26 @@ void main() {
     expect((posted!['images'] as Map)['photo_00001'], {'exclude': true});
   });
 
+  // A flagged area of a left-out photo needs no decision, so it must not ask for
+  // one: its status, its outline and its instruction say it is left out.
+  testWidgets(
+      'a flagged area of a left-out photo is left out, and does not ask for a decision',
+      (tester) async {
+    await mount(tester);
+    await openImage(tester, 'photo_00002');
+    expect(find.text('Choose what happens to this area.'), findsOneWidget);
+    expect(find.text('Area 1: Needs a decision'), findsOneWidget);
+
+    await tester.tap(find.text('Leave this photo out'));
+    await tester.pump();
+    expect(find.text('Choose what happens to this area.'), findsNothing);
+    expect(find.textContaining('Needs a decision'), findsNothing);
+    expect(find.text('Area 1: Left out'), findsOneWidget);
+    await tester.pageBack();
+    await finishRoute(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('the original view exists only for images that have areas',
       (tester) async {
     await mount(tester);

@@ -755,6 +755,8 @@ class _AreaOverlay extends StatelessWidget {
 /// quietest. The status is also in the label and the card, never colour alone.
 Color _areaColor(SpatialMaskDecisions decisions, SpatialMaskReviewImage image,
     SpatialMaskRegion region, ColorScheme scheme) {
+  // A left-out photo needs no decision, so none of its areas is drawn as one.
+  if (decisions.isLeftOut(image.name)) return scheme.onSurfaceVariant;
   final choice = decisions.choiceFor(image, region);
   if (choice == null) return scheme.error;
   return choice.shown ? scheme.onSurfaceVariant : scheme.primary;
@@ -762,6 +764,8 @@ Color _areaColor(SpatialMaskDecisions decisions, SpatialMaskReviewImage image,
 
 String _areaStatus(AppLocalizations l10n, SpatialMaskDecisions decisions,
     SpatialMaskReviewImage image, SpatialMaskRegion region) {
+  // The same status as the tile: the photo is left out, so the area is too.
+  if (decisions.isLeftOut(image.name)) return l10n.spatialMaskReviewTileLeftOut;
   final choice = decisions.choiceFor(image, region);
   if (choice == null) return l10n.spatialMaskReviewTileNeedsDecision;
   return _choiceLabel(l10n, choice.action, flagged: region.flagged);
@@ -826,7 +830,8 @@ class _AreaCard extends StatelessWidget {
             child: Text('$title: $status',
                 style: Theme.of(context).textTheme.titleSmall),
           ),
-          if (region.flagged && choice == null)
+          // Only a kept photo's flagged area asks for a decision.
+          if (enabled && region.flagged && choice == null)
             Text(l10n.spatialMaskReviewChooseOne,
                 style: TextStyle(color: scheme.error)),
           RadioGroup<SpatialMaskAction>(
