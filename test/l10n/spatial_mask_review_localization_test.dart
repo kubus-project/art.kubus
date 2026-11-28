@@ -51,6 +51,15 @@ void main() {
         sl.spatialReviewVariantsNotReviewed, contains('Odpri obe različici'));
   });
 
+  // Contract 36: the exact wording, in both languages.
+  test('a candidate that changed after it was opened says so and asks for both',
+      () {
+    expect(en.spatialReviewCandidateChanged,
+        'This reconstruction changed after you opened it. Open both versions again, then submit.');
+    expect(sl.spatialReviewCandidateChanged,
+        'Rekonstrukcija se je po odprtju spremenila. Znova odpri obe različici in jo nato oddaj.');
+  });
+
   test('the original view says on purpose why it looks soft, in both languages',
       () {
     expect(en.spatialMaskReviewOriginalLowResolution,
@@ -116,6 +125,7 @@ void main() {
       en.spatialMaskReviewImageFailed,
       en.spatialMaskReviewFaceUnconfirmed,
       en.spatialMaskReviewOriginalLowResolution,
+      en.spatialReviewCandidateChanged,
     ];
     final slovene = <String>[
       sl.spatialMaskReviewAwaiting,
@@ -158,6 +168,7 @@ void main() {
       sl.spatialMaskReviewImageFailed,
       sl.spatialMaskReviewFaceUnconfirmed,
       sl.spatialMaskReviewOriginalLowResolution,
+      sl.spatialReviewCandidateChanged,
     ];
     for (var i = 0; i < english.length; i++) {
       expect(slovene[i], isNotEmpty, reason: 'string $i');

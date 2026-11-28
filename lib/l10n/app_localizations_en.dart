@@ -19796,6 +19796,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The review was not sent. Open both previews, full quality and lightweight, then submit again.';
 
   @override
+  String get spatialReviewCandidateChanged =>
+      'This reconstruction changed after you opened it. Open both versions again, then submit.';
+
+  @override
   String spatialReviewVariantsConfirmed(
       String fullSize, String lightweightSize) {
     return 'The review covers both variants: full quality ($fullSize) and lightweight preview ($lightweightSize).';
