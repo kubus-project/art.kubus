@@ -343,9 +343,9 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
     await ensureAuthLoaded();
     final token = (_authToken ?? '').trim();
     if (token.isEmpty) throw StateError('Authentication required');
-    final epoch = _authSessionEpoch;
-    bool isCurrent() =>
-        epoch == _authSessionEpoch && token == (_authToken ?? '').trim();
+    // Checked per chunk, and once more after the request. The session is the
+    // account, not the bearer: see _isSameSession.
+    bool isCurrent() => _isSameSession(token);
     final response = await _request(
       'GET',
       uri,
@@ -382,8 +382,10 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
     return response.bodyBytes;
   }
 
-  /// Sends the artist's decisions. The backend answers `decided`; any other
-  /// answer is refused here, so the screen never reads success it did not get.
+  /// Sends the artist's decisions. The backend answers `decided`, or `applied`
+  /// once the Node has applied these same decisions: an identical repost gets
+  /// the stored state back. Any other answer is refused here, so the screen
+  /// never reads success it did not get.
   Future<void> submitSpatialMaskReview(
     String reconstructionId,
     Map<String, dynamic> decisions,
@@ -392,7 +394,10 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
     final response = await _post(uri,
         body: jsonEncode(decisions), allowImplicitBackendFailover: false);
     final data = _spatialReviewResponse(response, uri);
-    if (data['state'] != 'decided') {
+    // A first response lost on the way and an identical second send are the
+    // same decision, so 'applied' must not read as a failed send.
+    final state = data['state'];
+    if (state != 'decided' && state != 'applied') {
       throw const FormatException('Unexpected mask review decision response');
     }
   }

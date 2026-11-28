@@ -1,0 +1,113 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// A bearer for [account]. [nonce] changes the bearer without changing the
+/// account, as a token refresh for the same person does.
+String _jwt(String account, {String nonce = 'first'}) =>
+    'e30.${base64Url.encode(utf8.encode(jsonEncode({
+              'id': account,
+              'exp': 2100000000,
+              'nonce': nonce,
+            }))).replaceAll('=', '')}.synthetic';
+
+final Uint8List _jpegBytes = Uint8List.fromList(List<int>.filled(64, 7));
+
+http.Response _jpeg() => http.Response.bytes(_jpegBytes, 200, headers: {
+      'content-type': 'image/jpeg',
+      'cache-control': 'private, no-store',
+    });
+
+void main() {
+  // The credential store and preferences use platform channels.
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late BackendApiService api;
+
+  setUp(() {
+    // Created inside a test zone: the client it holds needs one.
+    api = BackendApiService();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // A fresh credential store per test, so one test's pending storage read
+    // cannot hold up the next test's requests.
+    api.resetCredentialStoreForTesting();
+    api.setAuthTokenForTesting(_jwt('owner'));
+  });
+
+  tearDown(() => api.setAuthTokenForTesting(null));
+
+  group('the decision send', () {
+    for (final state in const ['decided', 'applied']) {
+      test('a "$state" answer is a sent decision', () async {
+        api.setHttpClient(MockClient((request) async => http.Response(
+              jsonEncode({
+                'success': true,
+                'data': {'state': state},
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            )));
+        await api.submitSpatialMaskReview('attempt-1', {'images': {}});
+      });
+    }
+
+    test('any other answer is refused', () async {
+      api.setHttpClient(MockClient((request) async => http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {'state': 'awaiting'},
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          )));
+      await expectLater(
+        api.submitSpatialMaskReview('attempt-1', {'images': {}}),
+        throwsA(isA<FormatException>()),
+      );
+    });
+  });
+
+  group('the image read', () {
+    test(
+        'a bearer refreshed for the same account during the read still delivers the image',
+        () async {
+      api.setHttpClient(MockClient((request) async {
+        // What the pre-send restore does: the same account, a new bearer.
+        api.setAuthTokenForTesting(_jwt('owner', nonce: 'refreshed'));
+        return _jpeg();
+      }));
+      final bytes = await api.getSpatialMaskReviewImage('attempt-1',
+          kind: 'thumb', name: 'photo_00000');
+      expect(bytes, _jpegBytes);
+    });
+
+    test('a different account signed in during the read refuses the image',
+        () async {
+      api.setHttpClient(MockClient((request) async {
+        api.setAuthTokenForTesting(_jwt('someone-else'));
+        return _jpeg();
+      }));
+      await expectLater(
+        api.getSpatialMaskReviewImage('attempt-1',
+            kind: 'thumb', name: 'photo_00000'),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('a sign-out during the read refuses the image', () async {
+      api.setHttpClient(MockClient((request) async {
+        api.setAuthTokenForTesting(null);
+        return _jpeg();
+      }));
+      await expectLater(
+        api.getSpatialMaskReviewImage('attempt-1',
+            kind: 'thumb', name: 'photo_00000'),
+        throwsA(isA<StateError>()),
+      );
+    });
+  });
+}
