@@ -20018,6 +20018,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ta strežnik trenutno ne sprejema prostorskih modelov.';
 
   @override
+  String get spatialAccountSignInRequired =>
+      'Za nadaljevanje se prijavi v račun, ki je odprl ta zaslon.';
+
+  @override
   String get spatialDraftUploadFailed =>
       'Zahteve ni bilo mogoče dokončati. Že naloženi deli ostanejo shranjeni.';
 

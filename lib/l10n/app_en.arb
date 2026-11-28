@@ -8473,6 +8473,7 @@
   "kubusNodeComputeRewardGuide": "Reconstructing locally does not earn a compute reward. Operators can qualify through eligible archive contributions or verified work for other operators. Pending accounting and settled KUB8 are shown separately.",
   "spatialDraftUploadIncomplete": "Upload incomplete. Choose the same file to resume.",
   "spatialDraftUploadUnavailable": "Spatial uploads are unavailable on this server.",
+  "spatialAccountSignInRequired": "Sign in to the account that opened this screen to continue.",
   "spatialDraftUploadFailed": "Could not complete the request. Any saved upload progress is kept.",
   "spatialDraftUploadUnsupported": "Choose a nonempty PLY, SPZ, SPLAT or KSPLAT file.",
   "spatialDraftUploadTooLarge": "This file exceeds the 512 MiB upload limit.",

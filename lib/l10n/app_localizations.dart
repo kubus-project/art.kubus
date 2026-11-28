@@ -34354,6 +34354,12 @@ abstract class AppLocalizations {
   /// **'Spatial uploads are unavailable on this server.'**
   String get spatialDraftUploadUnavailable;
 
+  /// No description provided for @spatialAccountSignInRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to the account that opened this screen to continue.'**
+  String get spatialAccountSignInRequired;
+
   /// No description provided for @spatialDraftUploadFailed.
   ///
   /// In en, this message translates to:

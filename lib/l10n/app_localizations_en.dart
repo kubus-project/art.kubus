@@ -19823,6 +19823,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Spatial uploads are unavailable on this server.';
 
   @override
+  String get spatialAccountSignInRequired =>
+      'Sign in to the account that opened this screen to continue.';
+
+  @override
   String get spatialDraftUploadFailed =>
       'Could not complete the request. Any saved upload progress is kept.';
 
