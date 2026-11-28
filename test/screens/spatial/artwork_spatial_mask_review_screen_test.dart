@@ -114,6 +114,8 @@ void main() {
   late List<http.Request> requests;
   late Map<String, dynamic>? posted;
   late int postStatus;
+  // The body of a refused send. The app reads the refusal's code from it.
+  var postRefusalBody = '{}';
   // Set once a send is refused; the review is then read again with [reviewAfterRefusal].
   var refused = false;
   Map<String, dynamic>? reviewAfterRefusal;
@@ -185,7 +187,7 @@ void main() {
         if (postGate != null) await postGate;
         if (postStatus != 200) {
           refused = true;
-          return http.Response('{}', postStatus);
+          return http.Response(postRefusalBody, postStatus);
         }
         return _ok({
           'state': 'decided',
@@ -296,6 +298,7 @@ void main() {
     requests = [];
     posted = null;
     postStatus = 200;
+    postRefusalBody = '{}';
     refused = false;
     reviewAfterRefusal = null;
     reviewStatusAfterRefusal = 200;
@@ -728,6 +731,79 @@ void main() {
         reason: 'the grid of a review the Node has closed is not shown');
     expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
     expect(tester.widgetList<Image>(find.byType(Image)), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // A 422 decision-invalid says the decisions do not fit the set the Node holds
+  // now: it re-prepared the set with other images or areas. Sending the same
+  // decisions again cannot help, so the set is read again, as a 409 is read
+  // again, and the artist decides on the set that is shown then.
+  testWidgets(
+      'a send refused with 422 for decisions that do not fit reads the set again',
+      (tester) async {
+    postStatus = 422;
+    postRefusalBody = jsonEncode({
+      'success': false,
+      'code': 'SPATIAL_MASK_REVIEW_DECISION_INVALID',
+      'field': 'images',
+    });
+    reviewAfterRefusal = _set(images: [
+      _image('photo_00009', 'IMG_9.jpg', [_region(0, 'flagged')]),
+    ]);
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    await confirmSend(tester);
+
+    expect(
+        requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
+        2,
+        reason: 'the set is read again after the refusal');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00009')), findsOneWidget,
+        reason: 'the set the Node holds now is the one shown');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
+        reason: 'the set that was refused is no longer shown');
+    expect(
+        find.text('The decisions could not be sent. Try sending them again.'),
+        findsNothing,
+        reason: 'the refused decisions are not offered again for the new set');
+    expect(sendButton(tester).onPressed, isNull,
+        reason: 'the decisions made on the refused set are not kept');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // A 422 for any other reason does not say the set changed, so the decisions
+  // stay and the send can be tried again, as a failed send always could.
+  testWidgets(
+      'a send refused with 422 for another reason keeps the decisions and does not read the set again',
+      (tester) async {
+    postStatus = 422;
+    postRefusalBody = jsonEncode({
+      'success': false,
+      'code': 'SPATIAL_MASK_REVIEW_SOMETHING_ELSE',
+    });
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    await confirmSend(tester);
+
+    expect(
+        find.text('The decisions could not be sent. Try sending them again.'),
+        findsOneWidget);
+    expect(
+        requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
+        1,
+        reason: 'the set is not read again for this refusal');
+    expect(sendButton(tester).onPressed, isNotNull,
+        reason: 'the decisions stay, so the send can be tried again');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
