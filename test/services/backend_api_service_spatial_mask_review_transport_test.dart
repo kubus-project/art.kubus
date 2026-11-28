@@ -109,5 +109,109 @@ void main() {
         throwsA(isA<StateError>()),
       );
     });
+
+    // Each check below refuses the image on its own, so a response that fails
+    // one of them never reaches the screen. Each has its own test.
+    Future<Uint8List> readThumb() => api.getSpatialMaskReviewImage('attempt-1',
+        kind: 'thumb', name: 'photo_00000');
+
+    test('a body that is not a JPEG is refused', () async {
+      api.setHttpClient(MockClient((request) async => http.Response.bytes(
+            _jpegBytes,
+            200,
+            headers: {
+              'content-type': 'image/png',
+              'cache-control': 'private, no-store',
+            },
+          )));
+      await expectLater(readThumb(), throwsA(isA<FormatException>()));
+    });
+
+    // Both words are needed. A response that may be stored by a cache, or that
+    // is private but stored anyway, is refused.
+    for (final cacheControl in const [
+      'no-store',
+      'private',
+      'public, max-age=60',
+    ]) {
+      test('a response with cache-control "$cacheControl" is refused',
+          () async {
+        api.setHttpClient(MockClient((request) async => http.Response.bytes(
+              _jpegBytes,
+              200,
+              headers: {
+                'content-type': 'image/jpeg',
+                'cache-control': cacheControl,
+              },
+            )));
+        await expectLater(readThumb(), throwsA(isA<FormatException>()));
+      });
+    }
+
+    test('an empty body is refused', () async {
+      api.setHttpClient(MockClient((request) async => http.Response.bytes(
+            Uint8List(0),
+            200,
+            headers: {
+              'content-type': 'image/jpeg',
+              'cache-control': 'private, no-store',
+            },
+          )));
+      await expectLater(readThumb(), throwsA(isA<FormatException>()));
+    });
+
+    // The limit is one MiB: a body of exactly that size is read, and one byte
+    // more is refused before it is collected.
+    test('a body at the one MiB limit is read', () async {
+      api.setHttpClient(MockClient((request) async => http.Response.bytes(
+            Uint8List(1024 * 1024),
+            200,
+            headers: {
+              'content-type': 'image/jpeg',
+              'cache-control': 'private, no-store',
+            },
+          )));
+      expect((await readThumb()).length, 1024 * 1024);
+    });
+
+    test('a body over the one MiB limit is refused', () async {
+      api.setHttpClient(MockClient((request) async => http.Response.bytes(
+            Uint8List(1024 * 1024 + 1),
+            200,
+            headers: {
+              'content-type': 'image/jpeg',
+              'cache-control': 'private, no-store',
+            },
+          )));
+      await expectLater(readThumb(), throwsA(isA<FormatException>()));
+    });
+
+    test('an answer other than 200 is refused with its status', () async {
+      api.setHttpClient(MockClient((request) async => http.Response(
+            '{"success":false}',
+            404,
+            headers: {'content-type': 'application/json'},
+          )));
+      await expectLater(
+        readThumb(),
+        throwsA(isA<BackendApiRequestException>()
+            .having((error) => error.statusCode, 'statusCode', 404)),
+      );
+    });
+
+    test('an image kind other than thumb or original is refused unsent',
+        () async {
+      var sent = 0;
+      api.setHttpClient(MockClient((request) async {
+        sent += 1;
+        return _jpeg();
+      }));
+      await expectLater(
+        api.getSpatialMaskReviewImage('attempt-1',
+            kind: 'crop', name: 'photo_00000'),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(sent, 0);
+    });
   });
 }
