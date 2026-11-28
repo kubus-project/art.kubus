@@ -588,31 +588,100 @@ void main() {
 
   // With the gate on, a face code names faces that were not confirmed as blurred.
   // There is no file to remove, so the remove-or-replace advice must not show.
+  // The backend stores a face code as needs_more_views; failed is read too.
   for (final code in const [
     'face_review_required',
     'provider_face_review_required',
   ]) {
-    testWidgets(
-        'with the review gate on, a $code failure says the faces could not be confirmed as blurred',
-        (tester) async {
-      api.setHttpClient(
-          MockClient((request) async => request.url.path.endsWith('/sources')
-              ? sources()
-              : ok({
-                  'remoteProcessingEnabled': true,
-                  'reconstruction': {
-                    ...maskAttempt('failed', problemCode: code),
-                  },
-                })));
-      await mount(tester);
-      expect(
-          find.textContaining(
-              'Some faces could not be confirmed as blurred, so processing stopped.'),
-          findsOneWidget);
-      expect(find.textContaining("may show a person's face"), findsNothing);
-      expect(find.textContaining('Remove or replace'), findsNothing);
-      expect(find.textContaining('Processing failed.'), findsNothing);
-      await unmount(tester);
-    });
+    for (final state in const ['needs_more_views', 'failed']) {
+      testWidgets(
+          'with the review gate on, a $code $state attempt says the faces could not be confirmed as blurred',
+          (tester) async {
+        api.setHttpClient(
+            MockClient((request) async => request.url.path.endsWith('/sources')
+                ? sources()
+                : ok({
+                    'remoteProcessingEnabled': true,
+                    'reconstruction': {
+                      ...maskAttempt(state, problemCode: code),
+                    },
+                  })));
+        await mount(tester);
+        expect(
+            find.textContaining(
+                'Some faces could not be confirmed as blurred, so processing stopped.'),
+            findsOneWidget);
+        expect(find.textContaining("may show a person's face"), findsNothing);
+        expect(find.textContaining('Remove or replace'), findsNothing);
+        expect(find.textContaining('Processing failed.'), findsNothing);
+        await unmount(tester);
+      });
+    }
   }
+
+  // The gate-off face advice is for a file that must change. With the gate on,
+  // a file is never marked for removal, even when the Node attaches the reason.
+  testWidgets(
+      'with the review gate on, a face reason on a file does not say remove or replace',
+      (tester) async {
+    api.setHttpClient(
+        MockClient((request) async => request.url.path.endsWith('/sources')
+            ? sources()
+            : ok({
+                'remoteProcessingEnabled': true,
+                'reconstruction': {
+                  ...maskAttempt('needs_more_views',
+                      problemCode: 'face_review_required',
+                      maskReview: {
+                        'required': true,
+                        'state': null,
+                        'counts': null,
+                        'decidedAt': null
+                      }),
+                  'feedback': {
+                    'inputs': [
+                      {'fileId': photo, 'usable': true, 'usableViews': 3},
+                      {
+                        'fileId': clip,
+                        'usable': false,
+                        'reason': 'face_review',
+                      },
+                    ],
+                  },
+                },
+              })));
+    await mount(tester);
+    expect(find.textContaining('Remove or replace'), findsNothing);
+    expect(find.text('May show a face'), findsNothing);
+    expect(find.text('Not usable'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  // A cancel the artist asked for ends the review's actions, even while the
+  // backend still reports the review as awaiting a decision.
+  testWidgets(
+      'a review of an attempt being cancelled is not offered for decisions',
+      (tester) async {
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path.endsWith('/sources')) return sources();
+      return ok({
+        'remoteProcessingEnabled': true,
+        'reconstruction': {
+          ...maskAttempt('preparing',
+              stage: 'awaiting_mask_review',
+              maskReview: {
+                'required': true,
+                'state': 'awaiting',
+                'counts': null,
+                'decidedAt': null
+              }),
+          'cancelRequested': true,
+        },
+      });
+    }));
+    await mount(tester);
+    expect(find.textContaining('Cancelling'), findsOneWidget);
+    expect(find.text('Check blurred areas'), findsNothing);
+    await unmount(tester);
+  });
 }

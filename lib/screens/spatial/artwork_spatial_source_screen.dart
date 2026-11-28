@@ -172,13 +172,15 @@ class _ArtworkSpatialSourceScreenState
       return _maskReviewProblemText(l10n, attempt.problemCode);
     }
     // With the review gate on, a file is never refused for a face: its areas
-    // are reviewed instead. A failed attempt that still names a face code says
-    // the faces could not be confirmed as blurred, because there is no file
-    // to remove or replace. The remove-or-replace advice is only for attempts
-    // that have no review.
+    // are reviewed instead. An attempt that names a face code says the faces
+    // could not be confirmed as blurred, because there is no file to remove or
+    // replace. The remove-or-replace advice is only for attempts that have no
+    // review. The backend stores a face code as needs_more_views (the Node
+    // service's NEEDS_MORE_VIEWS set), so that state is named here as well as
+    // failed, as the branch below does.
     if (attempt.faceReviewRequired &&
         attempt.maskReview.isRequired &&
-        attempt.state == 'failed') {
+        (attempt.state == 'needs_more_views' || attempt.state == 'failed')) {
       return l10n.spatialMaskReviewFaceUnconfirmed;
     }
     if (attempt.faceReviewRequired &&
@@ -276,18 +278,27 @@ class _ArtworkSpatialSourceScreenState
     ];
   }
 
+  // Whether a file is marked for removal or replacement because of a face. With
+  // the review gate on, a face is blurred and reviewed, never removed, so the
+  // face reason does not mark the file. The Node still attaches that reason on
+  // some failure paths, and the file then reads as its usability says.
+  bool _isFaceReviewFile(SpatialSourceFeedback? feedback) =>
+      feedback != null &&
+      feedback.faceReview &&
+      !(_attempt?.maskReview.isRequired ?? false);
+
   // Usable-view counts from the latest attempt, so the artist can see what to reshoot.
   String _fileFeedback(AppLocalizations l10n, SpatialSourceFile file) {
     final feedback = _attempt?.inputs[file.id];
     if (feedback == null) return l10n.spatialSourceVerified;
-    if (feedback.faceReview) return l10n.spatialSourceFaceReview;
+    if (_isFaceReviewFile(feedback)) return l10n.spatialSourceFaceReview;
     if (!feedback.usable) return l10n.spatialSourceNotUsable;
     return l10n.spatialSourceUsableViews(feedback.usableViews ?? 0);
   }
 
   Widget _fileFeedbackLine(AppLocalizations l10n, SpatialSourceFile file) {
     final text = Text(_fileFeedback(l10n, file));
-    if (_attempt?.inputs[file.id]?.faceReview != true) return text;
+    if (!_isFaceReviewFile(_attempt?.inputs[file.id])) return text;
     // Not colour alone: an icon and a spoken label say what to do with the file.
     return Semantics(
         label: l10n.spatialSourceFaceReviewSemantics(file.name),

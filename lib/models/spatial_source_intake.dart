@@ -127,8 +127,11 @@ class SpatialReconstruction {
   bool get maskReviewProblem => maskReviewProblemCodes.contains(problemCode);
 
   /// The artist can decide the review now: it awaits a decision and the attempt
-  /// is still running. A review of an ended attempt is never actionable.
-  bool get maskReviewAwaitingDecision => active && maskReview.awaitingDecision;
+  /// is still running and not being cancelled. A review of an ended attempt, or
+  /// of one the artist asked to cancel, is never actionable: the review screen
+  /// reports it closed, and a decision for it is refused.
+  bool get maskReviewAwaitingDecision =>
+      active && !cancelRequested && maskReview.awaitingDecision;
 }
 
 class SpatialReconstructionStatus {
