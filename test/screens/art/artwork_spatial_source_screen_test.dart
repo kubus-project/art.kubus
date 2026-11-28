@@ -465,13 +465,14 @@ void main() {
     String? stage,
     String? problemCode,
     Map<String, dynamic>? maskReview,
+    bool cancelRequested = false,
   }) =>
       {
         'id': 'attempt-1',
         'attempt': 1,
         'state': state,
         'stage': stage,
-        'cancelRequested': false,
+        'cancelRequested': cancelRequested,
         'problemCode': problemCode,
         'candidateDraftId': null,
         'feedback': const <String, dynamic>{},
@@ -600,6 +601,87 @@ void main() {
     expect(find.text('Check blurred areas'), findsNothing);
     await unmount(tester);
   });
+
+  testWidgets('a review set that is too large says to use fewer photos',
+      (tester) async {
+    api.setHttpClient(
+        MockClient((request) async => request.url.path.endsWith('/sources')
+            ? sources()
+            : ok({
+                'remoteProcessingEnabled': true,
+                'reconstruction': {
+                  ...maskAttempt('failed'),
+                  'problemCode': 'mask_review_too_large',
+                },
+              })));
+    await mount(tester);
+    expect(
+        find.textContaining(
+            'There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.'),
+        findsOneWidget);
+    expect(find.text('Check blurred areas'), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  // Ruling 19: a cancel that is pending takes the review out of reach, even
+  // while the review itself still says awaiting. The attempt reads as
+  // cancelling, with no review action and no cancel button.
+  testWidgets('a cancel pending on an awaiting review offers no review action',
+      (tester) async {
+    api.setHttpClient(
+        MockClient((request) async => request.url.path.endsWith('/sources')
+            ? sources()
+            : ok({
+                'remoteProcessingEnabled': true,
+                'reconstruction': maskAttempt('preparing',
+                    stage: 'awaiting_mask_review',
+                    cancelRequested: true,
+                    maskReview: {
+                      'required': true,
+                      'state': 'awaiting',
+                      'counts': null,
+                      'decidedAt': null,
+                    }),
+              })));
+    await mount(tester);
+    expect(
+        find.textContaining('Cancelling. The kubus Node is stopping the job.'),
+        findsOneWidget);
+    expect(find.text('Check blurred areas'), findsNothing);
+    expect(
+        find.textContaining('Some blurred areas need checking'), findsNothing);
+    expect(find.text('Cancel reconstruction'), findsNothing);
+    await unmount(tester);
+  });
+
+  // Ruling 19: a review is closed for every attempt that has ended or is
+  // ending, including one that needs more views. None of them offers an action,
+  // whatever the review still says.
+  for (final attempt in ['needs_more_views', 'failed', 'cancelled']) {
+    for (final review in ['closed', 'awaiting']) {
+      testWidgets('a $review review of a $attempt attempt offers no action',
+          (tester) async {
+        api.setHttpClient(
+            MockClient((request) async => request.url.path.endsWith('/sources')
+                ? sources()
+                : ok({
+                    'remoteProcessingEnabled': true,
+                    'reconstruction': maskAttempt(attempt, maskReview: {
+                      'required': true,
+                      'state': review,
+                      'counts': null,
+                      'decidedAt': null,
+                    }),
+                  })));
+        await mount(tester);
+        expect(find.text('Check blurred areas'), findsNothing);
+        expect(find.textContaining('Some blurred areas need checking'),
+            findsNothing);
+        await unmount(tester);
+      });
+    }
+  }
 
   testWidgets('a decided review reads as preparing, with no review action',
       (tester) async {
