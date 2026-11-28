@@ -62,12 +62,32 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
   // upload must not stop it, so the session is judged by account, not epoch.
   late final String _accountKey;
   bool get _currentSession => mounted && _api.isSessionOfAccount(_accountKey);
+
+  /// Whether requests may be sent and their answers shown. While another
+  /// account's switch is being stored the commit target already names this
+  /// account, but the live token still belongs to the other one, and a request
+  /// sent then would carry that token. Nothing is read until it is this
+  /// account's live token again.
+  bool get _readable => _currentSession && _api.authAccountKey == _accountKey;
+
   SpatialUploadDraft? _draft;
   _UploadPhase _phase = _UploadPhase.loading;
   _UploadProblem? _problem;
   bool _pauseRequested = false;
   bool _loaded = false;
   bool _sourceIntakeAvailable = false;
+
+  /// Whether the draft must be read again once the session is the screen's own:
+  /// the screen opened, or a read ended, while another account held it.
+  bool _readDue = false;
+
+  /// Whether the source check must run again once the session is the screen's
+  /// own, for the same reason.
+  bool _sourceCheckDue = false;
+
+  /// Counts the draft reads started. Only the latest read may change the screen,
+  /// so a read sent before an account change cannot land after a later one.
+  int _loadSerial = 0;
 
   @override
   void initState() {
@@ -77,26 +97,59 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
     _checkSourceAvailability();
   }
 
+  /// Runs after each announced change. The draft and the source check are read
+  /// again once the session is the screen's own, if they were not read for it.
+  @override
+  void onAccountIdentityChanged() {
+    if (!_readable) return;
+    if (_readDue) _load();
+    if (_sourceCheckDue) _checkSourceAvailability();
+  }
+
   Future<void> _checkSourceAvailability() async {
+    if (!_readable) {
+      _sourceCheckDue = true;
+      return;
+    }
+    _sourceCheckDue = false;
     try {
       final source = await _api.getSpatialSourceIntake(widget.artworkId);
-      if (_currentSession) {
-        setState(() => _sourceIntakeAvailable = source != null);
+      if (!_readable) {
+        _sourceCheckDue = true;
+        return;
       }
+      setState(() => _sourceIntakeAvailable = source != null);
     } catch (_) {
-      if (_currentSession) setState(() => _sourceIntakeAvailable = false);
+      if (!_readable) {
+        _sourceCheckDue = true;
+        return;
+      }
+      setState(() => _sourceIntakeAvailable = false);
     }
   }
 
   Future<void> _load() async {
-    if (!_currentSession) return;
+    if (!_readable) {
+      // Nothing is read for another account's session. The phase is not left at
+      // loading: a spinner with no way to retry would stay until the screen is
+      // left. The draft is read once the session is the screen's own again.
+      _readDue = true;
+      if (mounted) setState(() => _phase = _UploadPhase.idle);
+      return;
+    }
+    final serial = ++_loadSerial;
+    _readDue = false;
     setState(() {
       _phase = _UploadPhase.loading;
       _problem = null;
     });
     try {
       final draft = await _api.getSpatialUploadDraft(widget.artworkId);
-      if (!_currentSession) return;
+      if (serial != _loadSerial) return;
+      if (!_readable) {
+        _readDue = true;
+        return;
+      }
       if (draft != null && draft.artworkId != widget.artworkId) {
         throw const FormatException('Unexpected spatial draft identity');
       }
@@ -105,13 +158,25 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
         _loaded = true;
       });
     } on BackendApiRequestException catch (error) {
+      if (serial != _loadSerial) return;
+      if (!_readable) {
+        _readDue = true;
+        return;
+      }
       _setProblem(error.statusCode == 404
           ? _UploadProblem.unavailable
           : _UploadProblem.failed);
     } catch (_) {
+      if (serial != _loadSerial) return;
+      if (!_readable) {
+        _readDue = true;
+        return;
+      }
       _setProblem(_UploadProblem.failed);
     } finally {
-      if (mounted) setState(() => _phase = _UploadPhase.idle);
+      if (mounted && serial == _loadSerial) {
+        setState(() => _phase = _UploadPhase.idle);
+      }
     }
   }
 
@@ -258,7 +323,7 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     context.watch<ProfileProvider?>();
-    if (!_currentSession) {
+    if (!_readable) {
       return Scaffold(
         appBar: AppBar(title: Text(l10n.spatialDraftUploadTitle)),
         body: Center(child: Text(l10n.spatialDraftUploadUnavailable)),
