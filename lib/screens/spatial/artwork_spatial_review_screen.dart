@@ -150,6 +150,12 @@ class _ArtworkSpatialReviewScreenState
     if (!_inSession) throw StateError('Spatial preview session changed');
     final lightweight = _previewIsLightweight;
     final shown = _previewDraft;
+    // The view this request was made for. The artist may have moved to the
+    // other variant, or asked for a retry, while it was in flight. Bytes that
+    // verify still count as opened, but a success or a failure says nothing
+    // about the view that is on screen now.
+    final attempt = _previewAttempt;
+    bool onScreen() => mounted && attempt == _previewAttempt;
     try {
       final bytes =
           await _api.getSpatialDraftPreview(_draft, lightweight: lightweight);
@@ -161,12 +167,12 @@ class _ArtworkSpatialReviewScreenState
       // artist looked at, and the backend checks the same digests on submit.
       final opened =
           _openedVariants.add(lightweight ? _variantLightweight : _variantFull);
-      if (mounted && (opened || _previewFailed)) {
+      if (onScreen() && (opened || _previewFailed)) {
         setState(() => _previewFailed = false);
       }
       return bytes;
     } catch (_) {
-      if (mounted) setState(() => _previewFailed = true);
+      if (onScreen()) setState(() => _previewFailed = true);
       rethrow;
     }
   }
