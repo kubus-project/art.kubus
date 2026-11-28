@@ -1,4 +1,3 @@
-import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:flutter_test/flutter_test.dart';
