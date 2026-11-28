@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
+import '../../support/held_session_credential_store.dart';
 
 /// Stands in for the spatial viewer: it asks for the private bytes exactly as
 /// the real viewer does and shows what came back.
@@ -123,6 +124,8 @@ void main() {
   Completer<void>? holdSubmission;
   var failLightweight = false;
   var failFull = false;
+  // How many times the review's details were read.
+  var detailReads = 0;
   // Fails every read of the review once a submission has been sent, so the
   // screen cannot read the state the backend moved to.
   var failReadsAfterPost = false;
@@ -148,8 +151,10 @@ void main() {
     failFull = false;
     refuseSubmission = false;
     failReadsAfterPost = false;
+    detailReads = 0;
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == '${base()}/submission') {
+        if (request.method == 'GET') detailReads += 1;
         if (request.method == 'POST') {
           posts.add(jsonDecode(request.body) as Map<String, dynamic>);
           if (holdSubmission != null) await holdSubmission!.future;
@@ -383,6 +388,62 @@ void main() {
     await tapText(tester, 'Lightweight preview (16 B)');
     expect(find.text('loaded 16'), findsOneWidget);
     expect(submitEnabled(tester), isTrue);
+    await unmount(tester);
+  });
+
+  // The screen is built while another account's sign-in is being stored: the
+  // commit target is that account, and the artist's credential is still the live
+  // one. Nothing may be read for the other account, and the review is read once
+  // the artist's sign-in is back. Before the fix the review was never read, and
+  // the screen stayed without its details.
+  testWidgets(
+      'a review built during another account\'s switch reads its details once the owner signs in again',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    installEmptySecureStorage();
+    const other = 'someone-else';
+    final otherToken = AccountSessionFixture.jwt(
+        accountId: other, email: 'other@example.test');
+    final store = HeldSessionCredentialStore(otherToken);
+    api.resetCredentialStoreForTesting(store: store);
+    unawaited(api.setAuthToken(otherToken).then((_) {}, onError: (_) {}));
+    for (var i = 0; i < 500 && !store.entered.isCompleted; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+    expect(store.entered.isCompleted, isTrue,
+        reason: "the other account's credential reaches the store");
+    expect(api.pendingAuthAccountKey, other,
+        reason: 'the precondition: the other account is the commit target');
+    expect(api.authAccountKey, 'review-owner',
+        reason: 'the precondition: the owner is still the live account');
+
+    await mount(tester, candidate());
+    expect(detailReads, 0, reason: 'no review is read for another account');
+    expect(find.text('Mural'), findsNothing,
+        reason: 'the review is not shown during the switch');
+
+    var restored = false;
+    unawaited(api
+        .setAuthToken(AccountSessionFixture.jwt(
+            accountId: 'review-owner', email: 'owner@example.test'))
+        .then((_) => restored = true, onError: (_) {}));
+    await settle(tester);
+    expect(detailReads, 1,
+        reason: 'the owner signed in again: the review is read');
+    expect(find.text('Mural'), findsOneWidget,
+        reason: 'and its details are shown');
+
+    store.release.complete();
+    for (var i = 0; i < 500 && !restored; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+    expect(restored, isTrue,
+        reason: 'the owner is stored once the held save has returned');
     await unmount(tester);
   });
 
