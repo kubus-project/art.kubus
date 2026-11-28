@@ -436,11 +436,20 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
           runSpacing: KubusSpacing.sm,
           children: [
             // On a constrained device the full file is the larger download. Its
-            // option keeps the explanation the old load button carried.
+            // option keeps the explanation the old load button carried. The
+            // tooltip is for hover and long press only, so the same sentence
+            // also joins the option's accessible label: a screen reader user
+            // hears that this is the larger download with the choice, not only
+            // when the tooltip is shown.
             if (_constrained)
-              Tooltip(
-                  message: l10n.spatialLoadFullQualitySemantics,
-                  child: fullChip)
+              MergeSemantics(
+                child: Semantics(
+                  label: l10n.spatialLoadFullQualitySemantics,
+                  child: Tooltip(
+                      message: l10n.spatialLoadFullQualitySemantics,
+                      child: fullChip),
+                ),
+              )
             else
               fullChip,
             ChoiceChip(
