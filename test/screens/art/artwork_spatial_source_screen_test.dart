@@ -4,6 +4,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_mask_review_screen.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_review_screen.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_source_screen.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
 
 void main() {
@@ -126,6 +128,42 @@ void main() {
         of: find.text('Choose files or resume upload'),
         matching: find.byWidgetPredicate((widget) => widget is FilledButton)));
     expect(choose.onPressed, isNull);
+    await unmount(tester);
+  });
+
+  testWidgets('a token refresh for the same account keeps the source screen',
+      (tester) async {
+    installEmptySecureStorage();
+    api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+    Object? started;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '$base/sources') return sources();
+      if (request.url.path == '$base/reconstructions' &&
+          request.method == 'POST') {
+        started = jsonDecode(request.body);
+        return ok(attempt('queued'));
+      }
+      return ok({'remoteProcessingEnabled': true, 'reconstruction': null});
+    }));
+    await mount(tester);
+    expect(find.textContaining('Free during the pilot'), findsOneWidget);
+
+    // A same-account refresh commits a new session epoch while the screen is
+    // open. An upload or an attempt of the same account must not stop.
+    await tester.runAsync(() => api.setAuthToken(
+          AccountSessionFixture.jwt(
+              accountId: 'spatial-source-owner', email: 'owner@example.test'),
+        ));
+    await settle(tester);
+    expect(find.textContaining('Free during the pilot'), findsOneWidget,
+        reason: 'the screen is still the same account\'s after the refresh');
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Create reconstruction'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await settle(tester);
+    expect(started, {'workspaceId': 'workspace-1', 'expectedRevision': 4});
     await unmount(tester);
   });
 

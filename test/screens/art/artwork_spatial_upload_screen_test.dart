@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_review_screen.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_upload_screen.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/spatial_upload_source.dart';
 import 'package:crypto/crypto.dart';
@@ -13,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
 
 void main() {
@@ -114,6 +116,32 @@ void main() {
       expect(request.headers['content-type'], 'application/octet-stream');
       expect(request.bodyBytes, body.sublist(4));
       chunkRequests++;
+      return draft(8, ready: true);
+    }));
+
+    final complete =
+        find.text('Upload complete. This model is saved as a private draft.');
+    await mountPage(tester, screen());
+    await tapResume(
+        tester, () => chunkRequests == 1 && complete.evaluate().isNotEmpty);
+    expect(chunkRequests, 1);
+    expect(complete, findsOneWidget);
+  });
+
+  testWidgets('a token refresh for the same account does not stop the upload',
+      (tester) async {
+    installEmptySecureStorage();
+    api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+    var chunkRequests = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.method == 'GET') return draft(4);
+      if (request.method == 'POST') return draft(4);
+      expect(request.method, 'PUT');
+      chunkRequests++;
+      // A same-account refresh commits while the last chunk is in flight. The
+      // upload belongs to the same account, so it must still complete.
+      await api.setAuthToken(AccountSessionFixture.jwt(
+          accountId: 'spatial-upload-owner', email: 'owner@example.test'));
       return draft(8, ready: true);
     }));
 
