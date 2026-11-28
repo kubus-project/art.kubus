@@ -172,8 +172,15 @@ class _ArtworkSpatialSourceScreenState
       return _maskReviewProblemText(l10n, attempt.problemCode);
     }
     // With the review gate on, a file is never refused for a face: its areas
-    // are reviewed instead, so the remove-or-replace advice is for attempts
+    // are reviewed instead. A failed attempt that still names a face code says
+    // the faces could not be confirmed as blurred, because there is no file
+    // to remove or replace. The remove-or-replace advice is only for attempts
     // that have no review.
+    if (attempt.faceReviewRequired &&
+        attempt.maskReview.isRequired &&
+        attempt.state == 'failed') {
+      return l10n.spatialMaskReviewFaceUnconfirmed;
+    }
     if (attempt.faceReviewRequired &&
         !attempt.maskReview.isRequired &&
         (attempt.state == 'needs_more_views' || attempt.state == 'failed')) {
