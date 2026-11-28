@@ -1446,7 +1446,14 @@ class BackendApiService
   /// token or the epoch would then refuse a private body the same account is
   /// entitled to. A sign-out, or a different account, still refuses it. A token
   /// with no account id (not a JWT) can only be matched exactly.
+  ///
+  /// While another account's commit is pending, the live token still belongs to
+  /// the old account, so the account comparison below would accept a read of
+  /// it. The read is refused for that whole window: its bytes must not be
+  /// handed out once the switch has begun. A same-account refresh has no
+  /// pending switch, so it is unaffected.
   bool _isSameSession(String token) {
+    if (hasPendingAccountSwitch) return false;
     final current = (_authToken ?? '').trim();
     final account = _accountKeyOf(token);
     if (account.isEmpty) return current == token;
@@ -1499,6 +1506,17 @@ class BackendApiService
   /// commit target: the live token no longer speaks for the session.
   bool get hasPendingAccountSwitch =>
       pendingAuthAccountKey != _accountKeyOf(_authToken);
+
+  /// Whether the session still belongs to [accountKey]. A token refresh for the
+  /// same person keeps it, so a screen opened for that person keeps working
+  /// across the refresh. A sign-out, or another account signing in, ends it.
+  ///
+  /// It is judged against [pendingAuthAccountKey], not the live token: another
+  /// account's sign-in ends the session when its commit starts, not when the
+  /// commit has stored the new token. An empty key never matches, because a
+  /// guest has no account and a token with no account id cannot be told apart.
+  bool isSessionOfAccount(String accountKey) =>
+      accountKey.isNotEmpty && pendingAuthAccountKey == accountKey;
 
   /// Native secure persistence; browser credentials remain in memory only.
   ///
