@@ -67,7 +67,9 @@ void main() {
     expect(done(), isTrue, reason: reason);
   }
 
-  Future<void> mount(WidgetTester tester) async {
+  // [accountKey] is the account the opening screen belongs to. A test opens the
+  // screen for the signed-in account unless it says otherwise.
+  Future<void> mount(WidgetTester tester, {String? accountKey}) async {
     api.setHttpClient(MockClient((request) async {
       requests.add(request);
       if (request.method == 'GET' && request.url.path == _draftPath) {
@@ -92,7 +94,7 @@ void main() {
                   MaterialPageRoute<void>(
                     builder: (_) => ArtworkSpatialUploadScreen(
                       artworkId: _artworkId,
-                      accountKey: api.authAccountKey,
+                      accountKey: accountKey ?? api.authAccountKey,
                       pickFile: () async => null,
                     ),
                   ),
@@ -154,6 +156,23 @@ void main() {
     await untilTrue(tester, () => restored,
         reason: 'the owner is stored once the held save has returned');
     await settle(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The screen belongs to the account that opened it, not to whoever holds the
+  // session when its route is built. A screen opened for another account says
+  // that its account has to sign in, and reads no draft and no source check.
+  testWidgets(
+      'a screen opened for another account reads nothing and says to sign in',
+      (tester) async {
+    await mount(tester, accountKey: 'someone-else');
+    final l10n = AppLocalizations.of(
+        tester.element(find.byType(ArtworkSpatialUploadScreen)))!;
+    expect(find.text(l10n.spatialAccountSignInRequired), findsOneWidget);
+    expect(draftReads, 0, reason: 'no draft is read for the signed-in account');
+    expect(sourceReads, 0,
+        reason: 'no source check runs for the signed-in account');
+    expect(requests, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }
