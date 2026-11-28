@@ -66,6 +66,11 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   bool _failed = false;
   bool _previewFailed = false;
 
+  /// The backend refused the submission because it does not name both variants
+  /// as reviewed. The failure then says to open both again, and the variants
+  /// opened so far stop counting (see [_submit]).
+  bool _variantsRefused = false;
+
   /// The variant the artist picked in the preview control. Null until the
   /// artist picks one: a constrained device then starts on the lightweight
   /// companion, and every other device starts on the full file.
@@ -85,6 +90,10 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   /// The variant names the backend accepts in `variantsReviewed`.
   static const _variantFull = 'full';
   static const _variantLightweight = 'lightweight';
+
+  /// The refusal the backend sends, with HTTP 422, for a submission that does
+  /// not name both variants as reviewed.
+  static const _variantsNotReviewedCode = 'SPATIAL_DRAFT_VARIANTS_NOT_REVIEWED';
 
   late final bool _constrained = SpatialDeviceClass.constrained;
 
@@ -130,6 +139,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     setState(() {
       _busy = true;
       _failed = false;
+      _variantsRefused = false;
     });
     try {
       final details = await _api.getSpatialDraftReview(_draft);
@@ -229,6 +239,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     setState(() {
       _busy = true;
       _failed = false;
+      _variantsRefused = false;
     });
     try {
       await _api.submitSpatialDraft(_draft, {
@@ -278,10 +289,18 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
       } else if (mounted && Navigator.canPop(context)) {
         Navigator.of(context).pop();
       }
-    } catch (_) {
+    } catch (error) {
       if (_inSession) {
+        final refused = error is BackendApiRequestException &&
+            error.statusCode == 422 &&
+            error.apiCode == _variantsNotReviewedCode;
         setState(() {
           _failed = true;
+          _variantsRefused = refused;
+          // The backend did not read both variants as reviewed, so the ones
+          // opened here must be opened again before a submit can be enabled.
+          // Without this the same submit would be refused again.
+          if (refused) _openedVariants.clear();
           _busy = false;
         });
       }
@@ -293,6 +312,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     setState(() {
       _busy = true;
       _failed = false;
+      _variantsRefused = false;
     });
     try {
       await _api.retireSpatialDraft(
@@ -460,7 +480,10 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                   Text(note),
                 if (_busy) const InlineLoading(height: 4),
                 if (_failed)
-                  Text(l10n.spatialReviewFailed,
+                  Text(
+                      _variantsRefused
+                          ? l10n.spatialReviewVariantsNotReviewed
+                          : l10n.spatialReviewFailed,
                       style: TextStyle(
                           color: Theme.of(context).colorScheme.error)),
                 Wrap(spacing: KubusSpacing.sm, children: [

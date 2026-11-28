@@ -155,6 +155,24 @@ class BackendApiRequestException implements Exception {
     return 'Request failed: $statusCode';
   }
 
+  /// The machine code the API names for this refusal, or null when the body
+  /// carries none. The generic error handler sends it as `errorCode`; the
+  /// spatial mask review routes send it as `code`. Callers compare the exact
+  /// code, so a refusal is never matched on its message.
+  String? get apiCode {
+    final trimmedBody = (body ?? '').trim();
+    if (trimmedBody.isEmpty) return null;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(trimmedBody);
+    } on FormatException {
+      return null;
+    }
+    if (decoded is! Map) return null;
+    final code = decoded['errorCode'] ?? decoded['code'];
+    return code is String && code.isNotEmpty ? code : null;
+  }
+
   @override
   String toString() {
     return userMessage;

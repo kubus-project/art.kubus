@@ -8214,6 +8214,7 @@
   "spatialMaskReviewIncomplete": "Pri nekaterih zamegljenih območjih ni bilo odločitve, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.",
   "spatialMaskReviewInvalid": "Odločitev o zamegljenih območjih ni bilo mogoče uporabiti, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.",
   "spatialMaskReviewTooManyRegions": "Ena fotografija ima več zamegljenih območij, kot jih je mogoče pregledati. Zamenjaj jo z jasnejšo in poskusi znova.",
+  "spatialMaskReviewTooLarge": "Preveč fotografij ima zamegljena območja, da bi jih bilo mogoče pregledati naenkrat. Uporabi manj fotografij in poskusi znova.",
   "spatialFaceMaskingFailed": "Zamegljevanje obrazov na tem zajemu ni bilo končano, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.",
   "spatialMaskReviewTitle": "Preveri zamegljena območja",
   "spatialMaskReviewIntro": "Odpri vsako fotografijo z zamegljenimi območji in odloči, kaj se zgodi z vsakim območjem.",
@@ -8231,7 +8232,7 @@
   "spatialMaskReviewTileNeedsDecision": "Čaka na odločitev",
   "spatialMaskReviewTileBlurred": "{count, plural, one {{count} zamegljeno območje} two {{count} zamegljeni območji} few {{count} zamegljena območja} other {{count} zamegljenih območij}}",
   "spatialMaskReviewTileNone": "Brez zamegljenih območij",
-  "spatialMaskReviewViewSent": "Kot bo poslana",
+  "spatialMaskReviewViewBlurred": "Zamegljeno",
   "spatialMaskReviewViewOriginal": "Izvirnik",
   "spatialMaskReviewLeaveOut": "Izpusti to fotografijo",
   "spatialMaskReviewLeaveOutFrame": "Izpusti to sličico iz videa",
@@ -8297,6 +8298,7 @@
   },
   "spatialReviewVariantExplainer": "Lažji predogled ohrani osnovno barvo, vendar izpusti barvo, ki se spreminja s kotom gledanja. Telefoni in domača stran naložijo prav ta predogled.",
   "spatialReviewVariantsRequired": "Pred oddajo odpri oba predogleda: polno kakovost in lažji predogled.",
+  "spatialReviewVariantsNotReviewed": "Pregled ni bil poslan. Odpri oba predogleda, polno kakovost in lažji predogled, nato ga znova pošlji.",
   "spatialReviewVariantsConfirmed": "Pregled zajema obe različici: polno kakovost ({fullSize}) in lažji predogled ({lightweightSize}).",
   "@spatialReviewVariantsConfirmed": {
     "placeholders": {

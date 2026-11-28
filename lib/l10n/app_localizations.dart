@@ -33873,6 +33873,12 @@ abstract class AppLocalizations {
   /// **'One photo has more blurred areas than can be checked. Replace it with a clearer photo, then retry.'**
   String get spatialMaskReviewTooManyRegions;
 
+  /// No description provided for @spatialMaskReviewTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.'**
+  String get spatialMaskReviewTooLarge;
+
   /// No description provided for @spatialFaceMaskingFailed.
   ///
   /// In en, this message translates to:
@@ -33975,11 +33981,11 @@ abstract class AppLocalizations {
   /// **'No blurred areas'**
   String get spatialMaskReviewTileNone;
 
-  /// No description provided for @spatialMaskReviewViewSent.
+  /// No description provided for @spatialMaskReviewViewBlurred.
   ///
   /// In en, this message translates to:
-  /// **'As it will be sent'**
-  String get spatialMaskReviewViewSent;
+  /// **'Blurred'**
+  String get spatialMaskReviewViewBlurred;
 
   /// No description provided for @spatialMaskReviewViewOriginal.
   ///
@@ -34286,6 +34292,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open both previews, full quality and lightweight, before you submit.'**
   String get spatialReviewVariantsRequired;
+
+  /// No description provided for @spatialReviewVariantsNotReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'The review was not sent. Open both previews, full quality and lightweight, then submit again.'**
+  String get spatialReviewVariantsNotReviewed;
 
   /// No description provided for @spatialReviewVariantsConfirmed.
   ///

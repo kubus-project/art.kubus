@@ -670,7 +670,7 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
                       segments: [
                         ButtonSegment<bool>(
                           value: false,
-                          label: Text(l10n.spatialMaskReviewViewSent),
+                          label: Text(l10n.spatialMaskReviewViewBlurred),
                         ),
                         ButtonSegment<bool>(
                           value: true,

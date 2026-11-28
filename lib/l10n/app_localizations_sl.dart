@@ -19712,6 +19712,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ena fotografija ima več zamegljenih območij, kot jih je mogoče pregledati. Zamenjaj jo z jasnejšo in poskusi znova.';
 
   @override
+  String get spatialMaskReviewTooLarge =>
+      'Preveč fotografij ima zamegljena območja, da bi jih bilo mogoče pregledati naenkrat. Uporabi manj fotografij in poskusi znova.';
+
+  @override
   String get spatialFaceMaskingFailed =>
       'Zamegljevanje obrazov na tem zajemu ni bilo končano, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
@@ -19787,7 +19791,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialMaskReviewTileNone => 'Brez zamegljenih območij';
 
   @override
-  String get spatialMaskReviewViewSent => 'Kot bo poslana';
+  String get spatialMaskReviewViewBlurred => 'Zamegljeno';
 
   @override
   String get spatialMaskReviewViewOriginal => 'Izvirnik';
@@ -19973,6 +19977,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get spatialReviewVariantsRequired =>
       'Pred oddajo odpri oba predogleda: polno kakovost in lažji predogled.';
+
+  @override
+  String get spatialReviewVariantsNotReviewed =>
+      'Pregled ni bil poslan. Odpri oba predogleda, polno kakovost in lažji predogled, nato ga znova pošlji.';
 
   @override
   String spatialReviewVariantsConfirmed(
