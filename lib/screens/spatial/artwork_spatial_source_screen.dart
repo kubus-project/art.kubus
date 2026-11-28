@@ -14,6 +14,7 @@ import '../../services/spatial_upload_source.dart';
 import '../../utils/design_tokens.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/spatial/spatial_account_rebuild.dart';
 import 'artwork_spatial_mask_review_screen.dart';
 import 'artwork_spatial_review_screen.dart';
 
@@ -34,8 +35,8 @@ class ArtworkSpatialSourceScreen extends StatefulWidget {
       _ArtworkSpatialSourceScreenState();
 }
 
-class _ArtworkSpatialSourceScreenState
-    extends State<ArtworkSpatialSourceScreen> {
+class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
+    with SpatialAccountRebuild<ArtworkSpatialSourceScreen> {
   final _api = BackendApiService();
   // Bound to the account this screen opened for, not the session epoch: a
   // same-account token refresh during an upload must not stop the upload.

@@ -14,6 +14,7 @@ import '../../services/spatial_upload_source.dart';
 import '../../utils/design_tokens.dart';
 import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../settings/availability_node_operator_screen.dart';
 import 'artwork_spatial_review_screen.dart';
 import 'artwork_spatial_source_screen.dart';
@@ -54,8 +55,8 @@ class _UploadPaused implements Exception {
   const _UploadPaused();
 }
 
-class _ArtworkSpatialUploadScreenState
-    extends State<ArtworkSpatialUploadScreen> {
+class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
+    with SpatialAccountRebuild<ArtworkSpatialUploadScreen> {
   final _api = BackendApiService();
   // The account this screen opened for. A same-account token refresh during an
   // upload must not stop it, so the session is judged by account, not epoch.
