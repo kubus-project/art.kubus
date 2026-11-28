@@ -7,6 +7,7 @@ import 'package:art_kubus/models/spatial_mask_review.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_mask_review_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,10 @@ final Uint8List _jpeg = base64Decode(
 
 const _base = '/api/spatial/reconstructions/attempt-1/mask-review';
 const _notice = 'mask-review-notice/1';
+
+/// The account the review opens for. The screen is passed it, as the source
+/// screen passes its own account.
+const _owner = 'mask-review-owner';
 
 Map<String, dynamic> _region(int index, String kind) => {
       'index': index,
@@ -99,6 +104,11 @@ void main() {
   Map<String, dynamic>? reviewAfterRefusal;
   // The status of that reread. Anything but 200 is a reread that fails.
   var reviewStatusAfterRefusal = 200;
+  // How many reads of the review the fake server has answered, and the set a
+  // read after the first answers, once a test sets one: the Node has replaced
+  // the set by then.
+  var reviewReads = 0;
+  Map<String, dynamic>? laterSet;
 
   // Mounts the screen the way the source screen does: pushed from a parent route,
   // so a successful send can pop back to it.
@@ -115,6 +125,9 @@ void main() {
     Future<void>? imageGate,
     Future<void>? postGate,
     Future<void> Function()? beforeReview,
+    // Holds each review read by its number (the first is 1) until the gate
+    // completes, so a test can end an account's session while that read is out.
+    Future<void>? Function(int read)? readGate,
   }) async {
     // A tall surface keeps an image and its decisions on screen together, so
     // the finders see them without scrolling.
@@ -124,7 +137,11 @@ void main() {
     api.setHttpClient(MockClient((request) async {
       requests.add(request);
       if (request.method == 'GET' && request.url.path == _base) {
+        reviewReads += 1;
+        final read = reviewReads;
         if (setGate != null) await setGate;
+        final gate = readGate?.call(read);
+        if (gate != null) await gate;
         // Runs while the screen's own review request is in flight, so a test
         // can change the session under the screen after it has opened.
         if (beforeReview != null) await beforeReview();
@@ -135,6 +152,7 @@ void main() {
         if (refused && reviewAfterRefusal != null) {
           return _ok(reviewAfterRefusal!);
         }
+        if (laterSet != null && read > 1) return _ok(laterSet!);
         return _ok(set ?? _set());
       }
       if (request.method == 'GET' &&
@@ -169,7 +187,7 @@ void main() {
                 onPressed: () => Navigator.of(context).push<bool>(
                   MaterialPageRoute<bool>(
                     builder: (_) => const ArtworkSpatialMaskReviewScreen(
-                        reconstructionId: 'attempt-1'),
+                        reconstructionId: 'attempt-1', accountKey: _owner),
                   ),
                 ),
                 child: const Text('open review'),
@@ -231,6 +249,8 @@ void main() {
     refused = false;
     reviewAfterRefusal = null;
     reviewStatusAfterRefusal = 200;
+    reviewReads = 0;
+    laterSet = null;
   });
 
   tearDown(() => api.setAuthTokenForTesting(null));
@@ -934,7 +954,9 @@ void main() {
   // The send is in flight when another account signs in, and the Node refuses
   // it while that account is signed in. The busy flag is the screen's own, so
   // it is cleared then; otherwise the decisions stay locked once the owner's
-  // session is back, and the send can never be made again on this screen.
+  // session is back, and the send can never be made again on this screen. The
+  // decisions themselves do not survive the switch: the review is read again on
+  // the return, so the artist makes them again, and that is what is checked.
   testWidgets(
       'a send refused during another account\'s session leaves the decisions sendable',
       (tester) async {
@@ -980,6 +1002,17 @@ void main() {
     await settle(tester);
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
         reason: 'the superseded switch shows the review again');
+    // The decisions made before the switch belong to the set read then. The
+    // review is read again on the return, so they are not kept: the artist
+    // decides again, and the send is possible again.
+    expect(sendButton(tester).onPressed, isNull,
+        reason: 'the decisions of the earlier read are not kept');
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
     expect(sendButton(tester).onPressed, isNotNull,
         reason: 'the refused send ended, so the decisions can be sent again');
 
@@ -987,6 +1020,193 @@ void main() {
     await _untilTrue(tester, () => restored,
         reason: 'the owner is stored once the held save has returned');
     await settle(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The owner signs in again the way the commit announces it: the token moves
+  // back, then the identity is announced to the listeners.
+  void ownerBack() {
+    api.setAuthTokenForTesting(AccountSessionFixture.jwt(
+        accountId: _owner, email: 'owner@example.test'));
+    AccountIdentity.notifyListenersChanged();
+  }
+
+  // The set the artist decided on is dropped while another account holds the
+  // session, and the Node may have replaced it by the time the owner is back.
+  // The review is read again, and the decision made on the earlier set is not
+  // kept for the new one: it is not offered, and not sent.
+  testWidgets(
+      'a review read again after an account change does not keep the decisions made on the earlier set',
+      (tester) async {
+    laterSet = _set(images: [
+      _image('photo_00000', 'IMG_1.jpg', [_region(0, 'masked')]),
+      _image('photo_00002', 'IMG_3.jpg', [_region(0, 'flagged')]),
+    ]);
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    expect(find.text('Needs a decision'), findsNothing,
+        reason: 'the precondition: the flagged area is decided');
+    expect(reviewReads, 1);
+
+    switchAccount();
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
+        reason:
+            'another account holds the session: nothing of the review shows');
+
+    ownerBack();
+    await settle(tester);
+    expect(reviewReads, 2, reason: 'the review is read again for the owner');
+    expect(find.text('Needs a decision'), findsOneWidget,
+        reason:
+            'the set read again is undecided, so the earlier decision is gone');
+    expect(sendButton(tester).onPressed, isNull,
+        reason: 'the decisions cannot be sent until they are made again');
+    expect(posted, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The review opens while another account is the commit target, its save held,
+  // so the owner's credential is still the live one. The screen must not read
+  // for the other account, and no spinner may wait for a read that is not made.
+  // When the owner signs in again, the review is read.
+  testWidgets(
+      'a review opened while another account is storing is read once the owner signs in again',
+      (tester) async {
+    const other = 'someone-else';
+    FlutterSecureStorage.setMockInitialValues({});
+    final otherToken = AccountSessionFixture.jwt(
+        accountId: other, email: 'other@example.test');
+    final store = HeldSessionCredentialStore(otherToken);
+    api.resetCredentialStoreForTesting(store: store);
+    unawaited(api.setAuthToken(otherToken).then((_) {}, onError: (_) {}));
+    await _untilTrue(tester, () => store.entered.isCompleted,
+        reason: "the other account's credential reaches the store");
+    expect(api.pendingAuthAccountKey, other,
+        reason: 'the precondition: the other account is the commit target');
+    expect(api.authAccountKey, _owner,
+        reason: 'the precondition: the owner is still the live account');
+
+    await mount(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
+    expect(find.byType(InlineLoading), findsNothing,
+        reason: 'no spinner waits for a read that is not made');
+    expect(
+        requests.where(
+            (request) => request.method == 'GET' && request.url.path == _base),
+        isEmpty,
+        reason: 'no review is read while another account holds the session');
+
+    var restored = false;
+    unawaited(api
+        .setAuthToken(AccountSessionFixture.jwt(
+            accountId: _owner, email: 'owner@example.test'))
+        .then((_) => restored = true, onError: (_) {}));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'the owner signed in again: the review is read');
+    expect(reviewReads, 1);
+
+    store.release.complete();
+    await _untilTrue(tester, () => restored,
+        reason: 'the owner is stored once the held save has returned');
+    await settle(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The route is built after another account has taken the session. It was
+  // opened for the owner, so it stays bound to the owner: it reads nothing for
+  // the other account, and reads once the owner is back. A review bound to the
+  // live session at build time would have read as the other account instead.
+  testWidgets(
+      'a review built after another account took the session stays bound to the account that opened it',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.runAsync(() => api
+        .setAuthToken(AccountSessionFixture.jwt(
+            accountId: 'someone-else', email: 'other@example.test'))
+        .timeout(const Duration(seconds: 5)));
+    expect(api.authAccountKey, 'someone-else',
+        reason: 'the precondition: the other account holds the session');
+
+    await mount(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
+    expect(
+        requests.where(
+            (request) => request.method == 'GET' && request.url.path == _base),
+        isEmpty,
+        reason: 'no review is read as the other account');
+
+    await tester.runAsync(() => api
+        .setAuthToken(AccountSessionFixture.jwt(
+            accountId: _owner, email: 'owner@example.test'))
+        .timeout(const Duration(seconds: 5)));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'the owner is back: the review is read for the owner');
+    expect(reviewReads, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The read is sent while the owner is signed in, and held. The session goes
+  // to another account and back, and the screen reads again. The first read then
+  // returns, with the set it read before the change. That set must not take the
+  // place of the read that followed the change.
+  testWidgets(
+      'a read sent before an account change does not replace the read that followed it',
+      (tester) async {
+    final firstRead = Completer<void>();
+    laterSet = _set(images: [
+      _image('photo_00007', 'IMG_7.jpg', [_region(0, 'flagged')]),
+    ]);
+    await mount(tester,
+        readGate: (read) => read == 1 ? firstRead.future : null);
+    expect(reviewReads, 1);
+
+    switchAccount();
+    await settle(tester);
+    ownerBack();
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00007')), findsOneWidget,
+        reason: 'the read after the return shows the set it returned');
+
+    firstRead.complete();
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
+        reason: 'the earlier read does not put its set back on the screen');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00007')), findsOneWidget);
+    expect(reviewReads, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // A sign-out leaves the review with no session. The owner's next sign-in is a
+  // session that starts from none, which the screen hears as a session start,
+  // and the review is read again for it.
+  testWidgets(
+      'a review left by a sign-out is read again when the owner signs in again',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await mount(tester);
+    expect(reviewReads, 1);
+
+    await endSession(tester);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
+        reason: 'signed out: nothing of the review shows');
+
+    await tester.runAsync(() => api
+        .setAuthToken(AccountSessionFixture.jwt(
+            accountId: _owner, email: 'owner@example.test'))
+        .timeout(const Duration(seconds: 10)));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'the sign-in starts the session again: the review is read');
+    expect(reviewReads, 2);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
