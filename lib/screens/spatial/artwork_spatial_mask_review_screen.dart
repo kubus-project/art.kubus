@@ -252,7 +252,14 @@ class _ArtworkSpatialMaskReviewScreenState
         ],
       ),
     );
-    if (confirmed != true || !_readable) return;
+    // The summary stays open while the session may leave and come back. Leaving
+    // drops the set and its decisions (onAccountIdentityChanged), and the return
+    // reads the review again, so the decisions made on the earlier read are no
+    // longer the ones the screen holds. Only the screen's own decisions may be
+    // sent: the Node takes them against the set it holds now.
+    if (confirmed != true || !_readable || !identical(decisions, _decisions)) {
+      return;
+    }
     setState(() {
       _busy = true;
       _submitFailed = false;
@@ -299,7 +306,7 @@ class _ArtworkSpatialMaskReviewScreenState
     return Scaffold(
       appBar: AppBar(title: Text(l10n.spatialMaskReviewTitle)),
       body: !_readable
-          ? Center(child: Text(l10n.spatialDraftUploadUnavailable))
+          ? Center(child: Text(l10n.spatialAccountSignInRequired))
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

@@ -951,6 +951,77 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  // The summary is open when another account signs in, and the owner signs in
+  // again before the artist confirms it. The review is read again on the return,
+  // so the decisions the summary was opened for are no longer the screen's own:
+  // confirming it must not post them, even though the session is the owner's
+  // by then. Before the send checked that the decisions were still the screen's,
+  // the earlier decisions were posted.
+  testWidgets(
+      'a summary still open across an account switch does not post the earlier decisions',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const other = 'someone-else';
+    final otherToken = AccountSessionFixture.jwt(
+        accountId: other, email: 'other@example.test');
+    final ownerToken = AccountSessionFixture.jwt(
+        accountId: _owner, email: 'owner@example.test');
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.pump();
+    expect(find.byType(AlertDialog), findsOneWidget,
+        reason: 'the precondition: the summary is open');
+
+    final otherStore = HeldSessionCredentialStore(otherToken);
+    api.resetCredentialStoreForTesting(store: otherStore);
+    unawaited(api.setAuthToken(otherToken).then((_) {}, onError: (_) {}));
+    await _untilTrue(tester, () => otherStore.entered.isCompleted,
+        reason: "the other account's credential reaches the store");
+    otherStore.release.complete();
+    await _untilTrue(tester,
+        () => api.authAccountKey == other && !api.hasPendingAccountSwitch,
+        reason: 'the other account is stored and live');
+    await settle(tester);
+
+    final ownerStore = HeldSessionCredentialStore(ownerToken);
+    api.resetCredentialStoreForTesting(store: ownerStore);
+    var ownerRestored = false;
+    unawaited(api
+        .setAuthToken(ownerToken)
+        .then((_) => ownerRestored = true, onError: (_) {}));
+    await _untilTrue(tester, () => ownerStore.entered.isCompleted,
+        reason: "the owner's credential reaches the store");
+    ownerStore.release.complete();
+    await _untilTrue(tester, () => ownerRestored,
+        reason: 'the owner is stored once the held save has returned');
+    await settle(tester);
+    expect(reviewReads, greaterThanOrEqualTo(2),
+        reason: 'the precondition: the review was read again on the return');
+    expect(find.byType(AlertDialog), findsOneWidget,
+        reason: 'the precondition: the summary is still open on the return');
+
+    await tester.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    await settle(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing,
+        reason: 'confirming closes the summary');
+    expect(posted, isNull,
+        reason: 'the decisions of the earlier read are not posted');
+    expect(
+        requests.where(
+            (request) => request.method == 'POST' && request.url.path == _base),
+        isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   // The send is in flight when another account signs in, and the Node refuses
   // it while that account is signed in. The busy flag is the screen's own, so
   // it is cleared then; otherwise the decisions stay locked once the owner's
