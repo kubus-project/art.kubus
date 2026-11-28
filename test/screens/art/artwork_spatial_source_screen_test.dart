@@ -586,22 +586,33 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets(
-      'with the review gate on, a face-review failure gets the generic failure text',
-      (tester) async {
-    api.setHttpClient(
-        MockClient((request) async => request.url.path.endsWith('/sources')
-            ? sources()
-            : ok({
-                'remoteProcessingEnabled': true,
-                'reconstruction': {
-                  ...maskAttempt('failed', problemCode: 'face_review_required'),
-                },
-              })));
-    await mount(tester);
-    expect(find.textContaining("may show a person's face"), findsNothing);
-    expect(find.textContaining('Remove or replace'), findsNothing);
-    expect(find.textContaining('Processing failed.'), findsOneWidget);
-    await unmount(tester);
-  });
+  // With the gate on, a face code names faces that were not confirmed as blurred.
+  // There is no file to remove, so the remove-or-replace advice must not show.
+  for (final code in const [
+    'face_review_required',
+    'provider_face_review_required',
+  ]) {
+    testWidgets(
+        'with the review gate on, a $code failure says the faces could not be confirmed as blurred',
+        (tester) async {
+      api.setHttpClient(
+          MockClient((request) async => request.url.path.endsWith('/sources')
+              ? sources()
+              : ok({
+                  'remoteProcessingEnabled': true,
+                  'reconstruction': {
+                    ...maskAttempt('failed', problemCode: code),
+                  },
+                })));
+      await mount(tester);
+      expect(
+          find.textContaining(
+              'Some faces could not be confirmed as blurred, so processing stopped.'),
+          findsOneWidget);
+      expect(find.textContaining("may show a person's face"), findsNothing);
+      expect(find.textContaining('Remove or replace'), findsNothing);
+      expect(find.textContaining('Processing failed.'), findsNothing);
+      await unmount(tester);
+    });
+  }
 }
