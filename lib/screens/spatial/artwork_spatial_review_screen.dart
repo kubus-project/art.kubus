@@ -68,13 +68,15 @@ class _ArtworkSpatialReviewScreenState
   /// companion, and every other device starts on the full file.
   bool? _lightweightChoice;
 
-  /// Bumped on every request for a preview, so a retry after a failure gets a
-  /// fresh viewer and asks for the bytes again.
+  /// Bumped whenever the view changes: a switch of variant, a retry after a
+  /// failure, and the preview being opened or closed. Each change gives the
+  /// viewer a fresh key, so it asks for the bytes again, and a request made for
+  /// an earlier view can tell that its view is no longer on screen.
   int _previewAttempt = 0;
 
-  /// The variants whose private bytes were fetched and checked against their
-  /// digest in this session. When the candidate has a lightweight companion,
-  /// the submit stays closed until both are in here (contract 4.2).
+  /// The variants whose private bytes were fetched, checked against their
+  /// digest, and shown in this session. When the candidate has a lightweight
+  /// companion, the submit stays closed until both are in here (contract 4.2).
   final Set<String> _openedVariants = <String>{};
 
   /// The variant names the backend accepts in `variantsReviewed`.
@@ -151,11 +153,13 @@ class _ArtworkSpatialReviewScreenState
     final lightweight = _previewIsLightweight;
     final shown = _previewDraft;
     // The view this request was made for. The artist may have moved to the
-    // other variant, or asked for a retry, while it was in flight. Bytes that
-    // verify still count as opened, but a success or a failure says nothing
-    // about the view that is on screen now.
+    // other variant, asked for a retry, or closed the preview while the bytes
+    // were in flight. Only a request whose view is still on screen may change
+    // the screen or count its variant as opened. Bytes that arrive after the
+    // artist has moved on were never shown, so they are not a review of that
+    // variant, however well they verify.
     final attempt = _previewAttempt;
-    bool onScreen() => mounted && attempt == _previewAttempt;
+    bool onScreen() => _inSession && _showPreview && attempt == _previewAttempt;
     try {
       final bytes =
           await _api.getSpatialDraftPreview(_draft, lightweight: lightweight);
@@ -163,11 +167,11 @@ class _ArtworkSpatialReviewScreenState
           crypto.sha256.convert(bytes).toString() != shown.sha256) {
         throw StateError('Spatial preview could not be verified');
       }
-      // Only bytes that match the digest count as opened: they are what the
-      // artist looked at, and the backend checks the same digests on submit.
-      final opened =
-          _openedVariants.add(lightweight ? _variantLightweight : _variantFull);
-      if (onScreen() && (opened || _previewFailed)) {
+      // Only bytes that match the digest, and only while their view is on
+      // screen, count as opened: the artist looked at them, and the backend
+      // checks the same digests on submit.
+      if (onScreen()) {
+        _openedVariants.add(lightweight ? _variantLightweight : _variantFull);
         setState(() => _previewFailed = false);
       }
       return bytes;
@@ -453,6 +457,9 @@ class _ArtworkSpatialReviewScreenState
                         onPressed: () => setState(() {
                               _showPreview = !_showPreview;
                               _previewFailed = false;
+                              // A request for the view that was closed must
+                              // not count once the preview is open again.
+                              _previewAttempt++;
                             }),
                         child: Text(_showPreview
                             ? l10n.spatialReviewClosePreview
