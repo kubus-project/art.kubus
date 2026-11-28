@@ -27,6 +27,7 @@ import '../../utils/media_url_resolver.dart';
 import '../common/kubus_reading_surface.dart';
 import '../kubus_button.dart';
 import '../../utils/kubus_color_roles.dart';
+import 'spatial_account_rebuild.dart';
 import 'spatial_lazy_reveal.dart';
 import 'spatial_viewer.dart';
 
@@ -58,7 +59,8 @@ class ArtworkSpatialArchiveSection extends StatefulWidget {
 }
 
 class _ArtworkSpatialArchiveSectionState
-    extends State<ArtworkSpatialArchiveSection> {
+    extends State<ArtworkSpatialArchiveSection>
+    with SpatialAccountRebuild<ArtworkSpatialArchiveSection> {
   /// While the fullscreen dialog is open the inline viewer is unmounted, so a
   /// page never holds two WebGL contexts (and two downloads) for one piece.
   bool _dialogOpen = false;
@@ -95,12 +97,26 @@ class _ArtworkSpatialArchiveSectionState
     } on Exception {
       return;
     }
-    if (!mounted ||
-        _uploadCheck != check ||
-        !api.isSessionOfAccount(check.$2)) {
+    if (!mounted || _uploadCheck != check) return;
+    if (!api.isSessionOfAccount(check.$2)) {
+      // The check was made for an account the session is no longer. It is not
+      // kept: a check that ended in another session would otherwise hide the
+      // entry until the screen is left, since the same check is never run again.
+      _uploadCheck = null;
       return;
     }
     setState(() => _canUpload = true);
+  }
+
+  /// Runs after each announced change. The upload check runs again when the
+  /// session is back, if the last check ended in another session. Only the
+  /// check reads the profile's signed-in state, and that state does not change
+  /// when the account changes between two signed-in accounts.
+  @override
+  void onAccountIdentityChanged() {
+    if (kIsWeb) {
+      _checkUploadAccess(context.read<ProfileProvider?>()?.isSignedIn ?? false);
+    }
   }
 
   @override
