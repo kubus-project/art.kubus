@@ -12,7 +12,8 @@ import '../../services/account_identity.dart';
 /// sign-in starts (its credential becomes the commit target), when that switch
 /// is superseded by a commit for the account the session already belongs to,
 /// when another account's credential has been stored, and when the session
-/// ends. The screen rebuilds on each of them: its build shows the unavailable
+/// ends, and when a session starts again from none (a sign-in after a sign-out).
+/// The screen rebuilds on each of them: its build shows the unavailable
 /// state in place of the previous account's content while a switch is pending,
 /// and the content again once the session is the screen's own.
 ///
@@ -25,11 +26,17 @@ mixin SpatialAccountRebuild<T extends StatefulWidget> on State<T> {
   void initState() {
     super.initState();
     AccountIdentity.addListener(_rebuildOnAccountChange);
+    // A sign-in from no session is a session start, which AccountIdentity reports
+    // only to its session-start listeners. A screen left without a session by a
+    // sign-out would otherwise never hear the sign-in that brings its account
+    // back: the identity listeners are not told of a start.
+    AccountIdentity.addSessionStartListener(_rebuildOnAccountChange);
   }
 
   @override
   void dispose() {
     AccountIdentity.removeListener(_rebuildOnAccountChange);
+    AccountIdentity.removeSessionStartListener(_rebuildOnAccountChange);
     super.dispose();
   }
 
