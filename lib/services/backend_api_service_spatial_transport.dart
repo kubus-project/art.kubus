@@ -445,6 +445,10 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
   /// the stored state back. Any other answer is refused here, so the screen
   /// never reads success it did not get.
   ///
+  /// The decisions have their own route, `.../mask-review/decisions`. The bare
+  /// review route takes only the read, so a POST there has no handler and would
+  /// answer 404 on every try.
+  ///
   /// The body must name the set the choices were made on. Without that digest
   /// nothing is sent, so a decision can never reach the backend unbound to a
   /// set.
@@ -456,7 +460,7 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
     if (digest is! String || !isSpatialMaskSetDigest(digest)) {
       throw ArgumentError.value(digest, 'manifestSha256');
     }
-    final uri = _spatialMaskReviewUri(reconstructionId);
+    final uri = _spatialMaskReviewUri(reconstructionId, '/decisions');
     final response = await _post(uri,
         body: jsonEncode(decisions), allowImplicitBackendFailover: false);
     final data = _spatialReviewResponse(response, uri);

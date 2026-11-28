@@ -24,6 +24,9 @@ final Uint8List _jpeg = base64Decode(
     '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAADAAQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwChRRRXxp+hn//Z');
 
 const _base = '/api/spatial/reconstructions/attempt-1/mask-review';
+// The decisions have their own route (contract 3.3). The bare review route takes
+// only the read, so a decision posted there is not a decision.
+const _decisions = '$_base/decisions';
 const _notice = 'mask-review-notice/1';
 
 /// Two sets of the same review: the one the Node posted first, and the one it
@@ -235,7 +238,7 @@ void main() {
         final kind = segments[segments.length - 2];
         return _jpegResponse(imageBytes?.call(kind));
       }
-      if (request.method == 'POST' && request.url.path == _base) {
+      if (request.method == 'POST' && request.url.path == _decisions) {
         posted = jsonDecode(request.body) as Map<String, dynamic>;
         if (postGate != null) await postGate;
         if (postStatus != 200) {
@@ -783,7 +786,8 @@ void main() {
     expect(posted, isNotNull, reason: 'the decisions were sent once');
     // Only the review route's POSTs count. A 5xx read also reports itself to
     // /api/diagnostics/error, a POST this test is not about.
-    expect(requests.where((r) => r.method == 'POST' && r.url.path == _base),
+    expect(
+        requests.where((r) => r.method == 'POST' && r.url.path == _decisions),
         hasLength(1),
         reason: 'the refused decisions are not sent again');
     expect(find.text('The review could not be loaded. Try again.'),
@@ -1116,8 +1120,8 @@ void main() {
     expect(posted, isNull,
         reason: 'the decisions belong to the session that made them');
     expect(
-        requests.where(
-            (request) => request.method == 'POST' && request.url.path == _base),
+        requests.where((request) =>
+            request.method == 'POST' && request.url.path == _decisions),
         isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1172,8 +1176,8 @@ void main() {
         reason: 'no summary is offered for the previous account\'s review');
     expect(posted, isNull);
     expect(
-        requests.where(
-            (request) => request.method == 'POST' && request.url.path == _base),
+        requests.where((request) =>
+            request.method == 'POST' && request.url.path == _decisions),
         isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1434,8 +1438,8 @@ void main() {
     expect(posted, isNull,
         reason: 'the decisions of the earlier read are not posted');
     expect(
-        requests.where(
-            (request) => request.method == 'POST' && request.url.path == _base),
+        requests.where((request) =>
+            request.method == 'POST' && request.url.path == _decisions),
         isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1469,8 +1473,10 @@ void main() {
     await tester.tap(find.descendant(
         of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
     await tester.pump();
-    await untilRequested(tester,
-        (request) => request.method == 'POST' && request.url.path == _base);
+    await untilRequested(
+        tester,
+        (request) =>
+            request.method == 'POST' && request.url.path == _decisions);
 
     unawaited(api.setAuthToken(otherToken).then((_) {}, onError: (_) {}));
     await _untilTrue(tester, () => store.entered.isCompleted,
@@ -1737,8 +1743,10 @@ void main() {
     await tester.tap(find.descendant(
         of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
     await tester.pump();
-    await untilRequested(tester,
-        (request) => request.method == 'POST' && request.url.path == _base);
+    await untilRequested(
+        tester,
+        (request) =>
+            request.method == 'POST' && request.url.path == _decisions);
     switchAccount();
     gate.complete();
     await settle(tester);
@@ -1770,8 +1778,10 @@ void main() {
     await tester.tap(find.descendant(
         of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
     await tester.pump();
-    await untilRequested(tester,
-        (request) => request.method == 'POST' && request.url.path == _base);
+    await untilRequested(
+        tester,
+        (request) =>
+            request.method == 'POST' && request.url.path == _decisions);
 
     // Only short pumps while the send is in flight: its progress bar never
     // settles, and a pumpAndSettle would run the fake clock past the request
