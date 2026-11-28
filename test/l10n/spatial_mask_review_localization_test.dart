@@ -1,0 +1,121 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/l10n/app_localizations_sl.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  final en = AppLocalizationsEn();
+  final sl = AppLocalizationsSl();
+
+  test('the owner notice is the agreed English sentence', () {
+    expect(
+      en.spatialMaskReviewNotice,
+      'Keep all faces blurred unless the person whose face it is has given permission.',
+    );
+  });
+
+  test('the Slovenian notice says the same thing in Slovenian', () {
+    expect(
+      sl.spatialMaskReviewNotice,
+      'Vsi obrazi ostanejo zamegljeni, razen če je oseba, čigar obraz je, dala dovoljenje.',
+    );
+  });
+
+  test('blurred-area counts follow Slovenian plural forms', () {
+    expect(sl.spatialMaskReviewTileBlurred(1), '1 zamegljeno območje');
+    expect(sl.spatialMaskReviewTileBlurred(2), '2 zamegljeni območji');
+    expect(sl.spatialMaskReviewTileBlurred(3), '3 zamegljena območja');
+    expect(sl.spatialMaskReviewTileBlurred(4), '4 zamegljena območja');
+    expect(sl.spatialMaskReviewTileBlurred(5), '5 zamegljenih območij');
+    expect(sl.spatialMaskReviewTileBlurred(0), '0 zamegljenih območij');
+  });
+
+  test('blurred-area counts read naturally in English', () {
+    expect(en.spatialMaskReviewTileBlurred(1), '1 blurred area');
+    expect(en.spatialMaskReviewTileBlurred(0), '0 blurred areas');
+    expect(en.spatialMaskReviewTileBlurred(3), '3 blurred areas');
+  });
+
+  test('the new strings are translated, not copied from English', () {
+    final english = <String>[
+      en.spatialMaskReviewAwaiting,
+      en.spatialMaskReviewOpen,
+      en.spatialMaskReviewExpired,
+      en.spatialMaskReviewUnsupported,
+      en.spatialMaskReviewFailed,
+      en.spatialMaskReviewIncomplete,
+      en.spatialMaskReviewInvalid,
+      en.spatialMaskReviewTooManyRegions,
+      en.spatialFaceMaskingFailed,
+      en.spatialMaskReviewTitle,
+      en.spatialMaskReviewIntro,
+      en.spatialMaskReviewNoticeAccept,
+      en.spatialMaskReviewUnfinished,
+      en.spatialMaskReviewSubmit,
+      en.spatialMaskReviewSummaryTitle,
+      en.spatialMaskReviewSummaryBody,
+      en.spatialMaskReviewTileLeftOut,
+      en.spatialMaskReviewTileNeedsDecision,
+      en.spatialMaskReviewTileNone,
+      en.spatialMaskReviewViewSent,
+      en.spatialMaskReviewViewOriginal,
+      en.spatialMaskReviewLeaveOut,
+      en.spatialMaskReviewLeaveOutFrame,
+      en.spatialMaskReviewNoRegions,
+      en.spatialMaskReviewChoiceBlur,
+      en.spatialMaskReviewChoiceBlurFlagged,
+      en.spatialMaskReviewChoiceNotAFace,
+      en.spatialMaskReviewChoicePermission,
+      en.spatialMaskReviewAttest,
+      en.spatialMaskReviewNote,
+      en.spatialMaskReviewChooseOne,
+      en.spatialMaskReviewLoadFailed,
+      en.spatialMaskReviewClosed,
+      en.spatialMaskReviewNoticeChanged,
+      en.spatialMaskReviewSubmitFailed,
+      en.spatialMaskReviewImageFailed,
+    ];
+    final slovene = <String>[
+      sl.spatialMaskReviewAwaiting,
+      sl.spatialMaskReviewOpen,
+      sl.spatialMaskReviewExpired,
+      sl.spatialMaskReviewUnsupported,
+      sl.spatialMaskReviewFailed,
+      sl.spatialMaskReviewIncomplete,
+      sl.spatialMaskReviewInvalid,
+      sl.spatialMaskReviewTooManyRegions,
+      sl.spatialFaceMaskingFailed,
+      sl.spatialMaskReviewTitle,
+      sl.spatialMaskReviewIntro,
+      sl.spatialMaskReviewNoticeAccept,
+      sl.spatialMaskReviewUnfinished,
+      sl.spatialMaskReviewSubmit,
+      sl.spatialMaskReviewSummaryTitle,
+      sl.spatialMaskReviewSummaryBody,
+      sl.spatialMaskReviewTileLeftOut,
+      sl.spatialMaskReviewTileNeedsDecision,
+      sl.spatialMaskReviewTileNone,
+      sl.spatialMaskReviewViewSent,
+      sl.spatialMaskReviewViewOriginal,
+      sl.spatialMaskReviewLeaveOut,
+      sl.spatialMaskReviewLeaveOutFrame,
+      sl.spatialMaskReviewNoRegions,
+      sl.spatialMaskReviewChoiceBlur,
+      sl.spatialMaskReviewChoiceBlurFlagged,
+      sl.spatialMaskReviewChoiceNotAFace,
+      sl.spatialMaskReviewChoicePermission,
+      sl.spatialMaskReviewAttest,
+      sl.spatialMaskReviewNote,
+      sl.spatialMaskReviewChooseOne,
+      sl.spatialMaskReviewLoadFailed,
+      sl.spatialMaskReviewClosed,
+      sl.spatialMaskReviewNoticeChanged,
+      sl.spatialMaskReviewSubmitFailed,
+      sl.spatialMaskReviewImageFailed,
+    ];
+    for (var i = 0; i < english.length; i++) {
+      expect(slovene[i], isNotEmpty, reason: 'string $i');
+      expect(slovene[i], isNot(english[i]), reason: english[i]);
+    }
+  });
+}
