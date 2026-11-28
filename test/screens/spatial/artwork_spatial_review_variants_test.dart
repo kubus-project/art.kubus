@@ -123,6 +123,9 @@ void main() {
   Completer<void>? holdSubmission;
   var failLightweight = false;
   var failFull = false;
+  // Refuses the submission the way the backend does for a submission that does
+  // not name both variants as reviewed: HTTP 422 with the machine code.
+  var refuseSubmission = false;
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -140,11 +143,22 @@ void main() {
     holdSubmission = null;
     failLightweight = false;
     failFull = false;
+    refuseSubmission = false;
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == '${base()}/submission') {
         if (request.method == 'POST') {
           posts.add(jsonDecode(request.body) as Map<String, dynamic>);
           if (holdSubmission != null) await holdSubmission!.future;
+          if (refuseSubmission) {
+            return http.Response(
+                jsonEncode({
+                  'success': false,
+                  'error': 'SPATIAL_DRAFT_VARIANTS_NOT_REVIEWED',
+                  'errorCode': 'SPATIAL_DRAFT_VARIANTS_NOT_REVIEWED',
+                }),
+                422,
+                headers: {'content-type': 'application/json'});
+          }
         }
         return ok(reviewDetails());
       }
@@ -400,6 +414,47 @@ void main() {
     expect(find.byType(ArtworkSpatialReviewScreen), findsNothing,
         reason: 'the submission is done, so the screen is left');
     expect(find.text('open variants'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  // The backend refuses a submission that does not name both variants as
+  // reviewed. The artist is told to open both again, and the variants opened
+  // before the refusal stop counting, so the same submit is not sent unchanged.
+  testWidgets('a submission refused for its variants says to open both again',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    refuseSubmission = true;
+    await mount(tester, candidate());
+    await completeForm(tester);
+    await tapText(tester, 'Open private preview');
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(submitEnabled(tester), isTrue);
+
+    await tapText(tester, 'Submit for review');
+    await tester.runAsync(() async {
+      for (var i = 0; i < 300 && posts.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await settle(tester);
+    expect(posts, hasLength(1), reason: 'the submission was sent once');
+    expect(
+        find.text(
+            'The review was not sent. Open both previews, full quality and lightweight, then submit again.'),
+        findsOneWidget);
+    expect(
+        find.text(
+            'Open both previews, full quality and lightweight, before you submit.'),
+        findsOneWidget,
+        reason: 'the gate says what is missing');
+    expect(submitEnabled(tester), isFalse,
+        reason: 'the variants opened before the refusal no longer count');
+
+    // Opening both again, the way the artist would, enables the submit.
+    await tapText(tester, 'Full quality (64 B)');
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(submitEnabled(tester), isTrue);
     await unmount(tester);
   });
 

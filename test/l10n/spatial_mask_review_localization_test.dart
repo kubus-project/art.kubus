@@ -32,6 +32,25 @@ void main() {
         sl.spatialMaskReviewSummaryPermission(2), 'Prikazana z dovoljenjem: 2');
   });
 
+  test('the toggle reads Blurred and Original, in the blurred family', () {
+    expect(en.spatialMaskReviewViewBlurred, 'Blurred');
+    expect(en.spatialMaskReviewViewOriginal, 'Original');
+    expect(sl.spatialMaskReviewViewBlurred, 'Zamegljeno');
+    expect(sl.spatialMaskReviewViewOriginal, 'Izvirnik');
+  });
+
+  test('a review set that is too large says to use fewer photos', () {
+    expect(en.spatialMaskReviewTooLarge, contains('Use fewer photos'));
+    expect(sl.spatialMaskReviewTooLarge, contains('manj fotografij'));
+    expect(sl.spatialMaskReviewTooLarge, contains('zamegljen'));
+  });
+
+  test('a submission refused for its variants says to open both again', () {
+    expect(en.spatialReviewVariantsNotReviewed, contains('Open both previews'));
+    expect(
+        sl.spatialReviewVariantsNotReviewed, contains('Odpri oba predogleda'));
+  });
+
   test('blurred-area counts follow Slovenian plural forms', () {
     expect(sl.spatialMaskReviewTileBlurred(1), '1 zamegljeno območje');
     expect(sl.spatialMaskReviewTileBlurred(2), '2 zamegljeni območji');
@@ -68,8 +87,9 @@ void main() {
       en.spatialMaskReviewTileLeftOut,
       en.spatialMaskReviewTileNeedsDecision,
       en.spatialMaskReviewTileNone,
-      en.spatialMaskReviewViewSent,
+      en.spatialMaskReviewViewBlurred,
       en.spatialMaskReviewViewOriginal,
+      en.spatialMaskReviewTooLarge,
       en.spatialMaskReviewLeaveOut,
       en.spatialMaskReviewLeaveOutFrame,
       en.spatialMaskReviewNoRegions,
@@ -107,8 +127,9 @@ void main() {
       sl.spatialMaskReviewTileLeftOut,
       sl.spatialMaskReviewTileNeedsDecision,
       sl.spatialMaskReviewTileNone,
-      sl.spatialMaskReviewViewSent,
+      sl.spatialMaskReviewViewBlurred,
       sl.spatialMaskReviewViewOriginal,
+      sl.spatialMaskReviewTooLarge,
       sl.spatialMaskReviewLeaveOut,
       sl.spatialMaskReviewLeaveOutFrame,
       sl.spatialMaskReviewNoRegions,

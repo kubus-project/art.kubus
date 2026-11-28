@@ -432,7 +432,7 @@ void main() {
 
     await openImage(tester, 'photo_00000');
     expect(find.text('Original'), findsOneWidget);
-    expect(find.text('As it will be sent'), findsOneWidget);
+    expect(find.text('Blurred'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -459,6 +459,19 @@ void main() {
         findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // A closed review can still carry the images it held before it closed. The
+  // screen must show none of them, and offer no send.
+  testWidgets('a closed review shows no pictures even when it still names them',
+      (tester) async {
+    await mount(tester, set: _set(state: 'closed'));
+    expect(find.text('This review is no longer open for decisions.'),
+        findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
+    expect(tester.widgetList<Image>(find.byType(Image)), isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

@@ -110,6 +110,7 @@ void main() {
         'mask_review_incomplete',
         'mask_review_invalid',
         'mask_review_too_many_regions',
+        'mask_review_too_large',
         'face_masking_failed',
       ]) {
         final attempt = SpatialReconstruction.fromJson({
