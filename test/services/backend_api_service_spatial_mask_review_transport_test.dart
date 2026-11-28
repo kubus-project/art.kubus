@@ -7,6 +7,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/secure_storage_absent.dart';
+import '../support/held_session_credential_store.dart';
+
 /// A bearer for [account]. [nonce] changes the bearer without changing the
 /// account, as a token refresh for the same person does.
 String _jwt(String account, {String nonce = 'first'}) =>
@@ -108,6 +111,33 @@ void main() {
             kind: 'thumb', name: 'photo_00000'),
         throwsA(isA<StateError>()),
       );
+    });
+
+    // The window the test above does not reach: another account's sign-in has
+    // started its commit, so its account is the pending one, but the live
+    // token is still the owner's until the commit has stored. The owner's read
+    // must be refused across that whole window.
+    test('another account whose sign-in is still committing refuses the image',
+        () async {
+      installEmptySecureStorage();
+      final store = HeldSessionCredentialStore(_jwt('someone-else'));
+      api.resetCredentialStoreForTesting(store: store);
+      Future<int>? commit;
+      api.setHttpClient(MockClient((request) async {
+        commit = api.setAuthToken(_jwt('someone-else'));
+        await store.entered.future;
+        expect(api.pendingAuthAccountKey, 'someone-else');
+        expect(api.getAuthToken(), _jwt('owner'));
+        return _jpeg();
+      }));
+      await expectLater(
+        api.getSpatialMaskReviewImage('attempt-1',
+            kind: 'thumb', name: 'photo_00000'),
+        throwsA(isA<StateError>()),
+      );
+      store.release.complete();
+      await commit;
+      expect(api.getAuthToken(), _jwt('someone-else'));
     });
 
     // Each check below refuses the image on its own, so a response that fails
