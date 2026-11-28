@@ -96,6 +96,8 @@ void main() {
   // Set once a send is refused; the review is then read again with [reviewAfterRefusal].
   var refused = false;
   Map<String, dynamic>? reviewAfterRefusal;
+  // The status of that reread. Anything but 200 is a reread that fails.
+  var reviewStatusAfterRefusal = 200;
 
   // Mounts the screen the way the source screen does: pushed from a parent route,
   // so a successful send can pop back to it.
@@ -126,6 +128,9 @@ void main() {
         // can change the session under the screen after it has opened.
         if (beforeReview != null) await beforeReview();
         if (setStatus != 200) return http.Response('{}', setStatus);
+        if (refused && reviewStatusAfterRefusal != 200) {
+          return http.Response('{}', reviewStatusAfterRefusal);
+        }
         if (refused && reviewAfterRefusal != null) {
           return _ok(reviewAfterRefusal!);
         }
@@ -224,6 +229,7 @@ void main() {
     postStatus = 200;
     refused = false;
     reviewAfterRefusal = null;
+    reviewStatusAfterRefusal = 200;
   });
 
   tearDown(() => api.setAuthTokenForTesting(null));
@@ -544,6 +550,36 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  // The refusal sends the artist to a reread. When that reread fails, the
+  // decisions that were just refused must not stay on screen as sendable, and
+  // the closed review's grid must not stay either.
+  testWidgets(
+      'a failed reread after a refused send leaves no decisions to send',
+      (tester) async {
+    postStatus = 409;
+    reviewAfterRefusal = _set(state: 'decided');
+    reviewStatusAfterRefusal = 500;
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    await confirmSend(tester);
+
+    expect(posted, isNotNull, reason: 'the decisions were sent once');
+    expect(requests.where((r) => r.method == 'POST'), hasLength(1),
+        reason: 'the refused decisions are not sent again');
+    expect(find.text('The review could not be loaded. Try again.'),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
+        reason: 'the grid of a review the Node has closed is not shown');
+    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(tester.widgetList<Image>(find.byType(Image)), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('the Slovenian notice and actions are translated',
       (tester) async {
     await mount(tester, locale: 'sl');
@@ -767,6 +803,44 @@ void main() {
         reason: 'the review is done, so it is left');
     expect(find.text('open review'), findsOneWidget,
         reason: 'the screen that opened it is back on top');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The decisions are being sent, so the Node takes the body as it was sent. A
+  // picture must not open while the body is on its way: a decision changed
+  // then would be lost, or refused once the answer is in.
+  testWidgets('an image cannot be opened while its decisions are being sent',
+      (tester) async {
+    final gate = Completer<void>();
+    await mount(tester, postGate: gate.future);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.pump();
+    await tester.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    await tester.pump();
+    await untilRequested(tester, (request) => request.method == 'POST');
+
+    // Only short pumps while the send is in flight: its progress bar never
+    // settles, and a pumpAndSettle would run the fake clock past the request
+    // timeout and fail the send.
+    await tester.tap(find.byKey(const ValueKey('mask-tile-photo_00000')));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('IMG_1.jpg'), findsNothing,
+        reason: 'the image does not open while the decisions are sent');
+    expect(find.text('Leave this photo out'), findsNothing);
+
+    gate.complete();
+    await settle(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(ArtworkSpatialMaskReviewScreen), findsNothing,
+        reason: 'the Node accepted the decisions, so the review is left');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

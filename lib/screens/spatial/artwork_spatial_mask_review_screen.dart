@@ -78,9 +78,16 @@ class _ArtworkSpatialMaskReviewScreenState
 
   Future<void> _load() async {
     if (!_inSession) return;
+    // The read in hand replaces what was on screen only when it succeeds. Until
+    // then, and after a failed read, nothing from the earlier read is offered:
+    // a review the Node has closed must not keep its grid and its send. A
+    // refusal sends the artist here, so a failed reread would otherwise leave
+    // the decisions that were just refused, ready to send again.
     setState(() {
       _loading = true;
       _loadFailed = false;
+      _set = null;
+      _decisions = null;
     });
     try {
       final set = await _api.getSpatialMaskReview(widget.reconstructionId);
@@ -112,9 +119,14 @@ class _ArtworkSpatialMaskReviewScreenState
     return bytes;
   }
 
+  /// Whether the artist may change a decision now. Not while the decisions are
+  /// being sent: the Node takes the body as it was sent, so a change made then
+  /// would be lost, or refused by the backend once the answer is in.
+  bool get _canDecide => !_busy;
+
   Future<void> _openImage(SpatialMaskReviewImage image) async {
     final decisions = _decisions;
-    if (!_inSession || decisions == null) return;
+    if (!_inSession || !_canDecide || decisions == null) return;
     await Navigator.of(context).push<void>(MaterialPageRoute<void>(
       builder: (_) => _MaskImageDetailScreen(
         image: image,
@@ -124,6 +136,7 @@ class _ArtworkSpatialMaskReviewScreenState
           if (_inSession) setState(() {});
         },
         inSession: () => _inSession,
+        canDecide: () => _canDecide,
       ),
     ));
     if (_inSession) setState(() {});
@@ -272,7 +285,7 @@ class _ArtworkSpatialMaskReviewScreenState
                       decisions: decisions,
                       loadThumb: (image) =>
                           _loadImage(image.name, original: false),
-                      onOpen: _openImage,
+                      onOpen: _canDecide ? _openImage : null,
                     ),
                   ),
                   _SendBar(
@@ -332,7 +345,10 @@ class _MaskImageGrid extends StatelessWidget {
   final List<SpatialMaskReviewImage> images;
   final SpatialMaskDecisions decisions;
   final Future<Uint8List> Function(SpatialMaskReviewImage image) loadThumb;
-  final void Function(SpatialMaskReviewImage image) onOpen;
+
+  /// Null while the artist cannot change a decision: the tiles stay on screen,
+  /// labelled, but do not open.
+  final void Function(SpatialMaskReviewImage image)? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -355,7 +371,7 @@ class _MaskImageGrid extends StatelessWidget {
           label: '${image.input}: $status',
           status: status,
           load: () => loadThumb(image),
-          onTap: () => onOpen(image),
+          onTap: onOpen == null ? null : () => onOpen!(image),
         );
       },
     );
@@ -374,13 +390,16 @@ class _MaskTile extends StatelessWidget {
   final String label;
   final String status;
   final Future<Uint8List> Function() load;
-  final VoidCallback onTap;
+
+  /// Null when the tile cannot be opened right now.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Semantics(
       button: true,
+      enabled: onTap != null,
       label: label,
       excludeSemantics: true,
       child: InkWell(
@@ -574,6 +593,7 @@ class _MaskImageDetailScreen extends StatefulWidget {
     required this.loadImage,
     required this.onChanged,
     required this.inSession,
+    required this.canDecide,
   });
 
   final SpatialMaskReviewImage image;
@@ -586,6 +606,11 @@ class _MaskImageDetailScreen extends StatefulWidget {
 
   /// Whether the review's session is still the one it opened for.
   final bool Function() inSession;
+
+  /// Whether the decisions may change now. Read each time this screen builds.
+  /// The review's send bar sits under this route, so a send cannot start while
+  /// it is open; the check keeps the controls correct if that ever changes.
+  final bool Function() canDecide;
 
   @override
   State<_MaskImageDetailScreen> createState() => _MaskImageDetailScreenState();
@@ -646,6 +671,7 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
     final l10n = AppLocalizations.of(context)!;
     final image = _image;
     final leftOut = _decisions.isLeftOut(image.name);
+    final canDecide = widget.canDecide();
     final caption = image.isVideoFrame && image.seconds != null
         ? l10n.spatialMaskReviewFrameAt(image.seconds!.round())
         : null;
@@ -712,10 +738,12 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     value: leftOut,
-                    onChanged: (value) {
-                      _decisions.setLeftOut(image.name, value == true);
-                      _changed();
-                    },
+                    onChanged: canDecide
+                        ? (value) {
+                            _decisions.setLeftOut(image.name, value == true);
+                            _changed();
+                          }
+                        : null,
                     title: Text(image.isVideoFrame
                         ? l10n.spatialMaskReviewLeaveOutFrame
                         : l10n.spatialMaskReviewLeaveOut),
@@ -727,6 +755,7 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
                       region: region,
                       decisions: _decisions,
                       enabled: !leftOut,
+                      editable: canDecide,
                       onChanged: _changed,
                     ),
                 ],
@@ -837,6 +866,7 @@ class _AreaCard extends StatelessWidget {
     required this.region,
     required this.decisions,
     required this.enabled,
+    required this.editable,
     required this.onChanged,
     super.key,
   });
@@ -847,6 +877,10 @@ class _AreaCard extends StatelessWidget {
 
   /// False while the photo is left out: its areas need no decision.
   final bool enabled;
+
+  /// False while the decisions are being sent. The controls then show the
+  /// artist's choices without accepting a change.
+  final bool editable;
   final VoidCallback onChanged;
 
   void _choose(SpatialMaskAction action,
@@ -881,7 +915,7 @@ class _AreaCard extends StatelessWidget {
           RadioGroup<SpatialMaskAction>(
             groupValue: choice?.action,
             onChanged: (SpatialMaskAction? value) {
-              if (enabled && value != null) _choose(value);
+              if (enabled && editable && value != null) _choose(value);
             },
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -894,7 +928,7 @@ class _AreaCard extends StatelessWidget {
                   RadioListTile<SpatialMaskAction>(
                     contentPadding: EdgeInsets.zero,
                     value: action,
-                    enabled: enabled,
+                    enabled: enabled && editable,
                     title: Text(
                         _choiceLabel(l10n, action, flagged: region.flagged)),
                   ),
@@ -905,13 +939,16 @@ class _AreaCard extends StatelessWidget {
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               value: permission.attested,
-              onChanged: (value) => _choose(SpatialMaskAction.permission,
-                  attested: value == true, note: permission.note),
+              onChanged: editable
+                  ? (value) => _choose(SpatialMaskAction.permission,
+                      attested: value == true, note: permission.note)
+                  : null,
               title: Text(l10n.spatialMaskReviewAttest),
             ),
             TextFormField(
               key: ValueKey('note-${image.name}-${region.index}'),
               initialValue: permission.note,
+              readOnly: !editable,
               maxLength: spatialMaskReviewNoteMaxLength,
               decoration:
                   InputDecoration(labelText: l10n.spatialMaskReviewNote),
