@@ -163,13 +163,23 @@ class _ArtworkSpatialMaskReviewScreenState
       // The attempt view is refreshed by the screen that opened this one.
       if (!mounted) return;
       if (_inSession) Navigator.of(context).pop(true);
-    } catch (_) {
-      if (_inSession) {
+    } catch (error) {
+      if (!_inSession) return;
+      // A 409 says the review is no longer open for these decisions: it was
+      // decided elsewhere, it expired, or a cancel was asked. Sending again
+      // cannot help, so the review is read again and its closed state shows.
+      if (error is BackendApiRequestException && error.statusCode == 409) {
         setState(() {
           _busy = false;
-          _submitFailed = true;
+          _submitFailed = false;
         });
+        await _load();
+        return;
       }
+      setState(() {
+        _busy = false;
+        _submitFailed = true;
+      });
     }
   }
 
@@ -652,18 +662,20 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
                   ),
                   const SizedBox(height: KubusSpacing.md),
                   if (!image.hasRegions) Text(l10n.spatialMaskReviewNoRegions),
-                  if (image.hasRegions)
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: leftOut,
-                      onChanged: (value) {
-                        _decisions.setLeftOut(image.name, value == true);
-                        _changed();
-                      },
-                      title: Text(image.isVideoFrame
-                          ? l10n.spatialMaskReviewLeaveOutFrame
-                          : l10n.spatialMaskReviewLeaveOut),
-                    ),
+                  // Every image can be left out, a clean photo or frame too:
+                  // the contract gives the choice per image, not only for an
+                  // image that has areas.
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: leftOut,
+                    onChanged: (value) {
+                      _decisions.setLeftOut(image.name, value == true);
+                      _changed();
+                    },
+                    title: Text(image.isVideoFrame
+                        ? l10n.spatialMaskReviewLeaveOutFrame
+                        : l10n.spatialMaskReviewLeaveOut),
+                  ),
                   for (final region in image.regions)
                     _AreaCard(
                       key: _keyFor(region.index),

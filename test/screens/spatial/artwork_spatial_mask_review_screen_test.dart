@@ -91,6 +91,9 @@ void main() {
   late List<http.Request> requests;
   late Map<String, dynamic>? posted;
   late int postStatus;
+  // Set once a send is refused; the review is then read again with [reviewAfterRefusal].
+  var refused = false;
+  Map<String, dynamic>? reviewAfterRefusal;
 
   // Mounts the screen the way the source screen does: pushed from a parent route,
   // so a successful send can pop back to it.
@@ -114,6 +117,9 @@ void main() {
       if (request.method == 'GET' && request.url.path == _base) {
         if (setGate != null) await setGate;
         if (setStatus != 200) return http.Response('{}', setStatus);
+        if (refused && reviewAfterRefusal != null) {
+          return _ok(reviewAfterRefusal!);
+        }
         return _ok(set ?? _set());
       }
       if (request.method == 'GET' &&
@@ -123,7 +129,10 @@ void main() {
       }
       if (request.method == 'POST' && request.url.path == _base) {
         posted = jsonDecode(request.body) as Map<String, dynamic>;
-        if (postStatus != 200) return http.Response('{}', postStatus);
+        if (postStatus != 200) {
+          refused = true;
+          return http.Response('{}', postStatus);
+        }
         return _ok({
           'state': 'decided',
           'noticeVersion': _notice,
@@ -203,6 +212,8 @@ void main() {
     requests = [];
     posted = null;
     postStatus = 200;
+    refused = false;
+    reviewAfterRefusal = null;
   });
 
   tearDown(() => api.setAuthTokenForTesting(null));
@@ -361,6 +372,25 @@ void main() {
     expect((posted!['images'] as Map)['photo_00002'], {'exclude': true});
   });
 
+  testWidgets('a clean photo can be left out, and the request says so',
+      (tester) async {
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    // photo_00001 has no areas at all; the choice is still offered for it.
+    await openImage(tester, 'photo_00001');
+    await tester.tap(find.text('Leave this photo out'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    await confirmSend(tester);
+    expect((posted!['images'] as Map)['photo_00001'], {'exclude': true});
+  });
+
   testWidgets('the original view exists only for images that have areas',
       (tester) async {
     await mount(tester);
@@ -421,10 +451,39 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  // A 409 means the review is no longer open for these decisions. Sending again
+  // cannot help, so the review is read again and its closed state shows.
   testWidgets(
-      'a refused send keeps the decisions and says it could not be sent',
+      'a send refused with 409 reads the review again and says it is closed',
       (tester) async {
     postStatus = 409;
+    reviewAfterRefusal = _set(state: 'decided');
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    await confirmSend(tester);
+    expect(find.text('This review is no longer open for decisions.'),
+        findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(
+        find.text(
+            'The decisions could not be sent. Reload the review and check them again.'),
+        findsNothing);
+    expect(
+        requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
+        2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // Any other failure may be fixed by sending again, so the decisions stay.
+  testWidgets(
+      'a failed send that is not a refusal keeps the decisions and says it could not be sent',
+      (tester) async {
+    postStatus = 500;
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
