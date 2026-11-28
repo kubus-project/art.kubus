@@ -163,6 +163,15 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
           _openedVariants.contains(_variantFull) &&
           _openedVariants.contains(_variantLightweight));
 
+  /// The candidate digest a submission names. A candidate with a lightweight
+  /// companion is named by the digest both variants were opened for. One
+  /// without is named by the digest the read gave: the backend checks the digest
+  /// on every submission, with or without a companion (contract 36), so a
+  /// submission that names none is refused. Null when there is none, and then
+  /// the submit stays closed.
+  String? get _submittedDigest =>
+      _lightweight == null ? _candidateDigest : _openedDigest;
+
   /// Counts a variant as opened, for the candidate [digest] names. Variants
   /// opened for another candidate do not count with these: the artist reviewed a
   /// different candidate for them. Without a digest nothing counts, so the
@@ -328,10 +337,14 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   Future<void> _submit() async {
     final details = _details;
     final capture = _captureDate;
+    // The candidate the submission names (see _submittedDigest). Without one the
+    // backend refuses the submission, so the submit does not go.
+    final candidate = _submittedDigest;
     if (!_readable ||
         _busy ||
         !_confirmed ||
         !_variantsOpened ||
+        candidate == null ||
         details == null ||
         _markerId == null ||
         capture == null ||
@@ -345,8 +358,6 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     final owner = details['ownerAccountId'] as String;
     final holders =
         (details['attributions'] as List).cast<Map<String, dynamic>>();
-    // Checked by _variantsOpened: both variants were opened for this digest.
-    final candidate = _openedDigest;
     setState(() {
       _busy = true;
       _failed = false;
@@ -390,11 +401,13 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
         // A candidate with a lightweight companion is reviewed in both
         // variants. The backend refuses the submission unless both are named,
         // so the key is sent only in that case, as it was before this change.
-        // The candidate both variants were opened for is named with them: the
-        // backend refuses the submission if it holds another candidate by now.
         if (_lightweight != null)
           'variantsReviewed': const [_variantFull, _variantLightweight],
-        if (_lightweight != null) 'candidateDigest': candidate,
+        // The candidate is named with or without a companion, and it is the one
+        // the artist reviewed: the digest both variants were opened for, or the
+        // digest the read gave. The backend refuses a submission that names
+        // another candidate, or none, before it stores anything (contract 36).
+        'candidateDigest': candidate,
       });
       // In its own session the screen shows the submission's new state. Once
       // the account has changed the submission is still accepted, so the screen
@@ -792,6 +805,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                               onPressed: _busy ||
                                       !_confirmed ||
                                       !_variantsOpened ||
+                                      _submittedDigest == null ||
                                       _markerId == null ||
                                       _captureDate == null
                                   ? null
