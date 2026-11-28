@@ -309,12 +309,15 @@ void main() {
       .readOnly;
 
   // Waits, in real time, until the fake backend has received a submission.
+  // Each pass also pumps, as untilRequested does in the mask review screen's
+  // test, so the submit is not left waiting on a pump that an earlier step
+  // happened to give it.
   Future<void> untilPosted(WidgetTester tester) async {
-    await tester.runAsync(() async {
-      for (var i = 0; i < 300 && posts.isEmpty; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-    });
+    for (var i = 0; i < 300 && posts.isEmpty; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
     expect(posts, isNotEmpty, reason: 'the submission was sent');
   }
 
