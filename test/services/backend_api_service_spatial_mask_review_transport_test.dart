@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -71,6 +72,44 @@ void main() {
         api.submitSpatialMaskReview('attempt-1', {'images': {}}),
         throwsA(isA<FormatException>()),
       );
+    });
+  });
+
+  group('the review read', () {
+    // The bearer goes only to this API's review route. A server error from the
+    // primary host must not be repeated on another host with the same bearer,
+    // which a 5xx on an ordinary read would do.
+    test('a server error is not repeated on another host with the bearer',
+        () async {
+      final primaryHost = Uri.parse(AppConfig.baseApiUrl).host;
+      final hosts = <String>[];
+      api.setHttpClient(MockClient((request) async {
+        hosts.add(request.url.host);
+        if (request.url.host == primaryHost) {
+          return http.Response('{"success":false}', 500,
+              headers: {'content-type': 'application/json'});
+        }
+        // A standby that would answer, so a repeated read would succeed.
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'state': 'closed',
+              'noticeVersion': 'mask-review-notice/1',
+              'images': <Object>[],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }));
+      await expectLater(
+        api.getSpatialMaskReview('attempt-1'),
+        throwsA(isA<BackendApiRequestException>()
+            .having((error) => error.statusCode, 'statusCode', 500)),
+      );
+      expect(hosts, [primaryHost],
+          reason: 'the review is read once, from the host the bearer is for');
     });
   });
 
