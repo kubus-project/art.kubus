@@ -77,6 +77,13 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     }
   }
 
+  // While the session is another account's, a poll pass finds no session and
+  // does not schedule the next one, so the poll stops. The announced change back
+  // to this account restarts it here, and the rebuild alone would not: the
+  // attempt would then stay as it was when the session was lost.
+  @override
+  void onAccountIdentityChanged() => _schedulePoll();
+
   Future<void> _refresh() async {
     if (!_activeSession) return;
     setState(() => _busy = true);

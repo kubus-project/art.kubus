@@ -1,0 +1,176 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/screens/spatial/artwork_spatial_source_screen.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/account_session_fixture.dart';
+import '../../support/held_session_credential_store.dart';
+
+const _owner = 'source-owner';
+const _sourcesPath = '/api/publications/spatial/drafts/artwork-1/sources';
+const _attemptPath =
+    '/api/publications/spatial/drafts/artwork-1/reconstructions';
+const _unavailable = 'Spatial uploads are unavailable on this server.';
+
+http.Response _json(Object data) => http.Response(
+      jsonEncode({'success': true, 'data': data}),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+
+// No workspace yet is enough for the screen to be built; the attempt is what
+// the test follows. An attempt in processing is active, so the screen polls it.
+Map<String, dynamic> get _intake => {
+      'maxSourceBytes': 1000,
+      'chunkSizeBytes': 100,
+      'maxFiles': 5,
+      'workspace': null,
+    };
+
+Map<String, dynamic> get _processing => {
+      'remoteProcessingEnabled': true,
+      'reconstruction': {
+        'id': 'attempt-1',
+        'attempt': 1,
+        'state': 'processing',
+        'stage': null,
+        'cancelRequested': false,
+        'problemCode': null,
+        'candidateDraftId': null,
+        'feedback': null,
+        'maskReview': {'required': false},
+      },
+    };
+
+void main() {
+  final api = BackendApiService();
+
+  // Requests complete on real async work, as in the other spatial tests.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+  }
+
+  late List<http.Request> requests;
+
+  int attemptReads() => requests
+      .where((request) =>
+          request.method == 'GET' && request.url.path == _attemptPath)
+      .length;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues({});
+    api.resetCredentialStoreForTesting();
+    api.setAuthTokenForTesting(AccountSessionFixture.jwt(
+        accountId: _owner, email: 'owner@example.test'));
+    requests = [];
+    api.setHttpClient(MockClient((request) async {
+      requests.add(request);
+      if (request.method == 'GET' && request.url.path == _sourcesPath) {
+        return _json(_intake);
+      }
+      if (request.method == 'GET' && request.url.path == _attemptPath) {
+        return _json(_processing);
+      }
+      return http.Response('{}', 404);
+    }));
+  });
+
+  tearDown(() => api.setAuthTokenForTesting(null));
+
+  Future<void> mount(WidgetTester tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1400);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.runAsync(() async {
+      await tester.pumpWidget(const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ArtworkSpatialSourceScreen(artworkId: 'artwork-1'),
+      ));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await settle(tester);
+  }
+
+  // The poll follows an active attempt while the session is the screen's own.
+  // Another account's sign-in ends that session and cancels the poll; a same-
+  // account commit that supersedes the switch restores the session, and the
+  // poll must start again, because its pass finds no session and would not
+  // schedule the next one. Without that restart the attempt is never read
+  // again while the artist stays on the screen.
+  testWidgets(
+      'the attempt is followed again once a superseded switch returns the session',
+      (tester) async {
+    const other = 'someone-else';
+    final otherToken = AccountSessionFixture.jwt(
+        accountId: other, email: 'other@example.test');
+    final store = HeldSessionCredentialStore(otherToken);
+    api.resetCredentialStoreForTesting(store: store);
+    await mount(tester);
+    expect(attemptReads(), 1,
+        reason: 'the precondition: the screen read the attempt once on open');
+
+    unawaited(api.setAuthToken(otherToken).then((_) {}, onError: (_) {}));
+    await _untilTrue(tester, () => store.entered.isCompleted,
+        reason: "the other account's credential reaches the store");
+    await settle(tester);
+    expect(find.text(_unavailable), findsOneWidget,
+        reason: 'the precondition: the switch blanks the screen');
+
+    // The owner signs in again while the other account's save is held. No fake
+    // time may pass while that save is held: it has a three second timeout on
+    // the same clock, and a timeout ends the session. So the poll is advanced
+    // only after the switch has been superseded and stored.
+    var restored = false;
+    unawaited(api
+        .setAuthToken(AccountSessionFixture.jwt(
+            accountId: _owner, email: 'owner@example.test'))
+        .then((_) => restored = true, onError: (_) {}));
+    await settle(tester);
+    expect(find.text(_unavailable), findsNothing,
+        reason: 'the superseded switch shows the screen its content again');
+
+    store.release.complete();
+    await _untilTrue(tester, () => restored,
+        reason: 'the owner is stored once the held save has returned');
+    await settle(tester);
+    expect(api.authAccountKey, _owner,
+        reason: 'the owner is the live account after the superseded switch');
+
+    await tester.pump(const Duration(seconds: 11));
+    await settle(tester);
+    expect(attemptReads(), 2,
+        reason: 'the poll runs again once the session is the screen\'s own');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+/// Pumps until [done] holds, for at most about five seconds of real time. Each
+/// pass runs real time first, so work the test started in its own zone can
+/// finish. A future created in the test zone does not resume inside runAsync,
+/// so the test polls for the state it waits on instead.
+Future<void> _untilTrue(
+  WidgetTester tester,
+  bool Function() done, {
+  required String reason,
+}) async {
+  for (var i = 0; i < 500 && !done(); i++) {
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pump();
+  }
+  expect(done(), isTrue, reason: reason);
+}
