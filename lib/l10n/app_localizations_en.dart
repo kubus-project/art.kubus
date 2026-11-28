@@ -19521,6 +19521,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'One photo has more blurred areas than can be checked. Replace it with a clearer photo, then retry.';
 
   @override
+  String get spatialMaskReviewTooLarge =>
+      'There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.';
+
+  @override
   String get spatialFaceMaskingFailed =>
       'Blurring the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.';
 
@@ -19594,7 +19598,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialMaskReviewTileNone => 'No blurred areas';
 
   @override
-  String get spatialMaskReviewViewSent => 'As it will be sent';
+  String get spatialMaskReviewViewBlurred => 'Blurred';
 
   @override
   String get spatialMaskReviewViewOriginal => 'Original';
@@ -19778,6 +19782,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get spatialReviewVariantsRequired =>
       'Open both previews, full quality and lightweight, before you submit.';
+
+  @override
+  String get spatialReviewVariantsNotReviewed =>
+      'The review was not sent. Open both previews, full quality and lightweight, then submit again.';
 
   @override
   String spatialReviewVariantsConfirmed(

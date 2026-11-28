@@ -8296,6 +8296,7 @@
   "spatialMaskReviewIncomplete": "Some blurred areas had no decision, so processing stopped. Your verified files are kept, so you can retry.",
   "spatialMaskReviewInvalid": "The decisions on the blurred areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.",
   "spatialMaskReviewTooManyRegions": "One photo has more blurred areas than can be checked. Replace it with a clearer photo, then retry.",
+  "spatialMaskReviewTooLarge": "There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.",
   "spatialFaceMaskingFailed": "Blurring the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.",
   "spatialMaskReviewTitle": "Check blurred areas",
   "spatialMaskReviewIntro": "Open each photo with blurred areas and decide what happens to each area.",
@@ -8348,7 +8349,7 @@
     }
   },
   "spatialMaskReviewTileNone": "No blurred areas",
-  "spatialMaskReviewViewSent": "As it will be sent",
+  "spatialMaskReviewViewBlurred": "Blurred",
   "spatialMaskReviewViewOriginal": "Original",
   "spatialMaskReviewLeaveOut": "Leave this photo out",
   "spatialMaskReviewLeaveOutFrame": "Leave this video frame out",
@@ -8452,6 +8453,7 @@
   },
   "spatialReviewVariantExplainer": "The lightweight preview keeps the base colour but drops colour that changes with the viewing angle. Phones and the homepage load it.",
   "spatialReviewVariantsRequired": "Open both previews, full quality and lightweight, before you submit.",
+  "spatialReviewVariantsNotReviewed": "The review was not sent. Open both previews, full quality and lightweight, then submit again.",
   "spatialReviewVariantsConfirmed": "The review covers both variants: full quality ({fullSize}) and lightweight preview ({lightweightSize}).",
   "@spatialReviewVariantsConfirmed": {
     "placeholders": {

@@ -215,6 +215,8 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
         'mask_review_incomplete' => l10n.spatialMaskReviewIncomplete,
         'mask_review_invalid' => l10n.spatialMaskReviewInvalid,
         'mask_review_too_many_regions' => l10n.spatialMaskReviewTooManyRegions,
+        // The whole set is over a size limit, so the artist sends fewer photos.
+        'mask_review_too_large' => l10n.spatialMaskReviewTooLarge,
         'face_masking_failed' => l10n.spatialFaceMaskingFailed,
         _ => l10n.spatialMaskReviewFailed,
       };
