@@ -499,6 +499,15 @@ void main() {
     expect(
         find.byTooltip('Load the full-quality model. It is a larger download.'),
         findsOneWidget);
+    // The tooltip shows only on hover or long press. A screen reader hears the
+    // same sentence in the accessible label of the full option.
+    final semantics = tester.ensureSemantics();
+    await tester.pump();
+    expect(
+        find.bySemanticsLabel(
+            RegExp('Load the full-quality model. It is a larger download.')),
+        findsOneWidget);
+    semantics.dispose();
     expect(submitEnabled(tester), isFalse);
 
     await tapText(tester, 'Full quality (64 B)');
