@@ -1,3 +1,5 @@
+import 'spatial_mask_review.dart';
+
 class SpatialSourceFile {
   SpatialSourceFile.fromJson(Map<String, dynamic> value)
       : id = value['id'] as String,
@@ -70,7 +72,8 @@ class SpatialReconstruction {
               in ((value['feedback'] as Map?)?['inputs'] as List? ?? const []))
             (item as Map<String, dynamic>)['fileId'] as String:
                 SpatialSourceFeedback.fromJson(item),
-        };
+        },
+        maskReview = SpatialMaskReviewSummary.fromJson(value['maskReview']);
 
   /// Problem codes for a capture that may show a person's face. The artist
   /// removes or replaces the marked files; the platform never retries them.
@@ -81,6 +84,18 @@ class SpatialReconstruction {
 
   /// Per-file feedback reason for a file flagged by face masking.
   static const faceReviewReason = 'face_review';
+
+  /// Problem codes of a failed attempt whose cause is the mask review or the
+  /// face masking step that feeds it. Each has its own message.
+  static const maskReviewProblemCodes = {
+    'mask_review_expired',
+    'mask_review_unsupported',
+    'mask_review_failed',
+    'mask_review_incomplete',
+    'mask_review_invalid',
+    'mask_review_too_many_regions',
+    'face_masking_failed',
+  };
 
   static const activeStates = {
     'queued',
@@ -101,9 +116,19 @@ class SpatialReconstruction {
   final int? requiredViews;
   final Map<String, SpatialSourceFeedback> inputs;
 
+  /// The mask review of this attempt. [SpatialMaskReviewSummary.none] when the
+  /// view carries none.
+  final SpatialMaskReviewSummary maskReview;
+
   bool get active => activeStates.contains(state);
 
   bool get faceReviewRequired => faceReviewProblemCodes.contains(problemCode);
+
+  bool get maskReviewProblem => maskReviewProblemCodes.contains(problemCode);
+
+  /// The artist can decide the review now: it awaits a decision and the attempt
+  /// is still running. A review of an ended attempt is never actionable.
+  bool get maskReviewAwaitingDecision => active && maskReview.awaitingDecision;
 }
 
 class SpatialReconstructionStatus {

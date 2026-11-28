@@ -311,6 +311,92 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
     return SpatialUploadDraft.fromJson(_spatialReviewResponse(response, uri));
   }
 
+  Uri _spatialMaskReviewUri(String reconstructionId, [String suffix = '']) =>
+      Uri.parse('$baseUrl/api/spatial/reconstructions/'
+          '${Uri.encodeComponent(reconstructionId)}/mask-review$suffix');
+
+  /// The artist's mask review of one attempt. Images are listed only while the
+  /// review awaits a decision.
+  Future<SpatialMaskReviewSet> getSpatialMaskReview(
+      String reconstructionId) async {
+    final uri = _spatialMaskReviewUri(reconstructionId);
+    return SpatialMaskReviewSet.fromJson(
+        _spatialReviewResponse(await _get(uri), uri));
+  }
+
+  /// One image of the review as JPEG bytes, for the screen's memory only.
+  ///
+  /// The address is built from the ids here, never taken from the response, so
+  /// the bearer token only ever goes to this API's own review route. The body
+  /// is bounded to the backend's image limit and dropped when the session that
+  /// asked for it has moved on.
+  Future<Uint8List> getSpatialMaskReviewImage(
+    String reconstructionId, {
+    required String kind,
+    required String name,
+  }) async {
+    if (kind != 'thumb' && kind != 'original') {
+      throw ArgumentError.value(kind, 'kind');
+    }
+    final uri = _spatialMaskReviewUri(
+        reconstructionId, '/images/$kind/${Uri.encodeComponent(name)}');
+    await ensureAuthLoaded();
+    final token = (_authToken ?? '').trim();
+    if (token.isEmpty) throw StateError('Authentication required');
+    final epoch = _authSessionEpoch;
+    bool isCurrent() =>
+        epoch == _authSessionEpoch && token == (_authToken ?? '').trim();
+    final response = await _request(
+      'GET',
+      uri,
+      includeAuth: true,
+      isIdempotent: true,
+      timeout: const Duration(seconds: 30),
+      allowWritableRedirect: false,
+      allowImplicitBackendFailover: false,
+      boundedBody: _BoundedBodyRequest(
+        maxBytes: 1024 * 1024,
+        isCurrent: isCurrent,
+      ),
+    );
+    if (!isCurrent()) throw StateError('Authentication session changed');
+    if (response.statusCode != 200) {
+      throw BackendApiRequestException(
+        statusCode: response.statusCode,
+        path: uri.path,
+      );
+    }
+    final contentType = (response.headers['content-type'] ?? '').toLowerCase();
+    final cacheControl =
+        (response.headers['cache-control'] ?? '').toLowerCase();
+    if (!contentType.startsWith('image/jpeg')) {
+      throw const FormatException('Unsupported mask review image type');
+    }
+    if (!cacheControl.contains('private') ||
+        !cacheControl.contains('no-store')) {
+      throw const FormatException('Mask review image is cacheable');
+    }
+    if (response.bodyBytes.isEmpty) {
+      throw const FormatException('Invalid mask review image size');
+    }
+    return response.bodyBytes;
+  }
+
+  /// Sends the artist's decisions. The backend answers `decided`; any other
+  /// answer is refused here, so the screen never reads success it did not get.
+  Future<void> submitSpatialMaskReview(
+    String reconstructionId,
+    Map<String, dynamic> decisions,
+  ) async {
+    final uri = _spatialMaskReviewUri(reconstructionId);
+    final response = await _post(uri,
+        body: jsonEncode(decisions), allowImplicitBackendFailover: false);
+    final data = _spatialReviewResponse(response, uri);
+    if (data['state'] != 'decided') {
+      throw const FormatException('Unexpected mask review decision response');
+    }
+  }
+
   Future<void> deleteSpatialUploadDraft(SpatialUploadDraft draft) async {
     final uri =
         _spatialDraftUri(draft.artworkId, '/${Uri.encodeComponent(draft.id)}');
