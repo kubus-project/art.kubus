@@ -1559,6 +1559,19 @@ class BackendApiService
     }
     final epoch = ++_authSessionEpoch;
     _credentialTargetToken = token;
+    // Another account's credential is now the target, while the live token still
+    // belongs to the previous account until the new one is stored. The screens
+    // of that account already refuse their content (isSessionOfAccount judges
+    // the target), but a screen only drops what it shows when it rebuilds. The
+    // announcement waits for the store in _commitAuthSessionLocked, so announcing
+    // only there would leave the previous account's pictures painted for the
+    // whole of the store, which can take up to its timeout. Listeners are told
+    // now, in this frame. A guest has no account to drop, so a first sign-in
+    // announces nothing here; its session start is announced when it is stored.
+    final liveAccount = _accountKeyOf(_authToken);
+    if (liveAccount.isNotEmpty && pendingAuthAccountKey != liveAccount) {
+      AccountIdentity.notifyListenersChanged();
+    }
     return _withAuthSessionMutationLock(
       () => _commitAuthSessionLocked(
         token,

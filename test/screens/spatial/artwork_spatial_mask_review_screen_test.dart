@@ -15,6 +15,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/account_session_fixture.dart';
+import '../../support/held_session_credential_store.dart';
 
 /// A 4 by 3 JPEG, so the image decoder has real bytes to show.
 final Uint8List _jpeg = base64Decode(
@@ -769,6 +770,67 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  // The switch as a sign-in makes it: another account's credential is the commit
+  // target, and its store is held. The owner's pictures must be gone before the
+  // store returns. Announcing the change only once the store has returned would
+  // leave them painted for the whole of the store.
+  testWidgets(
+      'another account whose sign-in is still storing removes the review pictures before the store returns',
+      (tester) async {
+    const other = 'someone-else';
+    // The commit clears the previous credential when it stores, which needs the
+    // secure-storage plugin; without a mock that clear fails and the sign-in is
+    // refused before the switch can be observed.
+    FlutterSecureStorage.setMockInitialValues({});
+    // One token value for both the held save and the commit: the store holds
+    // only the access token it is given.
+    final otherToken = AccountSessionFixture.jwt(
+        accountId: other, email: 'other@example.test');
+    final store = HeldSessionCredentialStore(otherToken);
+    api.resetCredentialStoreForTesting(store: store);
+    await mount(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'the precondition: the review is on screen');
+    final providers = [
+      for (final image in tester.widgetList<Image>(find.byType(Image)))
+        image.image,
+    ];
+    expect(providers, isNotEmpty);
+    final cache = PaintingBinding.instance.imageCache;
+
+    final commit = api.setAuthToken(otherToken);
+    var committed = false;
+    unawaited(commit.then((_) => committed = true, onError: (_) {}));
+    // Polls rather than awaiting the store's completer: a future created in the
+    // test zone does not resume inside runAsync, but each pass lets the commit
+    // run, as untilRequested does for a request.
+    await _untilTrue(tester, () => store.entered.isCompleted,
+        reason: "the other account's credential reaches the store");
+    await settle(tester);
+
+    expect(api.pendingAuthAccountKey, other,
+        reason: 'the precondition: the other account is the commit target');
+    expect(api.authAccountKey, 'mask-review-owner',
+        reason: 'the precondition: the new credential is not stored yet');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
+        reason: 'the previous account\'s grid is not shown during the store');
+    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(tester.widgetList<Image>(find.byType(Image)), isEmpty,
+        reason: 'no picture of the previous account stays on screen');
+    for (final provider in providers) {
+      expect(cache.containsKey(provider), isFalse,
+          reason: 'and its bytes are evicted with it');
+    }
+
+    store.release.complete();
+    await _untilTrue(tester, () => committed,
+        reason: 'the switch completes once the credential is stored');
+    expect(api.authAccountKey, other,
+        reason: 'the other account is stored, and the switch is complete');
+    await settle(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   // The image detail is a route above the review: the review's own rebuild
   // does not reach it, so the open image must leave on its own.
   testWidgets('an announced account switch closes an open image',
@@ -883,4 +945,21 @@ void main() {
           reason: 'the image is evicted when the screen is disposed');
     }
   });
+}
+
+/// Pumps until [done] holds, for at most about five seconds of real time. Each
+/// pass runs real time first, so work the test started in its own zone can
+/// finish. A future created in the test zone does not resume inside runAsync,
+/// so the test polls for the state it waits on instead.
+Future<void> _untilTrue(
+  WidgetTester tester,
+  bool Function() done, {
+  required String reason,
+}) async {
+  for (var i = 0; i < 500 && !done(); i++) {
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pump();
+  }
+  expect(done(), isTrue, reason: reason);
 }
