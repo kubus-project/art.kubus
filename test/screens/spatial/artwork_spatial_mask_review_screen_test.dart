@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -93,11 +94,15 @@ void main() {
 
   // Mounts the screen the way the source screen does: pushed from a parent route,
   // so a successful send can pop back to it.
+  // [setGate] and [imageGate] hold the review and image responses until a test
+  // releases them, so a session can end while a request is in flight.
   Future<void> mount(
     WidgetTester tester, {
     Map<String, dynamic>? set,
     int setStatus = 200,
     String locale = 'en',
+    Future<void>? setGate,
+    Future<void>? imageGate,
   }) async {
     // A tall surface keeps an image and its decisions on screen together, so
     // the finders see them without scrolling.
@@ -107,11 +112,13 @@ void main() {
     api.setHttpClient(MockClient((request) async {
       requests.add(request);
       if (request.method == 'GET' && request.url.path == _base) {
+        if (setGate != null) await setGate;
         if (setStatus != 200) return http.Response('{}', setStatus);
         return _ok(set ?? _set());
       }
       if (request.method == 'GET' &&
           request.url.path.startsWith('$_base/images/')) {
+        if (imageGate != null) await imageGate;
         return _jpegResponse();
       }
       if (request.method == 'POST' && request.url.path == _base) {
@@ -440,10 +447,106 @@ void main() {
     await mount(tester, locale: 'sl');
     expect(
         find.text(
-            'Vsi obrazi ostanejo zamegljeni, razen če je oseba, čigar obraz je, dala dovoljenje.'),
+            'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba, čigar obraz je, dala dovoljenje.'),
         findsOneWidget);
     expect(find.text('Pošlji odločitve'), findsOneWidget);
     expect(find.text('Preveri zamegljena območja'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // Waits, in real time, until the fake server has received a request that
+  // matches [matches]. The session must end while that request is held.
+  Future<void> untilRequested(
+      WidgetTester tester, bool Function(http.Request) matches) async {
+    await tester.runAsync(() async {
+      for (var i = 0; i < 500 && !requests.any(matches); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    expect(requests.any(matches), isTrue, reason: 'the request was never made');
+  }
+
+  // Ends the signed-in session the way sign-out does: the epoch moves on
+  // synchronously, so every response still in flight belongs to a past session.
+  Future<void> endSession(WidgetTester tester) => tester
+      .runAsync(() => api.clearAuth().timeout(const Duration(seconds: 5)));
+
+  testWidgets('a review answered after the session ended is never shown',
+      (tester) async {
+    final gate = Completer<void>();
+    await mount(tester, setGate: gate.future);
+    await untilRequested(tester, (request) => request.url.path == _base);
+    await endSession(tester);
+    gate.complete();
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(
+        requests
+            .where((request) => request.url.path.startsWith('$_base/images/')),
+        isEmpty,
+        reason: 'no image is fetched for a review of a session that has ended');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('an image answered after the session ended is never shown',
+      (tester) async {
+    final gate = Completer<void>();
+    await mount(tester, imageGate: gate.future);
+    await untilRequested(
+        tester, (request) => request.url.path.startsWith('$_base/images/'));
+    await endSession(tester);
+    gate.complete();
+    await settle(tester);
+    expect(tester.widgetList<Image>(find.byType(Image)), isEmpty,
+        reason: 'the bytes of a past session never reach an Image');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a send confirmed after the session ended is not posted',
+      (tester) async {
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.pump();
+    await endSession(tester);
+    await tester.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    await settle(tester);
+    await tester.pumpAndSettle();
+    expect(posted, isNull,
+        reason: 'the decisions belong to the session that made them');
+    expect(requests.where((request) => request.method == 'POST'), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'leaving the screen evicts every review image from the image cache',
+      (tester) async {
+    await mount(tester);
+    final cache = PaintingBinding.instance.imageCache;
+    final providers = [
+      for (final image in tester.widgetList<Image>(find.byType(Image)))
+        image.image,
+    ];
+    expect(providers, isNotEmpty);
+    // The precondition: the images are held by the cache while on screen, so
+    // the eviction below is what removes them.
+    for (final provider in providers) {
+      expect(cache.containsKey(provider), isTrue,
+          reason: 'the image is held while the screen shows it');
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    for (final provider in providers) {
+      expect(cache.containsKey(provider), isFalse,
+          reason: 'the image is evicted when the screen is disposed');
+    }
   });
 }

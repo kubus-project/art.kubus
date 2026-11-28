@@ -13,11 +13,23 @@ void main() {
     );
   });
 
-  test('the Slovenian notice says the same thing in Slovenian', () {
+  test('the Slovenian notice keeps the imperative of the English notice', () {
     expect(
       sl.spatialMaskReviewNotice,
-      'Vsi obrazi ostanejo zamegljeni, razen če je oseba, čigar obraz je, dala dovoljenje.',
+      'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba, čigar obraz je, dala dovoljenje.',
     );
+  });
+
+  test('Slovenian uses one word for the blur across the attempt and the review',
+      () {
+    expect(sl.spatialReconstructionPreparing, contains('zamegljujemo obraze'));
+    expect(sl.spatialMaskReviewNotice, contains('zamegljeni'));
+    expect(sl.spatialMaskReviewTileBlurred(2), contains('zamegljeni'));
+    expect(sl.spatialMaskReviewSummaryNotAFace(2),
+        'Prikazana območja, ki niso obraz: 2');
+    // The summary lines agree with the neuter plural "območja".
+    expect(
+        sl.spatialMaskReviewSummaryPermission(2), 'Prikazana z dovoljenjem: 2');
   });
 
   test('blurred-area counts follow Slovenian plural forms', () {
@@ -73,6 +85,7 @@ void main() {
       en.spatialMaskReviewNoticeChanged,
       en.spatialMaskReviewSubmitFailed,
       en.spatialMaskReviewImageFailed,
+      en.spatialMaskReviewFaceUnconfirmed,
     ];
     final slovene = <String>[
       sl.spatialMaskReviewAwaiting,
@@ -111,6 +124,7 @@ void main() {
       sl.spatialMaskReviewNoticeChanged,
       sl.spatialMaskReviewSubmitFailed,
       sl.spatialMaskReviewImageFailed,
+      sl.spatialMaskReviewFaceUnconfirmed,
     ];
     for (var i = 0; i < english.length; i++) {
       expect(slovene[i], isNotEmpty, reason: 'string $i');
