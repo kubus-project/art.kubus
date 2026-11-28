@@ -37,6 +37,7 @@ BackendApiService get api => BackendApiService();
 
 const _attemptBase = '/api/publications/spatial/drafts/artwork-1';
 const _base = '/api/spatial/reconstructions/attempt-1/mask-review';
+const _decisions = '$_base/decisions';
 const _notice = 'mask-review-notice/1';
 // The digest of the set the review shows; the screen decides only on a set that
 // names one.
@@ -290,7 +291,7 @@ void main() {
               ? http.Response('{}', 404)
               : _imageResponse(bytes);
         }
-        if (request.method == 'POST' && path == _base) {
+        if (request.method == 'POST' && path == _decisions) {
           return _ok({
             'state': 'decided',
             'noticeVersion': _notice,

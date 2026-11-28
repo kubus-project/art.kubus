@@ -32,6 +32,22 @@ const _digest =
 const _thumbUrl =
     '/api/spatial/reconstructions/attempt-1/mask-review/images/thumb/photo_00000?set=$_digest';
 
+/// The decisions have their own route. The bare review route only answers the
+/// read, so a decision sent there is refused as not found.
+const _decisionsPath =
+    '/api/spatial/reconstructions/attempt-1/mask-review/decisions';
+
+/// Answers a decision send the way the backend does: only a POST to the
+/// decisions route is a decision, and anything else is not found.
+http.Response _decisionAnswer(http.Request request, Map<String, Object?> data) {
+  if (request.method != 'POST' || request.url.path != _decisionsPath) {
+    return http.Response('{"success":false,"code":"NOT_FOUND"}', 404,
+        headers: {'content-type': 'application/json'});
+  }
+  return http.Response(jsonEncode({'success': true, 'data': data}), 200,
+      headers: {'content-type': 'application/json'});
+}
+
 http.Response _jpeg() => http.Response.bytes(_jpegBytes, 200, headers: {
       'content-type': 'image/jpeg',
       'cache-control': 'private, no-store',
@@ -57,28 +73,34 @@ void main() {
   group('the decision send', () {
     for (final state in const ['decided', 'applied']) {
       test('a "$state" answer is a sent decision', () async {
-        api.setHttpClient(MockClient((request) async => http.Response(
-              jsonEncode({
-                'success': true,
-                'data': {'state': state},
-              }),
-              200,
-              headers: {'content-type': 'application/json'},
-            )));
+        api.setHttpClient(MockClient(
+            (request) async => _decisionAnswer(request, {'state': state})));
         await api.submitSpatialMaskReview(
             'attempt-1', {'manifestSha256': _digest, 'images': {}});
       });
     }
 
+    // The route and the verb are the contract (mask-review/decisions, POST). A
+    // send to the bare review route, or with another verb, is not a decision.
+    test('the decision is a POST to the decisions route, with its set digest',
+        () async {
+      final sent = <http.Request>[];
+      api.setHttpClient(MockClient((request) async {
+        sent.add(request);
+        return _decisionAnswer(request, {'state': 'decided'});
+      }));
+      await api.submitSpatialMaskReview(
+          'attempt-1', {'manifestSha256': _digest, 'images': {}});
+      expect(sent, hasLength(1));
+      expect(sent.single.method, 'POST');
+      expect(sent.single.url.path, _decisionsPath);
+      expect(jsonDecode(sent.single.body)['manifestSha256'], _digest,
+          reason: 'the body names the set the decisions were made on');
+    });
+
     test('any other answer is refused', () async {
-      api.setHttpClient(MockClient((request) async => http.Response(
-            jsonEncode({
-              'success': true,
-              'data': {'state': 'awaiting'},
-            }),
-            200,
-            headers: {'content-type': 'application/json'},
-          )));
+      api.setHttpClient(MockClient(
+          (request) async => _decisionAnswer(request, {'state': 'awaiting'})));
       await expectLater(
         api.submitSpatialMaskReview(
             'attempt-1', {'manifestSha256': _digest, 'images': {}}),

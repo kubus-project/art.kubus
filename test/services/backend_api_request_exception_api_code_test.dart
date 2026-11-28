@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 BackendApiRequestException _refusal(String? body) => BackendApiRequestException(
       statusCode: 422,
-      path: '/api/spatial/reconstructions/attempt-1/mask-review',
+      path: '/api/spatial/reconstructions/attempt-1/mask-review/decisions',
       body: body,
     );
 
