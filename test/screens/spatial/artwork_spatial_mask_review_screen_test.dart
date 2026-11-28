@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/spatial_mask_review.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_mask_review_screen.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -100,6 +101,8 @@ void main() {
   // so a successful send can pop back to it.
   // [setGate] and [imageGate] hold the review and image responses until a test
   // releases them, so a session can end while a request is in flight.
+  // [postGate] holds the decision answer, so an account can change while the
+  // Node is still taking the decisions.
   Future<void> mount(
     WidgetTester tester, {
     Map<String, dynamic>? set,
@@ -107,6 +110,7 @@ void main() {
     String locale = 'en',
     Future<void>? setGate,
     Future<void>? imageGate,
+    Future<void>? postGate,
     Future<void> Function()? beforeReview,
   }) async {
     // A tall surface keeps an image and its decisions on screen together, so
@@ -134,6 +138,7 @@ void main() {
       }
       if (request.method == 'POST' && request.url.path == _base) {
         posted = jsonDecode(request.body) as Map<String, dynamic>;
+        if (postGate != null) await postGate;
         if (postStatus != 200) {
           refused = true;
           return http.Response('{}', postStatus);
@@ -555,6 +560,14 @@ void main() {
   Future<void> endSession(WidgetTester tester) => tester
       .runAsync(() => api.clearAuth().timeout(const Duration(seconds: 5)));
 
+  // Another account signs in the way the commit does: the token moves to that
+  // account, then the identity is announced to its listeners.
+  void switchAccount() {
+    api.setAuthTokenForTesting(AccountSessionFixture.jwt(
+        accountId: 'someone-else', email: 'other@example.test'));
+    AccountIdentity.notifyListenersChanged();
+  }
+
   testWidgets('a review answered after the session ended is never shown',
       (tester) async {
     final gate = Completer<void>();
@@ -639,8 +652,8 @@ void main() {
   });
 
   // Another account's session replaces the artist's while the review is open.
-  // The screen is not rebuilt by a session change, so the check is the send:
-  // with every decision made, it must still be refused, and nothing is posted.
+  // Only the token moves here: nothing announces the change, so the check on
+  // send is what must refuse. The announced change is the tests further down.
   testWidgets('another account signing in ends the review', (tester) async {
     await mount(tester);
     await tickNotice(tester);
@@ -660,6 +673,87 @@ void main() {
         reason: 'no summary is offered for the previous account\'s review');
     expect(posted, isNull);
     expect(requests.where((request) => request.method == 'POST'), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The announced switch removes what is on screen, not only the send. The
+  // grid's images are the previous account's pictures, so they must be gone
+  // and their bytes evicted from the image cache.
+  testWidgets('an announced account switch removes every review image',
+      (tester) async {
+    await mount(tester);
+    final cache = PaintingBinding.instance.imageCache;
+    final providers = [
+      for (final image in tester.widgetList<Image>(find.byType(Image)))
+        image.image,
+    ];
+    expect(providers, isNotEmpty);
+    for (final provider in providers) {
+      expect(cache.containsKey(provider), isTrue,
+          reason: 'the precondition: the image is shown before the switch');
+    }
+    switchAccount();
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
+        reason: 'the grid is not shown to the account that signed in');
+    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(tester.widgetList<Image>(find.byType(Image)), isEmpty,
+        reason: 'no picture of the previous account stays on screen');
+    for (final provider in providers) {
+      expect(cache.containsKey(provider), isFalse,
+          reason: 'and its bytes are evicted with it');
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The image detail is a route above the review: the review's own rebuild
+  // does not reach it, so the open image must leave on its own.
+  testWidgets('an announced account switch closes an open image',
+      (tester) async {
+    await mount(tester);
+    await openImage(tester, 'photo_00000');
+    expect(find.text('IMG_1.jpg'), findsOneWidget,
+        reason: 'the precondition: the image is open with its file name');
+    expect(tester.widgetList<Image>(find.byType(Image)), isNotEmpty);
+    switchAccount();
+    await finishRoute(tester);
+    expect(find.text('IMG_1.jpg'), findsNothing,
+        reason: 'the previous account\'s file name leaves with the image');
+    expect(tester.widgetList<Image>(find.byType(Image)), isEmpty,
+        reason: 'the open picture is gone, not only the grid behind it');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00000')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // The Node took the decisions, so the screen leaves even though the account
+  // changed while the answer was on its way. The screen behind it refreshes
+  // only for its own account; leaving here is what is always right.
+  testWidgets('a decision the Node accepted leaves the review after a switch',
+      (tester) async {
+    final gate = Completer<void>();
+    await mount(tester, postGate: gate.future);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.pump();
+    await tester.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    await tester.pump();
+    await untilRequested(tester, (request) => request.method == 'POST');
+    switchAccount();
+    gate.complete();
+    await settle(tester);
+    await tester.pumpAndSettle();
+    expect(posted, isNotNull, reason: 'the decisions were sent');
+    expect(find.byType(ArtworkSpatialMaskReviewScreen), findsNothing,
+        reason: 'the review is done, so it is left');
+    expect(find.text('open review'), findsOneWidget,
+        reason: 'the screen that opened it is back on top');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

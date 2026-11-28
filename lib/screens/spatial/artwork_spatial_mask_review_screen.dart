@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/spatial_mask_review.dart';
+import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/spatial/spatial_account_rebuild.dart';
 
 /// The widest the picture and its decisions go on a wide window. A phone is
 /// narrower than this and is unchanged.
@@ -37,13 +39,17 @@ class ArtworkSpatialMaskReviewScreen extends StatefulWidget {
 }
 
 class _ArtworkSpatialMaskReviewScreenState
-    extends State<ArtworkSpatialMaskReviewScreen> {
+    extends State<ArtworkSpatialMaskReviewScreen>
+    with SpatialAccountRebuild<ArtworkSpatialMaskReviewScreen> {
   final _api = BackendApiService();
 
   /// The account this review opened for. The screen is bound to that account,
   /// not to the session epoch: a token refresh for the same person commits a
   /// new epoch while the review is still theirs, so an epoch check would end a
   /// live review for no reason. Another account, or a sign-out, still ends it.
+  ///
+  /// The check is what refuses a request. The rebuild from
+  /// [SpatialAccountRebuild] is what removes the pictures from the screen.
   late final String _accountKey = _api.authAccountKey;
   SpatialMaskReviewSet? _set;
   SpatialMaskDecisions? _decisions;
@@ -117,6 +123,7 @@ class _ArtworkSpatialMaskReviewScreenState
         onChanged: () {
           if (_inSession) setState(() {});
         },
+        inSession: () => _inSession,
       ),
     ));
     if (_inSession) setState(() {});
@@ -165,9 +172,12 @@ class _ArtworkSpatialMaskReviewScreenState
     try {
       await _api.submitSpatialMaskReview(
           widget.reconstructionId, decisions.requestBody());
-      // The attempt view is refreshed by the screen that opened this one.
-      if (!mounted) return;
-      if (_inSession) Navigator.of(context).pop(true);
+      // The Node has the decisions, so the review is done whatever the session
+      // is by now. An account that changed while the request was in flight
+      // must not leave this screen on its unavailable state with the decision
+      // already made. The screen that opened this one refreshes the attempt
+      // only while its own account is signed in.
+      if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
       if (!_inSession) return;
       // A 409 says the review is no longer open for these decisions: it was
@@ -563,6 +573,7 @@ class _MaskImageDetailScreen extends StatefulWidget {
     required this.decisions,
     required this.loadImage,
     required this.onChanged,
+    required this.inSession,
   });
 
   final SpatialMaskReviewImage image;
@@ -572,6 +583,9 @@ class _MaskImageDetailScreen extends StatefulWidget {
   /// (`true`) for an image with areas.
   final Future<Uint8List> Function(bool original) loadImage;
   final VoidCallback onChanged;
+
+  /// Whether the review's session is still the one it opened for.
+  final bool Function() inSession;
 
   @override
   State<_MaskImageDetailScreen> createState() => _MaskImageDetailScreenState();
@@ -583,6 +597,28 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
 
   SpatialMaskReviewImage get _image => widget.image;
   SpatialMaskDecisions get _decisions => widget.decisions;
+
+  @override
+  void initState() {
+    super.initState();
+    AccountIdentity.addListener(_onAccountChanged);
+  }
+
+  @override
+  void dispose() {
+    AccountIdentity.removeListener(_onAccountChanged);
+    super.dispose();
+  }
+
+  /// This route sits above the review, so the review's own rebuild does not
+  /// reach it. Once the account changes, the picture is dropped in this frame,
+  /// so its bytes are evicted now and not after the exit animation, and the
+  /// route is left. The review behind it shows the unavailable state.
+  void _onAccountChanged() {
+    if (!mounted || widget.inSession()) return;
+    setState(() {});
+    Navigator.of(context).maybePop();
+  }
 
   GlobalKey _keyFor(int index) =>
       _areaKeys.putIfAbsent(index, () => GlobalKey());
@@ -604,6 +640,9 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Once the session has ended this image must not be painted, nor its
+    // title (the file name) shown, while the route is being left.
+    if (!widget.inSession()) return const Scaffold(body: SizedBox.shrink());
     final l10n = AppLocalizations.of(context)!;
     final image = _image;
     final leftOut = _decisions.isLeftOut(image.name);
