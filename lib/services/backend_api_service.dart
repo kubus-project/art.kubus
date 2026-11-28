@@ -1559,6 +1559,14 @@ class BackendApiService
       throw StateError('Authentication request belongs to an ended session');
     }
     final epoch = ++_authSessionEpoch;
+    final liveAccount = _accountKeyOf(_authToken);
+    // Whether a switch to another account was already pending before this
+    // commit. A commit that names the live account again ends that switch, and
+    // it must be announced too: the screens that the earlier announcement
+    // blanked rebuild only on an announcement, and the superseded commit does
+    // not make its credential the live one, so nothing else announces the
+    // change back.
+    final switchWasPending = pendingAuthAccountKey != liveAccount;
     _credentialTargetToken = token;
     // Another account's credential is now the target, while the live token still
     // belongs to the previous account until the new one is stored. The screens
@@ -1569,8 +1577,8 @@ class BackendApiService
     // whole of the store, which can take up to its timeout. Listeners are told
     // now, in this frame. A guest has no account to drop, so a first sign-in
     // announces nothing here; its session start is announced when it is stored.
-    final liveAccount = _accountKeyOf(_authToken);
-    if (liveAccount.isNotEmpty && pendingAuthAccountKey != liveAccount) {
+    if (liveAccount.isNotEmpty &&
+        (switchWasPending || pendingAuthAccountKey != liveAccount)) {
       AccountIdentity.notifyListenersChanged();
     }
     return _withAuthSessionMutationLock(

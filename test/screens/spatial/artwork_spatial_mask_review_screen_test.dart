@@ -831,6 +831,62 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  // The switch is superseded: the owner signs in again while the other
+  // account's store is still held. The announcement that began the switch has
+  // blanked the review, and the superseded store never announces the change
+  // back, so the review must come back when the owner's commit starts. Waiting
+  // for the store to return would leave it blank, because the owner's commit
+  // waits behind the held one.
+  testWidgets(
+      'the owner signing in again while another account is stored brings the review back',
+      (tester) async {
+    const other = 'someone-else';
+    FlutterSecureStorage.setMockInitialValues({});
+    final otherToken = AccountSessionFixture.jwt(
+        accountId: other, email: 'other@example.test');
+    final store = HeldSessionCredentialStore(otherToken);
+    api.resetCredentialStoreForTesting(store: store);
+    await mount(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'the precondition: the review is on screen');
+
+    var switched = false;
+    unawaited(api
+        .setAuthToken(otherToken)
+        .then((_) => switched = true, onError: (_) {}));
+    await _untilTrue(tester, () => store.entered.isCompleted,
+        reason: "the other account's credential reaches the store");
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
+        reason: 'the switch removes the review while the other account stores');
+    expect(api.pendingAuthAccountKey, other,
+        reason: 'the precondition: the other account is the commit target');
+
+    final ownerToken = AccountSessionFixture.jwt(
+        accountId: 'mask-review-owner', email: 'owner@example.test');
+    var restored = false;
+    unawaited(api
+        .setAuthToken(ownerToken)
+        .then((_) => restored = true, onError: (_) {}));
+    expect(api.pendingAuthAccountKey, 'mask-review-owner',
+        reason: 'the precondition: the owner is the commit target again');
+    expect(switched, isFalse, reason: 'the other account store is still held');
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'the review is back before the held store returns');
+    expect(api.isSessionOfAccount('mask-review-owner'), isTrue);
+
+    store.release.complete();
+    await _untilTrue(tester, () => restored,
+        reason: 'the owner is stored once the held store has returned');
+    expect(api.authAccountKey, 'mask-review-owner',
+        reason: 'the owner is the live account after the superseded switch');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'and the review stays on screen');
+    await settle(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   // The image detail is a route above the review: the review's own rebuild
   // does not reach it, so the open image must leave on its own.
   testWidgets('an announced account switch closes an open image',
