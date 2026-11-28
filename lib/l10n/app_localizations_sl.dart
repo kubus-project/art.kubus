@@ -19865,6 +19865,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Odločitev ni bilo mogoče poslati. Poskusi jih poslati znova.';
 
   @override
+  String get spatialMaskReviewChoicesCleared =>
+      'Pregled se je spremenil, preden so bile tvoje odločitve poslane, zato so bile odstranjene. Znova preglej fotografije in se odloči.';
+
+  @override
   String get spatialMaskReviewImageFailed =>
       'Te slike ni bilo mogoče naložiti.';
 

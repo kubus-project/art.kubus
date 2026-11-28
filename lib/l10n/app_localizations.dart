@@ -34101,6 +34101,12 @@ abstract class AppLocalizations {
   /// **'The decisions could not be sent. Try sending them again.'**
   String get spatialMaskReviewSubmitFailed;
 
+  /// No description provided for @spatialMaskReviewChoicesCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'The review changed before your decisions were sent, so they were cleared. Check the photos again, then decide.'**
+  String get spatialMaskReviewChoicesCleared;
+
   /// No description provided for @spatialMaskReviewImageFailed.
   ///
   /// In en, this message translates to:
