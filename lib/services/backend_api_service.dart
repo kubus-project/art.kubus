@@ -156,9 +156,10 @@ class BackendApiRequestException implements Exception {
   }
 
   /// The machine code the API names for this refusal, or null when the body
-  /// carries none. The generic error handler sends it as `errorCode`; the
-  /// spatial mask review routes send it as `code`. Callers compare the exact
-  /// code, so a refusal is never matched on its message.
+  /// carries none. The generic error handler sends it as `errorCode`. A spatial
+  /// mask review refusal that names a field (its `details`) is sent as `code`
+  /// instead, by the mask review router. Callers compare the exact code, so a
+  /// refusal is never matched on its message.
   String? get apiCode {
     final trimmedBody = (body ?? '').trim();
     if (trimmedBody.isEmpty) return null;
