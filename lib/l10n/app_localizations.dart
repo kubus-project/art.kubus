@@ -34263,6 +34263,37 @@ abstract class AppLocalizations {
   /// **'Submit for review'**
   String get spatialReviewSubmit;
 
+  /// No description provided for @spatialReviewVariantFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full quality ({size})'**
+  String spatialReviewVariantFull(String size);
+
+  /// No description provided for @spatialReviewVariantLightweight.
+  ///
+  /// In en, this message translates to:
+  /// **'Lightweight preview ({size})'**
+  String spatialReviewVariantLightweight(String size);
+
+  /// No description provided for @spatialReviewVariantExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'The lightweight preview keeps the base colour but drops colour that changes with the viewing angle. Phones and the homepage load it.'**
+  String get spatialReviewVariantExplainer;
+
+  /// No description provided for @spatialReviewVariantsRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Open both previews, full quality and lightweight, before you submit.'**
+  String get spatialReviewVariantsRequired;
+
+  /// No description provided for @spatialReviewVariantsConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'The review covers both variants: full quality ({fullSize}) and lightweight preview ({lightweightSize}).'**
+  String spatialReviewVariantsConfirmed(
+      String fullSize, String lightweightSize);
+
   /// No description provided for @spatialPilotNodeExplanation.
   ///
   /// In en, this message translates to:

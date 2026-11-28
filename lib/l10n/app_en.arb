@@ -8434,6 +8434,35 @@
   "spatialReviewRequiredField": "Enter this information",
   "spatialReviewConfirm": "I confirm the artwork, marker, capture date and credit. I have permission to capture and reproduce the work, create the model, and make it available worldwide for display, download and IPFS distribution after approval.",
   "spatialReviewSubmit": "Submit for review",
+  "spatialReviewVariantFull": "Full quality ({size})",
+  "@spatialReviewVariantFull": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialReviewVariantLightweight": "Lightweight preview ({size})",
+  "@spatialReviewVariantLightweight": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialReviewVariantExplainer": "The lightweight preview keeps the base colour but drops colour that changes with the viewing angle. Phones and the homepage load it.",
+  "spatialReviewVariantsRequired": "Open both previews, full quality and lightweight, before you submit.",
+  "spatialReviewVariantsConfirmed": "The review covers both variants: full quality ({fullSize}) and lightweight preview ({lightweightSize}).",
+  "@spatialReviewVariantsConfirmed": {
+    "placeholders": {
+      "fullSize": {
+        "type": "String"
+      },
+      "lightweightSize": {
+        "type": "String"
+      }
+    }
+  },
   "spatialPilotNodeExplanation": "Artists with a compatible kubus Node can reconstruct on their own hardware and upload the finished splat here.",
   "kubusNodeDownloadAction": "Download kubus Node",
   "kubusNodeInstallAction": "Installation guide",
