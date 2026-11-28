@@ -152,6 +152,7 @@ void main() {
           value: KubusNodeProvider(),
           child: ArtworkSpatialReviewScreen(
             draft: draft,
+            accountKey: api.authAccountKey,
             posterUrl: 'https://example.test/poster.jpg',
             viewerBuilder: (content, node, privateBytes, poster) => _FakeViewer(
                 content: content, privateBytes: privateBytes, poster: poster),

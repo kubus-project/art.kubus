@@ -92,6 +92,7 @@ void main() {
                   MaterialPageRoute<void>(
                     builder: (_) => ArtworkSpatialUploadScreen(
                       artworkId: _artworkId,
+                      accountKey: api.authAccountKey,
                       pickFile: () async => null,
                     ),
                   ),

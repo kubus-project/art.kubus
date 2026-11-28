@@ -165,6 +165,7 @@ void main() {
         value: KubusNodeProvider(),
         child: ArtworkSpatialReviewScreen(
           draft: _candidate(),
+          accountKey: api.authAccountKey,
           viewerBuilder: (content, node, privateBytes, poster) =>
               const _PosterStandIn(),
         ),

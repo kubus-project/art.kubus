@@ -55,6 +55,7 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: ArtworkSpatialUploadScreen(
           artworkId: artwork,
+          accountKey: api.authAccountKey,
           posterUrl: posterUrl,
           pickFile: () async => SpatialUploadSource(
             name: 'model.ply',

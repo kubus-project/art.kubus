@@ -22,6 +22,7 @@ import 'artwork_spatial_source_screen.dart';
 class ArtworkSpatialUploadScreen extends StatefulWidget {
   const ArtworkSpatialUploadScreen({
     required this.artworkId,
+    required this.accountKey,
     this.posterUrl,
     this.pickFile = pickSpatialUploadFile,
     super.key,
@@ -30,6 +31,12 @@ class ArtworkSpatialUploadScreen extends StatefulWidget {
   static const pilotArtworkId = '53b99c8b-8503-545c-8a13-55f60cfb8342';
 
   final String artworkId;
+
+  /// The account the opening screen belongs to, passed by that screen. The
+  /// upload is bound to it, not to whoever holds the session when its route is
+  /// built: a switch that began as the route was pushed would otherwise bind
+  /// the upload to the other account.
+  final String accountKey;
 
   /// The artwork's poster, handed on to the review and source screens.
   final String? posterUrl;
@@ -58,9 +65,10 @@ class _UploadPaused implements Exception {
 class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
     with SpatialAccountRebuild<ArtworkSpatialUploadScreen> {
   final _api = BackendApiService();
-  // The account this screen opened for. A same-account token refresh during an
-  // upload must not stop it, so the session is judged by account, not epoch.
-  late final String _accountKey;
+  // The account the opening screen belongs to. A same-account token refresh
+  // during an upload must not stop it, so the session is judged by account, not
+  // epoch.
+  late final String _accountKey = widget.accountKey;
 
   /// Whether requests may be sent and their answers shown. While another
   /// account's switch is being stored the commit target already names this
@@ -105,7 +113,6 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
   @override
   void initState() {
     super.initState();
-    _accountKey = _api.authAccountKey;
     _load();
     _checkSourceAvailability();
   }
@@ -455,6 +462,7 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
                                           builder: (_) =>
                                               ArtworkSpatialReviewScreen(
                                                   draft: draft!,
+                                                  accountKey: _accountKey,
                                                   posterUrl: widget.posterUrl),
                                         ),
                                       );
@@ -484,6 +492,7 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
                                   .push(MaterialPageRoute<void>(
                                 builder: (_) => ArtworkSpatialSourceScreen(
                                     artworkId: widget.artworkId,
+                                    accountKey: _accountKey,
                                     posterUrl: widget.posterUrl),
                               )),
                       label: Text(l10n.spatialSourceTitle),

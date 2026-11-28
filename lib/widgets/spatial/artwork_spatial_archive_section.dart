@@ -311,14 +311,23 @@ class _ArtworkSpatialArchiveSectionState
                   ArtworkSpatialUploadScreen.pilotArtworkId) ...<Widget>[
             const SizedBox(height: KubusSpacing.md),
             KubusButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => ArtworkSpatialUploadScreen(
-                    artworkId: widget.artwork.id,
-                    posterUrl: _posterUrl,
+              onPressed: () {
+                // The upload is bound to the account the entry was checked for,
+                // not to the live session. After a switch the live account has
+                // no check, so the screen it opens shows that it is unavailable
+                // and sends nothing for the account that is not checked.
+                final check = _uploadCheck;
+                if (check == null) return;
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ArtworkSpatialUploadScreen(
+                      artworkId: widget.artwork.id,
+                      accountKey: check.$2,
+                      posterUrl: _posterUrl,
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
               label: l10n.spatialDraftUploadTitle,
               icon: Icons.upload_file_outlined,
               variant: KubusButtonVariant.secondary,

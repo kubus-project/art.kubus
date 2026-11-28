@@ -345,7 +345,8 @@ void main() {
     await mount(
       tester,
       'attempt-card-phone-en',
-      const ArtworkSpatialSourceScreen(artworkId: 'artwork-1'),
+      ArtworkSpatialSourceScreen(
+          artworkId: 'artwork-1', accountKey: api.authAccountKey),
       _phone,
     );
     if (find.text('Check blurred areas').evaluate().isNotEmpty) {
@@ -359,7 +360,8 @@ void main() {
     await mount(
       tester,
       'attempt-card-web-en',
-      const ArtworkSpatialSourceScreen(artworkId: 'artwork-1'),
+      ArtworkSpatialSourceScreen(
+          artworkId: 'artwork-1', accountKey: api.authAccountKey),
       _web,
     );
     await shot(tester, 'attempt-card-web-en');
