@@ -19689,7 +19689,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewExpired =>
-      'Zamegljenih območij nihče ni preveril pravočasno, zato je bil poskus zaprt. Za nov poskus ustvari novo rekonstrukcijo.';
+      'Zamegljenih območij nihče ni preveril pravočasno, zato je bil poskus zaprt. Za nov poskus izberi možnost Poskusi znova.';
 
   @override
   String get spatialMaskReviewUnsupported =>

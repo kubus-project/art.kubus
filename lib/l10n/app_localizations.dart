@@ -33840,7 +33840,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewExpired.
   ///
   /// In en, this message translates to:
-  /// **'No one checked the blurred areas in time, so this attempt was closed. Create a new reconstruction to try again.'**
+  /// **'No one checked the blurred areas in time, so this attempt was closed. Choose Retry to start a new attempt.'**
   String get spatialMaskReviewExpired;
 
   /// No description provided for @spatialMaskReviewUnsupported.
