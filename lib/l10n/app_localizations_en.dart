@@ -19664,7 +19664,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewSubmitFailed =>
-      'The decisions could not be sent. Reload the review and check them again.';
+      'The decisions could not be sent. Try sending them again.';
 
   @override
   String get spatialMaskReviewImageFailed => 'This image could not be loaded.';

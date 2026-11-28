@@ -34092,7 +34092,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewSubmitFailed.
   ///
   /// In en, this message translates to:
-  /// **'The decisions could not be sent. Reload the review and check them again.'**
+  /// **'The decisions could not be sent. Try sending them again.'**
   String get spatialMaskReviewSubmitFailed;
 
   /// No description provided for @spatialMaskReviewImageFailed.

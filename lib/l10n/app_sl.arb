@@ -8250,7 +8250,7 @@
   "spatialMaskReviewLoadFailed": "Pregleda ni bilo mogoče naložiti. Poskusi znova.",
   "spatialMaskReviewClosed": "Ta pregled ni več odprt za odločanje.",
   "spatialMaskReviewNoticeChanged": "Ta pregled uporablja obvestilo, ki ga ta različica aplikacije ne prikazuje. Za odločanje posodobi aplikacijo.",
-  "spatialMaskReviewSubmitFailed": "Odločitev ni bilo mogoče poslati. Ponovno naloži pregled in jih znova preveri.",
+  "spatialMaskReviewSubmitFailed": "Odločitev ni bilo mogoče poslati. Poskusi jih poslati znova.",
   "spatialMaskReviewImageFailed": "Te slike ni bilo mogoče naložiti.",
   "spatialMaskReviewFaceUnconfirmed": "Pri nekaterih obrazih ni bilo mogoče potrditi, da so zamegljeni, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.",
   "spatialSourceUsableViews": "Uporabni pogledi: {count}",
