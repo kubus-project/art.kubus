@@ -1,7 +1,17 @@
+import 'dart:async';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
+import 'package:art_kubus/screens/art/art_detail_screen.dart';
 import 'package:art_kubus/widgets/detail/public_link_blocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/public_entity_outcome_fakes.dart';
 
 Map<String, dynamic> _row(String title, {String? url, String? subtitle}) => {
       'title': title,
@@ -212,4 +222,128 @@ void main() {
     expect(find.text(l10n.publicLinksCityArtworks), findsOneWidget);
     expect(find.text('River Memory'), findsOneWidget);
   });
+
+  testWidgets('an artwork row opens that artwork in the app', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final takeover = PublicEntityTakeoverProvider();
+    addTearDown(takeover.dispose);
+    final pushes = <Route<dynamic>>[];
+
+    await tester.pumpWidget(_opener(
+      providers: publicArtworkProviders(
+        artworkProvider: ArtworkProvider(
+          backendApi: FailingArtworkBackendApi(publicArtworkNotFound),
+        ),
+        takeover: takeover,
+      ),
+      observer: _PushRecorder(pushes),
+      item: const PublicLinkItem(
+        title: 'Stone Gate',
+        url: '/en/artworks/art-7',
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    // The open awaits the artwork navigation before it pushes; a few frames let the route build. The screen has
+    // entrance animations that never settle, so there is no pumpAndSettle here.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    // The home route is the first push; the artwork route is the second.
+    expect(pushes.length, 2);
+    expect(find.byType(ArtDetailScreen), findsOneWidget);
+    expect(
+      tester.widget<ArtDetailScreen>(find.byType(ArtDetailScreen)).artworkId,
+      'art-7',
+    );
+  });
+
+  testWidgets('a city row opens the city block in the app', (tester) async {
+    final pushes = <Route<dynamic>>[];
+    await tester.pumpWidget(_opener(
+      providers: const <SingleChildWidget>[],
+      observer: _PushRecorder(pushes),
+      item: const PublicLinkItem(
+        title: 'Ljubljana',
+        url: '/en/cities/ljubljana',
+        institutions: [
+          PublicLinkItem(title: 'Moderna galerija', url: '/en/institutions/x'),
+        ],
+        artworks: [
+          PublicLinkItem(title: 'River Memory', url: '/en/artworks/y'),
+        ],
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('Ljubljana'), findsWidgets);
+    expect(find.text(l10n.publicLinksCityInstitutions), findsOneWidget);
+    expect(find.text('Moderna galerija'), findsOneWidget);
+    expect(find.text(l10n.publicLinksCityArtworks), findsOneWidget);
+    expect(find.text('River Memory'), findsOneWidget);
+  });
+
+  testWidgets('an address that is not an entity route opens nothing',
+      (tester) async {
+    for (final url in ['/en/events/evt-1', '/en/artworks', '/en/artworks/']) {
+      final pushes = <Route<dynamic>>[];
+      await tester.pumpWidget(_opener(
+        providers: const <SingleChildWidget>[],
+        observer: _PushRecorder(pushes),
+        item: PublicLinkItem(title: 'Row', url: url),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(pushes.length, 1, reason: '$url pushes nothing but the home');
+      expect(find.byType(BottomSheet), findsNothing, reason: url);
+    }
+  });
+}
+
+/// A screen with one button that opens [item] through [openPublicLinkItem], as a link row does.
+Widget _opener({
+  required List<SingleChildWidget> providers,
+  required NavigatorObserver observer,
+  required PublicLinkItem item,
+}) {
+  final app = MaterialApp(
+    // A fresh navigator per call: a NavigatorObserver is read only when the navigator is created.
+    key: UniqueKey(),
+    locale: const Locale('en'),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    navigatorObservers: [observer],
+    home: Builder(
+      builder: (context) => Scaffold(
+        body: TextButton(
+          onPressed: () => unawaited(openPublicLinkItem(context, item)),
+          child: const Text('open'),
+        ),
+      ),
+    ),
+  );
+  // MultiProvider asserts on an empty list; a city or a non-route needs no providers.
+  return providers.isEmpty
+      ? app
+      : MultiProvider(providers: providers, child: app);
+}
+
+/// Keeps every route the navigator pushes, in order.
+class _PushRecorder extends NavigatorObserver {
+  _PushRecorder(this.pushes);
+
+  final List<Route<dynamic>> pushes;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushes.add(route);
+  }
 }
