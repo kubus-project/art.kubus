@@ -847,6 +847,32 @@ test('no shipped web file carries the retired app-link copy', () => {
   }
 });
 
+// The gateway and the takeover script must carry the contract strings exactly (6.2 takeover.*), not just contain them:
+// `includes` would pass a string that gained a period. The backend's copy is checked by lane B's tests.
+test('the gateway and the takeover script carry the contract copy word for word, without trailing punctuation', () => {
+  const php = fs.readFileSync(SEO_PROXY, 'utf8');
+  const js = fs.readFileSync(TAKEOVER_JS, 'utf8');
+  // Gateway: KUBUS_TAKEOVER_COPY holds the en block, then the sl block.
+  const phpBlocks = { en: /'en' => \[([^\]]*)\]/.exec(php)[1], sl: /'sl' => \[([^\]]*)\]/.exec(php)[1] };
+  // Script: the sl object literal comes before the en one in the copy selection.
+  const jsBlocks = [...js.matchAll(/pending: "([^"]*)",\s*failure: "([^"]*)",\s*retry: "([^"]*)"/g)];
+  assert.equal(jsBlocks.length, 2, 'the script has one copy block per locale');
+  const jsCopy = { sl: jsBlocks[0], en: jsBlocks[1] };
+  for (const locale of ['en', 'sl']) {
+    const phpValue = (key) => new RegExp(`'${key}' => '([^']*)'`).exec(phpBlocks[locale])[1];
+    const expected = { pending: COPY[locale].loading, failure: COPY[locale].failure, retry: COPY[locale].retry };
+    assert.equal(phpValue('pending'), expected.pending, `gateway ${locale} pending`);
+    assert.equal(phpValue('failure'), expected.failure, `gateway ${locale} failure`);
+    assert.equal(phpValue('retry'), expected.retry, `gateway ${locale} retry`);
+    assert.equal(jsCopy[locale][1], expected.pending, `script ${locale} pending`);
+    assert.equal(jsCopy[locale][2], expected.failure, `script ${locale} failure`);
+    assert.equal(jsCopy[locale][3], expected.retry, `script ${locale} retry`);
+    for (const value of [expected.failure, expected.retry]) {
+      assert.doesNotMatch(value, /[.!?]$/, `${locale} short copy carries no trailing punctuation: ${value}`);
+    }
+  }
+});
+
 test('the takeover script never leaves a failed section without its actions', () => {
   const js = fs.readFileSync(TAKEOVER_JS, 'utf8');
   assert.doesNotMatch(js, /refreshButton\.hidden/, 'visibility is the section, not the button');
