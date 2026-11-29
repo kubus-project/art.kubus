@@ -99,12 +99,14 @@ class _ArtworkSpatialMaskReviewScreenState
   /// shows, since its decisions belong to that set alone.
   Route<void>? _detailRoute;
 
-  /// The digest of the set that a picture-led read answered with the same set.
-  /// A picture refused for the review's state again on that set is not read a
-  /// second time: the Node gave that set the same answer, so another read would
-  /// only repeat the refusal, and the screen would loop. Every read other than a
-  /// picture-led one clears it (see [_load]).
-  String? _pictureRereadAnswered;
+  /// The pictures the Node refused for the review's state, each keyed by its set,
+  /// its name and the refusal's code (see [_pictureRefusalKey]). A picture refused
+  /// again on the same set before it has loaded on that set is a repeat: the Node
+  /// gave that set the same answer already, so another read would only repeat the
+  /// refusal and the screen would loop. A picture that has loaded since is a new
+  /// event, so its later refusal reads the review again. Every read other than one
+  /// a refused picture starts clears these (see [_load]).
+  final Set<String> _pictureRefusals = <String>{};
 
   bool get _inSession => mounted && _api.isSessionOfAccount(_accountKey);
 
@@ -131,7 +133,12 @@ class _ArtworkSpatialMaskReviewScreenState
   /// Reads the review for the screen's own session. Without that session no
   /// read is made: the screen waits, and reads once the session is its own
   /// again (see [onAccountIdentityChanged]).
-  Future<void> _load() async {
+  ///
+  /// [afterPictureRefusal] is set only by a read a refused picture starts (see
+  /// [_readAfterPictureRefusal]). Such a read keeps the picture refusals on
+  /// record, since they are what stops the next refusal of the same picture from
+  /// reading again. Every other read starts them afresh.
+  Future<void> _load({bool afterPictureRefusal = false}) async {
     if (!_readable) {
       // Nothing is read for another account's session, so the spinner stops
       // here, rather than waiting for a read that is not coming.
@@ -146,13 +153,15 @@ class _ArtworkSpatialMaskReviewScreenState
     // a review the Node has closed must not keep its grid and its send. A
     // refusal sends the artist here, so a failed reread would otherwise leave
     // the decisions that were just refused, ready to send again.
+    // Any read the screen starts itself, or the set change asks for, starts the
+    // picture refusals afresh (see [afterPictureRefusal]).
+    if (!afterPictureRefusal) _pictureRefusals.clear();
     setState(() {
       _loading = true;
       _loadFailed = false;
       _choicesCleared = false;
       _set = null;
       _decisions = null;
-      _pictureRereadAnswered = null;
     });
     try {
       final set = await _api.getSpatialMaskReview(widget.reconstructionId);
@@ -247,12 +256,19 @@ class _ArtworkSpatialMaskReviewScreenState
         reviewSet: reviewSet,
       );
       if (!_readable) throw StateError('Mask review session changed');
+      // The Node serves this picture again, so a refusal of it later is a change
+      // under the screen, not a repeat (see [_pictureRefusals]).
+      _pictureRefusals.removeWhere(
+          (key) => key.startsWith(_pictureRefusalKey(reviewSet, image.name)));
       return bytes;
     } catch (error) {
       if (_refusedWith(error, 409, _setSupersededCode)) {
         unawaited(_setSuperseded(reviewSet));
-      } else if (_refusesPictureForState(error)) {
-        unawaited(_readAfterPictureRefusal(decisions));
+      } else {
+        final state = _pictureStateRefusal(error);
+        if (state != null) {
+          unawaited(_readAfterPictureRefusal(decisions, image.name, state));
+        }
       }
       rethrow;
     }
@@ -296,12 +312,22 @@ class _ArtworkSpatialMaskReviewScreenState
     setState(() => _choicesCleared = true);
   }
 
-  /// Whether a picture read was refused because the review changed under the
-  /// screen (ruling 40). Callers compare the exact code, never the message.
-  bool _refusesPictureForState(Object error) =>
-      _refusedWith(error, 409, _reviewNotOpenCode) ||
-      _refusedWith(error, 409, _cancelRequestedCode) ||
-      _refusedWith(error, 404, _imageNotFoundCode);
+  /// The code of a picture refusal that the review's state caused (ruling 40), or
+  /// null for any other error. Callers compare the exact code, never the message.
+  String? _pictureStateRefusal(Object error) {
+    if (_refusedWith(error, 409, _reviewNotOpenCode)) return _reviewNotOpenCode;
+    if (_refusedWith(error, 409, _cancelRequestedCode)) {
+      return _cancelRequestedCode;
+    }
+    if (_refusedWith(error, 404, _imageNotFoundCode)) return _imageNotFoundCode;
+    return null;
+  }
+
+  /// The key of a picture refused for the review's state: the set it was asked
+  /// for, the picture's name and, once a refusal has the code, the code. Without
+  /// a code the key is the prefix of every refusal of that picture on that set.
+  String _pictureRefusalKey(String digest, String name, [String? code]) =>
+      code == null ? '$digest|$name|' : '$digest|$name|$code';
 
   /// A picture refused for the review's state reads the review again, exactly as
   /// a refused send does, and then shows what that read says: the closed line
@@ -314,14 +340,21 @@ class _ArtworkSpatialMaskReviewScreenState
   /// decisions that the read has just dropped. No line about cleared choices
   /// shows: no set changed, so no choice was dropped for that reason.
   ///
-  /// A read that answers with the same set again is not trusted to end the
-  /// refusals: the Node has given that set the refusal already. If a picture of
-  /// it is refused again, the screen offers a retry instead of reading again.
-  Future<void> _readAfterPictureRefusal(SpatialMaskDecisions decisions) async {
-    if (!mounted || !_readable || !identical(_decisions, decisions)) return;
-    final digest = decisions.manifestSha256;
+  /// A picture refused again on the same set, with the same code, before it has
+  /// loaded on that set is a repeat. The Node has given that answer already, so
+  /// the screen offers a retry instead of reading again. A picture that loaded
+  /// since is a new event (the review may have changed under the screen), so its
+  /// refusal reads the review again. Each picture is recorded when its refusal
+  /// arrives, even when a read it started already replaced the grid, so the
+  /// pictures refused together in one grid are all repeats in the next one.
+  Future<void> _readAfterPictureRefusal(
+      SpatialMaskDecisions decisions, String name, String code) async {
+    if (!mounted || !_readable) return;
+    final repeat = !_pictureRefusals
+        .add(_pictureRefusalKey(decisions.manifestSha256, name, code));
+    if (!identical(_decisions, decisions)) return;
     _closeDetail();
-    if (_pictureRereadAnswered == digest) {
+    if (repeat) {
       setState(() {
         _set = null;
         _decisions = null;
@@ -329,10 +362,7 @@ class _ArtworkSpatialMaskReviewScreenState
       });
       return;
     }
-    await _load();
-    if (!mounted) return;
-    _pictureRereadAnswered =
-        _decisions?.manifestSha256 == digest ? digest : null;
+    await _load(afterPictureRefusal: true);
   }
 
   /// Closes the detail view of one image, if one is open.
