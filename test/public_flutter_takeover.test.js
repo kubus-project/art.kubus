@@ -704,6 +704,22 @@ test('a resolved signal after the exact entity is ready changes nothing', () => 
   assert.equal(page.marks.includes('public_entity_ready'), true);
 });
 
+test('pending: the SSR document is live, the app host is inert, and a link click is not intercepted', () => {
+  for (const locale of ['en', 'sl']) {
+    const page = buildPage(locale, { bootstrapElement: true });
+    const link = element('a', { href: `/${locale}/${locale === 'sl' ? 'umetnine' : 'artworks'}` }, 'Artworks');
+    page.publicDocument.appendChild(link);
+    assert.equal(page.status.dataset.state, 'loading', 'the takeover is pending');
+    assert.equal(page.publicDocument.inert, false, 'the SSR document is not inert while pending (contract 7.2)');
+    assert.equal(page.host.inert, true, 'the app host is inert while pending');
+    assert.deepEqual(page.publicDocument.listeners.get('click') || [], [], 'no click handler on the SSR document while pending');
+    // A listener that cancels the click would call preventDefault on this event; none does while pending.
+    let prevented = false;
+    link.fire('click', { preventDefault: () => { prevented = true; } });
+    assert.equal(prevented, false, 'a link click keeps its default action while pending');
+  }
+});
+
 test('the app link defaults to the locale map route for en and sl, in both the backend and PHP paths', () => {
   for (const locale of ['en', 'sl']) {
     const backend = buildPage(locale);
@@ -1036,7 +1052,9 @@ test('PHP gateway: actions use the backend accent token names and a distinct dis
   assert.doesNotMatch(css, /--color-primary|--color-on-primary/);
   assert.match(css, /var\(--color-accent,/);
   assert.match(css, /var\(--color-on-accent,/);
-  assert.match(css, /\[data-kubus-takeover-refresh\]:disabled\{border-style:dashed;[^}]*color:var\(--color-muted/);
+  // The disabled label takes the section's muted token, which follows the colour scheme (contract 1.6): a bare
+  // --color-muted with a retired fallback was a light-only grey in dark mode.
+  assert.match(css, /\[data-kubus-takeover-refresh\]:disabled\{border-style:dashed;[^}]*color:var\(--s-muted\)/);
   assert.doesNotMatch(css.replace(/@keyframes [\w-]+\{[^@]*?\}\}/g, '').replace(/#flutter-takeover-status(\[data-state=failed\])? \.(tg-|ts)[^{]*\{[^}]*\}/g, ''), /opacity/);
 });
 
