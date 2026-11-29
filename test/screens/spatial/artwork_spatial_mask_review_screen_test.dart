@@ -799,12 +799,14 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  // A 422 decision-invalid says the decisions do not fit the set the Node holds
-  // now: it re-prepared the set with other images or areas. Sending the same
-  // decisions again cannot help, so the set is read again, as a 409 is read
-  // again, and the artist decides on the set that is shown then.
+  // A 422 decision-invalid is not a changed set: the backend checks the set
+  // digest (409) before it validates any decision, so these decisions were made
+  // on the set the Node holds, and that set is still the one on screen. Reading
+  // it again would drop the artist's choices for nothing, and the same decisions
+  // would be refused again. So the send is a failed send: the decisions stay,
+  // the set is not read again, and no line about a changed set shows.
   testWidgets(
-      'a send refused with 422 for decisions that do not fit reads the set again',
+      'a send refused with 422 for decisions that do not fit keeps them, and the set is not read again',
       (tester) async {
     postStatus = 422;
     postRefusalBody = jsonEncode({
@@ -812,9 +814,6 @@ void main() {
       'code': 'SPATIAL_MASK_REVIEW_DECISION_INVALID',
       'field': 'images',
     });
-    reviewAfterRefusal = _set(manifestSha256: _digestB, images: [
-      _image('photo_00009', 'IMG_9.jpg', [_region(0, 'flagged')]),
-    ]);
     await mount(tester);
     await tickNotice(tester);
     await openImage(tester, 'photo_00002');
@@ -824,22 +823,20 @@ void main() {
     await finishRoute(tester);
     await confirmSend(tester);
 
+    expect(posted, isNotNull, reason: 'the decisions were sent once');
     expect(
         requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
-        2,
-        reason: 'the set is read again after the refusal');
-    expect(find.byKey(const ValueKey('mask-tile-photo_00009')), findsOneWidget,
-        reason: 'the set the Node holds now is the one shown');
-    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
-        reason: 'the set that was refused is no longer shown');
+        1,
+        reason: 'the set is not read again: it did not change');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'the set the artist decided on is still the one shown');
+    expect(find.text(_choicesCleared), findsNothing,
+        reason: 'no choice was dropped, so no line says so');
     expect(
         find.text('The decisions could not be sent. Try sending them again.'),
-        findsNothing,
-        reason: 'the refused decisions are not offered again for the new set');
-    expect(sendButton(tester).onPressed, isNull,
-        reason: 'the decisions made on the refused set are not kept');
-    expect(find.text(_choicesCleared), findsOneWidget,
-        reason: 'the artist is told why the choices are gone');
+        findsOneWidget);
+    expect(sendButton(tester).onPressed, isNotNull,
+        reason: 'the decisions stay, so the send can be tried again');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
