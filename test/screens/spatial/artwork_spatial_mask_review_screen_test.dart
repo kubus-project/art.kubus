@@ -1890,6 +1890,53 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  // A send that fails after the return read replaced the decisions it was made on
+  // shows no failed line: the line is about the sent decisions, which are gone,
+  // and it must not sit over the decisions the return read.
+  testWidgets(
+      'a send that fails after the decisions were replaced shows no failed line',
+      (tester) async {
+    final gate = Completer<void>();
+    postStatus = 500;
+    await mount(tester, postGate: gate.future);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.pump();
+    await tester.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    await tester.pump();
+    await untilRequested(
+        tester,
+        (request) =>
+            request.method == 'POST' && request.url.path == _decisions);
+
+    switchAccount();
+    await settle(tester);
+    ownerBack();
+    await settle(tester);
+    expect(reviewReads, 2,
+        reason: 'the precondition: the review was read again on the return');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'the precondition: the review on screen is the new read');
+
+    // The Node refuses the send only now, with the owner signed in.
+    gate.complete();
+    await settle(tester);
+
+    expect(
+        find.text('The decisions could not be sent. Try sending them again.'),
+        findsNothing,
+        reason: 'the failed send was made on decisions the return replaced');
+    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsOneWidget,
+        reason: 'the send bar is shown for the decisions the return read');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   // The set the artist decided on is dropped while another account holds the
   // session, and the Node may have replaced it by the time the owner is back.
   // The review is read again, and the decision made on the earlier set is not
