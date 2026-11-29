@@ -1,0 +1,216 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/detail/public_link_blocks.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Map<String, dynamic> _row(String title, {String? url, String? subtitle}) => {
+      'title': title,
+      'url': url ?? '/en/artworks/${title.toLowerCase().replaceAll(' ', '-')}',
+      if (subtitle != null) 'subtitle': subtitle,
+    };
+
+Map<String, dynamic> _artworkLinks() => {
+      'artist': {'name': 'Rok', 'url': '/en/profiles/profile-1'},
+      'city': {
+        'key': 'ljubljana',
+        'name': 'Ljubljana',
+        'url': '/en/cities/ljubljana',
+        'block': {
+          'institutions': [
+            _row(
+              'Moderna galerija',
+              url: '/en/institutions/inst-1',
+              subtitle: 'Museum',
+            ),
+          ],
+          'artworks': [_row('River Memory')],
+        },
+      },
+      'nearbyArtworks': [_row('Stone Gate'), _row('Bridge')],
+      'moreByArtist': <Object>[],
+      'institutionsWithArtwork': [
+        _row('Kubus Gallery', url: '/en/institutions/inst-2'),
+      ],
+      'nearbyInstitutions': [
+        {'title': 'Bad link', 'url': 'https://evil.example/x'},
+        {'url': '/en/institutions/inst-3'},
+        _row('Nearby gallery', url: '/en/institutions/inst-3'),
+      ],
+    };
+
+Future<AppLocalizations> _pumpWithL10n(
+  WidgetTester tester,
+  Widget child,
+) async {
+  late AppLocalizations l10n;
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Builder(
+        builder: (context) {
+          l10n = AppLocalizations.of(context)!;
+          return Scaffold(body: SingleChildScrollView(child: child));
+        },
+      ),
+    ),
+  );
+  await tester.pump();
+  return l10n;
+}
+
+void main() {
+  testWidgets('artwork blocks follow the contract order and omit empty ones',
+      (tester) async {
+    final l10n = await _pumpWithL10n(tester, const SizedBox.shrink());
+    final sections = publicArtworkLinkSections(
+      links: _artworkLinks(),
+      l10n: l10n,
+    );
+
+    expect(
+      sections.map((section) => section.heading),
+      [
+        l10n.publicLinksCity,
+        l10n.publicLinksNearbyArtworks,
+        l10n.publicLinksInstitutionsWithArtwork,
+        l10n.publicLinksNearbyInstitutions,
+      ],
+      reason: 'city, nearby artworks, institutions with the artwork, nearby '
+          'institutions; the empty more-by-artist block and the author row are not shown',
+    );
+    expect(
+      sections.first.items.single.institutions.single.title,
+      'Moderna galerija',
+      reason: 'a city row carries its own institutions',
+    );
+    expect(
+      sections.last.items.map((item) => item.title),
+      ['Nearby gallery'],
+      reason: 'a row with a foreign or missing title or address is dropped',
+    );
+  });
+
+  testWidgets('a block shows at most six rows', (tester) async {
+    final l10n = await _pumpWithL10n(tester, const SizedBox.shrink());
+    final links = <String, dynamic>{
+      'nearbyArtworks': [for (var i = 0; i < 9; i++) _row('Artwork $i')],
+    };
+    final sections = publicArtworkLinkSections(links: links, l10n: l10n);
+    expect(sections.single.items, hasLength(kPublicLinkBlockLimit));
+    expect(kPublicLinkBlockLimit, 6);
+  });
+
+  testWidgets('institution blocks follow the contract order', (tester) async {
+    final l10n = await _pumpWithL10n(tester, const SizedBox.shrink());
+    final sections = publicInstitutionLinkSections(
+      links: {
+        'city': {
+          'key': 'maribor',
+          'name': 'Maribor',
+          'url': '/en/cities/maribor',
+          'block': {
+            'institutions': [_row('Umetnostna galerija')],
+          },
+        },
+        'sameCityInstitutions': [_row('Other gallery')],
+        'artworksHere': [_row('Here')],
+        'nearbyArtworks': <Object>[],
+      },
+      l10n: l10n,
+    );
+    expect(
+      sections.map((section) => section.heading),
+      [
+        l10n.publicLinksCity,
+        l10n.publicLinksOtherInstitutionsInCity,
+        l10n.publicLinksArtworksHere,
+      ],
+    );
+  });
+
+  test('no server links means no blocks, and a city without rows is no city',
+      () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(publicArtworkLinkSections(links: null, l10n: l10n), isEmpty);
+    expect(
+      publicInstitutionLinkSections(
+        links: {
+          'city': {
+            'name': 'Koper',
+            'url': '/en/cities/koper',
+            'block': {'institutions': <Object>[], 'artworks': <Object>[]},
+          },
+        },
+        l10n: l10n,
+      ),
+      isEmpty,
+    );
+  });
+
+  testWidgets('tapping a row reports the row it shows', (tester) async {
+    final l10n = await _pumpWithL10n(tester, const SizedBox.shrink());
+    final opened = <PublicLinkItem>[];
+    await _pumpWithL10n(
+      tester,
+      PublicLinkBlocks(
+        sections: [
+          PublicLinkSection(
+            heading: l10n.publicLinksNearbyArtworks,
+            items: const [
+              PublicLinkItem(
+                title: 'Stone Gate',
+                url: '/en/artworks/art-7',
+                subtitle: 'Ljubljana',
+              ),
+            ],
+          ),
+        ],
+        onOpen: opened.add,
+      ),
+    );
+
+    expect(find.text(l10n.publicLinksNearbyArtworks), findsOneWidget);
+    expect(find.text('Stone Gate'), findsOneWidget);
+    expect(find.text('Ljubljana'), findsOneWidget);
+    await tester.tap(find.text('Stone Gate'));
+    await tester.pump();
+    expect(opened.single.url, '/en/artworks/art-7');
+  });
+
+  testWidgets(
+      'a city row opens the city block with its institutions and artworks',
+      (tester) async {
+    final l10n = await _pumpWithL10n(tester, const SizedBox.shrink());
+    const city = PublicLinkItem(
+      title: 'Ljubljana',
+      url: '/en/cities/ljubljana',
+      institutions: [
+        PublicLinkItem(title: 'Moderna galerija', url: '/en/institutions/x'),
+      ],
+      artworks: [
+        PublicLinkItem(title: 'River Memory', url: '/en/artworks/y'),
+      ],
+    );
+    await _pumpWithL10n(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showPublicCityBlock(context, city),
+          child: const Text('open city'),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open city'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ljubljana'), findsOneWidget);
+    expect(find.text(l10n.publicLinksCityInstitutions), findsOneWidget);
+    expect(find.text('Moderna galerija'), findsOneWidget);
+    expect(find.text(l10n.publicLinksCityArtworks), findsOneWidget);
+    expect(find.text('River Memory'), findsOneWidget);
+  });
+}

@@ -115,6 +115,21 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     return label.trim();
   }
 
+  /// The server-built link blocks of the exact seeded entity (`presentation.links`, contract 7.7). They ride on the
+  /// first frame of a takeover and expire with the seed; no other route carries them.
+  Map<String, dynamic>? publicLinksForCanonicalPath({
+    required String type,
+    required String id,
+    required String pathname,
+  }) {
+    final presentation = publicPresentationForCanonicalPath(
+      type: type,
+      id: id,
+      pathname: pathname,
+    );
+    return _asStringMap(presentation?['links']);
+  }
+
   void seed({
     required Uri initialUri,
     required ShareDeepLinkTarget target,
