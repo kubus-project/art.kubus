@@ -10,7 +10,9 @@ const path = require('node:path');
 const test = require('node:test');
 
 const SEO_PROXY = path.join(__dirname, '..', 'web', 'seo-proxy.php');
-const DESIGN_SHA256 = '67d5646157a09d963ed6a56de79407cf6246f5923760a904b773549f463c7ce5';
+// The backend's committed takeoverStatusDesign.js (its own test pins the same value). It still has position:relative
+// and the old token fallbacks; contract 7.4 and 1.6 change them in the backend, and then both pins move together.
+const DESIGN_SHA256 = 'cc9979fc14063256eda117691b6d8f0ca56d4d55ac4fcb1aff07c94189b131f0';
 
 // A PHP constant defined as concatenated single-quoted literals (no escapes: the sync script refuses quotes and backslashes).
 const phpConstant = (source, name) => {
@@ -48,8 +50,12 @@ test('the PHP gateway section carries the same structure as the backend section,
   // the actions are hidden inline until the section fails
   const markup = /function takeoverStatusMarkup[\s\S]*?\n}\n/.exec(php)[0];
   assert.match(markup, /data-kubus-takeover-actions style="display:none"/);
-  // the label and the note are not in the markup (their design rules are removed with the next design sync)
+  // the label and the note are not in the markup, and the label has no design rule left (contract 1.8)
   assert.doesNotMatch(markup, /takeover-label|takeover-note/);
+  assert.doesNotMatch(php, /takeover-label/, 'the label rule is gone from the gateway design');
+  // the gateway's own locale helper and error documents sit after the design constants and must still be there
+  assert.match(php, /function gatewayLocale\(\): string/);
+  assert.match(php, /function sendGatewayError\(int \$status\): void/);
   // one live region, on the message only
   assert.equal(markup.match(/role="status"/g).length, 1);
   // the message sits inside the head wrapper, which closes before the trace
