@@ -238,20 +238,22 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     if (attempt.state == 'failed' && attempt.maskReviewProblem) {
       return _maskReviewProblemText(l10n, attempt.problemCode);
     }
-    // With the review gate on, a file is never refused for a face: its areas
-    // are reviewed instead. An attempt that names a face code says the faces
-    // could not be confirmed as blurred, because there is no file to remove or
-    // replace. The remove-or-replace advice is only for attempts that have no
-    // review. The backend stores a face code as needs_more_views (the Node
-    // service's NEEDS_MORE_VIEWS set), so that state is named here as well as
-    // failed, as the branch below does.
+    // An attempt with a review never refuses a file for a face: its areas are
+    // reviewed instead. A face code on such an attempt says the faces could not
+    // be confirmed as blurred, because there is no file to remove or replace.
+    // The remove-or-replace advice is only for an attempt that has no review,
+    // whatever this deployment requires. The test is the attempt's own review,
+    // not the deployment flag, so the advice and the file marks agree. The
+    // backend stores a face code as needs_more_views (the Node service's
+    // NEEDS_MORE_VIEWS set), so that state is named here as well as failed, as
+    // the branch below does.
     if (attempt.faceReviewRequired &&
-        attempt.maskReview.isRequired &&
+        attempt.maskReview.hasReview &&
         (attempt.state == 'needs_more_views' || attempt.state == 'failed')) {
       return l10n.spatialMaskReviewFaceUnconfirmed;
     }
     if (attempt.faceReviewRequired &&
-        !attempt.maskReview.isRequired &&
+        !attempt.maskReview.hasReview &&
         (attempt.state == 'needs_more_views' || attempt.state == 'failed')) {
       return l10n.spatialReconstructionFaceReview;
     }
@@ -347,14 +349,16 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     ];
   }
 
-  // Whether a file is marked for removal or replacement because of a face. With
-  // the review gate on, a face is blurred and reviewed, never removed, so the
-  // face reason does not mark the file. The Node still attaches that reason on
-  // some failure paths, and the file then reads as its usability says.
+  // Whether a file is marked for removal or replacement because of a face. An
+  // attempt with a review blurs and reviews a face, and never removes the file,
+  // so the face reason does not mark it. This is the same test as the attempt's
+  // advice in _statusText, so a mark is never shown without the advice that
+  // names it. The Node still attaches that reason on some failure paths, and the
+  // file then reads as its usability says.
   bool _isFaceReviewFile(SpatialSourceFeedback? feedback) =>
       feedback != null &&
       feedback.faceReview &&
-      !(_attempt?.maskReview.isRequired ?? false);
+      !(_attempt?.maskReview.hasReview ?? false);
 
   // Usable-view counts from the latest attempt, so the artist can see what to reshoot.
   String _fileFeedback(AppLocalizations l10n, SpatialSourceFile file) {
