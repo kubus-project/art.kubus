@@ -28,6 +28,7 @@ import '../../../widgets/avatar_widget.dart';
 import '../../../widgets/institution/institution_logo_mark.dart';
 import '../../../widgets/dashboard/kubus_dashboard_chrome.dart';
 import '../../../widgets/detail/profile_relationship_actions.dart';
+import '../../../widgets/detail/public_link_blocks.dart';
 import '../../../widgets/kubus_snackbar.dart';
 import '../../../widgets/profile/profile_identity_hero.dart';
 import '../../../widgets/empty_state_card.dart';
@@ -1055,6 +1056,21 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
         builder: _buildWithGallery,
       );
 
+  /// A venue record that has no answer signals the takeover (contract 7.5). Accounts-backed institutions have no
+  /// public page and never signal.
+  Widget _takeoverOutcome(Widget child, PublicEntityOutcome outcome) {
+    if (!InstitutionNavigation.looksLikeInstitutionRecordId(
+        widget.institutionId)) {
+      return child;
+    }
+    return PublicEntityTakeoverOutcome(
+      type: ShareEntityType.institution,
+      entityId: widget.institutionId.trim(),
+      outcome: outcome,
+      child: child,
+    );
+  }
+
   Widget _buildWithGallery(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final institution = _institution;
@@ -1065,20 +1081,40 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     final claimButton =
         showClaim ? _buildClaimButton(l10n, institution!) : null;
 
+    // The takeover's link blocks for this record (contract 3.2 and 7.7). Empty for an account-backed institution.
+    final publicLinkSections =
+        InstitutionNavigation.looksLikeInstitutionRecordId(
+      widget.institutionId,
+    )
+            ? publicInstitutionLinkSections(
+                links: publicLinksForEntity(
+                  context,
+                  type: 'institution',
+                  id: widget.institutionId.trim(),
+                ),
+                l10n: l10n,
+              )
+            : const <PublicLinkSection>[];
+
     final listing = _loading
         ? const Center(child: InlineLoading(expand: false))
         : institution == null
-            ? EmptyStateCard(
-                icon: Icons.apartment_outlined,
-                title: _error == null
-                    ? l10n.institutionDetailNotFoundTitle
-                    : l10n.institutionDetailLoadErrorTitle,
-                description: _error == null
-                    ? l10n.institutionDetailNotFoundDescription
-                    : l10n.institutionDetailLoadErrorDescription,
-                showAction: true,
-                actionLabel: l10n.commonRetry,
-                onAction: _loadInstitution,
+            ? _takeoverOutcome(
+                EmptyStateCard(
+                  icon: Icons.apartment_outlined,
+                  title: _error == null
+                      ? l10n.institutionDetailNotFoundTitle
+                      : l10n.institutionDetailLoadErrorTitle,
+                  description: _error == null
+                      ? l10n.institutionDetailNotFoundDescription
+                      : l10n.institutionDetailLoadErrorDescription,
+                  showAction: true,
+                  actionLabel: l10n.commonRetry,
+                  onAction: _loadInstitution,
+                ),
+                _error == null
+                    ? PublicEntityOutcome.notFound
+                    : PublicEntityOutcome.failed,
               )
             : ListView(
                 // Room under the content so the floating claim button never
@@ -1130,6 +1166,15 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
                     'artworks': const GalleryPanel(fallback: SizedBox.shrink()),
                   })) ...[
                     section,
+                    const SizedBox(height: KubusSpacing.lg),
+                  ],
+                  if (publicLinkSections.isNotEmpty) ...[
+                    PublicLinkBlocks(
+                      sections: publicLinkSections,
+                      onOpen: (item) {
+                        unawaited(openPublicLinkItem(context, item));
+                      },
+                    ),
                     const SizedBox(height: KubusSpacing.lg),
                   ],
                 ],

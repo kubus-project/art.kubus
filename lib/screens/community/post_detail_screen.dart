@@ -2547,11 +2547,20 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         post != null &&
         (requestedId.isEmpty || post.id == requestedId);
     if (!isExactLoadedPost && requestedId.isEmpty) return content;
+    // A load error is a failed takeover (contract 7.5): the visitor sees the failure with Retry.
+    final loadFailed = !_loading && _error != null && requestedId.isNotEmpty;
     return PublicEntityTakeoverReady(
       type: ShareEntityType.post,
       entityId: isExactLoadedPost ? post.id : requestedId,
       signalReady: isExactLoadedPost,
-      child: content,
+      child: loadFailed
+          ? PublicEntityTakeoverOutcome(
+              type: ShareEntityType.post,
+              entityId: requestedId,
+              outcome: PublicEntityOutcome.failed,
+              child: content,
+            )
+          : content,
     );
   }
 }

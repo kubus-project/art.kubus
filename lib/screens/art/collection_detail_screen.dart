@@ -315,29 +315,34 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           }
 
           if (collection == null && (error ?? '').isNotEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(DetailSpacing.xl),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.error_outline, color: scheme.error, size: 34),
-                    const SizedBox(height: DetailSpacing.md),
-                    Text(
-                      l10n.collectionDetailLoadFailedMessage,
-                      textAlign: TextAlign.center,
-                      style: KubusTypography.inter(
-                        fontSize: 14,
-                        color: scheme.onSurface.withValues(alpha: 0.75),
+            return PublicEntityTakeoverOutcome(
+              type: ShareEntityType.collection,
+              entityId: widget.collectionId,
+              outcome: PublicEntityOutcome.failed,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(DetailSpacing.xl),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.error_outline, color: scheme.error, size: 34),
+                      const SizedBox(height: DetailSpacing.md),
+                      Text(
+                        l10n.collectionDetailLoadFailedMessage,
+                        textAlign: TextAlign.center,
+                        style: KubusTypography.inter(
+                          fontSize: 14,
+                          color: scheme.onSurface.withValues(alpha: 0.75),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: DetailSpacing.lg),
-                    OutlinedButton.icon(
-                      onPressed: _reload,
-                      icon: const Icon(Icons.refresh),
-                      label: Text(l10n.commonRetry),
-                    ),
-                  ],
+                      const SizedBox(height: DetailSpacing.lg),
+                      OutlinedButton.icon(
+                        onPressed: _reload,
+                        icon: const Icon(Icons.refresh),
+                        label: Text(l10n.commonRetry),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
