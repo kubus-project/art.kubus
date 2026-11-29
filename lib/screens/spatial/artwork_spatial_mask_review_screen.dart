@@ -160,6 +160,10 @@ class _ArtworkSpatialMaskReviewScreenState
       _loading = true;
       _loadFailed = false;
       _choicesCleared = false;
+      // A failed send was made on the decisions this read replaces, so its line
+      // goes with them. The send bar shows the line for whatever decisions are on
+      // screen, and a read leaves none of the earlier ones there.
+      _submitFailed = false;
       _set = null;
       _decisions = null;
     });

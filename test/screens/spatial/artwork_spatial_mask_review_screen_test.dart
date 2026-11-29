@@ -1213,6 +1213,42 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  // A read that replaces the decisions leaves the failed-send line behind only if
+  // the line is kept: the line is about the decisions the send was made on.
+  testWidgets(
+      'a read that replaces the decisions clears the line that a send failed',
+      (tester) async {
+    postStatus = 500;
+    await mount(tester);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    await confirmSend(tester);
+    expect(
+        find.text('The decisions could not be sent. Try sending them again.'),
+        findsOneWidget);
+
+    // The artist opens a picture the Node refuses once. The review is read again
+    // on the same set, so the decisions made for the failed send are replaced.
+    pictureRefusalStatus = 409;
+    pictureRefusalCode = 'SPATIAL_MASK_REVIEW_STATE_INVALID';
+    pictureRefusalsLeft = 1;
+    await openImage(tester, 'photo_00000');
+
+    expect(
+        requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
+        2,
+        reason: 'the refused picture reads the review once more');
+    expect(
+        find.text('The decisions could not be sent. Try sending them again.'),
+        findsNothing,
+        reason: 'the failed send was made on decisions that are gone');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   // A set that awaits decisions but names no usable digest cannot be bound to
   // what the artist decides. It is unreadable (with a retry), not a closed review.
   testWidgets(
