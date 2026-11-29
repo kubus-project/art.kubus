@@ -83,10 +83,6 @@ class _ArtworkSpatialMaskReviewScreenState
   /// replaced, and it must not land after the read that followed the change.
   int _readSerial = 0;
 
-  /// The refusal the backend sends, with HTTP 422, for decisions that do not
-  /// fit the set the Node holds: a different image, region or flagged area.
-  static const _decisionInvalidCode = 'SPATIAL_MASK_REVIEW_DECISION_INVALID';
-
   /// The refusal the backend sends, with HTTP 409, when the set the decisions
   /// or a picture names is no longer the set the Node holds.
   static const _setSupersededCode = 'SPATIAL_MASK_REVIEW_SET_SUPERSEDED';
@@ -384,18 +380,22 @@ class _ArtworkSpatialMaskReviewScreenState
         if (mounted) setState(() => _busy = false);
         return;
       }
-      // A set the Node replaced refuses the decisions with 409 (or, for
-      // decisions that no longer fit, 422 decision-invalid). The choices were
+      // A set the Node replaced refuses the decisions with 409. The choices were
       // made on the set that is gone, so they are dropped, the set is read
-      // again, and the line says why (see _setSuperseded).
+      // again, and the line says why (see _readAfterSetChange).
+      //
+      // A 422 decision-invalid is not a changed set. The backend checks the set
+      // digest (409) before it validates any decision, so a decision it refuses
+      // with 422 was made on the set the Node holds now. Reading that set again
+      // would drop choices the artist made on it, and the same decisions would
+      // be refused again, so it is a failed send like any other: the decisions
+      // stay and the send can be tried again.
       //
       // Any other 409 says the review is no longer open for these decisions:
       // it was decided elsewhere, it expired, or a cancel was asked. Sending
       // again cannot help, so the review is read again and its closed state
       // shows. Its line is not about a changed set, so none is shown.
-      final setChanged = _refusedWith(error, 409, _setSupersededCode) ||
-          _refusedWith(error, 422, _decisionInvalidCode);
-      if (setChanged) {
+      if (_refusedWith(error, 409, _setSupersededCode)) {
         // The send is over, so its busy flag is cleared here, whatever the
         // reread finds. The reread may find the screen already holding another
         // set (an account switch read it again while the send was in flight),
