@@ -33915,6 +33915,12 @@ abstract class AppLocalizations {
   /// **'To send, decide every area that needs a decision and tick the notice.'**
   String get spatialMaskReviewUnfinished;
 
+  /// No description provided for @spatialMaskReviewKeepOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep at least one photo or video frame in, so the decisions can be sent.'**
+  String get spatialMaskReviewKeepOne;
+
   /// No description provided for @spatialMaskReviewSubmit.
   ///
   /// In en, this message translates to:

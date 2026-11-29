@@ -540,6 +540,44 @@ void main() {
     expect((posted!['images'] as Map)['photo_00001'], {'exclude': true});
   });
 
+  // With every photo left out nothing is left to decide, so the send bar must
+  // not ask for decisions. It says that a photo has to stay in, and the line
+  // goes once one stays.
+  testWidgets(
+      'leaving every photo out says one must stay in, not that areas need a decision',
+      (tester) async {
+    await mount(tester);
+    await tickNotice(tester);
+    for (final name in ['photo_00000', 'photo_00001', 'photo_00002']) {
+      await openImage(tester, name);
+      await tester.tap(find.text('Leave this photo out'));
+      await tester.pump();
+      await tester.pageBack();
+      await finishRoute(tester);
+    }
+    expect(
+        find.text(
+            'Keep at least one photo or video frame in, so the decisions can be sent.'),
+        findsOneWidget);
+    expect(
+        find.text(
+            'To send, decide every area that needs a decision and tick the notice.'),
+        findsNothing);
+    expect(sendButton(tester).onPressed, isNull);
+
+    await openImage(tester, 'photo_00001');
+    await tester.tap(find.text('Leave this photo out'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    expect(
+        find.text(
+            'Keep at least one photo or video frame in, so the decisions can be sent.'),
+        findsNothing);
+    expect(sendButton(tester).onPressed, isNotNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   // A flagged area of a left-out photo needs no decision, so it must not ask for
   // one: its status, its outline and its instruction say it is left out.
   testWidgets(

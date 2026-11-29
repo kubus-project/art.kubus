@@ -68,6 +68,16 @@ void main() {
         'Izvirnik je namenoma prikazan v nizki ločljivosti.');
   });
 
+  // The send bar says this when every photo is left out: it names the one thing
+  // the send needs, since no area is left to decide.
+  test('a send with every photo left out says one photo or frame must stay in',
+      () {
+    expect(en.spatialMaskReviewKeepOne,
+        'Keep at least one photo or video frame in, so the decisions can be sent.');
+    expect(sl.spatialMaskReviewKeepOne,
+        'Ohrani vsaj eno fotografijo ali sličico iz videa, da lahko pošlješ odločitve.');
+  });
+
   test('blurred-area counts follow Slovenian plural forms', () {
     expect(sl.spatialMaskReviewTileBlurred(1), '1 zamegljeno območje');
     expect(sl.spatialMaskReviewTileBlurred(2), '2 zamegljeni območji');

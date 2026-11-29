@@ -8303,6 +8303,7 @@
   "spatialMaskReviewNotice": "Keep all faces blurred unless the person whose face it is has given permission.",
   "spatialMaskReviewNoticeAccept": "I have read the notice, and my decisions follow it.",
   "spatialMaskReviewUnfinished": "To send, decide every area that needs a decision and tick the notice.",
+  "spatialMaskReviewKeepOne": "Keep at least one photo or video frame in, so the decisions can be sent.",
   "spatialMaskReviewSubmit": "Send decisions",
   "spatialMaskReviewSummaryTitle": "Send these decisions?",
   "spatialMaskReviewSummaryBody": "Once sent, the decisions cannot be changed. Processing then continues with them.",

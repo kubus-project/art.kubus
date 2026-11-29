@@ -19739,6 +19739,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Pred pošiljanjem se odloči o vseh območjih, ki čakajo na odločitev, in potrdi obvestilo.';
 
   @override
+  String get spatialMaskReviewKeepOne =>
+      'Ohrani vsaj eno fotografijo ali sličico iz videa, da lahko pošlješ odločitve.';
+
+  @override
   String get spatialMaskReviewSubmit => 'Pošlji odločitve';
 
   @override

@@ -8221,6 +8221,7 @@
   "spatialMaskReviewNotice": "Vsi obrazi naj ostanejo zamegljeni, razen če je oseba dovolila, da je njen obraz viden.",
   "spatialMaskReviewNoticeAccept": "Obvestilo razumem in ga pri svojih odločitvah upoštevam.",
   "spatialMaskReviewUnfinished": "Pred pošiljanjem se odloči o vseh območjih, ki čakajo na odločitev, in potrdi obvestilo.",
+  "spatialMaskReviewKeepOne": "Ohrani vsaj eno fotografijo ali sličico iz videa, da lahko pošlješ odločitve.",
   "spatialMaskReviewSubmit": "Pošlji odločitve",
   "spatialMaskReviewSummaryTitle": "Želiš poslati te odločitve?",
   "spatialMaskReviewSummaryBody": "Ko jih pošlješ, jih ni več mogoče spremeniti. Obdelava se nato nadaljuje z njimi.",

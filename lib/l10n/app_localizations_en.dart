@@ -19548,6 +19548,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'To send, decide every area that needs a decision and tick the notice.';
 
   @override
+  String get spatialMaskReviewKeepOne =>
+      'Keep at least one photo or video frame in, so the decisions can be sent.';
+
+  @override
   String get spatialMaskReviewSubmit => 'Send decisions';
 
   @override

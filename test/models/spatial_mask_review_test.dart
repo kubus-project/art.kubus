@@ -396,7 +396,10 @@ void main() {
             ..setLeftOut('photo_00000', true)
             ..setLeftOut('photo_00001', true);
       expect(decisions.canSend, isFalse);
+      // Nothing is left to decide, so the screen says a photo must stay in.
+      expect(decisions.keepsAnyImage, isFalse);
       decisions.setLeftOut('photo_00001', false);
+      expect(decisions.keepsAnyImage, isTrue);
       expect(decisions.canSend, isTrue);
     });
 
