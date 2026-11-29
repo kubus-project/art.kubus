@@ -318,7 +318,11 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
             return PublicEntityTakeoverOutcome(
               type: ShareEntityType.collection,
               entityId: widget.collectionId,
-              outcome: PublicEntityOutcome.failed,
+              // The API's 404 or 410 is a definitive not-found (contract 7.5);
+              // any other error is a failed load that keeps Retry.
+              outcome: collectionsProvider.isNotFound(widget.collectionId)
+                  ? PublicEntityOutcome.notFound
+                  : PublicEntityOutcome.failed,
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(DetailSpacing.xl),

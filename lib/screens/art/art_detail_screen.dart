@@ -34,6 +34,7 @@ import '../../services/contextual_auth_gate.dart';
 import '../../services/map_data_controller.dart';
 import '../../services/nft_minting_service.dart';
 import '../../services/profile_package_mutation_tracker.dart';
+import '../../services/public_entity_load_outcome.dart';
 import '../../models/collectible.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_editorial_hold_message.dart';
@@ -191,6 +192,8 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
   String? _prefetchedAttendanceMarkerId;
   bool _artworkLoading = true;
   String? _artworkError;
+  // The API answered 404 or 410: the app's not-found screen, not a failed load.
+  bool _artworkNotFound = false;
   final Set<String> _deleteDialogOpenArtworkIds = <String>{};
   final Set<String> _deleteInFlightArtworkIds = <String>{};
   final Set<String> _deleteDialogOpenCommentIds = <String>{};
@@ -351,7 +354,8 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
           );
         }
 
-        if (artwork == null ||
+        if (_artworkNotFound ||
+            artwork == null ||
             (widget.publicEntityType == ShareEntityType.nft &&
                 (!artwork.isNft || !artwork.isPublic || !artwork.isActive))) {
           return _holdEntryUrl(
@@ -517,15 +521,18 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
         setState(() {
           _artworkLoading = true;
           _artworkError = null;
+          _artworkNotFound = false;
         });
       }
       final refreshed =
           await provider.refreshArtworkDetailMetadata(widget.artworkId);
       if (!mounted) return;
       if (refreshed == null) {
+        final notFound = provider.detailRefreshFoundNotFound(widget.artworkId);
         setState(() {
           _artworkLoading = false;
-          _artworkError = l10n.artDetailLoadFailedMessage;
+          _artworkNotFound = notFound;
+          _artworkError = notFound ? null : l10n.artDetailLoadFailedMessage;
         });
         return;
       }
@@ -549,6 +556,7 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
       setState(() {
         _artworkLoading = true;
         _artworkError = null;
+        _artworkNotFound = false;
       });
     }
 
@@ -561,8 +569,12 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
       );
     } catch (e) {
       if (!mounted) return;
+      // Only the API's own 404 or 410 says the artwork is gone. Any other
+      // error is a failed load and keeps Retry (contract 7.5).
+      final notFound = isEntityNotFoundError(e);
       setState(() {
-        _artworkError = l10n.artDetailLoadFailedMessage;
+        _artworkNotFound = notFound;
+        _artworkError = notFound ? null : l10n.artDetailLoadFailedMessage;
       });
     } finally {
       if (mounted) {
