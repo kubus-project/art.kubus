@@ -12,7 +12,7 @@ const test = require('node:test');
 const SEO_PROXY = path.join(__dirname, '..', 'web', 'seo-proxy.php');
 // The design the backend must carry for contract 7.4 (fixed status panel) and 1.6 (app tokens, no retired fallbacks).
 // The backend's takeoverStatusDesign.js is outside this worktree: lane B applies the patch in the lane A output folder
-// (lanes/A-app-shell/backend-takeover-design.patch), and its own pin moves to this same value in that commit.
+// (lanes/A-app-shell/lane-b-handoff/), and its own pin moves to this same value in that commit.
 const DESIGN_SHA256 = '6bf6ce266d9a20c793838a428d4519f75bf58c5f891824f1aafd8c8a9a480822';
 
 // A PHP constant defined as concatenated single-quoted literals (no escapes: the sync script refuses quotes and backslashes).
