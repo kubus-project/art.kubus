@@ -109,7 +109,7 @@ test('no shell links to the Cities hub before the backend ships it (contract 9.3
   }
 });
 
-test('the home links leave with the splash after the first Flutter frame', () => {
+test('a shell without its home links nav fails the Slovene derivation loudly', () => {
   assert.throws(() => localeShell(root.replace(/<nav id="kubus-home-links"[\s\S]*?<\/nav>/, ''), 'sl'), /home links nav/);
 });
 
