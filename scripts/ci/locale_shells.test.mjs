@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
+import vm from 'node:vm';
 
 import { localeShell, localeShells } from '../deploy/locale_shells.mjs';
 
@@ -100,6 +101,45 @@ test('the shell home links are real anchors to the six hubs, English on / and /e
 });
 
 test('the home links leave with the splash after the first Flutter frame', () => {
-  assert.match(root, /document\.getElementById\("kubus-home-links"\)\?\.remove\(\);/);
   assert.throws(() => localeShell(root.replace(/<nav id="kubus-home-links"[\s\S]*?<\/nav>/, ''), 'sl'), /home links nav/);
+});
+
+// Runs the splash script of the shell (the inline script of web/index.html) against a small DOM stub. The script
+// runs as the page would: its <head> part sees the pathname, and the listener for the first frame is captured.
+function runShellScript(pathname) {
+  const splashScript = get(root, /<script id="splash-screen-script">([\s\S]*?)<\/script>/);
+  assert.ok(splashScript, 'the shell carries the splash script');
+  const listeners = {};
+  const removed = [];
+  const attributes = new Map();
+  const documentElement = { setAttribute: (name, value) => attributes.set(name, value) };
+  const element = (id) => (['splash', 'splash-branding', 'kubus-home-links'].includes(id) ? { remove: () => removed.push(id) } : null);
+  const context = {
+    window: { location: { pathname }, addEventListener: (type, listener) => { listeners[type] = listener; } },
+    document: { documentElement, body: { style: {} }, getElementById: element },
+  };
+  vm.runInNewContext(splashScript, context);
+  return {
+    attributes,
+    firstFrame: () => listeners['flutter-first-frame']?.(),
+    removed,
+  };
+}
+
+test('the home links show on the home routes and are marked off on every other shell route before first paint', () => {
+  for (const home of ['/', '/en', '/en/', '/sl', '/sl/']) {
+    assert.equal(runShellScript(home).attributes.has('data-kubus-app-route'), false, `${home} keeps the hub links`);
+  }
+  for (const app of ['/map', '/en/map', '/sl/zemljevid', '/en/artworks/0e8c3a52-0000-4000-8000-000000000000', '/sl/mesta']) {
+    assert.equal(runShellScript(app).attributes.get('data-kubus-app-route'), '', `${app} hides the English hub links`);
+  }
+  // The rule that hides them is on the page, with a specificity above the nav's own display rule.
+  assert.match(root, /html\[data-kubus-app-route\] \.kubus-home-links \{ display: none; \}/);
+});
+
+test('the home links leave with the splash after the first Flutter frame', () => {
+  const shell = runShellScript('/en');
+  assert.deepEqual(shell.removed, [], 'nothing is removed before the first frame');
+  shell.firstFrame();
+  assert.deepEqual(shell.removed.sort(), ['kubus-home-links', 'splash', 'splash-branding'].sort());
 });

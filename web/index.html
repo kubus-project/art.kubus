@@ -438,8 +438,17 @@
       outline: 3px solid #4ECDC4;
       outline-offset: 3px;
     }
+    /* The hub links belong to the home routes only. The script in <head> marks every other shell route before the
+       first paint, so /map and the other app routes never show the English hub links. */
+    html[data-kubus-app-route] .kubus-home-links { display: none; }
   </style>
   <script id="splash-screen-script">
+    (function () {
+      var path = window.location.pathname;
+      var home = path === "/" || path === "/en" || path === "/en/" || path === "/sl" || path === "/sl/";
+      if (!home) document.documentElement.setAttribute("data-kubus-app-route", "");
+    })();
+
     function removeSplashFromWeb() {
       document.getElementById("splash")?.remove();
       document.getElementById("splash-branding")?.remove();
