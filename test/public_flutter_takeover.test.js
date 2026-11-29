@@ -9,20 +9,25 @@ const TAKEOVER_JS = path.join(__dirname, '..', 'web', 'public_flutter_takeover.j
 const SEO_PROXY = path.join(__dirname, '..', 'web', 'seo-proxy.php');
 const CAPABILITY_JS = path.join(__dirname, '..', 'web', 'takeover_capability.js');
 
+// `loading` is the pending message (contract 7.2). `app` is the visible text of the app link: the wordmark's
+// "kubus" is its own element, so the link text is read with labelText().
 const COPY = {
   en: {
-    loading: 'The world of art is coming into focus…',
-    failure: "The world of art couldn't open this time. Try refreshing the page or come back later.",
+    loading: 'Preparing the full interactive experience.',
+    failure: 'Something went wrong',
     retry: 'Retry',
-    app: 'Go to app',
+    app: 'Open in art.kubus',
   },
   sl: {
-    loading: 'Svet umetnosti se izrisuje …',
-    failure: 'Svet umetnosti se tokrat ni mogel odpreti. Poskusite osvežiti stran ali se vrnite pozneje.',
+    loading: 'Pripravljamo celotno interaktivno izkušnjo.',
+    failure: 'Nekaj je šlo narobe',
     retry: 'Poskusi znova',
-    app: 'Pojdi v aplikacijo',
+    app: 'Odpri v art.kubusu',
   },
 };
+
+// The visible text of an element, including the wordmark element inside the app link.
+const labelText = (node) => [node.textContent, ...node.children.map(labelText)].join('');
 
 // A small DOM: tree, attributes, dataset, events, and the selector forms the takeover script uses
 // (an optional tag followed by [attr] / [attr="v"] / [attr*="v"] clauses). Anything else throws,
@@ -190,14 +195,13 @@ function backendStatus(locale, { appHref = `/map?lang=${locale}` } = {}) {
     'data-loading-text': copy.loading,
     'data-failure-text': copy.failure,
     'data-refresh-label': copy.retry,
-    'data-app-label': copy.app,
     'data-app-href': appHref,
     hidden: '',
   });
   section.appendChild(element('span', {
     'data-kubus-takeover-message': '', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true',
   }, copy.loading));
-  const actions = element('span', { class: 'takeover-actions', 'data-kubus-takeover-actions': '' });
+  const actions = element('span', { class: 'takeover-actions', 'data-kubus-takeover-actions': '', style: 'display:none' });
   actions.appendChild(element('button', { type: 'button', 'data-kubus-takeover-refresh': '' }, copy.retry));
   actions.appendChild(element('a', { 'data-kubus-takeover-app': '', href: `/map?lang=${locale}` }, copy.app));
   section.appendChild(actions);
@@ -698,22 +702,34 @@ test('a resolved signal after the exact entity is ready changes nothing', () => 
   assert.equal(page.marks.includes('public_entity_ready'), true);
 });
 
-test('Go to app defaults to the locale map route for en and sl, in both the backend and PHP paths', () => {
+test('the app link defaults to the locale map route for en and sl, in both the backend and PHP paths', () => {
   for (const locale of ['en', 'sl']) {
     const backend = buildPage(locale);
     assert.equal(backend.appLink.getAttribute('href'), `/map?lang=${locale}`);
     const gateway = buildPage(locale, { status: 'none' });
     assert.equal(gateway.appLink.getAttribute('href'), `/map?lang=${locale}`);
-    assert.equal(gateway.appLink.textContent, COPY[locale].app);
+    assert.equal(labelText(gateway.appLink), COPY[locale].app);
   }
 });
 
-test('Go to app keeps a safe same-origin path from the markup', () => {
+test('the pending panel shows no actions and no link; the failed state shows them', () => {
+  for (const locale of ['en', 'sl']) {
+    const page = buildPage(locale, { status: 'none', bootstrapElement: true });
+    assert.equal(page.actions.style.display, 'none', 'pending: the actions group is hidden');
+    assert.equal(page.message.textContent, COPY[locale].loading);
+    page.global.kubusPublicTakeover.fail();
+    assert.equal(page.status.dataset.state, 'failed');
+    assert.equal(page.actions.style.display, '', 'failed: the actions group is shown');
+    assert.equal(page.message.textContent, COPY[locale].failure);
+  }
+});
+
+test('the app link keeps a safe same-origin path from the markup', () => {
   const page = buildPage('en', { appHref: '/community?lang=en' });
   assert.equal(page.appLink.getAttribute('href'), '/community?lang=en');
 });
 
-test('Go to app rejects protocol-relative, absolute, non-path and own-entity addresses', () => {
+test('the app link rejects protocol-relative, absolute, non-path and own-entity addresses', () => {
   const unsafe = [
     '//evil.example/map',
     '/\\evil.example/map',
@@ -764,7 +780,7 @@ test('the PHP gateway path (no section in the page) gets one section, placed aft
   assert.equal(section.dataset.state, 'loading');
   assert.equal(page.message.textContent, COPY.en.loading);
   assert.equal(page.refreshButton.textContent, COPY.en.retry);
-  assert.equal(page.appLink.textContent, COPY.en.app);
+  assert.equal(labelText(page.appLink), COPY.en.app);
 });
 
 test('the PHP gateway path with no header inserts the section as the first child of the public document', () => {
@@ -788,27 +804,34 @@ test('EN and SL strings for the created section', () => {
   const sl = buildPage('sl', { status: 'none' });
   assert.equal(sl.message.textContent, COPY.sl.loading);
   assert.equal(sl.refreshButton.textContent, COPY.sl.retry);
-  assert.equal(sl.appLink.textContent, COPY.sl.app);
+  assert.equal(labelText(sl.appLink), COPY.sl.app);
   sl.global.kubusPublicTakeover.fail();
   assert.equal(sl.message.textContent, COPY.sl.failure);
 
   const en = buildPage('en', { status: 'none' });
   assert.equal(en.message.textContent, COPY.en.loading);
   assert.equal(en.refreshButton.textContent, COPY.en.retry);
-  assert.equal(en.appLink.textContent, COPY.en.app);
+  assert.equal(labelText(en.appLink), COPY.en.app);
   en.global.kubusPublicTakeover.fail();
   assert.equal(en.message.textContent, COPY.en.failure);
 });
 
-test('the Slovene section copy is the one the gateway emits (static parity)', () => {
+test('the copy is the one the gateway emits (static parity)', () => {
   const js = fs.readFileSync(TAKEOVER_JS, 'utf8');
   const php = fs.readFileSync(SEO_PROXY, 'utf8');
+  // The app link's wordmark is markup in the gateway and two constants in the script (bold italic, contract 1.10).
+  const appMarkup = { en: 'Open in art.<strong><em>kubus</em></strong>', sl: 'Odpri v art.<strong><em>kubusu</em></strong>' };
+  const appParts = { en: ['Open in art.', 'kubus'], sl: ['Odpri v art.', 'kubusu'] };
   for (const locale of ['en', 'sl']) {
-    for (const key of ['loading', 'failure', 'retry', 'app']) {
+    for (const key of ['loading', 'failure', 'retry']) {
       assert.ok(js.includes(COPY[locale][key]), `takeover script has ${locale} ${key}`);
       assert.ok(php.includes(COPY[locale][key]), `gateway has ${locale} ${key}`);
     }
+    assert.ok(php.includes(appMarkup[locale]), `gateway has the ${locale} app label`);
+    assert.ok(js.includes(`"${appParts[locale][0]}"`) && js.includes(`"${appParts[locale][1]}"`), `takeover script has the ${locale} app label`);
   }
+  assert.doesNotMatch(php, /THE WORLD IS OPENING|SVET UMETNOSTI SE ODPIRA|coming into focus|Go to app/);
+  assert.doesNotMatch(js, /coming into focus|Go to app|couldn't open/);
 });
 
 test('the takeover script never leaves a failed section without its actions', () => {

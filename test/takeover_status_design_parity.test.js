@@ -27,34 +27,35 @@ test('the PHP gateway carries the pinned WORLD HANDOFF design, byte for byte', (
   assert.equal(hash, DESIGN_SHA256, 'run scripts/sync_takeover_status_design.mjs <backend> and update both pinned hashes');
 });
 
-test('the PHP gateway section carries the same structure and copy as the backend section', () => {
+test('the PHP gateway section carries the same structure as the backend section, without the label or note', () => {
   const php = fs.readFileSync(SEO_PROXY, 'utf8');
   for (const copy of [
-    'THE WORLD IS OPENING',
-    'Preparing the full interactive experience. You can keep exploring this page while it loads.',
-    'SVET UMETNOSTI SE ODPIRA',
-    'Pripravljamo celotno interaktivno izkušnjo. Med nalaganjem lahko še naprej raziskujete to stran.',
+    'Preparing the full interactive experience.',
+    'Pripravljamo celotno interaktivno izkušnjo.',
   ]) {
     assert.ok(php.includes(copy), `gateway has ${copy}`);
   }
+  assert.doesNotMatch(php, /THE WORLD IS OPENING|SVET UMETNOSTI SE ODPIRA/, 'the uppercase label copy is gone (contract 1.8)');
   assert.match(php, /\. KUBUS_TAKEOVER_GLOBE_SVG/);
-  assert.match(php, /class="takeover-label"/);
-  assert.match(php, /class="takeover-note"/);
   assert.match(php, /class="takeover-trace" aria-hidden="true"/);
-  // the same child order as the backend: globe, head (label, message), note, trace, actions
-  const order = ['KUBUS_TAKEOVER_GLOBE_SVG', 'class="takeover-head"', 'class="takeover-label"', 'data-kubus-takeover-message', 'class="takeover-note"', 'class="takeover-trace"', 'data-kubus-takeover-actions'].map((needle) => {
+  // child order: globe, head (message), trace, actions
+  const order = ['KUBUS_TAKEOVER_GLOBE_SVG', 'class="takeover-head"', 'data-kubus-takeover-message', 'class="takeover-trace"', 'data-kubus-takeover-actions'].map((needle) => {
     const index = php.indexOf(needle, php.indexOf('function takeoverStatusMarkup'));
     assert.ok(index > 0, `${needle} in the gateway markup`);
     return index;
   });
   assert.deepEqual(order, [...order].sort((x, y) => x - y), 'child order matches the backend');
-  // one live region, on the message only
+  // the actions are hidden inline until the section fails
   const markup = /function takeoverStatusMarkup[\s\S]*?\n}\n/.exec(php)[0];
+  assert.match(markup, /data-kubus-takeover-actions style="display:none"/);
+  // the label and the note are not in the markup (their design rules are removed with the next design sync)
+  assert.doesNotMatch(markup, /takeover-label|takeover-note/);
+  // one live region, on the message only
   assert.equal(markup.match(/role="status"/g).length, 1);
-  // label and message sit inside the head wrapper, and the wrapper closes before the note
+  // the message sits inside the head wrapper, which closes before the trace
   assert.match(
     markup,
-    /'<span class="takeover-head">'[\s\S]*?class="takeover-label"[\s\S]*?data-kubus-takeover-message[\s\S]*?'<\/span>'\s*\.\s*'<span class="takeover-note">'/,
-    'label and message are inside takeover-head, which closes before the note',
+    /'<span class="takeover-head">'[\s\S]*?data-kubus-takeover-message[\s\S]*?'<\/span>'\s*\.\s*'<\/span>'\s*\.\s*'<span class="takeover-trace"/,
+    'the message is inside takeover-head, which closes before the trace',
   );
 });
