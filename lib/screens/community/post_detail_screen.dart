@@ -21,6 +21,7 @@ import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/keyboard_inset_padding.dart';
 import '../../models/pending_action_intent.dart';
 import '../../services/backend_api_service.dart';
+import '../../services/public_entity_load_outcome.dart';
 import '../../services/community_post_save_controller.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/profile_package_mutation_tracker.dart';
@@ -92,6 +93,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   CommunityPost? _post;
   bool _loading = true;
   String? _error;
+  // The API answered 404 or 410: the post is gone, which is not a failed load.
+  bool _errorNotFound = false;
   final TextEditingController _commentController = TextEditingController();
   String? _replyToCommentId;
   String? _replyToAuthorName;
@@ -301,6 +304,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _errorNotFound = false;
     });
     try {
       final savedItemsProvider = context.read<SavedItemsProvider>();
@@ -346,6 +350,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       if (!mounted) return;
       final l10n = AppLocalizations.of(context)!;
       setState(() {
+        _errorNotFound = isEntityNotFoundError(e);
         _error = l10n.postDetailLoadPostFailedMessage;
         _loading = false;
       });
@@ -2547,7 +2552,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         post != null &&
         (requestedId.isEmpty || post.id == requestedId);
     if (!isExactLoadedPost && requestedId.isEmpty) return content;
-    // A load error is a failed takeover (contract 7.5): the visitor sees the failure with Retry.
+    // A load error settles the takeover (contract 7.5): the API's 404 or 410 is a
+    // not-found, any other error a failed load that keeps Retry.
     final loadFailed = !_loading && _error != null && requestedId.isNotEmpty;
     return PublicEntityTakeoverReady(
       type: ShareEntityType.post,
@@ -2557,7 +2563,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ? PublicEntityTakeoverOutcome(
               type: ShareEntityType.post,
               entityId: requestedId,
-              outcome: PublicEntityOutcome.failed,
+              outcome: _errorNotFound
+                  ? PublicEntityOutcome.notFound
+                  : PublicEntityOutcome.failed,
               child: content,
             )
           : content,
