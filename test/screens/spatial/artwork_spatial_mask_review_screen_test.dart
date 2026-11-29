@@ -1249,6 +1249,32 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  // A picture loaded on the set is a new event for its own refusal, and only for
+  // its own. The name of another picture may begin with its name, so the loaded
+  // one must not clear the record of that other picture: the other is still a
+  // repeat, and is not read a third time.
+  testWidgets(
+      'a loaded picture does not clear the repeat guard of a picture whose name begins with its name',
+      (tester) async {
+    pictureRefusalStatus = 409;
+    pictureRefusalCode = 'SPATIAL_MASK_REVIEW_STATE_INVALID';
+    pictureRefusedName = 'photo_00002|x';
+    await mount(
+      tester,
+      set: _set(images: [
+        _image('photo_00002', 'IMG_3.jpg', [_region(0, 'flagged')]),
+        _image('photo_00002|x', 'IMG_4.jpg', [_region(0, 'flagged')]),
+      ]),
+    );
+    expect(
+        requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
+        2,
+        reason: 'the refused picture is read once more, and no third time');
+    expect(find.text('The review could not be loaded. Try again.'),
+        findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   // A set that awaits decisions but names no usable digest cannot be bound to
   // what the artist decides. It is unreadable (with a retry), not a closed review.
   testWidgets(

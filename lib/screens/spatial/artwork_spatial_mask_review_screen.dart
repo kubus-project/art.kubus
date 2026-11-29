@@ -15,6 +15,12 @@ import '../../widgets/spatial/spatial_account_rebuild.dart';
 /// narrower than this and is unchanged.
 const double _maskDetailMaxWidth = 880;
 
+/// A picture the Node refused for the review's state: the set it was asked for,
+/// the picture's name and the refusal's code. It is a record, not a string joined
+/// with a separator, because a picture's name may hold any character, a `|`
+/// included: a joined key would let one picture's record stand for another's.
+typedef _PictureRefusal = ({String set, String name, String code});
+
 /// The artist's decision on the blurred areas of one attempt, before it trains.
 ///
 /// The requester's Node masked every face it found and kept the unmasked
@@ -99,14 +105,13 @@ class _ArtworkSpatialMaskReviewScreenState
   /// shows, since its decisions belong to that set alone.
   Route<void>? _detailRoute;
 
-  /// The pictures the Node refused for the review's state, each keyed by its set,
-  /// its name and the refusal's code (see [_pictureRefusalKey]). A picture refused
-  /// again on the same set before it has loaded on that set is a repeat: the Node
-  /// gave that set the same answer already, so another read would only repeat the
-  /// refusal and the screen would loop. A picture that has loaded since is a new
-  /// event, so its later refusal reads the review again. Every read other than one
-  /// a refused picture starts clears these (see [_load]).
-  final Set<String> _pictureRefusals = <String>{};
+  /// The pictures the Node refused for the review's state. A picture refused again
+  /// on the same set, with the same code, before it has loaded on that set is a
+  /// repeat: the Node gave that set the same answer already, so another read would
+  /// only repeat the refusal and the screen would loop. A picture that has loaded
+  /// since is a new event, so its later refusal reads the review again. Every read
+  /// other than one a refused picture starts clears these (see [_load]).
+  final Set<_PictureRefusal> _pictureRefusals = <_PictureRefusal>{};
 
   bool get _inSession => mounted && _api.isSessionOfAccount(_accountKey);
 
@@ -261,9 +266,10 @@ class _ArtworkSpatialMaskReviewScreenState
       );
       if (!_readable) throw StateError('Mask review session changed');
       // The Node serves this picture again, so a refusal of it later is a change
-      // under the screen, not a repeat (see [_pictureRefusals]).
+      // under the screen, not a repeat (see [_pictureRefusals]). Only this
+      // picture's own records go: another picture's name may begin with this one.
       _pictureRefusals.removeWhere(
-          (key) => key.startsWith(_pictureRefusalKey(reviewSet, image.name)));
+          (refusal) => refusal.set == reviewSet && refusal.name == image.name);
       return bytes;
     } catch (error) {
       if (_refusedWith(error, 409, _setSupersededCode)) {
@@ -327,12 +333,6 @@ class _ArtworkSpatialMaskReviewScreenState
     return null;
   }
 
-  /// The key of a picture refused for the review's state: the set it was asked
-  /// for, the picture's name and, once a refusal has the code, the code. Without
-  /// a code the key is the prefix of every refusal of that picture on that set.
-  String _pictureRefusalKey(String digest, String name, [String? code]) =>
-      code == null ? '$digest|$name|' : '$digest|$name|$code';
-
   /// A picture refused for the review's state reads the review again, exactly as
   /// a refused send does, and then shows what that read says: the closed line
   /// when the review is closed, the pictures when it is still open. Only the
@@ -354,8 +354,11 @@ class _ArtworkSpatialMaskReviewScreenState
   Future<void> _readAfterPictureRefusal(
       SpatialMaskDecisions decisions, String name, String code) async {
     if (!mounted || !_readable) return;
-    final repeat = !_pictureRefusals
-        .add(_pictureRefusalKey(decisions.manifestSha256, name, code));
+    final repeat = !_pictureRefusals.add((
+      set: decisions.manifestSha256,
+      name: name,
+      code: code,
+    ));
     if (!identical(_decisions, decisions)) return;
     _closeDetail();
     if (repeat) {
