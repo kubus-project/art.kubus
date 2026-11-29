@@ -10,9 +10,10 @@ const path = require('node:path');
 const test = require('node:test');
 
 const SEO_PROXY = path.join(__dirname, '..', 'web', 'seo-proxy.php');
-// The backend's committed takeoverStatusDesign.js (its own test pins the same value). It still has position:relative
-// and the old token fallbacks; contract 7.4 and 1.6 change them in the backend, and then both pins move together.
-const DESIGN_SHA256 = 'cc9979fc14063256eda117691b6d8f0ca56d4d55ac4fcb1aff07c94189b131f0';
+// The design the backend must carry for contract 7.4 (fixed status panel) and 1.6 (app tokens, no retired fallbacks).
+// The backend's takeoverStatusDesign.js is outside this worktree: lane B applies the patch in the lane A output folder
+// (lanes/A-app-shell/backend-takeover-design.patch), and its own pin moves to this same value in that commit.
+const DESIGN_SHA256 = '6bf6ce266d9a20c793838a428d4519f75bf58c5f891824f1aafd8c8a9a480822';
 
 // A PHP constant defined as concatenated single-quoted literals (no escapes: the sync script refuses quotes and backslashes).
 const phpConstant = (source, name) => {
@@ -64,4 +65,42 @@ test('the PHP gateway section carries the same structure as the backend section,
     /'<span class="takeover-head">'[\s\S]*?data-kubus-takeover-message[\s\S]*?'<\/span>'\s*\.\s*'<\/span>'\s*\.\s*'<span class="takeover-trace"/,
     'the message is inside takeover-head, which closes before the trace',
   );
+});
+
+const cssOf = () => phpConstant(fs.readFileSync(SEO_PROXY, 'utf8'), 'KUBUS_TAKEOVER_STATUS_CSS');
+
+test('contract 7.4: the status panel is position:fixed on every width, so it takes no layout space', () => {
+  const css = cssOf();
+  const base = /#flutter-takeover-status\{box-sizing:border-box;[^}]*\}/.exec(css)?.[0];
+  assert.ok(base, 'the base status rule is in the design');
+  assert.match(base, /position:fixed/, 'phones: a bottom sheet');
+  assert.doesNotMatch(base, /position:relative/, 'no relative panel: it would push the h1 down');
+  const wide = /@media\(min-width:760px\)\{#flutter-takeover-status\{([^}]*)\}/.exec(css)?.[1];
+  assert.ok(wide, 'the wide rule is in the design');
+  assert.match(wide, /position:fixed/, 'wide: still fixed');
+  assert.match(wide, /right:1\.5rem;bottom:1\.5rem/, 'wide: bottom right');
+});
+
+test('contract 1.6: the status tokens are the app tokens in each colour scheme, and no retired colour is left', () => {
+  const css = cssOf();
+  const [light, dark] = css.split('@media(prefers-color-scheme:dark)');
+  assert.ok(dark, 'the dark values are under prefers-color-scheme: dark');
+  // the app's values (lib/utils/design_tokens.dart); the test is the gateway's share of contract 1.6
+  const tokens = [
+    ['--s-text', '--color-text', '#11181b', '#eaece7'],
+    ['--s-muted', '--color-muted', '#465357', '#a3afb3'],
+    ['--s-accent', '--color-accent', '#00766a', '#4ecdc4'],
+    ['--s-on', '--color-on-accent', '#ffffff', '#090c0e'],
+    ['--s-rule', '--color-border', '#b9c2c1', '#344147'],
+    ['--s-bg', '--color-bg', '#eaece7', '#090c0e'],
+    ['--s-focus', '--color-focus', '#00766a', '#4ecdc4'],
+  ];
+  for (const [name, docToken, lightHex, darkHex] of tokens) {
+    assert.ok(light.includes(`${name}:var(${docToken},${lightHex})`), `light ${name} is ${lightHex}`);
+    assert.ok(dark.includes(`${name}:var(${docToken},${darkHex})`), `dark ${name} is ${darkHex}`);
+  }
+  const retired = ['#315b4d', '#20251f', '#626b61', '#c9cec3', '#f4f5f1', '#fff', '#0969da', '#aeb8ab', '#9ac4ae', '#06211f', '#3a433b', '#151915', '#eef1e9', '#9bc2ff'];
+  for (const hex of retired) {
+    assert.doesNotMatch(css.toLowerCase(), new RegExp(`${hex}\\b`), `the retired ${hex} is gone (contract 1.6)`);
+  }
 });
