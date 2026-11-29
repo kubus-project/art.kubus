@@ -399,11 +399,51 @@
       bottom: 0;
       right: 0;
     }
+
+    /* Hub links for the first paint, before Flutter draws. They are real anchors, so they work without
+       JavaScript, and they leave with the splash once the first frame is painted. */
+    @font-face {
+      font-family: "kubus-shell-sofia";
+      font-style: normal;
+      font-weight: 400 700;
+      font-display: swap;
+      src: url("seo-fonts/sofia-sans-latin.woff2") format("woff2");
+    }
+    .kubus-home-links {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 2;
+      box-sizing: border-box;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 4px 20px;
+      padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+      font-family: "kubus-shell-sofia", "Sofia Sans", system-ui, sans-serif;
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.5;
+    }
+    .kubus-home-links a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      color: #EAECE7;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .kubus-home-links a:focus-visible {
+      outline: 3px solid #4ECDC4;
+      outline-offset: 3px;
+    }
   </style>
   <script id="splash-screen-script">
     function removeSplashFromWeb() {
       document.getElementById("splash")?.remove();
       document.getElementById("splash-branding")?.remove();
+      document.getElementById("kubus-home-links")?.remove();
       document.body.style.background = "transparent";
     }
 
@@ -415,6 +455,14 @@
   </script>
 </head>
 <body>
+  <nav id="kubus-home-links" class="kubus-home-links" aria-label="Main">
+    <a href="/en/artworks">Artworks</a>
+    <a href="/en/artists">Artists</a>
+    <a href="/en/institutions">Institutions</a>
+    <a href="/en/cities">Cities</a>
+    <a href="/en/events">Events</a>
+    <a href="/en/map">Map</a>
+  </nav>
   <picture id="splash">
       <source srcset="splash/img/light-1x.png 1x, splash/img/light-2x.png 2x, splash/img/light-3x.png 3x, splash/img/light-4x.png 4x" media="(prefers-color-scheme: light)">
       <source srcset="splash/img/dark-1x.png 1x, splash/img/dark-2x.png 2x, splash/img/dark-3x.png 3x, splash/img/dark-4x.png 4x" media="(prefers-color-scheme: dark)">

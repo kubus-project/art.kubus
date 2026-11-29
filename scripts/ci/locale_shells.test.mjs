@@ -80,3 +80,26 @@ test('the social preview: alt text, 1280x640 PNG within the size budget, byte-id
   assert.equal(get(root, /<meta property="og:image:width" content="([^"]+)">/), '1280');
   assert.equal(get(root, /<meta property="og:image:height" content="([^"]+)">/), '640');
 });
+
+const navLinks = (html) => {
+  const nav = get(html, /(<nav id="kubus-home-links"[\s\S]*?<\/nav>)/);
+  assert.ok(nav, 'the shell carries the home links nav');
+  return [...nav.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => ({ href: m[1], label: m[2] }));
+};
+
+test('the shell home links are real anchors to the six hubs, English on / and /en and Slovene on /sl', () => {
+  const en = ['/en/artworks', '/en/artists', '/en/institutions', '/en/cities', '/en/events', '/en/map'];
+  const sl = ['/sl/umetnine', '/sl/umetniki', '/sl/institucije', '/sl/mesta', '/sl/dogodki', '/sl/zemljevid'];
+  assert.deepEqual(navLinks(root).map((l) => l.href), en);
+  assert.deepEqual(navLinks(localeShells(root)['index.en.html']).map((l) => l.href), en);
+  const slLinks = navLinks(localeShell(root, 'sl'));
+  assert.deepEqual(slLinks.map((l) => l.href), sl);
+  assert.deepEqual(slLinks.map((l) => l.label), ['Umetnine', 'Umetniki', 'Institucije', 'Mesta', 'Dogodki', 'Zemljevid']);
+  assert.match(localeShell(root, 'sl'), /<nav id="kubus-home-links" class="kubus-home-links" aria-label="Glavna">/);
+  assert.doesNotMatch(localeShell(root, 'sl'), /aria-label="Main"|>Artworks<|>Institutions<|>Events<|>Cities<|>Map</);
+});
+
+test('the home links leave with the splash after the first Flutter frame', () => {
+  assert.match(root, /document\.getElementById\("kubus-home-links"\)\?\.remove\(\);/);
+  assert.throws(() => localeShell(root.replace(/<nav id="kubus-home-links"[\s\S]*?<\/nav>/, ''), 'sl'), /home links nav/);
+});
