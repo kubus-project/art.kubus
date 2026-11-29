@@ -164,6 +164,10 @@ void main() {
   // replaces the set on its own (the Node re-posts while the artist looks).
   String? lastReadDigest;
   String? imageSetNow;
+  // A refusal every picture read gets, when a test sets one: the status and the
+  // code the backend sends when the review changed under the screen (ruling 40).
+  int? pictureRefusalStatus;
+  String? pictureRefusalCode;
 
   // Mounts the screen the way the source screen does: pushed from a parent route,
   // so a successful send can pop back to it.
@@ -221,6 +225,14 @@ void main() {
       if (request.method == 'GET' &&
           request.url.path.startsWith('$_base/images/')) {
         if (imageGate != null) await imageGate;
+        final refusalCode = pictureRefusalCode;
+        if (refusalCode != null) {
+          return http.Response(
+            jsonEncode({'success': false, 'code': refusalCode}),
+            pictureRefusalStatus ?? 409,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         // A picture of a set the Node has replaced is refused with the code the
         // backend sends, and no bytes.
         final current = imageSetNow ?? lastReadDigest;
@@ -362,6 +374,8 @@ void main() {
     laterSet = null;
     lastReadDigest = null;
     imageSetNow = null;
+    pictureRefusalStatus = null;
+    pictureRefusalCode = null;
   });
 
   tearDown(() => api.setAuthTokenForTesting(null));
@@ -1008,6 +1022,88 @@ void main() {
         reason: 'the set is read again after the refusal');
     expect(find.byKey(const ValueKey('mask-tile-photo_00000')), findsOneWidget);
     expect(find.text(_choicesCleared), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // Ruling 40: a picture refused because the review changed under the screen reads
+  // the review again, exactly as a refused send does, and shows what that read
+  // says. A closed review shows its closed line, with no pictures and no send. No
+  // line about cleared choices shows, since no set changed.
+  final refusedForState = <({int status, String code, String why})>[
+    (
+      status: 409,
+      code: 'SPATIAL_MASK_REVIEW_STATE_INVALID',
+      why: 'the review is no longer open',
+    ),
+    (
+      status: 409,
+      code: 'SPATIAL_RECONSTRUCTION_CANCEL_REQUESTED',
+      why: 'a cancel was asked',
+    ),
+    (
+      status: 404,
+      code: 'SPATIAL_MASK_REVIEW_IMAGE_NOT_FOUND',
+      why: 'the picture is gone',
+    ),
+  ];
+  for (final refusal in refusedForState) {
+    testWidgets(
+        'a picture refused because ${refusal.why} reads the review again and shows it closed',
+        (tester) async {
+      pictureRefusalStatus = refusal.status;
+      pictureRefusalCode = refusal.code;
+      laterSet = _set(state: 'closed');
+      await mount(tester);
+      expect(
+          requests
+              .where((r) => r.method == 'GET' && r.url.path == _base)
+              .length,
+          2,
+          reason:
+              'the review is read again once, however many pictures refused');
+      expect(find.text('This review is no longer open for decisions.'),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
+      expect(tester.widgetList<Image>(find.byType(Image)), isEmpty);
+      expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+      expect(find.text(_choicesCleared), findsNothing,
+          reason: 'no set changed, so no choice was cleared for that reason');
+      expect(find.text('The review could not be loaded. Try again.'),
+          findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  // The read after a picture refusal answers with the same set. Its pictures are
+  // refused again, and that is not read a third time (the Node gave that set the
+  // refusal already): the screen offers a retry instead of looping. Retry reads
+  // again, and the pictures come back once the Node serves them.
+  testWidgets(
+      'a picture refused again after the review read the same set is not read a third time',
+      (tester) async {
+    pictureRefusalStatus = 409;
+    pictureRefusalCode = 'SPATIAL_MASK_REVIEW_STATE_INVALID';
+    laterSet = _set();
+    await mount(tester);
+    expect(
+        requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
+        2,
+        reason: 'the review is read once more, and no third time');
+    expect(find.text('The review could not be loaded. Try again.'),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(find.text(_choicesCleared), findsNothing);
+
+    pictureRefusalCode = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    await finishRoute(tester);
+    expect(
+        requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
+        3,
+        reason: 'Retry reads the review again');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
