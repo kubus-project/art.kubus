@@ -202,6 +202,8 @@ function backendStatus(locale, { appHref = `/map?lang=${locale}` } = {}) {
     'data-kubus-takeover-message': '', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true',
   }, copy.loading));
   const actions = element('span', { class: 'takeover-actions', 'data-kubus-takeover-actions': '', style: 'display:none' });
+  // The fake DOM does not parse the style attribute; a browser does, so the group's display is set as well.
+  actions.style.display = 'none';
   actions.appendChild(element('button', { type: 'button', 'data-kubus-takeover-refresh': '' }, copy.retry));
   actions.appendChild(element('a', { 'data-kubus-takeover-app': '', href: `/map?lang=${locale}` }, copy.app));
   section.appendChild(actions);
