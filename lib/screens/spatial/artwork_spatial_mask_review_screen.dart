@@ -87,9 +87,24 @@ class _ArtworkSpatialMaskReviewScreenState
   /// or a picture names is no longer the set the Node holds.
   static const _setSupersededCode = 'SPATIAL_MASK_REVIEW_SET_SUPERSEDED';
 
+  /// The picture refusals that mean the review changed under the screen (contract
+  /// ruling 40): the review is no longer open for decisions, the attempt is being
+  /// cancelled, or the picture is gone. Each reads the review again, as a refused
+  /// send does.
+  static const _reviewNotOpenCode = 'SPATIAL_MASK_REVIEW_STATE_INVALID';
+  static const _cancelRequestedCode = 'SPATIAL_RECONSTRUCTION_CANCEL_REQUESTED';
+  static const _imageNotFoundCode = 'SPATIAL_MASK_REVIEW_IMAGE_NOT_FOUND';
+
   /// The detail view of one image, while it is open. Closed with the set it
   /// shows, since its decisions belong to that set alone.
   Route<void>? _detailRoute;
+
+  /// The digest of the set that a picture-led read answered with the same set.
+  /// A picture refused for the review's state again on that set is not read a
+  /// second time: the Node gave that set the same answer, so another read would
+  /// only repeat the refusal, and the screen would loop. Every read other than a
+  /// picture-led one clears it (see [_load]).
+  String? _pictureRereadAnswered;
 
   bool get _inSession => mounted && _api.isSessionOfAccount(_accountKey);
 
@@ -137,6 +152,7 @@ class _ArtworkSpatialMaskReviewScreenState
       _choicesCleared = false;
       _set = null;
       _decisions = null;
+      _pictureRereadAnswered = null;
     });
     try {
       final set = await _api.getSpatialMaskReview(widget.reconstructionId);
@@ -209,8 +225,10 @@ class _ArtworkSpatialMaskReviewScreenState
   /// The session is checked on both sides of the request.
   ///
   /// A picture refused because the Node replaced its set is the same case as a
-  /// refused send: the review is read again (see [_setSuperseded]). The refusal
-  /// still reaches the tile, which shows that the picture could not be loaded.
+  /// refused send: the review is read again (see [_setSuperseded]). A picture
+  /// refused because the review changed state, or the picture is gone, reads the
+  /// review again too (see [_readAfterPictureRefusal]). The refusal still reaches
+  /// the tile, which shows that the picture could not be loaded.
   Future<Uint8List> _loadImage(
     SpatialMaskReviewImage image, {
     required bool original,
@@ -233,6 +251,8 @@ class _ArtworkSpatialMaskReviewScreenState
     } catch (error) {
       if (_refusedWith(error, 409, _setSupersededCode)) {
         unawaited(_setSuperseded(reviewSet));
+      } else if (_refusesPictureForState(error)) {
+        unawaited(_readAfterPictureRefusal(decisions));
       }
       rethrow;
     }
@@ -274,6 +294,45 @@ class _ArtworkSpatialMaskReviewScreenState
     }
     // The choices are gone whatever the read gave, so the line stays.
     setState(() => _choicesCleared = true);
+  }
+
+  /// Whether a picture read was refused because the review changed under the
+  /// screen (ruling 40). Callers compare the exact code, never the message.
+  bool _refusesPictureForState(Object error) =>
+      _refusedWith(error, 409, _reviewNotOpenCode) ||
+      _refusedWith(error, 409, _cancelRequestedCode) ||
+      _refusedWith(error, 404, _imageNotFoundCode);
+
+  /// A picture refused for the review's state reads the review again, exactly as
+  /// a refused send does, and then shows what that read says: the closed line
+  /// when the review is closed, the pictures when it is still open. Only the
+  /// decisions on screen when the refusal came start a read. A refusal that
+  /// arrives after a read has already replaced them changes nothing, so several
+  /// pictures refused together read the review once.
+  ///
+  /// An open detail view closes, as it does on a replaced set, because it shows
+  /// decisions that the read has just dropped. No line about cleared choices
+  /// shows: no set changed, so no choice was dropped for that reason.
+  ///
+  /// A read that answers with the same set again is not trusted to end the
+  /// refusals: the Node has given that set the refusal already. If a picture of
+  /// it is refused again, the screen offers a retry instead of reading again.
+  Future<void> _readAfterPictureRefusal(SpatialMaskDecisions decisions) async {
+    if (!mounted || !_readable || !identical(_decisions, decisions)) return;
+    final digest = decisions.manifestSha256;
+    _closeDetail();
+    if (_pictureRereadAnswered == digest) {
+      setState(() {
+        _set = null;
+        _decisions = null;
+        _loadFailed = true;
+      });
+      return;
+    }
+    await _load();
+    if (!mounted) return;
+    _pictureRereadAnswered =
+        _decisions?.manifestSha256 == digest ? digest : null;
   }
 
   /// Closes the detail view of one image, if one is open.
