@@ -336,12 +336,15 @@ class SpatialMaskDecisions {
     });
   }
 
+  /// At least one image stays. The backend refuses a review that leaves every
+  /// image out, so the screen says so on its own, rather than asking for areas
+  /// that no longer need a decision.
+  bool get keepsAnyImage => images.any((image) => !isLeftOut(image.name));
+
   /// The decisions can be sent: the notice is ticked, every flagged area of a kept
   /// image has a complete choice, and at least one image stays.
   bool get canSend =>
-      noticeAccepted &&
-      images.any((image) => !isLeftOut(image.name)) &&
-      images.every(_imageComplete);
+      noticeAccepted && keepsAnyImage && images.every(_imageComplete);
 
   /// The body of `POST /api/spatial/reconstructions/:id/mask-review`. Every image
   /// is named, and every area of a kept image is listed, so the backend never

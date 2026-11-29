@@ -805,7 +805,13 @@ class _SendBar extends StatelessWidget {
                 title: Text(l10n.spatialMaskReviewNoticeAccept),
               ),
               if (busy) const InlineLoading(height: 4),
-              if (!decisions.canSend)
+              // With every image left out there is nothing left to decide, so the
+              // line that asks for decisions would be wrong: it says what the
+              // send needs instead.
+              if (!decisions.keepsAnyImage)
+                Text(l10n.spatialMaskReviewKeepOne,
+                    style: Theme.of(context).textTheme.bodySmall)
+              else if (!decisions.canSend)
                 Text(l10n.spatialMaskReviewUnfinished,
                     style: Theme.of(context).textTheme.bodySmall),
               if (submitFailed)
