@@ -415,7 +415,7 @@ async function run(browserType, name) {
           return st && st.hasMesh && st.statusHidden ? st : null;
         });
         await s.page.evaluate(() => document.querySelector('flt-semantics-placeholder')?.click());
-        const offer = s.page.getByRole('button', { name: 'Load archival quality (300 MB)' });
+        const offer = s.page.getByRole('button', { name: 'Load archival quality (300 MiB)' });
         await offer.waitFor({ timeout: 20000 });
         check(`${tag}: the archive button states the archive size`, (await offer.count()) === 1);
         await offer.click();
@@ -424,7 +424,7 @@ async function run(browserType, name) {
         await s.page.getByRole('button', { name: 'Cancel' }).click();
         await s.page.waitForTimeout(1500);
         check(`${tag}: declining the confirmation downloads nothing`, !s.seen.upload.includes('bafy-archive'), s.seen.upload.join(','));
-        await s.page.getByRole('button', { name: 'Load archival quality (300 MB)' }).click();
+        await s.page.getByRole('button', { name: 'Load archival quality (300 MiB)' }).click();
         await s.page.getByRole('button', { name: 'Continue' }).click();
         const asked = await waitFor(async () => (s.seen.upload.includes('bafy-archive') ? true : null), 30000);
         check(`${tag}: confirming starts the archive download`, !!asked, s.seen.upload.join(','));
