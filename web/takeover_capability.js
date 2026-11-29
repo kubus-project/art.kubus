@@ -70,6 +70,9 @@
     if (!status || status.getAttribute("data-state") !== "pending") return;
     status.setAttribute("data-state", "failed");
     status.removeAttribute("hidden");
+    // Retry and the app link are shown only in the failed state; the pending panel carries no link.
+    var actions = status.querySelector("[data-kubus-takeover-actions]");
+    if (actions) actions.style.display = "";
     var message = status.querySelector("[data-kubus-takeover-message]");
     var failure = status.getAttribute("data-failure-text");
     if (message && failure) message.textContent = failure;
