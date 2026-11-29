@@ -455,7 +455,7 @@ test('the eight-second slow state keeps the copy and Retry, and never fails', ()
   assert.equal(page.marks.includes('flutter_takeover_failed'), false);
 });
 
-test('actual failure keeps the SSR page, its message, Retry and Go to app, and reloads once', () => {
+test('actual failure keeps the SSR page, its message, Retry and Open in art.kubus, and reloads once', () => {
   const page = buildPage('sl');
   page.global.kubusPublicTakeover.bootstrapStarted();
   page.advance(8000);
@@ -834,6 +834,17 @@ test('the copy is the one the gateway emits (static parity)', () => {
   assert.doesNotMatch(js, /coming into focus|Go to app|couldn't open/);
 });
 
+// Every shipped web file is scanned, not a hand-picked pair: the capability script once kept the retired copy in a comment.
+test('no shipped web file carries the retired app-link copy', () => {
+  const webDir = path.join(__dirname, '..', 'web');
+  const shipped = fs.readdirSync(webDir).filter((name) => /\.(?:js|php|html)$/.test(name));
+  assert.ok(shipped.includes('takeover_capability.js') && shipped.includes('seo-proxy.php'), 'the scan reaches the takeover files');
+  for (const name of shipped) {
+    const text = fs.readFileSync(path.join(webDir, name), 'utf8');
+    assert.doesNotMatch(text, /Go to app|Pojdi v aplikacijo/, `${name} carries the retired app-link copy`);
+  }
+});
+
 test('the takeover script never leaves a failed section without its actions', () => {
   const js = fs.readFileSync(TAKEOVER_JS, 'utf8');
   assert.doesNotMatch(js, /refreshButton\.hidden/, 'visibility is the section, not the button');
@@ -870,7 +881,7 @@ test('PHP gateway: the section is placed after the first header, else first in t
   assert.match(gateway, /\$insertAt = \$headerEnd \+ strlen\('<\/header>'\);/);
 });
 
-test('PHP gateway: the section markup carries the backend contract attributes and the Go to app route', () => {
+test('PHP gateway: the section markup carries the backend contract attributes and the app route', () => {
   const gateway = fs.readFileSync(SEO_PROXY, 'utf8');
   const markup = /function takeoverStatusMarkup[\s\S]*?\r?\n}\r?\n/.exec(gateway);
   assert.ok(markup, 'takeoverStatusMarkup exists');
@@ -1059,11 +1070,14 @@ test('capability: the class is set before any takeover script, and the handshake
 });
 
 for (const locale of ['en', 'sl']) {
-  test(`capability: 12 s without the takeover script enters the failed state with the ${locale} failure text, Retry and Go to app`, () => {
+  test(`capability: 12 s without the takeover script enters the failed state with the ${locale} failure text, Retry and Open in art.kubus`, () => {
     const page = runCapability({ locale });
+    const actions = page.status.querySelector('[data-kubus-takeover-actions]');
+    assert.equal(actions.style.display, 'none', 'pending: Retry and the app link are hidden, so the pending panel has no link');
     page.fireSafety();
     assert.equal(page.status.dataset.state, 'failed');
     assert.equal(page.status.hidden, false, 'the failed state is visible, not hidden by the pending-only rule');
+    assert.notEqual(actions.style.display, 'none', 'failed: the actions group with Retry and the app link is shown');
     assert.equal(page.status.querySelector('[data-kubus-takeover-message]').textContent, COPY[locale].failure);
     assert.equal(page.status.querySelector('[data-kubus-takeover-refresh]').textContent, COPY[locale].retry);
     const app = page.status.querySelector('[data-kubus-takeover-app]');
