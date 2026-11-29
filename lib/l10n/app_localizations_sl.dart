@@ -19495,4 +19495,32 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get artworkPublishHeldGeneric =>
       'To delo je v uredniškem zadržanju in ga še ni mogoče objaviti.';
+
+  @override
+  String get publicLinksCity => 'Mesto';
+
+  @override
+  String get publicLinksNearbyArtworks => 'Umetnine v bližini';
+
+  @override
+  String get publicLinksMoreByArtist => 'Več od tega avtorja';
+
+  @override
+  String get publicLinksInstitutionsWithArtwork => 'Institucije s to umetnino';
+
+  @override
+  String get publicLinksNearbyInstitutions => 'Institucije v bližini';
+
+  @override
+  String get publicLinksOtherInstitutionsInCity =>
+      'Druge institucije v tem mestu';
+
+  @override
+  String get publicLinksArtworksHere => 'Umetnine tukaj';
+
+  @override
+  String get publicLinksCityInstitutions => 'Institucije';
+
+  @override
+  String get publicLinksCityArtworks => 'Umetnine';
 }

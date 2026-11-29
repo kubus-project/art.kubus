@@ -19309,4 +19309,33 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get artworkPublishHeldGeneric =>
       'This artwork is on editorial hold and cannot be published yet.';
+
+  @override
+  String get publicLinksCity => 'City';
+
+  @override
+  String get publicLinksNearbyArtworks => 'Nearby artworks';
+
+  @override
+  String get publicLinksMoreByArtist => 'More by this artist';
+
+  @override
+  String get publicLinksInstitutionsWithArtwork =>
+      'Institutions with this artwork';
+
+  @override
+  String get publicLinksNearbyInstitutions => 'Nearby institutions';
+
+  @override
+  String get publicLinksOtherInstitutionsInCity =>
+      'Other institutions in this city';
+
+  @override
+  String get publicLinksArtworksHere => 'Artworks here';
+
+  @override
+  String get publicLinksCityInstitutions => 'Institutions';
+
+  @override
+  String get publicLinksCityArtworks => 'Artworks';
 }

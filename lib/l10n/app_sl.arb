@@ -8148,5 +8148,14 @@
   },
   "artworkPublishHeldWithdrawn": "Urednik je to delo umaknil. Obnovi ga lahko samo uredniška odločitev.",
   "artworkPublishHeldInReview": "To delo čaka na uredniški pregled. Objavljeno bo, ko bo odobreno.",
-  "artworkPublishHeldGeneric": "To delo je v uredniškem zadržanju in ga še ni mogoče objaviti."
+  "artworkPublishHeldGeneric": "To delo je v uredniškem zadržanju in ga še ni mogoče objaviti.",
+  "publicLinksCity": "Mesto",
+  "publicLinksNearbyArtworks": "Umetnine v bližini",
+  "publicLinksMoreByArtist": "Več od tega avtorja",
+  "publicLinksInstitutionsWithArtwork": "Institucije s to umetnino",
+  "publicLinksNearbyInstitutions": "Institucije v bližini",
+  "publicLinksOtherInstitutionsInCity": "Druge institucije v tem mestu",
+  "publicLinksArtworksHere": "Umetnine tukaj",
+  "publicLinksCityInstitutions": "Institucije",
+  "publicLinksCityArtworks": "Umetnine"
 }

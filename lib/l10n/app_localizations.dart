@@ -33524,6 +33524,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This artwork is on editorial hold and cannot be published yet.'**
   String get artworkPublishHeldGeneric;
+
+  /// No description provided for @publicLinksCity.
+  ///
+  /// In en, this message translates to:
+  /// **'City'**
+  String get publicLinksCity;
+
+  /// No description provided for @publicLinksNearbyArtworks.
+  ///
+  /// In en, this message translates to:
+  /// **'Nearby artworks'**
+  String get publicLinksNearbyArtworks;
+
+  /// No description provided for @publicLinksMoreByArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'More by this artist'**
+  String get publicLinksMoreByArtist;
+
+  /// No description provided for @publicLinksInstitutionsWithArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Institutions with this artwork'**
+  String get publicLinksInstitutionsWithArtwork;
+
+  /// No description provided for @publicLinksNearbyInstitutions.
+  ///
+  /// In en, this message translates to:
+  /// **'Nearby institutions'**
+  String get publicLinksNearbyInstitutions;
+
+  /// No description provided for @publicLinksOtherInstitutionsInCity.
+  ///
+  /// In en, this message translates to:
+  /// **'Other institutions in this city'**
+  String get publicLinksOtherInstitutionsInCity;
+
+  /// No description provided for @publicLinksArtworksHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Artworks here'**
+  String get publicLinksArtworksHere;
+
+  /// No description provided for @publicLinksCityInstitutions.
+  ///
+  /// In en, this message translates to:
+  /// **'Institutions'**
+  String get publicLinksCityInstitutions;
+
+  /// No description provided for @publicLinksCityArtworks.
+  ///
+  /// In en, this message translates to:
+  /// **'Artworks'**
+  String get publicLinksCityArtworks;
 }
 
 class _AppLocalizationsDelegate
