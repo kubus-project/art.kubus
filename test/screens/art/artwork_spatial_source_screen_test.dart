@@ -488,6 +488,14 @@ void main() {
             },
       };
 
+  // The review of an ended attempt that had one: the view reports it closed.
+  const Map<String, dynamic> closedReview = {
+    'required': true,
+    'state': 'closed',
+    'counts': null,
+    'decidedAt': null,
+  };
+
   // The attempt card's review action opens the review, and the attempt is read
   // again when the artist comes back.
   testWidgets('an awaiting review offers one action that opens the review',
@@ -709,7 +717,7 @@ void main() {
     await unmount(tester);
   });
 
-  // With the gate on, a face code names faces that were not confirmed as blurred.
+  // With a review, a face code names faces that were not confirmed as blurred.
   // There is no file to remove, so the remove-or-replace advice must not show.
   // The backend stores a face code as needs_more_views; failed is read too.
   for (final code in const [
@@ -718,7 +726,7 @@ void main() {
   ]) {
     for (final state in const ['needs_more_views', 'failed']) {
       testWidgets(
-          'with the review gate on, a $code $state attempt says the faces could not be confirmed as blurred',
+          'with a review, a $code $state attempt says the faces could not be confirmed as blurred',
           (tester) async {
         api.setHttpClient(
             MockClient((request) async => request.url.path.endsWith('/sources')
@@ -726,7 +734,8 @@ void main() {
                 : ok({
                     'remoteProcessingEnabled': true,
                     'reconstruction': {
-                      ...maskAttempt(state, problemCode: code),
+                      ...maskAttempt(state,
+                          problemCode: code, maskReview: closedReview),
                     },
                   })));
         await mount(tester);
@@ -739,13 +748,37 @@ void main() {
         expect(find.textContaining('Processing failed.'), findsNothing);
         await unmount(tester);
       });
+
+      // The deployment requires the review, but this attempt never had one (the
+      // view reports no state). Its files are the ones to change, so the old
+      // advice stays, whatever the deployment requires.
+      testWidgets(
+          'without a review, a $code $state attempt keeps the remove-or-replace advice',
+          (tester) async {
+        api.setHttpClient(
+            MockClient((request) async => request.url.path.endsWith('/sources')
+                ? sources()
+                : ok({
+                    'remoteProcessingEnabled': true,
+                    'reconstruction': {
+                      ...maskAttempt(state, problemCode: code),
+                    },
+                  })));
+        await mount(tester);
+        expect(find.textContaining("may show a person's face"), findsOneWidget);
+        expect(find.textContaining('Remove or replace'), findsOneWidget);
+        expect(
+            find.textContaining('Some faces could not be confirmed as blurred'),
+            findsNothing);
+        await unmount(tester);
+      });
     }
   }
 
-  // The gate-off face advice is for a file that must change. With the gate on,
-  // a file is never marked for removal, even when the Node attaches the reason.
+  // With a review, a file is never marked for removal, even when the Node
+  // attaches the reason. The mark and the attempt's advice follow one test.
   testWidgets(
-      'with the review gate on, a face reason on a file does not say remove or replace',
+      'with a review, a face reason on a file does not say remove or replace',
       (tester) async {
     api.setHttpClient(
         MockClient((request) async => request.url.path.endsWith('/sources')
@@ -755,12 +788,7 @@ void main() {
                 'reconstruction': {
                   ...maskAttempt('needs_more_views',
                       problemCode: 'face_review_required',
-                      maskReview: {
-                        'required': true,
-                        'state': null,
-                        'counts': null,
-                        'decidedAt': null
-                      }),
+                      maskReview: closedReview),
                   'feedback': {
                     'inputs': [
                       {'fileId': photo, 'usable': true, 'usableViews': 3},
@@ -777,6 +805,38 @@ void main() {
     expect(find.textContaining('Remove or replace'), findsNothing);
     expect(find.text('May show a face'), findsNothing);
     expect(find.text('Not usable'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  // Without a review the file is marked, even with the gate on: the attempt's
+  // advice names the marked files, so the mark must be there to match it.
+  testWidgets(
+      'without a review, a face reason on a file says remove or replace, with the gate on',
+      (tester) async {
+    api.setHttpClient(
+        MockClient((request) async => request.url.path.endsWith('/sources')
+            ? sources()
+            : ok({
+                'remoteProcessingEnabled': true,
+                'reconstruction': {
+                  ...maskAttempt('needs_more_views',
+                      problemCode: 'face_review_required'),
+                  'feedback': {
+                    'inputs': [
+                      {'fileId': photo, 'usable': true, 'usableViews': 3},
+                      {
+                        'fileId': clip,
+                        'usable': false,
+                        'reason': 'face_review',
+                      },
+                    ],
+                  },
+                },
+              })));
+    await mount(tester);
+    expect(find.textContaining('Remove or replace'), findsOneWidget);
+    expect(find.text('May show a face'), findsOneWidget);
+    expect(find.text('Not usable'), findsNothing);
     await unmount(tester);
   });
 

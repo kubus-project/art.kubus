@@ -114,6 +114,12 @@ class SpatialMaskReviewSummary {
   final DateTime? decidedAt;
 
   bool get awaitingDecision => state == 'awaiting';
+
+  /// Whether the attempt has a review at all. The view names the review's state
+  /// once one exists and reports null when none was collected, so the face
+  /// advice follows this and not [isRequired]: a deployment that requires the
+  /// review still gives the old advice to an attempt the review never reached.
+  bool get hasReview => state != null;
 }
 
 /// One region of an image: a `masked` area the Node filled, or a `flagged`

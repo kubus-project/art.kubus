@@ -74,6 +74,34 @@ void main() {
       expect(attempt.maskReviewAwaitingDecision, isFalse);
     });
 
+    test('a review exists only when the view names its state', () {
+      // The deployment flag does not make a review: an attempt the review never
+      // reached reports no state, whether or not the review is required.
+      for (final required in [true, false]) {
+        final none = SpatialReconstruction.fromJson(_attempt({
+          'required': required,
+          'state': null,
+          'counts': null,
+          'decidedAt': null,
+        }));
+        expect(none.maskReview.isRequired, required);
+        expect(none.maskReview.hasReview, isFalse,
+            reason: 'required $required');
+      }
+      for (final state in ['collecting', 'awaiting', 'decided', 'closed']) {
+        final review = SpatialReconstruction.fromJson(_attempt({
+          'required': false,
+          'state': state,
+          'counts': null,
+          'decidedAt': null,
+        }));
+        expect(review.maskReview.hasReview, isTrue, reason: state);
+      }
+      expect(
+          SpatialReconstruction.fromJson(_attempt(null)).maskReview.hasReview,
+          isFalse);
+    });
+
     test('no maskReview key means no review and nothing to decide', () {
       final attempt = SpatialReconstruction.fromJson(_attempt(null));
       expect(attempt.maskReview.isRequired, isFalse);
