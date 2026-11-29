@@ -242,24 +242,31 @@ class _ArtworkSpatialMaskReviewScreenState
     }
   }
 
+  /// A picture refused because the Node replaced the set the decisions were made
+  /// on. Once per replaced set: a refusal for a set that is no longer the one on
+  /// screen changes nothing, so several pictures refused together read the set
+  /// once. The send's own refusal does not come through here: it always reads the
+  /// set again (see [_readAfterSetChange]).
+  Future<void> _setSuperseded(String refusedSet) async {
+    if (!mounted || !_readable || _decisions?.manifestSha256 != refusedSet) {
+      return;
+    }
+    await _readAfterSetChange(refusedSet);
+  }
+
   /// The Node replaced the set the decisions were made on. Those decisions are
   /// dropped and the review is read again, so the artist decides on the set
   /// shown now, and a line says why the choices are gone. An open detail view
   /// closes as well, since it shows decisions that were just dropped.
   ///
-  /// Once per replaced set: a refusal for a set that is no longer the one on
-  /// screen changes nothing, so several pictures refused together read the set
-  /// once. A read that gives the refused digest again is not trusted, since the
-  /// Node refused that set: the screen then offers a retry rather than looping.
-  Future<void> _setSuperseded(String refusedSet) async {
-    if (!mounted || !_readable || _decisions?.manifestSha256 != refusedSet) {
-      return;
-    }
+  /// A read that gives the refused digest again is not trusted, since the Node
+  /// refused that set: the screen then offers a retry rather than looping.
+  ///
+  /// The busy flag of a send is not touched here. A picture refusal can arrive
+  /// while a send is still in flight, and clearing the flag then would let the
+  /// artist send twice. The send clears its own flag when its answer comes.
+  Future<void> _readAfterSetChange(String refusedSet) async {
     _closeDetail();
-    setState(() {
-      _busy = false;
-      _submitFailed = false;
-    });
     await _load();
     if (!mounted || !_readable) return;
     if (_decisions?.manifestSha256 == refusedSet) {
@@ -389,7 +396,17 @@ class _ArtworkSpatialMaskReviewScreenState
       final setChanged = _refusedWith(error, 409, _setSupersededCode) ||
           _refusedWith(error, 422, _decisionInvalidCode);
       if (setChanged) {
-        await _setSuperseded(decisions.manifestSha256);
+        // The send is over, so its busy flag is cleared here, whatever the
+        // reread finds. The reread may find the screen already holding another
+        // set (an account switch read it again while the send was in flight),
+        // and then it must still run and say why the choices are gone: the
+        // switch dropped them, and a skipped reread would leave the send bar
+        // locked with no explanation.
+        setState(() {
+          _busy = false;
+          _submitFailed = false;
+        });
+        await _readAfterSetChange(decisions.manifestSha256);
         return;
       }
       if (error is BackendApiRequestException && error.statusCode == 409) {

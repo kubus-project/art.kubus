@@ -1526,6 +1526,71 @@ void main() {
     AccountIdentity.notifyListenersChanged();
   }
 
+  // The send is in flight when another account signs in, and the owner is back
+  // before the Node answers. The review is read again on the return, so the set
+  // on screen is already the Node's new one when the refusal for the old set
+  // arrives. The refusal must still end the send: the busy flag is the send's
+  // own, and a refusal that finds another set on screen must not lock the send
+  // bar for good. The line still says the choices were cleared, since the switch
+  // dropped them.
+  testWidgets(
+      'a send refused for a set the Node replaced while the account was away leaves the decisions sendable',
+      (tester) async {
+    final gate = Completer<void>();
+    postStatus = 409;
+    postRefusalBody = jsonEncode({
+      'success': false,
+      'code': 'SPATIAL_MASK_REVIEW_SET_SUPERSEDED',
+    });
+    // The read on the return, and every read after the refusal, is the new set.
+    laterSet = _set(manifestSha256: _digestB);
+    reviewAfterRefusal = _set(manifestSha256: _digestB);
+    await mount(tester, postGate: gate.future);
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.pump();
+    await tester.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    await tester.pump();
+    await untilRequested(
+        tester,
+        (request) =>
+            request.method == 'POST' && request.url.path == _decisions);
+
+    switchAccount();
+    await settle(tester);
+    ownerBack();
+    await settle(tester);
+    expect(reviewReads, 2,
+        reason: 'the precondition: the review was read again on the return');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'the precondition: the new set is on screen');
+
+    // The Node refuses the old set only now, with the owner signed in.
+    gate.complete();
+    await settle(tester);
+
+    expect(find.text(_choicesCleared), findsOneWidget,
+        reason: 'the switch dropped the choices made on the refused set');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'the new set is still the one shown');
+    // The send bar is not busy: a choice and the notice can be made again.
+    await tickNotice(tester);
+    await openImage(tester, 'photo_00002');
+    await tester.tap(find.text('Not a face: part of the artwork'));
+    await tester.pump();
+    await tester.pageBack();
+    await finishRoute(tester);
+    expect(sendButton(tester).onPressed, isNotNull,
+        reason: 'the refused send ended, so the decisions can be sent again');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   // The set the artist decided on is dropped while another account holds the
   // session, and the Node may have replaced it by the time the owner is back.
   // The review is read again, and the decision made on the earlier set is not
