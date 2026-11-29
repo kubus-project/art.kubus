@@ -515,7 +515,11 @@ class _ArtworkSpatialMaskReviewScreenState
       }
       setState(() {
         _busy = false;
-        _submitFailed = true;
+        // The line describes the decisions this send was made on. A read that
+        // replaced them while the send was in flight (a refused picture reads the
+        // review again, and so does an account return) leaves the line off the
+        // new decisions, which were never sent.
+        _submitFailed = identical(decisions, _decisions);
       });
     }
   }
