@@ -60,9 +60,16 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
         current.path == pathname;
   }
 
-  /// Returns the normalized public presentation only while its exact seeded
+  /// Returns the normalized public presentation while its exact seeded
   /// canonical route still owns the current screen. Callers should use this
-  /// for first-frame public fields, not as a replacement for entity loading.
+  /// for public fields the screen shows, not as a replacement for entity
+  /// loading.
+  ///
+  /// The ten-minute expiry is checked once, in [validateBootstrap], which
+  /// refuses an expired payload: that is the trust point for the first paint.
+  /// It is not checked on every read. A screen that keeps showing the entity
+  /// keeps its fields and link blocks after the window (contract 7.7, ruling
+  /// 26); a rebuild after ten minutes must not remove them.
   Map<String, dynamic>? publicPresentationForCanonicalPath({
     required String type,
     required String id,
@@ -87,13 +94,7 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
         presentation['type'] == current.type &&
         presentation['id'] == current.id &&
         presentation['canonicalPath'] == current.path;
-    final expiresAt = DateTime.tryParse('${raw['expiresAt'] ?? ''}')?.toUtc();
-    if (!identityMatches ||
-        !presentationMatches ||
-        expiresAt == null ||
-        !DateTime.now().toUtc().isBefore(expiresAt)) {
-      return null;
-    }
+    if (!identityMatches || !presentationMatches) return null;
     return Map<String, dynamic>.unmodifiable(presentation);
   }
 
@@ -116,7 +117,8 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
   }
 
   /// The server-built link blocks of the exact seeded entity (`presentation.links`, contract 7.7). They ride on the
-  /// first frame of a takeover and expire with the seed; no other route carries them.
+  /// first frame of a takeover and stay for as long as the screen shows that entity (ruling 26); no other route
+  /// carries them.
   Map<String, dynamic>? publicLinksForCanonicalPath({
     required String type,
     required String id,
