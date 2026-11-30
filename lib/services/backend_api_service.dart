@@ -9763,7 +9763,8 @@ class BackendApiService
   /// Get institution by id
   /// GET /api/institutions/:id
   ///
-  /// Returns null only when the API answers 404. Other failures throw.
+  /// Returns null when the API answers 404, or 410 for an institution that was
+  /// merged into another record (contract 5.3, ruling 35(4)). Other failures throw.
   Future<Map<String, dynamic>?> getInstitution(String id) async {
     try {
       final response = await _get(
@@ -9775,14 +9776,14 @@ class BackendApiService
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         return (data['institution'] ?? data['data']) as Map<String, dynamic>;
-      } else if (response.statusCode == 404) {
+      } else if (response.statusCode == 404 || response.statusCode == 410) {
         return null;
       } else {
         throw Exception('Failed to get institution: ${response.statusCode}');
       }
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getInstitution failed: $e');
-      // Only the API's 404 above means "not found". Any other failure is
+      // Only the API's 404 and 410 above mean "not found". Any other failure is
       // surfaced so the screen can offer a retry instead of claiming the
       // institution does not exist.
       rethrow;
