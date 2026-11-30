@@ -10,12 +10,13 @@
 const ORIGIN = 'https://app.kubus.site';
 
 // The hub links of the shell's first paint (web/index.html). The English block is the source; the Slovene
-// shell swaps in these links, so the Slovene page never shows English navigation. Cities is held out here as
-// well until the backend Cities hub is live (contract 9.3 step 4).
+// shell swaps in these links, so the Slovene page never shows English navigation. All six hub links are here
+// (contract 2.1, ruling 24); the backend Cities hub ships before this web build (contract 9.3 order).
 const SL_HOME_NAV = `<nav id="kubus-home-links" class="kubus-home-links" aria-label="Glavna">
     <a href="/sl/umetnine">Umetnine</a>
     <a href="/sl/umetniki">Umetniki</a>
     <a href="/sl/institucije">Institucije</a>
+    <a href="/sl/mesta">Mesta</a>
     <a href="/sl/dogodki">Dogodki</a>
     <a href="/sl/zemljevid">Zemljevid</a>
   </nav>`;
