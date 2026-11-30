@@ -167,7 +167,9 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
       if (institution == null) {
         final rawInstitution = await _api.getInstitution(widget.institutionId);
         if (!mounted) return;
-        // A null is the API's own 404 (contract 7.5). A record the server
+        // A null is the API's own 404, or 410 for a merged record (contract
+        // 7.5, ruling 35(4)), the answer isEntityNotFoundError gives on every
+        // other detail screen. A record the server
         // returned that this build cannot read throws here, so it settles as a
         // failed load with Retry, never as a missing institution.
         if (rawInstitution != null) {
