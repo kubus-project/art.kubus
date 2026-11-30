@@ -19527,4 +19527,8 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get publicLinksCityArtworks => 'Umetnine';
+
+  @override
+  String get publicLinksCityEmpty =>
+      'V tem mestu zaenkrat ni ničesar navedenega.';
 }

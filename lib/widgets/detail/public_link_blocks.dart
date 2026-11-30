@@ -44,7 +44,8 @@ class PublicLinkItem {
     );
   }
 
-  /// Parses the `city` object: its name and address, with its own block. A city with nothing to list is not shown.
+  /// Parses the `city` object: its name and address, with its own block. The row is kept even when the block holds no
+  /// rows: the server page always links the city (contract 3.2), and the city sheet says that nothing is listed.
   static PublicLinkItem? cityFromJson(Object? raw) {
     final city = fromJson(raw);
     if (city == null || raw is! Map) return null;
@@ -55,7 +56,6 @@ class PublicLinkItem {
     final artworks = block is Map
         ? _publicLinkRows(block['artworks'])
         : const <PublicLinkItem>[];
-    if (institutions.isEmpty && artworks.isEmpty) return null;
     return PublicLinkItem(
       title: city.title,
       url: city.url,
@@ -236,13 +236,19 @@ Future<void> showPublicCityBlock(BuildContext context, PublicLinkItem city) {
                 style: DetailTypography.screenTitle(sheetContext),
               ),
               const SizedBox(height: DetailSpacing.lg),
-              PublicLinkBlocks(
-                sections: sections,
-                onOpen: (item) {
-                  Navigator.of(sheetContext).pop();
-                  unawaited(openPublicLinkItem(context, item));
-                },
-              ),
+              if (sections.isEmpty)
+                Text(
+                  l10n.publicLinksCityEmpty,
+                  style: DetailTypography.body(sheetContext),
+                )
+              else
+                PublicLinkBlocks(
+                  sections: sections,
+                  onOpen: (item) {
+                    Navigator.of(sheetContext).pop();
+                    unawaited(openPublicLinkItem(context, item));
+                  },
+                ),
             ],
           ),
         ),

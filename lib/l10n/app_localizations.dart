@@ -33584,6 +33584,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Artworks'**
   String get publicLinksCityArtworks;
+
+  /// No description provided for @publicLinksCityEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is listed in this city yet.'**
+  String get publicLinksCityEmpty;
 }
 
 class _AppLocalizationsDelegate

@@ -8230,5 +8230,6 @@
   "publicLinksOtherInstitutionsInCity": "Other institutions in this city",
   "publicLinksArtworksHere": "Artworks here",
   "publicLinksCityInstitutions": "Institutions",
-  "publicLinksCityArtworks": "Artworks"
+  "publicLinksCityArtworks": "Artworks",
+  "publicLinksCityEmpty": "Nothing is listed in this city yet."
 }
