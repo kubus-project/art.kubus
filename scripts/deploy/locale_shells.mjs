@@ -55,6 +55,7 @@ export function localeShell(rootHtml, locale) {
     html = replaceOnce(html, metaPattern('property', 'og:locale:alternate'), '$1en_US$2', 'og:locale:alternate');
     html = replaceOnce(html, metaPattern('name', 'twitter:title'), `$1${SL.title}$2`, 'twitter:title');
     html = replaceOnce(html, metaPattern('name', 'twitter:description'), `$1${SL.description}$2`, 'twitter:description');
+    html = replaceOnce(html, /("@type": "WebSite"[^}]*?"description": ")[^"]*(")/, `$1${SL.description}$2`, 'WebSite description');
     html = replaceOnce(html, /<nav id="kubus-home-links"[\s\S]*?<\/nav>/, SL_HOME_NAV, 'home links nav');
   }
   return html;

@@ -45,6 +45,29 @@ test('the Slovenian shell has Slovenian title, description and Open Graph; the E
   assert.notEqual(get(sl, /<title>([^<]*)<\/title>/), get(en, /<title>([^<]*)<\/title>/));
 });
 
+// Every English sentence the root document carries as visitor-facing copy: the title, the descriptions and image alt
+// texts in meta tags, and the WebSite description in the JSON-LD. The Slovene shell must carry none of them (contract 6.1).
+const COPY_META = ['description', 'og:title', 'og:description', 'og:image:alt', 'twitter:title', 'twitter:description', 'twitter:image:alt'];
+const englishCopy = (html) => {
+  const copy = [get(html, /<title>([^<]*)<\/title>/)];
+  for (const [, name, content] of html.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]*)">/g)) {
+    if (COPY_META.includes(name)) copy.push(content);
+  }
+  for (const node of jsonLd(html)['@graph']) if (node.description) copy.push(node.description);
+  return copy;
+};
+
+test('the Slovenian shell carries no English copy of the root document, JSON-LD included (contract 6.1)', () => {
+  const sl = localeShell(root, 'sl');
+  const english = englishCopy(root);
+  assert.ok(english.length >= 9, `the root carries ${english.length} copy strings; the guard must see all of them`);
+  for (const sentence of english) assert.equal(sl.includes(sentence), false, `the Slovene shell still carries: ${sentence}`);
+  const site = jsonLd(sl)['@graph'].find((n) => n['@type'] === 'WebSite');
+  assert.match(site.description, /^Odkrivaj javno umetnost/);
+  const webSite = (html) => jsonLd(html)['@graph'].find((n) => n['@type'] === 'WebSite').description;
+  assert.equal(webSite(localeShell(root, 'en')), webSite(root), 'the English shell keeps the root WebSite description');
+});
+
 test('icons, approved social image and manifest are declared on the root and inherited by the shells', () => {
   for (const html of [root, localeShell(root, 'sl')]) {
     assert.match(html, /<link rel="icon" href="\/favicon\.ico" sizes="any">/);
