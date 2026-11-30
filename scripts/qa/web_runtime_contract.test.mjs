@@ -440,6 +440,12 @@ test('the static not-found document carries the owner copy in both locales and s
     .map((match) => [match[1], match[2]]);
   const section = (block, tag) => block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`))[1];
   const strongKubus = /<strong><em>kubus(?:u)?<\/em><\/strong>/g;
+  // The gateway's error page names the artworks hub with the same words on each locale (ruling 32, contract 6.2).
+  const gatewayBrowse = Object.fromEntries(
+    [...readFileSync(resolve(repoRoot, 'web', 'seo-proxy.php'), 'utf8')
+      .matchAll(/'(en|sl)' => \['(\/[^']*)', '([^']*)'\]/g)]
+      .map(([, locale, href, label]) => [locale, [href, label]]),
+  );
 
   // Page-level contract (contract 5.2): noindex, the title, the hidden Slovene block, no takeover or search markup.
   assert.match(head, /<html lang="en">/);
@@ -472,7 +478,7 @@ test('the static not-found document carries the owner copy in both locales and s
       line: '<p>Je pa tu še veliko umetnosti. Pridi in jo razišči.</p>',
       actions: [
         ['https://app.kubus.site/map?lang=sl', 'Odpri zemljevid'],
-        ['/sl/umetnine', 'Poglej umetnine'],
+        ['/sl/umetnine', 'Razišči umetnine'],
         ['/sl/institucije', 'Muzeji in galerije'],
       ],
     },
@@ -483,6 +489,12 @@ test('the static not-found document carries the owner copy in both locales and s
     assert.ok(block.includes(expected.line), `${locale} line`);
     assert.deepEqual(anchors(section(block, 'nav')).map(([href]) => href), expected.nav, `${locale} header links`);
     assert.deepEqual(anchors(section(block, 'ul')), expected.actions, `${locale} action links`);
+    const [browseHref, browseLabel] = gatewayBrowse[locale];
+    assert.deepEqual(
+      expected.actions.find(([href]) => href === browseHref),
+      [browseHref, browseLabel],
+      `${locale} artworks action names the hub as the gateway does`,
+    );
     // Visible text: every "kubus" is bold italic (contract 1.10); attribute values are not copy.
     const visible = block.replace(/\s(?:href|lang|hidden|class|aria-label)="[^"]*"/g, '').replace(strongKubus, '');
     assert.doesNotMatch(visible, /kubus/i, `${locale} plain kubus in visible text`);
