@@ -88,25 +88,24 @@ const navLinks = (html) => {
   return [...nav.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => ({ href: m[1], label: m[2] }));
 };
 
-// Cities (/en/cities, /sl/mesta) is held out of both shells until the backend Cities hub is live (contract 9.3 step 4),
-// because the link answers 404 before that. When step 4 ships, add the two links back to index.html and SL_HOME_NAV
-// and to these lists in the same change.
+// The six hub links of contract 2.1 (ruling 24: Cities is not held out). Each shell carries all six, in order.
 test('the shell home links are real anchors to the live hubs, English on / and /en and Slovene on /sl', () => {
-  const en = ['/en/artworks', '/en/artists', '/en/institutions', '/en/events', '/en/map'];
-  const sl = ['/sl/umetnine', '/sl/umetniki', '/sl/institucije', '/sl/dogodki', '/sl/zemljevid'];
+  const en = ['/en/artworks', '/en/artists', '/en/institutions', '/en/cities', '/en/events', '/en/map'];
+  const sl = ['/sl/umetnine', '/sl/umetniki', '/sl/institucije', '/sl/mesta', '/sl/dogodki', '/sl/zemljevid'];
   assert.deepEqual(navLinks(root).map((l) => l.href), en);
   assert.deepEqual(navLinks(localeShells(root)['index.en.html']).map((l) => l.href), en);
   const slLinks = navLinks(localeShell(root, 'sl'));
   assert.deepEqual(slLinks.map((l) => l.href), sl);
-  assert.deepEqual(slLinks.map((l) => l.label), ['Umetnine', 'Umetniki', 'Institucije', 'Dogodki', 'Zemljevid']);
+  assert.deepEqual(slLinks.map((l) => l.label), ['Umetnine', 'Umetniki', 'Institucije', 'Mesta', 'Dogodki', 'Zemljevid']);
   assert.match(localeShell(root, 'sl'), /<nav id="kubus-home-links" class="kubus-home-links" aria-label="Glavna">/);
   assert.doesNotMatch(localeShell(root, 'sl'), /aria-label="Main"|>Artworks<|>Institutions<|>Events<|>Cities<|>Map</);
 });
 
-test('no shell links to the Cities hub before the backend ships it (contract 9.3 step 4)', () => {
-  for (const html of [root, localeShell(root, 'sl'), localeShells(root)['index.en.html']]) {
-    assert.doesNotMatch(html, /href="\/(?:en\/cities|sl\/mesta)"/);
+test('every shell links to the Cities hub: /en/cities on English shells, /sl/mesta on Slovene (contract 2.1, ruling 24)', () => {
+  for (const html of [root, localeShells(root)['index.en.html']]) {
+    assert.equal(navLinks(html).filter((l) => l.href === '/en/cities').length, 1);
   }
+  assert.equal(navLinks(localeShell(root, 'sl')).filter((l) => l.href === '/sl/mesta').length, 1);
 });
 
 test('a shell without its home links nav fails the Slovene derivation loudly', () => {
