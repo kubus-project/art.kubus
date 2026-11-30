@@ -4,23 +4,205 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex, follow">
-  <title>Page not found | art.kubus</title>
-  <meta name="description" content="This art.kubus page could not be found. Explore public artworks, artists, exhibitions and events on the open art map.">
+  <title>Not on kubus any more | art.kubus</title>
+  <script>
+    // Apache serves this document for every address outside the locale routes, so the address decides the language
+    // before the first paint. Slovene addresses carry /sl or a Slovene route name; without JavaScript the page is English.
+    (function () {
+      try {
+        if (/^\/(?:sl|umetnine|umetniki|institucije|mesta|dogodki|zemljevid)(?:\/|$)/.test(location.pathname)) {
+          document.documentElement.lang = 'sl';
+          document.title = 'Ni več na kubusu | art.kubus';
+        }
+      } catch (_) {}
+    })();
+  </script>
   <style>
-    :root{color-scheme:light dark;font-family:Inter,system-ui,sans-serif;background:#f4f8f7;color:#102a29}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1.5rem}.card{max-width:42rem;padding:clamp(1.5rem,5vw,4rem);background:#fff;border:1px solid #c9dcda;border-radius:1.25rem;box-shadow:0 18px 55px rgba(6,38,36,.1)}h1{font-size:clamp(2rem,7vw,4rem);line-height:1.05;margin:.2rem 0 1rem}p{line-height:1.65;color:#4a6664}nav{display:flex;flex-wrap:wrap;gap:1rem;margin-top:1.5rem}a{color:#087f78;text-underline-offset:.2em}a:focus-visible{outline:3px solid #005fcc;outline-offset:4px;border-radius:.25rem}@media(prefers-color-scheme:dark){:root{background:#071b1a;color:#edf8f7}.card{background:#0d2927;border-color:#31514e}p{color:#b4ccca}a{color:#5ed5ca}}
+    @font-face {
+      font-family: "Sofia Sans";
+      font-style: normal;
+      font-weight: 400 700;
+      font-display: swap;
+      src: url("/seo-fonts/sofia-sans-latin-ext.woff2") format("woff2");
+      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
+    @font-face {
+      font-family: "Sofia Sans";
+      font-style: normal;
+      font-weight: 400 700;
+      font-display: swap;
+      src: url("/seo-fonts/sofia-sans-latin.woff2") format("woff2");
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    /* Tokens of the public shell (contract 1.6): light values, then the dark values under the colour-scheme media query. */
+    :root {
+      --ground: #EAECE7;
+      --text: #11181B;
+      --muted: #465357;
+      --rule: #B9C2C1;
+      --link: #00766A;
+      color-scheme: light dark;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ground: #090C0E;
+        --text: #EAECE7;
+        --muted: #A3AFB3;
+        --rule: #344147;
+        --link: #4ECDC4;
+      }
+    }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--ground);
+      color: var(--text);
+      font-family: "Sofia Sans", system-ui, sans-serif;
+      font-size: 1rem;
+      line-height: 1.5;
+    }
+    a { color: var(--link); text-underline-offset: .2em; }
+    a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+    .locale { display: flex; flex-direction: column; min-height: 100vh; }
+    .locale-sl[hidden] { display: none; }
+    html[lang="sl"] .locale-en { display: none; }
+    html[lang="sl"] .locale-sl { display: flex; }
+    .kubus-header {
+      box-sizing: border-box;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .75rem 1.5rem;
+      padding: 1rem 16px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .kubus-brand { font-size: 1.25rem; font-weight: 600; line-height: 1.2; }
+    .kubus-brand a, .kubus-header nav a { color: var(--text); text-decoration: none; }
+    .kubus-brand a:hover, .kubus-header nav a:hover { text-decoration: underline; }
+    .kubus-header nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+    .kubus-open {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 2.75rem;
+      margin-left: auto;
+      padding: .5rem 1.25rem;
+      border: 1px solid var(--text);
+      border-radius: .25rem;
+      color: var(--text);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .kubus-document {
+      box-sizing: border-box;
+      flex: 1 0 auto;
+      width: 100%;
+      max-width: 60rem;
+      margin: 0 auto;
+      padding: clamp(2.5rem, 8vw, 5rem) 16px;
+    }
+    h1 {
+      margin: 0 0 1rem;
+      max-width: 68ch;
+      font-size: 1.75rem;
+      font-weight: 700;
+      line-height: 1.08;
+      overflow-wrap: break-word;
+    }
+    .kubus-document p { max-width: 68ch; margin: 0 0 2rem; color: var(--muted); }
+    .kubus-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+    .kubus-actions a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 2.75rem;
+      padding: .5rem 1.25rem;
+      border: 1px solid var(--text);
+      border-radius: .25rem;
+      color: var(--text);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .kubus-actions a:hover { text-decoration: underline; }
+    .kubus-footer {
+      box-sizing: border-box;
+      display: flex;
+      flex-wrap: wrap;
+      gap: .5rem 1.25rem;
+      padding: 1rem 16px 1.5rem;
+      border-top: 1px solid var(--rule);
+      font-size: .875rem;
+    }
+    .kubus-footer a { color: var(--text); text-decoration: none; }
+    .kubus-footer a:hover { text-decoration: underline; }
+    @media (min-width: 760px) {
+      h1 { font-size: 2.5rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
   </style>
 </head>
 <body>
-  <main class="card">
-    <p>art.kubus</p>
-    <h1>Page not found</h1>
-    <p>The page may have moved or may no longer be public. Continue exploring art through crawlable public pages.</p>
-    <nav aria-label="Public discovery">
-      <a href="/en/artworks">Explore artworks</a>
-      <a href="/en/artists">Meet artists</a>
-      <a href="/en/events">Find events</a>
-      <a href="/">Open the interactive app</a>
-    </nav>
-  </main>
+  <div class="locale locale-en" lang="en">
+    <header class="kubus-header">
+      <div class="kubus-brand"><a href="/en">art.<strong><em>kubus</em></strong></a></div>
+      <nav aria-label="Main">
+        <a href="/en/artworks">Artworks</a>
+        <a href="/en/artists">Artists</a>
+        <a href="/en/institutions">Institutions</a>
+        <a href="/en/cities">Cities</a>
+        <a href="/en/events">Events</a>
+        <a href="/en/map">Map</a>
+      </nav>
+      <a class="kubus-open" href="https://app.kubus.site/map?lang=en">Open in art.<strong><em>kubus</em></strong></a>
+    </header>
+    <main class="kubus-document">
+      <h1>Oops, this is no longer on <strong><em>kubus</em></strong>.</h1>
+      <p>But there is a lot of art that is. Come and find some.</p>
+      <ul class="kubus-actions">
+        <li><a href="https://app.kubus.site/map?lang=en">Open the art map</a></li>
+        <li><a href="/en/artworks">Browse artworks</a></li>
+        <li><a href="/en/institutions">Museums and galleries</a></li>
+      </ul>
+    </main>
+    <footer class="kubus-footer">
+      <a href="/en">Home</a>
+      <a href="/en/map">Map</a>
+      <a href="/en/institutions">Institutions</a>
+      <a href="/en/cities">Cities</a>
+      <a href="https://art.kubus.site/">About art.<strong><em>kubus</em></strong></a>
+    </footer>
+  </div>
+  <div class="locale locale-sl" lang="sl" hidden>
+    <header class="kubus-header">
+      <div class="kubus-brand"><a href="/sl">art.<strong><em>kubus</em></strong></a></div>
+      <nav aria-label="Glavna navigacija">
+        <a href="/sl/umetnine">Umetnine</a>
+        <a href="/sl/umetniki">Umetniki</a>
+        <a href="/sl/institucije">Institucije</a>
+        <a href="/sl/mesta">Mesta</a>
+        <a href="/sl/dogodki">Dogodki</a>
+        <a href="/sl/zemljevid">Zemljevid</a>
+      </nav>
+      <a class="kubus-open" href="https://app.kubus.site/map?lang=sl">Odpri v art.<strong><em>kubusu</em></strong></a>
+    </header>
+    <main class="kubus-document">
+      <h1>Ups, tega na <strong><em>kubusu</em></strong> ni več.</h1>
+      <p>Je pa tu še veliko umetnosti. Pridi in jo razišči.</p>
+      <ul class="kubus-actions">
+        <li><a href="https://app.kubus.site/map?lang=sl">Odpri zemljevid</a></li>
+        <li><a href="/sl/umetnine">Poglej umetnine</a></li>
+        <li><a href="/sl/institucije">Muzeji in galerije</a></li>
+      </ul>
+    </main>
+    <footer class="kubus-footer">
+      <a href="/sl">Domov</a>
+      <a href="/sl/zemljevid">Zemljevid</a>
+      <a href="/sl/institucije">Institucije</a>
+      <a href="/sl/mesta">Mesta</a>
+      <a href="https://art.kubus.site/sl/">O art.<strong><em>kubusu</em></strong></a>
+    </footer>
+  </div>
 </body>
 </html>
