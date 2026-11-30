@@ -13831,6 +13831,12 @@ abstract class AppLocalizations {
   /// **'Artwork not found'**
   String get artworkNotFound;
 
+  /// No description provided for @publicEntityNotFoundMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Oops, this is no longer on kubus. But there is a lot of art that is. Come and find some.'**
+  String get publicEntityNotFoundMessage;
+
   /// No description provided for @web3DashboardComingSoon.
   ///
   /// In en, this message translates to:

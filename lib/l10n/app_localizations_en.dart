@@ -7918,6 +7918,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get artworkNotFound => 'Artwork not found';
 
   @override
+  String get publicEntityNotFoundMessage =>
+      'Oops, this is no longer on kubus. But there is a lot of art that is. Come and find some.';
+
+  @override
   String get web3DashboardComingSoon => 'Web3 dashboard - coming soon';
 
   @override
