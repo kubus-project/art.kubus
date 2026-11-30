@@ -38,14 +38,14 @@ const KUBUS_GATEWAY_ERRORS = [
     ],
     503 => [
         'en' => ['Public pages temporarily unavailable', 'Please try again shortly.'],
-        'sl' => ['Javne strani so začasno nedosegljive', 'Poskusite znova čez nekaj trenutkov.'],
+        'sl' => ['Javne strani so začasno nedosegljive', 'Poskusi znova čez nekaj trenutkov.'],
     ],
 ];
 
 // The gateway error documents link to the public artworks hub of their locale (6.2 browse.artworks).
 const KUBUS_GATEWAY_BROWSE = [
     'en' => ['/en/artworks', 'Browse artworks'],
-    'sl' => ['/sl/umetnine', 'Poglej umetnine'],
+    'sl' => ['/sl/umetnine', 'Razišči umetnine'],
 ];
 
 // The WORLD HANDOFF section design. A byte-identical copy of the backend's takeoverStatusDesign.js (both repositories pin the same hash in a test);

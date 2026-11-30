@@ -164,7 +164,7 @@ const GATEWAY_COPY = {
   },
   unavailable: {
     en: ['Public pages temporarily unavailable', 'Please try again shortly.'],
-    sl: ['Javne strani so začasno nedosegljive', 'Poskusite znova čez nekaj trenutkov.'],
+    sl: ['Javne strani so začasno nedosegljive', 'Poskusi znova čez nekaj trenutkov.'],
   },
 };
 const hasCopy = (body, [title, message]) => body.includes(`<h1>${title}</h1>`) && body.includes(`<p>${message}</p>`);
@@ -182,7 +182,7 @@ test('a method other than GET or HEAD is refused with Allow, no store and noinde
   assert.equal(slovene.status, 405);
   assert.match(slovene.body, /<html lang="sl">/);
   assert.ok(hasCopy(slovene.body, GATEWAY_COPY.method.sl), 'the Slovene method copy');
-  assert.ok(slovene.body.includes('Poglej umetnine'), 'the Slovene browse link');
+  assert.ok(slovene.body.includes('Razišči umetnine'), 'the Slovene browse link');
   assert.doesNotMatch(slovene.body, /Method not allowed|Page not found|Something went wrong|Browse artworks|temporarily unavailable/, 'no English chrome on a Slovene error');
 });
 
