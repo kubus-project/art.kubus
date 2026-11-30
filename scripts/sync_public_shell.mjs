@@ -1,0 +1,95 @@
+// Regenerates the static not-found documents (web/404.html for English, web/404.sl.html for Slovene) and the snapshot of
+// the shell they share (scripts/qa/fixtures/public_shell.json) from the backend's src/services/publicSiteHeader.js, the
+// source of truth for the header, the footer and the stylesheet (contract 0.8.8.1 part 1, sections 1.1 to 1.5 and 5.2).
+// Apache serves these documents without Node, so they are written out here and checked by the runtime contract test.
+//
+//   node scripts/sync_public_shell.mjs <path to art.kubus-backend>
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+if (!process.argv[2]) {
+  console.error('usage: node scripts/sync_public_shell.mjs <path to art.kubus-backend>');
+  process.exit(2);
+}
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const backend = resolve(process.argv[2]);
+const sourcePath = resolve(backend, 'src/services/publicSiteHeader.js');
+// The header reads its app address from the environment; the snapshot is made with the production default.
+delete process.env.SEO_PUBLIC_BASE_URL;
+const require = createRequire(import.meta.url);
+const shell = require(sourcePath);
+const { t } = require(resolve(backend, 'src/services/publicLocaleStrings.js'));
+
+const esc = (value) => String(value == null ? '' : value)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;');
+
+const css = `${shell.SHELL_FONT_FACE_CSS}${shell.PUBLIC_SHELL_CSS}`;
+const sourceSha256 = createHash('sha256').update(readFileSync(sourcePath)).digest('hex');
+
+/** One locale's not-found document: the shell of 1 with the owner's copy (contract 5.1 and 5.2). */
+function notFoundDocument(lang) {
+  const skip = `<a class="skip" href="#content">${shell.visibleHtml(t(lang, 'skip'))}</a>`;
+  const header = shell.renderSiteHeader(lang);
+  const footer = shell.renderSiteFooter(lang);
+  const artworksPath = lang === 'sl' ? '/sl/umetnine' : '/en/artworks';
+  const museumsPath = lang === 'sl' ? '/sl/institucije' : '/en/institutions';
+  const actions = [
+    [shell.appMapHref(lang), t(lang, 'open.art_map')],
+    [artworksPath, t(lang, 'browse.artworks')],
+    [museumsPath, t(lang, 'browse.museums')],
+  ].map(([href, label]) => `<li><a class="button" href="${esc(href)}">${shell.visibleHtml(label)}</a></li>`).join('');
+  const title = `${t(lang, 'gone.title')} | art.kubus`;
+  const html = [
+    '<!doctype html>',
+    `<html lang="${lang}">`,
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width,initial-scale=1">',
+    '<meta name="robots" content="noindex, follow">',
+    `<title>${esc(title)}</title>`,
+    `<style>${css}</style>`,
+    '</head>',
+    '<body>',
+    `<div data-nosnippet style="display:contents">${skip}`,
+    header,
+    '</div>',
+    '<main id="content" class="status">',
+    `<h1>${t(lang, 'gone.heading')}</h1>`,
+    `<p class="lead">${shell.visibleHtml(t(lang, 'gone.line'))}</p>`,
+    `<ul class="actions">${actions}</ul>`,
+    '</main>',
+    footer,
+    '</body>',
+    '</html>',
+    '',
+  ].join('\n');
+  return { html, skip, header, footer };
+}
+
+const en = notFoundDocument('en');
+const sl = notFoundDocument('sl');
+
+writeFileSync(resolve(root, 'web', '404.html'), en.html);
+writeFileSync(resolve(root, 'web', '404.sl.html'), sl.html);
+
+const snapshot = {
+  generatedBy: 'scripts/sync_public_shell.mjs',
+  source: { path: 'src/services/publicSiteHeader.js', sha256: sourceSha256 },
+  css,
+  locales: {
+    en: { skip: en.skip, header: en.header, footer: en.footer },
+    sl: { skip: sl.skip, header: sl.header, footer: sl.footer },
+  },
+};
+mkdirSync(resolve(root, 'scripts', 'qa', 'fixtures'), { recursive: true });
+writeFileSync(resolve(root, 'scripts', 'qa', 'fixtures', 'public_shell.json'), `${JSON.stringify(snapshot, null, 2)}\n`);
+
+console.log(`shell source sha256 ${sourceSha256}`);
+console.log('wrote web/404.html, web/404.sl.html, scripts/qa/fixtures/public_shell.json');
