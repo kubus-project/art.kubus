@@ -30,6 +30,15 @@
     Header set Cache-Control "public, max-age=86400"
   </FilesMatch>
 
+  # The static not-found document answers every unknown address through the
+  # ErrorDocument below, so it is a 404 response. Contract 5.5 requires
+  # no-store and noindex, follow on every not-found answer (the renderer and the
+  # gateway send both). `always` keeps the headers on error responses.
+  <FilesMatch "^404\.html$">
+    Header always set Cache-Control "no-store"
+    Header always set X-Robots-Tag "noindex, follow"
+  </FilesMatch>
+
 </IfModule>
 
 <IfModule mod_mime.c>

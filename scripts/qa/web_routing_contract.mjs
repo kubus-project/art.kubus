@@ -67,6 +67,17 @@ async function expectStatus(path, expected) {
   record(`${path}`, status === expected, `${status} (expected ${expected})`);
 }
 
+// A static not-found answer is a real 404 with the headers of contract 5.5: it is never cached and never indexed.
+async function expectNotFound(path) {
+  const res = await fetch(`${BASE}${path}`, { redirect: 'manual' });
+  await res.text();
+  const cacheControl = res.headers.get('cache-control');
+  const robots = res.headers.get('x-robots-tag');
+  const ok = res.status === 404 && cacheControl === 'no-store' && robots === 'noindex, follow';
+  record(`${path} is a 404 that is never cached or indexed`, ok,
+    `${res.status} cache-control=${cacheControl} x-robots-tag=${robots} (expected 404 no-store, noindex, follow)`);
+}
+
 async function expectRedirect(path, expectedStatus, expectedLocation) {
   const res = await fetch(`${BASE}${path}`, { redirect: 'manual' });
   const rawLocation = res.headers.get('location');
@@ -84,7 +95,7 @@ console.log(`web/.htaccess routing contract against ${BASE}\n`);
 for (const route of routeManifest.routes) {
   await expectAppShell(route.testUrl);
 }
-await expectStatus('/support/not-a-route', 404);
+await expectNotFound('/support/not-a-route');
 
 // Locale/tracking query parameters enter the app rather than redirecting: the
 // launch locale is resolved inside the app and the query survives untouched.
@@ -131,11 +142,11 @@ await expectRedirect('/map?marker=contract-probe', 308, '/en/map/contract-probe'
 
 // --- Honest failure behaviour -----------------------------------------------
 // Unknown paths are real 404s, never an indexable Flutter shell.
-await expectStatus('/__unknown-routing-probe', 404);
-await expectStatus('/does/not/exist', 404);
+await expectNotFound('/__unknown-routing-probe');
+await expectNotFound('/does/not/exist');
 await expectGatewayHandoff('/en/__unknown-routing-probe');
 await expectGatewayHandoff('/sl/__unknown-routing-probe');
-await expectStatus('/missing-runtime.js.map', 404);
+await expectNotFound('/missing-runtime.js.map');
 
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed.`);
