@@ -443,7 +443,7 @@ test('ready for the exact entity removes the status element from the document', 
   assert.equal(page.marks.includes('public_entity_ready'), true);
 });
 
-test('the eight-second slow state keeps the copy and Retry, and never fails', () => {
+test('the eight-second slow state shows the copy with Retry and the app link hidden, and never fails', () => {
   const page = buildPage('sl');
   page.global.kubusPublicTakeover.bootstrapStarted();
   page.advance(7999);
@@ -452,7 +452,7 @@ test('the eight-second slow state keeps the copy and Retry, and never fails', ()
   assert.equal(page.status.dataset.state, 'slow');
   assert.equal(page.message.textContent, COPY.sl.loading);
   assert.equal(page.status.hidden, false);
-  assert.equal(page.refreshButton.textContent, COPY.sl.retry);
+  assert.equal(page.actions.style.display, 'none', 'slow: the actions group with Retry and the app link is hidden');
   assert.equal(page.classes.has('kubus-takeover-active'), false);
   assert.equal(page.marks.includes('flutter_takeover_failed'), false);
 });
