@@ -144,6 +144,11 @@
   </style>
 </head>
 <body>
+  <!--
+    Exception to contract 1.2: the header and footer below are written by hand, because this static Apache document
+    cannot call renderSiteHeader (backend publicSiteHeader.js). Keep the hrefs and labels equal to that function. The
+    static-page test in scripts/qa/web_runtime_contract.test.mjs pins them here; the lead decides whether the exception stays.
+  -->
   <div class="locale locale-en" lang="en">
     <header class="kubus-header">
       <div class="kubus-brand"><a href="/en">art.<strong><em>kubus</em></strong></a></div>
