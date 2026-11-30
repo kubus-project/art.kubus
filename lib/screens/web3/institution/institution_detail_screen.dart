@@ -167,8 +167,11 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
       if (institution == null) {
         final rawInstitution = await _api.getInstitution(widget.institutionId);
         if (!mounted) return;
+        // A null is the API's own 404 (contract 7.5). A record the server
+        // returned that this build cannot read throws here, so it settles as a
+        // failed load with Retry, never as a missing institution.
         if (rawInstitution != null) {
-          institution = _tryParseInstitution(rawInstitution);
+          institution = Institution.fromJson(rawInstitution);
         }
       }
 
@@ -307,14 +310,6 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
         ),
       ),
     );
-  }
-
-  Institution? _tryParseInstitution(Map<String, dynamic> json) {
-    try {
-      return Institution.fromJson(json);
-    } catch (_) {
-      return null;
-    }
   }
 
   Event? _tryParseEvent(Map<String, dynamic> json) {
