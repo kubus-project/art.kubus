@@ -431,6 +431,85 @@ test('web routing reserves public HTML, interactive app and real 404 surfaces', 
   assert.match(notFound, /href="\/en\/artworks"/);
 });
 
+test('the static not-found document carries the owner copy in both locales and starts no app', () => {
+  const page = readFileSync(resolve(repoRoot, 'web', '404.html'), 'utf8');
+  const head = page.slice(0, page.indexOf('<body>'));
+  const en = page.slice(page.indexOf('class="locale locale-en"'), page.indexOf('class="locale locale-sl"'));
+  const sl = page.slice(page.indexOf('class="locale locale-sl"'), page.indexOf('</body>'));
+  const anchors = (block) => [...block.matchAll(/<a (?:class="[^"]*" )?href="([^"]*)">(.*?)<\/a>/g)]
+    .map((match) => [match[1], match[2]]);
+  const section = (block, tag) => block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`))[1];
+  const strongKubus = /<strong><em>kubus(?:u)?<\/em><\/strong>/g;
+
+  // Page-level contract (contract 5.2): noindex, the title, the hidden Slovene block, no takeover or search markup.
+  assert.match(head, /<html lang="en">/);
+  assert.match(head, /<title>Not on kubus any more \| art\.kubus<\/title>/);
+  assert.match(page, /<div class="locale locale-sl" lang="sl" hidden>/);
+  assert.doesNotMatch(page, /flutter|kubus:app-ready|kubus:public-entity|application\/ld\+json|rel="canonical"|hreflang|og:|twitter:/i);
+  assert.doesNotMatch(page, /Space Mono|space-mono|eyebrow|kicker|pill|chip|counter/i);
+  assert.match(page, /url\("\/seo-fonts\/sofia-sans-latin\.woff2"\)/);
+  assert.doesNotMatch(page, /url\("(?!\/|data:)/);
+  for (const [url] of page.matchAll(/https?:\/\/[^"\s)]+/g)) {
+    assert.match(url, /^https:\/\/(?:app|art)\.kubus\.site(?:\/|$)/);
+  }
+
+  const copy = {
+    en: {
+      block: en,
+      nav: ['/en/artworks', '/en/artists', '/en/institutions', '/en/cities', '/en/events', '/en/map'],
+      heading: '<h1>Oops, this is no longer on <strong><em>kubus</em></strong>.</h1>',
+      line: '<p>But there is a lot of art that is. Come and find some.</p>',
+      actions: [
+        ['https://app.kubus.site/map?lang=en', 'Open the art map'],
+        ['/en/artworks', 'Browse artworks'],
+        ['/en/institutions', 'Museums and galleries'],
+      ],
+    },
+    sl: {
+      block: sl,
+      nav: ['/sl/umetnine', '/sl/umetniki', '/sl/institucije', '/sl/mesta', '/sl/dogodki', '/sl/zemljevid'],
+      heading: '<h1>Ups, tega na <strong><em>kubusu</em></strong> ni več.</h1>',
+      line: '<p>Je pa tu še veliko umetnosti. Pridi in jo razišči.</p>',
+      actions: [
+        ['https://app.kubus.site/map?lang=sl', 'Odpri zemljevid'],
+        ['/sl/umetnine', 'Poglej umetnine'],
+        ['/sl/institucije', 'Muzeji in galerije'],
+      ],
+    },
+  };
+  for (const [locale, expected] of Object.entries(copy)) {
+    const { block } = expected;
+    assert.ok(block.includes(expected.heading), `${locale} heading`);
+    assert.ok(block.includes(expected.line), `${locale} line`);
+    assert.deepEqual(anchors(section(block, 'nav')).map(([href]) => href), expected.nav, `${locale} header links`);
+    assert.deepEqual(anchors(section(block, 'ul')), expected.actions, `${locale} action links`);
+    // Visible text: every "kubus" is bold italic (contract 1.10); attribute values are not copy.
+    const visible = block.replace(/\s(?:href|lang|hidden|class|aria-label)="[^"]*"/g, '').replace(strongKubus, '');
+    assert.doesNotMatch(visible, /kubus/i, `${locale} plain kubus in visible text`);
+  }
+
+  // Slovene chrome carries no English word from the contract's denylist (6.6).
+  const slText = sl.replace(/<[^>]+>/g, ' ');
+  assert.doesNotMatch(
+    slText,
+    /\b(Opening hours|Admission|Free|Paid|Website|Visit|Nearby|Related|Artworks|Artists|Institutions|Cities|Events|Map|Open|Monday to Sunday|Mon to Sun|closed|Authorship|attribution|Posted by|Read more|Cultural institution|Reviewed|ODbL|Previous|Next|Main|Breadcrumb|Retry|Something)\b/i,
+  );
+
+  // The language follows the address before the first paint (ruling 32 and 6.1): /sl and Slovene route names are Slovene.
+  const script = head.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const languageFor = (pathname) => {
+    const doc = { documentElement: { lang: 'en' }, title: 'Not on kubus any more | art.kubus' };
+    new Function('document', 'location', script)(doc, { pathname });
+    return doc;
+  };
+  assert.equal(languageFor('/en/xyz-unknown').documentElement.lang, 'en');
+  assert.equal(languageFor('/xyz').documentElement.lang, 'en');
+  assert.equal(languageFor('/slovenija').documentElement.lang, 'en');
+  assert.equal(languageFor('/sl').documentElement.lang, 'sl');
+  assert.equal(languageFor('/umetnine/abc').documentElement.lang, 'sl');
+  assert.equal(languageFor('/umetnine/abc').title, 'Ni več na kubusu | art.kubus');
+});
+
 test('production smoke verifies direct app entry and unknown-route status', () => {
   const smoke = readFileSync(resolve(repoRoot, 'scripts', 'deploy', 'smoke_production_web.sh'), 'utf8');
 
