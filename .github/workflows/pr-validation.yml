@@ -121,7 +121,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -y >/dev/null
-          sudo apt-get install -y --no-install-recommends php-cli >/dev/null
+          sudo apt-get install -y --no-install-recommends php-cli php-curl >/dev/null
           mapfile -t php_files < <(find web -type f -name '*.php' | sort)
           test "${#php_files[@]}" -gt 0
           for file in "${php_files[@]}"; do php -l "$file"; done
