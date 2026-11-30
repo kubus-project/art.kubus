@@ -138,7 +138,7 @@ test('a shell without its home links nav fails the Slovene derivation loudly', (
 
 // Runs the splash script of the shell (the inline script of web/index.html) against a small DOM stub. The script
 // runs as the page would: its <head> part sees the pathname, and the listener for the first frame is captured.
-function runShellScript(pathname) {
+function runShellScript(pathname, { search = '', stored = null } = {}) {
   const splashScript = get(root, /<script id="splash-screen-script">([\s\S]*?)<\/script>/);
   assert.ok(splashScript, 'the shell carries the splash script');
   const listeners = {};
@@ -147,7 +147,11 @@ function runShellScript(pathname) {
   const documentElement = { setAttribute: (name, value) => attributes.set(name, value) };
   const element = (id) => (['splash', 'splash-branding', 'kubus-home-links'].includes(id) ? { remove: () => removed.push(id) } : null);
   const context = {
-    window: { location: { pathname }, addEventListener: (type, listener) => { listeners[type] = listener; } },
+    window: {
+      location: { pathname, search },
+      addEventListener: (type, listener) => { listeners[type] = listener; },
+      localStorage: { getItem: (key) => (key === 'flutter.selected_language' ? stored : null) },
+    },
     document: { documentElement, body: { style: {} }, getElementById: element },
   };
   vm.runInNewContext(splashScript, context);
@@ -167,6 +171,66 @@ test('the home links show on the home routes and are marked off on every other s
   }
   // The rule that hides them is on the page, with a specificity above the nav's own display rule.
   assert.match(root, /html\[data-kubus-app-route\] \.kubus-home-links \{ display: none; \}/);
+});
+
+// The language of the shell, as the app resolves it: the /en or /sl prefix, then the lang or locale query, then the
+// stored choice. The root shell follows the stored choice; the English root stays English.
+test('each shell sets its language before first paint: the path prefix, then ?lang=, then the stored choice', () => {
+  const lang = (pathname, options) => runShellScript(pathname, options).attributes.get('lang');
+  assert.equal(lang('/en'), 'en');
+  assert.equal(lang('/sl'), 'sl');
+  assert.equal(lang('/en', { search: '?lang=sl' }), 'en', 'the path prefix wins over the query');
+  assert.equal(lang('/', { search: '?lang=sl' }), 'sl');
+  assert.equal(lang('/', { search: '?locale=sl' }), 'sl');
+  assert.equal(lang('/', { search: '?lang=en', stored: '"sl"' }), 'en', 'the query wins over the stored choice');
+  assert.equal(lang('/', { stored: '"sl"' }), 'sl', 'a stored Slovene choice reaches the root shell');
+  assert.equal(lang('/', { stored: 'sl' }), 'sl', 'the stored value may be unquoted');
+  assert.equal(lang('/', { search: '?lang=de' }), 'en', 'an unsupported query is ignored');
+  assert.equal(lang('/'), 'en');
+});
+
+// The root shell has the English hub links in its markup and the Slovene set in a template. The script after the nav
+// swaps them when the shell is Slovene, before the first frame (contract 6.1; the root is a Flutter shell, not a shell
+// that the generator derives).
+function runHubNavScript(lang, { englishNav = true } = {}) {
+  const script = [...root.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('kubus-home-links-sl'));
+  assert.ok(script, 'the root shell carries the Slovene hub links script');
+  const template = get(root, /<template id="kubus-home-links-sl">([\s\S]*?)<\/template>/);
+  const slNav = { id: '', links: [...template.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => ({ href: m[1], label: m[2] })) };
+  let replaced = null;
+  const nav = {
+    id: 'kubus-home-links',
+    querySelector: (selector) => (englishNav && selector === 'a[href="/en/artworks"]' ? {} : null),
+    replaceWith: (node) => { replaced = node; },
+  };
+  const context = {
+    document: {
+      documentElement: { getAttribute: (name) => (name === 'lang' ? lang : null) },
+      getElementById: (id) => {
+        if (id === 'kubus-home-links') return nav;
+        if (id === 'kubus-home-links-sl') return { content: { firstElementChild: { cloneNode: () => ({ ...slNav }) } } };
+        return null;
+      },
+    },
+  };
+  vm.runInNewContext(script, context);
+  return replaced;
+}
+
+test('a Slovene root shell shows the Slovene hub links before first paint; English and Slovene shells keep theirs', () => {
+  const replaced = runHubNavScript('sl');
+  assert.equal(replaced?.id, 'kubus-home-links', 'the swapped nav keeps the id the splash removal uses');
+  assert.deepEqual(replaced.links.map((l) => l.href), ['/sl/umetnine', '/sl/umetniki', '/sl/institucije', '/sl/mesta', '/sl/dogodki', '/sl/zemljevid']);
+  assert.deepEqual(replaced.links.map((l) => l.label), ['Umetnine', 'Umetniki', 'Institucije', 'Mesta', 'Dogodki', 'Zemljevid']);
+  assert.equal(runHubNavScript('en'), null, 'the English root is not touched');
+  assert.equal(runHubNavScript('sl', { englishNav: false }), null, 'a /sl shell, already Slovene, is not touched');
+});
+
+test('the Slovene hub links in the root template are the links of the generated Slovene shell', () => {
+  const template = get(root, /<template id="kubus-home-links-sl">([\s\S]*?)<\/template>/);
+  const fromTemplate = [...template.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(fromTemplate, navLinks(localeShell(root, 'sl')).map((l) => [l.href, l.label]));
+  assert.match(template, /<nav class="kubus-home-links" aria-label="Glavna navigacija">/);
 });
 
 test('the home links leave with the splash after the first Flutter frame', () => {

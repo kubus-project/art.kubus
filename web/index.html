@@ -443,10 +443,28 @@
     html[data-kubus-app-route] .kubus-home-links { display: none; }
   </style>
   <script id="splash-screen-script">
+    // The locale of this shell, as the app resolves it (LocaleProvider): the /en or /sl path prefix first, then the
+    // lang or locale query, then the choice stored by the app. The root shell follows the stored choice before first paint.
+    function kubusShellLocale() {
+      var first = window.location.pathname.split("/")[1];
+      if (first === "en" || first === "sl") return first;
+      var query = window.location.search || "";
+      var lang = /[?&]lang=([^&#]*)/.exec(query);
+      var locale = /[?&]locale=([^&#]*)/.exec(query);
+      var requested = String(lang ? lang[1] : locale ? locale[1] : "").trim().toLowerCase();
+      if (requested === "en" || requested === "sl") return requested;
+      try {
+        var stored = /^"?(en|sl)"?$/.exec(String(window.localStorage.getItem("flutter.selected_language") || "").trim());
+        if (stored) return stored[1];
+      } catch (_) {}
+      return "en";
+    }
+
     (function () {
       var path = window.location.pathname;
       var home = path === "/" || path === "/en" || path === "/en/" || path === "/sl" || path === "/sl/";
       if (!home) document.documentElement.setAttribute("data-kubus-app-route", "");
+      document.documentElement.setAttribute("lang", kubusShellLocale());
     })();
 
     function removeSplashFromWeb() {
@@ -472,6 +490,29 @@
     <a href="/en/events">Events</a>
     <a href="/en/map">Map</a>
   </nav>
+  <template id="kubus-home-links-sl">
+    <nav class="kubus-home-links" aria-label="Glavna navigacija">
+      <a href="/sl/umetnine">Umetnine</a>
+      <a href="/sl/umetniki">Umetniki</a>
+      <a href="/sl/institucije">Institucije</a>
+      <a href="/sl/mesta">Mesta</a>
+      <a href="/sl/dogodki">Dogodki</a>
+      <a href="/sl/zemljevid">Zemljevid</a>
+    </nav>
+  </template>
+  <script>
+    // A Slovene root shell (?lang=sl or a stored Slovene choice) takes the Slovene hub links before the first frame.
+    // The /sl shell is generated with them already (scripts/deploy/locale_shells.mjs), so it is left alone.
+    (function () {
+      var nav = document.getElementById("kubus-home-links");
+      var template = document.getElementById("kubus-home-links-sl");
+      if (document.documentElement.getAttribute("lang") !== "sl" || !nav || !template) return;
+      if (!nav.querySelector('a[href="/en/artworks"]')) return;
+      var slNav = template.content.firstElementChild.cloneNode(true);
+      slNav.id = "kubus-home-links";
+      nav.replaceWith(slNav);
+    })();
+  </script>
   <picture id="splash">
       <source srcset="splash/img/light-1x.png 1x, splash/img/light-2x.png 2x, splash/img/light-3x.png 3x, splash/img/light-4x.png 4x" media="(prefers-color-scheme: light)">
       <source srcset="splash/img/dark-1x.png 1x, splash/img/dark-2x.png 2x, splash/img/dark-3x.png 3x, splash/img/dark-4x.png 4x" media="(prefers-color-scheme: dark)">
