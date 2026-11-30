@@ -19507,7 +19507,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get publicLinksNearbyArtworks => 'Umetnine v bližini';
 
   @override
-  String get publicLinksMoreByArtist => 'Več od tega avtorja';
+  String get publicLinksMoreByArtist => 'Več del istega avtorstva';
 
   @override
   String get publicLinksInstitutionsWithArtwork => 'Institucije s to umetnino';
