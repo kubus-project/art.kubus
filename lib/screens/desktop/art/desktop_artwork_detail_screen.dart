@@ -210,7 +210,19 @@ class _DesktopArtworkDetailScreenState
     }
 
     try {
-      await provider.fetchArtworkIfNeeded(widget.artworkId);
+      final fetched = await provider.fetchArtworkIfNeeded(widget.artworkId);
+      if (fetched == null) {
+        // The provider returns null with no error only when an account change
+        // discarded the read. That is a failed load, never a missing artwork
+        // (contract 7.5).
+        if (mounted) {
+          setState(() {
+            _artworkNotFound = false;
+            _artworkError = l10n.artDetailLoadFailedMessage;
+          });
+        }
+        return;
+      }
 
       await savedItemsProvider.hydrateSavedStatus(
         type: SavedItemType.artwork,
