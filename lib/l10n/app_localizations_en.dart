@@ -19342,4 +19342,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get publicLinksCityArtworks => 'Artworks';
+
+  @override
+  String get publicLinksCityEmpty => 'Nothing is listed in this city yet.';
 }

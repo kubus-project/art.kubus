@@ -8158,5 +8158,6 @@
   "publicLinksOtherInstitutionsInCity": "Druge institucije v tem mestu",
   "publicLinksArtworksHere": "Umetnine tukaj",
   "publicLinksCityInstitutions": "Institucije",
-  "publicLinksCityArtworks": "Umetnine"
+  "publicLinksCityArtworks": "Umetnine",
+  "publicLinksCityEmpty": "V tem mestu zaenkrat ni ničesar navedenega."
 }

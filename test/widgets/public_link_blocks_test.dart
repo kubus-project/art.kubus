@@ -140,23 +140,29 @@ void main() {
     );
   });
 
-  test('no server links means no blocks, and a city without rows is no city',
-      () {
+  test(
+      'no server links means no blocks, and a city without rows is still a '
+      'city row', () {
     final l10n = lookupAppLocalizations(const Locale('en'));
     expect(publicArtworkLinkSections(links: null, l10n: l10n), isEmpty);
-    expect(
-      publicInstitutionLinkSections(
-        links: {
-          'city': {
-            'name': 'Koper',
-            'url': '/en/cities/koper',
-            'block': {'institutions': <Object>[], 'artworks': <Object>[]},
-          },
+    // The server page links the city even when its block lists nothing (contract 3.2), so the row stays; this is
+    // the server's own shape for such a city (bootstrapLinks, seoPublicPagesService.js).
+    final sections = publicInstitutionLinkSections(
+      links: {
+        'city': {
+          'key': 'koper',
+          'name': 'Koper',
+          'url': '/en/cities/koper',
+          'block': {'institutions': <Object>[], 'artworks': <Object>[]},
         },
-        l10n: l10n,
-      ),
-      isEmpty,
+      },
+      l10n: l10n,
     );
+    expect(sections.map((section) => section.heading), [l10n.publicLinksCity]);
+    expect(sections.single.items.single.title, 'Koper');
+    expect(sections.single.items.single.url, '/en/cities/koper');
+    expect(sections.single.items.single.institutions, isEmpty);
+    expect(sections.single.items.single.artworks, isEmpty);
   });
 
   testWidgets('tapping a row reports the row it shows', (tester) async {
@@ -221,6 +227,29 @@ void main() {
     expect(find.text('Moderna galerija'), findsOneWidget);
     expect(find.text(l10n.publicLinksCityArtworks), findsOneWidget);
     expect(find.text('River Memory'), findsOneWidget);
+  });
+
+  testWidgets('a city with no rows opens a sheet that says nothing is listed',
+      (tester) async {
+    final l10n = await _pumpWithL10n(tester, const SizedBox.shrink());
+    const city = PublicLinkItem(title: 'Koper', url: '/en/cities/koper');
+    await _pumpWithL10n(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showPublicCityBlock(context, city),
+          child: const Text('open city'),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open city'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Koper'), findsOneWidget);
+    expect(find.text(l10n.publicLinksCityEmpty), findsOneWidget);
+    expect(find.text(l10n.publicLinksCityInstitutions), findsNothing);
+    expect(find.text(l10n.publicLinksCityArtworks), findsNothing);
   });
 
   testWidgets('an artwork row opens that artwork in the app', (tester) async {
