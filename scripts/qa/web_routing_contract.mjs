@@ -68,14 +68,16 @@ async function expectStatus(path, expected) {
 }
 
 // A static not-found answer is a real 404 with the headers of contract 5.5: it is never cached and never indexed.
-async function expectNotFound(path) {
+// The document's language is part of the answer: Slovene route names get the Slovene copy without JavaScript (contract 6.1).
+async function expectNotFound(path, lang = 'en') {
   const res = await fetch(`${BASE}${path}`, { redirect: 'manual' });
-  await res.text();
+  const text = await res.text();
   const cacheControl = res.headers.get('cache-control');
   const robots = res.headers.get('x-robots-tag');
-  const ok = res.status === 404 && cacheControl === 'no-store' && robots === 'noindex, follow';
+  const documentLang = /<html lang="([a-z]+)"/.exec(text)?.[1] ?? null;
+  const ok = res.status === 404 && cacheControl === 'no-store' && robots === 'noindex, follow' && documentLang === lang;
   record(`${path} is a 404 that is never cached or indexed`, ok,
-    `${res.status} cache-control=${cacheControl} x-robots-tag=${robots} (expected 404 no-store, noindex, follow)`);
+    `${res.status} cache-control=${cacheControl} x-robots-tag=${robots} lang=${documentLang} (expected 404 no-store, noindex, follow, lang=${lang})`);
 }
 
 async function expectRedirect(path, expectedStatus, expectedLocation) {
@@ -147,6 +149,9 @@ await expectNotFound('/does/not/exist');
 await expectGatewayHandoff('/en/__unknown-routing-probe');
 await expectGatewayHandoff('/sl/__unknown-routing-probe');
 await expectNotFound('/missing-runtime.js.map');
+// Slovene route names the renderer does not own answer the Slovene not-found copy, still as a 404 (contract 6.1).
+await expectNotFound('/umetnine/contract-probe', 'sl');
+await expectNotFound('/institucije/contract-probe', 'sl');
 
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed.`);
