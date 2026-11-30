@@ -32,6 +32,7 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
   bool _restoreDesktopShell = false;
   bool get restoreDesktopShell => _restoreDesktopShell;
   Map<String, dynamic>? _bootstrap;
+  DateTime? _bootstrapExpiresAt;
   bool _readyDispatched = false;
   bool _failureDispatched = false;
   bool _resolvedNotFoundDispatched = false;
@@ -65,17 +66,23 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
   /// for public fields the screen shows, not as a replacement for entity
   /// loading.
   ///
-  /// The ten-minute expiry is checked once, in [validateBootstrap], which
-  /// refuses an expired payload: that is the trust point for the first paint.
-  /// It is not checked on every read. A screen that keeps showing the entity
-  /// keeps its fields and link blocks after the window (contract 7.7, ruling
-  /// 26); a rebuild after ten minutes must not remove them.
+  /// The payload's own `expiresAt` is checked once, in [validateBootstrap],
+  /// which refuses an expired payload: that is the trust point for the first
+  /// paint. A screen that keeps showing the entity keeps its fields and link
+  /// blocks after that window (contract 7.7, ruling 26); a rebuild must not
+  /// remove them. Once the screen has left (the public entry no longer names
+  /// the entity), an expired payload is not served again, so a later visit in
+  /// the same session reads live data and never the startup snapshot.
   Map<String, dynamic>? publicPresentationForCanonicalPath({
     required String type,
     required String id,
     required String pathname,
   }) {
     if (!matchesCanonicalPath(type: type, id: id, pathname: pathname)) {
+      return null;
+    }
+    if (_bootstrapExpired(DateTime.now()) &&
+        !PublicEntryNavigation.instance.entryOwns(id)) {
       return null;
     }
 
@@ -180,11 +187,14 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
         browserRoute: next.browserRoute,
         shellRoute: shellRoute,
       );
+      // A restored visit is a new visit: the startup payload is trusted only
+      // within its own expiry.
+      if (_bootstrapExpired(DateTime.now())) _forgetBootstrap();
       return;
     }
 
     _target = next;
-    _bootstrap = null;
+    _forgetBootstrap();
     _readyDispatched = false;
     _failureDispatched = false;
     _resolvedNotFoundDispatched = false;
@@ -212,7 +222,7 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     required ShareDeepLinkTarget target,
     DateTime? now,
   }) {
-    _bootstrap = null;
+    _forgetBootstrap();
     if (raw == null || initialUri.path != _target?.path) return null;
     final identity = _asStringMap(raw['identity']);
     final presentation = _asStringMap(raw['presentation']);
@@ -261,7 +271,19 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
       'identity': Map<String, dynamic>.unmodifiable(identity),
       'presentation': Map<String, dynamic>.unmodifiable(presentation),
     });
+    _bootstrapExpiresAt = expiresAt;
     return _bootstrap;
+  }
+
+  void _forgetBootstrap() {
+    _bootstrap = null;
+    _bootstrapExpiresAt = null;
+  }
+
+  /// Whether the startup payload's own `expiresAt` has passed (true when there is none).
+  bool _bootstrapExpired(DateTime now) {
+    final expiresAt = _bootstrapExpiresAt;
+    return expiresAt == null || !now.toUtc().isBefore(expiresAt);
   }
 
   Map<String, dynamic>? _asStringMap(Object? value) {

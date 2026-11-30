@@ -86,6 +86,10 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
     return route;
   }
 
+  /// Whether the public entry still names [entityId]. It stops doing so when its
+  /// screen has left for good (the entry is retired) or another entity opened.
+  bool entryOwns(String entityId) => _entry?.entityId == entityId.trim();
+
   /// Records the entity a canonical public URL opened, with the exact browser
   /// route (query and fragment kept) that address it.
   void setEntry({
