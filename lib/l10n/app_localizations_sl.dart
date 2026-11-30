@@ -7976,6 +7976,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get artworkNotFound => 'Umetnina ni najdena';
 
   @override
+  String get publicEntityNotFoundMessage =>
+      'Ups, tega na kubusu ni več. Je pa tu še veliko umetnosti. Pridi in jo razišči.';
+
+  @override
   String get web3DashboardComingSoon => 'Web3 nadzorna plošča – kmalu';
 
   @override

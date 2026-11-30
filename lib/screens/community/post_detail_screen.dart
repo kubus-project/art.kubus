@@ -46,6 +46,7 @@ import '../../widgets/community/community_post_card.dart';
 import '../../widgets/community/community_post_media_carousel.dart';
 import '../../widgets/community/community_post_options_sheet.dart';
 import '../../widgets/community/community_subject_picker.dart';
+import '../../widgets/public_entity_not_found_body.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../widgets/profile_identity_summary.dart';
 import '../../models/community_subject.dart';
@@ -2013,7 +2014,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         child: _loading
             ? const Center(child: InlineLoading(width: 40, height: 40))
             : _error != null
-                ? Center(child: Text(_error!, style: KubusTypography.inter()))
+                ? (_errorNotFound
+                    // A removed post shows the owner's copy, not the failed load (ruling 27).
+                    ? const Center(child: PublicEntityNotFoundBody())
+                    : Center(
+                        child: Text(_error!, style: KubusTypography.inter()),
+                      ))
                 : Column(
                     children: [
                       Expanded(

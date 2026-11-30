@@ -2986,6 +2986,7 @@
   "commentLikeTooltip": "Všečkaj komentar",
   "commentUnlikeTooltip": "Odstrani všeček s komentarja",
   "artworkNotFound": "Umetnina ni najdena",
+  "publicEntityNotFoundMessage": "Ups, tega na kubusu ni več. Je pa tu še veliko umetnosti. Pridi in jo razišči.",
   "web3DashboardComingSoon": "Web3 nadzorna plošča – kmalu",
   "artDetailLoadingTitle": "Nalaganje umetnine",
   "artDetailTitle": "Umetnina",

@@ -3253,6 +3253,7 @@
   "commentLikeTooltip": "Like comment",
   "commentUnlikeTooltip": "Unlike comment",
   "artworkNotFound": "Artwork not found",
+  "publicEntityNotFoundMessage": "Oops, this is no longer on kubus. But there is a lot of art that is. Come and find some.",
   "web3DashboardComingSoon": "Web3 dashboard - coming soon",
   "artDetailLoadingTitle": "Loading artwork",
   "artDetailTitle": "Artwork",
