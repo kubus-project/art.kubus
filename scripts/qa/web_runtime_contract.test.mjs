@@ -410,6 +410,9 @@ test('web routing reserves public HTML, interactive app and real 404 surfaces', 
   assert.match(htaccess, /RewriteRule \^ - \[R=404,L\]/);
   assert.match(htaccess, /BEGIN GENERATED WEB INTERACTIVE ROUTES/);
   assert.doesNotMatch(htaccess, /RewriteRule \^\.\*\$? index\.html/);
+  // The static not-found document is served by the ErrorDocument above, so it answers 404 and must carry the
+  // not-found headers of contract 5.5. `always` keeps them on the error response.
+  assert.match(htaccess, /<FilesMatch "\^404\\\.html\$">\s*Header always set Cache-Control "no-store"\s*Header always set X-Robots-Tag "noindex, follow"\s*<\/FilesMatch>/);
   const refreshPaths = new Set(routeManifest.routes.map((route) => route.path));
   for (const required of [
     '/', '/en', '/sl', '/app', '/main', '/map', '/community', '/onboarding',
