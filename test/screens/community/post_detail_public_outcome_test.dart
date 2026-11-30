@@ -1,8 +1,10 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:art_kubus/services/share/share_types.dart';
+import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -67,6 +69,10 @@ void main() {
 
       expect(takeover.isResolvedNotFound, isTrue);
       expect(takeover.isFailed, isFalse);
+      // A removed post shows the owner's copy, not the failed load, and no retry (ruling 27).
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+      expect(find.text(l10n.postDetailLoadPostFailedMessage), findsNothing);
     },
   );
 
@@ -78,6 +84,9 @@ void main() {
 
       expect(takeover.isFailed, isTrue);
       expect(takeover.isResolvedNotFound, isFalse);
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      expect(find.byType(PublicEntityNotFoundBody), findsNothing);
+      expect(find.text(l10n.postDetailLoadPostFailedMessage), findsOneWidget);
     },
   );
 }

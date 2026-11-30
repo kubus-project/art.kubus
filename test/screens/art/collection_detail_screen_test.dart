@@ -15,6 +15,7 @@ import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/creator/creator_kit.dart';
+import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -190,6 +191,11 @@ void main() {
 
     expect(harness.takeover.isResolvedNotFound, isTrue);
     expect(harness.takeover.isFailed, isFalse);
+    // A removed collection shows the owner's copy, not the failed-to-load text, and no retry (ruling 27).
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+    expect(find.text(l10n.collectionDetailLoadFailedMessage), findsNothing);
+    expect(find.text(l10n.commonRetry), findsNothing);
   });
 
   testWidgets('another failure of the collection read is a failed takeover',
@@ -217,6 +223,10 @@ void main() {
 
     expect(harness.takeover.isFailed, isTrue);
     expect(harness.takeover.isResolvedNotFound, isFalse);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.byType(PublicEntityNotFoundBody), findsNothing);
+    expect(find.text(l10n.collectionDetailLoadFailedMessage), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsWidgets);
   });
 }
 
