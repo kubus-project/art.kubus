@@ -60,6 +60,24 @@ void main() {
     expect(find.text(l10n.commonRetry), findsOneWidget);
   });
 
+  testWidgets(
+      'an account change during the artwork read is a failed takeover with Retry, not a missing artwork',
+      (tester) async {
+    final takeover = await pumpPublicArtworkEntryAccountChangedDuringRead(
+      tester,
+      screen: screen,
+    );
+    addTearDown(takeover.dispose);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(ArtDetailScreen)))!;
+
+    expect(takeover.isFailed, isTrue);
+    expect(takeover.isResolvedNotFound, isFalse);
+    expect(find.text(l10n.artDetailLoadFailedMessage), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(find.text(l10n.artworkNotFound), findsNothing);
+  });
+
   testWidgets('a 404 when refreshing a cached artwork is a not-found takeover',
       (tester) async {
     final takeover = await pumpPublicArtworkEntry(

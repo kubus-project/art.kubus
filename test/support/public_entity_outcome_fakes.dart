@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/collab_invite.dart';
@@ -66,6 +68,40 @@ class FailingArtworkBackendApi
 
   @override
   Future<Artwork> getArtwork(String artworkId) async => throw error;
+
+  @override
+  Future<int?> recordArtworkView(String artworkId) async => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// An artwork backend whose current-media read waits for [release]. [started] completes when the read begins, so a
+/// test can end the account while the read is in flight.
+class HeldArtworkBackendApi
+    implements ArtworkBackendApi, ArtworkCurrentMediaApi {
+  final Completer<void> started = Completer<void>();
+  final Completer<void> release = Completer<void>();
+
+  @override
+  int get authSessionEpoch => 0;
+
+  @override
+  Future<ArtworkCurrentMediaDetail> getArtworkCurrentMediaDetail(
+    String identifier, {
+    required bool includeAuth,
+  }) async {
+    if (!started.isCompleted) started.complete();
+    await release.future;
+    return ArtworkCurrentMediaDetail(
+      artwork: publicArtworkTestArtwork,
+      publicMediaAllowed: false,
+    );
+  }
+
+  @override
+  Future<Artwork> getArtwork(String artworkId) async =>
+      publicArtworkTestArtwork;
 
   @override
   Future<int?> recordArtworkView(String artworkId) async => null;
@@ -171,6 +207,58 @@ Future<PublicEntityTakeoverProvider> pumpPublicArtworkEntry(
   );
   // The screen's load runs after the first frame. Its entrance animations never
   // settle, so pump a fixed number of frames instead of pumpAndSettle.
+  for (var i = 0; i < 40; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  return takeover;
+}
+
+/// Renders a public artwork entry whose read is still in flight when the account changes. The provider discards that
+/// read and returns null with no error, so the screen must report a failed load, not a missing artwork.
+Future<PublicEntityTakeoverProvider>
+    pumpPublicArtworkEntryAccountChangedDuringRead(
+  WidgetTester tester, {
+  required Widget Function(String artworkId) screen,
+  Size size = const Size(390, 844),
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+
+  final backend = HeldArtworkBackendApi();
+  final artworkProvider = ArtworkProvider(backendApi: backend);
+  final takeover = PublicEntityTakeoverProvider()
+    ..seed(
+      initialUri: Uri.parse('/en/artworks/$publicArtworkTestId'),
+      target: ShareDeepLinkTarget(
+        type: ShareEntityType.artwork,
+        id: publicArtworkTestId,
+        localeCode: 'en',
+      ),
+    );
+
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: publicArtworkProviders(
+        artworkProvider: artworkProvider,
+        takeover: takeover,
+      ),
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: screen(publicArtworkTestId),
+      ),
+    ),
+  );
+  for (var i = 0; i < 20 && !backend.started.isCompleted; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  expect(backend.started.isCompleted, isTrue,
+      reason: 'the screen starts the artwork read on its first frames');
+
+  // The account changes while the read is in flight, then the read returns.
+  artworkProvider.clearAccountScopedState();
+  backend.release.complete();
   for (var i = 0; i < 40; i++) {
     await tester.pump(const Duration(milliseconds: 50));
   }
