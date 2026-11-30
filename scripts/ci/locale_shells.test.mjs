@@ -37,7 +37,8 @@ test('the Slovenian shell has Slovenian title, description and Open Graph; the E
   const sl = localeShell(root, 'sl');
   const en = localeShell(root, 'en');
   assert.match(get(sl, /<title>([^<]*)<\/title>/), /^art\.kubus — Odprti zemljevid/);
-  assert.match(get(sl, /<meta name="description" content="([^"]+)">/), /^Odkrivajte javno umetnost/);
+  assert.match(get(sl, /<meta name="description" content="([^"]+)">/), /^Odkrivaj javno umetnost/);
+  assert.doesNotMatch(get(sl, /<meta name="description" content="([^"]+)">/), /Odkrivajte|Odkrijte/, 'the description uses the informal singular (ruling 32)');
   assert.equal(get(sl, /<meta property="og:locale" content="([^"]+)">/), 'sl_SI');
   assert.equal(get(sl, /<meta name="twitter:title" content="([^"]+)">/), get(sl, /<title>([^<]*)<\/title>/));
   assert.equal(get(en, /<title>([^<]*)<\/title>/), get(root, /<title>([^<]*)<\/title>/));
@@ -97,7 +98,7 @@ test('the shell home links are real anchors to the live hubs, English on / and /
   const slLinks = navLinks(localeShell(root, 'sl'));
   assert.deepEqual(slLinks.map((l) => l.href), sl);
   assert.deepEqual(slLinks.map((l) => l.label), ['Umetnine', 'Umetniki', 'Institucije', 'Mesta', 'Dogodki', 'Zemljevid']);
-  assert.match(localeShell(root, 'sl'), /<nav id="kubus-home-links" class="kubus-home-links" aria-label="Glavna">/);
+  assert.match(localeShell(root, 'sl'), /<nav id="kubus-home-links" class="kubus-home-links" aria-label="Glavna navigacija">/);
   assert.doesNotMatch(localeShell(root, 'sl'), /aria-label="Main"|>Artworks<|>Institutions<|>Events<|>Cities<|>Map</);
 });
 
@@ -150,4 +151,11 @@ test('the home links leave with the splash after the first Flutter frame', () =>
   assert.deepEqual(shell.removed, [], 'nothing is removed before the first frame');
   shell.firstFrame();
   assert.deepEqual(shell.removed.sort(), ['kubus-home-links', 'splash', 'splash-branding'].sort());
+});
+
+test('the server-rendered Slovene copy calls to action in the informal singular (ruling 32)', () => {
+  const formal = /\b(Poskusite|Odkrivajte|Poglejte|Preverite|Odprite|Pridite|Oglejte|Izberite|Kliknite|Obiščite|Preberite|Vnesite|Raziščite|Poiščite|Pojdite|Sledite)\b/;
+  for (const file of ['web/seo-proxy.php', 'web/public_flutter_takeover.js', 'scripts/deploy/locale_shells.mjs']) {
+    assert.doesNotMatch(readFileSync(resolve(import.meta.dirname, '../..', file), 'utf8'), formal, file);
+  }
 });
