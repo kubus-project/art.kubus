@@ -12,7 +12,7 @@ const ORIGIN = 'https://app.kubus.site';
 // The hub links of the shell's first paint (web/index.html). The English block is the source; the Slovene
 // shell swaps in these links, so the Slovene page never shows English navigation. All six hub links are here
 // (contract 2.1, ruling 24); the backend Cities hub ships before this web build (contract 9.3 order).
-const SL_HOME_NAV = `<nav id="kubus-home-links" class="kubus-home-links" aria-label="Glavna">
+const SL_HOME_NAV = `<nav id="kubus-home-links" class="kubus-home-links" aria-label="Glavna navigacija">
     <a href="/sl/umetnine">Umetnine</a>
     <a href="/sl/umetniki">Umetniki</a>
     <a href="/sl/institucije">Institucije</a>
@@ -23,7 +23,7 @@ const SL_HOME_NAV = `<nav id="kubus-home-links" class="kubus-home-links" aria-la
 
 const SL = {
   title: 'art.kubus — Odprti zemljevid umetnosti in skupnostna platforma',
-  description: 'Odkrivajte javno umetnost, razstave, umetnike in kulturne prostore na odprtem zemljevidu, ki ga soustvarja skupnost.',
+  description: 'Odkrivaj javno umetnost, razstave, umetnike in kulturne prostore na odprtem zemljevidu, ki ga soustvarja skupnost.',
   imageAlt: 'art.kubus, odprtokodni zemljevid javne umetnosti',
 };
 
