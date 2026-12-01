@@ -177,6 +177,11 @@ test('a method other than GET or HEAD is refused with Allow, no store and noinde
   assert.equal(english.headers['x-robots-tag'], 'noindex, follow');
   assert.match(english.body, /<html lang="en">/);
   assert.ok(hasCopy(english.body, GATEWAY_COPY.method.en), 'the English method copy');
+  assert.equal(english.headers['content-security-policy'], "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+  const css = /<head>.*?<style>(.*?)<\/style>.*?<\/head>/s.exec(english.body)?.[1];
+  assert.ok(css, 'the gateway error document includes its own stylesheet');
+  assert.ok(Buffer.byteLength(css, 'utf8') <= 2048, 'the inline stylesheet fits the size budget');
+  assert.doesNotMatch(english.body, /<script\b|<header\b/i);
 
   const slovene = await request(port, 'POST', '/sl/zemljevid/x');
   assert.equal(slovene.status, 405);
@@ -240,6 +245,7 @@ test('a takeover page on /sl is injected with the Slovene pending copy and the o
   assert.match(response.body, /id="flutter-takeover-status"/);
   assert.match(response.body, /Pripravljamo celotno interaktivno izkušnjo\./);
   assert.match(response.body, /id="flutter-host"[^>]*data-locale="sl"/);
+  assert.match(response.body, /<style id="kubus-takeover-edge-style">#flutter-takeover-status\{font-size:16px\}#public-document\{display:flex;flex-direction:column;flex:1 0 auto\}#flutter-host\{/);
   assert.match(response.body, /<p>origin page<\/p>/);
 });
 
