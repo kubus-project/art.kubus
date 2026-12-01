@@ -904,6 +904,24 @@ test('a wish recorded before the reveal timer keeps the opening message, not the
   }
 });
 
+// Review finding: the panel the script creates has the backend's inner layout (renderTakeoverStatus): the message inside the
+// head, the trace after it, then the actions. The globe is the server's own constant and is not copied into the script, so
+// this pins the text layout only.
+test('a panel the script creates lays out as the backend does: the message in the head, the trace, then the actions', () => {
+  for (const locale of ['en', 'sl']) {
+    const page = buildPage(locale, { status: 'none', bootstrapElement: true });
+    const kids = page.status.children;
+    assert.deepEqual(
+      kids.map((child) => `${child.localName}.${child.getAttribute('class') || ''}`),
+      ['span.takeover-head', 'span.takeover-trace', 'span.takeover-actions'],
+      `${locale}: head, trace, actions in that order`,
+    );
+    assert.equal(page.message.parentNode, kids[0], `${locale}: the message sits in the head`);
+    assert.equal(kids[1].getAttribute('aria-hidden'), 'true', `${locale}: the trace is decorative`);
+    assert.equal(page.actions, kids[2], `${locale}: the actions are the last child`);
+  }
+});
+
 test('the app link keeps a safe same-origin path from the markup', () => {
   const page = buildPage('en', { appHref: '/community?lang=en' });
   assert.equal(page.appLink.getAttribute('href'), '/community?lang=en');
