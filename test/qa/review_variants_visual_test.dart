@@ -166,7 +166,7 @@ void main() {
         child: ArtworkSpatialReviewScreen(
           draft: _candidate(),
           accountKey: api.authAccountKey,
-          viewerBuilder: (content, node, privateBytes, poster) =>
+          viewerBuilder: (content, node, privateBytes, poster, onResult) =>
               const _PosterStandIn(),
         ),
       ),
