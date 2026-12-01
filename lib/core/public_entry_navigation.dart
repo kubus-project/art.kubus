@@ -61,6 +61,13 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   @visibleForTesting
   Future<void> Function() exitApp = SystemNavigator.pop;
 
+  /// The clock that dates claims and the startup snapshot's expiry; replaced in tests.
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
+
+  /// The current time as [clock] reports it.
+  DateTime get now => clock();
+
   /// Frozen launch URL shared with the web Router's initial route provider.
   /// It is read without consuming it; initial-route generation consumes it once.
   String? get startupBrowserRoute => _startupBrowserRoute;
@@ -89,6 +96,15 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   /// Whether the public entry still names [entityId]. It stops doing so when its
   /// screen has left for good (the entry is retired) or another entity opened.
   bool entryOwns(String entityId) => _entry?.entityId == entityId.trim();
+
+  /// Whether a screen claimed [entityId] at or after [since]. A screen that opened after the startup snapshot
+  /// expired is a new visit, even when the entity's first screen is still mounted beneath it.
+  bool hasClaimOpenedSince(String entityId, DateTime since) {
+    final id = entityId.trim();
+    return _claims.any(
+      (claim) => claim.entityId == id && !claim.openedAt.isBefore(since),
+    );
+  }
 
   /// Records the entity a canonical public URL opened, with the exact browser
   /// route (query and fragment kept) that address it.
@@ -137,13 +153,15 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// [localizedPath] builds the entity's canonical path in the app language;
   /// the entry entity keeps its original query and fragment when the locale
-  /// changes.
+  /// changes. [openedAt] is when the screen's visit began (default: now); a
+  /// screen that re-claims after a language change passes its first time.
   Object claim(
     BuildContext context, {
     required ShareEntityType type,
     required String entityId,
     required String Function(String languageCode) localizedPath,
     bool Function()? isShowing,
+    DateTime? openedAt,
   }) {
     final languageCode = Localizations.maybeLocaleOf(context)?.languageCode;
     final claim = _EntityClaim(
@@ -153,6 +171,7 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
       element: context,
       defaultUrl: localizedPath(languageCode == 'sl' ? 'sl' : 'en'),
       isShowing: isShowing,
+      openedAt: openedAt ?? clock(),
     );
     // The visitor is now looking at a different entity while the entry they
     // arrived on was never shown (it failed to resolve, or needs a sign-in):
@@ -369,6 +388,7 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
 
   @visibleForTesting
   void resetForTest() {
+    clock = DateTime.now;
     _claims.clear();
     _entry = null;
     _shellReturn = null;
@@ -402,6 +422,7 @@ class _EntityClaim {
     required this.element,
     required this.defaultUrl,
     required this.isShowing,
+    required this.openedAt,
   });
 
   final ShareEntityType type;
@@ -410,6 +431,7 @@ class _EntityClaim {
   final BuildContext element;
   final String defaultUrl;
   final bool Function()? isShowing;
+  final DateTime openedAt;
 
   /// Mounted, on the current route (a covered mobile route is not current; a
   /// covered desktop sub-screen is unmounted), and still showing this entity.

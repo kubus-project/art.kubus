@@ -42,6 +42,9 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
   bool _scheduled = false;
   Object? _urlClaim;
   String? _claimLanguage;
+  // When this screen's visit began. A language change re-claims the URL, and
+  // keeps this time: it is still the same visit.
+  DateTime? _openedAt;
 
   @override
   void didChangeDependencies() {
@@ -55,6 +58,7 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.type != widget.type ||
         oldWidget.entityId != widget.entityId) {
+      _openedAt = null;
       PublicEntryNavigation.instance.abandonEntry(
         oldWidget.type,
         oldWidget.entityId,
@@ -76,7 +80,9 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
             : 'en';
     if (_urlClaim != null && _claimLanguage == languageCode) return;
     _releaseUrlClaim();
-    _urlClaim = PublicEntryNavigation.instance.claim(
+    final navigation = PublicEntryNavigation.instance;
+    _openedAt ??= navigation.now;
+    _urlClaim = navigation.claim(
       context,
       type: widget.type,
       entityId: widget.entityId,
@@ -86,6 +92,7 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
         widget.entityId,
         languageCode,
       ),
+      openedAt: _openedAt,
     );
     _claimLanguage = languageCode;
   }
