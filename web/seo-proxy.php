@@ -185,8 +185,9 @@ function takeoverTargetForPath(string $path): ?array
         'id' => $id,
         'path' => rtrim($path, '/'),
         'locale' => $locale,
-        // Ruling 55: the entity's app address, with the locale's own segment (the path segment already is one).
-        'app' => '/app/' . $locale . '/' . $segment . '/' . rawurlencode($id),
+        // Ruling 55: the entity's app address, with the locale's own segment (the path segment already is one). The id is
+        // encoded as the backend encodes it (encodeURIComponent of the trimmed id): ! ' ( ) * are left as they are.
+        'app' => '/app/' . $locale . '/' . $segment . '/' . strtr(rawurlencode(trim($id)), ['%21' => '!', '%27' => "'", '%28' => '(', '%29' => ')', '%2A' => '*']),
     ];
 }
 
@@ -209,8 +210,8 @@ function takeoverStatusMarkup(string $locale, string $appPath): string
 
     return '<div id="flutter-takeover-status" data-kubus-takeover-status data-state="pending" data-locale="' . takeoverEscape($locale) . '"'
         . ' data-loading-text="' . takeoverEscape($copy['pending']) . '" data-failure-text="' . takeoverEscape($copy['failure']) . '"'
-        . ' data-refresh-label="' . takeoverEscape($copy['retry']) . '"'
         . ' data-opening-text="' . takeoverEscape($copy['opening']) . '"'
+        . ' data-refresh-label="' . takeoverEscape($copy['retry']) . '"'
         . ' data-app-href="' . $href . '" hidden>'
         . KUBUS_TAKEOVER_GLOBE_SVG
         . '<span class="takeover-head">'
