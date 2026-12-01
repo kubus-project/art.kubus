@@ -1,5 +1,7 @@
 {
-  "source": "Generated from backend commit 56cc7c2e (src/services/seoPublicPagesService.js renderTakeoverStatus and appEntityHref, src/services/publicSiteHeader.js renderSiteHeader). Exported with git archive at that commit and rendered by the commit code; renderTakeoverStatus is not exported, so it is read through one export line appended to a scratch copy of that module, nothing else changed; never edited by hand. Id used: a'b(1)!*",
+  "source": "Rendered by scripts/sync_takeover_markup.mjs from backend commit 56cc7c2e6ba7736e9244112910982eab19da0003: renderTakeoverStatus (src/services/seoPublicPagesService.js, exported in a scratch copy only), renderSiteHeader (src/services/publicSiteHeader.js) and appEntityHref for the entity address. Never edited by hand. Id used: a'b(1)!*",
+  "generatedBy": "scripts/sync_takeover_markup.mjs",
+  "commit": "56cc7c2e6ba7736e9244112910982eab19da0003",
   "id": "a'b(1)!*",
   "en": {
     "appHref": "/app/en/artworks/a'b(1)!*",

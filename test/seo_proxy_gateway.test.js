@@ -260,7 +260,7 @@ test('a takeover page on /en gets the entity app address on its panel link and d
 // Ruling 55 and 64: for an id with ! ' ( ) * the gateway's panel is the backend's panel for that id, byte for byte. The
 // apostrophe is &#39; on both sides (the gateway encodes it as the backend does).
 test('an id with ! \' ( ) * gets the same panel as the backend for that id, EN and SL', async () => {
-  const backend = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup-56cc7c2e.json'), 'utf8'));
+  const backend = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup.json'), 'utf8'));
   for (const [locale, route] of [['en', '/en/artworks/'], ['sl', '/sl/umetnine/']]) {
     const response = await request(port, 'GET', `${route}${backend.id}`);
     assert.equal(response.status, 200);
@@ -275,7 +275,7 @@ test('an id with ! \' ( ) * gets the same panel as the backend for that id, EN a
 // Review finding: the host element carries the backend's bytes as well as the panel. The backend writes the host's id, path,
 // type and locale with escapeHtml, which writes an apostrophe as &#39;; the gateway wrote &#039; in the host's id and path.
 test('the host element of an id with an apostrophe is the backend host, byte for byte (&#39; in id and path), EN and SL', async () => {
-  const backend = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup-56cc7c2e.json'), 'utf8'));
+  const backend = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup.json'), 'utf8'));
   for (const [locale, route] of [['en', '/en/artworks/'], ['sl', '/sl/umetnine/']]) {
     const response = await request(port, 'GET', `${route}${backend.id}`);
     assert.equal(response.status, 200);
