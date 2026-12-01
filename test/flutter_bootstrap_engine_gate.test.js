@@ -69,3 +69,67 @@ test('a page that has already finished loading goes straight to the idle wait', 
   assert.equal(calls.idle.length, 1);
   assert.equal(calls.listeners.load, undefined);
 });
+
+// Ruling 60 and the 0.8.8.2 wish: the takeover script exposes registerStartNow, and the entity page's start is
+// registered with it, so a visitor's wish starts the engine at once. The start stays idempotent.
+function runWithTakeover({ entityPage, withHook = true, withTakeover = true }) {
+  const calls = { loads: 0, timers: [], idle: [], listeners: {}, startNow: null };
+  const source = SOURCE
+    .replace('{{flutter_js}}', '')
+    .replace('{{flutter_build_config}}', '')
+    .replace('{{flutter_service_worker_version}}', '"sw-1"');
+  const takeover = {
+    bootstrapStarted() {},
+    hostElement: () => null,
+    engineReady() {},
+    fail() {},
+    ...(withHook ? { registerStartNow: (fn) => { calls.startNow = fn; } } : {}),
+  };
+  const sandbox = {
+    _flutter: { buildConfig: { engineRevision: 'rev' }, loader: { load: () => { calls.loads += 1; return Promise.resolve(); } } },
+    document: { readyState: 'loading', getElementById: (id) => (entityPage && id === 'kubus-public-entity-bootstrap' ? {} : null) },
+    setTimeout: (fn, ms) => { calls.timers.push({ fn, ms }); return calls.timers.length; },
+    requestIdleCallback: (fn) => { calls.idle.push({ fn }); },
+    addEventListener: (name, fn) => { calls.listeners[name] = { fn }; },
+    ...(withTakeover ? { kubusPublicTakeover: takeover } : {}),
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(source, sandbox);
+  return calls;
+}
+
+test('a wish starts the engine at once: the entity page registers its start with the takeover', () => {
+  const calls = runWithTakeover({ entityPage: true });
+  assert.equal(typeof calls.startNow, 'function', 'the start is registered with registerStartNow');
+  assert.equal(calls.loads, 0, 'nothing starts before the wish, as before');
+  calls.startNow();
+  assert.equal(calls.loads, 1, 'the wish starts the engine now, without the load and idle wait');
+});
+
+test('the wish start stays idempotent: a wish after the 6 s cap starts the engine once', () => {
+  const calls = runWithTakeover({ entityPage: true });
+  calls.timers.find((t) => t.ms === 6000).fn();
+  assert.equal(calls.loads, 1);
+  calls.startNow();
+  assert.equal(calls.loads, 1, 'the engine is started exactly once');
+});
+
+test('a takeover script without the hook (older script) keeps the engine waiting for the settle, as before', () => {
+  const calls = runWithTakeover({ entityPage: true, withHook: false });
+  assert.equal(calls.loads, 0);
+  calls.timers.find((t) => t.ms === 6000).fn();
+  assert.equal(calls.loads, 1, 'the cap still starts the engine');
+});
+
+test('the plain app shell (no takeover script) starts the engine as before, with no registration', () => {
+  const app = runWithTakeover({ entityPage: false, withTakeover: false });
+  assert.equal(app.loads, 1, 'an app route starts at once');
+  const entity = runWithTakeover({ entityPage: true, withTakeover: false });
+  assert.equal(entity.loads, 0);
+  assert.equal(entity.startNow, null);
+  assert.equal(entity.idle.length, 0, 'the load listener waits as before');
+});
+
+test('the bootstrap registers its start through the takeover object, guarded so a missing hook never throws', () => {
+  assert.match(SOURCE, /takeover\?\.registerStartNow\?\.\(go\);/);
+});
