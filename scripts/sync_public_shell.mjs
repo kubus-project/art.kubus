@@ -40,7 +40,15 @@ const esc = (value) => String(value == null ? '' : value)
   .replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
 
-const css = `${shell.SHELL_FONT_FACE_CSS}${shell.PUBLIC_SHELL_CSS}`;
+// Ruling 56: the static not-found documents keep their bytes in part A. The opening-state rule of ruling 61 styles a takeover
+// control, and a static not-found page has none, so the rule is left out of these documents and out of the snapshot that
+// describes them. It must be present once in the backend shell, or the sync refuses to run (a changed rule is not silently kept).
+const TAKEOVER_ONLY_CSS = '.kubus-open[data-state="opening"]{color:var(--muted)}';
+const shellCss = `${shell.SHELL_FONT_FACE_CSS}${shell.PUBLIC_SHELL_CSS}`;
+if (shellCss.split(`${TAKEOVER_ONLY_CSS}\n`).length !== 2) {
+  throw new Error(`the backend shell must carry the takeover-only rule once: ${TAKEOVER_ONLY_CSS}`);
+}
+const css = shellCss.replace(`${TAKEOVER_ONLY_CSS}\n`, '');
 const sources = sourcePaths.map((path) => ({
   path,
   sha256: sourceDigest(readFileSync(resolve(backend, path))),

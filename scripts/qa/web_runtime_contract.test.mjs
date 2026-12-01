@@ -563,6 +563,18 @@ test('the static not-found documents carry the owner copy in both locales, the b
   assert.equal(styleOf(documents.en), styleOf(documents.sl));
 });
 
+// Review finding, ruling 56: the answers of the not-found pages do not change in part A. The opening-state rule (ruling 61)
+// styles a takeover control, which a static not-found page never has, so it is left out of these documents and of the
+// snapshot that describes them.
+test('the static not-found documents and their snapshot carry no takeover-only opening rule (ruling 56)', () => {
+  const snapshot = JSON.parse(readFileSync(resolve(repoRoot, 'scripts', 'qa', 'fixtures', 'public_shell.json'), 'utf8'));
+  for (const name of ['404.html', '404.sl.html']) {
+    const page = readFileSync(resolve(repoRoot, 'web', name), 'utf8');
+    assert.doesNotMatch(page, /data-state="opening"/, `${name} carries no takeover-only rule`);
+  }
+  assert.doesNotMatch(snapshot.css, /data-state="opening"/, 'the snapshot stylesheet is the stylesheet of the static documents');
+});
+
 test('a shell source is digested over its LF text, so a CRLF checkout of the backend writes the snapshot an LF checkout writes', () => {
   const lf = Buffer.from('export const a = 1;\nexport const b = 2;\n');
   const crlf = Buffer.from('export const a = 1;\r\nexport const b = 2;\r\n');
