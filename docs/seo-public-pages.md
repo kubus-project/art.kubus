@@ -149,8 +149,10 @@ record, never an account. See the backend's `docs/SEO_PUBLIC_PAGES.md`, "Institu
 
 Compact and known long-form aliases redirect directly to the English canonical
 with HTTP 308. `?lang=sl` redirects directly to Slovenian. Canonical documents
-never redirect. Arbitrary static-host paths return `web/404.html` with HTTP 404;
-unknown localized routes return the renderer's equivalent accessible HTML 404.
+never redirect. Arbitrary static-host paths return `web/404.html` with HTTP 404,
+and unknown paths under a Slovene route name (`/umetnine/x`, `/profili/x`, ...)
+return `web/404.sl.html` with HTTP 404 (`web/.htaccess`); unknown localized
+routes return the renderer's equivalent accessible HTML 404.
 Private, draft, moderated, deleted, placeholder, duplicate, or missing entity
 identifiers all return the same safe 404 and disclose no existence information.
 
