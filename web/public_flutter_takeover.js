@@ -129,14 +129,37 @@
     app.appendChild(strong);
   };
 
+  // The child of el with this class. Read from the children, which the test DOM supports without class selectors.
+  const childWithClass = (el, name) => {
+    for (const child of el.children) {
+      if (child.getAttribute("class") === name) return child;
+    }
+    return null;
+  };
+
   const completeStatusParts = (el) => {
-    if (!el.querySelector("[data-kubus-takeover-message]")) {
-      const message = document.createElement("span");
+    // The message sits in the head, the trace follows the head, and the actions come last: the backend's layout
+    // (renderTakeoverStatus). The globe is the server's own constant and is not copied into the script.
+    let head = childWithClass(el, "takeover-head");
+    if (!head) {
+      head = document.createElement("span");
+      head.setAttribute("class", "takeover-head");
+      el.insertBefore(head, el.firstChild);
+    }
+    let message = el.querySelector("[data-kubus-takeover-message]");
+    if (!message) {
+      message = document.createElement("span");
       message.setAttribute("data-kubus-takeover-message", "");
       message.setAttribute("role", "status");
       message.setAttribute("aria-live", "polite");
       message.setAttribute("aria-atomic", "true");
-      el.insertBefore(message, el.firstChild);
+    }
+    if (message.parentNode !== head) head.appendChild(message);
+    if (!childWithClass(el, "takeover-trace")) {
+      const trace = document.createElement("span");
+      trace.setAttribute("class", "takeover-trace");
+      trace.setAttribute("aria-hidden", "true");
+      el.insertBefore(trace, head.nextSibling);
     }
 
     let actions = el.querySelector("[data-kubus-takeover-actions]");
