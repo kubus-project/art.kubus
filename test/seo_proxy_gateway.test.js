@@ -255,3 +255,19 @@ test('a takeover page on /en gets the entity app address on its panel link and d
   assert.ok(response.body.includes('data-opening-text="Opening art.kubus…"'), 'the opening text is on the panel');
   assert.doesNotMatch(response.body, /href="\/map\?lang=en"/, 'the panel does not point at the map');
 });
+
+// Ruling 55 and 64: for an id with ! ' ( ) * the gateway's panel is the backend's panel for that id, byte for byte, after
+// the one difference both sides may write (the apostrophe is &#039; in PHP and &#39; in the backend).
+test('an id with ! \' ( ) * gets the same panel as the backend for that id, EN and SL', async () => {
+  const backend = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup-55a0e616.json'), 'utf8'));
+  const sameEntity = (html) => html.replace(/&#0?39;/g, '&#39;');
+  for (const [locale, route] of [['en', '/en/artworks/'], ['sl', '/sl/umetnine/']]) {
+    const response = await request(port, 'GET', `${route}${backend.id}`);
+    assert.equal(response.status, 200);
+    assert.equal(response.body.split('id="flutter-takeover-status"').length - 1, 1, 'the panel is injected exactly once');
+    const start = response.body.indexOf('<div id="flutter-takeover-status"');
+    assert.notEqual(start, -1, 'the panel is in the body');
+    const panel = response.body.slice(start, response.body.indexOf('</div>', start) + '</div>'.length);
+    assert.equal(sameEntity(panel), sameEntity(backend[locale].panel), `${locale}: the gateway panel is the backend panel for this id`);
+  }
+});
