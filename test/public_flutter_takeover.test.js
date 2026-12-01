@@ -114,7 +114,6 @@ class FakeElement {
     this.children = [];
     this.parentNode = null;
     this.textContent = '';
-    this.inert = false;
     this.style = {};
     this.listeners = new Map();
     this.classes = new Set();
@@ -131,6 +130,24 @@ class FakeElement {
         return true;
       },
     });
+  }
+
+  // A browser drops the focus of an element that becomes inert, so the focused control inside the SSR document is blurred
+  // when the hand-over makes that document inert (ruling 62 depends on it).
+  get inert() { return this._inert === true; }
+  set inert(value) {
+    this._inert = Boolean(value);
+    if (!this._inert) return;
+    let root = this;
+    while (root.parentNode) root = root.parentNode;
+    const doc = root.ownerDocument;
+    if (!doc || !doc.activeElement) return;
+    for (let node = doc.activeElement; node; node = node.parentNode) {
+      if (node === this) {
+        doc.activeElement = null;
+        return;
+      }
+    }
   }
 
   get hidden() { return this.attributes.has('hidden'); }
@@ -1570,7 +1587,9 @@ test('ruling 62: when the host does not take focus, focus stays where the hand-o
   page.control.dispatch('click');
   page.dispatchEntity(exactEntity('en'));
   assert.equal(page.classes.has('kubus-takeover-active'), true);
-  assert.equal(page.doc.activeElement, page.control, 'no focusable element in the host: focus is not moved');
+  // The hand-over makes the SSR document inert, so the browser drops the control's focus and focus is at the body (null
+  // here). Nothing in the host takes focus, so the script moves none into it.
+  assert.equal(page.doc.activeElement, null, 'the control lost focus with its inert document; focus is not moved into the host');
   assert.equal(page.host.getAttribute('tabindex'), null);
 });
 
