@@ -126,6 +126,14 @@ test('PR validation is deployment-secret-free and has a stable aggregate', () =>
   assert.doesNotMatch(content, /SFTP_|HTTP_BASIC_|SIGNING_|APPLE_/);
 });
 
+test('PR validation installs php-curl with the gateway runtime: the origin fetch needs curl_init', () => {
+  // web/seo-proxy.php answers 503 for every public path without curl, so the gateway tests need the extension.
+  const content = workflow('pr-validation.yml');
+  assert.match(content, /apt-get install -y --no-install-recommends php-cli php-curl /);
+  const gatewayStep = content.slice(content.indexOf('- name: Run the PHP gateway tests'));
+  assert.match(gatewayStep, /node --test test\/seo_proxy_gateway\.test\.js/);
+});
+
 test('PR validation keeps the PRODUCT motion acceptance gate', () => {
   const content = workflow('pr-validation.yml');
   assert.match(content, /product_motion_gallery_main\.dart/);
