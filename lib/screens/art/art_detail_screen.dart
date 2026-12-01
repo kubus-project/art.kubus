@@ -14,6 +14,7 @@ import '../../widgets/artwork_gallery_view.dart';
 import '../../widgets/artwork_private_preview_image.dart';
 import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/detail/artwork_provenance_section.dart';
+import '../../widgets/detail/public_link_blocks.dart';
 import '../../widgets/detail/subject_action_group.dart';
 import '../web3/artist/artwork_ar_manager_screen.dart';
 import 'package:provider/provider.dart';
@@ -33,6 +34,7 @@ import '../../services/contextual_auth_gate.dart';
 import '../../services/map_data_controller.dart';
 import '../../services/nft_minting_service.dart';
 import '../../services/profile_package_mutation_tracker.dart';
+import '../../services/public_entity_load_outcome.dart';
 import '../../models/collectible.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_editorial_hold_message.dart';
@@ -190,6 +192,8 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
   String? _prefetchedAttendanceMarkerId;
   bool _artworkLoading = true;
   String? _artworkError;
+  // The API answered 404 or 410: the app's not-found screen, not a failed load.
+  bool _artworkNotFound = false;
   final Set<String> _deleteDialogOpenArtworkIds = <String>{};
   final Set<String> _deleteInFlightArtworkIds = <String>{};
   final Set<String> _deleteDialogOpenCommentIds = <String>{};
@@ -226,12 +230,36 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
 
   /// Loading, error and not-found views hold the requested entity's URL without
   /// telling the takeover it is ready (see [PublicEntityTakeoverReady]).
-  Widget _holdEntryUrl(Widget child) => PublicEntityTakeoverReady(
+  Widget _holdEntryUrl(Widget child, {PublicEntityOutcome? outcome}) =>
+      PublicEntityTakeoverReady(
         type: widget.publicEntityType,
         entityId: widget.publicEntryId,
         signalReady: false,
-        child: child,
+        child: outcome == null
+            ? child
+            : PublicEntityTakeoverOutcome(
+                type: widget.publicEntityType,
+                entityId: widget.publicEntryId,
+                outcome: outcome,
+                child: child,
+              ),
       );
+
+  /// The link blocks the takeover holds for this artwork (contract 3.2 and 7.7), in page order. Empty when the
+  /// takeover holds none, for example on any visit after the first frame.
+  List<PublicLinkSection> _publicLinkSectionsFor(BuildContext context) {
+    final links = publicLinksForEntity(
+      context,
+      type: widget.publicEntityType == ShareEntityType.nft
+          ? 'collectible'
+          : 'artwork',
+      id: widget.publicEntryId,
+    );
+    return publicArtworkLinkSections(
+      links: links,
+      l10n: AppLocalizations.of(context)!,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -322,10 +350,12 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
                 ),
               ),
             ),
+            outcome: PublicEntityOutcome.failed,
           );
         }
 
-        if (artwork == null ||
+        if (_artworkNotFound ||
+            artwork == null ||
             (widget.publicEntityType == ShareEntityType.nft &&
                 (!artwork.isNft || !artwork.isPublic || !artwork.isActive))) {
           return _holdEntryUrl(
@@ -368,9 +398,11 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
                 ),
               ),
             ),
+            outcome: PublicEntityOutcome.notFound,
           );
         }
 
+        final publicLinkSections = _publicLinkSectionsFor(context);
         return PublicEntityTakeoverReady(
           type: widget.publicEntityType,
           entityId: widget.publicEntryId,
@@ -424,6 +456,15 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
                           const SizedBox(height: DetailSpacing.cardGap),
                           _buildDescription(artwork),
                           const SizedBox(height: DetailSpacing.cardGap),
+                          if (publicLinkSections.isNotEmpty) ...[
+                            PublicLinkBlocks(
+                              sections: publicLinkSections,
+                              onOpen: (item) {
+                                unawaited(openPublicLinkItem(context, item));
+                              },
+                            ),
+                            const SizedBox(height: DetailSpacing.cardGap),
+                          ],
                           ArtworkProvenanceSection(artwork: artwork),
                           const SizedBox(height: DetailSpacing.cardGap),
                           _buildGallerySection(artwork),
@@ -480,15 +521,18 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
         setState(() {
           _artworkLoading = true;
           _artworkError = null;
+          _artworkNotFound = false;
         });
       }
       final refreshed =
           await provider.refreshArtworkDetailMetadata(widget.artworkId);
       if (!mounted) return;
       if (refreshed == null) {
+        final notFound = provider.detailRefreshFoundNotFound(widget.artworkId);
         setState(() {
           _artworkLoading = false;
-          _artworkError = l10n.artDetailLoadFailedMessage;
+          _artworkNotFound = notFound;
+          _artworkError = notFound ? null : l10n.artDetailLoadFailedMessage;
         });
         return;
       }
@@ -512,11 +556,24 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
       setState(() {
         _artworkLoading = true;
         _artworkError = null;
+        _artworkNotFound = false;
       });
     }
 
     try {
-      await provider.fetchArtworkIfNeeded(widget.artworkId);
+      final fetched = await provider.fetchArtworkIfNeeded(widget.artworkId);
+      if (fetched == null) {
+        // The provider returns null with no error only when an account change
+        // discarded the read. That is a failed load, never a missing artwork
+        // (contract 7.5).
+        if (mounted) {
+          setState(() {
+            _artworkNotFound = false;
+            _artworkError = l10n.artDetailLoadFailedMessage;
+          });
+        }
+        return;
+      }
 
       await savedItemsProvider.hydrateSavedStatus(
         type: SavedItemType.artwork,
@@ -524,8 +581,12 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
       );
     } catch (e) {
       if (!mounted) return;
+      // Only the API's own 404 or 410 says the artwork is gone. Any other
+      // error is a failed load and keeps Retry (contract 7.5).
+      final notFound = isEntityNotFoundError(e);
       setState(() {
-        _artworkError = l10n.artDetailLoadFailedMessage;
+        _artworkNotFound = notFound;
+        _artworkError = notFound ? null : l10n.artDetailLoadFailedMessage;
       });
     } finally {
       if (mounted) {

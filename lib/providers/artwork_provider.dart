@@ -12,6 +12,7 @@ import '../services/art_content_service.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/profile_package_mutation_tracker.dart';
+import '../services/public_entity_load_outcome.dart';
 import '../services/user_action_logger.dart';
 import '../utils/artwork_author_key.dart';
 import '../utils/wallet_utils.dart';
@@ -43,6 +44,9 @@ class ArtworkProvider extends ChangeNotifier {
       <String, Future<Artwork?>>{};
   final Map<String, Future<Artwork?>> _inFlightArtworkDetailRefreshes =
       <String, Future<Artwork?>>{};
+  // Ids whose latest detail refresh was answered 404 or 410 (see
+  // [detailRefreshFoundNotFound]).
+  final Set<String> _detailRefreshNotFoundIds = <String>{};
   // Individual detail requests may return artwork outside the first page used
   // by the startup list. Keep those records available for the provider's
   // lifetime instead of treating an omitted first-page row as a deletion.
@@ -433,8 +437,15 @@ class ArtworkProvider extends ChangeNotifier {
     }
   }
 
+  /// Whether the last detail refresh of [artworkId] got the API's own 404 or
+  /// 410: the artwork is gone or no longer public. A screen shows that as not
+  /// found, not as a failed load. False after any other outcome.
+  bool detailRefreshFoundNotFound(String artworkId) =>
+      _detailRefreshNotFoundIds.contains(artworkId.trim());
+
   Future<Artwork?> _fetchArtworkDetailMetadata(String id, int epoch) async {
     final api = _backendApi;
+    _detailRefreshNotFoundIds.remove(id);
     try {
       final current = await _getCurrentMediaArtwork(api, id);
       final fetched = current.artwork;
@@ -446,7 +457,8 @@ class ArtworkProvider extends ChangeNotifier {
       _supplementalArtworkIds.add(stored.id);
       notifyListeners();
       return getArtworkById(stored.id);
-    } catch (_) {
+    } catch (error) {
+      if (isEntityNotFoundError(error)) _detailRefreshNotFoundIds.add(id);
       // A cached detail is not proof that media remains public. Callers keep
       // the loading/error surface instead of displaying stale URLs.
       return null;
