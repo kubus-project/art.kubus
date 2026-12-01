@@ -268,21 +268,19 @@ test('a Slovene root shell gives its head the Slovene copy of the /sl shell, so 
   const slRoot = runShellScript('/', { search: '?lang=sl' });
   assert.equal(slRoot.attributes.get('lang'), 'sl');
   assert.equal(slRoot.head.title, get(slShell, /<title>([^<]*)<\/title>/), 'the title is the copy of the /sl shell');
-  for (const [selector, attribute, name] of [
-    ['meta[name="description"]', 'name', 'description'],
-    ['meta[property="og:title"]', 'property', 'og:title'],
-    ['meta[property="og:description"]', 'property', 'og:description'],
-    ['meta[property="og:image:alt"]', 'property', 'og:image:alt'],
-    ['meta[name="twitter:title"]', 'name', 'twitter:title'],
-    ['meta[name="twitter:description"]', 'name', 'twitter:description'],
-    ['meta[name="twitter:image:alt"]', 'name', 'twitter:image:alt'],
-  ]) {
-    assert.equal(
-      slRoot.head.meta[selector],
-      get(slShell, new RegExp(`<meta ${attribute}="${name}" content="([^"]*)">`)),
-      `${name} is the copy of the /sl shell`,
-    );
+  // Every meta tag that the /sl shell words differently from the root is read from the two documents, not listed here,
+  // so a localised tag that the head script leaves out fails this test (the og:locale gap of 0.8.8.1 review round 11).
+  // og:url is the one exception: it is the address of the page, and the root stays its own canonical (the first test
+  // of this file pins that), so the root keeps its own og:url.
+  const localised = [...slShell.matchAll(/<meta (name|property)="([^"]+)" content="([^"]*)">/g)]
+    .filter(([, attribute, name, content]) => name !== 'og:url')
+    .filter(([, attribute, name, content]) => get(root, new RegExp(`<meta ${attribute}="${name}" content="([^"]*)">`)) !== content);
+  assert.ok(localised.length >= 9, `the /sl shell words ${localised.length} meta tags differently from the root; expected at least 9`);
+  for (const [, attribute, name, content] of localised) {
+    assert.equal(slRoot.head.meta[`meta[${attribute}="${name}"]`], content, `${name} is the copy of the /sl shell`);
   }
+  assert.equal(slRoot.head.meta['meta[property="og:locale"]'], 'sl_SI', 'og:locale declares the language of the head');
+  assert.equal(slRoot.head.meta['meta[property="og:locale:alternate"]'], 'en_US', 'og:locale:alternate names the English alternate');
   const webSite = slRoot.head.jsonLd.find((block) => block.includes('"@type": "WebSite"'));
   assert.equal(
     get(webSite, /"description": "([^"]*)"/),
