@@ -526,8 +526,11 @@ test('the static not-found documents carry the owner copy in both locales, the b
       assert.match(url, /^https:\/\/(?:app|art)\.kubus\.site(?:\/|$)/);
     }
 
-    // The shell is the backend's (contract 1.1 and 1.2): stylesheet, skip link, header and footer are the snapshot's bytes.
+    // The shell is the backend's (contract 1.1 and 1.2): stylesheet uses the generator's brand-weight normalization;
+    // skip link, header and footer are the snapshot's bytes.
     assert.equal(styleOf(page), snapshot.css, `${locale} stylesheet is the backend shell`);
+    assert.match(snapshot.css, /\.kubus-brand\{[^}]*font-weight:400[^}]*\}/, `${locale} brand prefix remains regular`);
+    assert.match(snapshot.css, /strong\{font-weight:800\}strong>em\{font-style:italic\}/, `${locale} kubus wordmark remains bold italic`);
     assert.ok(body.includes(shell.skip), `${locale} skip link is the backend's`);
     assert.ok(body.includes(shell.header), `${locale} header is the backend's`);
     assert.ok(body.includes(shell.footer), `${locale} footer is the backend's`);
