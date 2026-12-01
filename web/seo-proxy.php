@@ -240,9 +240,10 @@ function injectTakeoverShell(string $html, array $target): ?string
         return null;
     }
 
-    $type = htmlspecialchars((string) $target['type'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $id = htmlspecialchars((string) $target['id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $path = htmlspecialchars((string) $target['path'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    // The host carries the backend's bytes too (escapeHtml): takeoverEscape writes the apostrophe as &#39;.
+    $type = takeoverEscape((string) $target['type']);
+    $id = takeoverEscape((string) $target['id']);
+    $path = takeoverEscape((string) $target['path']);
     $takeoverStyle = '<base href="/"><style id="kubus-takeover-edge-style">#flutter-host{position:fixed;inset:0;width:100%;height:100%;z-index:1000;visibility:visible;opacity:1;pointer-events:none;background:inherit}#public-document{position:relative;z-index:1001;min-height:100vh;background:inherit;opacity:1;transition:opacity 200ms ease}html.kubus-takeover-active #flutter-host{pointer-events:auto}html.kubus-takeover-active #public-document{opacity:0;pointer-events:none}html.kubus-takeover-complete #public-document{visibility:hidden}@media(prefers-reduced-motion:reduce){#public-document{transition-duration:.01ms!important}}' . KUBUS_TAKEOVER_STATUS_CSS . '</style>';
     // The capability handshake runs before first paint, so the section can be painted with no layout shift.
     // It is emitted once; a page that already carries it keeps its own tag.
