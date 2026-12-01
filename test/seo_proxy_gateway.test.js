@@ -218,6 +218,7 @@ test('an origin 404 is not stored, whatever the origin says about its own lifeti
   assert.equal(response.status, 404);
   assert.equal(response.headers['cache-control'], 'no-store, max-age=0', 'only 410 keeps the origin lifetime');
   assert.equal(response.headers['x-robots-tag'], 'noindex, follow');
+  assert.equal(response.body, 'origin missing', 'the origin 404 body passes through unchanged');
 });
 
 test('an origin that fails gives the gateway 503 in the path locale', async () => {
@@ -240,4 +241,49 @@ test('a takeover page on /sl is injected with the Slovene pending copy and the o
   assert.match(response.body, /Pripravljamo celotno interaktivno izkušnjo\./);
   assert.match(response.body, /id="flutter-host"[^>]*data-locale="sl"/);
   assert.match(response.body, /<p>origin page<\/p>/);
+});
+
+// Ruling 55 and 64: the panel the gateway injects links to the entity's app address (not the map), with rel="nofollow",
+// data-app-href carries the same address, the opening text is there, and the panel is injected exactly once.
+test('a takeover page on /en gets the entity app address on its panel link and data-app-href, the opening text, and one panel', async () => {
+  const id = '0e8c3a52-0000-4000-8000-000000000000';
+  const response = await request(port, 'GET', `/en/artworks/${id}`);
+  assert.equal(response.status, 200);
+  const address = `/app/en/artworks/${id}`;
+  assert.equal(response.body.split('id="flutter-takeover-status"').length - 1, 1, 'the panel is injected exactly once');
+  assert.ok(response.body.includes(`data-app-href="${address}"`), 'data-app-href carries the entity address');
+  assert.ok(response.body.includes(`data-kubus-takeover-app href="${address}" rel="nofollow"`), 'the panel link is the entity address, nofollow');
+  assert.ok(response.body.includes('data-opening-text="Opening art.kubus…"'), 'the opening text is on the panel');
+  assert.doesNotMatch(response.body, /href="\/map\?lang=en"/, 'the panel does not point at the map');
+});
+
+// Ruling 55 and 64: for an id with ! ' ( ) * the gateway's panel is the backend's panel for that id, byte for byte. The
+// apostrophe is &#39; on both sides (the gateway encodes it as the backend does).
+test('an id with ! \' ( ) * gets the same panel as the backend for that id, EN and SL', async () => {
+  const backend = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup.json'), 'utf8'));
+  for (const [locale, route] of [['en', '/en/artworks/'], ['sl', '/sl/umetnine/']]) {
+    const response = await request(port, 'GET', `${route}${backend.id}`);
+    assert.equal(response.status, 200);
+    assert.equal(response.body.split('id="flutter-takeover-status"').length - 1, 1, 'the panel is injected exactly once');
+    const start = response.body.indexOf('<div id="flutter-takeover-status"');
+    assert.notEqual(start, -1, 'the panel is in the body');
+    const panel = response.body.slice(start, response.body.indexOf('</div>', start) + '</div>'.length);
+    assert.equal(panel, backend[locale].panel, `${locale}: the gateway panel is the backend panel for this id, byte for byte`);
+  }
+});
+
+// Review finding: the host element carries the backend's bytes as well as the panel. The backend writes the host's id, path,
+// type and locale with escapeHtml, which writes an apostrophe as &#39;; the gateway wrote &#039; in the host's id and path.
+test('the host element of an id with an apostrophe is the backend host, byte for byte (&#39; in id and path), EN and SL', async () => {
+  const backend = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup.json'), 'utf8'));
+  for (const [locale, route] of [['en', '/en/artworks/'], ['sl', '/sl/umetnine/']]) {
+    const response = await request(port, 'GET', `${route}${backend.id}`);
+    assert.equal(response.status, 200);
+    const host = response.body.match(/<div id="flutter-host"[^>]*><\/div>/)?.[0];
+    assert.equal(
+      host,
+      `<div id="flutter-host" aria-hidden="true" inert data-entity-type="artwork" data-entity-id="a&#39;b(1)!*" data-entity-path="${route}a&#39;b(1)!*" data-locale="${locale}"></div>`,
+      `${locale}: the host element is written as the backend writes it`,
+    );
+  }
 });
