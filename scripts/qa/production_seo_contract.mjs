@@ -251,7 +251,7 @@ async function main() {
         `canonical=${canonical ?? '<absent>'}`,
       );
       const language = artworkDocumentLanguage(html, owner);
-      record('SL entity document language follows published content', language.valid,
+      record('SL entity document declares its route language', language.valid,
         `lang=${language.actual ?? '<absent>'}; expected=${language.expected}`);
       const altEn = html.includes(`${ORIGIN}/en/artworks/${ARTWORK_ID}`);
       record('SL entity links EN alternate', altEn, `en_alternate=${altEn}`);
