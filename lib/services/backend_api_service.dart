@@ -59,6 +59,8 @@ import 'node/turn_configuration.dart';
 import 'account_identity.dart';
 
 import '../models/spatial_upload_draft.dart';
+import '../models/spatial_source_intake.dart';
+import '../models/spatial_mask_review.dart';
 
 part 'backend_api_service_auth_helpers.dart';
 part 'backend_api_service_auth_account_helpers.dart';
@@ -151,6 +153,25 @@ class BackendApiRequestException implements Exception {
     final trimmedBody = (body ?? '').trim();
     if (trimmedBody.isNotEmpty) return trimmedBody;
     return 'Request failed: $statusCode';
+  }
+
+  /// The machine code the API names for this refusal, or null when the body
+  /// carries none. The generic error handler sends it as `errorCode`. A spatial
+  /// mask review refusal that names a field (its `details`) is sent as `code`
+  /// instead, by the mask review router. Callers compare the exact code, so a
+  /// refusal is never matched on its message.
+  String? get apiCode {
+    final trimmedBody = (body ?? '').trim();
+    if (trimmedBody.isEmpty) return null;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(trimmedBody);
+    } on FormatException {
+      return null;
+    }
+    if (decoded is! Map) return null;
+    final code = decoded['errorCode'] ?? decoded['code'];
+    return code is String && code.isNotEmpty ? code : null;
   }
 
   @override
@@ -1436,6 +1457,28 @@ class BackendApiService
     await ensureAuthLoaded(walletAddress: desiredCanonical);
   }
 
+  /// Whether the signed-in session is still the one [token] belonged to.
+  ///
+  /// A session is compared by its account, not by its bearer. [_request] may
+  /// refresh the bearer before it sends a request: its pre-send restore commits
+  /// a new token and a new session epoch for the same account. Comparing the raw
+  /// token or the epoch would then refuse a private body the same account is
+  /// entitled to. A sign-out, or a different account, still refuses it. A token
+  /// with no account id (not a JWT) can only be matched exactly.
+  ///
+  /// While another account's commit is pending, the live token still belongs to
+  /// the old account, so the account comparison below would accept a read of
+  /// it. The read is refused for that whole window: its bytes must not be
+  /// handed out once the switch has begun. A same-account refresh has no
+  /// pending switch, so it is unaffected.
+  bool _isSameSession(String token) {
+    if (hasPendingAccountSwitch) return false;
+    final current = (_authToken ?? '').trim();
+    final account = _accountKeyOf(token);
+    if (account.isEmpty) return current == token;
+    return _accountKeyOf(current) == account;
+  }
+
   /// The account a token belongs to: its wallet and user id from the payload.
   /// Empty when the token cannot be read.
   String _authIdentityOf(String? token) {
@@ -1483,6 +1526,17 @@ class BackendApiService
   bool get hasPendingAccountSwitch =>
       pendingAuthAccountKey != _accountKeyOf(_authToken);
 
+  /// Whether the session still belongs to [accountKey]. A token refresh for the
+  /// same person keeps it, so a screen opened for that person keeps working
+  /// across the refresh. A sign-out, or another account signing in, ends it.
+  ///
+  /// It is judged against [pendingAuthAccountKey], not the live token: another
+  /// account's sign-in ends the session when its commit starts, not when the
+  /// commit has stored the new token. An empty key never matches, because a
+  /// guest has no account and a token with no account id cannot be told apart.
+  bool isSessionOfAccount(String accountKey) =>
+      accountKey.isNotEmpty && pendingAuthAccountKey == accountKey;
+
   /// Native secure persistence; browser credentials remain in memory only.
   ///
   /// Returns the session epoch this token was committed under. A caller that
@@ -1505,7 +1559,28 @@ class BackendApiService
       throw StateError('Authentication request belongs to an ended session');
     }
     final epoch = ++_authSessionEpoch;
+    final liveAccount = _accountKeyOf(_authToken);
+    // Whether a switch to another account was already pending before this
+    // commit. A commit that names the live account again ends that switch, and
+    // it must be announced too: the screens that the earlier announcement
+    // blanked rebuild only on an announcement, and the superseded commit does
+    // not make its credential the live one, so nothing else announces the
+    // change back.
+    final switchWasPending = pendingAuthAccountKey != liveAccount;
     _credentialTargetToken = token;
+    // Another account's credential is now the target, while the live token still
+    // belongs to the previous account until the new one is stored. The screens
+    // of that account already refuse their content (isSessionOfAccount judges
+    // the target), but a screen only drops what it shows when it rebuilds. The
+    // announcement waits for the store in _commitAuthSessionLocked, so announcing
+    // only there would leave the previous account's pictures painted for the
+    // whole of the store, which can take up to its timeout. Listeners are told
+    // now, in this frame. A guest has no account to drop, so a first sign-in
+    // announces nothing here; its session start is announced when it is stored.
+    if (liveAccount.isNotEmpty &&
+        (switchWasPending || pendingAuthAccountKey != liveAccount)) {
+      AccountIdentity.notifyListenersChanged();
+    }
     return _withAuthSessionMutationLock(
       () => _commitAuthSessionLocked(
         token,
@@ -2055,6 +2130,8 @@ class BackendApiService
 
     // Web browser session: a 401 for the bearer this request sent. One restore,
     // then one retry. A failed restore falls through to the re-auth path below.
+    // The retry keeps this request's bounds and redirect rule, so a bounded
+    // private read stays bounded after a restore.
     if (response.statusCode == 401 &&
         includeAuth &&
         (isIdempotent || replaySafe) &&
@@ -2076,8 +2153,10 @@ class BackendApiService
         timeout: timeout,
         retriedAfterReauth: true,
         retriedAfterWritableRedirect: retriedAfterWritableRedirect,
+        allowWritableRedirect: allowWritableRedirect,
         allowImplicitBackendFailover: allowImplicitBackendFailover,
         attemptedBackendOrigins: attemptedOrigins,
+        boundedBody: boundedBody,
       );
     }
 
@@ -2212,6 +2291,7 @@ class BackendApiService
         timeout: timeout,
         retriedAfterReauth: true,
         retriedAfterWritableRedirect: retriedAfterWritableRedirect,
+        allowWritableRedirect: allowWritableRedirect,
         allowImplicitBackendFailover: allowImplicitBackendFailover,
         attemptedBackendOrigins: attemptedOrigins,
         boundedBody: boundedBody,
@@ -6414,7 +6494,6 @@ class BackendApiService
     await ensureAuthLoaded();
     final token = (_authToken ?? '').trim();
     if (token.isEmpty) throw StateError('Authentication required');
-    final epoch = _authSessionEpoch;
     final uri = Uri.parse('$baseUrl/api/artworks/${Uri.encodeComponent(id)}');
     final response = await _request(
       'GET',
@@ -6425,7 +6504,7 @@ class BackendApiService
       allowWritableRedirect: false,
       allowImplicitBackendFailover: false,
     );
-    if (epoch != _authSessionEpoch || token != (_authToken ?? '').trim()) {
+    if (!_isSameSession(token)) {
       throw StateError('Authentication session changed');
     }
     if (response.statusCode != 200) {
@@ -6461,8 +6540,7 @@ class BackendApiService
     final epoch = _authSessionEpoch;
     final token = (_authToken ?? '').trim();
     bool isCurrent() =>
-        epoch == _authSessionEpoch &&
-        (!includeAuth || token == (_authToken ?? '').trim());
+        includeAuth ? _isSameSession(token) : epoch == _authSessionEpoch;
     final uri = Uri.parse(
       '$baseUrl/api/artworks/${Uri.encodeComponent(id)}?currentMedia=true',
     );
@@ -6553,11 +6631,10 @@ class BackendApiService
     await ensureAuthLoaded();
     final token = (_authToken ?? '').trim();
     if (token.isEmpty) throw StateError('Authentication required');
-    final epoch = _authSessionEpoch;
     // Checked per chunk while the body arrives, so bytes that land after an
-    // account switch are dropped rather than collected.
-    bool isCurrent() =>
-        epoch == _authSessionEpoch && token == (_authToken ?? '').trim();
+    // account switch are dropped rather than collected. The session is the
+    // account, not the bearer: see _isSameSession.
+    bool isCurrent() => _isSameSession(token);
     final uri = Uri.parse('$baseUrl$descriptorPath');
     final response = await _request(
       'GET',
@@ -6572,7 +6649,7 @@ class BackendApiService
         isCurrent: isCurrent,
       ),
     );
-    if (epoch != _authSessionEpoch || token != (_authToken ?? '').trim()) {
+    if (!isCurrent()) {
       throw StateError('Authentication session changed');
     }
     if (response.statusCode != 200) {

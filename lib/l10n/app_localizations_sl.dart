@@ -7282,7 +7282,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Obdelava poteka na tvojem vozlišču kubus Node.';
 
   @override
-  String get spatialProgressRemoteBody => 'Obdelava poteka v omrežju Kubus.';
+  String get spatialProgressRemoteBody => 'Obdelava poteka v omrežju kubus.';
 
   @override
   String get spatialProgressLeaveHint =>
@@ -16341,7 +16341,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Izvorni zajem ostane na strojni opremi, ki jo nadzoruješ.';
 
   @override
-  String get spatialProcessNetworkTitle => 'Omrežje Kubus';
+  String get spatialProcessNetworkTitle => 'Omrežje kubus';
 
   @override
   String spatialProcessNetworkAvailable(int count) {
@@ -16386,7 +16386,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialRemotePrivacyTitle =>
-      'Želiš uporabiti GPU v omrežju Kubus?';
+      'Želiš uporabiti GPU v omrežju kubus?';
 
   @override
   String get spatialRemotePrivacyBody =>
@@ -16422,7 +16422,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Deljenje GPU-ja je prostovoljno. Lokalne naloge imajo prednost, prispevek k arhivu pa ostaja obvezen.';
 
   @override
-  String get kubusNodeOfferGpu => 'Ponudi GPU omrežju Kubus';
+  String get kubusNodeOfferGpu => 'Ponudi GPU omrežju kubus';
 
   @override
   String get kubusNodeOfferGpuBody =>
@@ -16518,6 +16518,33 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get spatialArchiveConfirmBodyUnknownSize =>
       'Prenos je velik, njegova velikost pa ni znana. Nadaljujte le na povezavi, ki jo želite uporabiti.';
+
+  @override
+  String get spatialLoadFullQuality => 'Naloži polno kakovost';
+
+  @override
+  String spatialLoadFullQualityWithSize(String size) {
+    return 'Naloži polno kakovost ($size)';
+  }
+
+  @override
+  String get spatialLoadFullQualitySemantics =>
+      'Naloži model v polni kakovosti. Prenos je večji.';
+
+  @override
+  String get spatialFullConfirmTitle => 'Naložim model v polni kakovosti?';
+
+  @override
+  String get spatialFullConsentBody =>
+      'Model v polni kakovosti je velik in lahko porabi veliko podatkov, zato se naloži le na vašo zahtevo.';
+
+  @override
+  String get spatialReviewLightweightNotice =>
+      'Prikazan je lažji predogled, primeren za to napravo.';
+
+  @override
+  String get spatialReviewPreviewUnavailable =>
+      'Predogleda ni bilo mogoče naložiti. Poskusite znova.';
 
   @override
   String get spatialQualityMobile => 'Optimizirano';
@@ -19558,6 +19585,330 @@ class AppLocalizationsSl extends AppLocalizations {
       'Vnesi veljavno matriko postavitve.';
 
   @override
+  String get spatialSourceTitle => 'Ustvari iz fotografij ali videa';
+
+  @override
+  String get spatialSourceFormats =>
+      'Naloži fotografije JPEG ali PNG, posnetke MP4 ali MOV ali kombinacijo obojega. Skupna omejitev je 2 GiB.';
+
+  @override
+  String get spatialSourceProviderDisclosure =>
+      'Razumem, da lahko izbrani ponudnik kubus Node med obdelavo prebere izvorne datoteke.';
+
+  @override
+  String get spatialSourceProcessingPaused =>
+      'Oddaljena rekonstrukcija je zaustavljena. Datoteke lahko že naložiš in preveriš.';
+
+  @override
+  String get spatialSourceTooLarge =>
+      'Izberi največ 256 datotek v skupni velikosti do 2 GiB.';
+
+  @override
+  String get spatialSourceChoose => 'Izberi datoteke ali nadaljuj nalaganje';
+
+  @override
+  String get spatialSourceVerified => 'Preverjeno';
+
+  @override
+  String get spatialSourceDelete => 'Izbriši izvorne datoteke zdaj';
+
+  @override
+  String get spatialSourceDeleteFile => 'Izbriši to izvorno datoteko';
+
+  @override
+  String get spatialSourceDeleteConfirmation =>
+      'Vse fotografije in posnetki iz tega zasebnega delovnega prostora bodo izbrisani.';
+
+  @override
+  String get spatialReconstructionFree =>
+      'Med pilotom brezplačno. Za obdelavo potrebuješ le račun kubus: brez denarnice in brez plačila.';
+
+  @override
+  String get spatialReconstructionStart => 'Ustvari rekonstrukcijo';
+
+  @override
+  String get spatialReconstructionAddViews =>
+      'Dodaj več pogledov in poskusi znova';
+
+  @override
+  String get spatialReconstructionCancel => 'Prekliči rekonstrukcijo';
+
+  @override
+  String get spatialReconstructionCancelling =>
+      'Preklic poteka. kubus Node ustavlja opravilo.';
+
+  @override
+  String get spatialReconstructionQueued => 'V vrsti za obdelavo.';
+
+  @override
+  String get spatialReconstructionPreparing =>
+      'Pripravljamo tvoje fotografije in posnetke: zamegljujemo obraze in določamo položaje kamere.';
+
+  @override
+  String get spatialReconstructionWaiting =>
+      'Čakamo na vozlišče. Trenutno nobeno ustrezno vozlišče kubus Node nima prostih zmogljivosti. Tvoje datoteke ostanejo preverjene.';
+
+  @override
+  String get spatialReconstructionProcessing =>
+      'Obdelava poteka na vozlišču kubus Node.';
+
+  @override
+  String get spatialReconstructionImporting =>
+      'Preverjeni rezultat uvažamo kot zasebnega kandidata.';
+
+  @override
+  String get spatialReconstructionReady =>
+      'Rekonstrukcija je pripravljena. Je zasebni kandidat poleg morebitnega naloženega splata; objavljeni model se ne spremeni.';
+
+  @override
+  String get spatialReconstructionOpen => 'Predogled in oddaja';
+
+  @override
+  String spatialReconstructionNeedsViews(int usable, int required) {
+    return 'Uporabnih pogledov je premalo: $usable od potrebnih $required. Dodaj fotografije ali posnetke, ki se prekrivajo, in poskusi znova.';
+  }
+
+  @override
+  String get spatialReconstructionNeedsViewsGeneric =>
+      'Iz datotek ni bilo mogoče sestaviti 3D-modela. Dodaj več fotografij ali posnetkov, ki se dobro prekrivajo in so posneti z različnih kotov, in poskusi znova.';
+
+  @override
+  String get spatialReconstructionFailed =>
+      'Obdelava ni uspela. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+
+  @override
+  String get spatialReconstructionCancelled =>
+      'Rekonstrukcija je preklicana. Tvoje preverjene datoteke ostanejo shranjene.';
+
+  @override
+  String get spatialMaskReviewAwaiting =>
+      'Preden se obdelava nadaljuje, je treba preveriti zamegljena območja.';
+
+  @override
+  String get spatialMaskReviewOpen => 'Preveri zamegljena območja';
+
+  @override
+  String get spatialMaskReviewExpired =>
+      'Zamegljena območja niso bila pravočasno pregledana, zato se je ta poskus končal. Za nov poskus izberi možnost Poskusi znova.';
+
+  @override
+  String get spatialMaskReviewUnsupported =>
+      'To vozlišče kubus Node še ne podpira pregleda zamegljenih območij. Posodobi ga in poskusi znova.';
+
+  @override
+  String get spatialMaskReviewFailed =>
+      'Priprava zamegljenih območij za pregled ni uspela. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+
+  @override
+  String get spatialMaskReviewIncomplete =>
+      'Pri nekaterih zamegljenih območjih ni bilo odločitve, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+
+  @override
+  String get spatialMaskReviewInvalid =>
+      'Odločitev o zamegljenih območjih ni bilo mogoče upoštevati, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+
+  @override
+  String get spatialMaskReviewTooManyRegions =>
+      'Ena fotografija ima več zamegljenih območij, kot jih je mogoče pregledati. Zamenjaj jo z jasnejšo in poskusi znova.';
+
+  @override
+  String get spatialMaskReviewTooLarge =>
+      'Fotografij z zamegljenimi območji je preveč, da bi jih bilo mogoče pregledati naenkrat. Uporabi manj fotografij in poskusi znova.';
+
+  @override
+  String get spatialFaceMaskingFailed =>
+      'Zamegljevanje obrazov na tem zajemu ni uspelo, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+
+  @override
+  String get spatialMaskReviewTitle => 'Preveri zamegljena območja';
+
+  @override
+  String get spatialMaskReviewIntro =>
+      'Odpri vsako fotografijo z zamegljenimi območji in za vsako območje odloči, kaj naj se z njim zgodi.';
+
+  @override
+  String get spatialMaskReviewNotice =>
+      'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba dovolila, da je njen obraz viden.';
+
+  @override
+  String get spatialMaskReviewNoticeAccept =>
+      'Obvestilo razumem in ga pri svojih odločitvah upoštevam.';
+
+  @override
+  String get spatialMaskReviewUnfinished =>
+      'Pred pošiljanjem se odloči o vseh območjih, ki čakajo na odločitev, in potrdi obvestilo.';
+
+  @override
+  String get spatialMaskReviewKeepOne =>
+      'Ohrani vsaj eno fotografijo ali sličico iz videa, da lahko pošlješ odločitve.';
+
+  @override
+  String get spatialMaskReviewSubmit => 'Pošlji odločitve';
+
+  @override
+  String get spatialMaskReviewSummaryTitle => 'Želiš poslati te odločitve?';
+
+  @override
+  String get spatialMaskReviewSummaryBody =>
+      'Ko jih pošlješ, jih ni več mogoče spremeniti. Obdelava se nato nadaljuje z njimi.';
+
+  @override
+  String spatialMaskReviewSummaryLeftOut(int count) {
+    return 'Izpuščene fotografije in sličice: $count';
+  }
+
+  @override
+  String spatialMaskReviewSummaryBlurred(int count) {
+    return 'Območja, ki ostanejo zamegljena: $count';
+  }
+
+  @override
+  String spatialMaskReviewSummaryNotAFace(int count) {
+    return 'Prikazana območja, ki niso obraz: $count';
+  }
+
+  @override
+  String spatialMaskReviewSummaryPermission(int count) {
+    return 'Prikazana z dovoljenjem: $count';
+  }
+
+  @override
+  String get spatialMaskReviewTileLeftOut => 'Izpuščeno';
+
+  @override
+  String get spatialMaskReviewTileNeedsDecision => 'Čaka na odločitev';
+
+  @override
+  String spatialMaskReviewTileBlurred(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zamegljenih območij',
+      few: '$count zamegljena območja',
+      two: '$count zamegljeni območji',
+      one: '$count zamegljeno območje',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get spatialMaskReviewTileNone => 'Brez zamegljenih območij';
+
+  @override
+  String get spatialMaskReviewViewBlurred => 'Zamegljeno';
+
+  @override
+  String get spatialMaskReviewViewOriginal => 'Izvirnik';
+
+  @override
+  String get spatialMaskReviewOriginalLowResolution =>
+      'Izvirnik je namenoma prikazan v nizki ločljivosti.';
+
+  @override
+  String get spatialMaskReviewLeaveOut => 'Izpusti to fotografijo';
+
+  @override
+  String get spatialMaskReviewLeaveOutFrame => 'Izpusti to sličico iz videa';
+
+  @override
+  String spatialMaskReviewFrameAt(int seconds) {
+    return 'Sličica iz videa pri $seconds s';
+  }
+
+  @override
+  String get spatialMaskReviewNoRegions =>
+      'Na tej sliki ni zamegljenih območij.';
+
+  @override
+  String spatialMaskReviewAreaTitle(int number) {
+    return 'Območje $number';
+  }
+
+  @override
+  String spatialMaskReviewAreaSemantics(int number, String status) {
+    return 'Območje $number: $status';
+  }
+
+  @override
+  String get spatialMaskReviewChoiceBlur => 'Ohrani zamegljeno';
+
+  @override
+  String get spatialMaskReviewChoiceBlurFlagged => 'Zamegli to območje';
+
+  @override
+  String get spatialMaskReviewChoiceNotAFace => 'Ni obraz: del umetnine';
+
+  @override
+  String get spatialMaskReviewChoicePermission => 'Ta oseba je dala dovoljenje';
+
+  @override
+  String get spatialMaskReviewAttest =>
+      'Potrjujem, da je ta oseba dovolila, da je njen obraz viden.';
+
+  @override
+  String get spatialMaskReviewNote => 'Opomba (neobvezno)';
+
+  @override
+  String get spatialMaskReviewChooseOne =>
+      'Izberi, kaj se zgodi s tem območjem.';
+
+  @override
+  String get spatialMaskReviewLoadFailed =>
+      'Pregleda ni bilo mogoče naložiti. Poskusi znova.';
+
+  @override
+  String get spatialMaskReviewClosed =>
+      'V tem pregledu ni več mogoče odločati.';
+
+  @override
+  String get spatialMaskReviewNoticeChanged =>
+      'Ta pregled uporablja obvestilo, ki ga ta različica aplikacije ne prikazuje. Za odločanje posodobi aplikacijo.';
+
+  @override
+  String get spatialMaskReviewSubmitFailed =>
+      'Odločitev ni bilo mogoče poslati. Poskusi jih poslati znova.';
+
+  @override
+  String get spatialMaskReviewChoicesCleared =>
+      'Fotografije so bile znova pripravljene, zato so se tvoje odločitve izbrisale. Zamegljena območja preveri še enkrat.';
+
+  @override
+  String get spatialMaskReviewImageFailed =>
+      'Te slike ni bilo mogoče naložiti.';
+
+  @override
+  String get spatialMaskReviewFaceUnconfirmed =>
+      'Pri nekaterih obrazih ni bilo mogoče potrditi, da so zamegljeni, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+
+  @override
+  String spatialSourceUsableViews(int count) {
+    return 'Uporabni pogledi: $count';
+  }
+
+  @override
+  String get spatialSourceNotUsable => 'Ni uporabno';
+
+  @override
+  String get spatialReconstructionFaceReview =>
+      'Na nekaterih fotografijah ali posnetkih je morda videti obraz osebe. Odstrani ali zamenjaj označene datoteke in poskusi znova.';
+
+  @override
+  String get spatialSourceFaceReview => 'Morda prikazuje obraz';
+
+  @override
+  String spatialSourceFaceReviewSemantics(String name) {
+    return '$name: morda prikazuje obraz osebe. Odstrani ali zamenjaj to datoteko.';
+  }
+
+  @override
+  String get spatialSourceLocked =>
+      'Datoteke so med rekonstrukcijo zaklenjene.';
+
+  @override
+  String get spatialSourceRetention =>
+      'Izvorne datoteke hranimo sedem dni po zadnjem poskusu oziroma dokler jih ne izbrišeš.';
+
+  @override
   String get spatialReviewTitle => 'Predogled in oddaja';
 
   @override
@@ -19623,6 +19974,38 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialReviewSubmit => 'Oddaj v pregled';
 
   @override
+  String spatialReviewVariantFull(String size) {
+    return 'Polna kakovost ($size)';
+  }
+
+  @override
+  String spatialReviewVariantLightweight(String size) {
+    return 'Lažji predogled ($size)';
+  }
+
+  @override
+  String get spatialReviewVariantExplainer =>
+      'Lažji predogled ohrani osnovno barvo, izpusti pa barvne odtenke, ki se spreminjajo s kotom gledanja. Naložijo ga telefoni in domača stran.';
+
+  @override
+  String get spatialReviewVariantsRequired =>
+      'Pred oddajo odpri obe različici: polno kakovost in lažji predogled.';
+
+  @override
+  String get spatialReviewVariantsNotReviewed =>
+      'Oddaja v pregled ni uspela. Odpri obe različici, polno kakovost in lažji predogled, nato oddaj znova.';
+
+  @override
+  String get spatialReviewCandidateChanged =>
+      'Rekonstrukcija se je po odprtju spremenila. Znova odpri obe različici in jo nato oddaj.';
+
+  @override
+  String spatialReviewVariantsConfirmed(
+      String fullSize, String lightweightSize) {
+    return 'Pregled zajema obe različici: polno kakovost ($fullSize) in lažji predogled ($lightweightSize).';
+  }
+
+  @override
   String get spatialPilotNodeExplanation =>
       'Umetniki z združljivim kubus Node lahko model rekonstruirajo na svoji opremi in sem naložijo dokončane podatke splat.';
 
@@ -19650,6 +20033,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get spatialDraftUploadUnavailable =>
       'Ta strežnik trenutno ne sprejema prostorskih modelov.';
+
+  @override
+  String get spatialAccountSignInRequired =>
+      'Za nadaljevanje se prijavi z računom, s katerim je bil ta zaslon odprt.';
 
   @override
   String get spatialDraftUploadFailed =>
