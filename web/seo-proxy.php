@@ -12,12 +12,14 @@ const KUBUS_TAKEOVER_COPY = [
         'pending' => 'Preparing the full interactive experience.',
         'failure' => 'Something went wrong',
         'retry' => 'Retry',
+        'opening' => 'Opening art.kubus…',
         'app' => 'Open in art.<strong><em>kubus</em></strong>',
     ],
     'sl' => [
         'pending' => 'Pripravljamo celotno interaktivno izkušnjo.',
         'failure' => 'Nekaj je šlo narobe',
         'retry' => 'Poskusi znova',
+        'opening' => 'Odpiram art.kubus…',
         'app' => 'Odpri v art.<strong><em>kubusu</em></strong>',
     ],
 ];
@@ -183,6 +185,8 @@ function takeoverTargetForPath(string $path): ?array
         'id' => $id,
         'path' => rtrim($path, '/'),
         'locale' => $locale,
+        // Ruling 55: the entity's app address, with the locale's own segment (the path segment already is one).
+        'app' => '/app/' . $locale . '/' . $segment . '/' . rawurlencode($id),
     ];
 }
 
@@ -198,14 +202,15 @@ function takeoverEscape(string $value): string
  */
 // Pending: the message and the globe only. The actions (Retry, Open in art.kubus) stay hidden until the section
 // fails, so the pending panel has no link (contract 7.2). The inline display rule keeps them hidden before the script runs.
-function takeoverStatusMarkup(string $locale): string
+function takeoverStatusMarkup(string $locale, string $appPath): string
 {
     $copy = KUBUS_TAKEOVER_COPY[$locale];
-    $href = takeoverEscape('/map?lang=' . $locale);
+    $href = takeoverEscape($appPath);
 
     return '<div id="flutter-takeover-status" data-kubus-takeover-status data-state="pending" data-locale="' . takeoverEscape($locale) . '"'
         . ' data-loading-text="' . takeoverEscape($copy['pending']) . '" data-failure-text="' . takeoverEscape($copy['failure']) . '"'
         . ' data-refresh-label="' . takeoverEscape($copy['retry']) . '"'
+        . ' data-opening-text="' . takeoverEscape($copy['opening']) . '"'
         . ' data-app-href="' . $href . '" hidden>'
         . KUBUS_TAKEOVER_GLOBE_SVG
         . '<span class="takeover-head">'
@@ -214,7 +219,7 @@ function takeoverStatusMarkup(string $locale): string
         . '<span class="takeover-trace" aria-hidden="true"></span>'
         . '<span class="takeover-actions" data-kubus-takeover-actions style="display:none">'
         . '<button type="button" data-kubus-takeover-refresh>' . takeoverEscape($copy['retry']) . '</button>'
-        . '<a data-kubus-takeover-app href="' . $href . '">' . $copy['app'] . '</a>'
+        . '<a data-kubus-takeover-app href="' . $href . '" rel="nofollow">' . $copy['app'] . '</a>'
         . '</span></div>';
 }
 
@@ -266,7 +271,7 @@ function injectTakeoverShell(string $html, array $target): ?string
         if ($headerEnd !== false) {
             $insertAt = $headerEnd + strlen('</header>');
         }
-        $html = substr($html, 0, $insertAt) . takeoverStatusMarkup($locale) . substr($html, $insertAt);
+        $html = substr($html, 0, $insertAt) . takeoverStatusMarkup($locale, (string) ($target['app'] ?? '')) . substr($html, $insertAt);
     }
 
     $bootstrap = '</div><div id="flutter-host" aria-hidden="true" inert data-entity-type="' . $type . '" data-entity-id="' . $id . '" data-entity-path="' . $path . '" data-locale="' . takeoverEscape($locale) . '"></div>'

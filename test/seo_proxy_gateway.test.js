@@ -241,3 +241,17 @@ test('a takeover page on /sl is injected with the Slovene pending copy and the o
   assert.match(response.body, /id="flutter-host"[^>]*data-locale="sl"/);
   assert.match(response.body, /<p>origin page<\/p>/);
 });
+
+// Ruling 55 and 64: the panel the gateway injects links to the entity's app address (not the map), with rel="nofollow",
+// data-app-href carries the same address, the opening text is there, and the panel is injected exactly once.
+test('a takeover page on /en gets the entity app address on its panel link and data-app-href, the opening text, and one panel', async () => {
+  const id = '0e8c3a52-0000-4000-8000-000000000000';
+  const response = await request(port, 'GET', `/en/artworks/${id}`);
+  assert.equal(response.status, 200);
+  const address = `/app/en/artworks/${id}`;
+  assert.equal(response.body.split('id="flutter-takeover-status"').length - 1, 1, 'the panel is injected exactly once');
+  assert.ok(response.body.includes(`data-app-href="${address}"`), 'data-app-href carries the entity address');
+  assert.ok(response.body.includes(`data-kubus-takeover-app href="${address}" rel="nofollow"`), 'the panel link is the entity address, nofollow');
+  assert.ok(response.body.includes('data-opening-text="Opening art.kubus…"'), 'the opening text is on the panel');
+  assert.doesNotMatch(response.body, /href="\/map\?lang=en"/, 'the panel does not point at the map');
+});
