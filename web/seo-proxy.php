@@ -191,9 +191,11 @@ function takeoverTargetForPath(string $path): ?array
     ];
 }
 
+// The backend's escapeHtml writes an apostrophe as &#39;, where htmlspecialchars writes &#039;. The panel must be the backend's
+// bytes (ruling 64), so the gateway writes the backend's form.
 function takeoverEscape(string $value): string
 {
-    return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    return str_replace('&#039;', '&#39;', htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
 }
 
 /**
