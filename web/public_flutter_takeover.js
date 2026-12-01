@@ -249,7 +249,8 @@
       setPlainText(text, "");
       messageText = "";
       globalThis.setTimeout(() => {
-        if (statusEl && statusEl.dataset.state === state) writeMessage(text, message);
+        // A wish recorded before this timer keeps its opening message (ruling 54): the loading text never replaces it.
+        if (statusEl && statusEl.dataset.state === state) writeMessage(text, wish !== null ? openingText : message);
       }, 0);
     } else {
       writeMessage(text, message);
