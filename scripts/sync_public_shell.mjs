@@ -44,7 +44,14 @@ const esc = (value) => String(value == null ? '' : value)
 // control, and a static not-found page has none, so the rule is left out of these documents and out of the snapshot that
 // describes them. It must be present once in the backend shell, or the sync refuses to run (a changed rule is not silently kept).
 const TAKEOVER_ONLY_CSS = '.kubus-open[data-state="opening"]{color:var(--muted)}';
-const shellCss = `${shell.SHELL_FONT_FACE_CSS}${shell.PUBLIC_SHELL_CSS}`;
+const backendShellCss = `${shell.SHELL_FONT_FACE_CSS}${shell.PUBLIC_SHELL_CSS}`;
+// The backend shell historically applies weight 800 to the whole brand, which also bolds the upright “art.” prefix.
+// Normalize only that declaration in this generated static copy; <strong><em>kubus</em></strong> retains its own weight.
+const brandWeightRule = '.kubus-brand{font-size:21px;font-weight:800;line-height:1.2}';
+if (backendShellCss.split(brandWeightRule).length !== 2) {
+  throw new Error('the backend brand rule changed; review the static wordmark normalization');
+}
+const shellCss = backendShellCss.replace(brandWeightRule, '.kubus-brand{font-size:21px;font-weight:400;line-height:1.2}');
 if (shellCss.split(`${TAKEOVER_ONLY_CSS}\n`).length !== 2) {
   throw new Error(`the backend shell must carry the takeover-only rule once: ${TAKEOVER_ONLY_CSS}`);
 }
