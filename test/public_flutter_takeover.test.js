@@ -26,6 +26,39 @@ const COPY = {
   },
 };
 
+// Ruling 59: the opening text, EN and SL. The wordmark is the word "kubus" in bold italic, as in the other copy.
+const OPENING = {
+  en: 'Opening art.kubus…',
+  sl: 'Odpiram art.kubus…',
+};
+// Ruling 55: the entity's app address, `/app/{locale}/{segment}/{id}`, with the locale's own segment.
+const APP_ADDRESS = {
+  en: '/app/en/artworks/art-1',
+  sl: '/app/sl/umetnine/art-1',
+};
+
+const textNode = (value) => {
+  const node = new FakeElement('#text');
+  node.textContent = value;
+  return node;
+};
+
+// The header control of a takeover page, as the header renders it: "Open in art." then the bold italic wordmark.
+// mode 'new' is ruling 60's markup (data-kubus-open, the entity address); 'old' is the markup from before (a.kubus-open
+// alone, the /map?lang link).
+function headerControl(locale, mode) {
+  const link = element('a', { href: mode === 'old' ? `/map?lang=${locale}` : APP_ADDRESS[locale] });
+  link.classList.add('kubus-open');
+  if (mode !== 'old') link.setAttribute('data-kubus-open', '');
+  const copy = COPY[locale].app;
+  const wordmark = locale === 'sl' ? 'kubusu' : 'kubus';
+  link.appendChild(textNode(copy.slice(0, copy.length - wordmark.length)));
+  const strong = element('strong');
+  strong.appendChild(element('em', {}, wordmark));
+  link.appendChild(strong);
+  return link;
+}
+
 // The visible text of an element, including the wordmark element inside the app link.
 const labelText = (node) => [node.textContent, ...node.children.map(labelText)].join('');
 
@@ -142,6 +175,52 @@ class FakeElement {
   }
 
   click() { this.fire('click'); }
+
+  // A real click: it bubbles to the document, as a browser's does, and carries the modifier and button fields
+  // the handler reads. preventDefault records the call, so a test can see whether the browser keeps its navigation.
+  dispatch(type, init = {}) {
+    const event = {
+      type,
+      target: this,
+      button: 0,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      altKey: false,
+      defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; },
+      ...init,
+    };
+    for (let node = this; node; node = node.parentNode) {
+      (node.listeners.get(type) || []).slice().forEach((callback) => callback(event));
+      if (!node.parentNode && node.ownerDocument) {
+        (node.ownerDocument.listeners.get(type) || []).slice().forEach((callback) => callback(event));
+      }
+    }
+    return event;
+  }
+
+  hasAttribute(name) { return this.attributes.has(name); }
+  get childNodes() { return this.children; }
+
+  removeChild(node) {
+    detach(node);
+    return node;
+  }
+
+  closest(selector) {
+    for (let node = this; node; node = node.parentNode) {
+      if (matchesSelector(node, selector)) return node;
+    }
+    return null;
+  }
+
+  // Only an element with tabindex takes focus, as a plain div does not; the script never adds tabindex itself.
+  focus() {
+    let root = this;
+    while (root.parentNode) root = root.parentNode;
+    if (root.ownerDocument && this.attributes.has('tabindex')) root.ownerDocument.activeElement = this;
+  }
 }
 
 class FakeScriptElement extends FakeElement {
@@ -154,8 +233,10 @@ class FakeScriptElement extends FakeElement {
 class FakeDocument {
   constructor() {
     this.documentElement = new FakeElement('html');
+    this.documentElement.ownerDocument = this;
     this.readyState = 'interactive';
     this.listeners = new Map();
+    this.activeElement = null;
   }
 
   getElementById(id) {
@@ -175,6 +256,16 @@ class FakeDocument {
   fire(name) {
     (this.listeners.get(name) || []).forEach((callback) => callback({ type: name, target: this }));
   }
+
+  dispatchEvent(event) {
+    (this.listeners.get(event.type) || []).slice().forEach((callback) => callback(event));
+  }
+
+  createTextNode(value) {
+    const node = new FakeElement('#text');
+    node.textContent = value;
+    return node;
+  }
 }
 
 function element(tagName, attributes = {}, text = '') {
@@ -185,7 +276,7 @@ function element(tagName, attributes = {}, text = '') {
 }
 
 // The status section as the backend renders it (contract markup).
-function backendStatus(locale, { appHref = `/map?lang=${locale}` } = {}) {
+function backendStatus(locale, { appHref = `/map?lang=${locale}`, openingText = '' } = {}) {
   const copy = COPY[locale];
   const section = element('div', {
     id: 'flutter-takeover-status',
@@ -205,8 +296,12 @@ function backendStatus(locale, { appHref = `/map?lang=${locale}` } = {}) {
   // The fake DOM does not parse the style attribute; a browser does, so the group's display is set as well.
   actions.style.display = 'none';
   actions.appendChild(element('button', { type: 'button', 'data-kubus-takeover-refresh': '' }, copy.retry));
-  actions.appendChild(element('a', { 'data-kubus-takeover-app': '', href: `/map?lang=${locale}` }, copy.app));
+  actions.appendChild(element('a', {
+    'data-kubus-takeover-app': '', href: appHref, ...(openingText ? { rel: 'nofollow' } : {}),
+  }, copy.app));
   section.appendChild(actions);
+  // Ruling 60: the opening text is plain text on the status element; the markup from before has none.
+  if (openingText) section.setAttribute('data-opening-text', openingText);
   return section;
 }
 
@@ -254,9 +349,16 @@ function buildPage(locale = 'en', options = {}) {
 
   const body = element('body');
   const publicDocument = element('div', { id: 'public-document' });
-  if (options.header !== false) publicDocument.appendChild(element('header'));
+  const header = options.header !== false ? element('header') : null;
+  if (header) publicDocument.appendChild(header);
+  // The header control of a takeover page (ruling 52): 'new' is the backend markup of ruling 60, 'old' the markup from before.
+  const control = options.control && header ? headerControl(locale, options.control) : null;
+  if (control) header.appendChild(control);
   const statusMode = options.status || 'current';
   if (statusMode === 'current') publicDocument.appendChild(backendStatus(locale, { appHref: options.appHref }));
+  if (statusMode === 'entity') {
+    publicDocument.appendChild(backendStatus(locale, { appHref: APP_ADDRESS[locale], openingText: OPENING[locale] }));
+  }
   if (statusMode === 'old') publicDocument.appendChild(oldBackendStatus(locale));
   publicDocument.appendChild(element('main', {}, 'SSR content'));
   body.appendChild(publicDocument);
@@ -280,6 +382,8 @@ function buildPage(locale = 'en', options = {}) {
     ...(options.noHostLocale ? {} : { 'data-locale': locale }),
   });
   body.appendChild(host);
+  // A focusable element the app owns inside the host (Flutter's own), for the focus test of ruling 62.
+  if (options.hostFocusTarget) host.appendChild(element('flt-glass-pane', { tabindex: '0' }));
 
   let bootstrapScript = null;
   if (options.bootstrapElement) {
@@ -296,6 +400,7 @@ function buildPage(locale = 'en', options = {}) {
   let currentTime = 0;
   let nextTimerId = 0;
   let reloadCount = 0;
+  let navigations = 0;
 
   const global = {
     document: doc,
@@ -304,6 +409,7 @@ function buildPage(locale = 'en', options = {}) {
       href: `${ORIGIN}${entityPath}`,
       origin: ORIGIN,
       reload: () => { reloadCount += 1; },
+      assign: () => { navigations += 1; },
     },
     performance: {
       mark: (name) => marks.push(name),
@@ -354,6 +460,7 @@ function buildPage(locale = 'en', options = {}) {
     host,
     publicDocument,
     bootstrapScript,
+    control,
     marks,
     textWrites,
     classes: html.classes,
@@ -361,6 +468,8 @@ function buildPage(locale = 'en', options = {}) {
     dispatchEntity: (detail) => global.dispatchEvent(new global.CustomEvent('kubus:public-entity-ready', { detail })),
     fireDocumentEvent: (name) => doc.fire(name),
     get reloadCount() { return reloadCount; },
+    // Navigations the script itself asked for (location.assign); a browser navigation is an event that stays unprevented.
+    get navigations() { return navigations; },
     get status() { return doc.querySelector('[data-kubus-takeover-status]'); },
     get statusCount() { return countAll(doc.documentElement, '[data-kubus-takeover-status]'); },
     get message() { return page.status?.querySelector('[data-kubus-takeover-message]') ?? null; },
@@ -1285,4 +1394,206 @@ test('the app deep-link contract routes the institution URLs to the institution 
   // The profile route stays the only profile-shaped takeover.
   assert.match(parser, /'en\/profiles': AppRouteIntentType\.profile/);
   assert.match(parser, /'sl\/profili': AppRouteIntentType\.profile/);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Part A of 0.8.8.2: the control that enters the app (rulings 52 to 63, the unit list of the scout's 4.5).
+// The header control (a.kubus-open) and the status panel's app link start a wish while the app loads; the takeover
+// then shows the same entity. A click that is not a plain one, or that comes after a failure, is left to the browser.
+// ---------------------------------------------------------------------------------------------------------------
+
+test('ruling 52: one delegated click listener on document, and none on the control itself', () => {
+  const page = buildPage('en', { control: 'new', status: 'entity', bootstrapElement: true });
+  assert.equal(page.doc.listeners.get('click')?.length, 1, 'one click listener, on the document');
+  assert.equal(page.control.listeners.get('click'), undefined, 'the control has no listener of its own');
+});
+
+test('ruling 54: a plain click while loading is default-prevented, records the wish, swaps the label and the panel message, and starts once', () => {
+  const page = buildPage('en', { control: 'new', status: 'entity', bootstrapElement: true });
+  const starts = [];
+  const requested = [];
+  page.doc.addEventListener('kubus:public-entry-requested', (event) => requested.push(event));
+  page.global.kubusPublicTakeover.registerStartNow(() => starts.push('start'));
+
+  const event = page.control.dispatch('click');
+  assert.equal(event.defaultPrevented, true, 'the navigation is prevented');
+  assert.equal(page.navigations, 0, 'the handler never navigates itself');
+  assert.equal(page.control.getAttribute('data-state'), 'opening');
+  assert.equal(labelText(page.control), OPENING.en, 'the label is the opening text');
+  assert.equal(page.message.textContent, OPENING.en, 'the panel live message carries the same text');
+  assert.equal(starts.length, 1, 'the start hook is called once for the wish');
+  assert.equal(requested.length, 1, 'the wish is announced on the document');
+  assert.equal(page.status.dataset.state, 'loading', 'the takeover state itself does not change');
+});
+
+test('ruling 54: a second plain click is ignored for 8 seconds after the wish, then follows the link', () => {
+  const page = buildPage('en', { control: 'new', status: 'entity', bootstrapElement: true });
+  const starts = [];
+  page.global.kubusPublicTakeover.registerStartNow(() => starts.push('start'));
+  page.control.dispatch('click');
+
+  page.advance(3000);
+  assert.equal(page.control.dispatch('click').defaultPrevented, true, 'inside the window the second click does nothing');
+  page.advance(4999);
+  assert.equal(page.control.dispatch('click').defaultPrevented, true, 'still inside the window at 7999 ms');
+  assert.equal(starts.length, 1, 'a second click starts nothing');
+
+  page.advance(1);
+  assert.equal(page.status.dataset.state, 'slow', 'the slow state arrives at 8 s');
+  assert.equal(page.message.textContent, OPENING.en, 'the slow state keeps the opening text after a wish');
+  assert.equal(page.control.dispatch('click').defaultPrevented, false, 'after 8 s the click follows the link');
+  assert.equal(starts.length, 1);
+});
+
+test('ruling 54: ctrl, meta, shift, alt, a middle button, target other than self and an already prevented event are never intercepted', () => {
+  const cases = [
+    { name: 'ctrl', init: { ctrlKey: true } },
+    { name: 'meta', init: { metaKey: true } },
+    { name: 'shift', init: { shiftKey: true } },
+    { name: 'alt', init: { altKey: true } },
+    { name: 'middle button', init: { button: 1 } },
+    { name: 'already prevented', init: { defaultPrevented: true } },
+    { name: 'target=_blank', init: {}, target: '_blank' },
+  ];
+  for (const { name, init, target } of cases) {
+    const page = buildPage('en', { control: 'new', status: 'entity', bootstrapElement: true });
+    const starts = [];
+    page.global.kubusPublicTakeover.registerStartNow(() => starts.push('start'));
+    if (target) page.control.setAttribute('target', target);
+    let prevented = 0;
+    page.control.dispatch('click', { ...init, preventDefault: () => { prevented += 1; } });
+    assert.equal(prevented, 0, `${name}: the browser keeps its own click`);
+    assert.equal(starts.length, 0, `${name}: no wish`);
+    assert.equal(page.control.getAttribute('data-state'), null, `${name}: no opening state`);
+    assert.equal(labelText(page.control), COPY.en.app, `${name}: the label is unchanged`);
+  }
+});
+
+test('ruling 54: a click in the failed state is not intercepted', () => {
+  const page = buildPage('en', { control: 'new', status: 'entity', bootstrapElement: true });
+  const starts = [];
+  page.global.kubusPublicTakeover.registerStartNow(() => starts.push('start'));
+  page.global.kubusPublicTakeover.fail();
+  let prevented = 0;
+  page.control.dispatch('click', { preventDefault: () => { prevented += 1; } });
+  assert.equal(prevented, 0, 'failed: the link is an ordinary link');
+  assert.equal(starts.length, 0);
+  assert.equal(page.reloadCount, 0, 'no automatic navigation or reload after a failure');
+  assert.equal(page.control.getAttribute('href'), APP_ADDRESS.en, 'the header link keeps its address');
+});
+
+test('ruling 54: failure after a wish restores the original child nodes and removes the state', () => {
+  const page = buildPage('sl', { control: 'new', status: 'entity', bootstrapElement: true });
+  const original = [...page.control.childNodes];
+  page.control.dispatch('click');
+  assert.notEqual(page.control.childNodes[0], original[0], 'the label was swapped');
+
+  page.global.kubusPublicTakeover.fail();
+  assert.equal(page.control.childNodes.length, original.length);
+  original.forEach((node, index) => {
+    assert.equal(page.control.childNodes[index], node, 'the original node is restored, not a rebuilt copy');
+  });
+  assert.equal(page.control.getAttribute('data-state'), null, 'the opening state is removed');
+  assert.equal(labelText(page.control), COPY.sl.app);
+  assert.equal(page.message.textContent, COPY.sl.failure, 'the panel shows the failure text');
+  assert.equal(page.control.getAttribute('href'), APP_ADDRESS.sl);
+
+  let prevented = 0;
+  page.control.dispatch('click', { preventDefault: () => { prevented += 1; } });
+  assert.equal(prevented, 0, 'the wish is dropped: a later click is an ordinary link');
+});
+
+test('ruling 62: ready after a wish activates, moves focus into the host when the host takes it, and does not navigate', () => {
+  const page = buildPage('en', { control: 'new', status: 'entity', bootstrapElement: true, hostFocusTarget: true });
+  const starts = [];
+  page.global.kubusPublicTakeover.registerStartNow(() => starts.push('start'));
+  page.doc.activeElement = page.control;
+  const event = page.control.dispatch('click');
+  assert.equal(event.defaultPrevented, true);
+
+  page.dispatchEntity(exactEntity('en'));
+  assert.equal(page.classes.has('kubus-takeover-active'), true, 'the hand-over happens');
+  assert.equal(page.navigations, 0, 'the hand-over does not navigate');
+  const appFocus = page.host.querySelector('[tabindex]');
+  assert.equal(page.doc.activeElement, appFocus, 'focus moved into the app host');
+  assert.equal(page.host.getAttribute('tabindex'), null, 'the script adds no tabindex to the host');
+  assert.equal(appFocus.getAttribute('tabindex'), '0', 'the app element keeps its own tabindex');
+});
+
+test('ruling 62: when the host does not take focus, focus stays where the hand-over leaves it', () => {
+  const page = buildPage('en', { control: 'new', status: 'entity', bootstrapElement: true });
+  page.doc.activeElement = page.control;
+  page.control.dispatch('click');
+  page.dispatchEntity(exactEntity('en'));
+  assert.equal(page.classes.has('kubus-takeover-active'), true);
+  assert.equal(page.doc.activeElement, page.control, 'no focusable element in the host: focus is not moved');
+  assert.equal(page.host.getAttribute('tabindex'), null);
+});
+
+test('ruling 54: a click during the fade after ready is swallowed, and the fade still completes', () => {
+  const page = buildPage('en', { control: 'new', status: 'entity', bootstrapElement: true, reducedMotion: false });
+  page.dispatchEntity(exactEntity('en'));
+  assert.equal(page.classes.has('kubus-takeover-complete'), false, 'the fade is running');
+  let prevented = 0;
+  page.control.dispatch('click', { preventDefault: () => { prevented += 1; } });
+  assert.equal(prevented, 1, 'the click during the fade is swallowed');
+  page.advance(260);
+  assert.equal(page.classes.has('kubus-takeover-complete'), true, 'the hand-over still completes');
+});
+
+test('ruling 63: an exception inside the handler leaves the event unprevented, and never escapes the listener', () => {
+  const page = buildPage('en', { control: 'new', status: 'entity', bootstrapElement: true });
+  page.global.kubusPublicTakeover.registerStartNow(() => { throw new Error('start failed'); });
+  let prevented = 0;
+  assert.doesNotThrow(() => page.control.dispatch('click', { preventDefault: () => { prevented += 1; } }));
+  assert.equal(prevented, 0, 'the browser keeps its own navigation');
+});
+
+// Ruling 60, mixed versions: the new script with the markup from before (no data-kubus-open, no data-opening-text,
+// the /map?lang link) still works, with the built-in copy chosen by the document language.
+for (const locale of ['en', 'sl']) {
+  test(`ruling 60: old markup, ${locale}: the header control works with the built-in opening copy and falls back to its own link`, () => {
+    const page = buildPage(locale, { control: 'old', status: 'current', bootstrapElement: true });
+    const original = [...page.control.childNodes];
+    const starts = [];
+    page.global.kubusPublicTakeover.registerStartNow(() => starts.push('start'));
+
+    const event = page.control.dispatch('click');
+    assert.equal(event.defaultPrevented, true, 'a plain click on the old markup is still a wish');
+    assert.equal(labelText(page.control), OPENING[locale], 'built-in copy, chosen by the document language');
+    assert.equal(page.message.textContent, OPENING[locale]);
+    assert.equal(starts.length, 1);
+
+    page.global.kubusPublicTakeover.fail();
+    original.forEach((node, index) => assert.equal(page.control.childNodes[index], node));
+    assert.equal(page.control.getAttribute('href'), `/map?lang=${locale}`, 'the /map link stays the fallback address');
+  });
+}
+
+test('ruling 63 and 59: the script never writes markup from attribute text, and the wish hook is part of the interface', () => {
+  const js = fs.readFileSync(TAKEOVER_JS, 'utf8');
+  assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|outerHTML/, 'the label is built from text and element nodes');
+  assert.match(js, /registerStartNow/, 'ruling 60: the start-now hook is exposed');
+  assert.match(js, /kubus:public-entry-requested/, 'ruling 60: the wish event is dispatched on document');
+  assert.match(js, /\.closest\("a"\)/, 'the delegated listener finds the link from the event target');
+});
+
+test('ruling 59 and 64: the opening copy is the same in the script and in the gateway, EN and SL', () => {
+  const js = fs.readFileSync(TAKEOVER_JS, 'utf8');
+  const php = fs.readFileSync(SEO_PROXY, 'utf8');
+  for (const locale of ['en', 'sl']) {
+    assert.ok(js.includes(`"${OPENING[locale]}"`), `takeover script has the ${locale} opening text`);
+    assert.ok(php.includes(`'${OPENING[locale]}'`), `gateway has the ${locale} opening text`);
+  }
+});
+
+test('ruling 55 and 64: the gateway panel link is the entity app address with rel="nofollow", and data-app-href carries it', () => {
+  const php = fs.readFileSync(SEO_PROXY, 'utf8');
+  const markup = /function takeoverStatusMarkup[\s\S]*?\r?\n}\r?\n/.exec(php);
+  assert.ok(markup, 'takeoverStatusMarkup exists');
+  assert.doesNotMatch(markup[0], /\/map\?lang=/, 'the panel no longer points at the map');
+  assert.match(markup[0], /' data-app-href="' \. \$href \. '" hidden>'/);
+  assert.match(markup[0], /data-kubus-takeover-app href="' \. \$href \. '" rel="nofollow">/);
+  assert.match(markup[0], /data-opening-text="' \. takeoverEscape\(\$copy\['opening'\]\) \. '"/);
+  assert.match(php, /'app' => '\/app\/' \. \$locale \. '\/' \. \$segment \. '\/' \. rawurlencode\(\$id\)/, 'the target carries the entity address');
 });
