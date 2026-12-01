@@ -1,6 +1,8 @@
 // Regenerates the static not-found documents (web/404.html for English, web/404.sl.html for Slovene) and the snapshot of
-// the shell they share (scripts/qa/fixtures/public_shell.json) from the backend's src/services/publicSiteHeader.js, the
-// source of truth for the header, the footer and the stylesheet (contract 0.8.8.1 part 1, sections 1.1 to 1.5 and 5.2).
+// the shell they share (scripts/qa/fixtures/public_shell.json) from the backend's shell: src/services/publicSiteHeader.js
+// (the header, the footer and the stylesheet), and the modules it reads for its copy and its font faces,
+// src/services/publicLocaleStrings.js and src/services/seoBrandFonts.js. The snapshot records the hash of each of the
+// three, so a change to any of them is visible in the snapshot's diff (contract 0.8.8.1 part 1, sections 1.1 to 1.5, 5.2).
 // Apache serves these documents without Node, so they are written out here and checked by the runtime contract test.
 //
 //   node scripts/sync_public_shell.mjs <path to art.kubus-backend>
@@ -17,7 +19,12 @@ if (!process.argv[2]) {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const backend = resolve(process.argv[2]);
-const sourcePath = resolve(backend, 'src/services/publicSiteHeader.js');
+const sourcePaths = [
+  'src/services/publicSiteHeader.js',
+  'src/services/publicLocaleStrings.js',
+  'src/services/seoBrandFonts.js',
+];
+const sourcePath = resolve(backend, sourcePaths[0]);
 // The header reads its app address from the environment; the snapshot is made with the production default.
 delete process.env.SEO_PUBLIC_BASE_URL;
 const require = createRequire(import.meta.url);
@@ -31,7 +38,10 @@ const esc = (value) => String(value == null ? '' : value)
   .replace(/"/g, '&quot;');
 
 const css = `${shell.SHELL_FONT_FACE_CSS}${shell.PUBLIC_SHELL_CSS}`;
-const sourceSha256 = createHash('sha256').update(readFileSync(sourcePath)).digest('hex');
+const sources = sourcePaths.map((path) => ({
+  path,
+  sha256: createHash('sha256').update(readFileSync(resolve(backend, path))).digest('hex'),
+}));
 
 /** One locale's not-found document: the shell of 1 with the owner's copy (contract 5.1 and 5.2). */
 function notFoundDocument(lang) {
@@ -81,7 +91,7 @@ writeFileSync(resolve(root, 'web', '404.sl.html'), sl.html);
 
 const snapshot = {
   generatedBy: 'scripts/sync_public_shell.mjs',
-  source: { path: 'src/services/publicSiteHeader.js', sha256: sourceSha256 },
+  sources,
   css,
   locales: {
     en: { skip: en.skip, header: en.header, footer: en.footer },
@@ -91,5 +101,5 @@ const snapshot = {
 mkdirSync(resolve(root, 'scripts', 'qa', 'fixtures'), { recursive: true });
 writeFileSync(resolve(root, 'scripts', 'qa', 'fixtures', 'public_shell.json'), `${JSON.stringify(snapshot, null, 2)}\n`);
 
-console.log(`shell source sha256 ${sourceSha256}`);
+for (const { path, sha256 } of sources) console.log(`shell source ${path} sha256 ${sha256}`);
 console.log('wrote web/404.html, web/404.sl.html, scripts/qa/fixtures/public_shell.json');
