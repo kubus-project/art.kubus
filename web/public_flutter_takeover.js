@@ -100,8 +100,8 @@
     // The attributes in the backend's order (ruling 64), and the entity address (ruling 55).
     el.setAttribute("data-loading-text", copy.pending);
     el.setAttribute("data-failure-text", copy.failure);
-    el.setAttribute("data-opening-text", copy.opening);
     el.setAttribute("data-refresh-label", copy.retry);
+    el.setAttribute("data-opening-text", copy.opening);
     el.setAttribute("data-app-href", safeAppHref(entityAppHref) || fallbackAppHref);
     el.setAttribute("hidden", "");
     return el;

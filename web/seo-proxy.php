@@ -210,8 +210,8 @@ function takeoverStatusMarkup(string $locale, string $appPath): string
 
     return '<div id="flutter-takeover-status" data-kubus-takeover-status data-state="pending" data-locale="' . takeoverEscape($locale) . '"'
         . ' data-loading-text="' . takeoverEscape($copy['pending']) . '" data-failure-text="' . takeoverEscape($copy['failure']) . '"'
-        . ' data-opening-text="' . takeoverEscape($copy['opening']) . '"'
         . ' data-refresh-label="' . takeoverEscape($copy['retry']) . '"'
+        . ' data-opening-text="' . takeoverEscape($copy['opening']) . '"'
         . ' data-app-href="' . $href . '" hidden>'
         . KUBUS_TAKEOVER_GLOBE_SVG
         . '<span class="takeover-head">'
