@@ -14,29 +14,44 @@ import '../../services/spatial_upload_source.dart';
 import '../../utils/design_tokens.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/spatial/spatial_account_rebuild.dart';
+import 'artwork_spatial_mask_review_screen.dart';
 import 'artwork_spatial_review_screen.dart';
 
 class ArtworkSpatialSourceScreen extends StatefulWidget {
   const ArtworkSpatialSourceScreen({
     required this.artworkId,
+    required this.accountKey,
     this.posterUrl,
+    this.pickMedia = pickSpatialSourceMedia,
     super.key,
   });
 
   final String artworkId;
 
+  /// The account the opening screen belongs to, passed by that screen. The
+  /// screen is bound to it, not to whoever holds the session when its route is
+  /// built, and the review it opens takes the same account.
+  final String accountKey;
+
   /// The artwork's poster, handed on to the review screen.
   final String? posterUrl;
+
+  /// Chooses the source files. The platform picker unless a test supplies one.
+  @visibleForTesting
+  final Future<List<SpatialUploadSource>> Function() pickMedia;
 
   @override
   State<ArtworkSpatialSourceScreen> createState() =>
       _ArtworkSpatialSourceScreenState();
 }
 
-class _ArtworkSpatialSourceScreenState
-    extends State<ArtworkSpatialSourceScreen> {
+class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
+    with SpatialAccountRebuild<ArtworkSpatialSourceScreen> {
   final _api = BackendApiService();
-  late final int _epoch = _api.authSessionEpoch;
+  // Bound to the account the opening screen belongs to, not the session epoch:
+  // a same-account token refresh during an upload must not stop the upload.
+  late final String _accountKey = widget.accountKey;
   SpatialSourceIntake? _intake;
   SpatialReconstructionStatus? _status;
   Timer? _poll;
@@ -48,7 +63,20 @@ class _ArtworkSpatialSourceScreenState
   bool _failed = false;
   bool _overLimit = false;
 
-  bool get _activeSession => mounted && _epoch == _api.authSessionEpoch;
+  /// Whether requests may be sent and their answers shown. While another
+  /// account's switch is being stored, the live token still belongs to the
+  /// other account, and a request sent then would carry that token. That holds
+  /// for the writes as much as for the reads: a workspace, a file or an attempt
+  /// started then would be made under the other account's token. See the mask
+  /// review.
+  bool get _readable =>
+      mounted &&
+      _api.isSessionOfAccount(_accountKey) &&
+      _api.authAccountKey == _accountKey;
+
+  /// Whether the attempt must be read again once the session is the screen's
+  /// own: the screen opened, or a read ended, while another account held it.
+  bool _readDue = false;
   String get _artwork => widget.artworkId;
   SpatialReconstruction? get _attempt => _status?.reconstruction;
   bool get _locked => _attempt?.active == true;
@@ -68,19 +96,41 @@ class _ArtworkSpatialSourceScreenState
   // An attempt runs for minutes to hours on another Node; follow it while it is active.
   void _schedulePoll() {
     _poll?.cancel();
-    if (_locked && _activeSession) {
+    if (_locked && _readable) {
       _poll = Timer(const Duration(seconds: 10), _refresh);
     }
   }
 
+  // While the session is another account's, a poll pass finds no session and
+  // does not schedule the next one, so the poll stops. The announced change back
+  // to this account restarts it here, and the rebuild alone would not: the
+  // attempt would then stay as it was when the session was lost. A screen that
+  // opened, or whose read ended, while another account held the session has no
+  // read to show, so the read is made now, and it starts the poll itself.
+  @override
+  void onAccountIdentityChanged() {
+    if (_readDue && _readable) {
+      _refresh();
+      return;
+    }
+    _schedulePoll();
+  }
+
   Future<void> _refresh() async {
-    if (!_activeSession) return;
+    if (!_readable) {
+      _readDue = true;
+      return;
+    }
+    _readDue = false;
     setState(() => _busy = true);
     try {
       final intake = await _api.getSpatialSourceIntake(_artwork);
       final status =
           intake == null ? null : await _api.getSpatialReconstruction(_artwork);
-      if (!_activeSession) return;
+      if (!_readable) {
+        _readDue = true;
+        return;
+      }
       setState(() {
         _intake = intake;
         _status = status;
@@ -92,20 +142,30 @@ class _ArtworkSpatialSourceScreenState
               .map((file) => MapEntry(file.id, file)));
       });
     } catch (_) {
-      if (_activeSession) setState(() => _failed = true);
-    } finally {
-      if (_activeSession) {
-        setState(() => _busy = false);
-        _schedulePoll();
+      if (_readable) {
+        setState(() => _failed = true);
+      } else {
+        _readDue = true;
       }
+    } finally {
+      _endBusy();
+      if (_readable) _schedulePoll();
     }
+  }
+
+  // The busy flag is the screen's own, so it is cleared whatever the session
+  // has become. A read or a send that ends while another account is signed in
+  // would otherwise leave the flag set, and a superseded switch would return
+  // the screen with its actions disabled.
+  void _endBusy() {
+    if (mounted && _busy) setState(() => _busy = false);
   }
 
   Future<void> _startReconstruction() async {
     final intake = _intake;
     final workspaceId = intake?.workspaceId;
     final revision = intake?.revision;
-    if (!_activeSession || _busy || workspaceId == null || revision == null) {
+    if (!_readable || _busy || workspaceId == null || revision == null) {
       return;
     }
     setState(() {
@@ -115,45 +175,85 @@ class _ArtworkSpatialSourceScreenState
     try {
       await _api.startSpatialReconstruction(_artwork, workspaceId, revision);
     } catch (_) {
-      if (_activeSession) setState(() => _failed = true);
+      if (_readable) setState(() => _failed = true);
     } finally {
-      if (_activeSession) await _refresh();
+      _endBusy();
+      await _refresh();
     }
   }
 
   Future<void> _cancelReconstruction() async {
     final attempt = _attempt;
-    if (!_activeSession || _busy || attempt == null) return;
+    if (!_readable || _busy || attempt == null) return;
     setState(() => _busy = true);
     try {
       await _api.cancelSpatialReconstruction(_artwork, attempt.id);
     } catch (_) {
-      if (_activeSession) setState(() => _failed = true);
+      if (_readable) setState(() => _failed = true);
     } finally {
-      if (_activeSession) await _refresh();
+      _endBusy();
+      await _refresh();
     }
   }
 
   Future<void> _openCandidate() async {
     final attempt = _attempt;
-    if (!_activeSession || _busy || attempt == null) return;
+    if (!_readable || _busy || attempt == null) return;
     try {
       final draft =
           await _api.getSpatialReconstructionCandidate(_artwork, attempt.id);
-      if (!mounted || !_activeSession) return;
+      if (!mounted || !_readable) return;
       await Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => ArtworkSpatialReviewScreen(
-              draft: draft, posterUrl: widget.posterUrl)));
+              draft: draft,
+              accountKey: _accountKey,
+              posterUrl: widget.posterUrl)));
     } catch (_) {
-      if (_activeSession) setState(() => _failed = true);
+      if (_readable) setState(() => _failed = true);
     }
+  }
+
+  // The blurred areas are checked on their own screen; the status is read again
+  // when the artist comes back, so the attempt card shows what was sent.
+  Future<void> _openMaskReview() async {
+    final attempt = _attempt;
+    if (!_readable || _busy || attempt == null) return;
+    // The review belongs to the account this screen belongs to. It is passed
+    // on, because the review reads the live session when it is built.
+    await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
+        builder: (_) => ArtworkSpatialMaskReviewScreen(
+              reconstructionId: attempt.id,
+              accountKey: _accountKey,
+            )));
+    await _refresh();
   }
 
   String _statusText(AppLocalizations l10n, SpatialReconstruction attempt) {
     if (attempt.cancelRequested && attempt.active) {
       return l10n.spatialReconstructionCancelling;
     }
+    if (attempt.maskReviewAwaitingDecision) {
+      return l10n.spatialMaskReviewAwaiting;
+    }
+    if (attempt.state == 'failed' && attempt.maskReviewProblem) {
+      return _maskReviewProblemText(l10n, attempt.problemCode);
+    }
+    // An attempt with a review never refuses a file for a face: its areas are
+    // reviewed instead. A face code on such an attempt says the faces could not
+    // be confirmed as blurred, because there is no file to remove or replace.
+    // The remove-or-replace advice is only for an attempt that has no review,
+    // whatever this deployment requires. The test is the attempt's own review,
+    // not the deployment flag, so the advice and the file marks agree. The
+    // backend stores a face code as needs_more_views (the Node service's
+    // NEEDS_MORE_VIEWS set), so that state is named here as well as failed, as
+    // the branch below does.
     if (attempt.faceReviewRequired &&
+        attempt.maskReview.hasReview &&
+        (attempt.state == 'needs_more_views' || attempt.state == 'failed')) {
+      return l10n.spatialMaskReviewFaceUnconfirmed;
+    }
+    if (attempt.faceReviewRequired &&
+        !attempt.maskReview.hasReview &&
         (attempt.state == 'needs_more_views' || attempt.state == 'failed')) {
       return l10n.spatialReconstructionFaceReview;
     }
@@ -173,6 +273,19 @@ class _ArtworkSpatialSourceScreenState
       _ => l10n.spatialReconstructionFailed,
     };
   }
+
+  String _maskReviewProblemText(AppLocalizations l10n, String? code) =>
+      switch (code) {
+        'mask_review_expired' => l10n.spatialMaskReviewExpired,
+        'mask_review_unsupported' => l10n.spatialMaskReviewUnsupported,
+        'mask_review_incomplete' => l10n.spatialMaskReviewIncomplete,
+        'mask_review_invalid' => l10n.spatialMaskReviewInvalid,
+        'mask_review_too_many_regions' => l10n.spatialMaskReviewTooManyRegions,
+        // The whole set is over a size limit, so the artist sends fewer photos.
+        'mask_review_too_large' => l10n.spatialMaskReviewTooLarge,
+        'face_masking_failed' => l10n.spatialFaceMaskingFailed,
+        _ => l10n.spatialMaskReviewFailed,
+      };
 
   List<Widget> _reconstructionSection(
       AppLocalizations l10n, List<SpatialSourceFile> files) {
@@ -194,13 +307,22 @@ class _ArtworkSpatialSourceScreenState
         Semantics(
             liveRegion: true,
             child: KubusFamilyBrandText(_statusText(l10n, attempt))),
-      if (running && !attempt.cancelRequested) const InlineLoading(height: 4),
+      // While the artist decides, the attempt waits; a spinner would say it moves.
+      if (running &&
+          !attempt.cancelRequested &&
+          !attempt.maskReviewAwaitingDecision)
+        const InlineLoading(height: 4),
       if (canStart) ...[
         if (attempt != null) const SizedBox(height: KubusSpacing.xs),
         KubusFamilyBrandText(l10n.spatialReconstructionFree),
       ],
       const SizedBox(height: KubusSpacing.sm),
       Wrap(spacing: KubusSpacing.sm, runSpacing: KubusSpacing.sm, children: [
+        if (attempt != null && attempt.maskReviewAwaitingDecision)
+          FilledButton.icon(
+              onPressed: _busy ? null : _openMaskReview,
+              icon: const Icon(Icons.blur_on),
+              label: Text(l10n.spatialMaskReviewOpen)),
         if (canStart)
           FilledButton.icon(
               onPressed: ready && !_busy && !_transferring
@@ -227,18 +349,29 @@ class _ArtworkSpatialSourceScreenState
     ];
   }
 
+  // Whether a file is marked for removal or replacement because of a face. An
+  // attempt with a review blurs and reviews a face, and never removes the file,
+  // so the face reason does not mark it. This is the same test as the attempt's
+  // advice in _statusText, so a mark is never shown without the advice that
+  // names it. The Node still attaches that reason on some failure paths, and the
+  // file then reads as its usability says.
+  bool _isFaceReviewFile(SpatialSourceFeedback? feedback) =>
+      feedback != null &&
+      feedback.faceReview &&
+      !(_attempt?.maskReview.hasReview ?? false);
+
   // Usable-view counts from the latest attempt, so the artist can see what to reshoot.
   String _fileFeedback(AppLocalizations l10n, SpatialSourceFile file) {
     final feedback = _attempt?.inputs[file.id];
     if (feedback == null) return l10n.spatialSourceVerified;
-    if (feedback.faceReview) return l10n.spatialSourceFaceReview;
+    if (_isFaceReviewFile(feedback)) return l10n.spatialSourceFaceReview;
     if (!feedback.usable) return l10n.spatialSourceNotUsable;
     return l10n.spatialSourceUsableViews(feedback.usableViews ?? 0);
   }
 
   Widget _fileFeedbackLine(AppLocalizations l10n, SpatialSourceFile file) {
     final text = Text(_fileFeedback(l10n, file));
-    if (_attempt?.inputs[file.id]?.faceReview != true) return text;
+    if (!_isFaceReviewFile(_attempt?.inputs[file.id])) return text;
     // Not colour alone: an icon and a spoken label say what to do with the file.
     return Semantics(
         label: l10n.spatialSourceFaceReviewSemantics(file.name),
@@ -252,10 +385,10 @@ class _ArtworkSpatialSourceScreenState
 
   Future<Uint8List> _read(
       SpatialUploadSource source, int offset, int chunkSize) async {
-    if (!_activeSession || _paused) throw StateError('Source upload paused');
+    if (!_readable || _paused) throw StateError('Source upload paused');
     final end = math.min(source.size, offset + chunkSize);
     final bytes = await source.read(offset, end);
-    if (!_activeSession || _paused || bytes.length != end - offset) {
+    if (!_readable || _paused || bytes.length != end - offset) {
       throw StateError('Source upload interrupted');
     }
     return bytes;
@@ -270,14 +403,14 @@ class _ArtworkSpatialSourceScreenState
 
   Future<void> _choose() async {
     final intake = _intake;
-    if (!_activeSession || _busy || !_accepted || intake == null) return;
+    if (!_readable || _busy || !_accepted || intake == null) return;
     setState(() {
       _busy = true;
       _paused = _failed = _overLimit = false;
     });
     try {
-      final files = await pickSpatialSourceMedia();
-      if (!_activeSession || files.isEmpty) return;
+      final files = await widget.pickMedia();
+      if (!_readable || files.isEmpty) return;
       if (files.length > intake.maxFiles ||
           files.any((file) => file.size <= 0) ||
           files.fold<int>(0, (total, file) => total + file.size) >
@@ -287,22 +420,22 @@ class _ArtworkSpatialSourceScreenState
       }
       final workspace = intake.workspaceId ??
           await _api.startSpatialSourceWorkspace(_artwork);
-      if (!_activeSession) return;
+      if (!_readable) return;
       setState(() => _transferring = true);
       for (final source in files) {
-        if (!_activeSession || _paused) break;
+        if (!_readable || _paused) break;
         final format = source.format == 'jpg' ? 'jpeg' : source.format;
         final sha = (await crypto.sha256
                 .bind(_digestInput(source, intake.chunkSize))
                 .first)
             .toString();
-        if (!_activeSession || _paused) break;
+        if (!_readable || _paused) break;
         var file = await _api.stageSpatialSourceFile(_artwork, workspace,
             fileName: source.name,
             size: source.size,
             format: format,
             sha256: sha);
-        if (!_activeSession || _paused) break;
+        if (!_readable || _paused) break;
         if (file.sha256 != sha ||
             file.size != source.size ||
             file.received < 0 ||
@@ -310,26 +443,27 @@ class _ArtworkSpatialSourceScreenState
           throw const FormatException('Unexpected spatial source upload');
         }
         setState(() => _progress[file.id] = file);
-        while (!file.ready && _activeSession && !_paused) {
+        while (!file.ready && _readable && !_paused) {
           final bytes = await _read(source, file.received, intake.chunkSize);
           file = await _api.appendSpatialSourceFile(
               _artwork, workspace, file, bytes);
-          if (_activeSession) setState(() => _progress[file.id] = file);
+          if (_readable) setState(() => _progress[file.id] = file);
         }
       }
     } catch (_) {
-      if (_activeSession && !_paused) setState(() => _failed = true);
+      if (_readable && !_paused) setState(() => _failed = true);
     } finally {
-      if (_activeSession) {
-        setState(() => _transferring = false);
-        await _refresh();
-      }
+      // The transfer flag and the busy flag are the screen's own: both are
+      // cleared whatever the session has become, as _endBusy explains.
+      _endBusy();
+      if (mounted) setState(() => _transferring = false);
+      await _refresh();
     }
   }
 
   Future<void> _delete({SpatialSourceFile? file}) async {
     final workspaceId = _intake?.workspaceId;
-    if (!_activeSession || _busy || workspaceId == null) return;
+    if (!_readable || _busy || workspaceId == null) return;
     final l10n = AppLocalizations.of(context)!;
     final confirm = await showDialog<bool>(
       context: context,
@@ -346,7 +480,7 @@ class _ArtworkSpatialSourceScreenState
         ],
       ),
     );
-    if (confirm != true || !_activeSession) return;
+    if (confirm != true || !_readable) return;
     setState(() {
       _busy = true;
       _failed = false;
@@ -355,9 +489,10 @@ class _ArtworkSpatialSourceScreenState
       await _api.deleteSpatialSourceWorkspace(_artwork, workspaceId,
           fileId: file?.id);
     } catch (_) {
-      if (_activeSession) setState(() => _failed = true);
+      if (_readable) setState(() => _failed = true);
     } finally {
-      if (_activeSession) await _refresh();
+      _endBusy();
+      await _refresh();
     }
   }
 
@@ -370,8 +505,8 @@ class _ArtworkSpatialSourceScreenState
       ..sort((left, right) => left.name.compareTo(right.name));
     return Scaffold(
       appBar: AppBar(title: Text(l10n.spatialSourceTitle)),
-      body: !_activeSession
-          ? Center(child: Text(l10n.spatialDraftUploadUnavailable))
+      body: !_readable
+          ? Center(child: Text(l10n.spatialAccountSignInRequired))
           : ListView(padding: const EdgeInsets.all(KubusSpacing.lg), children: [
               Text(l10n.spatialSourceFormats),
               const SizedBox(height: KubusSpacing.sm),

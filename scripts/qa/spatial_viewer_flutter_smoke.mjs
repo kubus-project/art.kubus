@@ -383,11 +383,16 @@ async function run(browserType, name) {
         await s.context.close();
       }
 
-      // F. The optimised tier fails to load: the preview tier is tried next (no gateway, no archive).
+      // F. The first default tier fails to load: the next default tier is tried (no gateway, no archive). The tier a
+      // layout opens first follows its device class: the optimised tier on a desktop, the preview on a constrained
+      // (phone-width, touch) device. The same order is pinned by test/services/spatial_device_tiers_test.dart.
       {
+        const first = layout.id === 'mobile' ? 'spatial_preview' : 'spatial_mobile';
+        const second = layout.id === 'mobile' ? 'spatial_mobile' : 'spatial_preview';
+        const tierName = { spatial_mobile: 'optimised', spatial_preview: 'preview' };
         const history = historyWith([
-          variant('spatial_mobile', 'bafy-bad', 'splat', 1000),
-          variant('spatial_preview', 'bafy-sample', 'splat', SAMPLE.length),
+          variant(first, 'bafy-bad', 'splat', 1000),
+          variant(second, 'bafy-sample', 'splat', SAMPLE.length),
           variant('spatial_archive', 'bafy-archive', 'ply', 9_000_000),
         ]);
         const s = await newScenario(browser, { origin, ...layout, history });
@@ -397,7 +402,7 @@ async function run(browserType, name) {
           return st && st.hasMesh && st.statusHidden ? st : null;
         }, 90000);
         const order = s.seen.upload.filter((cid) => cid === 'bafy-bad' || cid === 'bafy-sample');
-        check(`${tag}: a failing optimised tier falls back to the preview tier`, !!ready && order[0] === 'bafy-bad' && order.includes('bafy-sample'), `${order.join(',')} ${JSON.stringify(ready)}`);
+        check(`${tag}: a failing ${tierName[first]} tier falls back to the ${tierName[second]} tier`, !!ready && order[0] === 'bafy-bad' && order.includes('bafy-sample'), `${order.join(',')} ${JSON.stringify(ready)}`);
         check(`${tag}: tier fallback never touches the archive or a gateway`, !s.seen.upload.includes('bafy-archive') && s.seen.gateway.length === 0, s.seen.upload.join(','));
         await s.context.close();
       }
@@ -415,7 +420,7 @@ async function run(browserType, name) {
           return st && st.hasMesh && st.statusHidden ? st : null;
         });
         await s.page.evaluate(() => document.querySelector('flt-semantics-placeholder')?.click());
-        const offer = s.page.getByRole('button', { name: 'Load archival quality (300 MB)' });
+        const offer = s.page.getByRole('button', { name: 'Load archival quality (300 MiB)' });
         await offer.waitFor({ timeout: 20000 });
         check(`${tag}: the archive button states the archive size`, (await offer.count()) === 1);
         await offer.click();
@@ -424,7 +429,7 @@ async function run(browserType, name) {
         await s.page.getByRole('button', { name: 'Cancel' }).click();
         await s.page.waitForTimeout(1500);
         check(`${tag}: declining the confirmation downloads nothing`, !s.seen.upload.includes('bafy-archive'), s.seen.upload.join(','));
-        await s.page.getByRole('button', { name: 'Load archival quality (300 MB)' }).click();
+        await s.page.getByRole('button', { name: 'Load archival quality (300 MiB)' }).click();
         await s.page.getByRole('button', { name: 'Continue' }).click();
         const asked = await waitFor(async () => (s.seen.upload.includes('bafy-archive') ? true : null), 30000);
         check(`${tag}: confirming starts the archive download`, !!asked, s.seen.upload.join(','));
