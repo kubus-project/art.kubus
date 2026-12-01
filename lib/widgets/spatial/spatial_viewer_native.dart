@@ -21,6 +21,7 @@ Widget buildSpatialViewer({
   String? posterUrl,
   VoidCallback? onEscape,
   Future<Uint8List> Function()? privateBytes,
+  ValueChanged<bool>? onPrivatePreviewResult,
 }) =>
     _NativeSpatialViewer(
       content: content,

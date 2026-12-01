@@ -25,9 +25,15 @@ import '../../support/held_session_credential_store.dart';
 /// Stands in for the spatial viewer: it asks for the private bytes exactly as
 /// the real viewer does and shows what came back.
 class _FakeViewer extends StatefulWidget {
-  const _FakeViewer({required this.privateBytes});
+  const _FakeViewer({
+    required this.privateBytes,
+    required this.onResult,
+    required this.acknowledge,
+  });
 
   final Future<Uint8List> Function() privateBytes;
+  final ValueChanged<bool> onResult;
+  final void Function(ValueChanged<bool>) acknowledge;
 
   @override
   State<_FakeViewer> createState() => _FakeViewerState();
@@ -40,9 +46,13 @@ class _FakeViewerState extends State<_FakeViewer> {
   void initState() {
     super.initState();
     widget.privateBytes().then((bytes) {
-      if (mounted) setState(() => _text = 'loaded ${bytes.length}');
+      if (!mounted) return;
+      setState(() => _text = 'loaded ${bytes.length}');
+      widget.acknowledge(widget.onResult);
     }, onError: (Object _) {
-      if (mounted) setState(() => _text = 'viewer failed');
+      if (!mounted) return;
+      setState(() => _text = 'viewer failed');
+      widget.onResult(false);
     });
   }
 
@@ -60,6 +70,8 @@ void main() {
   final lightBytes = Uint8List.fromList(List<int>.filled(16, 2));
   // The lightweight size, but other bytes: its digest must refuse it.
   final otherLightBytes = Uint8List.fromList(List<int>.filled(16, 3));
+  final changedFullBytes = Uint8List.fromList(List<int>.filled(96, 4));
+  final changedLightBytes = Uint8List.fromList(List<int>.filled(20, 5));
 
   String sha(Uint8List bytes) => crypto.sha256.convert(bytes).toString();
 
@@ -70,14 +82,25 @@ void main() {
       .convert(utf8.encode(jsonEncode({'full': full, 'lightweight': light})))
       .toString();
   final candidateDigest = candidateDigestOf(sha(fullBytes), sha(lightBytes));
-  // The digest once the Node has replaced the candidate's lightweight companion.
   final changedCandidateDigest =
-      candidateDigestOf(sha(fullBytes), sha(otherLightBytes));
+      candidateDigestOf(sha(changedFullBytes), sha(changedLightBytes));
   // The candidate digest the backend holds now: a read gives it, and a
   // submission naming another one is refused.
   var candidateDigestNow = candidateDigest;
   // When set, a read names no candidate digest at all.
   var omitCandidateDigest = false;
+  Map<String, dynamic>? currentDraft;
+  var metadataReads = 0;
+  List<ValueChanged<bool>>? heldAcknowledgements;
+
+  void acknowledge(ValueChanged<bool> onResult) {
+    final held = heldAcknowledgements;
+    if (held == null) {
+      onResult(true);
+    } else {
+      held.add(onResult);
+    }
+  }
 
   Map<String, dynamic> draftJson(String id, Uint8List bytes) => {
         'id': id,
@@ -171,7 +194,18 @@ void main() {
     candidateDigestNow = candidateDigest;
     omitCandidateDigest = false;
     detailReads = 0;
+    currentDraft = null;
+    metadataReads = 0;
+    heldAcknowledgements = null;
     api.setHttpClient(MockClient((request) async {
+      const preparedPath = '/api/publications/spatial/drafts/artwork-1';
+      if (request.method == 'GET' &&
+          (request.url.path == preparedPath ||
+              request.url.path ==
+                  '$preparedPath/reconstructions/attempt-1/candidate')) {
+        metadataReads++;
+        return ok(currentDraft!);
+      }
       if (request.url.path == '${base()}/submission') {
         if (request.method == 'GET') detailReads += 1;
         if (request.method == 'POST') {
@@ -217,6 +251,11 @@ void main() {
         if (light && sendOtherLightBytes) {
           return http.Response.bytes(otherLightBytes, 200);
         }
+        final current = currentDraft;
+        if (current != null) {
+          return http.Response.bytes(
+              light ? changedLightBytes : changedFullBytes, 200);
+        }
         return http.Response.bytes(light ? lightBytes : fullBytes, 200);
       }
       return http.Response('{}', 404);
@@ -240,7 +279,7 @@ void main() {
   // open this review pass theirs; a test opens it for the signed-in account
   // unless it says otherwise.
   Future<void> mount(WidgetTester tester, SpatialUploadDraft draft,
-      {String? accountKey}) async {
+      {String? accountKey, String? reconstructionId}) async {
     // Tall enough that the preview, the form and the submit are all on screen,
     // so no test has to scroll back up to a control it already used.
     tester.view.physicalSize = const Size(800, 2400);
@@ -256,9 +295,13 @@ void main() {
           child: ArtworkSpatialReviewScreen(
             draft: draft,
             accountKey: accountKey ?? api.authAccountKey,
+            reconstructionId: reconstructionId,
             posterUrl: 'https://example.test/poster.jpg',
-            viewerBuilder: (content, node, privateBytes, poster) =>
-                _FakeViewer(privateBytes: privateBytes),
+            viewerBuilder: (content, node, privateBytes, poster, onResult) =>
+                _FakeViewer(
+                    privateBytes: privateBytes,
+                    onResult: onResult,
+                    acknowledge: acknowledge),
           ),
         ),
       ));
@@ -291,8 +334,12 @@ void main() {
                         draft: draft,
                         accountKey: api.authAccountKey,
                         posterUrl: 'https://example.test/poster.jpg',
-                        viewerBuilder: (content, node, privateBytes, poster) =>
-                            _FakeViewer(privateBytes: privateBytes),
+                        viewerBuilder:
+                            (content, node, privateBytes, poster, onResult) =>
+                                _FakeViewer(
+                                    privateBytes: privateBytes,
+                                    onResult: onResult,
+                                    acknowledge: acknowledge),
                       ),
                     ),
                   ),
@@ -635,6 +682,44 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('only a current renderer acknowledgement counts a variant',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    final results = <ValueChanged<bool>>[];
+    heldAcknowledgements = results;
+    await mount(tester, candidate());
+    await completeForm(tester);
+    await tapText(tester, 'Open private preview');
+    expect(find.text('loaded 64'), findsOneWidget);
+    expect(results, hasLength(1));
+
+    await tapText(tester, 'Lightweight preview (16 B)');
+    expect(find.text('loaded 16'), findsOneWidget);
+    expect(results, hasLength(2));
+    expect(submitEnabled(tester), isFalse,
+        reason: 'downloading both variants does not count as viewing them');
+
+    results[0](true);
+    results[1](true);
+    await tester.pump();
+    expect(submitEnabled(tester), isFalse,
+        reason: 'the full variant acknowledgement came from an obsolete view');
+
+    await tapText(tester, 'Full quality (64 B)');
+    expect(results, hasLength(3));
+    results[2](false);
+    await tester.pump();
+    expect(find.text('The preview could not be loaded. You can try again.'),
+        findsOneWidget);
+    expect(submitEnabled(tester), isFalse);
+
+    heldAcknowledgements = null;
+    await tapText(tester, 'Full quality (64 B)');
+    expect(submitEnabled(tester), isTrue);
+    await unmount(tester);
+  });
+
   testWidgets('bytes that fail the digest check do not count as opened',
       (tester) async {
     SpatialDeviceClass.debugSignals =
@@ -911,7 +996,8 @@ void main() {
     await mount(tester, candidate(withLightweight: false));
     await completeForm(tester);
 
-    candidateDigestNow = sha(otherLightBytes);
+    currentDraft = draftJson(draftId, changedFullBytes);
+    candidateDigestNow = sha(changedFullBytes);
     final readsBefore = detailReads;
     await tapFinder(tester, submitButton());
     await tester.runAsync(() async {
@@ -926,7 +1012,10 @@ void main() {
         reason: 'it names the candidate that was read, not the one now held');
     expect(detailReads, greaterThan(readsBefore),
         reason: 'the candidate is read again after the refusal');
+    expect(metadataReads, 1, reason: 'read the current prepared draft');
     expect(find.text(candidateChangedLine), findsOneWidget);
+    await tapText(tester, 'Open private preview');
+    expect(find.text('loaded 96'), findsOneWidget);
     await unmount(tester);
   });
 
@@ -957,12 +1046,16 @@ void main() {
       (tester) async {
     SpatialDeviceClass.debugSignals =
         const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
-    await mount(tester, candidate());
+    await mount(tester, candidate(), reconstructionId: 'attempt-1');
     await completeForm(tester);
     await tapText(tester, 'Open private preview');
     await tapText(tester, 'Lightweight preview (16 B)');
     expect(submitEnabled(tester), isTrue);
 
+    currentDraft = {
+      ...draftJson(draftId, changedFullBytes),
+      'lightweight': draftJson('$draftId-light', changedLightBytes),
+    };
     candidateDigestNow = changedCandidateDigest;
     final readsBefore = detailReads;
     await tapText(tester, 'Submit for review');
@@ -983,6 +1076,18 @@ void main() {
         reason: 'both variants must be opened again');
     expect(submitEnabled(tester), isFalse,
         reason: 'the marks of the earlier candidate do not count');
+    expect(metadataReads, 1, reason: 'read current reconstruction metadata');
+    expect(find.text('Close preview'), findsNothing);
+    expect(find.text('Lightweight preview (16 B)'), findsNothing);
+    await tapText(tester, 'Open private preview');
+    expect(find.text('loaded 96'), findsOneWidget);
+    expect(submitEnabled(tester), isFalse);
+    await tapText(tester, 'Lightweight preview (20 B)');
+    expect(find.text('loaded 20'), findsOneWidget);
+    expect(submitEnabled(tester), isTrue);
+    await tapFinder(tester, submitButton());
+    expect(posts, hasLength(2));
+    expect(posts.last['candidateDigest'], changedCandidateDigest);
     await unmount(tester);
   });
 
