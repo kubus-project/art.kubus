@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/screens/spatial/artwork_spatial_review_screen.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_upload_screen.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/spatial_upload_source.dart';
 import 'package:crypto/crypto.dart';
@@ -12,7 +15,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
+import '../../support/held_session_credential_store.dart';
 
 void main() {
   final api = BackendApiService();
@@ -21,12 +26,14 @@ void main() {
   late String token;
   const draftPath = '/api/publications/spatial/drafts/artwork-1';
 
-  http.Response draft(int offset, {bool ready = false}) => http.Response(
+  http.Response draft(int offset,
+          {bool ready = false, String artwork = 'artwork-1'}) =>
+      http.Response(
         jsonEncode({
           'success': true,
           'data': {
             'id': 'draft-1',
-            'artworkId': 'artwork-1',
+            'artworkId': artwork,
             'fileName': 'model.ply',
             'format': 'ply',
             'sizeBytes': body.length,
@@ -39,11 +46,17 @@ void main() {
         200,
       );
 
-  Widget screen([Uint8List? selected]) => MaterialApp(
+  Widget screen(
+          [Uint8List? selected,
+          String? posterUrl,
+          String artwork = 'artwork-1']) =>
+      MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: ArtworkSpatialUploadScreen(
-          artworkId: 'artwork-1',
+          artworkId: artwork,
+          accountKey: api.authAccountKey,
+          posterUrl: posterUrl,
           pickFile: () async => SpatialUploadSource(
             name: 'model.ply',
             size: body.length,
@@ -118,6 +131,32 @@ void main() {
     expect(complete, findsOneWidget);
   });
 
+  testWidgets('a token refresh for the same account does not stop the upload',
+      (tester) async {
+    installEmptySecureStorage();
+    api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+    var chunkRequests = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.method == 'GET') return draft(4);
+      if (request.method == 'POST') return draft(4);
+      expect(request.method, 'PUT');
+      chunkRequests++;
+      // A same-account refresh commits while the last chunk is in flight. The
+      // upload belongs to the same account, so it must still complete.
+      await api.setAuthToken(AccountSessionFixture.jwt(
+          accountId: 'spatial-upload-owner', email: 'owner@example.test'));
+      return draft(8, ready: true);
+    }));
+
+    final complete =
+        find.text('Upload complete. This model is saved as a private draft.');
+    await mountPage(tester, screen());
+    await tapResume(
+        tester, () => chunkRequests == 1 && complete.evaluate().isNotEmpty);
+    expect(chunkRequests, 1);
+    expect(complete, findsOneWidget);
+  });
+
   testWidgets('rejects a same-name, same-size replacement before any write',
       (tester) async {
     api.setHttpClient(MockClient((request) async {
@@ -139,4 +178,127 @@ void main() {
         findsOneWidget);
     expect(find.text('Choose and upload'), findsNothing);
   });
+
+  testWidgets('hands the artwork poster on to the review screen',
+      (tester) async {
+    api.setHttpClient(MockClient((request) async {
+      if (request.method == 'GET' &&
+          request.url.path ==
+              '/api/publications/spatial/drafts/artwork-poster') {
+        return draft(8, ready: true, artwork: 'artwork-poster');
+      }
+      return http.Response('{}', 404);
+    }));
+    await mountPage(tester,
+        screen(null, 'https://example.test/cover.jpg', 'artwork-poster'));
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Preview and submit'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+        tester
+            .widget<ArtworkSpatialReviewScreen>(
+                find.byType(ArtworkSpatialReviewScreen))
+            .posterUrl,
+        'https://example.test/cover.jpg');
+    // Unmount so the review screen's own work ends with the test.
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // A chunk is in flight when another account signs in, and the owner signs in
+  // again while that account still holds the live token. The chunk's answer
+  // then arrives with the other account's token live. The screen must send no
+  // further write with that token, the create or a chunk, and it must read the
+  // draft again once the owner's session is back rather than keep the progress
+  // it never read back. Before the write gates followed the live token, the
+  // next chunk was sent under the other account's bearer.
+  testWidgets(
+      'a chunk answered while another account holds the live token is not followed by a write',
+      (tester) async {
+    installEmptySecureStorage();
+    api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+    const otherAccount = 'spatial-upload-other';
+    final otherToken = AccountSessionFixture.jwt(
+        accountId: otherAccount, email: 'other@example.test');
+    final ownerToken = AccountSessionFixture.jwt(
+        accountId: 'spatial-upload-owner', email: 'owner@example.test');
+    final chunkStarted = Completer<void>();
+    final chunkGate = Completer<void>();
+    final writes = <http.Request>[];
+    api.setHttpClient(MockClient((request) async {
+      if (request.method == 'GET') {
+        return request.url.path == draftPath
+            ? draft(0)
+            : http.Response('{}', 404);
+      }
+      writes.add(request);
+      if (request.method == 'POST') return draft(0);
+      if (!chunkStarted.isCompleted) {
+        chunkStarted.complete();
+        await chunkGate.future;
+        return draft(4);
+      }
+      return draft(8, ready: true);
+    }));
+
+    await mountPage(tester, screen());
+    await tapResume(tester, () => chunkStarted.isCompleted);
+    expect(writes.where((r) => r.method == 'PUT'), hasLength(1),
+        reason: 'the precondition: the first chunk is in flight');
+    final writesBefore = writes.length;
+
+    final otherStore = HeldSessionCredentialStore(otherToken);
+    api.resetCredentialStoreForTesting(store: otherStore);
+    unawaited(api.setAuthToken(otherToken).then((_) {}, onError: (_) {}));
+    await _untilTrue(tester, () => otherStore.entered.isCompleted,
+        reason: "the other account's credential reaches the store");
+    otherStore.release.complete();
+    await _untilTrue(
+        tester,
+        () =>
+            api.authAccountKey == otherAccount && !api.hasPendingAccountSwitch,
+        reason: 'the other account is stored and live');
+
+    final ownerStore = HeldSessionCredentialStore(ownerToken);
+    api.resetCredentialStoreForTesting(store: ownerStore);
+    var ownerRestored = false;
+    unawaited(api
+        .setAuthToken(ownerToken)
+        .then((_) => ownerRestored = true, onError: (_) {}));
+    await _untilTrue(tester, () => ownerStore.entered.isCompleted,
+        reason: "the owner's credential reaches the store");
+    expect(api.pendingAuthAccountKey, 'spatial-upload-owner',
+        reason: 'the precondition: the owner is the commit target');
+    expect(api.authAccountKey, otherAccount,
+        reason: 'the precondition: the other account holds the live token');
+
+    chunkGate.complete();
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+    expect(writes.length, writesBefore,
+        reason: 'no write is sent while the other account holds the token');
+
+    ownerStore.release.complete();
+    await _untilTrue(tester, () => ownerRestored,
+        reason: 'the owner is stored once the held save has returned');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+Future<void> _untilTrue(
+  WidgetTester tester,
+  bool Function() done, {
+  required String reason,
+}) async {
+  for (var i = 0; i < 500 && !done(); i++) {
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pump();
+  }
+  expect(done(), isTrue, reason: reason);
 }

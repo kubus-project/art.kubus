@@ -7227,7 +7227,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialProgressLocalBody => 'Processing on your kubus Node.';
 
   @override
-  String get spatialProgressRemoteBody => 'Processing on the Kubus network.';
+  String get spatialProgressRemoteBody => 'Processing on the kubus network.';
 
   @override
   String get spatialProgressLeaveHint =>
@@ -16178,7 +16178,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Source capture stays on hardware you control.';
 
   @override
-  String get spatialProcessNetworkTitle => 'Kubus network';
+  String get spatialProcessNetworkTitle => 'kubus network';
 
   @override
   String spatialProcessNetworkAvailable(int count) {
@@ -16222,7 +16222,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get spatialRemotePrivacyTitle => 'Use a Kubus network GPU?';
+  String get spatialRemotePrivacyTitle => 'Use a kubus network GPU?';
 
   @override
   String get spatialRemotePrivacyBody =>
@@ -16258,7 +16258,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Offering your GPU is optional. Local jobs keep priority and archive contribution remains required.';
 
   @override
-  String get kubusNodeOfferGpu => 'Offer GPU to Kubus network';
+  String get kubusNodeOfferGpu => 'Offer GPU to kubus network';
 
   @override
   String get kubusNodeOfferGpuBody =>
@@ -16351,6 +16351,33 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get spatialArchiveConfirmBodyUnknownSize =>
       'This download is large and its size is not known. Continue only on a connection you are happy to use.';
+
+  @override
+  String get spatialLoadFullQuality => 'Load full quality';
+
+  @override
+  String spatialLoadFullQualityWithSize(String size) {
+    return 'Load full quality ($size)';
+  }
+
+  @override
+  String get spatialLoadFullQualitySemantics =>
+      'Load the full-quality model. It is a larger download.';
+
+  @override
+  String get spatialFullConfirmTitle => 'Load the full-quality model?';
+
+  @override
+  String get spatialFullConsentBody =>
+      'The full-quality model is large and can use a lot of data, so it only loads when you ask.';
+
+  @override
+  String get spatialReviewLightweightNotice =>
+      'Showing a lighter preview suited to this device.';
+
+  @override
+  String get spatialReviewPreviewUnavailable =>
+      'The preview could not be loaded. You can try again.';
 
   @override
   String get spatialQualityMobile => 'Optimised';
@@ -19370,6 +19397,323 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialReviewPlacementInvalid => 'Enter a valid placement matrix.';
 
   @override
+  String get spatialSourceTitle => 'Create from photos or video';
+
+  @override
+  String get spatialSourceFormats =>
+      'Upload JPEG or PNG photos, MP4 or MOV clips, or a mix. The total limit is 2 GiB.';
+
+  @override
+  String get spatialSourceProviderDisclosure =>
+      'I understand that a selected kubus Node provider can read the source files while processing them.';
+
+  @override
+  String get spatialSourceProcessingPaused =>
+      'Remote reconstruction is paused. You can upload and verify your files now.';
+
+  @override
+  String get spatialSourceTooLarge => 'Select up to 256 files totalling 2 GiB.';
+
+  @override
+  String get spatialSourceChoose => 'Choose files or resume upload';
+
+  @override
+  String get spatialSourceVerified => 'Verified';
+
+  @override
+  String get spatialSourceDelete => 'Delete source files now';
+
+  @override
+  String get spatialSourceDeleteFile => 'Delete this source file';
+
+  @override
+  String get spatialSourceDeleteConfirmation =>
+      'All photos and clips in this private workspace will be deleted.';
+
+  @override
+  String get spatialReconstructionFree =>
+      'Free during the pilot. Processing needs only your kubus account: no wallet, no payment.';
+
+  @override
+  String get spatialReconstructionStart => 'Create reconstruction';
+
+  @override
+  String get spatialReconstructionAddViews => 'Add more views and retry';
+
+  @override
+  String get spatialReconstructionCancel => 'Cancel reconstruction';
+
+  @override
+  String get spatialReconstructionCancelling =>
+      'Cancelling. The kubus Node is stopping the job.';
+
+  @override
+  String get spatialReconstructionQueued => 'Queued for processing.';
+
+  @override
+  String get spatialReconstructionPreparing =>
+      'Preparing your photos and clips: masking faces and solving camera positions.';
+
+  @override
+  String get spatialReconstructionWaiting =>
+      'Waiting for a node. No eligible kubus Node has capacity right now. Your files stay verified.';
+
+  @override
+  String get spatialReconstructionProcessing => 'Processing on a kubus Node.';
+
+  @override
+  String get spatialReconstructionImporting =>
+      'Importing the verified result as a private candidate.';
+
+  @override
+  String get spatialReconstructionReady =>
+      'Reconstruction ready. It is a private candidate beside any uploaded splat; the published model does not change.';
+
+  @override
+  String get spatialReconstructionOpen => 'Preview and submit';
+
+  @override
+  String spatialReconstructionNeedsViews(int usable, int required) {
+    return 'Too few views could be used: $usable of the $required needed. Add photos or clips that overlap, then retry.';
+  }
+
+  @override
+  String get spatialReconstructionNeedsViewsGeneric =>
+      'The files could not be turned into a 3D model. Add more photos or clips with good overlap, taken from different angles, then retry.';
+
+  @override
+  String get spatialReconstructionFailed =>
+      'Processing failed. Your verified files are kept, so you can retry.';
+
+  @override
+  String get spatialReconstructionCancelled =>
+      'Reconstruction cancelled. Your verified files are kept.';
+
+  @override
+  String get spatialMaskReviewAwaiting =>
+      'Some blurred areas need checking before processing continues.';
+
+  @override
+  String get spatialMaskReviewOpen => 'Check blurred areas';
+
+  @override
+  String get spatialMaskReviewExpired =>
+      'No one checked the blurred areas in time, so this attempt was closed. Choose Retry to start a new attempt.';
+
+  @override
+  String get spatialMaskReviewUnsupported =>
+      'This kubus Node cannot check blurred areas yet. Update it, then try again.';
+
+  @override
+  String get spatialMaskReviewFailed =>
+      'Preparing the blurred areas for checking did not finish. Your verified files are kept, so you can retry.';
+
+  @override
+  String get spatialMaskReviewIncomplete =>
+      'Some blurred areas had no decision, so processing stopped. Your verified files are kept, so you can retry.';
+
+  @override
+  String get spatialMaskReviewInvalid =>
+      'The decisions on the blurred areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.';
+
+  @override
+  String get spatialMaskReviewTooManyRegions =>
+      'One photo has more blurred areas than can be checked. Replace it with a clearer photo, then retry.';
+
+  @override
+  String get spatialMaskReviewTooLarge =>
+      'There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.';
+
+  @override
+  String get spatialFaceMaskingFailed =>
+      'Blurring the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.';
+
+  @override
+  String get spatialMaskReviewTitle => 'Check blurred areas';
+
+  @override
+  String get spatialMaskReviewIntro =>
+      'Open each photo with blurred areas and decide what happens to each area.';
+
+  @override
+  String get spatialMaskReviewNotice =>
+      'Keep all faces blurred unless the person whose face it is has given permission.';
+
+  @override
+  String get spatialMaskReviewNoticeAccept =>
+      'I have read the notice, and my decisions follow it.';
+
+  @override
+  String get spatialMaskReviewUnfinished =>
+      'To send, decide every area that needs a decision and tick the notice.';
+
+  @override
+  String get spatialMaskReviewKeepOne =>
+      'Keep at least one photo or video frame in, so the decisions can be sent.';
+
+  @override
+  String get spatialMaskReviewSubmit => 'Send decisions';
+
+  @override
+  String get spatialMaskReviewSummaryTitle => 'Send these decisions?';
+
+  @override
+  String get spatialMaskReviewSummaryBody =>
+      'Once sent, the decisions cannot be changed. Processing then continues with them.';
+
+  @override
+  String spatialMaskReviewSummaryLeftOut(int count) {
+    return 'Photos and frames left out: $count';
+  }
+
+  @override
+  String spatialMaskReviewSummaryBlurred(int count) {
+    return 'Areas that stay blurred: $count';
+  }
+
+  @override
+  String spatialMaskReviewSummaryNotAFace(int count) {
+    return 'Shown, not a face: $count';
+  }
+
+  @override
+  String spatialMaskReviewSummaryPermission(int count) {
+    return 'Shown with permission: $count';
+  }
+
+  @override
+  String get spatialMaskReviewTileLeftOut => 'Left out';
+
+  @override
+  String get spatialMaskReviewTileNeedsDecision => 'Needs a decision';
+
+  @override
+  String spatialMaskReviewTileBlurred(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count blurred areas',
+      one: '$count blurred area',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get spatialMaskReviewTileNone => 'No blurred areas';
+
+  @override
+  String get spatialMaskReviewViewBlurred => 'Blurred';
+
+  @override
+  String get spatialMaskReviewViewOriginal => 'Original';
+
+  @override
+  String get spatialMaskReviewOriginalLowResolution =>
+      'The original is shown at low resolution on purpose.';
+
+  @override
+  String get spatialMaskReviewLeaveOut => 'Leave this photo out';
+
+  @override
+  String get spatialMaskReviewLeaveOutFrame => 'Leave this video frame out';
+
+  @override
+  String spatialMaskReviewFrameAt(int seconds) {
+    return 'Video frame at $seconds s';
+  }
+
+  @override
+  String get spatialMaskReviewNoRegions => 'No blurred areas in this image.';
+
+  @override
+  String spatialMaskReviewAreaTitle(int number) {
+    return 'Area $number';
+  }
+
+  @override
+  String spatialMaskReviewAreaSemantics(int number, String status) {
+    return 'Area $number: $status';
+  }
+
+  @override
+  String get spatialMaskReviewChoiceBlur => 'Keep blurred';
+
+  @override
+  String get spatialMaskReviewChoiceBlurFlagged => 'Blur it';
+
+  @override
+  String get spatialMaskReviewChoiceNotAFace =>
+      'Not a face: part of the artwork';
+
+  @override
+  String get spatialMaskReviewChoicePermission => 'This person gave permission';
+
+  @override
+  String get spatialMaskReviewAttest =>
+      'I confirm that the person whose face it is gave permission.';
+
+  @override
+  String get spatialMaskReviewNote => 'Note (optional)';
+
+  @override
+  String get spatialMaskReviewChooseOne => 'Choose what happens to this area.';
+
+  @override
+  String get spatialMaskReviewLoadFailed =>
+      'The review could not be loaded. Try again.';
+
+  @override
+  String get spatialMaskReviewClosed =>
+      'This review is no longer open for decisions.';
+
+  @override
+  String get spatialMaskReviewNoticeChanged =>
+      'This review uses a notice that this version of the app does not show. Update the app to decide.';
+
+  @override
+  String get spatialMaskReviewSubmitFailed =>
+      'The decisions could not be sent. Try sending them again.';
+
+  @override
+  String get spatialMaskReviewChoicesCleared =>
+      'The photos were prepared again, so your choices were cleared. Check the blurred areas once more.';
+
+  @override
+  String get spatialMaskReviewImageFailed => 'This image could not be loaded.';
+
+  @override
+  String get spatialMaskReviewFaceUnconfirmed =>
+      'Some faces could not be confirmed as blurred, so processing stopped. Your verified files are kept, so you can retry.';
+
+  @override
+  String spatialSourceUsableViews(int count) {
+    return 'Usable views: $count';
+  }
+
+  @override
+  String get spatialSourceNotUsable => 'Not usable';
+
+  @override
+  String get spatialReconstructionFaceReview =>
+      'Some photos or clips may show a person\'s face. Remove or replace the marked files, then retry.';
+
+  @override
+  String get spatialSourceFaceReview => 'May show a face';
+
+  @override
+  String spatialSourceFaceReviewSemantics(String name) {
+    return '$name: may show a person\'s face. Remove or replace this file.';
+  }
+
+  @override
+  String get spatialSourceLocked =>
+      'Files are locked while a reconstruction runs.';
+
+  @override
+  String get spatialSourceRetention =>
+      'Source files are kept for seven days after the last attempt, or until you delete them.';
+
+  @override
   String get spatialReviewTitle => 'Preview and submit';
 
   @override
@@ -19434,11 +19778,43 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialReviewSubmit => 'Submit for review';
 
   @override
+  String spatialReviewVariantFull(String size) {
+    return 'Full quality ($size)';
+  }
+
+  @override
+  String spatialReviewVariantLightweight(String size) {
+    return 'Lightweight preview ($size)';
+  }
+
+  @override
+  String get spatialReviewVariantExplainer =>
+      'The lightweight preview keeps the base colour but drops colour that changes with the viewing angle. Phones and the homepage load it.';
+
+  @override
+  String get spatialReviewVariantsRequired =>
+      'Open both previews, full quality and lightweight, before you submit.';
+
+  @override
+  String get spatialReviewVariantsNotReviewed =>
+      'The review was not sent. Open both previews, full quality and lightweight, then submit again.';
+
+  @override
+  String get spatialReviewCandidateChanged =>
+      'This reconstruction changed after you opened it. Open both versions again, then submit.';
+
+  @override
+  String spatialReviewVariantsConfirmed(
+      String fullSize, String lightweightSize) {
+    return 'The review covers both variants: full quality ($fullSize) and lightweight preview ($lightweightSize).';
+  }
+
+  @override
   String get spatialPilotNodeExplanation =>
       'Artists with a compatible kubus Node can reconstruct on their own hardware and upload the finished splat here.';
 
   @override
-  String get kubusNodeDownloadAction => 'Download Kubus Node';
+  String get kubusNodeDownloadAction => 'Download kubus Node';
 
   @override
   String get kubusNodeInstallAction => 'Installation guide';
@@ -19461,6 +19837,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get spatialDraftUploadUnavailable =>
       'Spatial uploads are unavailable on this server.';
+
+  @override
+  String get spatialAccountSignInRequired =>
+      'Sign in to the account that opened this screen to continue.';
 
   @override
   String get spatialDraftUploadFailed =>

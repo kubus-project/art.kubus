@@ -2,11 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../helpers/secure_storage_absent.dart';
+import '../support/held_session_credential_store.dart';
 
 const _id = '11111111-1111-4111-8111-111111111111';
 const _path = '/api/artworks/$_id/media/cover';
@@ -383,6 +387,66 @@ void main() {
     );
 
     await expectLater(pending, throwsStateError);
+  });
+
+  // The owner's private bytes are judged by account, not by the raw bearer or
+  // the epoch. These tests use account-shaped bearers, so the account is
+  // readable: a same-account refresh keeps the bytes, a switch refuses them.
+  group('owner private bytes across a session change', () {
+    String accountJwt(String account, {String nonce = 'first'}) =>
+        'e30.${base64Url.encode(utf8.encode(jsonEncode({
+                  'id': account,
+                  'exp': 2100000000,
+                  'nonce': nonce,
+                }))).replaceAll('=', '')}.synthetic';
+
+    Future<List<int>> readCover() => api.getArtworkPrivateMediaBytes(
+          artworkId: _id,
+          slot: 'cover',
+          descriptorPath: _path,
+        );
+
+    http.Response bytesResponse() => http.Response.bytes(
+          <int>[1, 2, 3],
+          200,
+          headers: const <String, String>{
+            'content-type': 'image/png',
+            'cache-control': 'private, no-store',
+          },
+        );
+
+    setUp(() {
+      installEmptySecureStorage();
+      api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+      api.setAuthTokenForTesting(accountJwt('owner'));
+    });
+
+    test('a bearer refreshed for the same account still delivers the bytes',
+        () async {
+      api.setHttpClient(MockClient((request) async {
+        // What the pre-send restore does: the same account, a new bearer and
+        // a new session epoch.
+        await api.setAuthToken(accountJwt('owner', nonce: 'refreshed'));
+        return bytesResponse();
+      }));
+      expect(await readCover(), <int>[1, 2, 3]);
+    });
+
+    test('another account whose sign-in is still committing rejects the bytes',
+        () async {
+      final store = HeldSessionCredentialStore(accountJwt('someone-else'));
+      api.resetCredentialStoreForTesting(store: store);
+      Future<int>? commit;
+      api.setHttpClient(MockClient((request) async {
+        commit = api.setAuthToken(accountJwt('someone-else'));
+        await store.entered.future;
+        expect(api.pendingAuthAccountKey, 'someone-else');
+        return bytesResponse();
+      }));
+      await expectLater(readCover(), throwsStateError);
+      store.release.complete();
+      await commit;
+    });
   });
 
   group('bounded private media stream', () {

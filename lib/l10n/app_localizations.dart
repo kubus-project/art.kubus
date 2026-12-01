@@ -12673,7 +12673,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialProgressRemoteBody.
   ///
   /// In en, this message translates to:
-  /// **'Processing on the Kubus network.'**
+  /// **'Processing on the kubus network.'**
   String get spatialProgressRemoteBody;
 
   /// No description provided for @spatialProgressLeaveHint.
@@ -28097,7 +28097,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialProcessNetworkTitle.
   ///
   /// In en, this message translates to:
-  /// **'Kubus network'**
+  /// **'kubus network'**
   String get spatialProcessNetworkTitle;
 
   /// No description provided for @spatialProcessNetworkAvailable.
@@ -28169,7 +28169,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialRemotePrivacyTitle.
   ///
   /// In en, this message translates to:
-  /// **'Use a Kubus network GPU?'**
+  /// **'Use a kubus network GPU?'**
   String get spatialRemotePrivacyTitle;
 
   /// No description provided for @spatialRemotePrivacyBody.
@@ -28235,7 +28235,7 @@ abstract class AppLocalizations {
   /// No description provided for @kubusNodeOfferGpu.
   ///
   /// In en, this message translates to:
-  /// **'Offer GPU to Kubus network'**
+  /// **'Offer GPU to kubus network'**
   String get kubusNodeOfferGpu;
 
   /// No description provided for @kubusNodeOfferGpuBody.
@@ -28381,6 +28381,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This download is large and its size is not known. Continue only on a connection you are happy to use.'**
   String get spatialArchiveConfirmBodyUnknownSize;
+
+  /// No description provided for @spatialLoadFullQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Load full quality'**
+  String get spatialLoadFullQuality;
+
+  /// No description provided for @spatialLoadFullQualityWithSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Load full quality ({size})'**
+  String spatialLoadFullQualityWithSize(String size);
+
+  /// No description provided for @spatialLoadFullQualitySemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the full-quality model. It is a larger download.'**
+  String get spatialLoadFullQualitySemantics;
+
+  /// No description provided for @spatialFullConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the full-quality model?'**
+  String get spatialFullConfirmTitle;
+
+  /// No description provided for @spatialFullConsentBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The full-quality model is large and can use a lot of data, so it only loads when you ask.'**
+  String get spatialFullConsentBody;
+
+  /// No description provided for @spatialReviewLightweightNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing a lighter preview suited to this device.'**
+  String get spatialReviewLightweightNotice;
+
+  /// No description provided for @spatialReviewPreviewUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The preview could not be loaded. You can try again.'**
+  String get spatialReviewPreviewUnavailable;
 
   /// No description provided for @spatialQualityMobile.
   ///
@@ -33627,6 +33669,504 @@ abstract class AppLocalizations {
   /// **'Enter a valid placement matrix.'**
   String get spatialReviewPlacementInvalid;
 
+  /// No description provided for @spatialSourceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create from photos or video'**
+  String get spatialSourceTitle;
+
+  /// No description provided for @spatialSourceFormats.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload JPEG or PNG photos, MP4 or MOV clips, or a mix. The total limit is 2 GiB.'**
+  String get spatialSourceFormats;
+
+  /// No description provided for @spatialSourceProviderDisclosure.
+  ///
+  /// In en, this message translates to:
+  /// **'I understand that a selected kubus Node provider can read the source files while processing them.'**
+  String get spatialSourceProviderDisclosure;
+
+  /// No description provided for @spatialSourceProcessingPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote reconstruction is paused. You can upload and verify your files now.'**
+  String get spatialSourceProcessingPaused;
+
+  /// No description provided for @spatialSourceTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Select up to 256 files totalling 2 GiB.'**
+  String get spatialSourceTooLarge;
+
+  /// No description provided for @spatialSourceChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose files or resume upload'**
+  String get spatialSourceChoose;
+
+  /// No description provided for @spatialSourceVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified'**
+  String get spatialSourceVerified;
+
+  /// No description provided for @spatialSourceDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete source files now'**
+  String get spatialSourceDelete;
+
+  /// No description provided for @spatialSourceDeleteFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this source file'**
+  String get spatialSourceDeleteFile;
+
+  /// No description provided for @spatialSourceDeleteConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'All photos and clips in this private workspace will be deleted.'**
+  String get spatialSourceDeleteConfirmation;
+
+  /// No description provided for @spatialReconstructionFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free during the pilot. Processing needs only your kubus account: no wallet, no payment.'**
+  String get spatialReconstructionFree;
+
+  /// No description provided for @spatialReconstructionStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Create reconstruction'**
+  String get spatialReconstructionStart;
+
+  /// No description provided for @spatialReconstructionAddViews.
+  ///
+  /// In en, this message translates to:
+  /// **'Add more views and retry'**
+  String get spatialReconstructionAddViews;
+
+  /// No description provided for @spatialReconstructionCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel reconstruction'**
+  String get spatialReconstructionCancel;
+
+  /// No description provided for @spatialReconstructionCancelling.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelling. The kubus Node is stopping the job.'**
+  String get spatialReconstructionCancelling;
+
+  /// No description provided for @spatialReconstructionQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued for processing.'**
+  String get spatialReconstructionQueued;
+
+  /// No description provided for @spatialReconstructionPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing your photos and clips: masking faces and solving camera positions.'**
+  String get spatialReconstructionPreparing;
+
+  /// No description provided for @spatialReconstructionWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a node. No eligible kubus Node has capacity right now. Your files stay verified.'**
+  String get spatialReconstructionWaiting;
+
+  /// No description provided for @spatialReconstructionProcessing.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing on a kubus Node.'**
+  String get spatialReconstructionProcessing;
+
+  /// No description provided for @spatialReconstructionImporting.
+  ///
+  /// In en, this message translates to:
+  /// **'Importing the verified result as a private candidate.'**
+  String get spatialReconstructionImporting;
+
+  /// No description provided for @spatialReconstructionReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconstruction ready. It is a private candidate beside any uploaded splat; the published model does not change.'**
+  String get spatialReconstructionReady;
+
+  /// No description provided for @spatialReconstructionOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview and submit'**
+  String get spatialReconstructionOpen;
+
+  /// No description provided for @spatialReconstructionNeedsViews.
+  ///
+  /// In en, this message translates to:
+  /// **'Too few views could be used: {usable} of the {required} needed. Add photos or clips that overlap, then retry.'**
+  String spatialReconstructionNeedsViews(int usable, int required);
+
+  /// No description provided for @spatialReconstructionNeedsViewsGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'The files could not be turned into a 3D model. Add more photos or clips with good overlap, taken from different angles, then retry.'**
+  String get spatialReconstructionNeedsViewsGeneric;
+
+  /// No description provided for @spatialReconstructionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing failed. Your verified files are kept, so you can retry.'**
+  String get spatialReconstructionFailed;
+
+  /// No description provided for @spatialReconstructionCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconstruction cancelled. Your verified files are kept.'**
+  String get spatialReconstructionCancelled;
+
+  /// No description provided for @spatialMaskReviewAwaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Some blurred areas need checking before processing continues.'**
+  String get spatialMaskReviewAwaiting;
+
+  /// No description provided for @spatialMaskReviewOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Check blurred areas'**
+  String get spatialMaskReviewOpen;
+
+  /// No description provided for @spatialMaskReviewExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'No one checked the blurred areas in time, so this attempt was closed. Choose Retry to start a new attempt.'**
+  String get spatialMaskReviewExpired;
+
+  /// No description provided for @spatialMaskReviewUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This kubus Node cannot check blurred areas yet. Update it, then try again.'**
+  String get spatialMaskReviewUnsupported;
+
+  /// No description provided for @spatialMaskReviewFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing the blurred areas for checking did not finish. Your verified files are kept, so you can retry.'**
+  String get spatialMaskReviewFailed;
+
+  /// No description provided for @spatialMaskReviewIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Some blurred areas had no decision, so processing stopped. Your verified files are kept, so you can retry.'**
+  String get spatialMaskReviewIncomplete;
+
+  /// No description provided for @spatialMaskReviewInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The decisions on the blurred areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.'**
+  String get spatialMaskReviewInvalid;
+
+  /// No description provided for @spatialMaskReviewTooManyRegions.
+  ///
+  /// In en, this message translates to:
+  /// **'One photo has more blurred areas than can be checked. Replace it with a clearer photo, then retry.'**
+  String get spatialMaskReviewTooManyRegions;
+
+  /// No description provided for @spatialMaskReviewTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.'**
+  String get spatialMaskReviewTooLarge;
+
+  /// No description provided for @spatialFaceMaskingFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Blurring the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.'**
+  String get spatialFaceMaskingFailed;
+
+  /// No description provided for @spatialMaskReviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check blurred areas'**
+  String get spatialMaskReviewTitle;
+
+  /// No description provided for @spatialMaskReviewIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Open each photo with blurred areas and decide what happens to each area.'**
+  String get spatialMaskReviewIntro;
+
+  /// No description provided for @spatialMaskReviewNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep all faces blurred unless the person whose face it is has given permission.'**
+  String get spatialMaskReviewNotice;
+
+  /// No description provided for @spatialMaskReviewNoticeAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'I have read the notice, and my decisions follow it.'**
+  String get spatialMaskReviewNoticeAccept;
+
+  /// No description provided for @spatialMaskReviewUnfinished.
+  ///
+  /// In en, this message translates to:
+  /// **'To send, decide every area that needs a decision and tick the notice.'**
+  String get spatialMaskReviewUnfinished;
+
+  /// No description provided for @spatialMaskReviewKeepOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep at least one photo or video frame in, so the decisions can be sent.'**
+  String get spatialMaskReviewKeepOne;
+
+  /// No description provided for @spatialMaskReviewSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Send decisions'**
+  String get spatialMaskReviewSubmit;
+
+  /// No description provided for @spatialMaskReviewSummaryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send these decisions?'**
+  String get spatialMaskReviewSummaryTitle;
+
+  /// No description provided for @spatialMaskReviewSummaryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Once sent, the decisions cannot be changed. Processing then continues with them.'**
+  String get spatialMaskReviewSummaryBody;
+
+  /// No description provided for @spatialMaskReviewSummaryLeftOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos and frames left out: {count}'**
+  String spatialMaskReviewSummaryLeftOut(int count);
+
+  /// No description provided for @spatialMaskReviewSummaryBlurred.
+  ///
+  /// In en, this message translates to:
+  /// **'Areas that stay blurred: {count}'**
+  String spatialMaskReviewSummaryBlurred(int count);
+
+  /// No description provided for @spatialMaskReviewSummaryNotAFace.
+  ///
+  /// In en, this message translates to:
+  /// **'Shown, not a face: {count}'**
+  String spatialMaskReviewSummaryNotAFace(int count);
+
+  /// No description provided for @spatialMaskReviewSummaryPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Shown with permission: {count}'**
+  String spatialMaskReviewSummaryPermission(int count);
+
+  /// No description provided for @spatialMaskReviewTileLeftOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Left out'**
+  String get spatialMaskReviewTileLeftOut;
+
+  /// No description provided for @spatialMaskReviewTileNeedsDecision.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs a decision'**
+  String get spatialMaskReviewTileNeedsDecision;
+
+  /// No description provided for @spatialMaskReviewTileBlurred.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one {{count} blurred area} other {{count} blurred areas}}'**
+  String spatialMaskReviewTileBlurred(int count);
+
+  /// No description provided for @spatialMaskReviewTileNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No blurred areas'**
+  String get spatialMaskReviewTileNone;
+
+  /// No description provided for @spatialMaskReviewViewBlurred.
+  ///
+  /// In en, this message translates to:
+  /// **'Blurred'**
+  String get spatialMaskReviewViewBlurred;
+
+  /// No description provided for @spatialMaskReviewViewOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Original'**
+  String get spatialMaskReviewViewOriginal;
+
+  /// No description provided for @spatialMaskReviewOriginalLowResolution.
+  ///
+  /// In en, this message translates to:
+  /// **'The original is shown at low resolution on purpose.'**
+  String get spatialMaskReviewOriginalLowResolution;
+
+  /// No description provided for @spatialMaskReviewLeaveOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave this photo out'**
+  String get spatialMaskReviewLeaveOut;
+
+  /// No description provided for @spatialMaskReviewLeaveOutFrame.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave this video frame out'**
+  String get spatialMaskReviewLeaveOutFrame;
+
+  /// No description provided for @spatialMaskReviewFrameAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Video frame at {seconds} s'**
+  String spatialMaskReviewFrameAt(int seconds);
+
+  /// No description provided for @spatialMaskReviewNoRegions.
+  ///
+  /// In en, this message translates to:
+  /// **'No blurred areas in this image.'**
+  String get spatialMaskReviewNoRegions;
+
+  /// No description provided for @spatialMaskReviewAreaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Area {number}'**
+  String spatialMaskReviewAreaTitle(int number);
+
+  /// No description provided for @spatialMaskReviewAreaSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Area {number}: {status}'**
+  String spatialMaskReviewAreaSemantics(int number, String status);
+
+  /// No description provided for @spatialMaskReviewChoiceBlur.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep blurred'**
+  String get spatialMaskReviewChoiceBlur;
+
+  /// No description provided for @spatialMaskReviewChoiceBlurFlagged.
+  ///
+  /// In en, this message translates to:
+  /// **'Blur it'**
+  String get spatialMaskReviewChoiceBlurFlagged;
+
+  /// No description provided for @spatialMaskReviewChoiceNotAFace.
+  ///
+  /// In en, this message translates to:
+  /// **'Not a face: part of the artwork'**
+  String get spatialMaskReviewChoiceNotAFace;
+
+  /// No description provided for @spatialMaskReviewChoicePermission.
+  ///
+  /// In en, this message translates to:
+  /// **'This person gave permission'**
+  String get spatialMaskReviewChoicePermission;
+
+  /// No description provided for @spatialMaskReviewAttest.
+  ///
+  /// In en, this message translates to:
+  /// **'I confirm that the person whose face it is gave permission.'**
+  String get spatialMaskReviewAttest;
+
+  /// No description provided for @spatialMaskReviewNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note (optional)'**
+  String get spatialMaskReviewNote;
+
+  /// No description provided for @spatialMaskReviewChooseOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what happens to this area.'**
+  String get spatialMaskReviewChooseOne;
+
+  /// No description provided for @spatialMaskReviewLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The review could not be loaded. Try again.'**
+  String get spatialMaskReviewLoadFailed;
+
+  /// No description provided for @spatialMaskReviewClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'This review is no longer open for decisions.'**
+  String get spatialMaskReviewClosed;
+
+  /// No description provided for @spatialMaskReviewNoticeChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'This review uses a notice that this version of the app does not show. Update the app to decide.'**
+  String get spatialMaskReviewNoticeChanged;
+
+  /// No description provided for @spatialMaskReviewSubmitFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The decisions could not be sent. Try sending them again.'**
+  String get spatialMaskReviewSubmitFailed;
+
+  /// No description provided for @spatialMaskReviewChoicesCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'The photos were prepared again, so your choices were cleared. Check the blurred areas once more.'**
+  String get spatialMaskReviewChoicesCleared;
+
+  /// No description provided for @spatialMaskReviewImageFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This image could not be loaded.'**
+  String get spatialMaskReviewImageFailed;
+
+  /// No description provided for @spatialMaskReviewFaceUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Some faces could not be confirmed as blurred, so processing stopped. Your verified files are kept, so you can retry.'**
+  String get spatialMaskReviewFaceUnconfirmed;
+
+  /// No description provided for @spatialSourceUsableViews.
+  ///
+  /// In en, this message translates to:
+  /// **'Usable views: {count}'**
+  String spatialSourceUsableViews(int count);
+
+  /// No description provided for @spatialSourceNotUsable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not usable'**
+  String get spatialSourceNotUsable;
+
+  /// No description provided for @spatialReconstructionFaceReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Some photos or clips may show a person\'s face. Remove or replace the marked files, then retry.'**
+  String get spatialReconstructionFaceReview;
+
+  /// No description provided for @spatialSourceFaceReview.
+  ///
+  /// In en, this message translates to:
+  /// **'May show a face'**
+  String get spatialSourceFaceReview;
+
+  /// No description provided for @spatialSourceFaceReviewSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: may show a person\'s face. Remove or replace this file.'**
+  String spatialSourceFaceReviewSemantics(String name);
+
+  /// No description provided for @spatialSourceLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Files are locked while a reconstruction runs.'**
+  String get spatialSourceLocked;
+
+  /// No description provided for @spatialSourceRetention.
+  ///
+  /// In en, this message translates to:
+  /// **'Source files are kept for seven days after the last attempt, or until you delete them.'**
+  String get spatialSourceRetention;
+
   /// No description provided for @spatialReviewTitle.
   ///
   /// In en, this message translates to:
@@ -33747,6 +34287,49 @@ abstract class AppLocalizations {
   /// **'Submit for review'**
   String get spatialReviewSubmit;
 
+  /// No description provided for @spatialReviewVariantFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full quality ({size})'**
+  String spatialReviewVariantFull(String size);
+
+  /// No description provided for @spatialReviewVariantLightweight.
+  ///
+  /// In en, this message translates to:
+  /// **'Lightweight preview ({size})'**
+  String spatialReviewVariantLightweight(String size);
+
+  /// No description provided for @spatialReviewVariantExplainer.
+  ///
+  /// In en, this message translates to:
+  /// **'The lightweight preview keeps the base colour but drops colour that changes with the viewing angle. Phones and the homepage load it.'**
+  String get spatialReviewVariantExplainer;
+
+  /// No description provided for @spatialReviewVariantsRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Open both previews, full quality and lightweight, before you submit.'**
+  String get spatialReviewVariantsRequired;
+
+  /// No description provided for @spatialReviewVariantsNotReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'The review was not sent. Open both previews, full quality and lightweight, then submit again.'**
+  String get spatialReviewVariantsNotReviewed;
+
+  /// No description provided for @spatialReviewCandidateChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'This reconstruction changed after you opened it. Open both versions again, then submit.'**
+  String get spatialReviewCandidateChanged;
+
+  /// No description provided for @spatialReviewVariantsConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'The review covers both variants: full quality ({fullSize}) and lightweight preview ({lightweightSize}).'**
+  String spatialReviewVariantsConfirmed(
+      String fullSize, String lightweightSize);
+
   /// No description provided for @spatialPilotNodeExplanation.
   ///
   /// In en, this message translates to:
@@ -33756,7 +34339,7 @@ abstract class AppLocalizations {
   /// No description provided for @kubusNodeDownloadAction.
   ///
   /// In en, this message translates to:
-  /// **'Download Kubus Node'**
+  /// **'Download kubus Node'**
   String get kubusNodeDownloadAction;
 
   /// No description provided for @kubusNodeInstallAction.
@@ -33794,6 +34377,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Spatial uploads are unavailable on this server.'**
   String get spatialDraftUploadUnavailable;
+
+  /// No description provided for @spatialAccountSignInRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to the account that opened this screen to continue.'**
+  String get spatialAccountSignInRequired;
 
   /// No description provided for @spatialDraftUploadFailed.
   ///

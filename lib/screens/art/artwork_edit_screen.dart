@@ -31,6 +31,7 @@ import '../../widgets/common/subject_options_sheet.dart';
 import '../../widgets/common/kubus_atmosphere.dart';
 import '../../widgets/kubus_button.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/media_url_resolver.dart';
 import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/artwork_private_preview_image.dart';
@@ -994,13 +995,23 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _isSaving
                         ? null
-                        : () => Navigator.of(context).push(
+                        : () {
+                            // Read at the tap, not inside the route builder: the
+                            // route is built a frame later, and a switch in
+                            // between must not change the account it is bound to.
+                            final accountKey =
+                                BackendApiService().authAccountKey;
+                            Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => ArtworkSpatialUploadScreen(
                                   artworkId: art.id,
+                                  accountKey: accountKey,
+                                  posterUrl: MediaUrlResolver.resolveDisplayUrl(
+                                      art.imageUrl),
                                 ),
                               ),
-                            ),
+                            );
+                          },
                   ),
                 ),
                 const SizedBox(height: DetailSpacing.md),
