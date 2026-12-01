@@ -218,6 +218,7 @@ test('an origin 404 is not stored, whatever the origin says about its own lifeti
   assert.equal(response.status, 404);
   assert.equal(response.headers['cache-control'], 'no-store, max-age=0', 'only 410 keeps the origin lifetime');
   assert.equal(response.headers['x-robots-tag'], 'noindex, follow');
+  assert.equal(response.body, 'origin missing', 'the origin 404 body passes through unchanged');
 });
 
 test('an origin that fails gives the gateway 503 in the path locale', async () => {
@@ -256,11 +257,10 @@ test('a takeover page on /en gets the entity app address on its panel link and d
   assert.doesNotMatch(response.body, /href="\/map\?lang=en"/, 'the panel does not point at the map');
 });
 
-// Ruling 55 and 64: for an id with ! ' ( ) * the gateway's panel is the backend's panel for that id, byte for byte, after
-// the one difference both sides may write (the apostrophe is &#039; in PHP and &#39; in the backend).
+// Ruling 55 and 64: for an id with ! ' ( ) * the gateway's panel is the backend's panel for that id, byte for byte. The
+// apostrophe is &#39; on both sides (the gateway encodes it as the backend does).
 test('an id with ! \' ( ) * gets the same panel as the backend for that id, EN and SL', async () => {
   const backend = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup-56cc7c2e.json'), 'utf8'));
-  const sameEntity = (html) => html.replace(/&#0?39;/g, '&#39;');
   for (const [locale, route] of [['en', '/en/artworks/'], ['sl', '/sl/umetnine/']]) {
     const response = await request(port, 'GET', `${route}${backend.id}`);
     assert.equal(response.status, 200);
@@ -268,6 +268,6 @@ test('an id with ! \' ( ) * gets the same panel as the backend for that id, EN a
     const start = response.body.indexOf('<div id="flutter-takeover-status"');
     assert.notEqual(start, -1, 'the panel is in the body');
     const panel = response.body.slice(start, response.body.indexOf('</div>', start) + '</div>'.length);
-    assert.equal(sameEntity(panel), sameEntity(backend[locale].panel), `${locale}: the gateway panel is the backend panel for this id`);
+    assert.equal(panel, backend[locale].panel, `${locale}: the gateway panel is the backend panel for this id, byte for byte`);
   }
 });
