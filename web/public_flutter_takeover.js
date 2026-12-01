@@ -25,21 +25,22 @@
 
   // Copy is chosen by comparing the locale, never looked up by a dataset value,
   // so an unexpected locale cannot select an inherited property.
+  // The wordmark is bold italic wherever it is visible text (contract 1.10), so the app link is built from two parts.
   const copy =
     expected.locale === "sl"
       ? Object.freeze({
-          loading: "Svet umetnosti se izrisuje …",
-          failure:
-            "Svet umetnosti se tokrat ni mogel odpreti. Poskusite osvežiti stran ali se vrnite pozneje.",
+          pending: "Pripravljamo celotno interaktivno izkušnjo.",
+          failure: "Nekaj je šlo narobe",
           retry: "Poskusi znova",
-          app: "Pojdi v aplikacijo",
+          appLead: "Odpri v art.",
+          appName: "kubusu",
         })
       : Object.freeze({
-          loading: "The world of art is coming into focus…",
-          failure:
-            "The world of art couldn't open this time. Try refreshing the page or come back later.",
+          pending: "Preparing the full interactive experience.",
+          failure: "Something went wrong",
           retry: "Retry",
-          app: "Go to app",
+          appLead: "Open in art.",
+          appName: "kubus",
         });
   const fallbackAppHref = expected.locale === "sl" ? "/map?lang=sl" : "/map?lang=en";
 
@@ -82,10 +83,9 @@
     el.setAttribute("data-kubus-takeover-status", "");
     el.setAttribute("data-state", "pending");
     el.setAttribute("data-locale", expected.locale);
-    el.setAttribute("data-loading-text", copy.loading);
+    el.setAttribute("data-loading-text", copy.pending);
     el.setAttribute("data-failure-text", copy.failure);
     el.setAttribute("data-refresh-label", copy.retry);
-    el.setAttribute("data-app-label", copy.app);
     el.setAttribute("data-app-href", fallbackAppHref);
     el.setAttribute("hidden", "");
     return el;
@@ -102,8 +102,17 @@
     }
   };
 
-  // Message first, then one actions group holding Retry and Go to app. A Retry button from an
-  // older backend is moved into the group and keeps the label the backend gave it.
+  // Message first, then one actions group holding Retry and Open in art.kubus. The group is shown only when the
+  // section fails (setStatus). A Retry button from an older backend is moved into the group and keeps its label.
+  const buildAppLabel = (app) => {
+    app.textContent = copy.appLead;
+    const strong = document.createElement("strong");
+    const em = document.createElement("em");
+    em.textContent = copy.appName;
+    strong.appendChild(em);
+    app.appendChild(strong);
+  };
+
   const completeStatusParts = (el) => {
     if (!el.querySelector("[data-kubus-takeover-message]")) {
       const message = document.createElement("span");
@@ -136,10 +145,10 @@
     if (!app) {
       app = document.createElement("a");
       app.setAttribute("data-kubus-takeover-app", "");
+      buildAppLabel(app);
     }
     if (app.parentNode !== actions) actions.appendChild(app);
     app.setAttribute("href", safeAppHref(el.dataset.appHref) || fallbackAppHref);
-    app.textContent = el.dataset.appLabel || copy.app;
     app.removeAttribute("hidden");
   };
 
@@ -155,11 +164,17 @@
 
   // The status element is removed once the exact entity is handed over, so this reference becomes null then.
   let statusEl = ensureStatus();
-  const loadingText = statusEl.dataset.loadingText || copy.loading;
+  const loadingText = statusEl.dataset.loadingText || copy.pending;
   const failureText = statusEl.dataset.failureText || copy.failure;
   const retryButton = statusEl.querySelector("[data-kubus-takeover-refresh]");
 
   const part = (selector) => (statusEl ? statusEl.querySelector(selector) : null);
+
+  // Retry and the app link appear only in the failed state: the pending panel carries no link (contract 7.2).
+  const setActionsShown = (shown) => {
+    const actions = statusEl ? statusEl.querySelector("[data-kubus-takeover-actions]") : null;
+    if (actions) actions.style.display = shown ? "" : "none";
+  };
 
   // A section that becomes visible without the capability handshake starts with an empty message, and the text
   // is written in the next task. Assistive technology announces a live region reliably that way, not from the
@@ -169,6 +184,7 @@
     const revealing = visible && statusEl.hidden && !capable;
     statusEl.dataset.state = state;
     statusEl.hidden = !visible;
+    setActionsShown(state === "failed");
     const text = part("[data-kubus-takeover-message]");
     if (!text) return;
     if (revealing) {

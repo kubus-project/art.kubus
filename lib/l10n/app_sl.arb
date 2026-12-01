@@ -2987,6 +2987,7 @@
   "commentLikeTooltip": "Všečkaj komentar",
   "commentUnlikeTooltip": "Odstrani všeček s komentarja",
   "artworkNotFound": "Umetnina ni najdena",
+  "publicEntityNotFoundMessage": "Ups, tega na kubusu ni več. Je pa tu še veliko umetnosti. Pridi in jo razišči.",
   "web3DashboardComingSoon": "Web3 nadzorna plošča – kmalu",
   "artDetailLoadingTitle": "Nalaganje umetnine",
   "artDetailTitle": "Umetnina",
@@ -8152,5 +8153,15 @@
   },
   "artworkPublishHeldWithdrawn": "Urednik je to delo umaknil. Obnovi ga lahko samo uredniška odločitev.",
   "artworkPublishHeldInReview": "To delo čaka na uredniški pregled. Objavljeno bo, ko bo odobreno.",
-  "artworkPublishHeldGeneric": "To delo je v uredniškem zadržanju in ga še ni mogoče objaviti."
+  "artworkPublishHeldGeneric": "To delo je v uredniškem zadržanju in ga še ni mogoče objaviti.",
+  "publicLinksCity": "Mesto",
+  "publicLinksNearbyArtworks": "Umetnine v bližini",
+  "publicLinksMoreByArtist": "Več del istega avtorstva",
+  "publicLinksInstitutionsWithArtwork": "Institucije s to umetnino",
+  "publicLinksNearbyInstitutions": "Institucije v bližini",
+  "publicLinksOtherInstitutionsInCity": "Druge institucije v tem mestu",
+  "publicLinksArtworksHere": "Umetnine tukaj",
+  "publicLinksCityInstitutions": "Institucije",
+  "publicLinksCityArtworks": "Umetnine",
+  "publicLinksCityEmpty": "V tem mestu zaenkrat ni ničesar navedenega."
 }

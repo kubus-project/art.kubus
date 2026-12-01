@@ -9,20 +9,25 @@ const TAKEOVER_JS = path.join(__dirname, '..', 'web', 'public_flutter_takeover.j
 const SEO_PROXY = path.join(__dirname, '..', 'web', 'seo-proxy.php');
 const CAPABILITY_JS = path.join(__dirname, '..', 'web', 'takeover_capability.js');
 
+// `loading` is the pending message (contract 7.2). `app` is the visible text of the app link: the wordmark's
+// "kubus" is its own element, so the link text is read with labelText().
 const COPY = {
   en: {
-    loading: 'The world of art is coming into focus…',
-    failure: "The world of art couldn't open this time. Try refreshing the page or come back later.",
+    loading: 'Preparing the full interactive experience.',
+    failure: 'Something went wrong',
     retry: 'Retry',
-    app: 'Go to app',
+    app: 'Open in art.kubus',
   },
   sl: {
-    loading: 'Svet umetnosti se izrisuje …',
-    failure: 'Svet umetnosti se tokrat ni mogel odpreti. Poskusite osvežiti stran ali se vrnite pozneje.',
+    loading: 'Pripravljamo celotno interaktivno izkušnjo.',
+    failure: 'Nekaj je šlo narobe',
     retry: 'Poskusi znova',
-    app: 'Pojdi v aplikacijo',
+    app: 'Odpri v art.kubusu',
   },
 };
+
+// The visible text of an element, including the wordmark element inside the app link.
+const labelText = (node) => [node.textContent, ...node.children.map(labelText)].join('');
 
 // A small DOM: tree, attributes, dataset, events, and the selector forms the takeover script uses
 // (an optional tag followed by [attr] / [attr="v"] / [attr*="v"] clauses). Anything else throws,
@@ -190,14 +195,15 @@ function backendStatus(locale, { appHref = `/map?lang=${locale}` } = {}) {
     'data-loading-text': copy.loading,
     'data-failure-text': copy.failure,
     'data-refresh-label': copy.retry,
-    'data-app-label': copy.app,
     'data-app-href': appHref,
     hidden: '',
   });
   section.appendChild(element('span', {
     'data-kubus-takeover-message': '', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true',
   }, copy.loading));
-  const actions = element('span', { class: 'takeover-actions', 'data-kubus-takeover-actions': '' });
+  const actions = element('span', { class: 'takeover-actions', 'data-kubus-takeover-actions': '', style: 'display:none' });
+  // The fake DOM does not parse the style attribute; a browser does, so the group's display is set as well.
+  actions.style.display = 'none';
   actions.appendChild(element('button', { type: 'button', 'data-kubus-takeover-refresh': '' }, copy.retry));
   actions.appendChild(element('a', { 'data-kubus-takeover-app': '', href: `/map?lang=${locale}` }, copy.app));
   section.appendChild(actions);
@@ -437,7 +443,7 @@ test('ready for the exact entity removes the status element from the document', 
   assert.equal(page.marks.includes('public_entity_ready'), true);
 });
 
-test('the eight-second slow state keeps the copy and Retry, and never fails', () => {
+test('the eight-second slow state shows the copy with Retry and the app link hidden, and never fails', () => {
   const page = buildPage('sl');
   page.global.kubusPublicTakeover.bootstrapStarted();
   page.advance(7999);
@@ -446,12 +452,12 @@ test('the eight-second slow state keeps the copy and Retry, and never fails', ()
   assert.equal(page.status.dataset.state, 'slow');
   assert.equal(page.message.textContent, COPY.sl.loading);
   assert.equal(page.status.hidden, false);
-  assert.equal(page.refreshButton.textContent, COPY.sl.retry);
+  assert.equal(page.actions.style.display, 'none', 'slow: the actions group with Retry and the app link is hidden');
   assert.equal(page.classes.has('kubus-takeover-active'), false);
   assert.equal(page.marks.includes('flutter_takeover_failed'), false);
 });
 
-test('actual failure keeps the SSR page, its message, Retry and Go to app, and reloads once', () => {
+test('actual failure keeps the SSR page, its message, Retry and Open in art.kubus, and reloads once', () => {
   const page = buildPage('sl');
   page.global.kubusPublicTakeover.bootstrapStarted();
   page.advance(8000);
@@ -698,22 +704,50 @@ test('a resolved signal after the exact entity is ready changes nothing', () => 
   assert.equal(page.marks.includes('public_entity_ready'), true);
 });
 
-test('Go to app defaults to the locale map route for en and sl, in both the backend and PHP paths', () => {
+test('pending: the SSR document is live, the app host is inert, and a link click is not intercepted', () => {
+  for (const locale of ['en', 'sl']) {
+    const page = buildPage(locale, { bootstrapElement: true });
+    const link = element('a', { href: `/${locale}/${locale === 'sl' ? 'umetnine' : 'artworks'}` }, 'Artworks');
+    page.publicDocument.appendChild(link);
+    assert.equal(page.status.dataset.state, 'loading', 'the takeover is pending');
+    assert.equal(page.publicDocument.inert, false, 'the SSR document is not inert while pending (contract 7.2)');
+    assert.equal(page.host.inert, true, 'the app host is inert while pending');
+    assert.deepEqual(page.publicDocument.listeners.get('click') || [], [], 'no click handler on the SSR document while pending');
+    // A listener that cancels the click would call preventDefault on this event; none does while pending.
+    let prevented = false;
+    link.fire('click', { preventDefault: () => { prevented = true; } });
+    assert.equal(prevented, false, 'a link click keeps its default action while pending');
+  }
+});
+
+test('the app link defaults to the locale map route for en and sl, in both the backend and PHP paths', () => {
   for (const locale of ['en', 'sl']) {
     const backend = buildPage(locale);
     assert.equal(backend.appLink.getAttribute('href'), `/map?lang=${locale}`);
     const gateway = buildPage(locale, { status: 'none' });
     assert.equal(gateway.appLink.getAttribute('href'), `/map?lang=${locale}`);
-    assert.equal(gateway.appLink.textContent, COPY[locale].app);
+    assert.equal(labelText(gateway.appLink), COPY[locale].app);
   }
 });
 
-test('Go to app keeps a safe same-origin path from the markup', () => {
+test('the pending panel shows no actions and no link; the failed state shows them', () => {
+  for (const locale of ['en', 'sl']) {
+    const page = buildPage(locale, { status: 'none', bootstrapElement: true });
+    assert.equal(page.actions.style.display, 'none', 'pending: the actions group is hidden');
+    assert.equal(page.message.textContent, COPY[locale].loading);
+    page.global.kubusPublicTakeover.fail();
+    assert.equal(page.status.dataset.state, 'failed');
+    assert.equal(page.actions.style.display, '', 'failed: the actions group is shown');
+    assert.equal(page.message.textContent, COPY[locale].failure);
+  }
+});
+
+test('the app link keeps a safe same-origin path from the markup', () => {
   const page = buildPage('en', { appHref: '/community?lang=en' });
   assert.equal(page.appLink.getAttribute('href'), '/community?lang=en');
 });
 
-test('Go to app rejects protocol-relative, absolute, non-path and own-entity addresses', () => {
+test('the app link rejects protocol-relative, absolute, non-path and own-entity addresses', () => {
   const unsafe = [
     '//evil.example/map',
     '/\\evil.example/map',
@@ -764,7 +798,7 @@ test('the PHP gateway path (no section in the page) gets one section, placed aft
   assert.equal(section.dataset.state, 'loading');
   assert.equal(page.message.textContent, COPY.en.loading);
   assert.equal(page.refreshButton.textContent, COPY.en.retry);
-  assert.equal(page.appLink.textContent, COPY.en.app);
+  assert.equal(labelText(page.appLink), COPY.en.app);
 });
 
 test('the PHP gateway path with no header inserts the section as the first child of the public document', () => {
@@ -788,25 +822,69 @@ test('EN and SL strings for the created section', () => {
   const sl = buildPage('sl', { status: 'none' });
   assert.equal(sl.message.textContent, COPY.sl.loading);
   assert.equal(sl.refreshButton.textContent, COPY.sl.retry);
-  assert.equal(sl.appLink.textContent, COPY.sl.app);
+  assert.equal(labelText(sl.appLink), COPY.sl.app);
   sl.global.kubusPublicTakeover.fail();
   assert.equal(sl.message.textContent, COPY.sl.failure);
 
   const en = buildPage('en', { status: 'none' });
   assert.equal(en.message.textContent, COPY.en.loading);
   assert.equal(en.refreshButton.textContent, COPY.en.retry);
-  assert.equal(en.appLink.textContent, COPY.en.app);
+  assert.equal(labelText(en.appLink), COPY.en.app);
   en.global.kubusPublicTakeover.fail();
   assert.equal(en.message.textContent, COPY.en.failure);
 });
 
-test('the Slovene section copy is the one the gateway emits (static parity)', () => {
+test('the copy is the one the gateway emits (static parity)', () => {
   const js = fs.readFileSync(TAKEOVER_JS, 'utf8');
   const php = fs.readFileSync(SEO_PROXY, 'utf8');
+  // The app link's wordmark is markup in the gateway and two constants in the script (bold italic, contract 1.10).
+  const appMarkup = { en: 'Open in art.<strong><em>kubus</em></strong>', sl: 'Odpri v art.<strong><em>kubusu</em></strong>' };
+  const appParts = { en: ['Open in art.', 'kubus'], sl: ['Odpri v art.', 'kubusu'] };
   for (const locale of ['en', 'sl']) {
-    for (const key of ['loading', 'failure', 'retry', 'app']) {
+    for (const key of ['loading', 'failure', 'retry']) {
       assert.ok(js.includes(COPY[locale][key]), `takeover script has ${locale} ${key}`);
       assert.ok(php.includes(COPY[locale][key]), `gateway has ${locale} ${key}`);
+    }
+    assert.ok(php.includes(appMarkup[locale]), `gateway has the ${locale} app label`);
+    assert.ok(js.includes(`"${appParts[locale][0]}"`) && js.includes(`"${appParts[locale][1]}"`), `takeover script has the ${locale} app label`);
+  }
+  assert.doesNotMatch(php, /THE WORLD IS OPENING|SVET UMETNOSTI SE ODPIRA|coming into focus|Go to app/);
+  assert.doesNotMatch(js, /coming into focus|Go to app|couldn't open/);
+});
+
+// Every shipped web file is scanned, not a hand-picked pair: the capability script once kept the retired copy in a comment.
+test('no shipped web file carries the retired app-link copy', () => {
+  const webDir = path.join(__dirname, '..', 'web');
+  const shipped = fs.readdirSync(webDir).filter((name) => /\.(?:js|php|html)$/.test(name));
+  assert.ok(shipped.includes('takeover_capability.js') && shipped.includes('seo-proxy.php'), 'the scan reaches the takeover files');
+  for (const name of shipped) {
+    const text = fs.readFileSync(path.join(webDir, name), 'utf8');
+    assert.doesNotMatch(text, /Go to app|Pojdi v aplikacijo/, `${name} carries the retired app-link copy`);
+  }
+});
+
+// The gateway and the takeover script must carry the contract strings exactly (6.2 takeover.*), not just contain them:
+// `includes` would pass a string that gained a period. The backend's copy is checked by lane B's tests.
+test('the gateway and the takeover script carry the contract copy word for word, without trailing punctuation', () => {
+  const php = fs.readFileSync(SEO_PROXY, 'utf8');
+  const js = fs.readFileSync(TAKEOVER_JS, 'utf8');
+  // Gateway: KUBUS_TAKEOVER_COPY holds the en block, then the sl block.
+  const phpBlocks = { en: /'en' => \[([^\]]*)\]/.exec(php)[1], sl: /'sl' => \[([^\]]*)\]/.exec(php)[1] };
+  // Script: the sl object literal comes before the en one in the copy selection.
+  const jsBlocks = [...js.matchAll(/pending: "([^"]*)",\s*failure: "([^"]*)",\s*retry: "([^"]*)"/g)];
+  assert.equal(jsBlocks.length, 2, 'the script has one copy block per locale');
+  const jsCopy = { sl: jsBlocks[0], en: jsBlocks[1] };
+  for (const locale of ['en', 'sl']) {
+    const phpValue = (key) => new RegExp(`'${key}' => '([^']*)'`).exec(phpBlocks[locale])[1];
+    const expected = { pending: COPY[locale].loading, failure: COPY[locale].failure, retry: COPY[locale].retry };
+    assert.equal(phpValue('pending'), expected.pending, `gateway ${locale} pending`);
+    assert.equal(phpValue('failure'), expected.failure, `gateway ${locale} failure`);
+    assert.equal(phpValue('retry'), expected.retry, `gateway ${locale} retry`);
+    assert.equal(jsCopy[locale][1], expected.pending, `script ${locale} pending`);
+    assert.equal(jsCopy[locale][2], expected.failure, `script ${locale} failure`);
+    assert.equal(jsCopy[locale][3], expected.retry, `script ${locale} retry`);
+    for (const value of [expected.failure, expected.retry]) {
+      assert.doesNotMatch(value, /[.!?]$/, `${locale} short copy carries no trailing punctuation: ${value}`);
     }
   }
 });
@@ -847,7 +925,7 @@ test('PHP gateway: the section is placed after the first header, else first in t
   assert.match(gateway, /\$insertAt = \$headerEnd \+ strlen\('<\/header>'\);/);
 });
 
-test('PHP gateway: the section markup carries the backend contract attributes and the Go to app route', () => {
+test('PHP gateway: the section markup carries the backend contract attributes and the app route', () => {
   const gateway = fs.readFileSync(SEO_PROXY, 'utf8');
   const markup = /function takeoverStatusMarkup[\s\S]*?\r?\n}\r?\n/.exec(gateway);
   assert.ok(markup, 'takeoverStatusMarkup exists');
@@ -974,7 +1052,9 @@ test('PHP gateway: actions use the backend accent token names and a distinct dis
   assert.doesNotMatch(css, /--color-primary|--color-on-primary/);
   assert.match(css, /var\(--color-accent,/);
   assert.match(css, /var\(--color-on-accent,/);
-  assert.match(css, /\[data-kubus-takeover-refresh\]:disabled\{border-style:dashed;[^}]*color:var\(--color-muted/);
+  // The disabled label takes the section's muted token, which follows the colour scheme (contract 1.6): a bare
+  // --color-muted with a retired fallback was a light-only grey in dark mode.
+  assert.match(css, /\[data-kubus-takeover-refresh\]:disabled\{border-style:dashed;[^}]*color:var\(--s-muted\)/);
   assert.doesNotMatch(css.replace(/@keyframes [\w-]+\{[^@]*?\}\}/g, '').replace(/#flutter-takeover-status(\[data-state=failed\])? \.(tg-|ts)[^{]*\{[^}]*\}/g, ''), /opacity/);
 });
 
@@ -1036,11 +1116,14 @@ test('capability: the class is set before any takeover script, and the handshake
 });
 
 for (const locale of ['en', 'sl']) {
-  test(`capability: 12 s without the takeover script enters the failed state with the ${locale} failure text, Retry and Go to app`, () => {
+  test(`capability: 12 s without the takeover script enters the failed state with the ${locale} failure text, Retry and Open in art.kubus`, () => {
     const page = runCapability({ locale });
+    const actions = page.status.querySelector('[data-kubus-takeover-actions]');
+    assert.equal(actions.style.display, 'none', 'pending: Retry and the app link are hidden, so the pending panel has no link');
     page.fireSafety();
     assert.equal(page.status.dataset.state, 'failed');
     assert.equal(page.status.hidden, false, 'the failed state is visible, not hidden by the pending-only rule');
+    assert.notEqual(actions.style.display, 'none', 'failed: the actions group with Retry and the app link is shown');
     assert.equal(page.status.querySelector('[data-kubus-takeover-message]').textContent, COPY[locale].failure);
     assert.equal(page.status.querySelector('[data-kubus-takeover-refresh]').textContent, COPY[locale].retry);
     const app = page.status.querySelector('[data-kubus-takeover-app]');
