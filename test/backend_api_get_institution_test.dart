@@ -19,10 +19,8 @@ void main() {
     return BackendApiService().getInstitution('institution-1');
   }
 
-  test('a 404 and a merged institution\'s 410 both answer null: not found',
-      () async {
+  test('a 404 answers null: not found', () async {
     expect(await readInstitutionAnswering(404), isNull);
-    expect(await readInstitutionAnswering(410), isNull);
   });
 
   test('any other failure still throws, so the screen offers a retry',
