@@ -3,11 +3,11 @@
   "sources": [
     {
       "path": "src/services/publicSiteHeader.js",
-      "sha256": "46f0cd697061d4a4c9c41e5cc9414f63a4aba92913bcd1054ba707b178f20abb"
+      "sha256": "0cf2dc730b0519e54dfad8783419189258f5cf735538a35ce9504748b3a071ac"
     },
     {
       "path": "src/services/publicLocaleStrings.js",
-      "sha256": "407411d823940a3212d692a760111e8bfae5624ea7193774f7b07590b2b9b20d"
+      "sha256": "1d4294aa7ac513be8e6391951578787df12114ea06ab31dbf66759325d638d6f"
     },
     {
       "path": "src/services/seoBrandFonts.js",
