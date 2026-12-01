@@ -3254,6 +3254,7 @@
   "commentLikeTooltip": "Like comment",
   "commentUnlikeTooltip": "Unlike comment",
   "artworkNotFound": "Artwork not found",
+  "publicEntityNotFoundMessage": "Oops, this is no longer on kubus. But there is a lot of art that is. Come and find some.",
   "web3DashboardComingSoon": "Web3 dashboard - coming soon",
   "artDetailLoadingTitle": "Loading artwork",
   "artDetailTitle": "Artwork",
@@ -8224,5 +8225,15 @@
   },
   "artworkPublishHeldWithdrawn": "An editor withdrew this artwork. Only an editorial decision can restore it.",
   "artworkPublishHeldInReview": "This artwork is waiting for editorial review. It can be published once it is approved.",
-  "artworkPublishHeldGeneric": "This artwork is on editorial hold and cannot be published yet."
+  "artworkPublishHeldGeneric": "This artwork is on editorial hold and cannot be published yet.",
+  "publicLinksCity": "City",
+  "publicLinksNearbyArtworks": "Nearby artworks",
+  "publicLinksMoreByArtist": "More by this artist",
+  "publicLinksInstitutionsWithArtwork": "Institutions with this artwork",
+  "publicLinksNearbyInstitutions": "Nearby institutions",
+  "publicLinksOtherInstitutionsInCity": "Other institutions in this city",
+  "publicLinksArtworksHere": "Artworks here",
+  "publicLinksCityInstitutions": "Institutions",
+  "publicLinksCityArtworks": "Artworks",
+  "publicLinksCityEmpty": "Nothing is listed in this city yet."
 }
