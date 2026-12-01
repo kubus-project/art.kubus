@@ -52,12 +52,14 @@ Widget buildSpatialViewer({
   String? posterUrl,
   VoidCallback? onEscape,
   Future<Uint8List> Function()? privateBytes,
+  ValueChanged<bool>? onPrivatePreviewResult,
 }) =>
     WebSpatialViewer(
       content: content,
       posterUrl: posterUrl,
       onEscape: onEscape,
       privateBytes: privateBytes,
+      onPrivatePreviewResult: onPrivatePreviewResult,
     );
 
 class WebSpatialViewer extends StatefulWidget {
@@ -66,6 +68,7 @@ class WebSpatialViewer extends StatefulWidget {
     this.posterUrl,
     this.onEscape,
     this.privateBytes,
+    this.onPrivatePreviewResult,
     super.key,
   });
 
@@ -75,6 +78,7 @@ class WebSpatialViewer extends StatefulWidget {
   /// Relayed Escape; see [SpatialViewer.onEscape].
   final VoidCallback? onEscape;
   final Future<Uint8List> Function()? privateBytes;
+  final ValueChanged<bool>? onPrivatePreviewResult;
 
   @override
   State<WebSpatialViewer> createState() => _WebSpatialViewerState();
@@ -235,7 +239,7 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
   /// The current tier failed: try the next default tier, else show the failure.
   void _fail() {
     _timeout?.cancel();
-    if (!mounted) return;
+    if (!mounted || _session.status != SpatialWebLoadStatus.loading) return;
     _releaseBytes();
     final fallback = _session.onFailed();
     setState(() {});
@@ -247,6 +251,9 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
       _interactive = false;
       _iframe.style.visibility = 'hidden';
       _iframe.src = 'about:blank';
+      if (widget.privateBytes != null) {
+        widget.onPrivatePreviewResult?.call(false);
+      }
     }
   }
 
@@ -276,12 +283,19 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
       _session.onViewerReady();
       unawaited(_sendLoad());
     } else if (message == 'ready') {
+      if (_session.status != SpatialWebLoadStatus.loading ||
+          _objectUrl == null) {
+        return;
+      }
       _timeout?.cancel();
       // The viewer has parsed the bytes; the object URL has done its job.
       _revokeObjectUrl();
       setState(_session.onLoaded);
       if (_session.status == SpatialWebLoadStatus.ready) {
         _iframe.style.visibility = 'visible';
+        if (widget.privateBytes != null) {
+          widget.onPrivatePreviewResult?.call(true);
+        }
       }
     } else if (message.startsWith('error:')) {
       _fail();

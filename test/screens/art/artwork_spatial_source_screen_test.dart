@@ -498,10 +498,15 @@ void main() {
 
   // The attempt card's review action opens the review, and the attempt is read
   // again when the artist comes back.
-  testWidgets('an awaiting review offers one action that opens the review',
+  testWidgets('polling pauses during mask review and refreshes on return',
       (tester) async {
+    var sourceReads = 0;
+    var statusReads = 0;
     api.setHttpClient(MockClient((request) async {
-      if (request.url.path.endsWith('/sources')) return sources();
+      if (request.url.path.endsWith('/sources')) {
+        sourceReads++;
+        return sources();
+      }
       if (request.url.path ==
           '/api/spatial/reconstructions/attempt-1/mask-review') {
         return ok({
@@ -510,6 +515,7 @@ void main() {
           'images': <Object>[],
         });
       }
+      statusReads++;
       return ok({
         'remoteProcessingEnabled': true,
         'reconstruction': maskAttempt('preparing',
@@ -537,7 +543,16 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await settle(tester);
-    expect(find.byType(ArtworkSpatialMaskReviewScreen), findsOneWidget);
+    final review = find.byType(ArtworkSpatialMaskReviewScreen);
+    expect(review, findsOneWidget);
+    expect((sourceReads, statusReads), (1, 1));
+    await tester.pump(const Duration(seconds: 11));
+    await settle(tester);
+    expect((sourceReads, statusReads), (1, 1));
+    Navigator.of(tester.element(review)).pop();
+    await tester.pumpAndSettle();
+    await settle(tester);
+    expect((sourceReads, statusReads), (2, 2));
     await unmount(tester);
   });
 

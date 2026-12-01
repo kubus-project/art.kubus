@@ -25,11 +25,16 @@ class ArtworkSpatialReviewScreen extends StatefulWidget {
     required this.draft,
     required this.accountKey,
     this.posterUrl,
+    this.reconstructionId,
     @visibleForTesting this.viewerBuilder,
     super.key,
   });
 
   final SpatialUploadDraft draft;
+
+  /// Identifies the reconstruction's candidate endpoint. Prepared uploads use
+  /// the artwork's draft endpoint instead.
+  final String? reconstructionId;
 
   /// The account the opening screen belongs to, passed by that screen. The
   /// review is bound to it, not to whoever holds the session when this route is
@@ -47,6 +52,7 @@ class ArtworkSpatialReviewScreen extends StatefulWidget {
     KubusNodeService nodeService,
     Future<Uint8List> Function() privateBytes,
     String? posterUrl,
+    ValueChanged<bool> onPrivatePreviewResult,
   )? viewerBuilder;
 
   @override
@@ -90,9 +96,9 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   /// an earlier view can tell that its view is no longer on screen.
   int _previewAttempt = 0;
 
-  /// The variants whose private bytes were fetched, checked against their
-  /// digest, and shown in this session. When the candidate has a lightweight
-  /// companion, the submit stays closed until both are in here (contract 4.2).
+  /// The variants whose digest-checked bytes the viewer confirmed it loaded.
+  /// When the candidate has a lightweight companion, both must be in here
+  /// before submit (contract 4.2).
   final Set<String> _openedVariants = <String>{};
 
   /// The variant names the backend accepts in `variantsReviewed`.
@@ -140,7 +146,8 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
 
   /// Counts the reads started. Only the latest read may change the screen.
   int _readSerial = 0;
-  SpatialUploadDraft get _draft => widget.draft;
+  late SpatialUploadDraft _draft = widget.draft;
+  bool _reloadDraft = false;
 
   /// The companion of the candidate, when it is complete. A candidate
   /// without one is reviewed in its full file alone.
@@ -160,6 +167,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   bool get _variantsOpened =>
       _lightweight == null ||
       (_openedDigest != null &&
+          _openedDigest == _candidateDigest &&
           _openedVariants.contains(_variantFull) &&
           _openedVariants.contains(_variantLightweight));
 
@@ -227,20 +235,50 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
       _busy = true;
       _failed = false;
       _variantsRefused = false;
-      _candidateChanged = false;
+      if (!_reloadDraft) _candidateChanged = false;
     });
+    bool canApplyRead() {
+      if (serial != _readSerial) return false;
+      if (_readable) return true;
+      _readDue = true;
+      return false;
+    }
+
     try {
-      final details = await _api.getSpatialDraftReview(_draft);
-      if (serial != _readSerial) return;
-      if (!_readable) {
-        _readDue = true;
-        return;
+      var draft = _draft;
+      var details =
+          _reloadDraft ? null : await _api.getSpatialDraftReview(draft);
+      if (!canApplyRead()) return;
+      final digest = _digestOf(details?['candidateDigest']);
+      if (_candidateDigest != null &&
+          digest != null &&
+          digest != _candidateDigest) {
+        setState(_invalidateDraftReview);
       }
-      final prior = details['submission'] as Map<String, dynamic>?;
-      final markers = (details['markers'] as List).cast<Map<String, dynamic>>();
+      if (_reloadDraft) {
+        final artwork = draft.artworkId;
+        final reconstruction = widget.reconstructionId;
+        final current = reconstruction == null
+            ? await _api.getSpatialUploadDraft(artwork)
+            : await _api.getSpatialReconstructionCandidate(
+                artwork, reconstruction);
+        if (!canApplyRead()) return;
+        if (current == null || !current.ready || current.artworkId != artwork) {
+          throw const FormatException(
+              'Current spatial candidate is unavailable');
+        }
+        draft = current;
+        details = await _api.getSpatialDraftReview(draft);
+        if (!canApplyRead()) return;
+      }
+      final review = details!;
+      final prior = review['submission'] as Map<String, dynamic>?;
+      final markers = (review['markers'] as List).cast<Map<String, dynamic>>();
       setState(() {
-        _details = details;
-        _candidateDigest = _digestOf(details['candidateDigest']);
+        _draft = draft;
+        _reloadDraft = false;
+        _details = review;
+        _candidateDigest = _digestOf(review['candidateDigest']);
         _markerId = prior?['markerId'] as String? ??
             (markers.length == 1 ? markers.single['id'] as String : null);
         _captureDate =
@@ -270,40 +308,45 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     }
   }
 
-  Future<Uint8List> _preview() async {
-    if (!_readable) throw StateError('Spatial preview session changed');
-    final lightweight = _previewIsLightweight;
-    final shown = _previewDraft;
-    // The candidate the read named when this request started. The variant is
-    // counted for that candidate, and the submit names it (see _countOpened).
-    final digest = _candidateDigest;
-    // The view this request was made for. The artist may have moved to the
-    // other variant, asked for a retry, or closed the preview while the bytes
-    // were in flight. Only a request whose view is still on screen may change
-    // the screen or count its variant as opened. Bytes that arrive after the
-    // artist has moved on were never shown, so they are not a review of that
-    // variant, however well they verify.
-    final attempt = _previewAttempt;
-    bool onScreen() => _readable && _showPreview && attempt == _previewAttempt;
-    try {
-      final bytes =
-          await _api.getSpatialDraftPreview(_draft, lightweight: lightweight);
-      if (!_readable ||
-          crypto.sha256.convert(bytes).toString() != shown.sha256) {
-        throw StateError('Spatial preview could not be verified');
-      }
-      // Only bytes that match the digest, and only while their view is on
-      // screen, count as opened: the artist looked at them, and the backend
-      // checks the same digests on submit.
-      if (onScreen()) {
-        _countOpened(lightweight ? _variantLightweight : _variantFull, digest);
-        setState(() => _previewFailed = false);
-      }
-      return bytes;
-    } catch (_) {
-      if (onScreen()) setState(() => _previewFailed = true);
-      rethrow;
+  void _invalidateDraftReview() {
+    _reloadDraft = true;
+    _candidateChanged = true;
+    _details = null;
+    _candidateDigest = null;
+    _openedDigest = null;
+    _openedVariants.clear();
+    _showPreview = false;
+    _previewFailed = false;
+    _lightweightChoice = null;
+    _previewAttempt++;
+  }
+
+  /// Matches acknowledgements to the exact candidate and view that loaded it.
+  bool _isCurrentPreview(int attempt, String? digest) =>
+      _readable &&
+      _showPreview &&
+      attempt == _previewAttempt &&
+      digest == _candidateDigest;
+
+  Future<Uint8List> _preview({
+    required SpatialUploadDraft draft,
+    required SpatialUploadDraft shown,
+    required bool lightweight,
+    required int attempt,
+    required String? digest,
+  }) async {
+    if (!_isCurrentPreview(attempt, digest)) {
+      throw StateError('Spatial preview session changed');
     }
+    final bytes = await _api.getSpatialDraftPreview(
+      draft,
+      lightweight: lightweight,
+    );
+    if (!_isCurrentPreview(attempt, digest) ||
+        crypto.sha256.convert(bytes).toString() != shown.sha256) {
+      throw StateError('Spatial preview could not be verified');
+    }
+    return bytes;
   }
 
   /// Shows one of the two variants. Tapping the variant already on screen
@@ -432,16 +475,17 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
       // here must be opened again before a submit can be enabled, whichever
       // session the refusal came in. Without this the same submit would be
       // refused again.
-      if (refused || changed) {
+      if (changed) {
+        setState(() {
+          _invalidateDraftReview();
+          _busy = false;
+        });
+        await _refresh();
+        return;
+      }
+      if (refused) {
         _openedVariants.clear();
         _openedDigest = null;
-      }
-      if (changed && _readable) {
-        setState(() => _busy = false);
-        await _refresh();
-        // The line says so after the read, because a read clears it.
-        if (mounted && _readable) setState(() => _candidateChanged = true);
-        return;
       }
       setState(() {
         // The refusal is shown only in the artist's own session. The busy flag
@@ -505,8 +549,28 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
       ],
     );
     final builder = widget.viewerBuilder;
+    final draft = _draft;
+    final attempt = _previewAttempt;
+    final digest = _candidateDigest;
     final viewerKey =
-        '${prior?['id'] ?? _draft.id}-${light ? 'light' : 'full'}-$_previewAttempt';
+        '${prior?['id'] ?? draft.id}-${light ? 'light' : 'full'}-$attempt';
+    Future<Uint8List> loadBytes() => _preview(
+          draft: draft,
+          shown: shown,
+          lightweight: light,
+          attempt: attempt,
+          digest: digest,
+        );
+    void onResult(bool ready) {
+      if (!_isCurrentPreview(attempt, digest)) return;
+      setState(() {
+        _previewFailed = !ready;
+        if (ready) {
+          _countOpened(light ? _variantLightweight : _variantFull, digest);
+        }
+      });
+    }
+
     return [
       if (light)
         Padding(
@@ -520,12 +584,13 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
           child: builder != null
               ? KeyedSubtree(
                   key: ValueKey(viewerKey),
-                  child: builder(
-                      content, node.service, _preview, widget.posterUrl))
+                  child: builder(content, node.service, loadBytes,
+                      widget.posterUrl, onResult))
               : SpatialViewer(
                   key: ValueKey(viewerKey),
                   nodeService: node.service,
-                  privateBytes: _preview,
+                  privateBytes: loadBytes,
+                  onPrivatePreviewResult: onResult,
                   posterUrl: widget.posterUrl,
                   content: content,
                 )),
@@ -629,7 +694,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
               children: [
                 if (details?['artworkTitle'] case final String title)
                   Text(title, style: Theme.of(context).textTheme.titleLarge),
-                Text(_draft.fileName),
+                if (!_reloadDraft) Text(_draft.fileName),
                 if (status != null)
                   Semantics(liveRegion: true, child: Text(status)),
                 if (prior?['decisionNote'] case final String note
@@ -651,13 +716,15 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                 Wrap(spacing: KubusSpacing.sm, children: [
                   if (node != null)
                     OutlinedButton(
-                        onPressed: () => setState(() {
-                              _showPreview = !_showPreview;
-                              _previewFailed = false;
-                              // A request for the view that was closed must
-                              // not count once the preview is open again.
-                              _previewAttempt++;
-                            }),
+                        onPressed: _busy || details == null
+                            ? null
+                            : () => setState(() {
+                                  _showPreview = !_showPreview;
+                                  _previewFailed = false;
+                                  // A request for the view that was closed must
+                                  // not count once the preview is open again.
+                                  _previewAttempt++;
+                                }),
                         child: Text(_showPreview
                             ? l10n.spatialReviewClosePreview
                             : l10n.spatialReviewPreview)),
@@ -677,7 +744,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                       child: Text(l10n.spatialReviewNewCandidate),
                     ),
                   ),
-                if (_showPreview && node != null)
+                if (_showPreview && node != null && details != null)
                   ..._previewSection(l10n, node, prior),
                 if (editable && grant?['status'] != 'active')
                   Text(l10n.spatialReviewGrantRequired),

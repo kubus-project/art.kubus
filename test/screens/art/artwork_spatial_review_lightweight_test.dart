@@ -24,11 +24,13 @@ class _FakeViewer extends StatefulWidget {
   const _FakeViewer({
     required this.content,
     required this.privateBytes,
+    required this.onResult,
     required this.poster,
   });
 
   final SpatialContent content;
   final Future<Uint8List> Function() privateBytes;
+  final ValueChanged<bool> onResult;
   final String? poster;
 
   @override
@@ -42,9 +44,13 @@ class _FakeViewerState extends State<_FakeViewer> {
   void initState() {
     super.initState();
     widget.privateBytes().then((bytes) {
-      if (mounted) setState(() => _text = 'loaded ${bytes.length}');
+      if (!mounted) return;
+      setState(() => _text = 'loaded ${bytes.length}');
+      widget.onResult(true);
     }, onError: (Object _) {
-      if (mounted) setState(() => _text = 'viewer failed');
+      if (!mounted) return;
+      setState(() => _text = 'viewer failed');
+      widget.onResult(false);
     });
   }
 
@@ -154,8 +160,12 @@ void main() {
             draft: draft,
             accountKey: api.authAccountKey,
             posterUrl: 'https://example.test/poster.jpg',
-            viewerBuilder: (content, node, privateBytes, poster) => _FakeViewer(
-                content: content, privateBytes: privateBytes, poster: poster),
+            viewerBuilder: (content, node, privateBytes, poster, onResult) =>
+                _FakeViewer(
+                    content: content,
+                    privateBytes: privateBytes,
+                    poster: poster,
+                    onResult: onResult),
           ),
         ),
       ));

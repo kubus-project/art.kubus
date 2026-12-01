@@ -47,7 +47,9 @@ class ArtworkSpatialSourceScreen extends StatefulWidget {
 }
 
 class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
-    with SpatialAccountRebuild<ArtworkSpatialSourceScreen> {
+    with
+        SpatialAccountRebuild<ArtworkSpatialSourceScreen>,
+        WidgetsBindingObserver {
   final _api = BackendApiService();
   // Bound to the account the opening screen belongs to, not the session epoch:
   // a same-account token refresh during an upload must not stop the upload.
@@ -60,7 +62,10 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   bool _busy = false;
   bool _paused = false;
   bool _transferring = false;
-  bool _failed = false;
+  bool _refreshFailed = false;
+  bool _actionFailed = false;
+  bool _routeCurrent = false;
+  bool _foreground = true;
   bool _overLimit = false;
 
   /// Whether requests may be sent and their answers shown. While another
@@ -74,67 +79,94 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
       _api.isSessionOfAccount(_accountKey) &&
       _api.authAccountKey == _accountKey;
 
-  /// Whether the attempt must be read again once the session is the screen's
-  /// own: the screen opened, or a read ended, while another account held it.
+  /// A refresh is owed when this route becomes readable and visible again.
   bool _readDue = false;
   String get _artwork => widget.artworkId;
   SpatialReconstruction? get _attempt => _status?.reconstruction;
   bool get _locked => _attempt?.active == true;
 
+  bool get _canRefresh => _readable && _routeCurrent && _foreground;
+
   @override
   void initState() {
     super.initState();
-    _refresh();
+    final binding = WidgetsBinding.instance;
+    final lifecycle = binding.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    binding.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (_routeCurrent == current) return;
+    _routeCurrent = current;
+    _visibilityChanged();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final foreground = state == AppLifecycleState.resumed;
+    if (_foreground == foreground) return;
+    _foreground = foreground;
+    _visibilityChanged();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
     super.dispose();
   }
 
-  // An attempt runs for minutes to hours on another Node; follow it while it is active.
+  void _visibilityChanged() {
+    _poll?.cancel();
+    _readDue = true;
+    if (_canRefresh && !_busy) unawaited(_refresh());
+  }
+
+  // Follow an active attempt only while the artist can see this route.
   void _schedulePoll() {
     _poll?.cancel();
-    if (_locked && _readable) {
+    if (_locked && _canRefresh && !_busy) {
       _poll = Timer(const Duration(seconds: 10), _refresh);
     }
   }
 
-  // While the session is another account's, a poll pass finds no session and
-  // does not schedule the next one, so the poll stops. The announced change back
-  // to this account restarts it here, and the rebuild alone would not: the
-  // attempt would then stay as it was when the session was lost. A screen that
-  // opened, or whose read ended, while another account held the session has no
-  // read to show, so the read is made now, and it starts the poll itself.
   @override
   void onAccountIdentityChanged() {
-    if (_readDue && _readable) {
-      _refresh();
-      return;
+    if (_readDue && _canRefresh && !_busy) {
+      unawaited(_refresh());
+    } else {
+      _schedulePoll();
     }
-    _schedulePoll();
   }
 
   Future<void> _refresh() async {
-    if (!_readable) {
+    if (!_canRefresh || _busy) {
       _readDue = true;
       return;
     }
+    _poll?.cancel();
     _readDue = false;
     setState(() => _busy = true);
     try {
       final intake = await _api.getSpatialSourceIntake(_artwork);
+      if (!_canRefresh) {
+        _readDue = true;
+        return;
+      }
       final status =
           intake == null ? null : await _api.getSpatialReconstruction(_artwork);
-      if (!_readable) {
+      if (!_canRefresh) {
         _readDue = true;
         return;
       }
       setState(() {
         _intake = intake;
         _status = status;
-        _failed = false;
+        _refreshFailed = false;
         _accepted = intake?.workspaceId != null;
         _progress
           ..clear()
@@ -142,14 +174,18 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
               .map((file) => MapEntry(file.id, file)));
       });
     } catch (_) {
-      if (_readable) {
-        setState(() => _failed = true);
+      if (_canRefresh) {
+        setState(() => _refreshFailed = true);
       } else {
         _readDue = true;
       }
     } finally {
       _endBusy();
-      if (_readable) _schedulePoll();
+      if (_readDue && _canRefresh) {
+        unawaited(_refresh());
+      } else {
+        _schedulePoll();
+      }
     }
   }
 
@@ -170,12 +206,12 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     }
     setState(() {
       _busy = true;
-      _failed = false;
+      _actionFailed = false;
     });
     try {
       await _api.startSpatialReconstruction(_artwork, workspaceId, revision);
     } catch (_) {
-      if (_readable) setState(() => _failed = true);
+      if (_readable) setState(() => _actionFailed = true);
     } finally {
       _endBusy();
       await _refresh();
@@ -185,11 +221,14 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   Future<void> _cancelReconstruction() async {
     final attempt = _attempt;
     if (!_readable || _busy || attempt == null) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _actionFailed = false;
+    });
     try {
       await _api.cancelSpatialReconstruction(_artwork, attempt.id);
     } catch (_) {
-      if (_readable) setState(() => _failed = true);
+      if (_readable) setState(() => _actionFailed = true);
     } finally {
       _endBusy();
       await _refresh();
@@ -199,17 +238,25 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   Future<void> _openCandidate() async {
     final attempt = _attempt;
     if (!_readable || _busy || attempt == null) return;
+    setState(() {
+      _busy = true;
+      _actionFailed = false;
+    });
     try {
       final draft =
           await _api.getSpatialReconstructionCandidate(_artwork, attempt.id);
-      if (!mounted || !_readable) return;
-      await Navigator.of(context).push(MaterialPageRoute<void>(
+      if (!mounted || !_canRefresh) return;
+      unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => ArtworkSpatialReviewScreen(
               draft: draft,
               accountKey: _accountKey,
-              posterUrl: widget.posterUrl)));
+              reconstructionId: attempt.id,
+              posterUrl: widget.posterUrl))));
     } catch (_) {
-      if (_readable) setState(() => _failed = true);
+      if (_readable) setState(() => _actionFailed = true);
+    } finally {
+      _endBusy();
+      if (_readDue && _canRefresh) unawaited(_refresh());
     }
   }
 
@@ -220,12 +267,12 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     if (!_readable || _busy || attempt == null) return;
     // The review belongs to the account this screen belongs to. It is passed
     // on, because the review reads the live session when it is built.
+    setState(() => _actionFailed = false);
     await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
         builder: (_) => ArtworkSpatialMaskReviewScreen(
               reconstructionId: attempt.id,
               accountKey: _accountKey,
             )));
-    await _refresh();
   }
 
   String _statusText(AppLocalizations l10n, SpatialReconstruction attempt) {
@@ -406,7 +453,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     if (!_readable || _busy || !_accepted || intake == null) return;
     setState(() {
       _busy = true;
-      _paused = _failed = _overLimit = false;
+      _paused = _actionFailed = _overLimit = false;
     });
     try {
       final files = await widget.pickMedia();
@@ -451,7 +498,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
         }
       }
     } catch (_) {
-      if (_readable && !_paused) setState(() => _failed = true);
+      if (_readable && !_paused) setState(() => _actionFailed = true);
     } finally {
       // The transfer flag and the busy flag are the screen's own: both are
       // cleared whatever the session has become, as _endBusy explains.
@@ -465,31 +512,29 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     final workspaceId = _intake?.workspaceId;
     if (!_readable || _busy || workspaceId == null) return;
     final l10n = AppLocalizations.of(context)!;
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.spatialSourceDelete),
-        content: Text(file?.name ?? l10n.spatialSourceDeleteConfirmation),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(l10n.commonCancel)),
-          FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(l10n.spatialSourceDelete)),
-        ],
-      ),
-    );
-    if (confirm != true || !_readable) return;
-    setState(() {
-      _busy = true;
-      _failed = false;
-    });
+    setState(() => _busy = true);
     try {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(l10n.spatialSourceDelete),
+          content: Text(file?.name ?? l10n.spatialSourceDeleteConfirmation),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text(l10n.commonCancel)),
+            FilledButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: Text(l10n.spatialSourceDelete)),
+          ],
+        ),
+      );
+      if (confirm != true || !_readable) return;
+      setState(() => _actionFailed = false);
       await _api.deleteSpatialSourceWorkspace(_artwork, workspaceId,
           fileId: file?.id);
     } catch (_) {
-      if (_readable) setState(() => _failed = true);
+      if (_readable) setState(() => _actionFailed = true);
     } finally {
       _endBusy();
       await _refresh();
@@ -523,7 +568,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
                       l10n.spatialSourceProviderDisclosure),
                 ),
               if (_busy) const InlineLoading(height: 4),
-              if (_failed || _overLimit)
+              if (_refreshFailed || _actionFailed || _overLimit)
                 Semantics(
                     liveRegion: true,
                     child: Text(_overLimit

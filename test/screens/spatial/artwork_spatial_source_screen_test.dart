@@ -95,6 +95,7 @@ void main() {
   // Holds the cancel answer until a test releases it, so a session can end
   // while the cancel is in flight.
   Completer<void>? cancelGate;
+  var cancelFails = false;
 
   int attemptReads() => requests
       .where((request) =>
@@ -110,6 +111,7 @@ void main() {
     requests = [];
     attemptStatus = _processing;
     cancelGate = null;
+    cancelFails = false;
     api.setHttpClient(MockClient((request) async {
       requests.add(request);
       if (request.method == 'GET' && request.url.path == _sourcesPath) {
@@ -121,6 +123,7 @@ void main() {
       if (request.method == 'POST' &&
           request.url.path == '$_attemptPath/attempt-1/cancel') {
         if (cancelGate != null) await cancelGate!.future;
+        if (cancelFails) return http.Response('{}', 409);
         return _json(attemptStatus['reconstruction'] as Map<String, dynamic>);
       }
       return http.Response('{}', 404);
@@ -201,6 +204,46 @@ void main() {
     await settle(tester);
     expect(attemptReads(), 2,
         reason: 'the poll runs again once the session is the screen\'s own');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('polling pauses in the background and refreshes on resume',
+      (tester) async {
+    await mount(tester);
+    expect(attemptReads(), 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 11));
+    await settle(tester);
+    expect(attemptReads(), 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(attemptReads(), 2);
+    await tester.pump(const Duration(seconds: 11));
+    await settle(tester);
+    expect(attemptReads(), 3);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'successful refreshes preserve a failed action until another action',
+      (tester) async {
+    cancelFails = true;
+    await mount(tester);
+    final failure = find.text(
+        'Could not complete the request. Any saved upload progress is kept.');
+    await tester.tap(find.text(_cancelLabel));
+    await settle(tester);
+    expect(attemptReads(), 2, reason: 'cancel refreshed the attempt');
+    expect(failure, findsOneWidget);
+    await tester.pump(const Duration(seconds: 11));
+    await settle(tester);
+    expect(attemptReads(), 3);
+    expect(failure, findsOneWidget, reason: 'polling cannot erase the error');
+
+    cancelFails = false;
+    await tester.tap(find.text(_cancelLabel));
+    await settle(tester);
+    expect(failure, findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

@@ -13,6 +13,7 @@ Widget buildSpatialViewer({
   String? posterUrl,
   VoidCallback? onEscape,
   Future<Uint8List> Function()? privateBytes,
+  ValueChanged<bool>? onPrivatePreviewResult,
 }) {
   final variant = content.variants
           .where((item) => item.role == 'spatial_mobile')

@@ -19,6 +19,7 @@ class SpatialViewer extends StatelessWidget {
     this.posterUrl,
     this.onEscape,
     this.privateBytes,
+    this.onPrivatePreviewResult,
   });
 
   final SpatialContent content;
@@ -32,6 +33,10 @@ class SpatialViewer extends StatelessWidget {
   final VoidCallback? onEscape;
   final Future<Uint8List> Function()? privateBytes;
 
+  /// Web-only result for [privateBytes]. True after the renderer acknowledges
+  /// loading the bytes, false after a download or renderer failure.
+  final ValueChanged<bool>? onPrivatePreviewResult;
+
   @override
   Widget build(BuildContext context) => implementation.buildSpatialViewer(
         context: context,
@@ -40,5 +45,6 @@ class SpatialViewer extends StatelessWidget {
         posterUrl: posterUrl,
         onEscape: onEscape,
         privateBytes: privateBytes,
+        onPrivatePreviewResult: onPrivatePreviewResult,
       );
 }
