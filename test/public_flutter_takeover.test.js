@@ -890,6 +890,20 @@ test('the pending panel shows no actions and no link; the failed state shows the
   }
 });
 
+// Ruling 54 and 59: a wish recorded in the gap before the reveal timer runs keeps its opening message. A section the script
+// creates is revealed on a 0 ms timer that writes the message; a click in that gap must not be overwritten by the loading text.
+test('a wish recorded before the reveal timer keeps the opening message, not the loading text', () => {
+  for (const locale of ['en', 'sl']) {
+    const page = buildPage(locale, { status: 'none', control: 'new', skipInitialTick: true });
+    assert.equal(page.message.textContent, '', 'the revealed section starts with an empty message');
+    page.control.dispatch('click');
+    page.advance(0);
+    assert.equal(page.status.dataset.state, 'loading', 'the takeover is still pending');
+    assert.equal(page.control.getAttribute('data-state'), 'opening', 'the wish is recorded');
+    assert.equal(labelText(page.message), OPENING[locale], 'the wish keeps its opening text when the reveal timer runs');
+  }
+});
+
 test('the app link keeps a safe same-origin path from the markup', () => {
   const page = buildPage('en', { appHref: '/community?lang=en' });
   assert.equal(page.appLink.getAttribute('href'), '/community?lang=en');
