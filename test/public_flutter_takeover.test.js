@@ -1658,7 +1658,7 @@ test('ruling 55 and 64: the gateway panel link is the entity app address with re
   assert.match(markup[0], /' data-app-href="' \. \$href \. '" hidden>'/);
   assert.match(markup[0], /data-kubus-takeover-app href="' \. \$href \. '" rel="nofollow">/);
   assert.match(markup[0], /data-opening-text="' \. takeoverEscape\(\$copy\['opening'\]\) \. '"/);
-  assert.match(php, /'app' => '\/app\/' \. \$locale \. '\/' \. \$segment \. '\/' \. rawurlencode\(\$id\)/, 'the target carries the entity address');
+  assert.match(php, /'app' => '\/app\/' \. \$locale \. '\/' \. \$segment \. '\/' \. strtr\(rawurlencode\(trim\(\$id\)\)/, 'the target carries the entity address, encoded as the backend encodes it');
 });
 
 // ---------------------------------------------------------------------------------------------------------------
