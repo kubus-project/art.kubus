@@ -113,7 +113,22 @@ function sendGatewayError(int $status): void
     echo '<!doctype html><html lang="' . $locale . '"><head><meta charset="utf-8">';
     echo '<meta name="viewport" content="width=device-width,initial-scale=1">';
     echo '<meta name="robots" content="noindex, follow">';
-    echo '<title>' . $safeTitle . ' | art.kubus</title></head><body>';
+    echo '<title>' . $safeTitle . ' | art.kubus</title>';
+    echo '<style>'
+        . ':root{color-scheme:light dark;--k-ground:#EAECE7;--k-fg:#11181B;--k-secondary:#465357;--k-active:#1F5FD0;--k-member-app:#92278F}'
+        . '@media(prefers-color-scheme:dark){:root{--k-ground:#090C0E;--k-fg:#EAECE7;--k-secondary:#A3AFB3;--k-active:#3F83FF;--k-member-app:#C77DD0}}'
+        . 'body{--k-gutter:40px;margin:0;background:var(--k-ground);color:var(--k-fg);font:400 17px/1.45 system-ui,sans-serif}'
+        . 'main{box-sizing:border-box;max-width:calc(78rem + 2 * var(--k-gutter));padding:55px var(--k-gutter) 89px}'
+        . 'h1{margin:0;font:800 clamp(34px,4.2vw,55px)/1.05 system-ui,sans-serif}'
+        . 'p{margin:21px 0 0;max-width:60ch;color:var(--k-secondary);font-size:21px}'
+        . 'p+p{margin-top:55px;font-size:17px}'
+        . 'a{position:relative;display:inline-flex;align-items:center;min-height:44px;padding-inline-start:21px;color:var(--k-fg);font-weight:600;text-underline-offset:5px}'
+        . 'a::before{content:"";position:absolute;inset-inline-start:0;top:calc(50% - 8px);width:9px;height:10.4px;background:var(--k-member-app);transform:skewY(30deg);transform-origin:0 0}'
+        . 'a:hover{text-decoration-thickness:2px}'
+        . 'a:hover::before,a:focus-visible::before{transform:translate(3px,-3px) skewY(30deg)}'
+        . 'a:focus-visible{outline:2px solid var(--k-active);outline-offset:6px}'
+        . '@media(max-width:760px){body{--k-gutter:21px}main{padding-block:34px 55px}h1{font-size:34px}p+p{margin-top:34px}}'
+        . '</style></head><body>';
     echo '<main><h1>' . $safeTitle . '</h1><p>' . $safeMessage . '</p>';
     echo '<p><a href="' . $browsePath . '">' . htmlspecialchars($browseLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</a></p></main></body></html>';
     exit;
@@ -244,7 +259,7 @@ function injectTakeoverShell(string $html, array $target): ?string
     $type = takeoverEscape((string) $target['type']);
     $id = takeoverEscape((string) $target['id']);
     $path = takeoverEscape((string) $target['path']);
-    $takeoverStyle = '<base href="/"><style id="kubus-takeover-edge-style">#flutter-host{position:fixed;inset:0;width:100%;height:100%;z-index:1000;visibility:visible;opacity:1;pointer-events:none;background:inherit}#public-document{position:relative;z-index:1001;min-height:100vh;background:inherit;opacity:1;transition:opacity 200ms ease}html.kubus-takeover-active #flutter-host{pointer-events:auto}html.kubus-takeover-active #public-document{opacity:0;pointer-events:none}html.kubus-takeover-complete #public-document{visibility:hidden}@media(prefers-reduced-motion:reduce){#public-document{transition-duration:.01ms!important}}' . KUBUS_TAKEOVER_STATUS_CSS . '</style>';
+    $takeoverStyle = '<base href="/"><style id="kubus-takeover-edge-style">#flutter-takeover-status{font-size:16px}#public-document{display:flex;flex-direction:column;flex:1 0 auto}#flutter-host{position:fixed;inset:0;width:100%;height:100%;z-index:1000;visibility:visible;opacity:1;pointer-events:none;background:inherit}#public-document{position:relative;z-index:1001;min-height:100vh;background:inherit;opacity:1;transition:opacity 200ms ease}html.kubus-takeover-active #flutter-host{pointer-events:auto}html.kubus-takeover-active #public-document{opacity:0;pointer-events:none}html.kubus-takeover-complete #public-document{visibility:hidden}@media(prefers-reduced-motion:reduce){#public-document{transition-duration:.01ms!important}}' . KUBUS_TAKEOVER_STATUS_CSS . '</style>';
     // The capability handshake runs before first paint, so the section can be painted with no layout shift.
     // It is emitted once; a page that already carries it keeps its own tag.
     $capabilityScript = stripos($html, 'takeover_capability.js') === false
