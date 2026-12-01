@@ -1714,11 +1714,19 @@ test('ruling 55 and 64: the gateway panel link is the entity app address with re
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// 0.8.8.2 part A, review round: the backend's markup as a committed snapshot (test/fixtures, generated from the backend
-// commit 56cc7c2e, never edited by hand) and the parity checks against it (rulings 55, 59, 64, 68).
+// 0.8.8.2 part A, review round: the backend's markup as a committed snapshot (test/fixtures/backend-takeover-markup.json,
+// written by scripts/sync_takeover_markup.mjs from the backend commit it names, never edited by hand) and the parity checks
+// against it (rulings 55, 59, 64, 68).
 // ---------------------------------------------------------------------------------------------------------------
 
-const BACKEND = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup-56cc7c2e.json'), 'utf8'));
+const BACKEND = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup.json'), 'utf8'));
+
+// The snapshot names the backend commit it was rendered at, inside the file, and the committed generator that wrote it.
+test('the backend markup snapshot records its backend commit and the committed generator that wrote it', () => {
+  assert.match(BACKEND.commit, /^[0-9a-f]{40}$/, 'the backend commit is recorded inside the file');
+  assert.equal(BACKEND.generatedBy, 'scripts/sync_takeover_markup.mjs');
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'scripts', 'sync_takeover_markup.mjs')), 'the generator is committed');
+});
 
 // The attribute names of an element's opening tag, in order. A quoted value is consumed by its own match, so a space
 // inside a value is never read as a name.
