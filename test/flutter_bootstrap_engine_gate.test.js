@@ -133,3 +133,37 @@ test('the plain app shell (no takeover script) starts the engine as before, with
 test('the bootstrap registers its start through the takeover object, guarded so a missing hook never throws', () => {
   assert.match(SOURCE, /takeover\?\.registerStartNow\?\.\(go\);/);
 });
+
+// A wish recorded before flutter_bootstrap.js registers: the takeover calls the start at once, on registration. The engine
+// starts then, with no timer and no idle wait, and the cap, the load event and the idle wait never start it a second time.
+test('a wish recorded before the engine registers starts it at once, and the later timers never start it again', () => {
+  const calls = { loads: 0, timers: [], idle: [], listeners: {} };
+  const source = SOURCE
+    .replace('{{flutter_js}}', '')
+    .replace('{{flutter_build_config}}', '')
+    .replace('{{flutter_service_worker_version}}', '"sw-1"');
+  const sandbox = {
+    _flutter: { buildConfig: { engineRevision: 'rev' }, loader: { load: () => { calls.loads += 1; return Promise.resolve(); } } },
+    document: { readyState: 'loading', getElementById: (id) => (id === 'kubus-public-entity-bootstrap' ? {} : null) },
+    setTimeout: (fn, ms) => { calls.timers.push({ fn, ms }); return calls.timers.length; },
+    requestIdleCallback: (fn) => { calls.idle.push({ fn }); },
+    addEventListener: (name, fn) => { calls.listeners[name] = { fn }; },
+    kubusPublicTakeover: {
+      bootstrapStarted() {},
+      hostElement: () => null,
+      engineReady() {},
+      fail() {},
+      // The owed start: the wish is already recorded, so the registration calls the start.
+      registerStartNow: (fn) => { fn(); },
+    },
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(source, sandbox);
+  assert.equal(calls.loads, 1, 'the owed wish starts the engine at the registration');
+
+  calls.timers.find((t) => t.ms === 6000).fn();
+  calls.listeners.load.fn();
+  calls.idle[0].fn();
+  calls.timers.find((t) => t.ms === 150).fn();
+  assert.equal(calls.loads, 1, 'the cap, the load event and the idle wait never start the engine a second time');
+});
