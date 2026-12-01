@@ -12,12 +12,14 @@ const KUBUS_TAKEOVER_COPY = [
         'pending' => 'Preparing the full interactive experience.',
         'failure' => 'Something went wrong',
         'retry' => 'Retry',
+        'opening' => 'Opening art.kubus…',
         'app' => 'Open in art.<strong><em>kubus</em></strong>',
     ],
     'sl' => [
         'pending' => 'Pripravljamo celotno interaktivno izkušnjo.',
         'failure' => 'Nekaj je šlo narobe',
         'retry' => 'Poskusi znova',
+        'opening' => 'Odpiram art.kubus…',
         'app' => 'Odpri v art.<strong><em>kubusu</em></strong>',
     ],
 ];
@@ -183,12 +185,17 @@ function takeoverTargetForPath(string $path): ?array
         'id' => $id,
         'path' => rtrim($path, '/'),
         'locale' => $locale,
+        // Ruling 55: the entity's app address, with the locale's own segment (the path segment already is one). The id is
+        // encoded as the backend encodes it (encodeURIComponent of the trimmed id): ! ' ( ) * are left as they are.
+        'app' => '/app/' . $locale . '/' . $segment . '/' . strtr(rawurlencode(trim($id)), ['%21' => '!', '%27' => "'", '%28' => '(', '%29' => ')', '%2A' => '*']),
     ];
 }
 
+// The backend's escapeHtml writes an apostrophe as &#39;, where htmlspecialchars writes &#039;. The panel must be the backend's
+// bytes (ruling 64), so the gateway writes the backend's form.
 function takeoverEscape(string $value): string
 {
-    return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    return str_replace('&#039;', '&#39;', htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
 }
 
 /**
@@ -198,14 +205,15 @@ function takeoverEscape(string $value): string
  */
 // Pending: the message and the globe only. The actions (Retry, Open in art.kubus) stay hidden until the section
 // fails, so the pending panel has no link (contract 7.2). The inline display rule keeps them hidden before the script runs.
-function takeoverStatusMarkup(string $locale): string
+function takeoverStatusMarkup(string $locale, string $appPath): string
 {
     $copy = KUBUS_TAKEOVER_COPY[$locale];
-    $href = takeoverEscape('/map?lang=' . $locale);
+    $href = takeoverEscape($appPath);
 
     return '<div id="flutter-takeover-status" data-kubus-takeover-status data-state="pending" data-locale="' . takeoverEscape($locale) . '"'
         . ' data-loading-text="' . takeoverEscape($copy['pending']) . '" data-failure-text="' . takeoverEscape($copy['failure']) . '"'
         . ' data-refresh-label="' . takeoverEscape($copy['retry']) . '"'
+        . ' data-opening-text="' . takeoverEscape($copy['opening']) . '"'
         . ' data-app-href="' . $href . '" hidden>'
         . KUBUS_TAKEOVER_GLOBE_SVG
         . '<span class="takeover-head">'
@@ -214,7 +222,7 @@ function takeoverStatusMarkup(string $locale): string
         . '<span class="takeover-trace" aria-hidden="true"></span>'
         . '<span class="takeover-actions" data-kubus-takeover-actions style="display:none">'
         . '<button type="button" data-kubus-takeover-refresh>' . takeoverEscape($copy['retry']) . '</button>'
-        . '<a data-kubus-takeover-app href="' . $href . '">' . $copy['app'] . '</a>'
+        . '<a data-kubus-takeover-app href="' . $href . '" rel="nofollow">' . $copy['app'] . '</a>'
         . '</span></div>';
 }
 
@@ -232,9 +240,10 @@ function injectTakeoverShell(string $html, array $target): ?string
         return null;
     }
 
-    $type = htmlspecialchars((string) $target['type'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $id = htmlspecialchars((string) $target['id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $path = htmlspecialchars((string) $target['path'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    // The host carries the backend's bytes too (escapeHtml): takeoverEscape writes the apostrophe as &#39;.
+    $type = takeoverEscape((string) $target['type']);
+    $id = takeoverEscape((string) $target['id']);
+    $path = takeoverEscape((string) $target['path']);
     $takeoverStyle = '<base href="/"><style id="kubus-takeover-edge-style">#flutter-host{position:fixed;inset:0;width:100%;height:100%;z-index:1000;visibility:visible;opacity:1;pointer-events:none;background:inherit}#public-document{position:relative;z-index:1001;min-height:100vh;background:inherit;opacity:1;transition:opacity 200ms ease}html.kubus-takeover-active #flutter-host{pointer-events:auto}html.kubus-takeover-active #public-document{opacity:0;pointer-events:none}html.kubus-takeover-complete #public-document{visibility:hidden}@media(prefers-reduced-motion:reduce){#public-document{transition-duration:.01ms!important}}' . KUBUS_TAKEOVER_STATUS_CSS . '</style>';
     // The capability handshake runs before first paint, so the section can be painted with no layout shift.
     // It is emitted once; a page that already carries it keeps its own tag.
@@ -266,7 +275,7 @@ function injectTakeoverShell(string $html, array $target): ?string
         if ($headerEnd !== false) {
             $insertAt = $headerEnd + strlen('</header>');
         }
-        $html = substr($html, 0, $insertAt) . takeoverStatusMarkup($locale) . substr($html, $insertAt);
+        $html = substr($html, 0, $insertAt) . takeoverStatusMarkup($locale, (string) ($target['app'] ?? '')) . substr($html, $insertAt);
     }
 
     $bootstrap = '</div><div id="flutter-host" aria-hidden="true" inert data-entity-type="' . $type . '" data-entity-id="' . $id . '" data-entity-path="' . $path . '" data-locale="' . takeoverEscape($locale) . '"></div>'
