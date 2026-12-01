@@ -26,15 +26,18 @@ const nl = php.includes('\r\n') ? '\r\n' : '\n';
 const start = php.indexOf('// The WORLD HANDOFF section design.');
 const fallback = php.indexOf("// Tokens are the site's custom properties");
 const from = start >= 0 ? start : fallback;
-const to = php.indexOf('function sendGatewayError');
-if (from < 0 || to < 0) throw new Error('markers not found in seo-proxy.php');
+// The replaced range ends with the globe constant's line and nothing after it: the code that follows (the gateway's
+// locale helper, sendGatewayError, ...) is not design and must survive the sync.
+const globeAt = from >= 0 ? php.indexOf('const KUBUS_TAKEOVER_GLOBE_SVG = ', from) : -1;
+const globeLineEnd = globeAt >= 0 ? php.indexOf(nl, globeAt) : -1;
+if (from < 0 || globeLineEnd < 0) throw new Error('design markers not found in seo-proxy.php');
+const to = globeLineEnd + nl.length;
 const block = [
   "// The WORLD HANDOFF section design. A byte-identical copy of the backend's takeoverStatusDesign.js (both repositories pin the same hash in a test);",
   "// section-local tokens fall back to the document's own tokens, so it stays legible on a page without them.",
   `const KUBUS_TAKEOVER_STATUS_CSS = '${design.TAKEOVER_STATUS_CSS_RULES.join(`'${nl}    . '`)}';`,
   '',
   `const KUBUS_TAKEOVER_GLOBE_SVG = '${design.GLOBE_SVG}';`,
-  '',
   '',
 ].join(nl);
 writeFileSync(file, php.slice(0, from) + block + php.slice(to));

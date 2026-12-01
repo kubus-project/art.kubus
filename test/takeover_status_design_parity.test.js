@@ -10,7 +10,10 @@ const path = require('node:path');
 const test = require('node:test');
 
 const SEO_PROXY = path.join(__dirname, '..', 'web', 'seo-proxy.php');
-const DESIGN_SHA256 = '67d5646157a09d963ed6a56de79407cf6246f5923760a904b773549f463c7ce5';
+// The design the backend must carry for contract 7.4 (fixed status panel) and 1.6 (app tokens, no retired fallbacks).
+// The backend's takeoverStatusDesign.js is outside this worktree: lane B applies the patch in the lane A output folder
+// (lanes/A-app-shell/lane-b-handoff/), and its own pin moves to this same value in that commit.
+const DESIGN_SHA256 = '6bf6ce266d9a20c793838a428d4519f75bf58c5f891824f1aafd8c8a9a480822';
 
 // A PHP constant defined as concatenated single-quoted literals (no escapes: the sync script refuses quotes and backslashes).
 const phpConstant = (source, name) => {
@@ -27,34 +30,77 @@ test('the PHP gateway carries the pinned WORLD HANDOFF design, byte for byte', (
   assert.equal(hash, DESIGN_SHA256, 'run scripts/sync_takeover_status_design.mjs <backend> and update both pinned hashes');
 });
 
-test('the PHP gateway section carries the same structure and copy as the backend section', () => {
+test('the PHP gateway section carries the same structure as the backend section, without the label or note', () => {
   const php = fs.readFileSync(SEO_PROXY, 'utf8');
   for (const copy of [
-    'THE WORLD IS OPENING',
-    'Preparing the full interactive experience. You can keep exploring this page while it loads.',
-    'SVET UMETNOSTI SE ODPIRA',
-    'Pripravljamo celotno interaktivno izkušnjo. Med nalaganjem lahko še naprej raziskujete to stran.',
+    'Preparing the full interactive experience.',
+    'Pripravljamo celotno interaktivno izkušnjo.',
   ]) {
     assert.ok(php.includes(copy), `gateway has ${copy}`);
   }
+  assert.doesNotMatch(php, /THE WORLD IS OPENING|SVET UMETNOSTI SE ODPIRA/, 'the uppercase label copy is gone (contract 1.8)');
   assert.match(php, /\. KUBUS_TAKEOVER_GLOBE_SVG/);
-  assert.match(php, /class="takeover-label"/);
-  assert.match(php, /class="takeover-note"/);
   assert.match(php, /class="takeover-trace" aria-hidden="true"/);
-  // the same child order as the backend: globe, head (label, message), note, trace, actions
-  const order = ['KUBUS_TAKEOVER_GLOBE_SVG', 'class="takeover-head"', 'class="takeover-label"', 'data-kubus-takeover-message', 'class="takeover-note"', 'class="takeover-trace"', 'data-kubus-takeover-actions'].map((needle) => {
+  // child order: globe, head (message), trace, actions
+  const order = ['KUBUS_TAKEOVER_GLOBE_SVG', 'class="takeover-head"', 'data-kubus-takeover-message', 'class="takeover-trace"', 'data-kubus-takeover-actions'].map((needle) => {
     const index = php.indexOf(needle, php.indexOf('function takeoverStatusMarkup'));
     assert.ok(index > 0, `${needle} in the gateway markup`);
     return index;
   });
   assert.deepEqual(order, [...order].sort((x, y) => x - y), 'child order matches the backend');
-  // one live region, on the message only
+  // the actions are hidden inline until the section fails
   const markup = /function takeoverStatusMarkup[\s\S]*?\n}\n/.exec(php)[0];
+  assert.match(markup, /data-kubus-takeover-actions style="display:none"/);
+  // the label and the note are not in the markup, and the label has no design rule left (contract 1.8)
+  assert.doesNotMatch(markup, /takeover-label|takeover-note/);
+  assert.doesNotMatch(php, /takeover-label/, 'the label rule is gone from the gateway design');
+  // the gateway's own locale helper and error documents sit after the design constants and must still be there
+  assert.match(php, /function gatewayLocale\(\): string/);
+  assert.match(php, /function sendGatewayError\(int \$status\): void/);
+  // one live region, on the message only
   assert.equal(markup.match(/role="status"/g).length, 1);
-  // label and message sit inside the head wrapper, and the wrapper closes before the note
+  // the message sits inside the head wrapper, which closes before the trace
   assert.match(
     markup,
-    /'<span class="takeover-head">'[\s\S]*?class="takeover-label"[\s\S]*?data-kubus-takeover-message[\s\S]*?'<\/span>'\s*\.\s*'<span class="takeover-note">'/,
-    'label and message are inside takeover-head, which closes before the note',
+    /'<span class="takeover-head">'[\s\S]*?data-kubus-takeover-message[\s\S]*?'<\/span>'\s*\.\s*'<\/span>'\s*\.\s*'<span class="takeover-trace"/,
+    'the message is inside takeover-head, which closes before the trace',
   );
+});
+
+const cssOf = () => phpConstant(fs.readFileSync(SEO_PROXY, 'utf8'), 'KUBUS_TAKEOVER_STATUS_CSS');
+
+test('contract 7.4: the status panel is position:fixed on every width, so it takes no layout space', () => {
+  const css = cssOf();
+  const base = /#flutter-takeover-status\{box-sizing:border-box;[^}]*\}/.exec(css)?.[0];
+  assert.ok(base, 'the base status rule is in the design');
+  assert.match(base, /position:fixed/, 'phones: a bottom sheet');
+  assert.doesNotMatch(base, /position:relative/, 'no relative panel: it would push the h1 down');
+  const wide = /@media\(min-width:760px\)\{#flutter-takeover-status\{([^}]*)\}/.exec(css)?.[1];
+  assert.ok(wide, 'the wide rule is in the design');
+  assert.match(wide, /position:fixed/, 'wide: still fixed');
+  assert.match(wide, /right:1\.5rem;bottom:1\.5rem/, 'wide: bottom right');
+});
+
+test('contract 1.6: the status tokens are the app tokens in each colour scheme, and no retired colour is left', () => {
+  const css = cssOf();
+  const [light, dark] = css.split('@media(prefers-color-scheme:dark)');
+  assert.ok(dark, 'the dark values are under prefers-color-scheme: dark');
+  // the app's values (lib/utils/design_tokens.dart); the test is the gateway's share of contract 1.6
+  const tokens = [
+    ['--s-text', '--color-text', '#11181b', '#eaece7'],
+    ['--s-muted', '--color-muted', '#465357', '#a3afb3'],
+    ['--s-accent', '--color-accent', '#00766a', '#4ecdc4'],
+    ['--s-on', '--color-on-accent', '#ffffff', '#090c0e'],
+    ['--s-rule', '--color-border', '#b9c2c1', '#344147'],
+    ['--s-bg', '--color-bg', '#eaece7', '#090c0e'],
+    ['--s-focus', '--color-focus', '#00766a', '#4ecdc4'],
+  ];
+  for (const [name, docToken, lightHex, darkHex] of tokens) {
+    assert.ok(light.includes(`${name}:var(${docToken},${lightHex})`), `light ${name} is ${lightHex}`);
+    assert.ok(dark.includes(`${name}:var(${docToken},${darkHex})`), `dark ${name} is ${darkHex}`);
+  }
+  const retired = ['#315b4d', '#20251f', '#626b61', '#c9cec3', '#f4f5f1', '#fff', '#0969da', '#aeb8ab', '#9ac4ae', '#06211f', '#3a433b', '#151915', '#eef1e9', '#9bc2ff'];
+  for (const hex of retired) {
+    assert.doesNotMatch(css.toLowerCase(), new RegExp(`${hex}\\b`), `the retired ${hex} is gone (contract 1.6)`);
+  }
 });

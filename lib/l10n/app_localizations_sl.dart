@@ -7980,6 +7980,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get artworkNotFound => 'Umetnina ni najdena';
 
   @override
+  String get publicEntityNotFoundMessage =>
+      'Ups, tega na kubusu ni več. Je pa tu še veliko umetnosti. Pridi in jo razišči.';
+
+  @override
   String get web3DashboardComingSoon => 'Web3 nadzorna plošča – kmalu';
 
   @override
@@ -19538,6 +19542,38 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get artworkPublishHeldGeneric =>
       'To delo je v uredniškem zadržanju in ga še ni mogoče objaviti.';
+
+  @override
+  String get publicLinksCity => 'Mesto';
+
+  @override
+  String get publicLinksNearbyArtworks => 'Umetnine v bližini';
+
+  @override
+  String get publicLinksMoreByArtist => 'Več del istega avtorstva';
+
+  @override
+  String get publicLinksInstitutionsWithArtwork => 'Institucije s to umetnino';
+
+  @override
+  String get publicLinksNearbyInstitutions => 'Institucije v bližini';
+
+  @override
+  String get publicLinksOtherInstitutionsInCity =>
+      'Druge institucije v tem mestu';
+
+  @override
+  String get publicLinksArtworksHere => 'Umetnine tukaj';
+
+  @override
+  String get publicLinksCityInstitutions => 'Institucije';
+
+  @override
+  String get publicLinksCityArtworks => 'Umetnine';
+
+  @override
+  String get publicLinksCityEmpty =>
+      'V tem mestu zaenkrat ni ničesar navedenega.';
 
   @override
   String get spatialDraftUploadTitle => 'Prostorski zapis';

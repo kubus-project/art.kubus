@@ -1,26 +1,114 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="robots" content="noindex, follow">
-  <title>Page not found | art.kubus</title>
-  <meta name="description" content="This art.kubus page could not be found. Explore public artworks, artists, exhibitions and events on the open art map.">
-  <style>
-    :root{color-scheme:light dark;font-family:Inter,system-ui,sans-serif;background:#f4f8f7;color:#102a29}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1.5rem}.card{max-width:42rem;padding:clamp(1.5rem,5vw,4rem);background:#fff;border:1px solid #c9dcda;border-radius:1.25rem;box-shadow:0 18px 55px rgba(6,38,36,.1)}h1{font-size:clamp(2rem,7vw,4rem);line-height:1.05;margin:.2rem 0 1rem}p{line-height:1.65;color:#4a6664}nav{display:flex;flex-wrap:wrap;gap:1rem;margin-top:1.5rem}a{color:#087f78;text-underline-offset:.2em}a:focus-visible{outline:3px solid #005fcc;outline-offset:4px;border-radius:.25rem}@media(prefers-color-scheme:dark){:root{background:#071b1a;color:#edf8f7}.card{background:#0d2927;border-color:#31514e}p{color:#b4ccca}a{color:#5ed5ca}}
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, follow">
+<title>Not on kubus any more | art.kubus</title>
+<style>@font-face {font-family:"Sofia Sans";font-style:normal;font-weight:1 1000;font-display:optional;src:url("/seo-fonts/sofia-sans-latin.woff2") format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}@font-face {font-family:"Sofia Sans";font-style:normal;font-weight:1 1000;font-display:optional;src:url("/seo-fonts/sofia-sans-latin-ext.woff2") format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;}
+:root{color-scheme:light dark;--ground:#EAECE7;--surface:#F4F5F2;--raised:#FFFFFF;--text:#11181B;--muted:#465357;--subtle:#667276;--rule:#B9C2C1;--link:#00766A;--destructive:#B3261E;--color-bg:var(--ground);--color-surface:var(--surface);--color-text:var(--text);--color-muted:var(--muted);--color-accent:var(--link);--color-on-accent:var(--ground);--color-border:var(--rule);--color-focus:var(--link)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ground:#090C0E;--surface:#11181B;--raised:#1A2327;--text:#EAECE7;--muted:#A3AFB3;--subtle:#849196;--rule:#344147;--link:#4ECDC4;--destructive:#FF6B6B}}
+:root[data-theme="dark"]{--ground:#090C0E;--surface:#11181B;--raised:#1A2327;--text:#EAECE7;--muted:#A3AFB3;--subtle:#849196;--rule:#344147;--link:#4ECDC4;--destructive:#FF6B6B}
+@font-face{font-family:"Sofia Sans Fallback";src:local("Arial");font-weight:400 500;size-adjust:95.5%;ascent-override:94.2%;descent-override:31.4%;line-gap-override:0%}@font-face{font-family:"Sofia Sans Fallback";src:local("Arial Bold"),local("Arial");font-weight:600 700;size-adjust:90%;ascent-override:100%;descent-override:33.3%;line-gap-override:0%}
+*{box-sizing:border-box}
+html{font-family:"Sofia Sans","Sofia Sans Fallback",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--ground);color:var(--text)}
+body{margin:0}
+body{background:var(--ground);color:var(--text);font-size:1rem;line-height:1.5;overflow-wrap:break-word}
+a{color:var(--link);text-underline-offset:.18em}
+a:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+img,video{max-width:100%;height:auto}
+.skip{position:absolute;left:-9999px}
+.skip:focus{left:16px;top:16px;background:var(--raised);color:var(--text);padding:8px 12px;z-index:10}
+.kubus-header{max-width:72rem;margin:0 auto;padding:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;border-bottom:1px solid var(--rule)}
+.kubus-brand{font-size:1.25rem;letter-spacing:-.01em}
+.kubus-brand a{color:var(--text);text-decoration:none}
+.kubus-links{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 20px}
+.kubus-links a{color:var(--text);text-decoration:none}
+.kubus-links a:hover{color:var(--link);text-decoration:underline}
+.kubus-open{color:var(--link);font-weight:600;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+main{max-width:72rem;margin:0 auto;padding:32px 16px 64px}
+.prose{max-width:68ch}
+h1{font-size:40px;line-height:1.08;font-weight:700;margin:0 0 16px;overflow-wrap:anywhere;hyphens:auto}
+h2{font-size:1.25rem;line-height:1.25;font-weight:700;margin:0 0 12px}
+p{margin:0 0 16px;max-width:68ch}
+.lead{font-size:1.125rem;color:var(--muted)}
+.meta{color:var(--muted)}
+.subtle{color:var(--subtle)}
+.breadcrumbs{font-size:14px;margin:0 0 16px}
+.breadcrumbs ol{display:flex;flex-wrap:wrap;gap:4px 8px;list-style:none;margin:0;padding:0}
+.breadcrumbs li+li::before{content:"/";color:var(--muted);margin-right:8px}
+.breadcrumbs [aria-current="page"]{color:var(--text)}
+.block{margin:40px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.block-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:12px 24px}
+.block-list li{min-width:0}
+.block-list a{text-decoration:none;font-weight:600}
+.block-list .item-sub{display:block;font-size:14px;color:var(--muted)}
+.actions{list-style:none;margin:24px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:12px}
+.button{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border:1px solid var(--link);color:var(--link);text-decoration:none;font-weight:600}
+.button:hover{background:var(--raised)}
+.entity-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:32px;align-items:start}
+.entity-media{margin:0;min-width:0;background:var(--surface)}
+.entity-media img{display:block;width:100%;max-height:72vh;min-height:16rem;object-fit:cover}.entity-artwork .entity-media img{object-fit:contain}
+.entity-media figcaption{font-size:14px;color:var(--muted);padding:8px 0}
+.entity-detail{min-width:0}
+.entity-detail h1{margin-top:0}
+.entity-authorship{margin:0 0 16px}
+.entity-place{margin:0 0 16px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:12px 24px;margin:24px 0;padding:16px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.facts div{min-width:0}
+.facts dt{font-size:14px;color:var(--muted)}
+.facts dd{margin:2px 0 0;font-size:14px;color:var(--text)}
+.entity-copy p{max-width:68ch}
+.provenance{font-size:14px;color:var(--muted)}
+.status{padding-top:48px;max-width:68ch}
+.status h1{font-size:40px}
+.hub-grid{list-style:none;margin:24px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:24px}
+.hub-grid li{min-width:0}
+.hub-grid img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:var(--surface);margin-bottom:8px}
+.hub-grid h2{font-size:1.125rem;margin:0 0 4px}
+.hub-grid h2 a{text-decoration:none}
+.pager{margin-top:40px}
+.pager ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.pager a,.pager [aria-current="page"]{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--rule);color:var(--text);text-decoration:none}
+.pager [aria-current="page"]{border-color:var(--link);color:var(--link);font-weight:700}
+.city-blocks .block{margin-top:40px}
+.kubus-footer{max-width:72rem;margin:0 auto;padding:24px 16px 40px;border-top:1px solid var(--rule)}
+.kubus-footer .kubus-links a{color:var(--muted)}
+@media (max-width:760px){
+  h1{font-size:28px}
+  .status h1{font-size:28px}
+  .kubus-header{align-items:flex-start}
+  .entity-layout{grid-template-columns:minmax(0,1fr);gap:20px}
+  .entity-media img{max-height:55vh}
+  main{padding-top:24px}
+}
+.entity-role{margin:0 0 16px;color:var(--muted);font-size:1rem}
+.entity-role--visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0}
+.entity-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:12px 24px;margin:24px 0;padding:16px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.entity-fact{min-width:0}
+.entity-fact-label{display:block;font-size:14px;color:var(--muted)}
+.entity-fact-value{display:block;margin-top:2px;font-size:14px;color:var(--text)}
+.entity-authorship{margin:0 0 16px}
+.entity-authorship-label{color:var(--muted);margin-right:.45rem}
+.entity-relations{margin:40px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.entity-relations ul{margin:0;padding-left:1.15rem}
+.entity-relations li{margin:.45rem 0}
+.entity-media-fallback{min-height:16rem;display:grid;place-items:center;padding:2rem;color:var(--muted)}
+.entity-profile-header{display:grid;grid-template-columns:minmax(5rem,10rem) minmax(0,1fr);align-items:start;gap:clamp(1rem,3vw,2rem)}
+.entity-profile-header .entity-media{width:min(100%,10rem)}
+@media(max-width:760px){.entity-event .entity-media,.entity-exhibition .entity-media{order:-1}.entity-event .entity-place{display:none}.entity-media img{max-height:55vh}}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
 </head>
 <body>
-  <main class="card">
-    <p>art.kubus</p>
-    <h1>Page not found</h1>
-    <p>The page may have moved or may no longer be public. Continue exploring art through crawlable public pages.</p>
-    <nav aria-label="Public discovery">
-      <a href="/en/artworks">Explore artworks</a>
-      <a href="/en/artists">Meet artists</a>
-      <a href="/en/events">Find events</a>
-      <a href="/">Open the interactive app</a>
-    </nav>
-  </main>
+<div data-nosnippet style="display:contents"><a class="skip" href="#content">Skip to content</a>
+<header class="kubus-header" data-kubus-header><div class="kubus-brand"><a href="/en">art.<strong><em>kubus</em></strong></a></div><nav aria-label="Main"><ul class="kubus-links"><li><a href="/en/artworks">Artworks</a></li><li><a href="/en/artists">Artists</a></li><li><a href="/en/institutions">Institutions</a></li><li><a href="/en/cities">Cities</a></li><li><a href="/en/events">Events</a></li><li><a href="/en/map">Map</a></li></ul></nav><a class="kubus-open" href="https://app.kubus.site/map?lang=en">Open in art.<strong><em>kubus</em></strong></a></header>
+</div>
+<main id="content" class="status">
+<h1>Oops, this is no longer on <strong><em>kubus</em></strong>.</h1>
+<p class="lead">But there is a lot of art that is. Come and find some.</p>
+<ul class="actions"><li><a class="button" href="https://app.kubus.site/map?lang=en">Open the art map</a></li><li><a class="button" href="/en/artworks">Browse artworks</a></li><li><a class="button" href="/en/institutions">Museums and galleries</a></li></ul>
+</main>
+<footer class="kubus-footer"><nav aria-label="Footer"><ul class="kubus-links"><li><a href="/en">Home</a></li><li><a href="/en/map">Map</a></li><li><a href="/en/institutions">Institutions</a></li><li><a href="/en/cities">Cities</a></li><li><a href="https://art.kubus.site/">About art.<strong><em>kubus</em></strong></a></li></ul></nav></footer>
 </body>
 </html>

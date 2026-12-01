@@ -42,6 +42,9 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
   bool _scheduled = false;
   Object? _urlClaim;
   String? _claimLanguage;
+  // When this screen's visit began. A language change re-claims the URL, and
+  // keeps this time: it is still the same visit.
+  DateTime? _openedAt;
 
   @override
   void didChangeDependencies() {
@@ -55,6 +58,7 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.type != widget.type ||
         oldWidget.entityId != widget.entityId) {
+      _openedAt = null;
       PublicEntryNavigation.instance.abandonEntry(
         oldWidget.type,
         oldWidget.entityId,
@@ -76,7 +80,9 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
             : 'en';
     if (_urlClaim != null && _claimLanguage == languageCode) return;
     _releaseUrlClaim();
-    _urlClaim = PublicEntryNavigation.instance.claim(
+    final navigation = PublicEntryNavigation.instance;
+    _openedAt ??= navigation.now;
+    _urlClaim = navigation.claim(
       context,
       type: widget.type,
       entityId: widget.entityId,
@@ -86,6 +92,7 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
         widget.entityId,
         languageCode,
       ),
+      openedAt: _openedAt,
     );
     _claimLanguage = languageCode;
   }
@@ -136,4 +143,86 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
     }
     super.dispose();
   }
+}
+
+/// What the visitor is shown for a public entity that has no answer.
+enum PublicEntityOutcome {
+  /// A definitive 404: the screen shows its own not-found state at this address.
+  notFound,
+
+  /// A load error the visitor can retry (rate limit, outage, transport).
+  failed,
+}
+
+/// Tells the takeover what a view for [entityId] shows instead of the entity, once, after [child] has painted.
+///
+/// Artwork, institution, event, collection, exhibition, post, marker and profile screens use this for their
+/// not-found and error branches. Without it the server-rendered page keeps its loading overlay for ever. The
+/// provider ignores the signal for any entity that does not own the pending takeover, or that is already ready.
+class PublicEntityTakeoverOutcome extends StatefulWidget {
+  const PublicEntityTakeoverOutcome({
+    super.key,
+    required this.type,
+    required this.entityId,
+    required this.outcome,
+    required this.child,
+  });
+
+  final ShareEntityType type;
+  final String entityId;
+  final PublicEntityOutcome outcome;
+  final Widget child;
+
+  @override
+  State<PublicEntityTakeoverOutcome> createState() =>
+      _PublicEntityTakeoverOutcomeState();
+}
+
+class _PublicEntityTakeoverOutcomeState
+    extends State<PublicEntityTakeoverOutcome> {
+  bool _scheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleSignal();
+  }
+
+  @override
+  void didUpdateWidget(covariant PublicEntityTakeoverOutcome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.type != widget.type ||
+        oldWidget.entityId != widget.entityId ||
+        oldWidget.outcome != widget.outcome) {
+      _scheduled = false;
+      _scheduleSignal();
+    }
+  }
+
+  void _scheduleSignal() {
+    if (_scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      try {
+        final takeover = context.read<PublicEntityTakeoverProvider>();
+        final signal = switch (widget.outcome) {
+          PublicEntityOutcome.notFound => takeover.markEntityResolvedNotFound(
+              widget.type,
+              widget.entityId,
+            ),
+          PublicEntityOutcome.failed => takeover.markEntityFailed(
+              widget.type,
+              widget.entityId,
+            ),
+        };
+        unawaited(signal);
+      } catch (_) {
+        // Routes rendered outside the takeover (tests, embeds) have no provider to signal.
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

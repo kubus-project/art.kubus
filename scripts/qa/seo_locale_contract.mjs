@@ -21,9 +21,11 @@ export function artworkLocaleOwner(enHtml, slHtml, enUrl, slUrl) {
   return { canonical: translated ? slUrl : enUrl, translated, valid: fallback || reciprocal };
 }
 
-// Route language differs from content language when no translation is published.
+// A Slovene route's document declares Slovene (<html lang="sl">) whether or not a translation is published: the
+// document language is the language of the route (release 0.8.8.1, CONTRACT-0881-PART1-REACH section 6.1). The
+// canonical owner of an untranslated Slovene document is a separate matter and stays the English page.
 export function artworkDocumentLanguage(html, owner) {
   const actual = /<html\b[^>]*\slang\s*=\s*["']([^"']+)["']/i.exec(html)?.[1];
-  const expected = owner.translated ? 'sl' : 'en';
+  const expected = 'sl';
   return { actual, expected, valid: owner.valid && actual === expected };
 }
