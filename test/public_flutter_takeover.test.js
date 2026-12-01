@@ -1013,7 +1013,7 @@ test('PHP gateway: the host carries data-locale and the section is injected only
   assert.match(gateway, /data-entity-path="' \. \$path \. '" data-locale="' \. takeoverEscape\(\$locale\) \. '"><\/div>/);
   assert.match(gateway, /\$needsStatus = stripos\(\$html, 'data-kubus-takeover-status'\) === false;/);
   assert.match(gateway, /if \(\$needsStatus\) \{/);
-  assert.match(gateway, /\$html = substr\(\$html, 0, \$insertAt\) \. takeoverStatusMarkup\(\$locale\) \. substr\(\$html, \$insertAt\);/);
+  assert.match(gateway, /\$html = substr\(\$html, 0, \$insertAt\) \. takeoverStatusMarkup\(\$locale, \(string\) \(\$target\['app'\] \?\? ''\)\) \. substr\(\$html, \$insertAt\);/);
 });
 
 test('PHP gateway: the locale comes from the path and is validated to en or sl', () => {
@@ -1046,7 +1046,7 @@ test('PHP gateway: the section markup carries the backend contract attributes an
     'takeover-actions" data-kubus-takeover-actions',
     'data-kubus-takeover-refresh>',
     'data-kubus-takeover-app href="',
-    "'/map?lang=' . $locale",
+    '" rel="nofollow">',
     '" hidden>',
   ]) {
     assert.ok(markup[0].includes(fragment), `markup has ${fragment}`);
