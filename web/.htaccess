@@ -57,7 +57,7 @@
   # original request line in THE_REQUEST (REDIRECT_URL is not set); the answer
   # stays a 404.
   RewriteCond %{ENV:REDIRECT_STATUS} ^404$
-  RewriteCond %{THE_REQUEST} ^(?:GET|HEAD)\s/(?:sl|umetnine|umetniki|institucije|mesta|dogodki|zemljevid)(?:/|\?|\s)
+  RewriteCond %{THE_REQUEST} ^(?:GET|HEAD)\s/(?:sl|umetnine|umetniki|institucije|mesta|dogodki|zemljevid|profili|razstave|objave|zbirke|zbirateljski-predmeti)(?:/|\?|\s)
   RewriteRule ^404\.html$ 404.sl.html [L]
 
   # Avoid SPA rewrites serving index.html for missing source maps (noise in DevTools).
