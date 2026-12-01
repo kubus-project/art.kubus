@@ -197,6 +197,17 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   static String? _digestOf(Object? value) =>
       value is String && _candidateDigestPattern.hasMatch(value) ? value : null;
 
+  /// Mirrors the review endpoint's digest over the ready draft variants.
+  static String _digestOfDraft(SpatialUploadDraft draft) {
+    final companion = draft.lightweight;
+    if (companion == null || !companion.ready) return draft.sha256;
+    final hashes = {
+      _variantFull: draft.sha256,
+      _variantLightweight: companion.sha256,
+    };
+    return crypto.sha256.convert(utf8.encode(jsonEncode(hashes))).toString();
+  }
+
   /// A candidate digest is a SHA-256 in lowercase hex, as the backend writes it.
   static final _candidateDigestPattern = RegExp(r'^[0-9a-f]{64}$');
 
@@ -250,9 +261,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
           _reloadDraft ? null : await _api.getSpatialDraftReview(draft);
       if (!canApplyRead()) return;
       final digest = _digestOf(details?['candidateDigest']);
-      if (_candidateDigest != null &&
-          digest != null &&
-          digest != _candidateDigest) {
+      if (digest != null && digest != _digestOfDraft(draft)) {
         setState(_invalidateDraftReview);
       }
       if (_reloadDraft) {
@@ -272,13 +281,21 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
         if (!canApplyRead()) return;
       }
       final review = details!;
+      final currentDigest = _digestOf(review['candidateDigest']);
+      // Metadata and review details are separate reads. A replacement between
+      // them must leave the form closed until a refresh sees the same candidate.
+      if (_reloadDraft &&
+          currentDigest != null &&
+          currentDigest != _digestOfDraft(draft)) {
+        throw const FormatException('Spatial candidate changed during refresh');
+      }
       final prior = review['submission'] as Map<String, dynamic>?;
       final markers = (review['markers'] as List).cast<Map<String, dynamic>>();
       setState(() {
         _draft = draft;
         _reloadDraft = false;
         _details = review;
-        _candidateDigest = _digestOf(review['candidateDigest']);
+        _candidateDigest = currentDigest;
         _markerId = prior?['markerId'] as String? ??
             (markers.length == 1 ? markers.single['id'] as String : null);
         _captureDate =
@@ -311,6 +328,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   void _invalidateDraftReview() {
     _reloadDraft = true;
     _candidateChanged = true;
+    _confirmed = false;
     _details = null;
     _candidateDigest = null;
     _openedDigest = null;

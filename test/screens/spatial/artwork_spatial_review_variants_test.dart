@@ -90,6 +90,7 @@ void main() {
   // When set, a read names no candidate digest at all.
   var omitCandidateDigest = false;
   Map<String, dynamic>? currentDraft;
+  Map<String, dynamic>? staleDraftRead;
   var metadataReads = 0;
   List<ValueChanged<bool>>? heldAcknowledgements;
 
@@ -195,6 +196,7 @@ void main() {
     omitCandidateDigest = false;
     detailReads = 0;
     currentDraft = null;
+    staleDraftRead = null;
     metadataReads = 0;
     heldAcknowledgements = null;
     api.setHttpClient(MockClient((request) async {
@@ -204,7 +206,9 @@ void main() {
               request.url.path ==
                   '$preparedPath/reconstructions/attempt-1/candidate')) {
         metadataReads++;
-        return ok(currentDraft!);
+        final draft = staleDraftRead ?? currentDraft!;
+        staleDraftRead = null;
+        return ok(draft);
       }
       if (request.url.path == '${base()}/submission') {
         if (request.method == 'GET') detailReads += 1;
@@ -1016,6 +1020,13 @@ void main() {
     expect(find.text(candidateChangedLine), findsOneWidget);
     await tapText(tester, 'Open private preview');
     expect(find.text('loaded 96'), findsOneWidget);
+    expect(submitEnabled(tester), isFalse,
+        reason: 'confirmation belongs to the previous candidate');
+    await tapFinder(tester, find.byType(CheckboxListTile));
+    expect(submitEnabled(tester), isTrue);
+    await tapFinder(tester, submitButton());
+    expect(posts, hasLength(2));
+    expect(posts.last['candidateDigest'], sha(changedFullBytes));
     await unmount(tester);
   });
 
@@ -1056,6 +1067,8 @@ void main() {
       ...draftJson(draftId, changedFullBytes),
       'lightweight': draftJson('$draftId-light', changedLightBytes),
     };
+    // The metadata read sees the full model just before its companion is ready.
+    staleDraftRead = draftJson(draftId, changedFullBytes);
     candidateDigestNow = changedCandidateDigest;
     final readsBefore = detailReads;
     await tapText(tester, 'Submit for review');
@@ -1072,11 +1085,15 @@ void main() {
     expect(detailReads, greaterThan(readsBefore),
         reason: 'the candidate is read again after the refusal');
     expect(find.text(candidateChangedLine), findsOneWidget);
+    expect(metadataReads, 1);
+    expect(submitButton(), findsNothing,
+        reason: 'the draft and details reads did not agree on the candidate');
+    await tapText(tester, 'Refresh status');
+    expect(metadataReads, 2, reason: 'read current reconstruction metadata');
     expect(find.text(whyLine), findsOneWidget,
         reason: 'both variants must be opened again');
     expect(submitEnabled(tester), isFalse,
         reason: 'the marks of the earlier candidate do not count');
-    expect(metadataReads, 1, reason: 'read current reconstruction metadata');
     expect(find.text('Close preview'), findsNothing);
     expect(find.text('Lightweight preview (16 B)'), findsNothing);
     await tapText(tester, 'Open private preview');
@@ -1084,6 +1101,10 @@ void main() {
     expect(submitEnabled(tester), isFalse);
     await tapText(tester, 'Lightweight preview (20 B)');
     expect(find.text('loaded 20'), findsOneWidget);
+    expect(submitEnabled(tester), isFalse,
+        reason:
+            'both previews are open, but the new candidate is not confirmed');
+    await tapFinder(tester, find.byType(CheckboxListTile));
     expect(submitEnabled(tester), isTrue);
     await tapFinder(tester, submitButton());
     expect(posts, hasLength(2));
