@@ -45,6 +45,9 @@
           appName: "kubus",
         });
   const fallbackAppHref = expected.locale === "sl" ? "/map?lang=sl" : "/map?lang=en";
+  // Ruling 55: the entity's own app address, /app with the canonical path in front (the path already carries the locale's
+  // segment). A host without a localized canonical path keeps the locale map as its address.
+  const entityAppHref = /^\/(?:en|sl)\//.test(expected.path) ? "/app" + expected.path.replace(/\/+$/, "") : fallbackAppHref;
   // Ruling 54: a second plain click inside this window does nothing; after it the click follows the link.
   const WISH_WINDOW_MS = 8000;
 
@@ -94,11 +97,12 @@
     el.setAttribute("data-kubus-takeover-status", "");
     el.setAttribute("data-state", "pending");
     el.setAttribute("data-locale", expected.locale);
+    // The attributes in the backend's order (ruling 64), and the entity address (ruling 55).
     el.setAttribute("data-loading-text", copy.pending);
     el.setAttribute("data-failure-text", copy.failure);
-    el.setAttribute("data-refresh-label", copy.retry);
     el.setAttribute("data-opening-text", copy.opening);
-    el.setAttribute("data-app-href", fallbackAppHref);
+    el.setAttribute("data-refresh-label", copy.retry);
+    el.setAttribute("data-app-href", safeAppHref(entityAppHref) || fallbackAppHref);
     el.setAttribute("hidden", "");
     return el;
   };
@@ -161,6 +165,8 @@
     }
     if (app.parentNode !== actions) actions.appendChild(app);
     app.setAttribute("href", safeAppHref(el.dataset.appHref) || fallbackAppHref);
+    // Ruling 55: the panel link carries rel="nofollow" wherever the script completes it.
+    if (app.getAttribute("rel") === null) app.setAttribute("rel", "nofollow");
     app.removeAttribute("hidden");
   };
 
@@ -192,6 +198,42 @@
     if (actions) actions.style.display = shown ? "" : "none";
   };
 
+  // Ruling 59: the wordmark "kubus" (or the Slovene "kubusu" form) is bold italic wherever it is visible text, as the
+  // script's fallback copy does. The label and the message are built from text and element nodes, never from markup.
+  const appendWordmarkText = (parent, text) => {
+    const match = /kubusu?/.exec(text);
+    if (match === null) {
+      parent.appendChild(document.createTextNode(text));
+      return;
+    }
+    if (match.index > 0) parent.appendChild(document.createTextNode(text.slice(0, match.index)));
+    const strong = document.createElement("strong");
+    const em = document.createElement("em");
+    em.textContent = match[0];
+    strong.appendChild(em);
+    parent.appendChild(strong);
+    const rest = match.index + match[0].length;
+    if (rest < text.length) parent.appendChild(document.createTextNode(text.slice(rest)));
+  };
+  const setPlainText = (node, value) => {
+    while (node.firstChild) node.removeChild(node.firstChild);
+    node.textContent = value;
+  };
+  // The text the live message shows. It is written only when it changes, so a screen reader announces each sentence once:
+  // the slow state at 8 s does not repeat the opening text a wish already put there. The opening text of a recorded wish
+  // carries the wordmark in bold italic, as the label does.
+  let messageText = null;
+  const writeMessage = (text, message) => {
+    if (messageText === message) return;
+    messageText = message;
+    if (wish !== null && message === openingText) {
+      setPlainText(text, "");
+      appendWordmarkText(text, message);
+    } else {
+      setPlainText(text, message);
+    }
+  };
+
   // A section that becomes visible without the capability handshake starts with an empty message, and the text
   // is written in the next task. Assistive technology announces a live region reliably that way, not from the
   // hidden-to-shown switch. A capable page already painted the section, so its text is written at once.
@@ -204,12 +246,13 @@
     const text = part("[data-kubus-takeover-message]");
     if (!text) return;
     if (revealing) {
-      text.textContent = "";
+      setPlainText(text, "");
+      messageText = "";
       globalThis.setTimeout(() => {
-        if (statusEl && statusEl.dataset.state === state) text.textContent = message;
+        if (statusEl && statusEl.dataset.state === state) writeMessage(text, message);
       }, 0);
     } else {
-      text.textContent = message;
+      writeMessage(text, message);
     }
   };
 
@@ -502,25 +545,6 @@
     }
   };
 
-  // Ruling 54: the label becomes the opening text, built from text and element nodes. The wordmark "kubus" (or the
-  // Slovene "kubus" form) is bold italic, as the script's fallback copy does. The nodes it had are returned for a
-  // failure to restore; they are not copied.
-  const appendWordmarkText = (parent, text) => {
-    const match = /kubusu?/.exec(text);
-    if (match === null) {
-      parent.appendChild(document.createTextNode(text));
-      return;
-    }
-    if (match.index > 0) parent.appendChild(document.createTextNode(text.slice(0, match.index)));
-    const strong = document.createElement("strong");
-    const em = document.createElement("em");
-    em.textContent = match[0];
-    strong.appendChild(em);
-    parent.appendChild(strong);
-    const rest = match.index + match[0].length;
-    if (rest < text.length) parent.appendChild(document.createTextNode(text.slice(rest)));
-  };
-
   const recordWish = (control) => {
     const savedNodes = [...control.childNodes];
     while (control.firstChild) control.removeChild(control.firstChild);
@@ -528,7 +552,7 @@
     wish = { control, savedNodes };
     control.setAttribute("data-state", "opening");
     const message = part("[data-kubus-takeover-message]");
-    if (message) message.textContent = openingText;
+    if (message) writeMessage(message, openingText);
     wishWindowOpen = true;
     wishTimer = globalThis.setTimeout(() => {
       wishTimer = null;
