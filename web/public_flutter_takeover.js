@@ -32,6 +32,7 @@
           pending: "Pripravljamo celotno interaktivno izkušnjo.",
           failure: "Nekaj je šlo narobe",
           retry: "Poskusi znova",
+          opening: "Odpiram art.kubus…",
           appLead: "Odpri v art.",
           appName: "kubusu",
         })
@@ -39,10 +40,13 @@
           pending: "Preparing the full interactive experience.",
           failure: "Something went wrong",
           retry: "Retry",
+          opening: "Opening art.kubus…",
           appLead: "Open in art.",
           appName: "kubus",
         });
   const fallbackAppHref = expected.locale === "sl" ? "/map?lang=sl" : "/map?lang=en";
+  // Ruling 54: a second plain click inside this window does nothing; after it the click follows the link.
+  const WISH_WINDOW_MS = 8000;
 
   let transitionCleanup = null;
   let slowTimer = null;
@@ -50,6 +54,13 @@
   let entityIsReady = false;
   let failureShown = false;
   let bootstrapElement = null;
+  // The visitor's wish to enter the app while it loads (rulings 54 and 60): the control, the nodes it had before the
+  // label changed, the open window of the second click, and the start hook of the engine.
+  let wish = null;
+  let wishWindowOpen = false;
+  let wishTimer = null;
+  let startNow = null;
+  let startNowOwed = false;
 
   const mark = (name) => {
     if (globalThis.performance && typeof globalThis.performance.mark === "function") {
@@ -86,6 +97,7 @@
     el.setAttribute("data-loading-text", copy.pending);
     el.setAttribute("data-failure-text", copy.failure);
     el.setAttribute("data-refresh-label", copy.retry);
+    el.setAttribute("data-opening-text", copy.opening);
     el.setAttribute("data-app-href", fallbackAppHref);
     el.setAttribute("hidden", "");
     return el;
@@ -166,7 +178,11 @@
   let statusEl = ensureStatus();
   const loadingText = statusEl.dataset.loadingText || copy.pending;
   const failureText = statusEl.dataset.failureText || copy.failure;
+  // Markup from before 0.8.8.2 has no opening text: the built-in copy of the document language is used (ruling 60).
+  const openingText = statusEl.dataset.openingText || copy.opening;
   const retryButton = statusEl.querySelector("[data-kubus-takeover-refresh]");
+  // The message while a wish is recorded: the same opening text, so a slow state does not put the loading text back.
+  const pendingText = () => (wish !== null ? openingText : loadingText);
 
   const part = (selector) => (statusEl ? statusEl.querySelector(selector) : null);
 
@@ -252,6 +268,26 @@
     publicDocument.inert = false;
   };
 
+  // The wish ends with its window: the timer is cleared and the second-click window closes.
+  const endWish = () => {
+    if (wishTimer !== null) {
+      globalThis.clearTimeout(wishTimer);
+      wishTimer = null;
+    }
+    wishWindowOpen = false;
+    wish = null;
+  };
+
+  // A failure drops the wish (ruling 54): the control gets its own nodes back, and the state goes.
+  const dropWish = () => {
+    const current = wish;
+    endWish();
+    if (current === null) return;
+    current.control.removeAttribute("data-state");
+    while (current.control.firstChild) current.control.removeChild(current.control.firstChild);
+    current.savedNodes.forEach((node) => current.control.appendChild(node));
+  };
+
   const failTakeover = () => {
     if (failureShown || entityIsReady) return;
     failureShown = true;
@@ -261,6 +297,7 @@
       globalThis.clearTimeout(transitionCleanup);
       transitionCleanup = null;
     }
+    dropWish();
     setInactive();
     setStatus("failed", failureText, true);
     mark("flutter_takeover_failed");
@@ -378,13 +415,27 @@
 
   // "Settled" means the exact entity has an answer the app now shows: ready, or a
   // definitive not-found. Either one removes the section and the overlay; only the first one counts.
+  // Ruling 62: after a wish, focus goes to the app host when the host takes it. The script adds no tabindex and
+  // changes no host attribute; where nothing in the host takes focus, focus stays where the hand-over leaves it.
+  const moveFocusToHost = () => {
+    try {
+      const target = host.querySelector("[tabindex]") || host;
+      target.focus({ preventScroll: true });
+    } catch (_) {
+      // Focus is left where it is.
+    }
+  };
+
   const settleTakeover = (state, markName) => {
     entityIsReady = true;
     clearTimers();
     releaseBootstrapListeners();
+    const hadWish = wish !== null;
+    endWish();
     hideStatus(state);
     mark(markName);
     activate();
+    if (hadWish) moveFocusToHost();
   };
 
   globalThis.addEventListener("kubus:public-entity-ready", (event) => {
@@ -436,6 +487,99 @@
   retryButton?.addEventListener("click", onRetry);
   globalThis.addEventListener("pageshow", enableRetry);
 
+  // Ruling 60: the engine start registers here. A wish calls it once; a wish that comes first is owed to the hook
+  // and called when it registers. The start itself is idempotent on the bootstrap side.
+  const requestStart = () => {
+    if (typeof startNow === "function") startNow();
+    else startNowOwed = true;
+  };
+  const registerStartNow = (fn) => {
+    if (typeof fn !== "function") return;
+    startNow = fn;
+    if (startNowOwed) {
+      startNowOwed = false;
+      fn();
+    }
+  };
+
+  // Ruling 54: the label becomes the opening text, built from text and element nodes. The wordmark "kubus" (or the
+  // Slovene "kubus" form) is bold italic, as the script's fallback copy does. The nodes it had are returned for a
+  // failure to restore; they are not copied.
+  const appendWordmarkText = (parent, text) => {
+    const match = /kubusu?/.exec(text);
+    if (match === null) {
+      parent.appendChild(document.createTextNode(text));
+      return;
+    }
+    if (match.index > 0) parent.appendChild(document.createTextNode(text.slice(0, match.index)));
+    const strong = document.createElement("strong");
+    const em = document.createElement("em");
+    em.textContent = match[0];
+    strong.appendChild(em);
+    parent.appendChild(strong);
+    const rest = match.index + match[0].length;
+    if (rest < text.length) parent.appendChild(document.createTextNode(text.slice(rest)));
+  };
+
+  const recordWish = (control) => {
+    const savedNodes = [...control.childNodes];
+    while (control.firstChild) control.removeChild(control.firstChild);
+    appendWordmarkText(control, openingText);
+    wish = { control, savedNodes };
+    control.setAttribute("data-state", "opening");
+    const message = part("[data-kubus-takeover-message]");
+    if (message) message.textContent = openingText;
+    wishWindowOpen = true;
+    wishTimer = globalThis.setTimeout(() => {
+      wishTimer = null;
+      wishWindowOpen = false;
+    }, WISH_WINDOW_MS);
+    document.dispatchEvent(new CustomEvent("kubus:public-entry-requested"));
+    requestStart();
+  };
+
+  // Ruling 52 and 63: one delegated click listener on the document. The control is an app link: the header link
+  // (data-kubus-open, or a.kubus-open on a page with the status section) or the panel's app link.
+  const controlFor = (target) => {
+    const link = target && typeof target.closest === "function" ? target.closest("a") : null;
+    if (!link) return null;
+    if (link.hasAttribute("data-kubus-takeover-app") || link.hasAttribute("data-kubus-open")) return link;
+    if (statusEl && link.classList.contains("kubus-open")) return link;
+    return null;
+  };
+
+  // Every check returns before preventDefault. The whole handler sits in a try whose catch does nothing, so an error
+  // anywhere leaves the browser's own navigation in place.
+  const onDocumentClick = (event) => {
+    try {
+      if (!event || event.defaultPrevented) return;
+      if (typeof event.button === "number" && event.button !== 0) return;
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const control = controlFor(event.target);
+      if (control === null) return;
+      const targetName = control.getAttribute("target");
+      if (targetName !== null && targetName !== "" && targetName !== "_self") return;
+      if (failureShown) return;
+      if (entityIsReady) {
+        // The hand-over is running: a click during its fade is swallowed. Once the document is complete the page is hidden.
+        if (root.classList.contains("kubus-takeover-active") && !root.classList.contains("kubus-takeover-complete")) {
+          event.preventDefault();
+        }
+        return;
+      }
+      if (wish !== null) {
+        // The second click: ignored for 8 seconds after the wish, then it follows the link.
+        if (wishWindowOpen) event.preventDefault();
+        return;
+      }
+      recordWish(control);
+      event.preventDefault();
+    } catch (_) {
+      // The browser keeps its own navigation.
+    }
+  };
+  document.addEventListener("click", onDocumentClick);
+
   // The section is visible at once in the loading state, with no delay and no dependency on bootstrap.
   setInactive();
   setStatus("loading", loadingText, true);
@@ -443,7 +587,7 @@
   slowTimer = globalThis.setTimeout(() => {
     slowTimer = null;
     if (!failureShown && !entityIsReady) {
-      setStatus("slow", loadingText, true);
+      setStatus("slow", pendingText(), true);
     }
   }, 8000);
   globalThis.addEventListener("error", onBootstrapResourceError, true);
@@ -463,5 +607,6 @@
     },
     engineReady: () => mark("flutter_engine_ready"),
     fail: failTakeover,
+    registerStartNow,
   });
 })();
