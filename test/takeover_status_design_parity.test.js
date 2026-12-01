@@ -69,6 +69,17 @@ test('the PHP gateway section carries the same structure as the backend section,
 
 const cssOf = () => phpConstant(fs.readFileSync(SEO_PROXY, 'utf8'), 'KUBUS_TAKEOVER_STATUS_CSS');
 
+test('the PHP gateway keeps layout isolation outside the pinned takeover panel CSS', () => {
+  const php = fs.readFileSync(SEO_PROXY, 'utf8');
+  const edgeStyle = /\$takeoverStyle = '([^']+)'/.exec(php)?.[1];
+  assert.ok(edgeStyle, 'the independent gateway edge stylesheet is present');
+  const panelSize = '#flutter-takeover-status{font-size:16px}';
+  const documentLayout = '#public-document{display:flex;flex-direction:column;flex:1 0 auto}';
+  assert.ok(edgeStyle.includes(panelSize + documentLayout + '#flutter-host{'));
+  assert.ok(!cssOf().includes(panelSize));
+  assert.ok(!cssOf().includes(documentLayout));
+});
+
 test('contract 7.4: the status panel is position:fixed on every width, so it takes no layout space', () => {
   const css = cssOf();
   const base = /#flutter-takeover-status\{box-sizing:border-box;[^}]*\}/.exec(css)?.[0];
