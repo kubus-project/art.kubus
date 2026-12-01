@@ -144,21 +144,37 @@ function runShellScript(pathname, { search = '', stored = null } = {}) {
   const listeners = {};
   const removed = [];
   const attributes = new Map();
-  const documentElement = { setAttribute: (name, value) => attributes.set(name, value) };
+  const documentElement = {
+    setAttribute: (name, value) => attributes.set(name, value),
+    getAttribute: (name) => attributes.get(name) ?? null,
+  };
   const element = (id) => (['splash', 'splash-branding', 'kubus-home-links'].includes(id) ? { remove: () => removed.push(id) } : null);
+  // The head: each meta element the script may set is a stub that records its content under its selector.
+  const meta = {};
+  const metaElement = (selector) => ({ setAttribute: (name, value) => { meta[selector] = value; } });
+  const jsonLdBlocks = [...root.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+    .map((match) => ({ textContent: match[1] }));
+  const document = {
+    documentElement,
+    body: { style: {} },
+    getElementById: element,
+    querySelector: metaElement,
+    querySelectorAll: (selector) => (selector === 'script[type="application/ld+json"]' ? jsonLdBlocks : []),
+  };
   const context = {
     window: {
       location: { pathname, search },
       addEventListener: (type, listener) => { listeners[type] = listener; },
       localStorage: { getItem: (key) => (key === 'flutter.selected_language' ? stored : null) },
     },
-    document: { documentElement, body: { style: {} }, getElementById: element },
+    document,
   };
   vm.runInNewContext(splashScript, context);
   return {
     attributes,
     firstFrame: () => listeners['flutter-first-frame']?.(),
     removed,
+    head: { title: document.title, meta, jsonLd: jsonLdBlocks.map((block) => block.textContent) },
   };
 }
 
@@ -245,4 +261,37 @@ test('the server-rendered Slovene copy calls to action in the informal singular 
   for (const file of ['web/seo-proxy.php', 'web/public_flutter_takeover.js', 'scripts/deploy/locale_shells.mjs']) {
     assert.doesNotMatch(readFileSync(resolve(import.meta.dirname, '../..', file), 'utf8'), formal, file);
   }
+});
+
+test('a Slovene root shell gives its head the Slovene copy of the /sl shell, so the language it declares is the language of its head', () => {
+  const slShell = localeShell(root, 'sl');
+  const slRoot = runShellScript('/', { search: '?lang=sl' });
+  assert.equal(slRoot.attributes.get('lang'), 'sl');
+  assert.equal(slRoot.head.title, get(slShell, /<title>([^<]*)<\/title>/), 'the title is the copy of the /sl shell');
+  for (const [selector, attribute, name] of [
+    ['meta[name="description"]', 'name', 'description'],
+    ['meta[property="og:title"]', 'property', 'og:title'],
+    ['meta[property="og:description"]', 'property', 'og:description'],
+    ['meta[property="og:image:alt"]', 'property', 'og:image:alt'],
+    ['meta[name="twitter:title"]', 'name', 'twitter:title'],
+    ['meta[name="twitter:description"]', 'name', 'twitter:description'],
+    ['meta[name="twitter:image:alt"]', 'name', 'twitter:image:alt'],
+  ]) {
+    assert.equal(
+      slRoot.head.meta[selector],
+      get(slShell, new RegExp(`<meta ${attribute}="${name}" content="([^"]*)">`)),
+      `${name} is the copy of the /sl shell`,
+    );
+  }
+  const webSite = slRoot.head.jsonLd.find((block) => block.includes('"@type": "WebSite"'));
+  assert.equal(
+    get(webSite, /"description": "([^"]*)"/),
+    get(slShell, /"@type": "WebSite"[\s\S]*?"description": "([^"]*)"/),
+    'the WebSite description in the structured data is the copy of the /sl shell',
+  );
+  // The English root and the /sl shell keep their own head: the script changes nothing for English.
+  const enRoot = runShellScript('/');
+  assert.equal(enRoot.attributes.get('lang'), 'en');
+  assert.equal(enRoot.head.title, undefined);
+  assert.deepEqual(enRoot.head.meta, {});
 });

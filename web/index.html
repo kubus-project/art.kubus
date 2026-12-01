@@ -465,7 +465,33 @@
       var home = path === "/" || path === "/en" || path === "/en/" || path === "/sl" || path === "/sl/";
       if (!home) document.documentElement.setAttribute("data-kubus-app-route", "");
       document.documentElement.setAttribute("lang", kubusShellLocale());
+      if (document.documentElement.getAttribute("lang") === "sl") kubusSlovenianHead();
     })();
+
+    // A Slovene root shell gives its head the Slovene copy of the /sl shell (scripts/deploy/locale_shells.mjs), so the
+    // language the document declares is the language of its title and description. Without JavaScript the head stays
+    // English, and the document then declares English too.
+    function kubusSlovenianHead() {
+      var title = "art.kubus — Odprti zemljevid umetnosti in skupnostna platforma";
+      var description = "Odkrivaj javno umetnost, razstave, umetnike in kulturne prostore na odprtem zemljevidu, ki ga soustvarja skupnost.";
+      var imageAlt = "art.kubus, odprtokodni zemljevid javne umetnosti";
+      document.title = title;
+      [
+        ['meta[name="description"]', description],
+        ['meta[property="og:title"]', title],
+        ['meta[property="og:description"]', description],
+        ['meta[property="og:image:alt"]', imageAlt],
+        ['meta[name="twitter:title"]', title],
+        ['meta[name="twitter:description"]', description],
+        ['meta[name="twitter:image:alt"]', imageAlt]
+      ].forEach(function (entry) {
+        var meta = document.querySelector(entry[0]);
+        if (meta) meta.setAttribute("content", entry[1]);
+      });
+      document.querySelectorAll('script[type="application/ld+json"]').forEach(function (block) {
+        block.textContent = block.textContent.replace(/("@type": "WebSite"[^}]*?"description": ")[^"]*(")/, "$1" + description + "$2");
+      });
+    }
 
     function removeSplashFromWeb() {
       document.getElementById("splash")?.remove();
