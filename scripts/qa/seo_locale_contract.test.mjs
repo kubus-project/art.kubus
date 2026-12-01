@@ -21,19 +21,18 @@ test('translated artwork must retain English x-default',()=>{
 });
 
 for (const translated of [false, true]) {
-  test(`${translated ? 'translated' : 'untranslated'} document declares its published content language`, () => {
+  test(`${translated ? 'translated' : 'untranslated'} Slovene document declares its route language sl`, () => {
     const htmlLinks = translated ? links : '';
     const owner = artworkLocaleOwner(htmlLinks, htmlLinks, en, sl);
-    const expected = translated ? 'sl' : 'en';
-    assert.equal(artworkDocumentLanguage(`<html lang="${expected}">${htmlLinks}`, owner).valid, true);
-    assert.equal(artworkDocumentLanguage(`<html lang="${translated ? 'en' : 'sl'}">${htmlLinks}`, owner).valid, false);
+    assert.equal(artworkDocumentLanguage(`<html lang="sl">${htmlLinks}`, owner).valid, true);
+    assert.equal(artworkDocumentLanguage(`<html lang="en">${htmlLinks}`, owner).valid, false);
     assert.equal(artworkDocumentLanguage(`<html>${htmlLinks}`, owner).valid, false);
-    assert.equal(artworkDocumentLanguage(`<html data-lang="${expected}">${htmlLinks}`, owner).valid, false);
-    assert.equal(artworkDocumentLanguage(`<html xml:lang="${expected}">${htmlLinks}`, owner).valid, false);
+    assert.equal(artworkDocumentLanguage(`<html data-lang="sl">${htmlLinks}`, owner).valid, false);
+    assert.equal(artworkDocumentLanguage(`<html xml:lang="sl">${htmlLinks}`, owner).valid, false);
   });
 }
 
 test('document language cannot validate an invalid locale owner', () => {
   const owner = artworkLocaleOwner(links, '', en, sl);
-  assert.equal(artworkDocumentLanguage('<html lang="en">', owner).valid, false);
+  assert.equal(artworkDocumentLanguage('<html lang="sl">', owner).valid, false);
 });

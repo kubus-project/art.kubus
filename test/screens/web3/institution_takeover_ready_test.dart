@@ -98,19 +98,24 @@ Future<List<String>> _pump(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  void serve({required bool found}) {
+  /// [unreadable] is a 200 record body the app cannot parse. The list then
+  /// carries no record, so the screen has to read the record endpoint itself.
+  void serve({required bool found, Map<String, Object?>? unreadable}) {
     BackendApiService().setHttpClient(MockClient((request) async {
       if (request.url.path == '/api/institutions') {
         return _json({
           'success': true,
-          'institutions': found
+          'institutions': found && unreadable == null
               ? [_institutionPayload(_recordId)]
               : <Map<String, Object?>>[],
         });
       }
       if (request.url.path == '/api/institutions/$_recordId') {
         return found
-            ? _json({'success': true, 'data': _institutionPayload(_recordId)})
+            ? _json({
+                'success': true,
+                'data': unreadable ?? _institutionPayload(_recordId),
+              })
             : http.Response('{"success":false}', 404);
       }
       if (request.url.path == '/api/events') {
@@ -175,6 +180,32 @@ void main() {
     expect(errors, isEmpty);
 
     expect(find.text('Kubus Gallery'), findsNothing);
+    expect(takeover.isReady, isFalse);
+  });
+
+  testWidgets(
+      'a record the server returns that this build cannot read is a failed load, never a missing one',
+      (tester) async {
+    // A 200 whose latitude is null: Institution.fromJson cannot read it.
+    serve(
+      found: true,
+      unreadable: {..._institutionPayload(_recordId), 'latitude': null},
+    );
+    final takeover = _seeded(_recordId);
+
+    final errors = await _pump(
+      tester,
+      child: const InstitutionDetailScreen(institutionId: _recordId),
+      takeover: takeover,
+    );
+    expect(errors, isEmpty);
+
+    expect(find.text('Kubus Gallery'), findsNothing);
+    expect(find.text('Institution not found'), findsNothing);
+    expect(find.text('Unable to load institution'), findsWidgets);
+    expect(find.text('Retry'), findsWidgets);
+    expect(takeover.isFailed, isTrue);
+    expect(takeover.isResolvedNotFound, isFalse);
     expect(takeover.isReady, isFalse);
   });
 }

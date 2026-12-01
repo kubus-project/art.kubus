@@ -26,6 +26,7 @@ import '../../widgets/common/subject_options_sheet.dart';
 import '../../widgets/collaboration_panel.dart';
 import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/detail/subject_action_group.dart';
+import '../../widgets/public_entity_not_found_body.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../config/config.dart';
 import '../../utils/design_tokens.dart';
@@ -315,29 +316,45 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           }
 
           if (collection == null && (error ?? '').isNotEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(DetailSpacing.xl),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.error_outline, color: scheme.error, size: 34),
-                    const SizedBox(height: DetailSpacing.md),
-                    Text(
-                      l10n.collectionDetailLoadFailedMessage,
-                      textAlign: TextAlign.center,
-                      style: KubusTypography.inter(
-                        fontSize: 14,
-                        color: scheme.onSurface.withValues(alpha: 0.75),
+            // The API's 404 or 410 is a definitive not-found (contract 7.5):
+            // the owner's copy, with no retry (ruling 27). Any other error is
+            // a failed load that keeps Retry.
+            if (collectionsProvider.isNotFound(widget.collectionId)) {
+              return PublicEntityTakeoverOutcome(
+                type: ShareEntityType.collection,
+                entityId: widget.collectionId,
+                outcome: PublicEntityOutcome.notFound,
+                child: const Center(child: PublicEntityNotFoundBody()),
+              );
+            }
+            return PublicEntityTakeoverOutcome(
+              type: ShareEntityType.collection,
+              entityId: widget.collectionId,
+              outcome: PublicEntityOutcome.failed,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(DetailSpacing.xl),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.error_outline, color: scheme.error, size: 34),
+                      const SizedBox(height: DetailSpacing.md),
+                      Text(
+                        l10n.collectionDetailLoadFailedMessage,
+                        textAlign: TextAlign.center,
+                        style: KubusTypography.inter(
+                          fontSize: 14,
+                          color: scheme.onSurface.withValues(alpha: 0.75),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: DetailSpacing.lg),
-                    OutlinedButton.icon(
-                      onPressed: _reload,
-                      icon: const Icon(Icons.refresh),
-                      label: Text(l10n.commonRetry),
-                    ),
-                  ],
+                      const SizedBox(height: DetailSpacing.lg),
+                      OutlinedButton.icon(
+                        onPressed: _reload,
+                        icon: const Icon(Icons.refresh),
+                        label: Text(l10n.commonRetry),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );

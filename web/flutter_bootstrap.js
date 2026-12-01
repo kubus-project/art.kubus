@@ -110,6 +110,9 @@ const startWhenDocumentIsPainted = (start) => {
     started = true;
     start();
   };
+  // A visitor's wish on the takeover (its control, web/public_flutter_takeover.js) starts the engine now, without the
+  // wait above. go is idempotent, so the wish and the timers can both call it. A takeover without the hook is unchanged.
+  takeover?.registerStartNow?.(go);
   const afterLoad = () => {
     if (typeof globalThis.requestIdleCallback === "function") {
       globalThis.requestIdleCallback(() => globalThis.setTimeout(go, 150), { timeout: 2000 });

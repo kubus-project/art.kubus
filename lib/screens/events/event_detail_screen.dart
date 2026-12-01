@@ -397,15 +397,22 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     if (_unavailableReason != null &&
         exactEvent == null &&
         !events.isDetailLoading) {
-      return UnavailableEntityScaffold(
-        entityLabel: l10n.mapMarkerSubjectTypeEvent,
-        reason: _unavailableReason!,
-        canonicalPublicEntry: isCanonicalPublicEntry,
-        showAppBar: !isDesktopCanonicalPublicEntry,
-        onRetry: () {
-          setState(() => _unavailableReason = null);
-          unawaited(_load());
-        },
+      return PublicEntityTakeoverOutcome(
+        type: ShareEntityType.event,
+        entityId: widget.eventId,
+        outcome: _unavailableReason == UnavailableEntityReason.notFound
+            ? PublicEntityOutcome.notFound
+            : PublicEntityOutcome.failed,
+        child: UnavailableEntityScaffold(
+          entityLabel: l10n.mapMarkerSubjectTypeEvent,
+          reason: _unavailableReason!,
+          canonicalPublicEntry: isCanonicalPublicEntry,
+          showAppBar: !isDesktopCanonicalPublicEntry,
+          onRetry: () {
+            setState(() => _unavailableReason = null);
+            unawaited(_load());
+          },
+        ),
       );
     }
     final event = exactEvent ??

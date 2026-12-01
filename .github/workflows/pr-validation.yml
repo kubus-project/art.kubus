@@ -109,7 +109,7 @@ jobs:
         run: |
           npm run verify:toolchain:node
           npm run verify:architecture
-          node --test scripts/ci/workflow_contracts.test.mjs scripts/ci/locale_shells.test.mjs test/public_flutter_takeover.test.js test/takeover_locale_sanitizer.test.js test/takeover_status_design_parity.test.js test/flutter_bootstrap_engine_gate.test.js test/flutter_bootstrap_failure_signal.test.js scripts/qa/web_runtime_contract.test.mjs scripts/qa/map_request_policy.test.mjs test/spatial_viewer_asset_contract.test.js
+          node --test scripts/ci/workflow_contracts.test.mjs scripts/ci/locale_shells.test.mjs test/public_flutter_takeover.test.js test/takeover_locale_sanitizer.test.js test/takeover_status_design_parity.test.js test/takeover_design_sync.test.js test/flutter_bootstrap_engine_gate.test.js test/flutter_bootstrap_failure_signal.test.js scripts/qa/web_runtime_contract.test.mjs scripts/qa/map_request_policy.test.mjs test/spatial_viewer_asset_contract.test.js
           node --test scripts/qa/staging/isolation.test.mjs
           node scripts/ci/backend_gitlink_contract.mjs
       - name: Validate deployment contracts locally
@@ -121,10 +121,14 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -y >/dev/null
-          sudo apt-get install -y --no-install-recommends php-cli >/dev/null
+          sudo apt-get install -y --no-install-recommends php-cli php-curl >/dev/null
           mapfile -t php_files < <(find web -type f -name '*.php' | sort)
           test "${#php_files[@]}" -gt 0
           for file in "${php_files[@]}"; do php -l "$file"; done
+      - name: Run the PHP gateway tests
+        if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.web == 'true' }}
+        shell: bash
+        run: node --test test/seo_proxy_gateway.test.js
       - name: Reject client-side Pinata credentials
         shell: bash
         run: |

@@ -20,6 +20,7 @@ import '../../../providers/public_entity_takeover_provider.dart';
 import '../../../config/config.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../services/contextual_auth_gate.dart';
+import '../../../services/public_entity_load_outcome.dart';
 import '../../../services/map_data_controller.dart';
 import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart';
@@ -31,6 +32,7 @@ import '../../../utils/kubus_color_roles.dart';
 import '../../../widgets/artwork_gallery_view.dart';
 import '../../../widgets/artwork_private_preview_image.dart';
 import '../../../widgets/artwork_author_line.dart';
+import '../../../widgets/detail/public_link_blocks.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../../widgets/detail/detail_shell_components.dart';
 import '../../../widgets/detail/artwork_provenance_section.dart';
@@ -92,6 +94,8 @@ class _DesktopArtworkDetailScreenState
   String? _prefetchedAttendanceMarkerId;
   bool _artworkLoading = true;
   String? _artworkError;
+  // The API answered 404 or 410: the app's not-found screen, not a failed load.
+  bool _artworkNotFound = false;
 
   String _publicReturnRoute(BuildContext context) {
     try {
@@ -166,15 +170,18 @@ class _DesktopArtworkDetailScreenState
         setState(() {
           _artworkLoading = true;
           _artworkError = null;
+          _artworkNotFound = false;
         });
       }
       final refreshed =
           await provider.refreshArtworkDetailMetadata(widget.artworkId);
       if (!mounted) return;
       if (refreshed == null) {
+        final notFound = provider.detailRefreshFoundNotFound(widget.artworkId);
         setState(() {
           _artworkLoading = false;
-          _artworkError = l10n.artDetailLoadFailedMessage;
+          _artworkNotFound = notFound;
+          _artworkError = notFound ? null : l10n.artDetailLoadFailedMessage;
         });
         return;
       }
@@ -198,20 +205,36 @@ class _DesktopArtworkDetailScreenState
       setState(() {
         _artworkLoading = true;
         _artworkError = null;
+        _artworkNotFound = false;
       });
     }
 
     try {
-      await provider.fetchArtworkIfNeeded(widget.artworkId);
+      final fetched = await provider.fetchArtworkIfNeeded(widget.artworkId);
+      if (fetched == null) {
+        // The provider returns null with no error only when an account change
+        // discarded the read. That is a failed load, never a missing artwork
+        // (contract 7.5).
+        if (mounted) {
+          setState(() {
+            _artworkNotFound = false;
+            _artworkError = l10n.artDetailLoadFailedMessage;
+          });
+        }
+        return;
+      }
 
       await savedItemsProvider.hydrateSavedStatus(
         type: SavedItemType.artwork,
         ids: [widget.artworkId],
       );
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
+      // Only the API's own 404 or 410 says the artwork is gone (contract 7.5).
+      final notFound = isEntityNotFoundError(e);
       setState(() {
-        _artworkError = l10n.artDetailLoadFailedMessage;
+        _artworkNotFound = notFound;
+        _artworkError = notFound ? null : l10n.artDetailLoadFailedMessage;
       });
     } finally {
       if (mounted) {
@@ -224,12 +247,36 @@ class _DesktopArtworkDetailScreenState
 
   /// Loading, error and not-found views hold the requested entity's URL without
   /// telling the takeover it is ready (see [PublicEntityTakeoverReady]).
-  Widget _holdEntryUrl(Widget child) => PublicEntityTakeoverReady(
+  Widget _holdEntryUrl(Widget child, {PublicEntityOutcome? outcome}) =>
+      PublicEntityTakeoverReady(
         type: widget.publicEntityType,
         entityId: widget.publicEntryId,
         signalReady: false,
-        child: child,
+        child: outcome == null
+            ? child
+            : PublicEntityTakeoverOutcome(
+                type: widget.publicEntityType,
+                entityId: widget.publicEntryId,
+                outcome: outcome,
+                child: child,
+              ),
       );
+
+  /// The link blocks the takeover holds for this artwork (contract 3.2 and 7.7), in page order. Empty when the
+  /// takeover holds none.
+  List<PublicLinkSection> _publicLinkSectionsFor(BuildContext context) {
+    final links = publicLinksForEntity(
+      context,
+      type: widget.publicEntityType == ShareEntityType.nft
+          ? 'collectible'
+          : 'artwork',
+      id: widget.publicEntryId,
+    );
+    return publicArtworkLinkSections(
+      links: links,
+      l10n: AppLocalizations.of(context)!,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -299,10 +346,12 @@ class _DesktopArtworkDetailScreenState
                 ),
               ),
             ),
+            outcome: PublicEntityOutcome.failed,
           );
         }
 
-        if (artwork == null ||
+        if (_artworkNotFound ||
+            artwork == null ||
             (widget.publicEntityType == ShareEntityType.nft &&
                 (!artwork.isNft || !artwork.isPublic || !artwork.isActive))) {
           return _holdEntryUrl(
@@ -324,9 +373,11 @@ class _DesktopArtworkDetailScreenState
                 ),
               ),
             ),
+            outcome: PublicEntityOutcome.notFound,
           );
         }
 
+        final publicLinkSections = _publicLinkSectionsFor(context);
         final isCanonicalPublicEntry = isCanonicalPublicEntityEntry(
           context,
           type: widget.publicEntityType == ShareEntityType.nft
@@ -363,6 +414,7 @@ class _DesktopArtworkDetailScreenState
                 artworkProvider: artworkProvider,
                 isSignedIn: isSignedIn,
                 isCanonicalPublicEntry: isCanonicalPublicEntry,
+                publicLinkSections: publicLinkSections,
               ),
             ),
           ),
@@ -378,6 +430,7 @@ class _DesktopArtworkDetailScreenState
     required ArtworkProvider artworkProvider,
     required bool isSignedIn,
     required bool isCanonicalPublicEntry,
+    required List<PublicLinkSection> publicLinkSections,
   }) {
     final l10n = AppLocalizations.of(context)!;
 
@@ -462,6 +515,17 @@ class _DesktopArtworkDetailScreenState
                     _buildDescription(artwork),
                   if (!isCanonicalPublicEntry || !useComposedHero)
                     ArtworkProvenanceSection(artwork: artwork),
+                  if (publicLinkSections.isNotEmpty)
+                    Padding(
+                      padding:
+                          const EdgeInsets.only(top: DetailSpacing.cardGap),
+                      child: PublicLinkBlocks(
+                        sections: publicLinkSections,
+                        onOpen: (item) {
+                          unawaited(openPublicLinkItem(context, item));
+                        },
+                      ),
+                    ),
                   _buildGallerySection(artwork, coverUrl),
                   Padding(
                     padding: const EdgeInsets.only(top: DetailSpacing.cardGap),
