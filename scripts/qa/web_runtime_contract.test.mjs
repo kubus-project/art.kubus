@@ -39,6 +39,11 @@ test('SSR family assets are byte-pinned and served with usable MIME, CSP, and re
   assert.match(init, /handle\.gather\(\)/);
   assert.match(init, /!\['loading', 'slow'\]\.includes\(state\)/);
   assert.match(init, /closest\('\[data-paused\]'\)/);
+  assert.match(init, /\[data-takeover-mark\]\[data-kubus-squares\]\[data-member="app"\]\[data-solid\]/);
+  assert.match(init, /resizeObserver\.observe\(status, \{ box: 'border-box' \}\)/);
+  assert.match(init, /--kubus-takeover-band-height/);
+  assert.match(init, /status\.closest\('#public-document'\)/);
+  assert.match(init, /removeProperty\('--kubus-takeover-band-height'\)/);
 
   const familyHeaders = readFileSync(resolve(repoRoot, 'web', 'family', '.htaccess'), 'utf8');
   for (const rule of [
