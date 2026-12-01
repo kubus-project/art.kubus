@@ -1674,7 +1674,8 @@ const openingTagNames = (html) => {
   const tag = html.slice(0, html.indexOf('>') + 1);
   return [...tag.matchAll(/\s([\w-]+)(?:="[^"]*")?/g)].map((match) => match[1]);
 };
-// The attribute values of an opening tag, with HTML entities decoded (the backend encodes ' as &#39;, PHP as &#039;).
+// The attribute values of an opening tag, with HTML entities decoded (the backend and the gateway encode ' as &#39;; &#039; is
+// read too, for any writer that still uses it).
 const decodeEntities = (text) => text
   .replace(/&#0?39;/g, "'")
   .replace(/&quot;/g, '"')
@@ -1746,7 +1747,7 @@ test('ruling 64: the gateway and the script list the panel attributes in the bac
   assert.deepEqual(scriptPositions, [...scriptPositions].sort((x, y) => x - y), 'the script sets them in the backend order');
 });
 
-test('ruling 55 and 64: the gateway encodes the entity id the way the backend does: the trimmed id, with ! \' ( ) * left as they are', () => {
+test('ruling 55 and 64: the gateway app-address expression trims the id and restores the five characters the backend keeps (the byte check is in the gateway test)', () => {
   const php = fs.readFileSync(SEO_PROXY, 'utf8');
   assert.match(
     php,
