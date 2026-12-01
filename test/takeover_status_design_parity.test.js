@@ -8,7 +8,7 @@ const path = require('node:path');
 const test = require('node:test');
 
 const SEO_PROXY = path.join(__dirname, '..', 'web', 'seo-proxy.php');
-const DESIGN_SHA256 = '2f438a804c42ead31d2e6f63471172a1476d88f69be5d7e568b4fc8f7cb681e5';
+const DESIGN_SHA256 = 'd1c2455665e4214a8ecfcc61ff5ea6ce919cb5411be9dff291f148f2c9172897';
 
 const phpConstant = (source, name) => {
   const match = new RegExp(`const ${name} = ([\\s\\S]*?);\\r?\\n`).exec(source);
@@ -51,9 +51,9 @@ test('the status panel reserves occupied space and lays out failure controls saf
   const css = phpConstant(fs.readFileSync(SEO_PROXY, 'utf8'), 'KUBUS_TAKEOVER_STATUS_CSS');
   assert.match(css, /position:fixed;inset:auto 0 0/);
   assert.match(css, /min-height:calc\(55px \+ env\(safe-area-inset-bottom\)\)/);
-  assert.match(css, /padding-bottom:calc\(55px \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(css, /padding-bottom:var\(--kubus-takeover-band-height,calc\(55px \+ env\(safe-area-inset-bottom\)\)\)/);
   assert.match(css, /data-state=failed.*min-height:calc\(108px \+ env\(safe-area-inset-bottom\)\)/);
-  assert.match(css, /padding-bottom:calc\(108px \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(css, /padding-bottom:var\(--kubus-takeover-band-height,calc\(180px \+ env\(safe-area-inset-bottom\)\)\)/);
   assert.match(css, /@media\(max-width:420px\)/);
   assert.match(css, /prefers-color-scheme:dark/);
   assert.doesNotMatch(css, /@keyframes/);
