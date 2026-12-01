@@ -851,9 +851,10 @@ test('pending: the SSR document is live, the app host is inert, and a link click
     assert.equal(page.publicDocument.inert, false, 'the SSR document is not inert while pending (contract 7.2)');
     assert.equal(page.host.inert, true, 'the app host is inert while pending');
     assert.deepEqual(page.publicDocument.listeners.get('click') || [], [], 'no click handler on the SSR document while pending');
-    // A listener that cancels the click would call preventDefault on this event; none does while pending.
+    // A listener that cancels the click would call preventDefault on this event; none does while pending. dispatch bubbles
+    // to the document, where the delegated click handler lives, so an ordinary link is seen by that handler.
     let prevented = false;
-    link.fire('click', { preventDefault: () => { prevented = true; } });
+    link.dispatch('click', { preventDefault: () => { prevented = true; } });
     assert.equal(prevented, false, 'a link click keeps its default action while pending');
   }
 });
