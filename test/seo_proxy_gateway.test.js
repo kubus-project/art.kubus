@@ -259,7 +259,7 @@ test('a takeover page on /en gets the entity app address on its panel link and d
 // Ruling 55 and 64: for an id with ! ' ( ) * the gateway's panel is the backend's panel for that id, byte for byte, after
 // the one difference both sides may write (the apostrophe is &#039; in PHP and &#39; in the backend).
 test('an id with ! \' ( ) * gets the same panel as the backend for that id, EN and SL', async () => {
-  const backend = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup-55a0e616.json'), 'utf8'));
+  const backend = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup-56cc7c2e.json'), 'utf8'));
   const sameEntity = (html) => html.replace(/&#0?39;/g, '&#39;');
   for (const [locale, route] of [['en', '/en/artworks/'], ['sl', '/sl/umetnine/']]) {
     const response = await request(port, 'GET', `${route}${backend.id}`);

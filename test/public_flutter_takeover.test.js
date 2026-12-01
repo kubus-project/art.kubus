@@ -1663,10 +1663,10 @@ test('ruling 55 and 64: the gateway panel link is the entity app address with re
 
 // ---------------------------------------------------------------------------------------------------------------
 // 0.8.8.2 part A, review round: the backend's markup as a committed snapshot (test/fixtures, generated from the backend
-// commit 55a0e616, never edited by hand) and the parity checks against it (rulings 55, 59, 64, 68).
+// commit 56cc7c2e, never edited by hand) and the parity checks against it (rulings 55, 59, 64, 68).
 // ---------------------------------------------------------------------------------------------------------------
 
-const BACKEND = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup-55a0e616.json'), 'utf8'));
+const BACKEND = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup-56cc7c2e.json'), 'utf8'));
 
 // The attribute names of an element's opening tag, in order. A quoted value is consumed by its own match, so a space
 // inside a value is never read as a name.
@@ -1726,13 +1726,13 @@ test('ruling 64: the gateway and the script list the panel attributes in the bac
   const backendOrder = openingTagNames(BACKEND.en.panel);
   assert.deepEqual(backendOrder, [
     'id', 'data-kubus-takeover-status', 'data-state', 'data-locale', 'data-loading-text', 'data-failure-text',
-    'data-opening-text', 'data-refresh-label', 'data-app-href', 'hidden',
+    'data-refresh-label', 'data-opening-text', 'data-app-href', 'hidden',
   ], 'the snapshot itself is the backend order');
 
   const php = fs.readFileSync(SEO_PROXY, 'utf8');
   const phpFn = /function takeoverStatusMarkup[\s\S]*?\r?\n}\r?\n/.exec(php)[0];
   const phpNeedles = ['id="flutter', 'data-kubus-takeover-status', 'data-state=', 'data-locale=', 'data-loading-text=',
-    'data-failure-text=', 'data-opening-text=', 'data-refresh-label=', 'data-app-href=', 'hidden>'];
+    'data-failure-text=', 'data-refresh-label=', 'data-opening-text=', 'data-app-href=', 'hidden>'];
   const phpPositions = phpNeedles.map((needle) => phpFn.indexOf(needle));
   assert.ok(phpPositions.every((index) => index > 0), 'every attribute is in the gateway markup');
   assert.deepEqual(phpPositions, [...phpPositions].sort((x, y) => x - y), 'the gateway writes them in the backend order');
@@ -1740,7 +1740,7 @@ test('ruling 64: the gateway and the script list the panel attributes in the bac
   const js = fs.readFileSync(TAKEOVER_JS, 'utf8');
   const createFn = /const createStatusElement = \(\) => \{[\s\S]*?\n  \};/.exec(js)[0];
   const scriptNames = ['"id"', '"data-kubus-takeover-status"', '"data-state"', '"data-locale"', '"data-loading-text"',
-    '"data-failure-text"', '"data-opening-text"', '"data-refresh-label"', '"data-app-href"', '"hidden"'];
+    '"data-failure-text"', '"data-refresh-label"', '"data-opening-text"', '"data-app-href"', '"hidden"'];
   const scriptPositions = scriptNames.map((needle) => createFn.indexOf(needle));
   assert.ok(scriptPositions.every((index) => index > 0), 'every attribute is set by the script');
   assert.deepEqual(scriptPositions, [...scriptPositions].sort((x, y) => x - y), 'the script sets them in the backend order');
