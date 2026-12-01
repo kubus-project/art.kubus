@@ -5,12 +5,15 @@
 // three, so a change to any of them is visible in the snapshot's diff (contract 0.8.8.1 part 1, sections 1.1 to 1.5, 5.2).
 // Apache serves these documents without Node, so they are written out here and checked by the runtime contract test.
 //
+// The hash of each source is taken over its LF form (scripts/qa/shell_source_digest.mjs), so a CRLF checkout of the
+// backend, the one this worktree has on Windows, writes the same snapshot as an LF checkout.
+//
 //   node scripts/sync_public_shell.mjs <path to art.kubus-backend>
-import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sourceDigest } from './qa/shell_source_digest.mjs';
 
 if (!process.argv[2]) {
   console.error('usage: node scripts/sync_public_shell.mjs <path to art.kubus-backend>');
@@ -40,7 +43,7 @@ const esc = (value) => String(value == null ? '' : value)
 const css = `${shell.SHELL_FONT_FACE_CSS}${shell.PUBLIC_SHELL_CSS}`;
 const sources = sourcePaths.map((path) => ({
   path,
-  sha256: createHash('sha256').update(readFileSync(resolve(backend, path))).digest('hex'),
+  sha256: sourceDigest(readFileSync(resolve(backend, path))),
 }));
 
 /** One locale's not-found document: the shell of 1 with the owner's copy (contract 5.1 and 5.2). */

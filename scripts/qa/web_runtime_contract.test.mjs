@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildStableApiStub } from './web_runtime_contract.mjs';
+import { sourceDigest } from './shell_source_digest.mjs';
 import {
   classifyBrowserFailures,
   isExpectedGuestRestore,
@@ -560,6 +561,21 @@ test('the static not-found documents carry the owner copy in both locales, the b
   }
   // The two documents differ only in language and copy: the same stylesheet bytes (contract 1.1).
   assert.equal(styleOf(documents.en), styleOf(documents.sl));
+});
+
+test('a shell source is digested over its LF text, so a CRLF checkout of the backend writes the snapshot an LF checkout writes', () => {
+  const lf = Buffer.from('export const a = 1;\nexport const b = 2;\n');
+  const crlf = Buffer.from('export const a = 1;\r\nexport const b = 2;\r\n');
+  assert.equal(sourceDigest(lf), 'fbfbcf152280f449324deb51f60768d8da86a478715a2929ea2a5de316acc3b3');
+  assert.equal(sourceDigest(crlf), sourceDigest(lf), 'a CRLF line ending is not content');
+  assert.notEqual(sourceDigest(Buffer.from('a\rb')), sourceDigest(Buffer.from('a\nb')), 'a lone CR is content');
+  assert.equal(sourceDigest(Buffer.from('Odkrivaj čšž\r\n')), sourceDigest(Buffer.from('Odkrivaj čšž\n')), 'non-ASCII bytes are digested unchanged');
+  const sync = readFileSync(resolve(repoRoot, 'scripts', 'sync_public_shell.mjs'), 'utf8');
+  assert.match(sync, /sha256: sourceDigest\(readFileSync\(resolve\(backend, path\)\)\)/, 'the snapshot digests each source with the shared digest');
+  assert.doesNotMatch(sync, /createHash\('sha256'\)\.update\(readFileSync/, 'the raw bytes of a checkout are never hashed');
+  for (const source of JSON.parse(readFileSync(resolve(repoRoot, 'scripts', 'qa', 'fixtures', 'public_shell.json'), 'utf8')).sources) {
+    assert.match(source.sha256, /^[0-9a-f]{64}$/, `${source.path} carries a sha256`);
+  }
 });
 
 test('production smoke verifies direct app entry and unknown-route status', () => {
