@@ -152,6 +152,9 @@ await expectNotFound('/missing-runtime.js.map');
 // Slovene route names the renderer does not own answer the Slovene not-found copy, still as a 404 (contract 6.1).
 await expectNotFound('/umetnine/contract-probe', 'sl');
 await expectNotFound('/institucije/contract-probe', 'sl');
+for (const segment of ['profili', 'razstave', 'objave', 'zbirke', 'zbirateljski-predmeti']) {
+  await expectNotFound(`/${segment}/contract-probe`, 'sl');
+}
 
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed.`);
