@@ -995,15 +995,23 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _isSaving
                         ? null
-                        : () => Navigator.of(context).push(
+                        : () {
+                            // Read at the tap, not inside the route builder: the
+                            // route is built a frame later, and a switch in
+                            // between must not change the account it is bound to.
+                            final accountKey =
+                                BackendApiService().authAccountKey;
+                            Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => ArtworkSpatialUploadScreen(
                                   artworkId: art.id,
+                                  accountKey: accountKey,
                                   posterUrl: MediaUrlResolver.resolveDisplayUrl(
                                       art.imageUrl),
                                 ),
                               ),
-                            ),
+                            );
+                          },
                   ),
                 ),
                 const SizedBox(height: DetailSpacing.md),

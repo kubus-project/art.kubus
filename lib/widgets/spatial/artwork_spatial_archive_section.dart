@@ -27,8 +27,28 @@ import '../../utils/media_url_resolver.dart';
 import '../common/kubus_reading_surface.dart';
 import '../kubus_button.dart';
 import '../../utils/kubus_color_roles.dart';
+import 'spatial_account_rebuild.dart';
 import 'spatial_lazy_reveal.dart';
 import 'spatial_viewer.dart';
+
+/// The upload check the archive section should be running now: the artwork and
+/// the account that asked, or null when no check may run.
+///
+/// The account is the live one, so a same-account token refresh while a check
+/// runs keeps the upload entry, and another account ends it. While another
+/// account's switch is pending the live token still belongs to the account
+/// signed in before it, and a check keyed on that account would confirm an
+/// upload entry for a session that is about to be replaced. No check runs then,
+/// so the entry is hidden for the switch and checked again for the account that
+/// is stored.
+@visibleForTesting
+(String, String)? uploadCheckFor({
+  required String artworkId,
+  required bool signedIn,
+  required bool switchPending,
+  required String liveAccountKey,
+}) =>
+    signedIn && !switchPending ? (artworkId, liveAccountKey) : null;
 
 /// The artwork's spatial presence, on the artwork's own screen.
 ///
@@ -58,11 +78,12 @@ class ArtworkSpatialArchiveSection extends StatefulWidget {
 }
 
 class _ArtworkSpatialArchiveSectionState
-    extends State<ArtworkSpatialArchiveSection> {
+    extends State<ArtworkSpatialArchiveSection>
+    with SpatialAccountRebuild<ArtworkSpatialArchiveSection> {
   /// While the fullscreen dialog is open the inline viewer is unmounted, so a
   /// page never holds two WebGL contexts (and two downloads) for one piece.
   bool _dialogOpen = false;
-  (String, int)? _uploadCheck;
+  (String, String)? _uploadCheck;
   bool _canUpload = false;
 
   @override
@@ -76,7 +97,12 @@ class _ArtworkSpatialArchiveSectionState
 
   void _checkUploadAccess(bool signedIn) {
     final api = BackendApiService();
-    final check = signedIn ? (widget.artwork.id, api.authSessionEpoch) : null;
+    final check = uploadCheckFor(
+      artworkId: widget.artwork.id,
+      signedIn: signedIn,
+      switchPending: api.hasPendingAccountSwitch,
+      liveAccountKey: api.authAccountKey,
+    );
     if (_uploadCheck == check) return;
     _uploadCheck = check;
     _canUpload = false;
@@ -86,17 +112,33 @@ class _ArtworkSpatialArchiveSectionState
 
   Future<void> _loadUploadAccess(
     BackendApiService api,
-    (String, int) check,
+    (String, String) check,
   ) async {
     try {
       await api.getSpatialUploadDraft(check.$1);
     } on Exception {
       return;
     }
-    if (!mounted || _uploadCheck != check || api.authSessionEpoch != check.$2) {
+    if (!mounted || _uploadCheck != check) return;
+    if (!api.isSessionOfAccount(check.$2)) {
+      // The check was made for an account the session is no longer. It is not
+      // kept: a check that ended in another session would otherwise hide the
+      // entry until the screen is left, since the same check is never run again.
+      _uploadCheck = null;
       return;
     }
     setState(() => _canUpload = true);
+  }
+
+  /// Runs after each announced change. The upload check runs again when the
+  /// session is back, if the last check ended in another session. Only the
+  /// check reads the profile's signed-in state, and that state does not change
+  /// when the account changes between two signed-in accounts.
+  @override
+  void onAccountIdentityChanged() {
+    if (kIsWeb) {
+      _checkUploadAccess(context.read<ProfileProvider?>()?.isSignedIn ?? false);
+    }
   }
 
   @override
@@ -269,14 +311,23 @@ class _ArtworkSpatialArchiveSectionState
                   ArtworkSpatialUploadScreen.pilotArtworkId) ...<Widget>[
             const SizedBox(height: KubusSpacing.md),
             KubusButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => ArtworkSpatialUploadScreen(
-                    artworkId: widget.artwork.id,
-                    posterUrl: _posterUrl,
+              onPressed: () {
+                // The upload is bound to the account the entry was checked for,
+                // not to the live session. After a switch the live account has
+                // no check, so the screen it opens shows that it is unavailable
+                // and sends nothing for the account that is not checked.
+                final check = _uploadCheck;
+                if (check == null) return;
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ArtworkSpatialUploadScreen(
+                      artworkId: widget.artwork.id,
+                      accountKey: check.$2,
+                      posterUrl: _posterUrl,
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
               label: l10n.spatialDraftUploadTitle,
               icon: Icons.upload_file_outlined,
               variant: KubusButtonVariant.secondary,

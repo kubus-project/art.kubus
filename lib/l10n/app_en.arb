@@ -8288,6 +8288,115 @@
   "spatialReconstructionNeedsViewsGeneric": "The files could not be turned into a 3D model. Add more photos or clips with good overlap, taken from different angles, then retry.",
   "spatialReconstructionFailed": "Processing failed. Your verified files are kept, so you can retry.",
   "spatialReconstructionCancelled": "Reconstruction cancelled. Your verified files are kept.",
+  "spatialMaskReviewAwaiting": "Some blurred areas need checking before processing continues.",
+  "spatialMaskReviewOpen": "Check blurred areas",
+  "spatialMaskReviewExpired": "No one checked the blurred areas in time, so this attempt was closed. Choose Retry to start a new attempt.",
+  "spatialMaskReviewUnsupported": "This kubus Node cannot check blurred areas yet. Update it, then try again.",
+  "spatialMaskReviewFailed": "Preparing the blurred areas for checking did not finish. Your verified files are kept, so you can retry.",
+  "spatialMaskReviewIncomplete": "Some blurred areas had no decision, so processing stopped. Your verified files are kept, so you can retry.",
+  "spatialMaskReviewInvalid": "The decisions on the blurred areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.",
+  "spatialMaskReviewTooManyRegions": "One photo has more blurred areas than can be checked. Replace it with a clearer photo, then retry.",
+  "spatialMaskReviewTooLarge": "There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.",
+  "spatialFaceMaskingFailed": "Blurring the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.",
+  "spatialMaskReviewTitle": "Check blurred areas",
+  "spatialMaskReviewIntro": "Open each photo with blurred areas and decide what happens to each area.",
+  "spatialMaskReviewNotice": "Keep all faces blurred unless the person whose face it is has given permission.",
+  "spatialMaskReviewNoticeAccept": "I have read the notice, and my decisions follow it.",
+  "spatialMaskReviewUnfinished": "To send, decide every area that needs a decision and tick the notice.",
+  "spatialMaskReviewKeepOne": "Keep at least one photo or video frame in, so the decisions can be sent.",
+  "spatialMaskReviewSubmit": "Send decisions",
+  "spatialMaskReviewSummaryTitle": "Send these decisions?",
+  "spatialMaskReviewSummaryBody": "Once sent, the decisions cannot be changed. Processing then continues with them.",
+  "spatialMaskReviewSummaryLeftOut": "Photos and frames left out: {count}",
+  "@spatialMaskReviewSummaryLeftOut": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialMaskReviewSummaryBlurred": "Areas that stay blurred: {count}",
+  "@spatialMaskReviewSummaryBlurred": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialMaskReviewSummaryNotAFace": "Shown, not a face: {count}",
+  "@spatialMaskReviewSummaryNotAFace": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialMaskReviewSummaryPermission": "Shown with permission: {count}",
+  "@spatialMaskReviewSummaryPermission": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialMaskReviewTileLeftOut": "Left out",
+  "spatialMaskReviewTileNeedsDecision": "Needs a decision",
+  "spatialMaskReviewTileBlurred": "{count, plural, one {{count} blurred area} other {{count} blurred areas}}",
+  "@spatialMaskReviewTileBlurred": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialMaskReviewTileNone": "No blurred areas",
+  "spatialMaskReviewViewBlurred": "Blurred",
+  "spatialMaskReviewViewOriginal": "Original",
+  "spatialMaskReviewOriginalLowResolution": "The original is shown at low resolution on purpose.",
+  "spatialMaskReviewLeaveOut": "Leave this photo out",
+  "spatialMaskReviewLeaveOutFrame": "Leave this video frame out",
+  "spatialMaskReviewFrameAt": "Video frame at {seconds} s",
+  "@spatialMaskReviewFrameAt": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialMaskReviewNoRegions": "No blurred areas in this image.",
+  "spatialMaskReviewAreaTitle": "Area {number}",
+  "@spatialMaskReviewAreaTitle": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialMaskReviewAreaSemantics": "Area {number}: {status}",
+  "@spatialMaskReviewAreaSemantics": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialMaskReviewChoiceBlur": "Keep blurred",
+  "spatialMaskReviewChoiceBlurFlagged": "Blur it",
+  "spatialMaskReviewChoiceNotAFace": "Not a face: part of the artwork",
+  "spatialMaskReviewChoicePermission": "This person gave permission",
+  "spatialMaskReviewAttest": "I confirm that the person whose face it is gave permission.",
+  "spatialMaskReviewNote": "Note (optional)",
+  "spatialMaskReviewChooseOne": "Choose what happens to this area.",
+  "spatialMaskReviewLoadFailed": "The review could not be loaded. Try again.",
+  "spatialMaskReviewClosed": "This review is no longer open for decisions.",
+  "spatialMaskReviewNoticeChanged": "This review uses a notice that this version of the app does not show. Update the app to decide.",
+  "spatialMaskReviewSubmitFailed": "The decisions could not be sent. Try sending them again.",
+  "spatialMaskReviewChoicesCleared": "The photos were prepared again, so your choices were cleared. Check the blurred areas once more.",
+  "spatialMaskReviewImageFailed": "This image could not be loaded.",
+  "spatialMaskReviewFaceUnconfirmed": "Some faces could not be confirmed as blurred, so processing stopped. Your verified files are kept, so you can retry.",
   "spatialSourceUsableViews": "Usable views: {count}",
   "@spatialSourceUsableViews": {
     "placeholders": {
@@ -8329,6 +8438,37 @@
   "spatialReviewRequiredField": "Enter this information",
   "spatialReviewConfirm": "I confirm the artwork, marker, capture date and credit. I have permission to capture and reproduce the work, create the model, and make it available worldwide for display, download and IPFS distribution after approval.",
   "spatialReviewSubmit": "Submit for review",
+  "spatialReviewVariantFull": "Full quality ({size})",
+  "@spatialReviewVariantFull": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialReviewVariantLightweight": "Lightweight preview ({size})",
+  "@spatialReviewVariantLightweight": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialReviewVariantExplainer": "The lightweight preview keeps the base colour but drops colour that changes with the viewing angle. Phones and the homepage load it.",
+  "spatialReviewVariantsRequired": "Open both previews, full quality and lightweight, before you submit.",
+  "spatialReviewVariantsNotReviewed": "The review was not sent. Open both previews, full quality and lightweight, then submit again.",
+  "spatialReviewCandidateChanged": "This reconstruction changed after you opened it. Open both versions again, then submit.",
+  "spatialReviewVariantsConfirmed": "The review covers both variants: full quality ({fullSize}) and lightweight preview ({lightweightSize}).",
+  "@spatialReviewVariantsConfirmed": {
+    "placeholders": {
+      "fullSize": {
+        "type": "String"
+      },
+      "lightweightSize": {
+        "type": "String"
+      }
+    }
+  },
   "spatialPilotNodeExplanation": "Artists with a compatible kubus Node can reconstruct on their own hardware and upload the finished splat here.",
   "kubusNodeDownloadAction": "Download kubus Node",
   "kubusNodeInstallAction": "Installation guide",
@@ -8337,6 +8477,7 @@
   "kubusNodeComputeRewardGuide": "Reconstructing locally does not earn a compute reward. Operators can qualify through eligible archive contributions or verified work for other operators. Pending accounting and settled KUB8 are shown separately.",
   "spatialDraftUploadIncomplete": "Upload incomplete. Choose the same file to resume.",
   "spatialDraftUploadUnavailable": "Spatial uploads are unavailable on this server.",
+  "spatialAccountSignInRequired": "Sign in to the account that opened this screen to continue.",
   "spatialDraftUploadFailed": "Could not complete the request. Any saved upload progress is kept.",
   "spatialDraftUploadUnsupported": "Choose a nonempty PLY, SPZ, SPLAT or KSPLAT file.",
   "spatialDraftUploadTooLarge": "This file exceeds the 512 MiB upload limit.",

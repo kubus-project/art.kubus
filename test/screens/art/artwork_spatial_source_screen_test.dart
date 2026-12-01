@@ -1,15 +1,19 @@
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/screens/spatial/artwork_spatial_mask_review_screen.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_review_screen.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_source_screen.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
 
 void main() {
@@ -71,7 +75,9 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: ArtworkSpatialSourceScreen(
-            artworkId: 'artwork-1', posterUrl: posterUrl),
+            artworkId: 'artwork-1',
+            accountKey: api.authAccountKey,
+            posterUrl: posterUrl),
       ));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
@@ -84,6 +90,9 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    // A fresh credential store per test, so one test's pending storage read
+    // cannot hold up the next test's requests.
+    api.resetCredentialStoreForTesting();
     api.setAuthTokenForTesting(
         AccountSessionFixture.jwt(accountId: 'spatial-source-owner'));
   });
@@ -121,6 +130,42 @@ void main() {
         of: find.text('Choose files or resume upload'),
         matching: find.byWidgetPredicate((widget) => widget is FilledButton)));
     expect(choose.onPressed, isNull);
+    await unmount(tester);
+  });
+
+  testWidgets('a token refresh for the same account keeps the source screen',
+      (tester) async {
+    installEmptySecureStorage();
+    api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+    Object? started;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '$base/sources') return sources();
+      if (request.url.path == '$base/reconstructions' &&
+          request.method == 'POST') {
+        started = jsonDecode(request.body);
+        return ok(attempt('queued'));
+      }
+      return ok({'remoteProcessingEnabled': true, 'reconstruction': null});
+    }));
+    await mount(tester);
+    expect(find.textContaining('Free during the pilot'), findsOneWidget);
+
+    // A same-account refresh commits a new session epoch while the screen is
+    // open. An upload or an attempt of the same account must not stop.
+    await tester.runAsync(() => api.setAuthToken(
+          AccountSessionFixture.jwt(
+              accountId: 'spatial-source-owner', email: 'owner@example.test'),
+        ));
+    await settle(tester);
+    expect(find.textContaining('Free during the pilot'), findsOneWidget,
+        reason: 'the screen is still the same account\'s after the refresh');
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Create reconstruction'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await settle(tester);
+    expect(started, {'workspaceId': 'workspace-1', 'expectedRevision': 4});
     await unmount(tester);
   });
 
@@ -221,7 +266,8 @@ void main() {
         locale: const Locale('sl'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const ArtworkSpatialSourceScreen(artworkId: 'artwork-1'),
+        home: ArtworkSpatialSourceScreen(
+            artworkId: 'artwork-1', accountKey: api.authAccountKey),
       ));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
@@ -414,6 +460,411 @@ void main() {
                 find.byType(ArtworkSpatialReviewScreen))
             .posterUrl,
         'https://example.test/cover.jpg');
+    await unmount(tester);
+  });
+
+  Map<String, dynamic> maskAttempt(
+    String state, {
+    String? stage,
+    String? problemCode,
+    Map<String, dynamic>? maskReview,
+    bool cancelRequested = false,
+  }) =>
+      {
+        'id': 'attempt-1',
+        'attempt': 1,
+        'state': state,
+        'stage': stage,
+        'cancelRequested': cancelRequested,
+        'problemCode': problemCode,
+        'candidateDraftId': null,
+        'feedback': const <String, dynamic>{},
+        'maskReview': maskReview ??
+            {
+              'required': true,
+              'state': null,
+              'counts': null,
+              'decidedAt': null
+            },
+      };
+
+  // The review of an ended attempt that had one: the view reports it closed.
+  const Map<String, dynamic> closedReview = {
+    'required': true,
+    'state': 'closed',
+    'counts': null,
+    'decidedAt': null,
+  };
+
+  // The attempt card's review action opens the review, and the attempt is read
+  // again when the artist comes back.
+  testWidgets('an awaiting review offers one action that opens the review',
+      (tester) async {
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path.endsWith('/sources')) return sources();
+      if (request.url.path ==
+          '/api/spatial/reconstructions/attempt-1/mask-review') {
+        return ok({
+          'state': 'closed',
+          'noticeVersion': 'mask-review-notice/1',
+          'images': <Object>[],
+        });
+      }
+      return ok({
+        'remoteProcessingEnabled': true,
+        'reconstruction': maskAttempt('preparing',
+            stage: 'awaiting_mask_review',
+            maskReview: {
+              'required': true,
+              'state': 'awaiting',
+              'counts': {'images': 3, 'regions': 2, 'flagged': 1},
+              'decidedAt': null,
+            }),
+      });
+    }));
+    await mount(tester);
+    expect(
+        find.textContaining(
+            'Some blurred areas need checking before processing continues.'),
+        findsOneWidget);
+    expect(
+        find.textContaining('Preparing your photos and clips'), findsNothing);
+    expect(find.text('Check blurred areas'), findsOneWidget);
+    expect(find.text('Cancel reconstruction'), findsOneWidget);
+    expect(find.byType(InlineLoading), findsNothing);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Check blurred areas'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await settle(tester);
+    expect(find.byType(ArtworkSpatialMaskReviewScreen), findsOneWidget);
+    await unmount(tester);
+  });
+
+  for (final attempt in <({String name, Map<String, dynamic> reconstruction})>[
+    (
+      name: 'a closed review of a failed attempt',
+      reconstruction: {
+        'state': 'failed',
+        'problemCode': 'mask_review_expired',
+        'maskReview': {
+          'required': true,
+          'state': 'closed',
+          'counts': null,
+          'decidedAt': null,
+        },
+      },
+    ),
+    (
+      name: 'an awaiting review of a failed attempt',
+      reconstruction: {
+        'state': 'failed',
+        'problemCode': 'mask_review_expired',
+        'maskReview': {
+          'required': true,
+          'state': 'awaiting',
+          'counts': null,
+          'decidedAt': null,
+        },
+      },
+    ),
+  ]) {
+    testWidgets('${attempt.name} has no review action and says it expired',
+        (tester) async {
+      api.setHttpClient(
+          MockClient((request) async => request.url.path.endsWith('/sources')
+              ? sources()
+              : ok({
+                  'remoteProcessingEnabled': true,
+                  'reconstruction': {
+                    ...maskAttempt('failed'),
+                    ...attempt.reconstruction,
+                  },
+                })));
+      await mount(tester);
+      expect(
+          find.textContaining(
+              'No one checked the blurred areas in time, so this attempt was closed.'),
+          findsOneWidget);
+      expect(find.text('Check blurred areas'), findsNothing);
+      expect(find.text('Retry'), findsOneWidget);
+      await unmount(tester);
+    });
+  }
+
+  testWidgets('a review of a node that is too old says to update the node',
+      (tester) async {
+    api.setHttpClient(
+        MockClient((request) async => request.url.path.endsWith('/sources')
+            ? sources()
+            : ok({
+                'remoteProcessingEnabled': true,
+                'reconstruction': {
+                  ...maskAttempt('failed'),
+                  'problemCode': 'mask_review_unsupported',
+                },
+              })));
+    await mount(tester);
+    expect(
+        find.textContaining(
+            'This kubus Node cannot check blurred areas yet. Update it'),
+        findsOneWidget);
+    expect(find.text('Check blurred areas'), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('a review set that is too large says to use fewer photos',
+      (tester) async {
+    api.setHttpClient(
+        MockClient((request) async => request.url.path.endsWith('/sources')
+            ? sources()
+            : ok({
+                'remoteProcessingEnabled': true,
+                'reconstruction': {
+                  ...maskAttempt('failed'),
+                  'problemCode': 'mask_review_too_large',
+                },
+              })));
+    await mount(tester);
+    expect(
+        find.textContaining(
+            'There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.'),
+        findsOneWidget);
+    expect(find.text('Check blurred areas'), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  // Ruling 19: a cancel that is pending takes the review out of reach, even
+  // while the review itself still says awaiting. The attempt reads as
+  // cancelling, with no review action and no cancel button.
+  testWidgets('a cancel pending on an awaiting review offers no review action',
+      (tester) async {
+    api.setHttpClient(
+        MockClient((request) async => request.url.path.endsWith('/sources')
+            ? sources()
+            : ok({
+                'remoteProcessingEnabled': true,
+                'reconstruction': maskAttempt('preparing',
+                    stage: 'awaiting_mask_review',
+                    cancelRequested: true,
+                    maskReview: {
+                      'required': true,
+                      'state': 'awaiting',
+                      'counts': null,
+                      'decidedAt': null,
+                    }),
+              })));
+    await mount(tester);
+    expect(
+        find.textContaining('Cancelling. The kubus Node is stopping the job.'),
+        findsOneWidget);
+    expect(find.text('Check blurred areas'), findsNothing);
+    expect(
+        find.textContaining('Some blurred areas need checking'), findsNothing);
+    expect(find.text('Cancel reconstruction'), findsNothing);
+    await unmount(tester);
+  });
+
+  // Ruling 19: a review is closed for every attempt that has ended or is
+  // ending, including one that needs more views. None of them offers an action,
+  // whatever the review still says.
+  for (final attempt in ['needs_more_views', 'failed', 'cancelled']) {
+    for (final review in ['closed', 'awaiting']) {
+      testWidgets('a $review review of a $attempt attempt offers no action',
+          (tester) async {
+        api.setHttpClient(
+            MockClient((request) async => request.url.path.endsWith('/sources')
+                ? sources()
+                : ok({
+                    'remoteProcessingEnabled': true,
+                    'reconstruction': maskAttempt(attempt, maskReview: {
+                      'required': true,
+                      'state': review,
+                      'counts': null,
+                      'decidedAt': null,
+                    }),
+                  })));
+        await mount(tester);
+        expect(find.text('Check blurred areas'), findsNothing);
+        expect(find.textContaining('Some blurred areas need checking'),
+            findsNothing);
+        await unmount(tester);
+      });
+    }
+  }
+
+  testWidgets('a decided review reads as preparing, with no review action',
+      (tester) async {
+    api.setHttpClient(
+        MockClient((request) async => request.url.path.endsWith('/sources')
+            ? sources()
+            : ok({
+                'remoteProcessingEnabled': true,
+                'reconstruction': maskAttempt('preparing',
+                    stage: 'applying_mask_review',
+                    maskReview: {
+                      'required': true,
+                      'state': 'decided',
+                      'counts': null,
+                      'decidedAt': '2026-11-28T10:00:00Z',
+                    }),
+              })));
+    await mount(tester);
+    expect(
+        find.textContaining('Preparing your photos and clips'), findsOneWidget);
+    expect(find.text('Check blurred areas'), findsNothing);
+    await unmount(tester);
+  });
+
+  // With a review, a face code names faces that were not confirmed as blurred.
+  // There is no file to remove, so the remove-or-replace advice must not show.
+  // The backend stores a face code as needs_more_views; failed is read too.
+  for (final code in const [
+    'face_review_required',
+    'provider_face_review_required',
+  ]) {
+    for (final state in const ['needs_more_views', 'failed']) {
+      testWidgets(
+          'with a review, a $code $state attempt says the faces could not be confirmed as blurred',
+          (tester) async {
+        api.setHttpClient(
+            MockClient((request) async => request.url.path.endsWith('/sources')
+                ? sources()
+                : ok({
+                    'remoteProcessingEnabled': true,
+                    'reconstruction': {
+                      ...maskAttempt(state,
+                          problemCode: code, maskReview: closedReview),
+                    },
+                  })));
+        await mount(tester);
+        expect(
+            find.textContaining(
+                'Some faces could not be confirmed as blurred, so processing stopped.'),
+            findsOneWidget);
+        expect(find.textContaining("may show a person's face"), findsNothing);
+        expect(find.textContaining('Remove or replace'), findsNothing);
+        expect(find.textContaining('Processing failed.'), findsNothing);
+        await unmount(tester);
+      });
+
+      // The deployment requires the review, but this attempt never had one (the
+      // view reports no state). Its files are the ones to change, so the old
+      // advice stays, whatever the deployment requires.
+      testWidgets(
+          'without a review, a $code $state attempt keeps the remove-or-replace advice',
+          (tester) async {
+        api.setHttpClient(
+            MockClient((request) async => request.url.path.endsWith('/sources')
+                ? sources()
+                : ok({
+                    'remoteProcessingEnabled': true,
+                    'reconstruction': {
+                      ...maskAttempt(state, problemCode: code),
+                    },
+                  })));
+        await mount(tester);
+        expect(find.textContaining("may show a person's face"), findsOneWidget);
+        expect(find.textContaining('Remove or replace'), findsOneWidget);
+        expect(
+            find.textContaining('Some faces could not be confirmed as blurred'),
+            findsNothing);
+        await unmount(tester);
+      });
+    }
+  }
+
+  // With a review, a file is never marked for removal, even when the Node
+  // attaches the reason. The mark and the attempt's advice follow one test.
+  testWidgets(
+      'with a review, a face reason on a file does not say remove or replace',
+      (tester) async {
+    api.setHttpClient(
+        MockClient((request) async => request.url.path.endsWith('/sources')
+            ? sources()
+            : ok({
+                'remoteProcessingEnabled': true,
+                'reconstruction': {
+                  ...maskAttempt('needs_more_views',
+                      problemCode: 'face_review_required',
+                      maskReview: closedReview),
+                  'feedback': {
+                    'inputs': [
+                      {'fileId': photo, 'usable': true, 'usableViews': 3},
+                      {
+                        'fileId': clip,
+                        'usable': false,
+                        'reason': 'face_review',
+                      },
+                    ],
+                  },
+                },
+              })));
+    await mount(tester);
+    expect(find.textContaining('Remove or replace'), findsNothing);
+    expect(find.text('May show a face'), findsNothing);
+    expect(find.text('Not usable'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  // Without a review the file is marked, even with the gate on: the attempt's
+  // advice names the marked files, so the mark must be there to match it.
+  testWidgets(
+      'without a review, a face reason on a file says remove or replace, with the gate on',
+      (tester) async {
+    api.setHttpClient(
+        MockClient((request) async => request.url.path.endsWith('/sources')
+            ? sources()
+            : ok({
+                'remoteProcessingEnabled': true,
+                'reconstruction': {
+                  ...maskAttempt('needs_more_views',
+                      problemCode: 'face_review_required'),
+                  'feedback': {
+                    'inputs': [
+                      {'fileId': photo, 'usable': true, 'usableViews': 3},
+                      {
+                        'fileId': clip,
+                        'usable': false,
+                        'reason': 'face_review',
+                      },
+                    ],
+                  },
+                },
+              })));
+    await mount(tester);
+    expect(find.textContaining('Remove or replace'), findsOneWidget);
+    expect(find.text('May show a face'), findsOneWidget);
+    expect(find.text('Not usable'), findsNothing);
+    await unmount(tester);
+  });
+
+  // A cancel the artist asked for ends the review's actions, even while the
+  // backend still reports the review as awaiting a decision.
+  testWidgets(
+      'a review of an attempt being cancelled is not offered for decisions',
+      (tester) async {
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path.endsWith('/sources')) return sources();
+      return ok({
+        'remoteProcessingEnabled': true,
+        'reconstruction': {
+          ...maskAttempt('preparing',
+              stage: 'awaiting_mask_review',
+              maskReview: {
+                'required': true,
+                'state': 'awaiting',
+                'counts': null,
+                'decidedAt': null
+              }),
+          'cancelRequested': true,
+        },
+      });
+    }));
+    await mount(tester);
+    expect(find.textContaining('Cancelling'), findsOneWidget);
+    expect(find.text('Check blurred areas'), findsNothing);
     await unmount(tester);
   });
 }

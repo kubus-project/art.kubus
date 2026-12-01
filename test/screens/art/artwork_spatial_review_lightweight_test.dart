@@ -152,6 +152,7 @@ void main() {
           value: KubusNodeProvider(),
           child: ArtworkSpatialReviewScreen(
             draft: draft,
+            accountKey: api.authAccountKey,
             posterUrl: 'https://example.test/poster.jpg',
             viewerBuilder: (content, node, privateBytes, poster) => _FakeViewer(
                 content: content, privateBytes: privateBytes, poster: poster),
@@ -176,6 +177,9 @@ void main() {
   Future<void> unmount(WidgetTester tester) =>
       tester.pumpWidget(const SizedBox.shrink());
 
+  ChoiceChip chip(WidgetTester tester, String text) =>
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, text));
+
   testWidgets(
       'a constrained device previews the lightweight and loads the full on '
       'request', (tester) async {
@@ -190,14 +194,17 @@ void main() {
     expect(find.text('poster https://example.test/poster.jpg'), findsOneWidget);
     expect(find.text('Showing a lighter preview suited to this device.'),
         findsOneWidget);
-    expect(find.textContaining('Load full quality'), findsOneWidget);
+    // Both sizes stay on the two-option control; the lightweight one is shown.
+    expect(chip(tester, 'Full quality (64 B)').selected, isFalse);
+    expect(chip(tester, 'Lightweight preview (16 B)').selected, isTrue);
 
-    await tapText(tester, 'Load full quality (64 B)');
+    await tapText(tester, 'Full quality (64 B)');
 
     expect(previews, hasLength(2));
     expect(previews.last.queryParameters.containsKey('variant'), isFalse);
     expect(find.text('loaded 64'), findsOneWidget);
-    expect(find.textContaining('Load full quality'), findsNothing);
+    expect(chip(tester, 'Full quality (64 B)').selected, isTrue);
+    expect(chip(tester, 'Lightweight preview (16 B)').selected, isFalse);
     expect(find.text('Showing a lighter preview suited to this device.'),
         findsNothing);
     await unmount(tester);
@@ -212,7 +219,7 @@ void main() {
 
     expect(previews.single.queryParameters.containsKey('variant'), isFalse);
     expect(find.text('loaded 64'), findsOneWidget);
-    expect(find.textContaining('Load full quality'), findsNothing);
+    expect(chip(tester, 'Full quality (64 B)').selected, isTrue);
     await unmount(tester);
   });
 
@@ -227,6 +234,7 @@ void main() {
     expect(previews.single.queryParameters.containsKey('variant'), isFalse);
     expect(find.text('loaded 64'), findsOneWidget);
     expect(find.textContaining('Load full quality'), findsNothing);
+    expect(find.byType(ChoiceChip), findsNothing);
     await unmount(tester);
   });
 
@@ -245,7 +253,7 @@ void main() {
     expect(find.text('poster https://example.test/poster.jpg'), findsOneWidget);
 
     failPreview = false;
-    await tapText(tester, 'Load full quality (64 B)');
+    await tapText(tester, 'Full quality (64 B)');
     expect(find.text('loaded 64'), findsOneWidget);
     expect(find.text('The preview could not be loaded. You can try again.'),
         findsNothing);

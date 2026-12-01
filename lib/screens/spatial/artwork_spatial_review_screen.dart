@@ -17,17 +17,26 @@ import '../../services/spatial_web_delivery.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/node_state_presentation.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../../widgets/spatial/spatial_viewer.dart';
 
 class ArtworkSpatialReviewScreen extends StatefulWidget {
   const ArtworkSpatialReviewScreen({
     required this.draft,
+    required this.accountKey,
     this.posterUrl,
     @visibleForTesting this.viewerBuilder,
     super.key,
   });
 
   final SpatialUploadDraft draft;
+
+  /// The account the opening screen belongs to, passed by that screen. The
+  /// review is bound to it, not to whoever holds the session when this route is
+  /// built: a switch that began as the route was pushed would otherwise bind
+  /// the review to the other account, and show that account the candidate's
+  /// file name. The mask review takes its account the same way.
+  final String accountKey;
 
   /// The artwork's poster, shown while the preview loads and when it cannot.
   final String? posterUrl;
@@ -45,15 +54,17 @@ class ArtworkSpatialReviewScreen extends StatefulWidget {
       _ArtworkSpatialReviewScreenState();
 }
 
-class _ArtworkSpatialReviewScreenState
-    extends State<ArtworkSpatialReviewScreen> {
+class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
+    with SpatialAccountRebuild<ArtworkSpatialReviewScreen> {
   final _api = BackendApiService();
   final _attribution = TextEditingController();
   final _summary = TextEditingController();
   final _document = TextEditingController();
   final _placement = TextEditingController();
   final _form = GlobalKey<FormState>();
-  late final int _epoch = _api.authSessionEpoch;
+  // Bound to the account the opening screen belongs to, not the session epoch:
+  // a same-account token refresh commits a new epoch and must not end the review.
+  late final String _accountKey = widget.accountKey;
   Map<String, dynamic>? _details;
   String? _markerId;
   DateTime? _captureDate;
@@ -63,24 +74,123 @@ class _ArtworkSpatialReviewScreenState
   bool _failed = false;
   bool _previewFailed = false;
 
-  /// The artist asked for the full-quality preview on a constrained device.
-  bool _fullRequested = false;
+  /// The backend refused the submission because it does not name both variants
+  /// as reviewed. The failure then says to open both again, and the variants
+  /// opened so far stop counting (see [_submit]).
+  bool _variantsRefused = false;
+
+  /// The variant the artist picked in the preview control. Null until the
+  /// artist picks one: a constrained device then starts on the lightweight
+  /// companion, and every other device starts on the full file.
+  bool? _lightweightChoice;
+
+  /// Bumped whenever the view changes: a switch of variant, a retry after a
+  /// failure, and the preview being opened or closed. Each change gives the
+  /// viewer a fresh key, so it asks for the bytes again, and a request made for
+  /// an earlier view can tell that its view is no longer on screen.
+  int _previewAttempt = 0;
+
+  /// The variants whose private bytes were fetched, checked against their
+  /// digest, and shown in this session. When the candidate has a lightweight
+  /// companion, the submit stays closed until both are in here (contract 4.2).
+  final Set<String> _openedVariants = <String>{};
+
+  /// The variant names the backend accepts in `variantsReviewed`.
+  static const _variantFull = 'full';
+  static const _variantLightweight = 'lightweight';
+
+  /// The refusal the backend sends, with HTTP 422, for a submission that does
+  /// not name both variants as reviewed.
+  static const _variantsNotReviewedCode = 'SPATIAL_DRAFT_VARIANTS_NOT_REVIEWED';
+
+  /// The refusal the backend sends, with HTTP 409, when the candidate it holds
+  /// is not the one the artist named: it changed after the artist opened it.
+  static const _candidateChangedCode = 'SPATIAL_DRAFT_CANDIDATE_CHANGED';
+
+  /// The candidate's digest as the artist's read gave it: the digest of both
+  /// variants when there is a lightweight companion. Null until a read gives a
+  /// usable one. It names the candidate the artist reviews.
+  String? _candidateDigest;
+
+  /// The candidate digest the opened variants were checked against: the one
+  /// the read gave when the first of them was shown. Only a submission that
+  /// names it is sent, so a candidate changed since then is refused by the
+  /// backend, not reviewed as its new bytes.
+  String? _openedDigest;
+
+  /// Set when the backend refused the submission because the candidate changed
+  /// after both variants were opened. The line says so; a read clears it.
+  bool _candidateChanged = false;
+
   late final bool _constrained = SpatialDeviceClass.constrained;
 
-  bool get _inSession => mounted && _api.authSessionEpoch == _epoch;
+  /// Whether requests may be sent and their answers shown. While another
+  /// account's switch is being stored, the live token still belongs to the other
+  /// account, and a request sent then would carry that token. That holds for the
+  /// submit and the retirement as much as for the reads: a submission made then
+  /// would be stored under the other account's token. See the mask review.
+  bool get _readable =>
+      mounted &&
+      _api.isSessionOfAccount(_accountKey) &&
+      _api.authAccountKey == _accountKey;
+
+  /// Whether the review must be read again once its own session is back: it
+  /// was built, or a read ended, while another account held the session.
+  bool _readDue = false;
+
+  /// Counts the reads started. Only the latest read may change the screen.
+  int _readSerial = 0;
   SpatialUploadDraft get _draft => widget.draft;
 
-  /// The companion a constrained device previews first, when the candidate
-  /// has a complete one.
+  /// The companion of the candidate, when it is complete. A candidate
+  /// without one is reviewed in its full file alone.
   SpatialUploadDraft? get _lightweight {
     final light = _draft.lightweight;
     return light != null && light.ready ? light : null;
   }
 
   bool get _previewIsLightweight =>
-      _constrained && !_fullRequested && _lightweight != null;
+      _lightweight != null && (_lightweightChoice ?? _constrained);
   SpatialUploadDraft get _previewDraft =>
       _previewIsLightweight ? _lightweight! : _draft;
+
+  /// Both variants were opened in this session, for the candidate the read
+  /// named. A candidate without a companion has only the full file, so the rule
+  /// does not apply to it.
+  bool get _variantsOpened =>
+      _lightweight == null ||
+      (_openedDigest != null &&
+          _openedVariants.contains(_variantFull) &&
+          _openedVariants.contains(_variantLightweight));
+
+  /// The candidate digest a submission names. A candidate with a lightweight
+  /// companion is named by the digest both variants were opened for. One
+  /// without is named by the digest the read gave: the backend checks the digest
+  /// on every submission, with or without a companion (contract 36), so a
+  /// submission that names none is refused. Null when there is none, and then
+  /// the submit stays closed.
+  String? get _submittedDigest =>
+      _lightweight == null ? _candidateDigest : _openedDigest;
+
+  /// Counts a variant as opened, for the candidate [digest] names. Variants
+  /// opened for another candidate do not count with these: the artist reviewed a
+  /// different candidate for them. Without a digest nothing counts, so the
+  /// submit stays closed.
+  void _countOpened(String name, String? digest) {
+    if (digest == null) return;
+    if (_openedDigest != digest) {
+      _openedVariants.clear();
+      _openedDigest = digest;
+    }
+    _openedVariants.add(name);
+  }
+
+  /// The candidate digest a read gives, when it is a usable one.
+  static String? _digestOf(Object? value) =>
+      value is String && _candidateDigestPattern.hasMatch(value) ? value : null;
+
+  /// A candidate digest is a SHA-256 in lowercase hex, as the backend writes it.
+  static final _candidateDigestPattern = RegExp(r'^[0-9a-f]{64}$');
 
   @override
   void initState() {
@@ -97,19 +207,40 @@ class _ArtworkSpatialReviewScreenState
     super.dispose();
   }
 
+  /// Runs after each announced change. The review is read again once its own
+  /// session is back, if it was not read for it.
+  @override
+  void onAccountIdentityChanged() {
+    if (_readDue && _readable) _refresh();
+  }
+
   Future<void> _refresh() async {
-    if (!_inSession) return;
+    if (!_readable) {
+      // Nothing is read for another account's session. The review is read when
+      // the session is the screen's own again (see onAccountIdentityChanged).
+      _readDue = true;
+      return;
+    }
+    final serial = ++_readSerial;
+    _readDue = false;
     setState(() {
       _busy = true;
       _failed = false;
+      _variantsRefused = false;
+      _candidateChanged = false;
     });
     try {
       final details = await _api.getSpatialDraftReview(_draft);
-      if (!_inSession) return;
+      if (serial != _readSerial) return;
+      if (!_readable) {
+        _readDue = true;
+        return;
+      }
       final prior = details['submission'] as Map<String, dynamic>?;
       final markers = (details['markers'] as List).cast<Map<String, dynamic>>();
       setState(() {
         _details = details;
+        _candidateDigest = _digestOf(details['candidateDigest']);
         _markerId = prior?['markerId'] as String? ??
             (markers.length == 1 ? markers.single['id'] as String : null);
         _captureDate =
@@ -117,35 +248,81 @@ class _ArtworkSpatialReviewScreenState
         _attribution.text = prior?['capturedBy'] as String? ?? '';
       });
     } catch (_) {
-      if (_inSession) setState(() => _failed = true);
+      if (serial != _readSerial) return;
+      // The read that failed replaces what was on screen. The form and its
+      // submit are built from the last read, so after a failed reread (a
+      // submission that was just accepted, say) they must not stay open on
+      // the state the backend has already moved past.
+      if (_readable) {
+        setState(() {
+          _details = null;
+          _failed = true;
+        });
+      } else {
+        _readDue = true;
+      }
     } finally {
-      if (_inSession) setState(() => _busy = false);
+      // The busy flag is this screen's own: it is cleared whatever the session
+      // has become, or a superseded switch would return the screen with its
+      // actions disabled. A read that was superseded leaves it to the read that
+      // replaced it.
+      if (mounted && serial == _readSerial) setState(() => _busy = false);
     }
   }
 
   Future<Uint8List> _preview() async {
-    if (!_inSession) throw StateError('Spatial preview session changed');
+    if (!_readable) throw StateError('Spatial preview session changed');
     final lightweight = _previewIsLightweight;
     final shown = _previewDraft;
+    // The candidate the read named when this request started. The variant is
+    // counted for that candidate, and the submit names it (see _countOpened).
+    final digest = _candidateDigest;
+    // The view this request was made for. The artist may have moved to the
+    // other variant, asked for a retry, or closed the preview while the bytes
+    // were in flight. Only a request whose view is still on screen may change
+    // the screen or count its variant as opened. Bytes that arrive after the
+    // artist has moved on were never shown, so they are not a review of that
+    // variant, however well they verify.
+    final attempt = _previewAttempt;
+    bool onScreen() => _readable && _showPreview && attempt == _previewAttempt;
     try {
       final bytes =
           await _api.getSpatialDraftPreview(_draft, lightweight: lightweight);
-      if (!_inSession ||
+      if (!_readable ||
           crypto.sha256.convert(bytes).toString() != shown.sha256) {
         throw StateError('Spatial preview could not be verified');
       }
-      if (_previewFailed && mounted) setState(() => _previewFailed = false);
+      // Only bytes that match the digest, and only while their view is on
+      // screen, count as opened: the artist looked at them, and the backend
+      // checks the same digests on submit.
+      if (onScreen()) {
+        _countOpened(lightweight ? _variantLightweight : _variantFull, digest);
+        setState(() => _previewFailed = false);
+      }
       return bytes;
     } catch (_) {
-      if (mounted) setState(() => _previewFailed = true);
+      if (onScreen()) setState(() => _previewFailed = true);
       rethrow;
     }
   }
 
-  void _loadFullPreview() => setState(() {
-        _fullRequested = true;
-        _previewFailed = false;
-      });
+  /// Shows one of the two variants. Tapping the variant already on screen
+  /// only fetches it again after a failure, or while it is not counted as
+  /// opened. A refused submission clears the count of the variant on screen,
+  /// so tapping it must fetch and count it again rather than do nothing.
+  void _showVariant(bool lightweight) {
+    final name = lightweight ? _variantLightweight : _variantFull;
+    if (_previewIsLightweight == lightweight &&
+        !_previewFailed &&
+        _openedVariants.contains(name)) {
+      return;
+    }
+    setState(() {
+      _lightweightChoice = lightweight;
+      _previewFailed = false;
+      _previewAttempt++;
+    });
+  }
 
   Map<String, dynamic>? _newPlacement(String value) {
     try {
@@ -160,9 +337,14 @@ class _ArtworkSpatialReviewScreenState
   Future<void> _submit() async {
     final details = _details;
     final capture = _captureDate;
-    if (!_inSession ||
+    // The candidate the submission names (see _submittedDigest). Without one the
+    // backend refuses the submission, so the submit does not go.
+    final candidate = _submittedDigest;
+    if (!_readable ||
         _busy ||
         !_confirmed ||
+        !_variantsOpened ||
+        candidate == null ||
         details == null ||
         _markerId == null ||
         capture == null ||
@@ -179,6 +361,8 @@ class _ArtworkSpatialReviewScreenState
     setState(() {
       _busy = true;
       _failed = false;
+      _variantsRefused = false;
+      _candidateChanged = false;
     });
     try {
       await _api.submitSpatialDraft(_draft, {
@@ -214,35 +398,83 @@ class _ArtworkSpatialReviewScreenState
           'summary': _summary.text.trim(),
           'documentReference': _document.text.trim()
         },
+        // A candidate with a lightweight companion is reviewed in both
+        // variants. The backend refuses the submission unless both are named,
+        // so the key is sent only in that case, as it was before this change.
+        if (_lightweight != null)
+          'variantsReviewed': const [_variantFull, _variantLightweight],
+        // The candidate is named with or without a companion, and it is the one
+        // the artist reviewed: the digest both variants were opened for, or the
+        // digest the read gave. The backend refuses a submission that names
+        // another candidate, or none, before it stores anything (contract 36).
+        'candidateDigest': candidate,
       });
-      if (_inSession) await _refresh();
-    } catch (_) {
-      if (_inSession) {
-        setState(() {
-          _failed = true;
-          _busy = false;
-        });
+      // In its own session the screen shows the submission's new state. Once
+      // the account has changed the submission is still accepted, so the screen
+      // leaves rather than sit on the unavailable state with the submit made.
+      if (_readable) {
+        await _refresh();
+      } else if (mounted && Navigator.canPop(context)) {
+        Navigator.of(context).pop();
       }
+    } catch (error) {
+      if (!mounted) return;
+      final refused = error is BackendApiRequestException &&
+          error.statusCode == 422 &&
+          error.apiCode == _variantsNotReviewedCode;
+      // The candidate the backend holds is not the one the artist opened both
+      // variants of (it changed since). Those opened marks are for the earlier
+      // candidate, so they go, and the candidate is read again.
+      final changed = error is BackendApiRequestException &&
+          error.statusCode == 409 &&
+          error.apiCode == _candidateChangedCode;
+      // The backend did not read both variants as reviewed, so the ones opened
+      // here must be opened again before a submit can be enabled, whichever
+      // session the refusal came in. Without this the same submit would be
+      // refused again.
+      if (refused || changed) {
+        _openedVariants.clear();
+        _openedDigest = null;
+      }
+      if (changed && _readable) {
+        setState(() => _busy = false);
+        await _refresh();
+        // The line says so after the read, because a read clears it.
+        if (mounted && _readable) setState(() => _candidateChanged = true);
+        return;
+      }
+      setState(() {
+        // The refusal is shown only in the artist's own session. The busy flag
+        // is this screen's own, so it is cleared whatever the session is now.
+        if (_readable) {
+          _failed = true;
+          _variantsRefused = refused;
+        }
+        _busy = false;
+      });
     }
   }
 
   Future<void> _newCandidate(Map<String, dynamic> prior) async {
-    if (!_inSession || _busy) return;
+    if (!_readable || _busy) return;
     setState(() {
       _busy = true;
       _failed = false;
+      _variantsRefused = false;
     });
     try {
       await _api.retireSpatialDraft(
           _draft, prior['id'] as String, prior['revision'] as int);
-      if (mounted && _inSession) Navigator.of(context).pop();
+      // The retirement is accepted, so the screen is done whatever the session
+      // is now, as the mask review leaves once its decisions are accepted.
+      if (mounted) Navigator.of(context).pop();
     } catch (_) {
-      if (_inSession) {
-        setState(() {
-          _failed = true;
-          _busy = false;
-        });
-      }
+      // The busy flag is cleared whatever the session is now (see _refresh).
+      if (!mounted) return;
+      setState(() {
+        if (_readable) _failed = true;
+        _busy = false;
+      });
     }
   }
 
@@ -253,6 +485,7 @@ class _ArtworkSpatialReviewScreenState
   ) {
     final shown = _previewDraft;
     final light = _previewIsLightweight;
+    final companion = _lightweight;
     final content = SpatialContent(
       id: shown.id,
       type: 'gaussianSplat',
@@ -273,7 +506,7 @@ class _ArtworkSpatialReviewScreenState
     );
     final builder = widget.viewerBuilder;
     final viewerKey =
-        '${prior?['id'] ?? _draft.id}-${light ? 'light' : 'full'}';
+        '${prior?['id'] ?? _draft.id}-${light ? 'light' : 'full'}-$_previewAttempt';
     return [
       if (light)
         Padding(
@@ -302,22 +535,66 @@ class _ArtworkSpatialReviewScreenState
           child: Text(l10n.spatialReviewPreviewUnavailable,
               style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ),
-      if (light)
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Semantics(
-            button: true,
-            label: l10n.spatialLoadFullQualitySemantics,
-            excludeSemantics: true,
-            child: OutlinedButton.icon(
-              onPressed: _loadFullPreview,
-              icon: const Icon(Icons.threed_rotation_rounded),
-              label: Text(l10n.spatialLoadFullQualityWithSize(
-                  NodeStatePresentation.formatBytes(_draft.sizeBytes))),
+      if (companion != null) _variantControl(l10n, companion, light),
+    ];
+  }
+
+  /// The two-option control of a candidate with a lightweight companion. Both
+  /// sizes are always visible, and the line under the choice says what the
+  /// lightweight variant is, so the artist knows what they are checking.
+  Widget _variantControl(
+    AppLocalizations l10n,
+    SpatialUploadDraft companion,
+    bool lightweightShown,
+  ) {
+    final fullChip = ChoiceChip(
+      label: Text(l10n.spatialReviewVariantFull(
+          NodeStatePresentation.formatBytes(_draft.sizeBytes))),
+      selected: !lightweightShown,
+      onSelected: (_) => _showVariant(false),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: KubusSpacing.sm),
+        Wrap(
+          spacing: KubusSpacing.sm,
+          runSpacing: KubusSpacing.sm,
+          children: [
+            // On a constrained device the full file is the larger download. Its
+            // option keeps the explanation the old load button carried. The
+            // tooltip is for hover and long press only, so the same sentence
+            // also joins the option's accessible label: a screen reader user
+            // hears that this is the larger download with the choice, not only
+            // when the tooltip is shown.
+            if (_constrained)
+              MergeSemantics(
+                child: Semantics(
+                  label: l10n.spatialLoadFullQualitySemantics,
+                  child: Tooltip(
+                      message: l10n.spatialLoadFullQualitySemantics,
+                      child: fullChip),
+                ),
+              )
+            else
+              fullChip,
+            ChoiceChip(
+              label: Text(l10n.spatialReviewVariantLightweight(
+                  NodeStatePresentation.formatBytes(companion.sizeBytes))),
+              selected: lightweightShown,
+              onSelected: (_) => _showVariant(true),
             ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: KubusSpacing.sm),
+          child: Text(
+            l10n.spatialReviewVariantExplainer,
+            style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
-    ];
+      ],
+    );
   }
 
   @override
@@ -342,10 +619,11 @@ class _ArtworkSpatialReviewScreenState
     final editable =
         details != null && (prior == null || state == 'information_required');
     final node = context.read<KubusNodeProvider?>();
+    final companion = _lightweight;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.spatialReviewTitle)),
-      body: !_inSession
-          ? Center(child: Text(l10n.spatialDraftUploadUnavailable))
+      body: !_readable
+          ? Center(child: Text(l10n.spatialAccountSignInRequired))
           : ListView(
               padding: const EdgeInsets.all(KubusSpacing.lg),
               children: [
@@ -359,15 +637,26 @@ class _ArtworkSpatialReviewScreenState
                   Text(note),
                 if (_busy) const InlineLoading(height: 4),
                 if (_failed)
-                  Text(l10n.spatialReviewFailed,
+                  Text(
+                      _variantsRefused
+                          ? l10n.spatialReviewVariantsNotReviewed
+                          : l10n.spatialReviewFailed,
                       style: TextStyle(
                           color: Theme.of(context).colorScheme.error)),
+                if (_candidateChanged)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(l10n.spatialReviewCandidateChanged),
+                  ),
                 Wrap(spacing: KubusSpacing.sm, children: [
                   if (node != null)
                     OutlinedButton(
                         onPressed: () => setState(() {
                               _showPreview = !_showPreview;
                               _previewFailed = false;
+                              // A request for the view that was closed must
+                              // not count once the preview is open again.
+                              _previewAttempt++;
                             }),
                         child: Text(_showPreview
                             ? l10n.spatialReviewClosePreview
@@ -430,7 +719,7 @@ class _ArtworkSpatialReviewScreenState
                                           initialDate: _captureDate ?? now,
                                           firstDate: DateTime(1900),
                                           lastDate: now);
-                                      if (_inSession && date != null) {
+                                      if (_readable && date != null) {
                                         setState(() => _captureDate = date);
                                       }
                                     },
@@ -440,8 +729,13 @@ class _ArtworkSpatialReviewScreenState
                                   : MaterialLocalizations.of(context)
                                       .formatMediumDate(_captureDate!)),
                             ),
+                            // The fields below are read as the submission is
+                            // built, so they are read-only while it is sent: an
+                            // edit made then would not be in the request, and
+                            // would be lost once the backend accepts it.
                             TextFormField(
                                 controller: _attribution,
+                                readOnly: _busy,
                                 maxLength: 160,
                                 decoration: InputDecoration(
                                     labelText: l10n.spatialReviewAttribution)),
@@ -451,6 +745,7 @@ class _ArtworkSpatialReviewScreenState
                               children: [
                                 TextFormField(
                                   controller: _placement,
+                                  readOnly: _busy,
                                   maxLines: 3,
                                   decoration: InputDecoration(
                                       helperText:
@@ -465,6 +760,7 @@ class _ArtworkSpatialReviewScreenState
                             ),
                             TextFormField(
                                 controller: _summary,
+                                readOnly: _busy,
                                 maxLength: 2000,
                                 maxLines: 3,
                                 validator: (value) =>
@@ -475,6 +771,7 @@ class _ArtworkSpatialReviewScreenState
                                     labelText: l10n.spatialReviewEvidence)),
                             TextFormField(
                                 controller: _document,
+                                readOnly: _busy,
                                 maxLength: 128,
                                 validator: (value) =>
                                     value == null || value.trim().isEmpty
@@ -483,16 +780,32 @@ class _ArtworkSpatialReviewScreenState
                                 decoration: InputDecoration(
                                     labelText: l10n.spatialReviewDocument)),
                             CheckboxListTile(
-                                contentPadding: EdgeInsets.zero,
-                                value: _confirmed,
-                                onChanged: _busy
-                                    ? null
-                                    : (value) => setState(
-                                        () => _confirmed = value == true),
-                                title: Text(l10n.spatialReviewConfirm)),
+                              contentPadding: EdgeInsets.zero,
+                              value: _confirmed,
+                              onChanged: _busy
+                                  ? null
+                                  : (value) => setState(
+                                      () => _confirmed = value == true),
+                              title: Text(l10n.spatialReviewConfirm),
+                              subtitle: companion == null
+                                  ? null
+                                  : Text(l10n.spatialReviewVariantsConfirmed(
+                                      NodeStatePresentation.formatBytes(
+                                          _draft.sizeBytes),
+                                      NodeStatePresentation.formatBytes(
+                                          companion.sizeBytes))),
+                            ),
+                            if (!_variantsOpened)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                    bottom: KubusSpacing.sm),
+                                child: Text(l10n.spatialReviewVariantsRequired),
+                              ),
                             FilledButton(
                               onPressed: _busy ||
                                       !_confirmed ||
+                                      !_variantsOpened ||
+                                      _submittedDigest == null ||
                                       _markerId == null ||
                                       _captureDate == null
                                   ? null
