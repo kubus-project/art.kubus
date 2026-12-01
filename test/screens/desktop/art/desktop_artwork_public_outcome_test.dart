@@ -1,0 +1,102 @@
+import 'package:art_kubus/core/public_entry_navigation.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/screens/desktop/art/desktop_artwork_detail_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../support/account_session_fixture.dart';
+import '../../../support/public_entity_outcome_fakes.dart';
+
+void main() {
+  final navigation = PublicEntryNavigation.instance;
+
+  setUp(() {
+    navigation.resetForTest();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountSessionFixture.start(accountId: 'user_1', wallet: '0xabc');
+  });
+
+  tearDown(() {
+    AccountSessionFixture.end();
+    navigation.resetForTest();
+  });
+
+  DesktopArtworkDetailScreen screen(String artworkId) =>
+      DesktopArtworkDetailScreen(artworkId: artworkId, showAppBar: true);
+
+  testWidgets(
+      'a 404 on the artwork read is a not-found takeover, not a failed one',
+      (tester) async {
+    final takeover = await pumpPublicArtworkEntry(
+      tester,
+      screen: screen,
+      error: publicArtworkNotFound,
+      size: const Size(1440, 900),
+    );
+    addTearDown(takeover.dispose);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(DesktopArtworkDetailScreen)),
+    )!;
+
+    expect(takeover.isResolvedNotFound, isTrue);
+    expect(takeover.isFailed, isFalse);
+    expect(find.text(l10n.artworkNotFound), findsWidgets);
+    expect(find.text(l10n.artDetailLoadFailedMessage), findsNothing);
+  });
+
+  testWidgets(
+      'another failure of the artwork read is a failed takeover with Retry',
+      (tester) async {
+    final takeover = await pumpPublicArtworkEntry(
+      tester,
+      screen: screen,
+      error: publicArtworkServerError,
+      size: const Size(1440, 900),
+    );
+    addTearDown(takeover.dispose);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(DesktopArtworkDetailScreen)),
+    )!;
+
+    expect(takeover.isFailed, isTrue);
+    expect(takeover.isResolvedNotFound, isFalse);
+    expect(find.text(l10n.artDetailLoadFailedMessage), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+  });
+
+  testWidgets(
+      'an account change during the artwork read is a failed takeover with Retry, not a missing artwork',
+      (tester) async {
+    final takeover = await pumpPublicArtworkEntryAccountChangedDuringRead(
+      tester,
+      screen: screen,
+      size: const Size(1440, 900),
+    );
+    addTearDown(takeover.dispose);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(DesktopArtworkDetailScreen)),
+    )!;
+
+    expect(takeover.isFailed, isTrue);
+    expect(takeover.isResolvedNotFound, isFalse);
+    expect(find.text(l10n.artDetailLoadFailedMessage), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(find.text(l10n.artworkNotFound), findsNothing);
+  });
+
+  testWidgets('a 404 when refreshing a cached artwork is a not-found takeover',
+      (tester) async {
+    final takeover = await pumpPublicArtworkEntry(
+      tester,
+      screen: screen,
+      error: publicArtworkNotFound,
+      size: const Size(1440, 900),
+      cached: true,
+    );
+    addTearDown(takeover.dispose);
+
+    expect(takeover.isResolvedNotFound, isTrue);
+    expect(takeover.isFailed, isFalse);
+  });
+}

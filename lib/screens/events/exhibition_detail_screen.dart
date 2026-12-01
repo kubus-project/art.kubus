@@ -1221,15 +1221,22 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     if (_unavailableReason != null &&
         exactExhibition == null &&
         !widget.embedded) {
-      return UnavailableEntityScaffold(
-        entityLabel: l10n.commonExhibition,
-        reason: _unavailableReason!,
-        canonicalPublicEntry: isCanonicalPublicEntry,
-        showAppBar: !isDesktopCanonicalPublicEntry,
-        onRetry: () {
-          setState(() => _unavailableReason = null);
-          unawaited(_load());
-        },
+      return PublicEntityTakeoverOutcome(
+        type: ShareEntityType.exhibition,
+        entityId: widget.exhibitionId,
+        outcome: _unavailableReason == UnavailableEntityReason.notFound
+            ? PublicEntityOutcome.notFound
+            : PublicEntityOutcome.failed,
+        child: UnavailableEntityScaffold(
+          entityLabel: l10n.commonExhibition,
+          reason: _unavailableReason!,
+          canonicalPublicEntry: isCanonicalPublicEntry,
+          showAppBar: !isDesktopCanonicalPublicEntry,
+          onRetry: () {
+            setState(() => _unavailableReason = null);
+            unawaited(_load());
+          },
+        ),
       );
     }
     final ex = exactExhibition ??

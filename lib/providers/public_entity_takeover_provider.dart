@@ -32,6 +32,7 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
   bool _restoreDesktopShell = false;
   bool get restoreDesktopShell => _restoreDesktopShell;
   Map<String, dynamic>? _bootstrap;
+  DateTime? _bootstrapExpiresAt;
   bool _readyDispatched = false;
   bool _failureDispatched = false;
   bool _resolvedNotFoundDispatched = false;
@@ -60,15 +61,29 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
         current.path == pathname;
   }
 
-  /// Returns the normalized public presentation only while its exact seeded
+  /// Returns the normalized public presentation while its exact seeded
   /// canonical route still owns the current screen. Callers should use this
-  /// for first-frame public fields, not as a replacement for entity loading.
+  /// for public fields the screen shows, not as a replacement for entity
+  /// loading.
+  ///
+  /// The payload's own `expiresAt` is checked once, in [validateBootstrap],
+  /// which refuses an expired payload: that is the trust point for the first
+  /// paint. A screen that keeps showing the entity keeps its fields and link
+  /// blocks after that window (contract 7.7, ruling 26); a rebuild must not
+  /// remove them. An expired payload is served only to the visit that was
+  /// already showing the entity when it expired (see [_expiredPayloadServedTo]);
+  /// a later visit in the same session reads live data and never the startup
+  /// snapshot.
   Map<String, dynamic>? publicPresentationForCanonicalPath({
     required String type,
     required String id,
     required String pathname,
   }) {
     if (!matchesCanonicalPath(type: type, id: id, pathname: pathname)) {
+      return null;
+    }
+    final navigation = PublicEntryNavigation.instance;
+    if (_bootstrapExpired(navigation.now) && !_expiredPayloadServedTo(id)) {
       return null;
     }
 
@@ -87,14 +102,23 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
         presentation['type'] == current.type &&
         presentation['id'] == current.id &&
         presentation['canonicalPath'] == current.path;
-    final expiresAt = DateTime.tryParse('${raw['expiresAt'] ?? ''}')?.toUtc();
-    if (!identityMatches ||
-        !presentationMatches ||
-        expiresAt == null ||
-        !DateTime.now().toUtc().isBefore(expiresAt)) {
-      return null;
-    }
+    if (!identityMatches || !presentationMatches) return null;
     return Map<String, dynamic>.unmodifiable(presentation);
+  }
+
+  /// An expired payload stays on screen only for the visit that arrived on the
+  /// entity: the public entry still names it, and no screen for it opened after
+  /// the payload expired. A screen that opens later (a second screen stacked
+  /// above the first, or a visit after one that left) is a new visit and reads
+  /// live data. While such a screen is open the screen beneath it reads no
+  /// expired blocks either (it is covered, so it is not on screen); its blocks
+  /// are served again once the stacked screen has gone.
+  bool _expiredPayloadServedTo(String id) {
+    final expiresAt = _bootstrapExpiresAt;
+    final navigation = PublicEntryNavigation.instance;
+    return expiresAt != null &&
+        navigation.entryOwns(id) &&
+        !navigation.hasClaimOpenedSince(id, expiresAt);
   }
 
   /// The normalized place label is public profile context used by SSR and the
@@ -113,6 +137,22 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     final label = place?['label'];
     if (label is! String || label.trim().isEmpty) return null;
     return label.trim();
+  }
+
+  /// The server-built link blocks of the exact seeded entity (`presentation.links`, contract 7.7). They ride on the
+  /// first frame of a takeover and stay for as long as the screen shows that entity (ruling 26); no other route
+  /// carries them.
+  Map<String, dynamic>? publicLinksForCanonicalPath({
+    required String type,
+    required String id,
+    required String pathname,
+  }) {
+    final presentation = publicPresentationForCanonicalPath(
+      type: type,
+      id: id,
+      pathname: pathname,
+    );
+    return _asStringMap(presentation?['links']);
   }
 
   void seed({
@@ -163,11 +203,16 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
         browserRoute: next.browserRoute,
         shellRoute: shellRoute,
       );
+      // A restored visit is a new visit: the startup payload is trusted only
+      // within its own expiry.
+      if (_bootstrapExpired(PublicEntryNavigation.instance.now)) {
+        _forgetBootstrap();
+      }
       return;
     }
 
     _target = next;
-    _bootstrap = null;
+    _forgetBootstrap();
     _readyDispatched = false;
     _failureDispatched = false;
     _resolvedNotFoundDispatched = false;
@@ -195,7 +240,7 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     required ShareDeepLinkTarget target,
     DateTime? now,
   }) {
-    _bootstrap = null;
+    _forgetBootstrap();
     if (raw == null || initialUri.path != _target?.path) return null;
     final identity = _asStringMap(raw['identity']);
     final presentation = _asStringMap(raw['presentation']);
@@ -244,7 +289,19 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
       'identity': Map<String, dynamic>.unmodifiable(identity),
       'presentation': Map<String, dynamic>.unmodifiable(presentation),
     });
+    _bootstrapExpiresAt = expiresAt;
     return _bootstrap;
+  }
+
+  void _forgetBootstrap() {
+    _bootstrap = null;
+    _bootstrapExpiresAt = null;
+  }
+
+  /// Whether the startup payload's own `expiresAt` has passed (true when there is none).
+  bool _bootstrapExpired(DateTime now) {
+    final expiresAt = _bootstrapExpiresAt;
+    return expiresAt == null || !now.toUtc().isBefore(expiresAt);
   }
 
   Map<String, dynamic>? _asStringMap(Object? value) {
