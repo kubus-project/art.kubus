@@ -3,6 +3,9 @@ import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:art_kubus/services/share/share_types.dart';
+import 'package:art_kubus/widgets/public_entity_takeover_ready.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -191,6 +194,102 @@ void main() {
       _nearbyLinks(provider, 'art-45', '/en/artworks/art-45'),
       isNull,
       reason: 'a visit after the screen left reads live data, not the snapshot',
+    );
+    navigation.resetForTest();
+  });
+
+  testWidgets(
+      'a second screen for an expired entity is a new visit and reads live data; the screen beneath it keeps its blocks while it is the only one (ruling 26)',
+      (tester) async {
+    final navigation = PublicEntryNavigation.instance;
+    navigation.resetForTest();
+    final start = DateTime.utc(2026, 12, 1, 10);
+    var now = start;
+    navigation.clock = () => now;
+    final provider = PublicEntityTakeoverProvider();
+    const target = ShareDeepLinkTarget(
+      type: ShareEntityType.artwork,
+      id: 'art-47',
+      localeCode: 'en',
+    );
+    final uri = Uri.parse('/en/artworks/art-47');
+    provider.seed(initialUri: uri, target: target);
+    provider.validateBootstrap(
+      raw: _startupPayload('art-47', start),
+      initialUri: uri,
+      target: target,
+      now: start,
+    );
+    const pathname = '/en/artworks/art-47';
+    Widget app({Locale locale = const Locale('en')}) => MaterialApp(
+          locale: locale,
+          supportedLocales: const [Locale('en'), Locale('sl')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: const PublicEntityTakeoverReady(
+            key: ValueKey('first'),
+            type: ShareEntityType.artwork,
+            entityId: 'art-47',
+            signalReady: false,
+            child: SizedBox.shrink(),
+          ),
+        );
+
+    await tester.pumpWidget(app());
+    // The visit that arrived on the entity is claimed before the snapshot expires.
+    now = start.add(const Duration(minutes: 25));
+    expect(
+      _nearbyLinks(provider, 'art-47', pathname),
+      isNotNull,
+      reason: 'the screen already showing the entity keeps its blocks',
+    );
+
+    // A language change re-claims the screen's URL; it is still the same visit.
+    await tester.pumpWidget(app(locale: const Locale('sl')));
+    expect(
+      _nearbyLinks(provider, 'art-47', pathname),
+      isNotNull,
+      reason: 'a language change keeps the visit time of the screen',
+    );
+
+    // A second screen for the same entity, stacked above the first, opened after expiry.
+    final firstContext = tester.element(
+      find.byKey(const ValueKey('first')),
+    );
+    Navigator.of(firstContext).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const PublicEntityTakeoverReady(
+          key: ValueKey('second'),
+          type: ShareEntityType.artwork,
+          entityId: 'art-47',
+          signalReady: false,
+          child: SizedBox.shrink(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('second')),
+      findsOneWidget,
+      reason: 'the stacked screen is on screen',
+    );
+    expect(
+      _nearbyLinks(provider, 'art-47', pathname),
+      isNull,
+      reason: 'the stacked visit reads live data, not the expired snapshot',
+    );
+
+    // Back on the first screen, which is alone again, the blocks are served again.
+    Navigator.of(tester.element(find.byKey(const ValueKey('second')))).pop();
+    await tester.pumpAndSettle();
+    expect(
+      _nearbyLinks(provider, 'art-47', pathname),
+      isNotNull,
+      reason:
+          'the screen beneath serves its blocks once the stacked screen has gone',
     );
     navigation.resetForTest();
   });

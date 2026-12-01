@@ -70,9 +70,10 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
   /// which refuses an expired payload: that is the trust point for the first
   /// paint. A screen that keeps showing the entity keeps its fields and link
   /// blocks after that window (contract 7.7, ruling 26); a rebuild must not
-  /// remove them. Once the screen has left (the public entry no longer names
-  /// the entity), an expired payload is not served again, so a later visit in
-  /// the same session reads live data and never the startup snapshot.
+  /// remove them. An expired payload is served only to the visit that was
+  /// already showing the entity when it expired (see [_expiredPayloadServedTo]);
+  /// a later visit in the same session reads live data and never the startup
+  /// snapshot.
   Map<String, dynamic>? publicPresentationForCanonicalPath({
     required String type,
     required String id,
@@ -81,8 +82,8 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     if (!matchesCanonicalPath(type: type, id: id, pathname: pathname)) {
       return null;
     }
-    if (_bootstrapExpired(DateTime.now()) &&
-        !PublicEntryNavigation.instance.entryOwns(id)) {
+    final navigation = PublicEntryNavigation.instance;
+    if (_bootstrapExpired(navigation.now) && !_expiredPayloadServedTo(id)) {
       return null;
     }
 
@@ -103,6 +104,21 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
         presentation['canonicalPath'] == current.path;
     if (!identityMatches || !presentationMatches) return null;
     return Map<String, dynamic>.unmodifiable(presentation);
+  }
+
+  /// An expired payload stays on screen only for the visit that arrived on the
+  /// entity: the public entry still names it, and no screen for it opened after
+  /// the payload expired. A screen that opens later (a second screen stacked
+  /// above the first, or a visit after one that left) is a new visit and reads
+  /// live data. While such a screen is open the screen beneath it reads no
+  /// expired blocks either (it is covered, so it is not on screen); its blocks
+  /// are served again once the stacked screen has gone.
+  bool _expiredPayloadServedTo(String id) {
+    final expiresAt = _bootstrapExpiresAt;
+    final navigation = PublicEntryNavigation.instance;
+    return expiresAt != null &&
+        navigation.entryOwns(id) &&
+        !navigation.hasClaimOpenedSince(id, expiresAt);
   }
 
   /// The normalized place label is public profile context used by SSR and the
@@ -189,7 +205,9 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
       );
       // A restored visit is a new visit: the startup payload is trusted only
       // within its own expiry.
-      if (_bootstrapExpired(DateTime.now())) _forgetBootstrap();
+      if (_bootstrapExpired(PublicEntryNavigation.instance.now)) {
+        _forgetBootstrap();
+      }
       return;
     }
 
