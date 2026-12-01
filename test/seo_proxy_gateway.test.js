@@ -271,3 +271,19 @@ test('an id with ! \' ( ) * gets the same panel as the backend for that id, EN a
     assert.equal(panel, backend[locale].panel, `${locale}: the gateway panel is the backend panel for this id, byte for byte`);
   }
 });
+
+// Review finding: the host element carries the backend's bytes as well as the panel. The backend writes the host's id, path,
+// type and locale with escapeHtml, which writes an apostrophe as &#39;; the gateway wrote &#039; in the host's id and path.
+test('the host element of an id with an apostrophe is the backend host, byte for byte (&#39; in id and path), EN and SL', async () => {
+  const backend = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'backend-takeover-markup-56cc7c2e.json'), 'utf8'));
+  for (const [locale, route] of [['en', '/en/artworks/'], ['sl', '/sl/umetnine/']]) {
+    const response = await request(port, 'GET', `${route}${backend.id}`);
+    assert.equal(response.status, 200);
+    const host = response.body.match(/<div id="flutter-host"[^>]*><\/div>/)?.[0];
+    assert.equal(
+      host,
+      `<div id="flutter-host" aria-hidden="true" inert data-entity-type="artwork" data-entity-id="a&#39;b(1)!*" data-entity-path="${route}a&#39;b(1)!*" data-locale="${locale}"></div>`,
+      `${locale}: the host element is written as the backend writes it`,
+    );
+  }
+});
