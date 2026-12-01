@@ -156,7 +156,7 @@ void main() {
   });
 
   test(
-      'an expired startup snapshot is not served once its screen has left (ruling 26)',
+      'an expired startup snapshot is not served once another entity takes the entry (ruling 26)',
       () {
     final navigation = PublicEntryNavigation.instance;
     navigation.resetForTest();
@@ -192,6 +192,80 @@ void main() {
     );
     expect(
       _nearbyLinks(provider, 'art-45', '/en/artworks/art-45'),
+      isNull,
+      reason: 'a visit after the screen left reads live data, not the snapshot',
+    );
+    navigation.resetForTest();
+  });
+
+  testWidgets(
+      'an expired startup snapshot is not served once its arrival screen has left and its entry is retired (ruling 26)',
+      (tester) async {
+    final navigation = PublicEntryNavigation.instance;
+    navigation.resetForTest();
+    final start = DateTime.utc(2026, 12, 1, 10);
+    var now = start;
+    navigation.clock = () => now;
+    final provider = PublicEntityTakeoverProvider();
+    const target = ShareDeepLinkTarget(
+      type: ShareEntityType.artwork,
+      id: 'art-48',
+      localeCode: 'en',
+    );
+    final uri = Uri.parse('/en/artworks/art-48');
+    provider.seed(initialUri: uri, target: target);
+    provider.validateBootstrap(
+      raw: _startupPayload('art-48', start),
+      initialUri: uri,
+      target: target,
+      now: start,
+    );
+    const pathname = '/en/artworks/art-48';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: const PublicEntityTakeoverReady(
+          key: ValueKey('arrival'),
+          type: ShareEntityType.artwork,
+          entityId: 'art-48',
+          signalReady: false,
+          child: SizedBox.shrink(),
+        ),
+      ),
+    );
+
+    // The address bar reads the arrival entry while its screen is the top screen; the browser's URL observer does
+    // this on every route change, and it marks the entry as shown.
+    now = start.add(const Duration(minutes: 25));
+    expect(
+      navigation.visibleEntityUrl,
+      isNotNull,
+      reason: 'the arrival screen is the top screen',
+    );
+    expect(
+      _nearbyLinks(provider, 'art-48', pathname),
+      isNotNull,
+      reason: 'the arrival screen keeps its blocks after the snapshot expired',
+    );
+
+    // The visitor leaves the entity: its route is replaced, the screen is disposed, and its claim releases the
+    // shown entry, which is retired once no screen is left for it.
+    Navigator.of(tester.element(find.byKey(const ValueKey('arrival'))))
+        .pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => const SizedBox.shrink()),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('arrival')),
+      findsNothing,
+      reason: 'the arrival screen has left',
+    );
+    expect(
+      navigation.entryOwns('art-48'),
+      isFalse,
+      reason: 'the retired entry no longer names the entity',
+    );
+    expect(
+      _nearbyLinks(provider, 'art-48', pathname),
       isNull,
       reason: 'a visit after the screen left reads live data, not the snapshot',
     );
