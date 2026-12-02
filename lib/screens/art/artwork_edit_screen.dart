@@ -39,6 +39,7 @@ import '../../widgets/glass_components.dart';
 import '../desktop/desktop_shell.dart';
 import '../spatial/artwork_spatial_upload_screen.dart';
 import '../web3/artist/artwork_ar_manager_screen.dart';
+import '../../widgets/spatial/spatial_account_rebuild.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 
 /// Who owns this editor's screen chrome — the back affordance, the screen
@@ -101,7 +102,8 @@ class ArtworkEditScreen extends StatefulWidget {
   State<ArtworkEditScreen> createState() => _ArtworkEditScreenState();
 }
 
-class _ArtworkEditScreenState extends State<ArtworkEditScreen> {
+class _ArtworkEditScreenState extends State<ArtworkEditScreen>
+    with SpatialAccountRebuild<ArtworkEditScreen> {
   late final TextEditingController _titleController;
   late final TextEditingController _artistController;
   late final TextEditingController _descriptionController;
@@ -124,6 +126,8 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen> {
 
   bool _isSaving = false;
   bool _arEnabled = false;
+  (String, String)? _spatialUploadCheck;
+  bool _canSpatialUpload = false;
 
   /// "I am the creator": the box as the form opened (from the artwork's
   /// attributed author) and as it stands now.
@@ -136,6 +140,52 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen> {
   String _seededArtistText = '';
   final Set<String> _deleteDialogOpenArtworkIds = <String>{};
   final Set<String> _deleteInFlightArtworkIds = <String>{};
+
+  void _checkSpatialUploadAccess(bool signedIn) {
+    final api = BackendApiService();
+    final check = signedIn && !api.hasPendingAccountSwitch
+        ? (widget.artworkId, api.authAccountKey)
+        : null;
+    if (_spatialUploadCheck == check) return;
+    _spatialUploadCheck = check;
+    _canSpatialUpload = false;
+    if (check == null) return;
+    unawaited(_loadSpatialUploadAccess(api, check));
+  }
+
+  Future<void> _loadSpatialUploadAccess(
+    BackendApiService api,
+    (String, String) check,
+  ) async {
+    try {
+      await api.getSpatialUploadDraft(check.$1);
+    } on Exception {
+      return;
+    }
+    if (!mounted || _spatialUploadCheck != check) return;
+    if (!api.isSessionOfAccount(check.$2)) {
+      _spatialUploadCheck = null;
+      return;
+    }
+    setState(() => _canSpatialUpload = true);
+  }
+
+  @override
+  void onAccountIdentityChanged() {
+    _checkSpatialUploadAccess(
+      context.read<ProfileProvider>().isSignedIn,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant ArtworkEditScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.artworkId != widget.artworkId) {
+      _checkSpatialUploadAccess(
+        context.read<ProfileProvider>().isSignedIn,
+      );
+    }
+  }
 
   List<SubjectOptionsAction> _buildSubjectActions(Artwork artwork) {
     final l10n = AppLocalizations.of(context)!;
@@ -966,6 +1016,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen> {
 
     final provider = context.watch<ArtworkProvider>();
     final profileProvider = context.watch<ProfileProvider>();
+    _checkSpatialUploadAccess(profileProvider.isSignedIn);
     final selfName = AuthoredBySelf.displayNameFor(
       profileProvider.currentUser,
     );
@@ -986,6 +1037,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             children: [
               if (kIsWeb &&
+                  _canSpatialUpload &&
                   art.id == ArtworkSpatialUploadScreen.pilotArtworkId) ...[
                 DetailCard(
                   child: ListTile(
@@ -996,16 +1048,13 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen> {
                     onTap: _isSaving
                         ? null
                         : () {
-                            // Read at the tap, not inside the route builder: the
-                            // route is built a frame later, and a switch in
-                            // between must not change the account it is bound to.
-                            final accountKey =
-                                BackendApiService().authAccountKey;
+                            final check = _spatialUploadCheck;
+                            if (check == null || !_canSpatialUpload) return;
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => ArtworkSpatialUploadScreen(
                                   artworkId: art.id,
-                                  accountKey: accountKey,
+                                  accountKey: check.$2,
                                   posterUrl: MediaUrlResolver.resolveDisplayUrl(
                                       art.imageUrl),
                                 ),
