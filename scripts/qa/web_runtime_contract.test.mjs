@@ -31,6 +31,10 @@ test('SSR family assets are byte-pinned and served with usable MIME, CSP, and re
     const bytes = readFileSync(resolve(repoRoot, 'web', 'family', name));
     assert.equal(createHash('sha256').update(bytes).digest('hex'), expected, `${name} matches the canonical family asset`);
   }
+  const attributes = readFileSync(resolve(repoRoot, '.gitattributes'), 'utf8');
+  for (const name of ['kubus-squares.css', 'kubus-squares.js', 'kubus-squares-seed.js']) {
+    assert.match(attributes, new RegExp(`^web/family/${name} -text whitespace=cr-at-eol$`, 'm'), `${name} preserves canonical CRLF bytes in Git`);
+  }
   assert.ok(readFileSync(resolve(repoRoot, 'web', 'family', 'tokens-member-colours.css'), 'utf8').includes('--k-member-app: #92278f'));
 
   const init = readFileSync(resolve(repoRoot, 'web', 'family', 'ssr-family-init.js'), 'utf8');
@@ -550,7 +554,8 @@ test('the static not-found documents use the backend public shell and family ass
     en: {
       title: 'Not on kubus any more | art.kubus',
       heading: '<h1>Oops, this is no longer on <strong><em>kubus</em></strong>.</h1>',
-      line: '<p class="lead">But there is a lot of art that is. Come and find some.</p>',
+      line: '<p class="lead">This is no longer on <strong><em>kubus</em></strong>.</p>',
+      next: '<p>But there is a lot of art that is. Come and find some.</p>',
       nav: ['/en/artworks', '/en/artists', '/en/institutions', '/en/cities', '/en/events', '/en/map'],
       actions: [
         ['https://app.kubus.site/map?lang=en', 'Open the art map'],
@@ -562,7 +567,8 @@ test('the static not-found documents use the backend public shell and family ass
     sl: {
       title: 'Ni več na kubusu | art.kubus',
       heading: '<h1>Ups, tega na <strong><em>kubusu</em></strong> ni več.</h1>',
-      line: '<p class="lead">Je pa tu še veliko umetnosti. Pridi in jo razišči.</p>',
+      line: '<p class="lead">Tega na <strong><em>kubusu</em></strong> ni več.</p>',
+      next: '<p>Je pa tu še veliko umetnosti. Pridi in jo razišči.</p>',
       nav: ['/sl/umetnine', '/sl/umetniki', '/sl/institucije', '/sl/mesta', '/sl/dogodki', '/sl/zemljevid'],
       actions: [
         ['https://app.kubus.site/map?lang=sl', 'Odpri zemljevid'],
@@ -608,6 +614,7 @@ test('the static not-found documents use the backend public shell and family ass
     assert.match(body, locale === 'en' ? /aria-label="oops\."/ : /aria-label="ups\."/, `${locale} square gone label`);
     assert.match(styleOf(page), /@font-face\{font-family:"kubus squares";src:url\("\/family\/kubus-squares\.woff2"\)/, `${locale} serves the square title font`);
     assert.ok(body.includes(expected.line), `${locale} line`);
+    assert.ok(body.includes(expected.next), `${locale} localized follow-up`);
     assert.match(shell.header, /data-kubus-squares data-member="app" data-solid/);
     assert.match(shell.header, new RegExp(`https://app\\.kubus\\.site/map\\?lang=${locale}`));
     const footerNavs = [...shell.footer.matchAll(/<nav[^>]*>([\s\S]*?)<\/nav>/g)].map(([, nav]) => nav);

@@ -64,8 +64,9 @@ const KUBUS_TAKEOVER_STATUS_CSS = '#flutter-takeover-status{--s-text:var(--color
     . '#flutter-takeover-status [data-kubus-takeover-message]{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:0;color:var(--s-text);font-size:14px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}'
     . '#flutter-takeover-status .takeover-actions{display:none;flex:0 1 auto;align-items:center;gap:.5rem;margin:0}'
     . '#flutter-takeover-status[data-state=failed] .takeover-actions{display:flex}'
-    . '#flutter-takeover-status [data-kubus-takeover-refresh],#flutter-takeover-status [data-kubus-takeover-app]{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:.375rem .75rem;border:1px solid var(--s-text);border-radius:.25rem;background:transparent;color:var(--s-text);font:inherit;font-weight:600;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer}'
+    . '#flutter-takeover-status [data-kubus-takeover-refresh],#flutter-takeover-status [data-kubus-takeover-app]{display:inline-flex;align-items:center;justify-content:center;min-height:2.75rem;padding:.375rem .75rem;border:1px solid var(--s-text);border-radius:.25rem;background:transparent;color:var(--s-text);font:inherit;font-weight:600;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer}'
     . '#flutter-takeover-status [data-kubus-takeover-app]{background:var(--s-accent);border-color:var(--s-accent);color:var(--s-on)}'
+    . '#flutter-takeover-status [data-kubus-takeover-refresh]:disabled,#flutter-takeover-status [data-kubus-takeover-app][aria-disabled="true"]{border-style:dashed;background:transparent;color:var(--s-muted);cursor:not-allowed}'
     . '#flutter-takeover-status [data-kubus-takeover-refresh]:focus-visible,#flutter-takeover-status [data-kubus-takeover-app]:focus-visible{outline:3px solid var(--s-focus);outline-offset:2px}'
     . '#flutter-takeover-status[data-state=failed]{min-height:calc(108px + env(safe-area-inset-bottom));align-content:center;flex-wrap:wrap;row-gap:.375rem}'
     . '#flutter-takeover-status[data-state=failed] .takeover-head{flex:1 1 100%}'
@@ -261,20 +262,32 @@ function injectTakeoverShell(string $html, array $target): ?string
     $type = takeoverEscape((string) $target['type']);
     $id = takeoverEscape((string) $target['id']);
     $path = takeoverEscape((string) $target['path']);
+    $needsStatus = stripos($html, 'data-kubus-takeover-status') === false;
+    $familyAssets = '';
+    if ($needsStatus && defined('KUBUS_TAKEOVER_STATUS_MARKUP')) {
+        foreach ([
+            ['/family/kubus-squares.css', '<link rel="stylesheet" href="/family/kubus-squares.css">'],
+            ['/family/tokens-member-colours.css', '<link rel="stylesheet" href="/family/tokens-member-colours.css">'],
+            ['/family/kubus-squares-seed.js', '<script src="/family/kubus-squares-seed.js"></script>'],
+            ['/family/ssr-family-init.js', '<script type="module" src="/family/ssr-family-init.js"></script>'],
+        ] as [$assetPath, $tag]) {
+            if (stripos($html, $assetPath) === false) {
+                $familyAssets .= $tag;
+            }
+        }
+    }
     $takeoverStyle = '<base href="/"><style id="kubus-takeover-edge-style">#flutter-takeover-status{font-size:16px}#public-document{display:flex;flex-direction:column;flex:1 0 auto}#flutter-host{position:fixed;inset:0;width:100%;height:100%;z-index:1000;visibility:visible;opacity:1;pointer-events:none;background:inherit}#public-document{position:relative;z-index:1001;min-height:100vh;background:inherit;opacity:1;transition:opacity 200ms ease}html.kubus-takeover-active #flutter-host{pointer-events:auto}html.kubus-takeover-active #public-document{opacity:0;pointer-events:none}html.kubus-takeover-complete #public-document{visibility:hidden}@media(prefers-reduced-motion:reduce){#public-document{transition-duration:.01ms!important}}' . KUBUS_TAKEOVER_STATUS_CSS . '</style>';
     // The capability handshake runs before first paint, so the section can be painted with no layout shift.
     // It is emitted once; a page that already carries it keeps its own tag.
     $capabilityScript = stripos($html, 'takeover_capability.js') === false
         ? '<script src="/takeover_capability.js"></script>'
         : '';
-    $html = preg_replace('/<\/head>/i', $takeoverStyle . $capabilityScript . '</head>', $html, 1);
+    $html = preg_replace('/<\/head>/i', $takeoverStyle . $capabilityScript . $familyAssets . '</head>', $html, 1);
     if (!is_string($html)) {
         return null;
     }
 
     // Decided before the wrapper and host exist: a page that already carries a status section gets no second one.
-    $needsStatus = stripos($html, 'data-kubus-takeover-status') === false;
-
     $documentOpen = '<div id="public-document">';
     $html = preg_replace('/(<body\b[^>]*>)/i', '$1' . $documentOpen, $html, 1);
     if (!is_string($html)) {

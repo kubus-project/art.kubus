@@ -3,15 +3,15 @@
   "sources": [
     {
       "path": "src/services/seoPublicPagesService.js",
-      "sha256": "f4a3643a980b76308e2621dbdc7a8e06e0730056c82a9a4674a759b2eeed86c7"
+      "sha256": "e769bc89d3415afd6382bb21e8bec5ad712f80e30a607289dfd6183027502b77"
     },
     {
       "path": "src/services/publicSiteHeader.js",
-      "sha256": "58afaa68f713bf5a0da55747d4932f894a487db34fb63de3314c79f1c3841a94"
+      "sha256": "878cb7e726c3cae7c81f152ba559060c483b6ab79c9fe7da5ef62d875377dc97"
     },
     {
       "path": "src/services/publicLocaleStrings.js",
-      "sha256": "1d4294aa7ac513be8e6391951578787df12114ea06ab31dbf66759325d638d6f"
+      "sha256": "a74b8bf73edc6534a06a5892f070d916663980b5b58ecad729a70bec61544879"
     },
     {
       "path": "src/services/seoBrandFonts.js",

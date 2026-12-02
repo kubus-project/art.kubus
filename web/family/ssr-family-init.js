@@ -45,6 +45,7 @@ function syncTakeoverMark(mark) {
   const handle = squareHosts.get(mark);
   if (!handle) return;
   gatheredStates.set(mark, true);
+  // Handoff SSR ruling 89: gather runs in every motion setting; hidden-tab data-paused remains the control.
   handle.gather();
 }
 

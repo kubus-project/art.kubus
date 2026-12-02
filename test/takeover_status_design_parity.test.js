@@ -8,7 +8,7 @@ const path = require('node:path');
 const test = require('node:test');
 
 const SEO_PROXY = path.join(__dirname, '..', 'web', 'seo-proxy.php');
-const DESIGN_SHA256 = 'd1c2455665e4214a8ecfcc61ff5ea6ce919cb5411be9dff291f148f2c9172897';
+const DESIGN_SHA256 = '77f09fe3058d73eef40b6dc4f8d494fd5a585b3f072a1fde32543329e09925f3';
 
 const phpConstant = (source, name) => {
   const match = new RegExp(`const ${name} = ([\\s\\S]*?);\\r?\\n`).exec(source);
