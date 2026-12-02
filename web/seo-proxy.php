@@ -54,40 +54,30 @@ const KUBUS_GATEWAY_BROWSE = [
 // section-local tokens fall back to the document's own tokens, so it stays legible on a page without them.
 const KUBUS_TAKEOVER_STATUS_CSS = '#flutter-takeover-status{--s-text:var(--color-text,#11181b);--s-muted:var(--color-muted,#465357);--s-accent:var(--color-accent,#00766a);--s-on:var(--color-on-accent,#ffffff);--s-rule:var(--color-border,#b9c2c1);--s-bg:var(--color-bg,#eaece7);--s-focus:var(--color-focus,#00766a)}'
     . '@media(prefers-color-scheme:dark){#flutter-takeover-status{--s-text:var(--color-text,#eaece7);--s-muted:var(--color-muted,#a3afb3);--s-accent:var(--color-accent,#4ecdc4);--s-on:var(--color-on-accent,#090c0e);--s-rule:var(--color-border,#344147);--s-bg:var(--color-bg,#090c0e);--s-focus:var(--color-focus,#4ecdc4)}}'
-    . '#flutter-takeover-status{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;column-gap:.875rem;row-gap:.5rem;position:fixed;left:0;right:0;bottom:0;z-index:20;width:auto;padding:.75rem 1rem .875rem;border-top:1px solid var(--s-rule);background:var(--s-bg);color:var(--s-text);line-height:1.5}'
+    . '#flutter-takeover-status{box-sizing:border-box;position:fixed;inset:auto 0 0;z-index:40;display:flex;align-items:center;gap:.625rem;min-height:calc(55px + env(safe-area-inset-bottom));padding:5px 12px calc(5px + env(safe-area-inset-bottom));border-top:1px solid var(--s-rule);background:var(--s-bg);color:var(--s-text);line-height:1.35}'
     . '#flutter-takeover-status[hidden]{display:none}'
     . 'html.kubus-takeover-capable #flutter-takeover-status[hidden][data-state=pending]{display:flex}'
     . '#flutter-takeover-status[data-state=slow]{color:var(--s-muted)}'
-    . '#flutter-takeover-status .takeover-globe{--g:3.25rem;flex:none;display:grid;width:var(--g);height:var(--g);color:var(--s-accent)}'
-    . '#flutter-takeover-status .takeover-head{flex:1 1 12rem;min-width:0;display:grid;gap:.125rem}'
-    . '#flutter-takeover-status [data-kubus-takeover-message]{display:block;margin:0;overflow-wrap:anywhere;font-size:clamp(1.5rem,1.1rem + 1.6vw,2.25rem);font-weight:600;line-height:1.12;letter-spacing:-.01em;text-wrap:balance;color:var(--s-text)}'
-    . '#flutter-takeover-status .takeover-note{flex:1 1 100%;max-width:36rem;font-size:.875rem;line-height:1.4;color:var(--s-muted)}'
-    . '#flutter-takeover-status .takeover-trace{position:absolute;left:0;right:0;bottom:0;overflow:hidden;width:auto;height:2px;background:var(--s-rule)}'
-    . '#flutter-takeover-status .takeover-actions{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5rem,1fr));gap:.75rem;margin-top:.125rem}'
-    . '#flutter-takeover-status [data-kubus-takeover-refresh],#flutter-takeover-status [data-kubus-takeover-app]{display:inline-flex;align-items:center;justify-content:center;min-height:2.75rem;padding:.5rem 1.25rem;border:1px solid var(--s-text);border-radius:.25rem;background:transparent;color:var(--s-text);font:inherit;font-weight:600;line-height:1.25;text-align:center;text-decoration:none;cursor:pointer}'
-    . '#flutter-takeover-status [data-kubus-takeover-app],#flutter-takeover-status[data-state=failed] [data-kubus-takeover-refresh]{background:var(--s-accent);border-color:var(--s-accent);color:var(--s-on)}'
-    . '#flutter-takeover-status[data-state=failed] [data-kubus-takeover-app]{background:transparent;border-color:var(--s-text);color:var(--s-text)}'
-    . '#flutter-takeover-status [data-kubus-takeover-refresh]:disabled{border-style:dashed;background:transparent;color:var(--s-muted);cursor:default}'
-    . '#flutter-takeover-status [data-kubus-takeover-refresh]:focus-visible,#flutter-takeover-status [data-kubus-takeover-app]:focus-visible{outline:3px solid var(--s-focus);outline-offset:3px}'
-    . '@media(min-width:760px){#flutter-takeover-status{position:fixed;left:auto;right:1.5rem;bottom:1.5rem;width:min(30rem,calc(100% - 3rem));display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:1.25rem;padding:1.25rem;border:1px solid var(--s-rule);border-radius:.5rem}#flutter-takeover-status .takeover-globe{--g:5.5rem;grid-area:1/1/5/2}#flutter-takeover-status .takeover-head{grid-area:1/2;gap:.625rem}#flutter-takeover-status .takeover-note{grid-area:2/2;font-size:1rem;line-height:1.55}#flutter-takeover-status .takeover-trace{position:relative;left:auto;right:auto;bottom:auto;width:min(100%,22rem);grid-area:3/2}#flutter-takeover-status .takeover-actions{grid-area:4/2;display:flex;flex-wrap:wrap;margin-top:.75rem}html.kubus-takeover-capable #flutter-takeover-status[hidden][data-state=pending]{display:grid}}'
-    . '#flutter-takeover-status .takeover-globe>*{grid-area:1/1;width:100%;height:100%}'
-    . '#flutter-takeover-status .tg-d{fill:var(--s-bg)}'
-    . '#flutter-takeover-status .tg-pose{opacity:0}'
-    . '#flutter-takeover-status .tg-p0{opacity:1}'
-    . '#flutter-takeover-status .tg-orbit{display:grid;place-items:center;transform:rotate(-24deg)}'
-    . '#flutter-takeover-status .ts{width:calc(var(--g)*.0375);height:calc(var(--g)*.0375);border-radius:50%;background:currentColor;opacity:.65;transform:translate(calc(var(--g)*.475),0)}'
-    . '#flutter-takeover-status:is([data-state=loading],[data-state=slow]) .tg-pose{animation:kubus-pose 8s linear infinite}#flutter-takeover-status:is([data-state=loading],[data-state=slow]) .tg-p1{animation-delay:-6s}#flutter-takeover-status:is([data-state=loading],[data-state=slow]) .tg-p2{animation-delay:-4s}#flutter-takeover-status:is([data-state=loading],[data-state=slow]) .tg-p3{animation-delay:-2s}#flutter-takeover-status:is([data-state=loading],[data-state=slow]) .ts{animation:kubus-orbit 8s linear infinite}#flutter-takeover-status:is([data-state=loading],[data-state=slow]) .takeover-trace::after{animation:kubus-trace 2.6s cubic-bezier(.45,0,.55,1) infinite}'
-    . '#flutter-takeover-status .takeover-trace::after{content:"";position:absolute;inset:0 auto 0 0;width:34%;background:var(--s-accent);transform:translateX(-100%)}'
-    . '@keyframes kubus-pose{0%{opacity:1}25%{opacity:0}75%{opacity:0}100%{opacity:1}}'
-    . '@keyframes kubus-orbit{0%{transform:translate(calc(var(--g)*0.475),calc(var(--g)*0));opacity:0.65}6.25%{transform:translate(calc(var(--g)*0.4388),calc(var(--g)*0.0619));opacity:1}12.5%{transform:translate(calc(var(--g)*0.3359),calc(var(--g)*0.1143));opacity:1}18.75%{transform:translate(calc(var(--g)*0.1818),calc(var(--g)*0.1494));opacity:1}25%{transform:translate(calc(var(--g)*0),calc(var(--g)*0.1617));opacity:1}31.25%{transform:translate(calc(var(--g)*-0.1818),calc(var(--g)*0.1494));opacity:1}37.5%{transform:translate(calc(var(--g)*-0.3359),calc(var(--g)*0.1143));opacity:1}43.75%{transform:translate(calc(var(--g)*-0.4388),calc(var(--g)*0.0619));opacity:1}50%{transform:translate(calc(var(--g)*-0.475),calc(var(--g)*0));opacity:0.65}56.25%{transform:translate(calc(var(--g)*-0.4388),calc(var(--g)*-0.0619));opacity:0.3}62.5%{transform:translate(calc(var(--g)*-0.3359),calc(var(--g)*-0.1143));opacity:0.3}68.75%{transform:translate(calc(var(--g)*-0.1818),calc(var(--g)*-0.1494));opacity:0.3}75%{transform:translate(calc(var(--g)*0),calc(var(--g)*-0.1617));opacity:0.3}81.25%{transform:translate(calc(var(--g)*0.1818),calc(var(--g)*-0.1494));opacity:0.3}87.5%{transform:translate(calc(var(--g)*0.3359),calc(var(--g)*-0.1143));opacity:0.3}93.75%{transform:translate(calc(var(--g)*0.4388),calc(var(--g)*-0.0619));opacity:0.3}100%{transform:translate(calc(var(--g)*0.475),calc(var(--g)*0));opacity:0.65}}'
-    . '@keyframes kubus-trace{from{transform:translateX(-100%)}to{transform:translateX(300%)}}'
-    . '#flutter-takeover-status[data-state=failed] .takeover-note,#flutter-takeover-status[data-state=failed] .takeover-trace,#flutter-takeover-status[data-state=failed] .tg-orbit{display:none}'
-    . '#flutter-takeover-status[data-paused] .tg-pose,#flutter-takeover-status[data-paused] .ts,#flutter-takeover-status[data-paused] .takeover-trace::after{animation-play-state:paused!important}'
-    . '@media(prefers-reduced-motion:reduce){#flutter-takeover-status .tg-pose,#flutter-takeover-status .ts,#flutter-takeover-status .takeover-trace::after{animation:none!important}#flutter-takeover-status .takeover-trace::after{display:none}}'
-    . '#flutter-takeover-status[data-state=failed] .tg-pose:not(.tg-p0){opacity:0}'
-    . '#flutter-takeover-status[data-state=failed]{row-gap:0}#flutter-takeover-status[data-state=failed] .takeover-actions{margin-top:.75rem}';
+    . '#flutter-takeover-status[data-takeover-mark]{display:inline-flex;flex:none;align-items:center;justify-content:center;width:34px;height:40px;color:var(--s-text)}'
+    . '#flutter-takeover-status[data-takeover-mark] svg{display:block;width:26px!important;height:auto!important;overflow:visible}'
+    . '#flutter-takeover-status .takeover-head{flex:1 1 10rem;min-width:0}'
+    . '#flutter-takeover-status [data-kubus-takeover-message]{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:0;color:var(--s-text);font-size:14px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}'
+    . '#flutter-takeover-status .takeover-actions{display:none;flex:0 1 auto;align-items:center;gap:.5rem;margin:0}'
+    . '#flutter-takeover-status[data-state=failed] .takeover-actions{display:flex}'
+    . '#flutter-takeover-status [data-kubus-takeover-refresh],#flutter-takeover-status [data-kubus-takeover-app]{display:inline-flex;align-items:center;justify-content:center;min-height:2.75rem;padding:.375rem .75rem;border:1px solid var(--s-text);border-radius:.25rem;background:transparent;color:var(--s-text);font:inherit;font-weight:600;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer}'
+    . '#flutter-takeover-status [data-kubus-takeover-app]{background:var(--s-accent);border-color:var(--s-accent);color:var(--s-on)}'
+    . '#flutter-takeover-status [data-kubus-takeover-refresh]:disabled,#flutter-takeover-status [data-kubus-takeover-app][aria-disabled="true"]{border-style:dashed;background:transparent;color:var(--s-muted);cursor:not-allowed}'
+    . '#flutter-takeover-status [data-kubus-takeover-refresh]:focus-visible,#flutter-takeover-status [data-kubus-takeover-app]:focus-visible{outline:3px solid var(--s-focus);outline-offset:2px}'
+    . '#flutter-takeover-status[data-state=failed]{min-height:calc(108px + env(safe-area-inset-bottom));align-content:center;flex-wrap:wrap;row-gap:.375rem}'
+    . '#flutter-takeover-status[data-state=failed] .takeover-head{flex:1 1 100%}'
+    . '#flutter-takeover-status[data-state=failed] [data-kubus-takeover-message]{display:block;-webkit-line-clamp:unset;overflow:visible}'
+    . '#flutter-takeover-status[data-state=failed] .takeover-actions{flex:1 1 100%;justify-content:flex-end}'
+    . '#flutter-takeover-status[data-paused] [data-takeover-mark]{animation-play-state:paused!important}'
+    . 'html.kubus-takeover-capable #public-document{padding-bottom:var(--kubus-takeover-band-height,calc(55px + env(safe-area-inset-bottom)))}'
+    . 'html.kubus-takeover-capable #public-document:has(#flutter-takeover-status[data-state=failed]){padding-bottom:var(--kubus-takeover-band-height,calc(180px + env(safe-area-inset-bottom)))}'
+    . '@media(max-width:420px){#flutter-takeover-status{gap:.375rem;padding-inline:8px}#flutter-takeover-status .takeover-actions{gap:.25rem}#flutter-takeover-status [data-kubus-takeover-refresh],#flutter-takeover-status [data-kubus-takeover-app]{padding-inline:.5rem;font-size:14px}}';
 
-const KUBUS_TAKEOVER_GLOBE_SVG = '<span class="takeover-globe" aria-hidden="true"><svg viewBox="0 0 120 120" aria-hidden="true" focusable="false"><g transform="rotate(-24 60 60)"><g transform="translate(0 60) scale(1 .34) translate(0 -60)"><circle cx="60" cy="60" r="57" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/></g></g><circle class="tg-d" cx="60" cy="60" r="44"/><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-width="2"/><path d="M16 60h88M22 38h76M22 82h76M38 22h44M38 98h44" stroke-width="1.25" stroke-opacity=".4"/></g></svg><svg viewBox="0 0 120 120" aria-hidden="true" focusable="false" class="tg-pose tg-p0"><g fill="none" stroke="currentColor" stroke-width="1.25"><ellipse cx="60" cy="60" rx="5.7" ry="44"/><ellipse cx="60" cy="60" rx="40.7" ry="44"/><ellipse cx="60" cy="60" rx="34.9" ry="44"/></g></svg><svg viewBox="0 0 120 120" aria-hidden="true" focusable="false" class="tg-pose tg-p1"><g fill="none" stroke="currentColor" stroke-width="1.25"><ellipse cx="60" cy="60" rx="16.8" ry="44"/><ellipse cx="60" cy="60" rx="43.6" ry="44"/><ellipse cx="60" cy="60" rx="26.8" ry="44"/></g></svg><svg viewBox="0 0 120 120" aria-hidden="true" focusable="false" class="tg-pose tg-p2"><g fill="none" stroke="currentColor" stroke-width="1.25"><ellipse cx="60" cy="60" rx="26.8" ry="44"/><ellipse cx="60" cy="60" rx="43.6" ry="44"/><ellipse cx="60" cy="60" rx="16.8" ry="44"/></g></svg><svg viewBox="0 0 120 120" aria-hidden="true" focusable="false" class="tg-pose tg-p3"><g fill="none" stroke="currentColor" stroke-width="1.25"><ellipse cx="60" cy="60" rx="34.9" ry="44"/><ellipse cx="60" cy="60" rx="40.7" ry="44"/><ellipse cx="60" cy="60" rx="5.7" ry="44"/></g></svg><svg viewBox="0 0 120 120" aria-hidden="true" focusable="false"><g transform="rotate(-24 60 60)"><g transform="translate(0 60) scale(1 .34) translate(0 -60)"><path d="M3 60a57 57 0 0 0 114 0" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></g></g></svg><span class="tg-orbit"><span class="ts"></span></span></span>';
+const KUBUS_TAKEOVER_STATUS_MARKUP = '<div id="flutter-takeover-status" data-kubus-takeover-status data-state="pending" data-locale="{{locale}}" data-loading-text="{{loading}}" data-failure-text="{{failure}}" data-refresh-label="{{retry}}" data-opening-text="{{opening}}" data-app-href="{{href}}" hidden><span data-takeover-mark data-kubus-squares data-member="app" data-solid aria-label="app.kubus"><svg class="kubus-squares__svg" viewBox="0 0 17 19.0526" style="width:17px;height:19.0526px" aria-hidden="true"><path data-role="ink" data-letter="a" d="M0 3.4641L1 4.0415L1 5.1962L0 4.6188Z"/><path data-role="ink" data-letter="a" d="M0 4.6188L1 5.1962L1 6.3509L0 5.7735Z"/><path data-role="ink" data-letter="a" d="M1 2.8868L2 3.4641L2 4.6188L1 4.0415Z"/><path data-role="ink" data-letter="a" d="M1 6.3509L2 6.9282L2 8.0829L1 7.5056Z"/><path data-role="ink" data-letter="a" d="M2 3.4641L3 4.0415L3 5.1962L2 4.6188Z"/><path data-role="ink" data-letter="a" d="M2 4.6188L3 5.1962L3 6.3509L2 5.7735Z"/><path data-role="ink" data-letter="a" d="M2 5.7735L3 6.3509L3 7.5056L2 6.9282Z"/><path data-role="ink" data-letter="a" d="M2 6.9282L3 7.5056L3 8.6603L2 8.0829Z"/><path data-role="ink" data-letter="p" d="M4 4.6188L5 5.1962L5 6.3509L4 5.7735Z"/><path data-role="ink" data-letter="p" d="M4 5.7735L5 6.3509L5 7.5056L4 6.9282Z"/><path data-role="ink" data-letter="p" d="M4 6.9282L5 7.5056L5 8.6603L4 8.0829Z"/><path data-role="ink" data-letter="p" d="M4 8.0829L5 8.6603L5 9.815L4 9.2376Z"/><path data-role="ink" data-letter="p" d="M4 9.2376L5 9.815L5 10.9697L4 10.3923Z"/><path data-role="ink" data-letter="p" d="M4 10.3923L5 10.9697L5 12.1244L4 11.547Z"/><path data-role="ink" data-letter="p" d="M5 5.1962L6 5.7735L6 6.9282L5 6.3509Z"/><path data-role="ink" data-letter="p" d="M5 8.6603L6 9.2376L6 10.3923L5 9.815Z"/><path data-role="ink" data-letter="p" d="M6 6.9282L7 7.5056L7 8.6603L6 8.0829Z"/><path data-role="ink" data-letter="p" d="M6 8.0829L7 8.6603L7 9.815L6 9.2376Z"/><path data-role="ink" data-letter="p" d="M6 9.2376L7 9.815L7 10.9697L6 10.3923Z"/><path data-role="ink" data-letter="p" d="M8 6.9282L9 7.5056L9 8.6603L8 8.0829Z"/><path data-role="ink" data-letter="p" d="M8 8.0829L9 8.6603L9 9.815L8 9.2376Z"/><path data-role="ink" data-letter="p" d="M8 9.2376L9 9.815L9 10.9697L8 10.3923Z"/><path data-role="ink" data-letter="p" d="M8 10.3923L9 10.9697L9 12.1244L8 11.547Z"/><path data-role="ink" data-letter="p" d="M8 11.547L9 12.1244L9 13.2791L8 12.7017Z"/><path data-role="ink" data-letter="p" d="M8 12.7017L9 13.2791L9 14.4338L8 13.8564Z"/><path data-role="ink" data-letter="p" d="M9 7.5056L10 8.0829L10 9.2376L9 8.6603Z"/><path data-role="ink" data-letter="p" d="M9 10.9697L10 11.547L10 12.7017L9 12.1244Z"/><path data-role="ink" data-letter="p" d="M10 9.2376L11 9.815L11 10.9697L10 10.3923Z"/><path data-role="ink" data-letter="p" d="M10 10.3923L11 10.9697L11 12.1244L10 11.547Z"/><path data-role="ink" data-letter="p" d="M10 11.547L11 12.1244L11 13.2791L10 12.7017Z"/><path data-role="dot" data-letter="." d="M12 12.7017L13 13.2791L13 14.4338L12 13.8564Z"/><path data-role="ink" data-letter="k" d="M14 8.0829L15 8.6603L15 9.815L14 9.2376Z"/><path data-role="ink" data-letter="k" d="M14 9.2376L15 9.815L15 10.9697L14 10.3923Z"/><path data-role="ink" data-letter="k" d="M14 10.3923L15 10.9697L15 12.1244L14 11.547Z"/><path data-role="ink" data-letter="k" d="M14 11.547L15 12.1244L15 13.2791L14 12.7017Z"/><path data-role="ink" data-letter="k" d="M14 12.7017L15 13.2791L15 14.4338L14 13.8564Z"/><path data-role="ink" data-letter="k" d="M14 13.8564L15 14.4338L15 15.5885L14 15.0111Z"/><path data-role="ink" data-letter="k" d="M15 12.1244L16 12.7017L16 13.8564L15 13.2791Z"/><path data-role="ink" data-letter="k" d="M16 11.547L17 12.1244L17 13.2791L16 12.7017Z"/><path data-role="kubus" data-letter="k" d="M16 15.0111L17 15.5885L17 16.7432L16 16.1658Z"/></svg><span class="kubus-squares__label">app.kubus</span></span><span class="takeover-head"><span data-kubus-takeover-message role="status" aria-live="polite" aria-atomic="true">{{message}}</span></span><span class="takeover-actions" data-kubus-takeover-actions style="display:none"><button type="button" data-kubus-takeover-refresh>{{retry}}</button><a data-kubus-takeover-app href="{{href}}" rel="nofollow">{{appLabel}}</a></span></div>';
 
 // The locale of a request comes from its path, as on every public document (`/sl/...` is Slovene).
 function gatewayLocale(): string
@@ -225,6 +215,19 @@ function takeoverStatusMarkup(string $locale, string $appPath): string
     $copy = KUBUS_TAKEOVER_COPY[$locale];
     $href = takeoverEscape($appPath);
 
+    if (defined('KUBUS_TAKEOVER_STATUS_MARKUP')) {
+        return strtr(KUBUS_TAKEOVER_STATUS_MARKUP, [
+            '{{locale}}' => takeoverEscape($locale),
+            '{{loading}}' => takeoverEscape($copy['pending']),
+            '{{failure}}' => takeoverEscape($copy['failure']),
+            '{{retry}}' => takeoverEscape($copy['retry']),
+            '{{opening}}' => takeoverEscape($copy['opening']),
+            '{{href}}' => $href,
+            '{{message}}' => takeoverEscape($copy['pending']),
+            '{{appLabel}}' => $copy['app'],
+        ]);
+    }
+
     return '<div id="flutter-takeover-status" data-kubus-takeover-status data-state="pending" data-locale="' . takeoverEscape($locale) . '"'
         . ' data-loading-text="' . takeoverEscape($copy['pending']) . '" data-failure-text="' . takeoverEscape($copy['failure']) . '"'
         . ' data-refresh-label="' . takeoverEscape($copy['retry']) . '"'
@@ -259,20 +262,32 @@ function injectTakeoverShell(string $html, array $target): ?string
     $type = takeoverEscape((string) $target['type']);
     $id = takeoverEscape((string) $target['id']);
     $path = takeoverEscape((string) $target['path']);
+    $needsStatus = stripos($html, 'data-kubus-takeover-status') === false;
+    $familyAssets = '';
+    if ($needsStatus && defined('KUBUS_TAKEOVER_STATUS_MARKUP')) {
+        foreach ([
+            ['/family/kubus-squares.css', '<link rel="stylesheet" href="/family/kubus-squares.css">'],
+            ['/family/tokens-member-colours.css', '<link rel="stylesheet" href="/family/tokens-member-colours.css">'],
+            ['/family/kubus-squares-seed.js', '<script src="/family/kubus-squares-seed.js"></script>'],
+            ['/family/ssr-family-init.js', '<script type="module" src="/family/ssr-family-init.js"></script>'],
+        ] as [$assetPath, $tag]) {
+            if (stripos($html, $assetPath) === false) {
+                $familyAssets .= $tag;
+            }
+        }
+    }
     $takeoverStyle = '<base href="/"><style id="kubus-takeover-edge-style">#flutter-takeover-status{font-size:16px}#public-document{display:flex;flex-direction:column;flex:1 0 auto}#flutter-host{position:fixed;inset:0;width:100%;height:100%;z-index:1000;visibility:visible;opacity:1;pointer-events:none;background:inherit}#public-document{position:relative;z-index:1001;min-height:100vh;background:inherit;opacity:1;transition:opacity 200ms ease}html.kubus-takeover-active #flutter-host{pointer-events:auto}html.kubus-takeover-active #public-document{opacity:0;pointer-events:none}html.kubus-takeover-complete #public-document{visibility:hidden}@media(prefers-reduced-motion:reduce){#public-document{transition-duration:.01ms!important}}' . KUBUS_TAKEOVER_STATUS_CSS . '</style>';
     // The capability handshake runs before first paint, so the section can be painted with no layout shift.
     // It is emitted once; a page that already carries it keeps its own tag.
     $capabilityScript = stripos($html, 'takeover_capability.js') === false
         ? '<script src="/takeover_capability.js"></script>'
         : '';
-    $html = preg_replace('/<\/head>/i', $takeoverStyle . $capabilityScript . '</head>', $html, 1);
+    $html = preg_replace('/<\/head>/i', $takeoverStyle . $capabilityScript . $familyAssets . '</head>', $html, 1);
     if (!is_string($html)) {
         return null;
     }
 
     // Decided before the wrapper and host exist: a page that already carries a status section gets no second one.
-    $needsStatus = stripos($html, 'data-kubus-takeover-status') === false;
-
     $documentOpen = '<div id="public-document">';
     $html = preg_replace('/(<body\b[^>]*>)/i', '$1' . $documentOpen, $html, 1);
     if (!is_string($html)) {
