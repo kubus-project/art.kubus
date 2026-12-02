@@ -1,0 +1,17 @@
+/* kubus family member colours (owner, 2026-11-29). New in the design system.
+   Light values are the logo file's own. Dark values of kubus, art and node are the design system's existing dark
+   teal (active), coral (error) and blue (secondary); the system had no purple, so both app values are new.
+   Web: add to src/styles/tokens.css in kubus.site, art.kubus.site and node.kubus.site (mirrored).
+   App: add the same eight values to lib/utils/design_tokens.dart as memberKubus/Art/Node/App Light and Dark. */
+:root {
+  --k-member-kubus: #12897b;
+  --k-member-art: #ed1c24;
+  --k-member-node: #0a579a;
+  --k-member-app: #92278f;
+}
+html.dark {
+  --k-member-kubus: #4ecdc4;
+  --k-member-art: #ff6b6b;
+  --k-member-node: #3f83ff;
+  --k-member-app: #c77dd0;
+}

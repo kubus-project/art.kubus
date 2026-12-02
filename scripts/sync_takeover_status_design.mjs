@@ -16,7 +16,23 @@ if (!process.argv[2]) {
   process.exit(2);
 }
 const design = createRequire(import.meta.url)(resolve(backend, 'src/services/takeoverStatusDesign.js'));
-for (const text of [...design.TAKEOVER_STATUS_CSS_RULES, design.GLOBE_SVG]) {
+const legacyDesignText = [...design.TAKEOVER_STATUS_CSS_RULES, design.GLOBE_SVG].filter((text) => typeof text === 'string');
+const statusTemplate = design.TAKEOVER_STATUS_MARKUP;
+if (statusTemplate !== undefined) {
+  if (typeof statusTemplate !== 'string') throw new Error('TAKEOVER_STATUS_MARKUP must be a string');
+  const allowed = new Set(['locale', 'loading', 'failure', 'retry', 'opening', 'href', 'message', 'appLabel']);
+  const placeholders = [...statusTemplate.matchAll(/\{\{([^{}]+)\}\}/g)].map(([, name]) => name);
+  const unknown = [...new Set(placeholders.filter((name) => !allowed.has(name)))];
+  if (unknown.length) throw new Error(`unknown takeover status placeholders: ${unknown.join(', ')}`);
+  for (const required of allowed) {
+    if (!placeholders.includes(required)) throw new Error(`TAKEOVER_STATUS_MARKUP is missing {{${required}}}`);
+  }
+  const withoutPlaceholders = statusTemplate.replace(/\{\{[^{}]+\}\}/g, '');
+  if (withoutPlaceholders.includes('{{') || withoutPlaceholders.includes('}}')) {
+    throw new Error('TAKEOVER_STATUS_MARKUP contains a malformed placeholder');
+  }
+}
+for (const text of [...legacyDesignText, ...(statusTemplate ? [statusTemplate] : [])]) {
   if (text.includes("'") || text.includes(String.fromCharCode(92))) throw new Error('design text must not contain a quote or backslash (PHP single-quoted literal)');
 }
 
@@ -30,15 +46,18 @@ const from = start >= 0 ? start : fallback;
 // locale helper, sendGatewayError, ...) is not design and must survive the sync.
 const globeAt = from >= 0 ? php.indexOf('const KUBUS_TAKEOVER_GLOBE_SVG = ', from) : -1;
 const globeLineEnd = globeAt >= 0 ? php.indexOf(nl, globeAt) : -1;
-if (from < 0 || globeLineEnd < 0) throw new Error('design markers not found in seo-proxy.php');
-const to = globeLineEnd + nl.length;
+const markupAt = from >= 0 ? php.indexOf('const KUBUS_TAKEOVER_STATUS_MARKUP = ', from) : -1;
+const markupLineEnd = markupAt >= 0 ? php.indexOf(nl, markupAt) : -1;
+if (from < 0 || (globeLineEnd < 0 && markupLineEnd < 0)) throw new Error('design markers not found in seo-proxy.php');
+const to = Math.max(globeLineEnd >= 0 ? globeLineEnd + nl.length : 0, markupLineEnd >= 0 ? markupLineEnd + nl.length : 0);
 const block = [
   "// The WORLD HANDOFF section design. A byte-identical copy of the backend's takeoverStatusDesign.js (both repositories pin the same hash in a test);",
   "// section-local tokens fall back to the document's own tokens, so it stays legible on a page without them.",
   `const KUBUS_TAKEOVER_STATUS_CSS = '${design.TAKEOVER_STATUS_CSS_RULES.join(`'${nl}    . '`)}';`,
-  '',
-  `const KUBUS_TAKEOVER_GLOBE_SVG = '${design.GLOBE_SVG}';`,
-  '',
-].join(nl);
-writeFileSync(file, php.slice(0, from) + block + php.slice(to));
+];
+if (typeof design.GLOBE_SVG === 'string') block.push('', `const KUBUS_TAKEOVER_GLOBE_SVG = '${design.GLOBE_SVG}';`);
+if (statusTemplate) block.push('', `const KUBUS_TAKEOVER_STATUS_MARKUP = '${statusTemplate}';`);
+block.push('');
+const generatedBlock = block.join(nl);
+writeFileSync(file, php.slice(0, from) + generatedBlock + php.slice(to));
 console.log('seo-proxy.php design constants synced');

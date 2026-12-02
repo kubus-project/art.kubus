@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
@@ -16,6 +17,67 @@ import {
 import { resolveBuildMetadata } from '../../scripts/resolve_ci_build_metadata.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+test('SSR family assets are byte-pinned and served with usable MIME, CSP, and revalidation rules', () => {
+  const hashes = {
+    'kubus-squares.css': '931a669fc4e78755d9a150f538dfe3d2b9b399c5d492d697781a1176ed94c40e',
+    'kubus-squares.js': '6880b2cdc1fd45b552920b579a7edd6158267074eb8df2a6d7a3b77a720be5de',
+    'kubus-squares-seed.js': '4a85bdc7488b925a99b2d178a4a69bb7b6118f61edd5e62e8119f7599927474c',
+    'kubus-squares-data.json': 'fbf07d40c61979d7fe21e70f9370d0dca4bd204f2dccb23de3b98cf80ecf96fb',
+    'kubus-squares.woff2': 'e5973f3291753471dc3f1f40de097f50fa89e7544b67db51a0cda6cf61a5c3ae',
+    'kubus-squares.otf': '0763b930e2ff3be4b8a9a4979293b64ae9c4a93bc93899de0fc0d5e83ae120fa',
+  };
+  for (const [name, expected] of Object.entries(hashes)) {
+    const bytes = readFileSync(resolve(repoRoot, 'web', 'family', name));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), expected, `${name} matches the canonical family asset`);
+  }
+  const attributes = readFileSync(resolve(repoRoot, '.gitattributes'), 'utf8');
+  for (const name of ['kubus-squares.css', 'kubus-squares.js', 'kubus-squares-seed.js']) {
+    assert.match(attributes, new RegExp(`^web/family/${name} -text whitespace=cr-at-eol$`, 'm'), `${name} preserves canonical CRLF bytes in Git`);
+  }
+  assert.ok(readFileSync(resolve(repoRoot, 'web', 'family', 'tokens-member-colours.css'), 'utf8').includes('--k-member-app: #92278f'));
+
+  const init = readFileSync(resolve(repoRoot, 'web', 'family', 'ssr-family-init.js'), 'utf8');
+  assert.match(init, /import \{ attach, attachHeader \} from '\.\/kubus-squares\.js'/);
+  assert.match(init, /for \(const header of document\.querySelectorAll\('\[data-kubus-header\]'\)\) attachHeader\(header\)/);
+  assert.match(init, /handle\.gather\(\)/);
+  assert.match(init, /!\['loading', 'slow'\]\.includes\(state\)/);
+  assert.match(init, /closest\('\[data-paused\]'\)/);
+  assert.match(init, /\[data-takeover-mark\]\[data-kubus-squares\]\[data-member="app"\]\[data-solid\]/);
+  assert.match(init, /resizeObserver\.observe\(status, \{ box: 'border-box' \}\)/);
+  assert.match(init, /--kubus-takeover-band-height/);
+  assert.match(init, /status\.closest\('#public-document'\)/);
+  assert.match(init, /removeProperty\('--kubus-takeover-band-height'\)/);
+
+  const familyHeaders = readFileSync(resolve(repoRoot, 'web', 'family', '.htaccess'), 'utf8');
+  for (const rule of [
+    'AddType text/css .css', 'AddType application/javascript .js', 'AddType application/json .json',
+    'AddType font/woff2 .woff2', 'AddType font/otf .otf',
+    'Header set Cache-Control "no-cache, max-age=0, must-revalidate"',
+  ]) assert.ok(familyHeaders.includes(rule), `family asset serving includes ${rule}`);
+
+  const staticHeaders = readFileSync(resolve(repoRoot, 'web', '.htaccess'), 'utf8');
+  assert.match(staticHeaders, /script-src 'self'/);
+  const proxy = readFileSync(resolve(repoRoot, 'web', 'seo-proxy.php'), 'utf8');
+  assert.match(proxy, /script-src 'self'/);
+  const designSync = readFileSync(resolve(repoRoot, 'scripts', 'sync_takeover_status_design.mjs'), 'utf8');
+  assert.match(designSync, /const statusTemplate = design\.TAKEOVER_STATUS_MARKUP/);
+  assert.match(designSync, /unknown takeover status placeholders/);
+  assert.match(designSync, /const KUBUS_TAKEOVER_STATUS_MARKUP = '\$\{statusTemplate\}'/);
+  assert.match(proxy, /strtr\(KUBUS_TAKEOVER_STATUS_MARKUP, \[/);
+  for (const placeholder of ['locale', 'loading', 'failure', 'retry', 'opening', 'href', 'message', 'appLabel']) {
+    assert.ok(proxy.includes(`{{${placeholder}}}`), `PHP template substitution includes {{${placeholder}}}`);
+  }
+  // B2 still serves B1 takeover markup: the Part A runtime owns these hooks and localized opening flow.
+  for (const hook of [
+    'data-kubus-takeover-status', 'data-opening-text', 'data-app-href',
+    'data-kubus-takeover-message', 'data-kubus-takeover-refresh',
+  ]) assert.ok(proxy.includes(hook), `the PHP fallback keeps the B1 takeover hook ${hook}`);
+  const takeover = readFileSync(resolve(repoRoot, 'web', 'public_flutter_takeover.js'), 'utf8');
+  assert.match(takeover, /document\.querySelector\("\[data-kubus-takeover-status\]"\)/);
+  assert.match(takeover, /dataset\.openingText/);
+});
+
 const workflow = (name) => readFileSync(
   resolve(repoRoot, '.github', 'workflows', name),
   'utf8',
@@ -458,20 +520,26 @@ test('web routing reserves public HTML, interactive app and real 404 surfaces', 
   assert.match(notFound, /href="\/en\/artworks"/);
 });
 
-test('the static not-found documents carry the owner copy in both locales, the backend shell and start no app', () => {
-  // The two documents are generated by scripts/sync_public_shell.mjs from the backend shell; the snapshot is that shell.
+test('the static not-found documents use the backend public shell and family assets in both locales', () => {
+  // The documents are generated through backend renderNotFound(); the snapshot records its shared shell.
   const snapshot = JSON.parse(readFileSync(resolve(repoRoot, 'scripts', 'qa', 'fixtures', 'public_shell.json'), 'utf8'));
-  // The snapshot records every backend module the shell reads: the header, its copy and its font faces (ruling 45).
+  // The snapshot records the backend page shell, header, copy, font faces, and generated server SVG fixture.
   assert.deepEqual(
     snapshot.sources.map((source) => source.path),
-    ['src/services/publicSiteHeader.js', 'src/services/publicLocaleStrings.js', 'src/services/seoBrandFonts.js'],
+    [
+      'src/services/seoPublicPagesService.js',
+      'src/services/publicSiteHeader.js',
+      'src/services/publicLocaleStrings.js',
+      'src/services/seoBrandFonts.js',
+      'src/services/publicFamilyMarks.generated.json',
+    ],
     'the snapshot records every backend input of the shell',
   );
   const documents = {
     en: readFileSync(resolve(repoRoot, 'web', '404.html'), 'utf8'),
     sl: readFileSync(resolve(repoRoot, 'web', '404.sl.html'), 'utf8'),
   };
-  const anchors = (block) => [...block.matchAll(/<a (?:class="[^"]*" )?href="([^"]*)">(.*?)<\/a>/g)]
+  const anchors = (block) => [...block.matchAll(/<a (?:class="[^"]*" )?href="([^"]*)"[^>]*>(.*?)<\/a>/g)]
     .map((match) => [match[1], match[2]]);
   const section = (block, tag) => block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`))[1];
   const styleOf = (page) => page.match(/<style>([\s\S]*?)<\/style>/)[1];
@@ -486,7 +554,8 @@ test('the static not-found documents carry the owner copy in both locales, the b
     en: {
       title: 'Not on kubus any more | art.kubus',
       heading: '<h1>Oops, this is no longer on <strong><em>kubus</em></strong>.</h1>',
-      line: '<p class="lead">But there is a lot of art that is. Come and find some.</p>',
+      line: '<p class="lead">This is no longer on <strong><em>kubus</em></strong>.</p>',
+      next: '<p>But there is a lot of art that is. Come and find some.</p>',
       nav: ['/en/artworks', '/en/artists', '/en/institutions', '/en/cities', '/en/events', '/en/map'],
       actions: [
         ['https://app.kubus.site/map?lang=en', 'Open the art map'],
@@ -498,7 +567,8 @@ test('the static not-found documents carry the owner copy in both locales, the b
     sl: {
       title: 'Ni več na kubusu | art.kubus',
       heading: '<h1>Ups, tega na <strong><em>kubusu</em></strong> ni več.</h1>',
-      line: '<p class="lead">Je pa tu še veliko umetnosti. Pridi in jo razišči.</p>',
+      line: '<p class="lead">Tega na <strong><em>kubusu</em></strong> ni več.</p>',
+      next: '<p>Je pa tu še veliko umetnosti. Pridi in jo razišči.</p>',
       nav: ['/sl/umetnine', '/sl/umetniki', '/sl/institucije', '/sl/mesta', '/sl/dogodki', '/sl/zemljevid'],
       actions: [
         ['https://app.kubus.site/map?lang=sl', 'Odpri zemljevid'],
@@ -511,37 +581,47 @@ test('the static not-found documents carry the owner copy in both locales, the b
   for (const [locale, expected] of Object.entries(copy)) {
     const page = documents[locale];
     const head = page.slice(0, page.indexOf('<body>'));
-    const body = page.slice(page.indexOf('<body>'));
+    const body = page.slice(page.indexOf('<body'));
     const shell = snapshot.locales[locale];
 
-    // Page level (contract 5.2): the shell of 1, noindex, no canonical, hreflang, JSON-LD, social markup and no app.
+    // Page level (contract 5.2): the shared public shell, noindex, and no entity metadata or Flutter takeover.
     assert.match(head, new RegExp(`<html lang="${locale}">`), `${locale} language`);
     assert.ok(head.includes(`<title>${expected.title}</title>`), `${locale} title`);
     assert.match(head, /<meta name="robots" content="noindex, follow">/, `${locale} robots`);
-    assert.doesNotMatch(page, /<script|flutter|kubus:app-ready|kubus:public-entity|application\/ld\+json|rel="canonical"|hreflang|og:|twitter:/i, `${locale} starts no app`);
+    assert.doesNotMatch(page, /public_flutter_takeover|flutter_bootstrap|id="flutter-host"|kubus:app-ready|kubus:public-entity|application\/ld\+json|rel="canonical"|hreflang|og:image|twitter:image/i, `${locale} starts no app or entity metadata`);
+    assert.match(head, /href="\/family\/kubus-squares\.css"/);
+    assert.match(head, /href="\/family\/tokens-member-colours\.css"/);
+    assert.match(head, /<script src="\/family\/kubus-squares-seed\.js"><\/script>/);
+    assert.match(head, /<script type="module" src="\/family\/ssr-family-init\.js"><\/script>/);
     assert.doesNotMatch(page, /Space Mono|space-mono|eyebrow|kicker|pill|chip|counter/i, `${locale} no mono or template furniture`);
     assert.match(head, /url\("\/seo-fonts\/sofia-sans-latin\.woff2"\)/, `${locale} Sofia Sans from the site`);
     assert.doesNotMatch(page, /url\("(?!\/|data:)/, `${locale} no third-party font or image`);
     for (const [url] of page.matchAll(/https?:\/\/[^"\s)]+/g)) {
-      assert.match(url, /^https:\/\/(?:app|art)\.kubus\.site(?:\/|$)/);
+      const cleanUrl = url.replace(/[">']+$/g, '');
+      if (cleanUrl === 'http://www.w3.org/2000/svg') continue;
+      assert.match(cleanUrl, /^https:\/\/(?:(?:app|art|node)\.kubus\.site|kubus\.site)(?:\/|$)/);
     }
 
-    // The shell is the backend's (contract 1.1 and 1.2): stylesheet uses the generator's brand-weight normalization;
-    // skip link, header and footer are the snapshot's bytes.
+    // The shell is the backend's (contract 1.1 and 1.2): stylesheet, skip link, header and footer are the snapshot's bytes.
     assert.equal(styleOf(page), snapshot.css, `${locale} stylesheet is the backend shell`);
-    assert.match(snapshot.css, /\.kubus-brand\{[^}]*font-weight:400[^}]*\}/, `${locale} brand prefix remains regular`);
-    assert.match(snapshot.css, /strong\{font-weight:800\}strong>em\{font-style:italic\}/, `${locale} kubus wordmark remains bold italic`);
     assert.ok(body.includes(shell.skip), `${locale} skip link is the backend's`);
     assert.ok(body.includes(shell.header), `${locale} header is the backend's`);
     assert.ok(body.includes(shell.footer), `${locale} footer is the backend's`);
 
-    // Copy (contract 5.1, ruling 32): the owner's sentences, the app's labels and the shell's links.
-    assert.ok(body.includes(expected.heading), `${locale} heading`);
+    // Copy (contract 5.1): one semantic gone heading, the owner's lede, and the same public routes.
+    assert.equal([...body.matchAll(/<h1(?:\s|>)/g)].length, 1, `${locale} has one semantic h1`);
+    assert.match(body, /<h1 class="square-public-heading sq-gone"/);
+    assert.match(body, locale === 'en' ? /aria-label="oops\."/ : /aria-label="ups\."/, `${locale} square gone label`);
+    assert.match(styleOf(page), /@font-face\{font-family:"kubus squares";src:url\("\/family\/kubus-squares\.woff2"\)/, `${locale} serves the square title font`);
     assert.ok(body.includes(expected.line), `${locale} line`);
-    assert.deepEqual(anchors(section(shell.header, 'nav')).map(([href]) => href), expected.nav, `${locale} header links`);
+    assert.ok(body.includes(expected.next), `${locale} localized follow-up`);
+    assert.match(shell.header, /data-kubus-squares data-member="app" data-solid/);
+    assert.match(shell.header, new RegExp(`https://app\\.kubus\\.site/map\\?lang=${locale}`));
+    const footerNavs = [...shell.footer.matchAll(/<nav[^>]*>([\s\S]*?)<\/nav>/g)].map(([, nav]) => nav);
+    assert.deepEqual(anchors(footerNavs[0]).map(([href]) => href), expected.nav, `${locale} Explore footer links preserve header order`);
     const actionsBlock = body.match(/<ul class="actions">([\s\S]*?)<\/ul>/)[1];
     assert.deepEqual(anchors(actionsBlock), expected.actions, `${locale} action links`);
-    assert.deepEqual(anchors(section(shell.footer, 'nav')).map(([href]) => href), expected.footer, `${locale} footer links`);
+    assert.deepEqual(anchors(footerNavs[1]).map(([href]) => href), expected.footer, `${locale} footer links`);
     const [browseHref, browseLabel] = gatewayBrowse[locale];
     assert.deepEqual(
       expected.actions.find(([href]) => href === browseHref),
@@ -550,8 +630,9 @@ test('the static not-found documents carry the owner copy in both locales, the b
     );
     // Visible text: every "kubus" is bold italic (contract 1.10); attribute values and the header's hook are not copy.
     const visible = body
+      .replace(/<span class="kubus-squares__label">[^<]*<\/span>/g, '')
       .replace(/\s(?:href|lang|hidden|class|aria-label|id|style)="[^"]*"/g, '')
-      .replace(/\sdata-kubus-header/g, '')
+      .replace(/\sdata-[a-zA-Z0-9-]+(?:="[^"]*")?/g, '')
       .replace(strongKubus, '');
     assert.doesNotMatch(visible, /kubus/i, `${locale} plain kubus in visible text`);
     if (locale === 'sl') {

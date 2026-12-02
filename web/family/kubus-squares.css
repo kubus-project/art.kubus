@@ -1,0 +1,209 @@
+/* kubus-squares.css: the few rules kubus-squares.js needs.
+   Member colours come from tokens-member-colours.css (--k-member-kubus|art|node|app, light and dark).
+   The ink colour and the rest, hover and current colours are the site's own: set `color` on [data-kubus-squares].
+   The module drives every transform itself, so CSS never animates a square's position.
+   The rules select the host's attributes (data-kubus-squares, data-solid, data-burst, aria-current), not the class,
+   so a framework that rewrites the class attribute (Vue's :class) does not switch the word off. */
+
+[data-kubus-squares] {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  --member: currentColor;   /* the module sets the member's colour inline; this is the fallback */
+  /* a vertical swipe that starts on a word scrolls the page; a horizontal drag bursts the word from the finger;
+     a tap still clicks the link */
+  touch-action: pan-y;
+}
+
+[data-kubus-squares] svg {
+  display: block;
+  overflow: visible;
+}
+
+/* the touch target, without growing the row */
+[data-kubus-squares]::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+[data-kubus-squares]:focus-visible {
+  outline: 2px solid var(--k-active, currentColor);
+  outline-offset: 6px;
+}
+
+[data-kubus-squares] > .kubus-squares__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* squares: ink by default. Each word has one member square ("dot") and takes the member colour while the word is
+   current, hovered, keyboard-focused, touched, or solid. The teal square of the art, node and app icons and wordmarks
+   is role "kubus": always teal, as the logo file draws it. On the kubus icon, wordmark and word the teal square is the
+   member's own dot, so it is ink until the word is current, hovered or touched. (Owner to confirm the kubus word.) */
+[data-kubus-squares] path {
+  fill: currentColor;
+  transition: fill 160ms linear;
+}
+
+[data-kubus-squares] path[data-role="kubus"] {
+  fill: var(--k-member-kubus);
+}
+
+[data-kubus-squares]:hover path[data-role="dot"],
+[data-kubus-squares]:focus-visible path[data-role="dot"],
+[data-kubus-squares][data-burst] path[data-role="dot"],
+[data-kubus-squares][aria-current="page"] path[data-role="dot"],
+[data-kubus-squares][data-solid] path[data-role="dot"] {
+  fill: var(--member);
+}
+
+/* the lattice lines of a wordmark: part of the wordmark, never moved */
+[data-kubus-squares] path.kubus-squares__lattice {
+  fill: none;
+  stroke: var(--kubus-lattice, var(--k-fg, currentColor));
+  stroke-opacity: 0.5;
+  stroke-width: 0.4;
+  vector-effect: non-scaling-stroke;   /* the 0.4 px line is the same at every size (contract 7.2) */
+  transition: none;
+}
+
+/* ---- square titles (family rulings 70 to 80, 88, 89; contract 4.2 and 4.3) ----
+   A square title is real text in the kubus squares font, set on the logo's grid in one of three orientations:
+     down   the logo's own slant, skewY(30deg): each column half a cell lower
+     up     the mirror, skewY(-30deg); its lattice is mirrored so the lines stay on the grid (ruling 79)
+     flat   the floor of the same grid, read from the front: matrix(1, tan 30, -cos 30, sin 30, 0, 0); the lattice is the
+            floor's two line families (ruling 79)
+   A title's orientation comes from its slot (titleSlots() in kubus-squares.js, ruling 88) and the visit's seed.
+   kubus-squares-seed.js writes the seed to <html data-kubus-seed="0|1|2"> before first paint. Without it (no JavaScript)
+   every title is down. The sites set only sizes and numbers: --sq (px, on the wrap), and the custom properties from
+   titleStyle(): --sq-box-down, --sq-box-up, --sq-box-flat, --sq-pt, --sq-pl (em). No letter is redrawn and no image
+   replaces text: the text is the copy, set upright in the font and transformed. */
+:root {
+  --sq-lattice-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 120' preserveAspectRatio='none'%3E%3Cpath d='M0 0H104M0 0V120M0 120L104 0' fill='none' stroke='%232d2d2d' stroke-opacity='.3' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --sq-lattice-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 120' preserveAspectRatio='none'%3E%3Cpath d='M0 0H104M0 0V120M0 0L104 120' fill='none' stroke='%232d2d2d' stroke-opacity='.3' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --sq-lattice-flat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 120' preserveAspectRatio='none'%3E%3Cpath d='M0 0H104M0 0V120' fill='none' stroke='%232d2d2d' stroke-opacity='.3' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+}
+html.dark {
+  --sq-lattice-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 120' preserveAspectRatio='none'%3E%3Cpath d='M0 0H104M0 0V120M0 120L104 0' fill='none' stroke='%23eaece7' stroke-opacity='.22' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --sq-lattice-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 120' preserveAspectRatio='none'%3E%3Cpath d='M0 0H104M0 0V120M0 0L104 120' fill='none' stroke='%23eaece7' stroke-opacity='.22' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --sq-lattice-flat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 120' preserveAspectRatio='none'%3E%3Cpath d='M0 0H104M0 0V120' fill='none' stroke='%23eaece7' stroke-opacity='.22' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+}
+
+/* the wrap: its height is the tallest orientation its slot allows (ruling 88), the same on every seed. Its orientation
+   sets four properties: --sq-t (the title's transform), --sq-lat (its lattice tile), --sq-padt (the top room) and
+   --sq-padl (the left room). Down is the default below; the rules after it set the same four for up and flat. */
+.sq-wrap {
+  position: relative;
+  box-sizing: border-box;
+  font-size: calc(var(--sq, 6px) / 0.104);
+  height: calc(max(var(--sq-box-down, 0), var(--sq-box-up, 0), var(--sq-box-flat, 0)) * 1em);
+  padding-top: calc(var(--sq-padt) * 1em);
+  padding-left: calc(var(--sq-padl) * 1em);
+  --sq-t: skewY(30deg);
+  --sq-lat: var(--sq-lattice-down);
+  --sq-padt: 0;
+  --sq-padl: 0;
+  /* flat's own transform, room and lattice: the gone page narrows these to down where flat would not fit (below) */
+  --sq-fl-t: matrix(1, 0.57735, -0.86603, 0.5, 0, 0);
+  --sq-fl-lat: var(--sq-lattice-flat);
+  --sq-fl-pl: var(--sq-pl, 0);
+}
+
+/* up: the class (hand-written markup, or a title pinned to up), and the seed's slots (ruling 88):
+   with seed 0, b is up; with seed 1, a is up; with seed 2, c is up; x and y take up on the seeds that give it */
+.sq-wrap--up,
+.sq-wrap[data-sq-slot="up"],
+html[data-kubus-seed="0"] .sq-wrap[data-sq-slot="b"],
+html[data-kubus-seed="1"] .sq-wrap[data-sq-slot="a"],
+html[data-kubus-seed="2"] .sq-wrap[data-sq-slot="c"],
+html[data-kubus-seed="0"] .sq-wrap[data-sq-slot="y"],
+html[data-kubus-seed="1"] .sq-wrap[data-sq-slot="x"],
+html[data-kubus-seed="2"] .sq-wrap[data-sq-slot="y"] {
+  --sq-t: skewY(-30deg);
+  --sq-lat: var(--sq-lattice-up);
+  --sq-padt: var(--sq-pt, 0);
+}
+
+/* flat: the class, a title pinned to flat, and the seed's slots: with seed 0, c is flat; seed 1, b; seed 2, a */
+.sq-wrap--flat,
+.sq-wrap[data-sq-slot="flat"],
+html[data-kubus-seed="0"] .sq-wrap[data-sq-slot="c"],
+html[data-kubus-seed="1"] .sq-wrap[data-sq-slot="b"],
+html[data-kubus-seed="2"] .sq-wrap[data-sq-slot="a"] {
+  --sq-t: var(--sq-fl-t);
+  --sq-lat: var(--sq-fl-lat);
+  --sq-padl: var(--sq-fl-pl);
+}
+
+/* the title itself: upright glyphs, transformed from its left edge by its wrap's orientation */
+.sq-title {
+  display: block;
+  box-sizing: content-box;
+  width: max-content;
+  margin: 0;
+  font-size: inherit;   /* the wrap sets the size; a heading's own user-agent size does not apply */
+  font-family: "kubus squares", sans-serif;
+  font-weight: 400;
+  font-style: normal;
+  font-synthesis: none;
+  font-kerning: normal;
+  letter-spacing: 0;
+  word-spacing: 0;
+  line-height: 1.08;
+  white-space: nowrap;
+  transform-origin: 0 0;
+  transform: var(--sq-t);
+}
+/* one block per line; the gap is one empty row (0.12 em), and a line with an accented capital takes 1.32 em (contract 4.3).
+   The lattice is drawn on each line's own box and its own width, so it covers exactly the ink that titleGeometry() reserves
+   (ruling 78): a stacked title's lattice does not run into the empty space beside its shorter lines, or into the lede below */
+.sq-title .sq-line {
+  display: block;
+  width: max-content;
+  background-image: var(--sq-lat);
+  background-size: 0.104em 0.12em;
+}
+.sq-title .sq-line + .sq-line { margin-top: 0.12em; }
+.sq-title .sq-line--acc { line-height: 1.32; }
+/* the member stop (ruling 80): one square after the copy, drawn here so the text stays the copy. A copy that already
+   ends in a stop marks that line .sq-line--own-stop and wraps the stop in .sq-stop: it is coloured, and nothing more */
+.sq-title .sq-line:last-child:not(.sq-line--own-stop)::after { content: "."; color: var(--member, currentColor); }
+.sq-title .sq-stop { color: var(--member, currentColor); }
+
+/* the gone page's exclamation (ruling 88): a title like the others, with its own slot. Its flat is narrowed to down below
+   the widths where the flat ink leaves the column (480 px in English, 395 px in Slovene, ruling 76), so a window or a
+   phone turned after the visit's roll is still right. Its box is the tallest of its orientations, as for every title. */
+@media (max-width: 479px) {
+  html:lang(en) .sq-gone { --sq-fl-t: skewY(30deg); --sq-fl-lat: var(--sq-lattice-down); --sq-fl-pl: 0; }
+}
+@media (max-width: 394px) {
+  html:lang(sl) .sq-gone { --sq-fl-t: skewY(30deg); --sq-fl-lat: var(--sq-lattice-down); --sq-fl-pl: 0; }
+}
+
+/* ---- the header on scroll (ruling 91; the behaviour is attachHeader() in kubus-squares.js) ----
+   The header is fixed, so the page never moves when it hides. Only transform moves: out in 280 ms, back in 220 ms, with
+   one ease-out. data-hidden is set by the script; without it the header stays visible. Anchors land clear of the header
+   in either state (scroll-padding-top; a site sets --k-shell-h to its header's height: 77 px, or 148 px on a phone). */
+[data-kubus-header] {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  transition: transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+[data-kubus-header][data-hidden] {
+  transform: translateY(-100%);
+  transition-duration: 280ms;
+}
+:where(html) {
+  scroll-padding-top: var(--k-shell-h, 77px);
+}
