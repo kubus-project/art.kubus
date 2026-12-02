@@ -36,10 +36,10 @@ import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/artwork_private_preview_image.dart';
 import '../../widgets/glass_components.dart';
+import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../desktop/desktop_shell.dart';
 import '../spatial/artwork_spatial_upload_screen.dart';
 import '../web3/artist/artwork_ar_manager_screen.dart';
-import '../../widgets/spatial/spatial_account_rebuild.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 
 /// Who owns this editor's screen chrome — the back affordance, the screen
@@ -143,7 +143,10 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
 
   void _checkSpatialUploadAccess(bool signedIn) {
     final api = BackendApiService();
-    final check = signedIn && !api.hasPendingAccountSwitch
+    final check = kIsWeb &&
+            widget.artworkId == ArtworkSpatialUploadScreen.pilotArtworkId &&
+            signedIn &&
+            !api.hasPendingAccountSwitch
         ? (widget.artworkId, api.authAccountKey)
         : null;
     if (_spatialUploadCheck == check) return;
@@ -185,6 +188,12 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
         context.read<ProfileProvider>().isSignedIn,
       );
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _checkSpatialUploadAccess(context.watch<ProfileProvider>().isSignedIn);
   }
 
   List<SubjectOptionsAction> _buildSubjectActions(Artwork artwork) {
@@ -1016,7 +1025,6 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
 
     final provider = context.watch<ArtworkProvider>();
     final profileProvider = context.watch<ProfileProvider>();
-    _checkSpatialUploadAccess(profileProvider.isSignedIn);
     final selfName = AuthoredBySelf.displayNameFor(
       profileProvider.currentUser,
     );
