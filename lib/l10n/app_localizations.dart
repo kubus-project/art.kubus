@@ -34230,7 +34230,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialSourceRetention.
   ///
   /// In en, this message translates to:
-  /// **'Source files are kept for seven days after the last attempt, or until you delete them.'**
+  /// **'After a failed or expired attempt, unmasked source photos may remain on the Kubus requester for up to seven days. You can delete them sooner when it is idle.'**
   String get spatialSourceRetention;
 
   /// No description provided for @spatialReviewTitle.

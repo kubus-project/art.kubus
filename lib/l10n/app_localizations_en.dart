@@ -19747,7 +19747,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialSourceRetention =>
-      'Source files are kept for seven days after the last attempt, or until you delete them.';
+      'After a failed or expired attempt, unmasked source photos may remain on the Kubus requester for up to seven days. You can delete them sooner when it is idle.';
 
   @override
   String get spatialReviewTitle => 'Preview and submit';
