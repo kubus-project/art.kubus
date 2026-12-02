@@ -55,6 +55,11 @@ if (str_ends_with($path, '/truncated')) {
     echo 'short';
     exit;
 }
+if (str_ends_with($path, '/family-partial')) {
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!doctype html><html lang="en"><head><link rel="stylesheet" href="/family/kubus-squares.css"><script src="/family/kubus-squares-seed.js"></script></head><body><header>origin</header><p>partial family origin</p></body></html>';
+    exit;
+}
 header('Content-Type: text/html; charset=utf-8');
 echo '<!doctype html><html lang="en"><head><title>Origin</title></head><body><header>origin</header><p>origin page</p></body></html>';
 `;
@@ -247,6 +252,19 @@ test('a takeover page on /sl is injected with the Slovene pending copy and the o
   assert.match(response.body, /id="flutter-host"[^>]*data-locale="sl"/);
   assert.match(response.body, /<style id="kubus-takeover-edge-style">#flutter-takeover-status\{font-size:16px\}#public-document\{display:flex;flex-direction:column;flex:1 0 auto\}#flutter-host\{/);
   assert.match(response.body, /<p>origin page<\/p>/);
+});
+
+test('a B1 origin document receives missing B3 family assets once and preserves its existing tags', async () => {
+  const response = await request(port, 'GET', '/en/artworks/family-partial');
+  assert.equal(response.status, 200);
+  assert.match(response.body, /id="flutter-takeover-status"/);
+  assert.match(response.body, /<p>partial family origin<\/p>/);
+  for (const tag of [
+    '<link rel="stylesheet" href="/family/kubus-squares.css">',
+    '<link rel="stylesheet" href="/family/tokens-member-colours.css">',
+    '<script src="/family/kubus-squares-seed.js"></script>',
+    '<script type="module" src="/family/ssr-family-init.js"></script>',
+  ]) assert.equal(response.body.split(tag).length - 1, 1, `${tag} appears once`);
 });
 
 // Ruling 55 and 64: the panel the gateway injects links to the entity's app address (not the map), with rel="nofollow",

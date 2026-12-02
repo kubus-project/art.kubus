@@ -1135,9 +1135,9 @@ test('PHP gateway: the status CSS has no reserved height, no visibility hiding, 
   assert.match(block, /#flutter-takeover-status\[hidden\]\{display:none\}/);
   assert.match(block, /outline:3px solid var\(--s-focus\)/);
   assert.match(block, /min-height:2\.75rem/);
-  assert.match(block, /grid-template-columns:auto minmax\(0,1fr\)/);
-  assert.match(block, /@media\(min-width:760px\)/);
-  assert.match(block, /@media\(prefers-reduced-motion:reduce\)/);
+  assert.match(block, /\.takeover-actions\{display:none;flex:0 1 auto;align-items:center/);
+  assert.match(block, /@media\(max-width:420px\)/);
+  assert.match(block, /\[data-paused\] \[data-takeover-mark\]\{animation-play-state:paused!important\}/);
   assert.match(gateway, /KUBUS_TAKEOVER_STATUS_CSS \. '<\/style>'/);
 });
 
@@ -1234,7 +1234,7 @@ test('PHP gateway: actions use the backend accent token names and a distinct dis
   assert.match(css, /var\(--color-on-accent,/);
   // The disabled label takes the section's muted token, which follows the colour scheme (contract 1.6): a bare
   // --color-muted with a retired fallback was a light-only grey in dark mode.
-  assert.match(css, /\[data-kubus-takeover-refresh\]:disabled\{border-style:dashed;[^}]*color:var\(--s-muted\)/);
+  assert.match(css, /#flutter-takeover-status \[data-kubus-takeover-refresh\]:disabled,#flutter-takeover-status \[data-kubus-takeover-app\]\[aria-disabled="true"\]\{border-style:dashed;background:transparent;color:var\(--s-muted\);cursor:not-allowed\}/);
   assert.doesNotMatch(css.replace(/@keyframes [\w-]+\{[^@]*?\}\}/g, '').replace(/#flutter-takeover-status(\[data-state=failed\])? \.(tg-|ts)[^{]*\{[^}]*\}/g, ''), /opacity/);
 });
 
@@ -1384,10 +1384,10 @@ test('PHP gateway: the capability script is emitted once in the head, and the pr
   const gateway = fs.readFileSync(SEO_PROXY, 'utf8');
   assert.match(gateway, /\$capabilityScript = stripos\(\$html, 'takeover_capability\.js'\) === false/);
   assert.match(gateway, /'<script src="\/takeover_capability\.js"><\/script>'/);
-  assert.match(gateway, /preg_replace\('\/<\\\/head>\/i', \$takeoverStyle \. \$capabilityScript \. '<\/head>'/);
+  assert.match(gateway, /preg_replace\('\/<\\\/head>\/i', \$takeoverStyle \. \$capabilityScript \. \$familyAssets \. '<\/head>'/);
   const css = /const KUBUS_TAKEOVER_STATUS_CSS = ([\s\S]*?);\r?\n/.exec(gateway)[1];
   const hiddenRule = css.indexOf('#flutter-takeover-status[hidden]{display:none}');
-  const capableRule = css.indexOf('html.kubus-takeover-capable #flutter-takeover-status[hidden][data-state=pending]{display:grid}');
+  const capableRule = css.indexOf('html.kubus-takeover-capable #flutter-takeover-status[hidden][data-state=pending]{display:flex}');
   assert.ok(hiddenRule >= 0, 'hidden rule exists');
   assert.ok(capableRule > hiddenRule, 'capability rule follows the hidden rule');
   assert.doesNotMatch(css.replace(/@keyframes [\w-]+\{[^@]*?\}\}/g, '').replace(/#flutter-takeover-status(\[data-state=failed\])? \.(tg-|ts)[^{]*\{[^}]*\}/g, ''), /opacity|visibility:\s*hidden/);
