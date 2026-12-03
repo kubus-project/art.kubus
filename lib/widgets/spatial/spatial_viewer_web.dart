@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:js_interop';
 import 'dart:ui_web' as ui_web;
 
@@ -10,6 +11,7 @@ import '../../models/kubus_node_models.dart';
 import '../../services/anonymous_fetch_client.dart';
 import '../../services/kubus_node_service.dart';
 import '../../services/spatial_web_delivery.dart';
+import '../../services/spatial_device_class.dart';
 import '../../services/spatial_web_load_session.dart';
 import '../../utils/node_state_presentation.dart';
 import '../inline_loading.dart';
@@ -49,11 +51,15 @@ Widget buildSpatialViewer({
   required KubusNodeService nodeService,
   String? posterUrl,
   VoidCallback? onEscape,
+  Future<Uint8List> Function()? privateBytes,
+  ValueChanged<bool>? onPrivatePreviewResult,
 }) =>
     WebSpatialViewer(
       content: content,
       posterUrl: posterUrl,
       onEscape: onEscape,
+      privateBytes: privateBytes,
+      onPrivatePreviewResult: onPrivatePreviewResult,
     );
 
 class WebSpatialViewer extends StatefulWidget {
@@ -61,6 +67,8 @@ class WebSpatialViewer extends StatefulWidget {
     required this.content,
     this.posterUrl,
     this.onEscape,
+    this.privateBytes,
+    this.onPrivatePreviewResult,
     super.key,
   });
 
@@ -69,6 +77,8 @@ class WebSpatialViewer extends StatefulWidget {
 
   /// Relayed Escape; see [SpatialViewer.onEscape].
   final VoidCallback? onEscape;
+  final Future<Uint8List> Function()? privateBytes;
+  final ValueChanged<bool>? onPrivatePreviewResult;
 
   @override
   State<WebSpatialViewer> createState() => _WebSpatialViewerState();
@@ -150,7 +160,10 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
     _messageListener = ((web.MessageEvent event) => _onMessage(event)).toJS;
     web.window.addEventListener('message', _messageListener);
 
-    _session = SpatialWebLoadSession(widget.content);
+    _session = SpatialWebLoadSession(
+      widget.content,
+      constrained: SpatialDeviceClass.constrained,
+    );
     if (_session.variant != null) _startIframe();
   }
 
@@ -174,6 +187,7 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
     _session = SpatialWebLoadSession(
       widget.content,
       attemptBase: _session.attempt,
+      constrained: SpatialDeviceClass.constrained,
     );
     _interactive = false;
     _iframe.style.visibility = 'hidden';
@@ -215,23 +229,31 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
         queryParameters: <String, String>{
           'a': '${_session.attempt}'
         }).toString();
-    _timeout = Timer(_session.timeout, _fail);
+    _timeout = Timer(
+        widget.privateBytes == null
+            ? _session.timeout
+            : const Duration(minutes: 2),
+        _fail);
   }
 
   /// The current tier failed: try the next default tier, else show the failure.
   void _fail() {
     _timeout?.cancel();
-    if (!mounted) return;
+    if (!mounted || _session.status != SpatialWebLoadStatus.loading) return;
     _releaseBytes();
     final fallback = _session.onFailed();
     setState(() {});
     if (fallback) {
       _startIframe();
-    } else if (_session.status == SpatialWebLoadStatus.failed) {
+    } else if (_session.status == SpatialWebLoadStatus.failed ||
+        _session.status == SpatialWebLoadStatus.awaitingConsent) {
       // Hidden and emptied: a stalled page must not keep its download running.
       _interactive = false;
       _iframe.style.visibility = 'hidden';
       _iframe.src = 'about:blank';
+      if (widget.privateBytes != null) {
+        widget.onPrivatePreviewResult?.call(false);
+      }
     }
   }
 
@@ -261,12 +283,19 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
       _session.onViewerReady();
       unawaited(_sendLoad());
     } else if (message == 'ready') {
+      if (_session.status != SpatialWebLoadStatus.loading ||
+          _objectUrl == null) {
+        return;
+      }
       _timeout?.cancel();
       // The viewer has parsed the bytes; the object URL has done its job.
       _revokeObjectUrl();
       setState(_session.onLoaded);
       if (_session.status == SpatialWebLoadStatus.ready) {
         _iframe.style.visibility = 'visible';
+        if (widget.privateBytes != null) {
+          widget.onPrivatePreviewResult?.call(true);
+        }
       }
     } else if (message.startsWith('error:')) {
       _fail();
@@ -278,7 +307,7 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
     if (variant == null || !_session.takeLoadCommand()) return;
     final attempt = _session.attempt;
     final plan = SpatialWebDelivery.plan(widget.content, variant);
-    if (plan.urls.isEmpty) {
+    if (plan.urls.isEmpty && widget.privateBytes == null) {
       _fail();
       return;
     }
@@ -288,7 +317,9 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
     // transform simply opens untransformed.
     final download = web.AbortController();
     _download = download;
-    final bytes = _downloadAsObjectUrl(plan.urls, download);
+    final bytes = widget.privateBytes == null
+        ? _downloadAsObjectUrl(plan.urls, download)
+        : _privateObjectUrl(widget.privateBytes!, download);
     // The manifest read is anonymous in the same way as the bytes (no cookies,
     // no Authorization, no Referer) and is aborted with them.
     final manifest = web.AbortController();
@@ -296,10 +327,12 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
     final manifestClient = AnonymousFetchClient(abort: manifest);
     final Map<String, dynamic>? transform;
     try {
-      transform = await SpatialWebDelivery.fetchTransform(
-        plan.manifestUrl,
-        client: manifestClient,
-      );
+      transform = widget.privateBytes != null
+          ? widget.content.transform
+          : await SpatialWebDelivery.fetchTransform(
+              plan.manifestUrl,
+              client: manifestClient,
+            );
     } finally {
       manifestClient.close();
     }
@@ -365,6 +398,19 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
     return null;
   }
 
+  Future<String?> _privateObjectUrl(
+    Future<Uint8List> Function() load,
+    web.AbortController download,
+  ) async {
+    try {
+      final bytes = await load();
+      if (download.signal.aborted) return null;
+      return web.URL.createObjectURL(web.Blob([bytes.toJS].toJS));
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _revokeObjectUrl() {
     final url = _objectUrl;
     _objectUrl = null;
@@ -394,40 +440,74 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
     if (_session.variant != null) _startIframe();
   }
 
+  /// Asks before a large download. Returns true when the visitor continues.
+  Future<bool> _confirmLarge(SpatialVariant variant) async {
+    final l10n = AppLocalizations.of(context)!;
+    final archive = variant.role == 'spatial_archive';
+    _confirming = true;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          archive
+              ? l10n.spatialArchiveConfirmTitle
+              : l10n.spatialFullConfirmTitle,
+        ),
+        content: Text(
+          variant.sizeBytes > 0
+              ? l10n.spatialArchiveConfirmBody(
+                  NodeStatePresentation.formatBytes(variant.sizeBytes),
+                )
+              : l10n.spatialArchiveConfirmBodyUnknownSize,
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.commonContinue),
+          ),
+        ],
+      ),
+    );
+    _confirming = false;
+    return confirmed == true && mounted;
+  }
+
   /// Starts the archive tier, after a confirmation when it is large.
   Future<void> _loadArchive() async {
     final archive = _session.archive;
     if (archive == null || _confirming) return;
-    if (SpatialWebDelivery.archiveNeedsConfirmation(archive)) {
-      final l10n = AppLocalizations.of(context)!;
-      _confirming = true;
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(l10n.spatialArchiveConfirmTitle),
-          content: Text(
-            archive.sizeBytes > 0
-                ? l10n.spatialArchiveConfirmBody(
-                    NodeStatePresentation.formatBytes(archive.sizeBytes),
-                  )
-                : l10n.spatialArchiveConfirmBodyUnknownSize,
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.commonCancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.commonContinue),
-            ),
-          ],
-        ),
-      );
-      _confirming = false;
-      if (confirmed != true || !mounted) return;
+    if (SpatialWebDelivery.archiveNeedsConfirmation(archive) &&
+        !await _confirmLarge(archive)) {
+      return;
     }
     setState(_session.loadArchive);
+    _startIframe();
+  }
+
+  /// Starts the optimised tier a constrained device parked behind a
+  /// confirmation (the preview failed, or it is the only tier).
+  Future<void> _loadPending() async {
+    final pending = _session.pending;
+    if (pending == null || _confirming) return;
+    if (pending.role == 'spatial_archive') return _loadArchive();
+    if (!await _confirmLarge(pending)) return;
+    setState(_session.loadPending);
+    _startIframe();
+  }
+
+  /// "Load full quality" from the preview a constrained device opened first.
+  Future<void> _loadFullQuality() async {
+    final full = _session.fullQuality;
+    if (full == null || _confirming) return;
+    if (SpatialWebDelivery.needsConfirmation(full, constrained: true) &&
+        !await _confirmLarge(full)) {
+      return;
+    }
+    setState(_session.loadFullQuality);
     _startIframe();
   }
 
@@ -440,6 +520,12 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
           )
         : l10n.spatialLoadArchiveQuality;
   }
+
+  String _fullLabel(AppLocalizations l10n, int bytes) => bytes > 0
+      ? l10n.spatialLoadFullQualityWithSize(
+          NodeStatePresentation.formatBytes(bytes),
+        )
+      : l10n.spatialLoadFullQuality;
 
   @override
   Widget build(BuildContext context) {
@@ -458,17 +544,30 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
           message: l10n.spatialViewerLoading,
           busy: true,
         ),
-      SpatialWebLoadStatus.awaitingArchiveConsent => _Notice(
-          poster: widget.posterUrl,
-          icon: Icons.view_in_ar_outlined,
-          message:
-              '${l10n.spatialArchiveTitle}\n${l10n.spatialArchiveConsentBody}',
-          action: FilledButton.icon(
-            onPressed: () => unawaited(_loadArchive()),
-            icon: const Icon(Icons.threed_rotation_rounded),
-            label: Text(_archiveLabel(l10n)),
-          ),
-        ),
+      SpatialWebLoadStatus.awaitingConsent => _session.pending?.role ==
+              'spatial_archive'
+          ? _Notice(
+              poster: widget.posterUrl,
+              icon: Icons.view_in_ar_outlined,
+              message:
+                  '${l10n.spatialArchiveTitle}\n${l10n.spatialArchiveConsentBody}',
+              action: FilledButton.icon(
+                onPressed: () => unawaited(_loadArchive()),
+                icon: const Icon(Icons.threed_rotation_rounded),
+                label: Text(_archiveLabel(l10n)),
+              ),
+            )
+          : _Notice(
+              poster: widget.posterUrl,
+              icon: Icons.view_in_ar_outlined,
+              message: '${l10n.spatialArchiveTitle}\n'
+                  '${l10n.spatialFullConsentBody}',
+              action: FilledButton.icon(
+                onPressed: () => unawaited(_loadPending()),
+                icon: const Icon(Icons.threed_rotation_rounded),
+                label: Text(_fullLabel(l10n, _session.pending?.sizeBytes ?? 0)),
+              ),
+            ),
       SpatialWebLoadStatus.failed => _Notice(
           poster: widget.posterUrl,
           icon: Icons.view_in_ar_outlined,
@@ -555,6 +654,20 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
                 _archiveLabel(l10n),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          if (_session.fullQuality != null && !active)
+            Semantics(
+              button: true,
+              label: l10n.spatialLoadFullQualitySemantics,
+              excludeSemantics: true,
+              child: TextButton(
+                onPressed: () => unawaited(_loadFullQuality()),
+                child: Text(
+                  _fullLabel(l10n, _session.fullQuality!.sizeBytes),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
           TextButton(
