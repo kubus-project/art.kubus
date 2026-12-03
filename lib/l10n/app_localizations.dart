@@ -34230,7 +34230,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialSourceRetention.
   ///
   /// In en, this message translates to:
-  /// **'After a failed or expired attempt, unmasked source photos may remain on the Kubus requester for up to seven days. You can delete them sooner when it is idle.'**
+  /// **'After a failed or expired attempt, unmasked source photos may remain on the kubus requester for up to seven days. You can delete them sooner when it is idle.'**
   String get spatialSourceRetention;
 
   /// No description provided for @spatialReviewTitle.
