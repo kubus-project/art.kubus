@@ -57,6 +57,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   SpatialSourceIntake? _intake;
   SpatialReconstructionStatus? _status;
   Timer? _poll;
+  DialogRoute<bool>? _deleteDialog;
   final _progress = <String, SpatialSourceFile>{};
   bool _accepted = false;
   bool _busy = false;
@@ -136,6 +137,12 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
 
   @override
   void onAccountIdentityChanged() {
+    final dialog = _deleteDialog;
+    if (!_readable && dialog != null && dialog.isActive) {
+      // The confirmation is on its own route and can show a private filename.
+      // Remove that route so the name is gone without waiting for an exit animation.
+      dialog.navigator?.removeRoute(dialog, false);
+    }
     if (_readDue && _canRefresh && !_busy) {
       unawaited(_refresh());
     } else {
@@ -338,10 +345,10 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
       AppLocalizations l10n, List<SpatialSourceFile> files) {
     final status = _status;
     if (status == null) return const [];
-    if (!status.remoteProcessingEnabled && !_locked) {
+    final attempt = _attempt;
+    if (!status.remoteProcessingEnabled && attempt == null) {
       return [Text(l10n.spatialSourceProcessingPaused)];
     }
-    final attempt = _attempt;
     final ready = files.isNotEmpty &&
         files.every((file) => file.ready) &&
         _intake?.workspaceId != null;
@@ -350,6 +357,8 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
         status.remoteProcessingEnabled && (attempt == null || retry);
     final running = attempt != null && attempt.active;
     return [
+      if (!status.remoteProcessingEnabled && !running)
+        Text(l10n.spatialSourceProcessingPaused),
       if (attempt != null)
         Semantics(
             liveRegion: true,
@@ -514,21 +523,32 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     final l10n = AppLocalizations.of(context)!;
     setState(() => _busy = true);
     try {
-      final confirm = await showDialog<bool>(
+      final navigator = Navigator.of(context, rootNavigator: true);
+      final confirmation = DialogRoute<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: Text(l10n.spatialSourceDelete),
-          content: Text(file?.name ?? l10n.spatialSourceDeleteConfirmation),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: Text(l10n.commonCancel)),
-            FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: Text(l10n.spatialSourceDelete)),
-          ],
-        ),
+        themes: InheritedTheme.capture(from: context, to: navigator.context),
+        traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
+        barrierColor: DialogTheme.of(context).barrierColor ??
+            Theme.of(context).dialogTheme.barrierColor ??
+            Colors.black54,
+        builder: (context) {
+          if (!_readable) return const SizedBox.shrink();
+          return AlertDialog(
+            title: Text(l10n.spatialSourceDelete),
+            content: Text(file?.name ?? l10n.spatialSourceDeleteConfirmation),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: Text(l10n.commonCancel)),
+              FilledButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: Text(l10n.spatialSourceDelete)),
+            ],
+          );
+        },
       );
+      _deleteDialog = confirmation;
+      final confirm = await navigator.push(confirmation);
       if (confirm != true || !_readable) return;
       setState(() => _actionFailed = false);
       await _api.deleteSpatialSourceWorkspace(_artwork, workspaceId,
@@ -536,6 +556,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     } catch (_) {
       if (_readable) setState(() => _actionFailed = true);
     } finally {
+      _deleteDialog = null;
       _endBusy();
       await _refresh();
     }
