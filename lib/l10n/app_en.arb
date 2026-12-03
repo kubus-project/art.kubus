@@ -8428,7 +8428,7 @@
     }
   },
   "spatialSourceLocked": "Files are locked while a reconstruction runs.",
-  "spatialSourceRetention": "Source files are kept for seven days after the last attempt, or until you delete them.",
+  "spatialSourceRetention": "After a failed or expired attempt, unmasked source photos may remain on the kubus requester for up to seven days. You can delete them sooner when it is idle.",
   "spatialReviewTitle": "Preview and submit",
   "spatialReviewPreview": "Open private preview",
   "spatialReviewClosePreview": "Close preview",
