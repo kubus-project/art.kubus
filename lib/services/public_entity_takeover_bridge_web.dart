@@ -27,6 +27,10 @@ void dispatchPublicEntityReady({
       type: type, id: id, path: path, locale: locale);
 }
 
+void dispatchPublicSignInReady() {
+  web.window.dispatchEvent(web.CustomEvent('kubus:public-sign-in-ready'));
+}
+
 /// The entity could not be loaded for lack of an answer. The host treats it
 /// exactly like its own bootstrap failure: failed state with a manual Refresh.
 void dispatchPublicEntityFailed({
