@@ -172,6 +172,7 @@ class _DesktopShellState extends State<DesktopShell>
   bool _sessionProfileHydrationAttempted = false;
   PublicEntityTakeoverTarget? _canonicalPublicEntryTarget;
   bool _dispatchingInitialCanonicalEntry = false;
+  String? _openingPublicEntrySignature;
   bool? _lastCommunityViewActive;
   bool? _lastChatViewActive;
   bool? _lastNotificationsViewActive;
@@ -832,7 +833,18 @@ class _DesktopShellState extends State<DesktopShell>
               builder: (shellContext) {
                 _shellScopeContext = shellContext;
                 DesktopShellRegistry.instance.register(shellContext);
-                _maybeConsumePendingDeepLink(shellContext);
+                final openingPublicEntry =
+                    _maybeConsumePendingDeepLink(shellContext);
+                final Widget mainScreen;
+                if (_screenStack.isNotEmpty) {
+                  mainScreen = _screenStack.last;
+                } else if (openingPublicEntry) {
+                  // The requested detail owns this entry. Mounting Home for
+                  // the startup frame would start requests for a hidden page.
+                  mainScreen = const SizedBox.expand();
+                } else {
+                  mainScreen = _buildCurrentScreen(effectiveRoute);
+                }
 
                 return Stack(
                   children: [
@@ -932,14 +944,10 @@ class _DesktopShellState extends State<DesktopShell>
                                       constraints: const BoxConstraints(
                                         maxWidth: 1216,
                                       ),
-                                      child: _screenStack.isNotEmpty
-                                          ? _screenStack.last
-                                          : _buildCurrentScreen(effectiveRoute),
+                                      child: mainScreen,
                                     ),
                                   )
-                                : _screenStack.isNotEmpty
-                                    ? _screenStack.last
-                                    : _buildCurrentScreen(effectiveRoute),
+                                : mainScreen,
                           ),
 
                           // Functions sidebar (contextual panels like Notifications)
@@ -1061,15 +1069,9 @@ class _DesktopShellState extends State<DesktopShell>
     );
   }
 
-  void _maybeConsumePendingDeepLink(BuildContext shellContext) {
-    final ShareDeepLinkTarget? pending = (() {
-      try {
-        return shellContext.read<DeepLinkProvider>().pending;
-      } catch (_) {
-        return null;
-      }
-    })();
-    if (pending == null) return;
+  bool _maybeConsumePendingDeepLink(BuildContext shellContext) {
+    final pending = shellContext.read<DeepLinkProvider?>()?.pending;
+    if (pending == null) return _openingPublicEntrySignature != null;
 
     final signature = const ShareDeepLinkCodec().canonicalPathForTarget(
       pending,
@@ -1080,43 +1082,56 @@ class _DesktopShellState extends State<DesktopShell>
     if (_lastDeepLinkSignature == signature &&
         lastAt != null &&
         now.difference(lastAt) < const Duration(seconds: 2)) {
-      return;
+      return _openingPublicEntrySignature == signature;
     }
     _lastDeepLinkSignature = signature;
     _lastDeepLinkHandledAt = now;
 
+    final takeover = shellContext.read<PublicEntityTakeoverProvider?>();
+    final openingPublicEntry = kIsWeb &&
+        takeover != null &&
+        !takeover.restoreDesktopShell &&
+        matchesCanonicalPublicEntry(
+          seededTarget: takeover.target,
+          requestedTarget: pending,
+        );
+    if (openingPublicEntry) _openingPublicEntrySignature = signature;
+
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      if (!shellContext.mounted) return;
+      var dispatchedCanonical = false;
+      try {
+        if (!shellContext.mounted) return;
+        final target = shellContext.read<DeepLinkProvider?>()?.consumePending();
+        if (target == null) return;
 
-      ShareDeepLinkTarget? target;
-      try {
-        target = shellContext.read<DeepLinkProvider>().consumePending();
-      } catch (_) {
-        target = null;
-      }
-      if (target == null) return;
+        final seededTarget =
+            shellContext.read<PublicEntityTakeoverProvider?>()?.target;
+        dispatchedCanonical = matchesCanonicalPublicEntry(
+          seededTarget: seededTarget,
+          requestedTarget: target,
+        );
+        if (dispatchedCanonical && seededTarget != null) {
+          setState(() {
+            _canonicalPublicEntryTarget = seededTarget;
+          });
+          _dispatchingInitialCanonicalEntry = true;
+        }
 
-      PublicEntityTakeoverTarget? seededTarget;
-      try {
-        seededTarget = shellContext.read<PublicEntityTakeoverProvider>().target;
-      } catch (_) {}
-      final isExactCanonicalEntry = matchesCanonicalPublicEntry(
-        seededTarget: seededTarget,
-        requestedTarget: target,
-      );
-      if (isExactCanonicalEntry && seededTarget != null) {
-        setState(() {
-          _canonicalPublicEntryTarget = seededTarget;
-        });
-        _dispatchingInitialCanonicalEntry = true;
-      }
-      try {
         await ShareDeepLinkNavigation.open(shellContext, target);
       } finally {
-        _dispatchingInitialCanonicalEntry = false;
+        if (dispatchedCanonical) _dispatchingInitialCanonicalEntry = false;
+        if (_openingPublicEntrySignature == signature) {
+          _openingPublicEntrySignature = null;
+          if (mounted && _screenStack.isEmpty) {
+            setState(() {
+              if (dispatchedCanonical) _canonicalPublicEntryTarget = null;
+            });
+          }
+        }
       }
     });
+    return openingPublicEntry;
   }
 
   void _showProfileMenu(BuildContext context) {
