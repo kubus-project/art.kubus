@@ -233,6 +233,12 @@ async function verifyBrowser(
   const consoleErrors = [];
   const httpFailures = [];
   const guestRestoreChecks = [];
+  let homeRailsRequests = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'GET' && new URL(request.url()).pathname === '/api/public/home-rails') {
+      homeRailsRequests += 1;
+    }
+  });
   page.on('response', (response) => {
     if (response.status() < 400) return;
     if (response.url() === productionGuestRestoreUrl) {
@@ -322,6 +328,9 @@ async function verifyBrowser(
     ensure(readyDetail?.path === new URL(canonicalUrl).pathname, `${browserLabel} entity-ready path did not match requested URL`);
     ensure(parsedDetail?.type === readyDetail?.type, `${browserLabel} route-parsed type did not match entity-ready type`);
     ensure(page.url() === canonicalUrl, `${browserLabel} changed URL during takeover`);
+    if (viewportName === 'desktop' && parsedDetail?.type === 'artwork') {
+      ensure(homeRailsRequests === 0, `${browserLabel} started loading Home rails while opening an artwork`);
+    }
     const guestRestores = await Promise.all(guestRestoreChecks);
     ensure(guestRestores.every(Boolean),
       `${browserLabel} unexpected browser-session restore response: ${JSON.stringify(httpFailures)}`);
