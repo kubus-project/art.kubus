@@ -12,6 +12,8 @@ void dispatchPublicEntityReady({
   required String locale,
 }) {}
 
+void dispatchPublicSignInReady() {}
+
 void dispatchPublicEntityFailed({
   required String type,
   required String id,

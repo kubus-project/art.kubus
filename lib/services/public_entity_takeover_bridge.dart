@@ -30,6 +30,8 @@ void dispatchPublicEntityReady({
   );
 }
 
+void dispatchPublicSignInReady() => implementation.dispatchPublicSignInReady();
+
 void dispatchPublicEntityResolvedNotFound({
   required String type,
   required String id,
