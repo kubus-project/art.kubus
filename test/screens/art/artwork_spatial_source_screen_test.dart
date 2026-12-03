@@ -4,6 +4,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_mask_review_screen.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_review_screen.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_source_screen.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
@@ -417,51 +418,92 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('opens a ready candidate for preview and submission',
-      (tester) async {
-    api.setHttpClient(MockClient((request) async {
-      if (request.url.path.endsWith('/sources')) return sources();
-      if (request.url.path.endsWith('/attempt-1/candidate')) {
-        return ok({
-          'id': 'draft-9',
-          'artworkId': 'artwork-1',
-          'origin': 'reconstruction',
-          'fileName': 'reconstruction.ply',
-          'format': 'ply',
-          'sizeBytes': 64,
-          'receivedBytes': 64,
-          'sha256': 'b' * 64,
-          'state': 'ready',
-          'chunkSizeBytes': 4194304,
-        });
+  for (final switchAccount in [false, true]) {
+    testWidgets(
+        'the source filename disappears on ${switchAccount ? 'account switch' : 'sign-out'} during delete confirmation',
+        (tester) async {
+      installEmptySecureStorage();
+      var deletions = 0;
+      api.setHttpClient(MockClient((request) async {
+        if (request.method == 'DELETE') deletions++;
+        if (request.url.path == '$base/sources') return sources();
+        return ok({'remoteProcessingEnabled': true, 'reconstruction': null});
+      }));
+      await mount(tester);
+      await tester.tap(find.byTooltip('Delete this source file').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.widgetWithText(AlertDialog, 'front.jpg'), findsOneWidget);
+
+      if (switchAccount) {
+        api.setAuthTokenForTesting(
+            AccountSessionFixture.jwt(accountId: 'another-owner'));
+        AccountIdentity.notifyListenersChanged();
+      } else {
+        await tester.runAsync(() => api.clearAuth());
       }
-      if (request.url.path.endsWith('/reconstructions')) {
-        return ok({
-          'remoteProcessingEnabled': true,
-          'reconstruction': attempt('ready', candidate: 'draft-9'),
-        });
-      }
-      return http.Response('{}', 404);
-    }));
-    await mount(tester, posterUrl: 'https://example.test/cover.jpg');
-    expect(find.textContaining('the published model does not change'),
-        findsOneWidget);
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Preview and submit'));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await tester.pump();
+      expect(find.text('front.jpg'), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(
+          find.text(
+              'Sign in to the account that opened this screen to continue.'),
+          findsOneWidget);
+      expect(deletions, 0);
+      await unmount(tester);
     });
-    await settle(tester);
-    expect(find.byType(ArtworkSpatialReviewScreen), findsOneWidget);
-    // The artwork's poster travels with the candidate to the review screen, so
-    // its viewer has something to show when the preview cannot load.
-    expect(
-        tester
-            .widget<ArtworkSpatialReviewScreen>(
-                find.byType(ArtworkSpatialReviewScreen))
-            .posterUrl,
-        'https://example.test/cover.jpg');
-    await unmount(tester);
-  });
+  }
+
+  for (final processingEnabled in [true, false]) {
+    testWidgets(
+        'opens a ready candidate for preview and submission with remote processing ${processingEnabled ? 'enabled' : 'paused'}',
+        (tester) async {
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/sources')) return sources();
+        if (request.url.path.endsWith('/attempt-1/candidate')) {
+          return ok({
+            'id': 'draft-9',
+            'artworkId': 'artwork-1',
+            'origin': 'reconstruction',
+            'fileName': 'reconstruction.ply',
+            'format': 'ply',
+            'sizeBytes': 64,
+            'receivedBytes': 64,
+            'sha256': 'b' * 64,
+            'state': 'ready',
+            'chunkSizeBytes': 4194304,
+          });
+        }
+        if (request.url.path.endsWith('/reconstructions')) {
+          return ok({
+            'remoteProcessingEnabled': processingEnabled,
+            'reconstruction': attempt('ready', candidate: 'draft-9'),
+          });
+        }
+        return http.Response('{}', 404);
+      }));
+      await mount(tester, posterUrl: 'https://example.test/cover.jpg');
+      expect(find.textContaining('the published model does not change'),
+          findsOneWidget);
+      expect(find.text('Create reconstruction'),
+          processingEnabled ? findsOneWidget : findsNothing);
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Preview and submit'));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await settle(tester);
+      expect(find.byType(ArtworkSpatialReviewScreen), findsOneWidget);
+      // The artwork's poster travels with the candidate to the review screen, so
+      // its viewer has something to show when the preview cannot load.
+      expect(
+          tester
+              .widget<ArtworkSpatialReviewScreen>(
+                  find.byType(ArtworkSpatialReviewScreen))
+              .posterUrl,
+          'https://example.test/cover.jpg');
+      await unmount(tester);
+    });
+  }
 
   Map<String, dynamic> maskAttempt(
     String state, {
