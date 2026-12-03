@@ -8273,7 +8273,7 @@
   "spatialSourceFaceReview": "Morda prikazuje obraz",
   "spatialSourceFaceReviewSemantics": "{name}: morda prikazuje obraz osebe. Odstrani ali zamenjaj to datoteko.",
   "spatialSourceLocked": "Datoteke so med rekonstrukcijo zaklenjene.",
-  "spatialSourceRetention": "Po neuspelem ali pretečenem poskusu lahko neprekrite izvorne fotografije ostanejo v sistemu Kubus, ki je poskus zahteval, do sedem dni. Ko ne poteka obdelava, jih lahko izbrišeš tudi prej.",
+  "spatialSourceRetention": "Po neuspelem ali pretečenem poskusu lahko neprekrite izvorne fotografije ostanejo v sistemu kubus, ki je poskus zahteval, do sedem dni. Ko ne poteka obdelava, jih lahko izbrišeš tudi prej.",
   "spatialReviewTitle": "Predogled in oddaja",
   "spatialReviewPreview": "Odpri zasebni predogled",
   "spatialReviewClosePreview": "Zapri predogled",

@@ -19942,7 +19942,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialSourceRetention =>
-      'Po neuspelem ali pretečenem poskusu lahko neprekrite izvorne fotografije ostanejo v sistemu Kubus, ki je poskus zahteval, do sedem dni. Ko ne poteka obdelava, jih lahko izbrišeš tudi prej.';
+      'Po neuspelem ali pretečenem poskusu lahko neprekrite izvorne fotografije ostanejo v sistemu kubus, ki je poskus zahteval, do sedem dni. Ko ne poteka obdelava, jih lahko izbrišeš tudi prej.';
 
   @override
   String get spatialReviewTitle => 'Predogled in oddaja';
