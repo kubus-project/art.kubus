@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -46,6 +47,8 @@ abstract class WalkingLocationApi {
 class GeolocatorWalkingLocationService implements WalkingLocationApi {
   GeolocatorWalkingLocationService({
     this.fixTimeout = const Duration(seconds: 12),
+    this.permissionPromptTimeout = const Duration(seconds: 30),
+    bool? isWeb,
     Future<bool> Function()? serviceEnabled,
     Future<LocationPermission> Function()? checkPermission,
     Future<LocationPermission> Function()? requestPermission,
@@ -53,7 +56,8 @@ class GeolocatorWalkingLocationService implements WalkingLocationApi {
     Stream<WalkingLocationFix> Function()? liveFixStream,
     Future<bool> Function()? appSettingsOpener,
     Future<bool> Function()? locationSettingsOpener,
-  })  : _serviceEnabled = serviceEnabled,
+  })  : _isWeb = isWeb ?? kIsWeb,
+        _serviceEnabled = serviceEnabled,
         _checkPermission = checkPermission,
         _requestPermission = requestPermission,
         _liveFixLoader = liveFixLoader,
@@ -68,6 +72,17 @@ class GeolocatorWalkingLocationService implements WalkingLocationApi {
   Future<WalkingLocationAccessResult>? _passiveRequest;
 
   final Duration fixTimeout;
+
+  /// How long an explicit permission request may stay unanswered.
+  ///
+  /// Firefox never answers the permission request when the person dismisses the
+  /// prompt ("Not now" or closing it): neither the success nor the error
+  /// callback runs. An unbounded wait left the session on "Requesting location
+  /// access" forever, and because explicit requests are shared, every later
+  /// "Allow location" tap joined the same dead request. A dismissed or ignored
+  /// prompt is reported as "location not allowed" so the person can try again.
+  final Duration permissionPromptTimeout;
+  final bool _isWeb;
   final Future<bool> Function()? _serviceEnabled;
   final Future<LocationPermission> Function()? _checkPermission;
   final Future<LocationPermission> Function()? _requestPermission;
@@ -108,14 +123,36 @@ class GeolocatorWalkingLocationService implements WalkingLocationApi {
       }
 
       var permission = await (_checkPermission ?? Geolocator.checkPermission)();
-      if (permission == LocationPermission.denied && !requestPermission) {
+      // A browser without the Permissions API cannot say whether it would
+      // prompt, so it is treated like "not yet asked": reading a fix there
+      // would itself raise the prompt.
+      final undetermined = permission == LocationPermission.unableToDetermine;
+      if ((permission == LocationPermission.denied || undetermined) &&
+          !requestPermission) {
         return const WalkingLocationAccessResult(
           WalkingLocationAccessStatus.permissionNotRequested,
         );
       }
-      if (permission == LocationPermission.denied && requestPermission) {
-        permission =
-            await (_requestPermission ?? Geolocator.requestPermission)();
+      if ((permission == LocationPermission.denied || undetermined) &&
+          requestPermission) {
+        try {
+          final pending =
+              (_requestPermission ?? Geolocator.requestPermission)();
+          permission = await (_isWeb
+              ? pending.timeout(permissionPromptTimeout)
+              : pending);
+        } on TimeoutException {
+          return const WalkingLocationAccessResult(
+            WalkingLocationAccessStatus.permissionDenied,
+          );
+        }
+        if (_isWeb && permission == LocationPermission.deniedForever) {
+          // The browser plugin reports EVERY failure of its permission probe
+          // (a timeout, an unavailable position, a dismissed prompt) as
+          // "denied forever". Ask the Permissions API what the browser really
+          // decided before telling the person their access is blocked.
+          permission = await _recheckWebPermission();
+        }
       }
       if (permission == LocationPermission.deniedForever) {
         return const WalkingLocationAccessResult(
@@ -128,8 +165,9 @@ class GeolocatorWalkingLocationService implements WalkingLocationApi {
         );
       }
 
-      final fix =
-          await (_liveFixLoader ?? _loadGeolocatorFix)().timeout(fixTimeout);
+      final fix = await (_liveFixLoader ?? _loadGeolocatorFix)().timeout(
+        fixTimeout,
+      );
       return WalkingLocationAccessResult(
         WalkingLocationAccessStatus.available,
         fix: fix,
@@ -138,10 +176,36 @@ class GeolocatorWalkingLocationService implements WalkingLocationApi {
       return const WalkingLocationAccessResult(
         WalkingLocationAccessStatus.timedOut,
       );
+    } on PermissionDeniedException {
+      // Raised by the platform while the fix is read, after the permission
+      // check passed: the person (or the browser) refused in the meantime.
+      return WalkingLocationAccessResult(
+        _isWeb
+            ? WalkingLocationAccessStatus.permissionDeniedPermanently
+            : WalkingLocationAccessStatus.permissionDenied,
+      );
+    } on LocationServiceDisabledException {
+      return const WalkingLocationAccessResult(
+        WalkingLocationAccessStatus.serviceDisabled,
+      );
     } catch (_) {
       return const WalkingLocationAccessResult(
         WalkingLocationAccessStatus.liveLocationUnavailable,
       );
+    }
+  }
+
+  Future<LocationPermission> _recheckWebPermission() async {
+    try {
+      final checked = await (_checkPermission ?? Geolocator.checkPermission)();
+      // `denied` here means the Permissions API still says "prompt": the
+      // prompt was dismissed, so the person may be asked again. An
+      // unsupported Permissions API cannot confirm a grant or a block.
+      return checked == LocationPermission.unableToDetermine
+          ? LocationPermission.denied
+          : checked;
+    } catch (_) {
+      return LocationPermission.denied;
     }
   }
 
