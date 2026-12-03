@@ -80,7 +80,7 @@ class WalkingDirectionsService
     Uri? firstPartyEndpoint,
     Duration timeout = const Duration(seconds: 20),
     Duration minimumRequestInterval = const Duration(seconds: 1),
-    double maximumRouteDistanceMeters = 8000,
+    double maximumRouteDistanceMeters = WalkingNavigationLimits.maxRouteMeters,
     double graphMarginMeters = 450,
     double maximumSnapDistanceMeters = 180,
     double snapCandidateSlackMeters = 35,

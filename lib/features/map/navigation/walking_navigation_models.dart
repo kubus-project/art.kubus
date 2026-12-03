@@ -14,6 +14,12 @@ class WalkingNavigationIntent {
   final LatLng destination;
 }
 
+abstract final class WalkingNavigationLimits {
+  /// Largest straight-line distance from the live origin to the destination.
+  static const double maxRouteMeters = 5000;
+  static const int maxRouteKilometers = maxRouteMeters ~/ 1000;
+}
+
 enum WalkingNavigationStatus {
   idle,
   awaitingLocation,

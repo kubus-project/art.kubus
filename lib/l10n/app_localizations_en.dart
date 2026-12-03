@@ -7970,8 +7970,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walkingNavigationBeta => 'Beta';
 
   @override
-  String get walkingNavigationPreviewNotice =>
-      'On-device walking preview. Routes may be incomplete; stay aware of your surroundings.';
+  String walkingNavigationPreviewNotice(int km) {
+    return 'Walking directions cover destinations up to $km km away in a straight line. Routes may be incomplete. Stay aware of your surroundings.';
+  }
 
   @override
   String get walkingNavigationWaitingForLocation => 'Finding your location…';
@@ -8019,8 +8020,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'No connected pedestrian route was found.';
 
   @override
-  String get walkingNavigationRouteTooLong =>
-      'This destination is outside the supported walking-navigation distance.';
+  String walkingNavigationRouteTooLong(int km) {
+    return 'This destination is more than $km km away in a straight line. For directions, open it in another maps app.';
+  }
 
   @override
   String get walkingNavigationRouteSourceTimeout =>

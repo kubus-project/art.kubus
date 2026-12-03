@@ -13930,8 +13930,8 @@ abstract class AppLocalizations {
   /// No description provided for @walkingNavigationPreviewNotice.
   ///
   /// In en, this message translates to:
-  /// **'On-device walking preview. Routes may be incomplete; stay aware of your surroundings.'**
-  String get walkingNavigationPreviewNotice;
+  /// **'Walking directions cover destinations up to {km} km away in a straight line. Routes may be incomplete. Stay aware of your surroundings.'**
+  String walkingNavigationPreviewNotice(int km);
 
   /// No description provided for @walkingNavigationWaitingForLocation.
   ///
@@ -14008,8 +14008,8 @@ abstract class AppLocalizations {
   /// No description provided for @walkingNavigationRouteTooLong.
   ///
   /// In en, this message translates to:
-  /// **'This destination is outside the supported walking-navigation distance.'**
-  String get walkingNavigationRouteTooLong;
+  /// **'This destination is more than {km} km away in a straight line. For directions, open it in another maps app.'**
+  String walkingNavigationRouteTooLong(int km);
 
   /// No description provided for @walkingNavigationRouteSourceTimeout.
   ///
