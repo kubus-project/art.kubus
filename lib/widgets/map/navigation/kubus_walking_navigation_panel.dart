@@ -91,7 +91,9 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
                 ],
                 const SizedBox(height: KubusSpacing.sm),
                 Text(
-                  l10n.walkingNavigationPreviewNotice,
+                  l10n.walkingNavigationPreviewNotice(
+                    WalkingNavigationLimits.maxRouteKilometers,
+                  ),
                   style: KubusTypography.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -210,7 +212,9 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
             l10n.walkingNavigationLocationTimedOut,
           WalkingNavigationFailureKind.noRoute => l10n.walkingNavigationNoRoute,
           WalkingNavigationFailureKind.routeTooLong =>
-            l10n.walkingNavigationRouteTooLong,
+            l10n.walkingNavigationRouteTooLong(
+              WalkingNavigationLimits.maxRouteKilometers,
+            ),
           WalkingNavigationFailureKind.routeSourceTimeout =>
             l10n.walkingNavigationRouteSourceTimeout,
           WalkingNavigationFailureKind.routeNetwork =>
