@@ -329,6 +329,8 @@
 
   const setInactive = () => {
     root.classList.remove("kubus-takeover-active", "kubus-takeover-complete");
+    // Keep Flutter laid out and painting without letting it show through the SSR page.
+    host.style.opacity = "0";
     host.setAttribute("aria-hidden", "true");
     host.inert = true;
     publicDocument.removeAttribute("aria-hidden");
@@ -454,6 +456,7 @@
     if (root.classList.contains("kubus-takeover-active")) {
       return;
     }
+    host.style.opacity = "";
     host.removeAttribute("aria-hidden");
     host.inert = false;
     publicDocument.setAttribute("aria-hidden", "true");
@@ -480,8 +483,8 @@
     }, 260);
   };
 
-  // "Settled" means the exact entity has an answer the app now shows: ready, or a
-  // definitive not-found. Either one removes the section and the overlay; only the first one counts.
+  // The app can take over once it paints the exact entity, a definitive not-found
+  // screen, or the sign-in page that interrupted startup.
   // Ruling 62: after a wish, focus goes to the app host when the host takes it. The script adds no tabindex and
   // changes no host attribute; where nothing in the host takes focus, focus stays where the hand-over leaves it.
   const moveFocusToHost = () => {
@@ -515,6 +518,14 @@
   globalThis.addEventListener("kubus:public-entity-resolved", (event) => {
     if (!failureShown && !entityIsReady && isExpectedEntity(event.detail)) {
       settleTakeover("resolved", "public_entity_resolved");
+    }
+  });
+  globalThis.addEventListener("kubus:public-sign-in-ready", () => {
+    // Flutter's browser URL update and the sign-in screen's first frame may
+    // arrive in either order. The event is emitted only by the active sign-in route.
+    const path = globalThis.location.pathname;
+    if (!entityIsReady && (path === expected.path || path === "/sign-in")) {
+      settleTakeover("sign-in", "public_sign_in_ready");
     }
   });
   globalThis.addEventListener("kubus:public-entity-route-parsed", (event) => {

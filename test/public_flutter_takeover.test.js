@@ -842,6 +842,35 @@ test('a resolved signal after the exact entity is ready changes nothing', () => 
   assert.equal(page.marks.includes('public_entity_ready'), true);
 });
 
+test('a painted sign-in page takes over even when the entity never becomes ready', () => {
+  for (const pathname of [pathFor('en'), '/sign-in']) {
+    const page = buildPage('en', { reducedMotion: false });
+    page.global.kubusPublicTakeover.engineReady();
+    assert.equal(page.host.style.opacity, '0', 'the pending Flutter frame cannot show through SSR');
+
+    page.global.location.pathname = pathname;
+    page.global.dispatchEvent(new page.global.CustomEvent('kubus:public-sign-in-ready'));
+    page.advance(340);
+
+    assert.equal(page.classes.has('kubus-takeover-complete'), true);
+    assert.equal(page.host.style.opacity, '');
+    assert.equal(page.host.inert, false);
+    assert.equal(page.publicDocument.inert, true);
+    assert.equal(page.status, null);
+    assert.equal(page.marks.includes('public_sign_in_ready'), true);
+    assert.equal(page.marks.includes('public_entity_ready'), false);
+  }
+});
+
+test('a sign-in signal on an unrelated route leaves the SSR page in place', () => {
+  const page = buildPage('sl');
+  page.global.location.pathname = '/main';
+  page.global.dispatchEvent(new page.global.CustomEvent('kubus:public-sign-in-ready'));
+  assert.equal(page.classes.has('kubus-takeover-active'), false);
+  assert.equal(page.host.inert, true);
+  assert.equal(page.publicDocument.inert, false);
+});
+
 test('pending: the SSR document is live, the app host is inert, and a link click is not intercepted', () => {
   for (const locale of ['en', 'sl']) {
     const page = buildPage(locale, { bootstrapElement: true });
