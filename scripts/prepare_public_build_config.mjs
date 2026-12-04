@@ -10,6 +10,25 @@ const required = [
   'KUBUS_GOOGLE_IOS_CLIENT_ID',
 ];
 const optional = ['KUBUS_WALLETCONNECT_PROJECT_ID'];
+const buildProfile = (process.env.KUBUS_BUILD_PROFILE || '').trim();
+if (!['store', 'web'].includes(buildProfile)) {
+  console.error('KUBUS_BUILD_PROFILE is required and must be store or web.');
+  process.exit(1);
+}
+if (buildProfile === 'store') {
+  if (process.env.KUBUS_WEB3_ENABLED !== 'false') {
+    console.error(
+      'KUBUS_WEB3_ENABLED must be exactly false for the store build profile.',
+    );
+    process.exit(1);
+  }
+  if ((process.env.KUBUS_WALLETCONNECT_PROJECT_ID || '').trim()) {
+    console.error(
+      'KUBUS_WALLETCONNECT_PROJECT_ID must be absent for the store build profile.',
+    );
+    process.exit(1);
+  }
+}
 const analyticsBuildEnabled = (process.env.KUBUS_ANALYTICS_APP_ENABLED || 'true')
   .trim()
   .toLowerCase();
@@ -115,8 +134,13 @@ if ((process.env.KUBUS_REQUIRE_STAGING_BACKEND || '').trim() === 'true') {
 
 const values = Object.fromEntries([
   ...required.map((name) => [name, process.env[name].trim()]),
-  ...optional.map((name) => [name, (process.env[name] || '').trim()]),
+  ...(buildProfile === 'web'
+    ? optional.map((name) => [name, (process.env[name] || '').trim()])
+    : []),
 ]);
+// Store builds must disable every Web3 feature. Web builds explicitly preserve
+// today's real-facade/devnet behavior even when the variable is unset.
+values.KUBUS_WEB3_ENABLED = buildProfile === 'store' ? false : true;
 const suppliedBuildMetadata = Object.fromEntries(
   buildMetadata.map((name) => [name, (process.env[name] || '').trim()]),
 );

@@ -15,7 +15,6 @@ import 'providers/chat_provider.dart';
 import 'providers/glass_capabilities_provider.dart';
 import 'providers/app_mode_provider.dart';
 import 'providers/profile_provider.dart';
-import 'providers/web3provider.dart';
 import 'providers/themeprovider.dart';
 import 'features/map/session/kubus_map_session_memory.dart';
 import 'features/map/shared/map_entry_camera.dart';
@@ -26,7 +25,6 @@ import 'providers/artwork_drafts_provider.dart';
 import 'providers/artwork_ar_config_provider.dart';
 import 'providers/promotion_provider.dart';
 import 'providers/institution_provider.dart';
-import 'providers/dao_provider.dart';
 import 'providers/wallet_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/recent_activity_provider.dart';
@@ -74,6 +72,7 @@ import 'providers/spatial_capture_provider.dart';
 import 'providers/spatial_library_provider.dart';
 import 'providers/availability_operator_provider.dart';
 import 'core/app_initializer.dart';
+import 'core/web3_provider_composition.dart';
 import 'core/browser_entry_router.dart';
 import 'core/browser_history_step.dart';
 import 'core/public_entry_navigation.dart';
@@ -119,7 +118,6 @@ import 'services/solana_wallet_service.dart';
 import 'services/socket_service.dart';
 import 'services/backend_api_service.dart';
 import 'services/diagnostics/unhandled_error_reporter.dart';
-import 'services/public_action_outbox_service.dart';
 import 'services/public_fallback_service.dart';
 import 'services/telemetry/telemetry_route_observer.dart';
 import 'services/telemetry/telemetry_service.dart';
@@ -499,11 +497,12 @@ class _AppLauncherState extends State<AppLauncher> {
             );
           }
 
+          final web3Composition = Web3ProviderComposition(
+            enabled: AppConfig.web3Enabled,
+          );
           return MultiProvider(
             providers: [
-              Provider<SolanaWalletService>(
-                create: (_) => SolanaWalletService(),
-              ),
+              ...web3Composition.foundationProviders,
               // Main mobile shell tab state (also used by deep-link flows).
               ChangeNotifierProvider(create: (context) => MainTabProvider()),
               // Marker deep links open inside the already-mounted MapScreen.
@@ -570,7 +569,9 @@ class _AppLauncherState extends State<AppLauncher> {
               ChangeNotifierProvider(create: (context) => PlatformProvider()),
               ChangeNotifierProvider(
                 create: (context) => WalletProvider(
-                  solanaWalletService: context.read<SolanaWalletService>(),
+                  solanaWalletService: web3Composition.enabled
+                      ? context.read<SolanaWalletService>()
+                      : null,
                 ),
               ),
               ChangeNotifierProxyProvider<WalletProvider, ProfileProvider>(
@@ -799,51 +800,9 @@ class _AppLauncherState extends State<AppLauncher> {
                   return provider;
                 },
               ),
-              ChangeNotifierProxyProvider<WalletProvider, DAOProvider>(
-                create: (context) => DAOProvider(
-                  solanaWalletService: context.read<SolanaWalletService>(),
-                ),
-                update: (context, walletProvider, daoProvider) {
-                  final provider = daoProvider ??
-                      DAOProvider(
-                        solanaWalletService:
-                            context.read<SolanaWalletService>(),
-                      );
-                  provider.bindWalletProvider(walletProvider);
-                  return provider;
-                },
-              ),
+              ...web3Composition.walletDependentProviders,
               ChangeNotifierProvider<InstitutionProvider>(
                 create: (context) => InstitutionProvider(),
-              ),
-              ListenableProxyProvider2<SolanaWalletService, WalletProvider,
-                  PublicActionOutboxService>(
-                lazy: false,
-                create: (context) => PublicActionOutboxService(),
-                update: (context, solanaWalletService, walletProvider, outbox) {
-                  final service = outbox ?? PublicActionOutboxService();
-                  service.bindSigner(
-                    walletService: solanaWalletService,
-                    walletAddressResolver: () =>
-                        walletProvider.currentWalletAddress,
-                  );
-                  unawaited(service.initialize());
-                  return service;
-                },
-              ),
-              ChangeNotifierProxyProvider<WalletProvider, Web3Provider>(
-                create: (context) => Web3Provider(
-                  solanaWalletService: context.read<SolanaWalletService>(),
-                ),
-                update: (context, walletProvider, web3Provider) {
-                  final provider = web3Provider ??
-                      Web3Provider(
-                        solanaWalletService:
-                            context.read<SolanaWalletService>(),
-                      );
-                  provider.bindWalletProvider(walletProvider);
-                  return provider;
-                },
               ),
               ChangeNotifierProxyProvider2<ProfileProvider, WalletProvider,
                   AttendanceProvider>(

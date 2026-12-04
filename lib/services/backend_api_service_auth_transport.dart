@@ -66,6 +66,13 @@ extension BackendApiAuthTransport on BackendApiService {
   Future<WalletAuthChallengeDto> requestWalletAuthChallenge(
     String walletAddress,
   ) async {
+    if (!AppConfig.web3Enabled) {
+      throw const BackendApiRequestException(
+        statusCode: 501,
+        path: '/api/auth/challenge',
+        body: 'Wallet sign-in is unavailable in this build.',
+      );
+    }
     final normalizedWallet = walletAddress.trim();
     if (normalizedWallet.isEmpty) {
       throw ArgumentError('walletAddress cannot be empty');

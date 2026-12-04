@@ -155,6 +155,10 @@ class PublicActionOutboxService extends ChangeNotifier {
         signerWallet == resolvedWallet;
   }
 
+  @visibleForTesting
+  bool get hasSignerBindingForTesting =>
+      _walletService != null && _walletAddressResolver != null;
+
   Future<void> initialize() {
     final existing = _initializeFuture;
     if (existing != null) return existing;
@@ -181,6 +185,7 @@ class PublicActionOutboxService extends ChangeNotifier {
     required SolanaWalletService walletService,
     required String? Function() walletAddressResolver,
   }) {
+    if (!AppConfig.web3Enabled) return;
     _walletService = walletService;
     _walletAddressResolver = walletAddressResolver;
   }

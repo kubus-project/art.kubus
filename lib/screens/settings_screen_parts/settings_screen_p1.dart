@@ -86,7 +86,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
   }
 
   Widget _buildUserSection(AppLocalizations l10n) {
-    final web3Provider = Provider.of<Web3Provider>(context);
+    final web3Provider = Provider.of<Web3Provider?>(context);
     final walletProvider = Provider.of<WalletProvider>(context);
     final profileProvider = Provider.of<ProfileProvider>(context);
     final access = WalletSessionAccessSnapshot.fromProviders(
@@ -126,7 +126,8 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                   ),
                 ),
                 const SizedBox(height: KubusSpacing.xxs),
-                if (walletProvider.hasWalletIdentity) ...[
+                if (web3Provider != null &&
+                    walletProvider.hasWalletIdentity) ...[
                   Text(
                     web3Provider.formatAddress(
                       walletProvider.currentWalletAddress ?? '',

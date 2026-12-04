@@ -597,7 +597,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   children: [
                     _buildStatsCards(),
                     SizedBox(height: spacing),
-                    _buildWeb3Section(),
+                    if (AppConfig.web3Enabled) _buildWeb3Section(),
                   ],
                 ),
               ),
@@ -626,7 +626,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // the cultural content, never as the landing experience.
     if (!desktopGuidedLayout) {
       sections.add(SizedBox(height: spacing));
-      sections.add(animated(_buildWeb3Section()));
+      if (AppConfig.enableWeb3) {
+        sections.add(animated(_buildWeb3Section()));
+      }
     }
     sections.add(SizedBox(height: spacing));
     sections.add(animated(const SupportSectionCard()));
@@ -636,7 +638,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   Widget _buildAppBar(String headerDisplayName) {
     final profileProvider = Provider.of<ProfileProvider>(context);
-    final web3Provider = Provider.of<Web3Provider>(context);
+    final web3Provider = Provider.of<Web3Provider?>(context);
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -644,7 +646,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final user = profileProvider.currentUser;
     final isArtist = user?.isArtist ?? false;
     final isInstitution = user?.isInstitution ?? false;
-    final networkName = web3Provider.currentNetwork.trim();
+    final networkName = web3Provider?.currentNetwork.trim() ?? '';
+    final walletAddress = web3Provider?.walletAddress ?? '';
+    final formattedWalletAddress = walletAddress.length > 10
+        ? '${walletAddress.substring(0, 6)}...${walletAddress.substring(walletAddress.length - 4)}'
+        : walletAddress;
     final networkLabel = networkName.isEmpty
         ? l10n.commonNotAvailableShort
         : networkName.toUpperCase();
@@ -708,7 +714,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                   isInstitution: isInstitution,
                                   compact: true,
                                   footer: user != null &&
-                                          web3Provider.hasWalletIdentity
+                                          walletAddress.isNotEmpty
                                       ? Wrap(
                                           spacing: KubusSpacing.sm,
                                           runSpacing: KubusSpacing.xxs,
@@ -723,8 +729,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                   KubusRadius.sm,
                                                 ),
                                                 onTap: () => _copyWalletAddress(
-                                                  web3Provider.walletAddress,
-                                                ),
+                                                    walletAddress),
                                                 child: Padding(
                                                   padding: const EdgeInsets
                                                       .symmetric(
@@ -737,11 +742,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                         MainAxisSize.min,
                                                     children: [
                                                       Text(
-                                                        web3Provider
-                                                            .formatAddress(
-                                                          web3Provider
-                                                              .walletAddress,
-                                                        ),
+                                                        formattedWalletAddress,
                                                         style: KubusTextStyles
                                                             .navMetaLabel
                                                             .copyWith(

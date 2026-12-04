@@ -2792,7 +2792,7 @@ class _ARScreenState extends State<ARScreen>
 
     final artworkProvider = context.read<ArtworkProvider>();
     final institutionProvider = context.read<InstitutionProvider>();
-    final daoProvider = context.read<DAOProvider>();
+    final daoProvider = context.read<DAOProvider?>();
 
     const allowedSubjectTypes = [MarkerSubjectType.artwork];
 
@@ -2804,7 +2804,7 @@ class _ARScreenState extends State<ARScreen>
           exhibitions: const [],
           institutions: institutionProvider.institutions,
           events: institutionProvider.events.whereType<KubusEvent>().toList(),
-          delegates: daoProvider.delegates,
+          delegates: daoProvider?.delegates ?? const [],
         ),
     };
 

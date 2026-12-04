@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../core/app_navigator.dart' show AppStartupGate, appNavigatorKey;
 import '../core/mobile_shell_registry.dart';
 import '../core/startup_trace.dart';
+import '../config/config.dart';
 import '../services/auth/auth_deep_link_parser.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../utils/share_deep_link_navigation.dart';
@@ -152,7 +153,9 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
     if (raw.isEmpty) return;
 
     if (ExternalWalletSignerService.instance.isWalletReturnUri(uri)) {
-      unawaited(_walletProvider?.dispatchExternalWalletReturn(uri));
+      if (AppConfig.web3Enabled) {
+        unawaited(_walletProvider?.dispatchExternalWalletReturn(uri));
+      }
       return;
     }
 

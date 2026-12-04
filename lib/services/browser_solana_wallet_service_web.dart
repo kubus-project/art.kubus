@@ -5,9 +5,9 @@ import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
-import 'package:bs58/bs58.dart' as bs58;
+import 'package:kubus_web3_runtime/bs58.dart' as bs58;
 import 'package:flutter/foundation.dart';
-import 'package:solana/encoder.dart';
+import 'package:kubus_web3_runtime/encoder.dart';
 import 'package:web/web.dart' as web;
 
 import 'browser_solana_wallet_service.dart';

@@ -13,6 +13,7 @@ import '../../../models/ar_config.dart';
 import '../../../providers/artwork_ar_config_provider.dart';
 import '../../../providers/artwork_provider.dart';
 import '../../../providers/profile_provider.dart';
+import '../../../providers/wallet_provider.dart';
 import '../../../providers/web3provider.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/design_tokens.dart';
@@ -96,10 +97,13 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
 
   String _resolveWalletAddress(BuildContext context) {
     final profileProvider = context.read<ProfileProvider>();
-    final web3Provider = context.read<Web3Provider>();
+    final walletProvider = context.read<WalletProvider?>();
+    final web3Provider = context.read<Web3Provider?>();
     return WalletUtils.coalesce(
       walletAddress: profileProvider.currentUser?.walletAddress,
-      wallet: web3Provider.walletAddress,
+      wallet: walletProvider?.currentWalletAddress ??
+          web3Provider?.walletAddress ??
+          '',
     );
   }
 

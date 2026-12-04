@@ -19,6 +19,7 @@ import '../../../providers/artwork_drafts_provider.dart';
 import '../../../providers/collab_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/tile_providers.dart';
+import '../../../providers/wallet_provider.dart';
 import '../../../providers/web3provider.dart';
 import '../../../models/collectible.dart';
 import '../../../services/nft_minting_service.dart';
@@ -169,10 +170,13 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
 
   String _resolveWalletAddress(BuildContext context) {
     final profileProvider = context.read<ProfileProvider>();
-    final web3Provider = context.read<Web3Provider>();
+    final walletProvider = context.read<WalletProvider?>();
+    final web3Provider = context.read<Web3Provider?>();
     return WalletUtils.coalesce(
       walletAddress: profileProvider.currentUser?.walletAddress,
-      wallet: web3Provider.walletAddress,
+      wallet: walletProvider?.currentWalletAddress ??
+          web3Provider?.walletAddress ??
+          '',
     );
   }
 
