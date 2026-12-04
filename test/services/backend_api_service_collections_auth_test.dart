@@ -152,7 +152,7 @@ void main() {
     final fallbackService = PublicFallbackService();
     await fallbackService.resetForTesting();
     for (var i = 0; i < AppConfig.backendOutageFailureThreshold; i += 1) {
-      fallbackService.recordDualBackendFailure();
+      fallbackService.recordBackendFailure();
     }
 
     final api = BackendApiService();
@@ -165,8 +165,7 @@ void main() {
     expect(result.single['id'], 'self-collection');
   });
 
-  test(
-      'getCollections generic 500 does not increment outage counters or switch to standby',
+  test('getCollections generic 500 does not increment primary outage counters',
       () async {
     final requests = <http.Request>[];
     final fallbackService = PublicFallbackService();
@@ -191,18 +190,17 @@ void main() {
 
     expect(result, isEmpty);
     expect(fallbackService.mode, AppRuntimeMode.live);
-    expect(fallbackService.consecutiveDualFailures, 0);
+    expect(fallbackService.consecutiveBackendFailures, 0);
     expect(requests, isNotEmpty);
     expect(
       requests.every((request) =>
           request.url.host == Uri.parse(AppConfig.baseApiUrl).host),
       isTrue,
-      reason:
-          'Generic 500 responses should not be treated as dual-backend outage signals.',
+      reason: 'Generic 500 responses are not outage signals.',
     );
   });
 
-  test('queueable mutation failures do not increment dual-backend outages',
+  test('queueable mutation failures do not increment primary outage counters',
       () async {
     final fallbackService = PublicFallbackService();
     final outboxService = PublicActionOutboxService();
@@ -231,13 +229,12 @@ void main() {
     final likes = await api.likeArtwork('art-queue-1');
     expect(likes, isNull);
 
-    expect(fallbackService.consecutiveDualFailures, 0);
+    expect(fallbackService.consecutiveBackendFailures, 0);
     expect(fallbackService.mode, AppRuntimeMode.live);
     expect(outboxService.queuedActionCount, 1);
   });
 
-  test('queueable writes preserve primary 4xx instead of queuing via standby',
-      () async {
+  test('queueable writes preserve primary 4xx instead of queuing', () async {
     final requests = <http.Request>[];
     final outboxService = PublicActionOutboxService();
     final api = BackendApiService();
@@ -258,7 +255,7 @@ void main() {
       return http.Response(
         jsonEncode(<String, Object?>{
           'success': false,
-          'error': 'standby unavailable',
+          'error': 'unexpected second response',
         }),
         503,
         headers: const <String, String>{'content-type': 'application/json'},
@@ -295,7 +292,7 @@ void main() {
     await outboxService.initialize();
 
     for (var i = 0; i < AppConfig.backendOutageFailureThreshold; i += 1) {
-      fallbackService.recordDualBackendFailure();
+      fallbackService.recordBackendFailure();
     }
 
     await expectLater(
@@ -329,7 +326,7 @@ void main() {
     }));
 
     for (var i = 0; i < AppConfig.backendOutageFailureThreshold; i += 1) {
-      fallbackService.recordDualBackendFailure();
+      fallbackService.recordBackendFailure();
     }
 
     await expectLater(

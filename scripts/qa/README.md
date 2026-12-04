@@ -54,9 +54,8 @@ Signed-in browser QA runs only against a local backend with synthetic data. The 
 are code in `scripts/qa/staging/` and are tested by `isolation.test.mjs` (CI guardrails
 job):
 
-- The web client reads `BACKEND_BASE_URL` and fails over to `BACKEND_STANDBY_BASE_URL`;
-  both default to production. `KUBUS_BACKEND_URL` alone does not move it. A staging build
-  pins all three:
+- The web client reads `BACKEND_BASE_URL`, which defaults to production.
+  `KUBUS_BACKEND_URL` alone does not move it. A staging build pins both API-selecting defines:
 
   ```powershell
   $env:KUBUS_STAGING_API_ORIGIN='http://127.0.0.1:53101'
@@ -65,7 +64,7 @@ job):
   ```
 
   It refuses to run without a loopback origin and fails if `build/web/main.dart.js`
-  names `api.kubus.site` or `bapi.kubus.site`.
+  names the production API host `api.kubus.site`.
 - `launch_backend.mjs --backend <checkout> --private <dir outside the repo> --database-url
   postgresql://...@127.0.0.1:<port>/<db>` starts the backend with `LISTEN_HOST=127.0.0.1`
   (art.kubus-backend #100). The child environment is built from an allowlist. The launcher
@@ -82,17 +81,10 @@ job):
 - The defines file may carry only known public keys (`STAGING_PUBLIC_DEFINE_KEYS`); an
   unknown key fails the build and the preflight.
 
-The admin dev server already binds `127.0.0.1:5174` (`vite.config.ts` in admin.kubus), but its
-API, failover and HA-panel probes default to production. Start it with all four pinned:
-
-```powershell
-$env:VITE_API_BASE_URL='http://127.0.0.1:53101'; $env:VITE_API_FALLBACK_BASE_URL=$env:VITE_API_BASE_URL
-$env:VITE_HA_PRIMARY_BASE_URL=$env:VITE_API_BASE_URL; $env:VITE_HA_STANDBY_BASE_URL=$env:VITE_API_BASE_URL
-node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5174 --strictPort
-```
-
-The launcher also pins `ADMIN_MONITOR_TARGETS` (the backend's status monitor probes the
-production sites by default), `PUBLIC_API_URL`, `APP_URL` and `SEO_PUBLIC_BASE_URL`.
+The admin dev server binds `127.0.0.1:5174` (`vite.config.ts` in admin.kubus).
+Use the admin repository's current local preview instructions for its client
+configuration. The staging launcher pins `ADMIN_MONITOR_TARGETS`, `PUBLIC_API_URL`,
+`APP_URL` and `SEO_PUBLIC_BASE_URL` so backend probes and public links stay local.
 
 ## Guest-first entry QA
 

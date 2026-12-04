@@ -14,7 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Invite list API that fails with whatever [failure] holds, or returns
 /// [inbox]. Only the inbox calls are exercised here.
-class _ScriptedCollabApi implements CollabApi {
+class _ScriptedCollaborationApi implements CollaborationApi {
   Object? failure;
   List<CollabInvite> inbox = const <CollabInvite>[];
   int listCalls = 0;
@@ -52,13 +52,13 @@ BackendApiRequestException _status(int code) => BackendApiRequestException(
       body: '{"error":"raw-backend-detail $code"}',
     );
 
-Future<(CollabProvider, _ScriptedCollabApi, List<String>)> _pumpInbox(
+Future<(CollabProvider, _ScriptedCollaborationApi, List<String>)> _pumpInbox(
   WidgetTester tester, {
   Object? failure,
   List<CollabInvite> inbox = const <CollabInvite>[],
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
-  final api = _ScriptedCollabApi()
+  final api = _ScriptedCollaborationApi()
     ..failure = failure
     ..inbox = inbox;
   final provider = CollabProvider(api: api);

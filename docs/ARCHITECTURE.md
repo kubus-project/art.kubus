@@ -50,19 +50,20 @@ secure-store/device and deployed browser behavior require separate acceptance.
 
 ## Deployment and public fallback invariants
 
-The recorded deployment model uses Oracle writable primary, home standby backend
-and a DNSLink/IPFS public snapshot fallback. Revalidate live roles before operational
-work; topology prose does not authorize failover or destructive recovery. The stable
-snapshot pointer `ipns://public.kubus.site/public-index.json` is DNSLink-backed: the
-writable backend updates `_dnslink.public.kubus.site`, and gateways resolve it through
+The production client uses the Oracle API at `https://api.kubus.site` as its sole
+backend origin. When that API is unavailable, the app may serve eligible public data
+from the DNSLink/IPFS snapshot in read-only mode; writes remain unavailable or queued
+for replay to the same API. The stable snapshot pointer
+`ipns://public.kubus.site/public-index.json` is DNSLink-backed: the writable backend
+updates `_dnslink.public.kubus.site`, and gateways resolve it through
 `/ipns/public.kubus.site/...`. Do not reintroduce retired `cloudflare-ipfs.com` URLs.
 
 `GET /health/ready` is process/container health; `GET /health/writable` is writable-role
-health. The recorded Oracle HTTPS boundary uses reverse-proxy Cloudflare Origin CA;
-home uses HTTP behind Cloudflare Tunnel. HA images bake PostgreSQL and nginx config;
-the `artkubus-nginx-ssl` volume holds the Oracle secret. Preserve these constraints
-unless a separately reviewed deployment change updates the actual infrastructure.
-Never print secrets or infer primary/standby health from frontend CI.
+health. The recorded Oracle HTTPS boundary uses reverse-proxy Cloudflare Origin CA.
+HA images bake PostgreSQL and nginx config; the `artkubus-nginx-ssl` volume holds the
+Oracle secret. Preserve these constraints unless a separately reviewed deployment
+change updates the actual infrastructure. Never print secrets or infer server health
+from frontend CI.
 
 ## Retained fallback and hardening constraints
 

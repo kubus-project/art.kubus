@@ -180,7 +180,7 @@ Future<http.Response?> _backendApiSendQueueablePublicAction(
   http.Response? response;
   Object? error;
   try {
-    response = await service._sendWriteWithFailover(
+    response = await service._sendWrite(
       method,
       path,
       includeAuth: true,

@@ -491,7 +491,6 @@ void main() {
         return http.Response(
             jsonEncode({
               'code': 'NODE_NOT_WRITABLE',
-              'preferredWriteBaseUrl': 'https://bapi.kubus.site'
             }),
             503);
       }));

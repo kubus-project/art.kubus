@@ -12,7 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/account_session_fixture.dart';
 
-class _FakeCollabApi implements CollabApi {
+class _FakeCollaborationApi implements CollaborationApi {
   @override
   String? getAuthToken() => 'token';
 
@@ -98,7 +98,7 @@ void main() {
       path: '/api/collab/invites',
       body: 'jwt expired',
     );
-    final api = _FakeCollabApi()..listFailure = unauthorized;
+    final api = _FakeCollaborationApi()..listFailure = unauthorized;
     final provider = CollabProvider(api: api);
     addTearDown(provider.dispose);
 
@@ -137,7 +137,7 @@ void main() {
       status: 'pending',
     );
 
-    final api = _FakeCollabApi()
+    final api = _FakeCollaborationApi()
       ..inbox = <CollabInvite>[invite]
       ..acceptCompleter = Completer<void>();
 
@@ -176,7 +176,7 @@ void main() {
       path: '/api/collab/invites/invite_failed/accept',
       body: 'temporarily unavailable',
     );
-    final api = _FakeCollabApi()
+    final api = _FakeCollaborationApi()
       ..inbox = <CollabInvite>[invite]
       ..acceptCompleter = Completer<void>();
     final provider = CollabProvider(api: api);
@@ -216,7 +216,7 @@ void main() {
       status: 'pending',
     );
 
-    final api = _FakeCollabApi()
+    final api = _FakeCollaborationApi()
       ..inbox = <CollabInvite>[invite]
       ..declineCompleter = Completer<void>();
 
@@ -240,7 +240,7 @@ void main() {
   test('a background collaborator refresh keeps its failure and throws nothing',
       () async {
     SharedPreferences.setMockInitialValues({});
-    final api = _FakeCollabApi()
+    final api = _FakeCollaborationApi()
       ..collaboratorsFailure = const BackendApiRequestException(
         statusCode: 503,
         path: '/api/collab/artwork/a1/members',
@@ -284,7 +284,8 @@ void main() {
           updatedAt: DateTime(2026),
         );
 
-    Future<CollabProvider> bind(_FakeCollabApi api, ProfileProvider p) async {
+    Future<CollabProvider> bind(
+        _FakeCollaborationApi api, ProfileProvider p) async {
       final provider = CollabProvider(api: api);
       addTearDown(provider.dispose);
       provider.bindProfileProvider(p);
@@ -297,7 +298,7 @@ void main() {
 
     test('a walletless signed-in artist loads their invites', () async {
       SharedPreferences.setMockInitialValues({});
-      final api = _FakeCollabApi()..inbox = <CollabInvite>[invite];
+      final api = _FakeCollaborationApi()..inbox = <CollabInvite>[invite];
 
       final provider =
           await bind(api, ProfileProvider()..setCurrentUser(profile()));
@@ -307,7 +308,7 @@ void main() {
 
     test('a wallet artist still loads their invites', () async {
       SharedPreferences.setMockInitialValues({});
-      final api = _FakeCollabApi()..inbox = <CollabInvite>[invite];
+      final api = _FakeCollaborationApi()..inbox = <CollabInvite>[invite];
 
       final provider = await bind(
         api,
@@ -322,7 +323,7 @@ void main() {
 
     test('a walletless profile row id is not an account identity', () async {
       SharedPreferences.setMockInitialValues({});
-      final api = _FakeCollabApi()..inbox = <CollabInvite>[invite];
+      final api = _FakeCollaborationApi()..inbox = <CollabInvite>[invite];
       final row = UserProfile(
         id: 'e10d1421-019f-481a-8065-637f1fad53ed',
         walletAddress: '',
@@ -341,7 +342,7 @@ void main() {
 
     test('a guest has no inbox', () async {
       SharedPreferences.setMockInitialValues({});
-      final api = _FakeCollabApi()..inbox = <CollabInvite>[invite];
+      final api = _FakeCollaborationApi()..inbox = <CollabInvite>[invite];
 
       final provider = await bind(api, ProfileProvider());
 
@@ -350,7 +351,7 @@ void main() {
 
     test('a locally invented profile id is not an identity', () async {
       SharedPreferences.setMockInitialValues({});
-      final api = _FakeCollabApi()..inbox = <CollabInvite>[invite];
+      final api = _FakeCollaborationApi()..inbox = <CollabInvite>[invite];
       final placeholder = UserProfile(
         id: 'profile_e10d1421',
         walletAddress: '',
