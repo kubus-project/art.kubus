@@ -40,6 +40,8 @@ Map<String, Object?> _payload({
   Map<String, Object?>? logoAttribution,
   Map<String, Object?>? visitorAccess,
   int activeEvents = 0,
+  int artworkViews = 0,
+  int totalVisitors = 0,
 }) {
   return {
     'id': 'inst-layout',
@@ -66,9 +68,9 @@ Map<String, Object?> _payload({
     if (logoAttribution != null) 'logoAttribution': logoAttribution,
     if (visitorAccess != null) 'visitorAccess': visitorAccess,
     'stats': {
-      'totalVisitors': 0,
+      'totalVisitors': totalVisitors,
       'activeEvents': activeEvents,
-      'artworkViews': 0,
+      'artworkViews': artworkViews,
       'revenue': 0,
       'visitorGrowth': 0,
       'revenueGrowth': 0,
@@ -345,17 +347,34 @@ void main() {
     expect(find.text('Painting'), findsOneWidget);
   });
 
-  testWidgets('stats appear only when at least one value is non-zero',
+  testWidgets('stats show artwork views and visitors only when non-zero',
       (tester) async {
     var errors = await _pump(tester, institution: _payload());
     expect(errors, isEmpty);
+    expect(find.text('Artwork views'), findsNothing);
+    expect(find.text('Visitors'), findsNothing);
     expect(find.text('Active events'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     errors = await _pump(tester, institution: _payload(activeEvents: 2));
     expect(errors, isEmpty);
+    expect(find.text('Artwork views'), findsNothing);
+    expect(find.text('Visitors'), findsNothing);
     expect(find.text('Active events'), findsNothing,
         reason: 'activeEvents is an unsupported placeholder on the API');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    errors = await _pump(tester, institution: _payload(artworkViews: 5));
+    expect(errors, isEmpty);
+    expect(find.text('Artwork views'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
+    expect(find.text('Active events'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    errors = await _pump(tester, institution: _payload(totalVisitors: 3));
+    expect(errors, isEmpty);
+    expect(find.text('Visitors'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
   });
 
   testWidgets('institution events explain that the relation is unsupported',
