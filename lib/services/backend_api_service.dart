@@ -1893,6 +1893,14 @@ class BackendApiService
     return false;
   }
 
+  bool _isConfiguredApiUri(Uri uri) {
+    final base = Uri.tryParse(AppConfig.baseApiUrl);
+    if (base == null) return false;
+    return uri.scheme == base.scheme &&
+        uri.host == base.host &&
+        uri.port == base.port;
+  }
+
   Future<http.Response> _request(
     String method,
     Uri uri, {
@@ -1903,7 +1911,6 @@ class BackendApiService
     bool isIdempotent = false,
     Duration timeout = AppConfig.requestTimeout,
     bool retriedAfterReauth = false,
-    bool replaySafe = false,
     _BoundedBodyRequest? boundedBody,
   }) async {
     assert(boundedBody == null || method.toUpperCase() == 'GET');
@@ -2084,7 +2091,7 @@ class BackendApiService
     // private read stays bounded after a restore.
     if (response.statusCode == 401 &&
         includeAuth &&
-        (isIdempotent || replaySafe) &&
+        isIdempotent &&
         !retriedAfterReauth &&
         requestSessionEpoch == _authSessionEpoch &&
         await _browserSessionRecoverRejectedBearer(
@@ -2099,7 +2106,6 @@ class BackendApiService
         body: body,
         encoding: encoding,
         isIdempotent: isIdempotent,
-        replaySafe: replaySafe,
         timeout: timeout,
         retriedAfterReauth: true,
         boundedBody: boundedBody,
@@ -2127,7 +2133,9 @@ class BackendApiService
             ));
 
     if (!isAuthFailure) {
-      if (_isSuccessStatus(response.statusCode)) {
+      // Only an answer from the configured API counts towards leaving the
+      // snapshot mode: `verifyImageUrl` sends this request to media hosts too.
+      if (_isSuccessStatus(response.statusCode) && _isConfiguredApiUri(uri)) {
         _publicFallbackService.recordBackendSuccess();
       }
 
@@ -2173,7 +2181,6 @@ class BackendApiService
         body: body,
         encoding: encoding,
         isIdempotent: isIdempotent,
-        replaySafe: replaySafe,
         timeout: timeout,
         retriedAfterReauth: true,
         boundedBody: boundedBody,
@@ -2920,7 +2927,6 @@ class BackendApiService
     Object? body,
     Encoding? encoding,
     bool isIdempotent = false,
-    bool replaySafe = false,
     Duration timeout = AppConfig.requestTimeout,
   }) =>
       _request(
@@ -2931,7 +2937,6 @@ class BackendApiService
         body: body,
         encoding: encoding,
         isIdempotent: isIdempotent,
-        replaySafe: replaySafe,
         timeout: timeout,
       );
 
@@ -2944,7 +2949,6 @@ class BackendApiService
     Object? body,
     Encoding? encoding,
     bool isIdempotent = false,
-    bool replaySafe = false,
     Duration timeout = AppConfig.requestTimeout,
   }) {
     final normalizedPath = path.startsWith('/') ? path : '/$path';
@@ -2961,7 +2965,6 @@ class BackendApiService
       body: body,
       encoding: encoding,
       isIdempotent: isIdempotent || normalizedMethod == 'GET',
-      replaySafe: replaySafe,
       timeout: timeout,
     );
   }
