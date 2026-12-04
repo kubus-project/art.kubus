@@ -8,6 +8,8 @@ import 'package:art_kubus/widgets/map/navigation/kubus_walking_navigation_panel.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 const _intent = WalkingNavigationIntent(
   destinationId: 'artwork-1',
@@ -76,6 +78,26 @@ Future<void> _pump(
         ),
       ),
     );
+
+/// Records what the platform is asked to open, so the credit link's default
+/// action is checked down to the launch mode.
+class _RecordingUrlLauncher extends UrlLauncherPlatform {
+  final List<String> urls = <String>[];
+  final List<PreferredLaunchMode> modes = <PreferredLaunchMode>[];
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> canLaunch(String url) async => true;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    urls.add(url);
+    modes.add(options.mode);
+    return true;
+  }
+}
 
 void main() {
   testWidgets('English out-of-coverage state: honest, no retry, handoff kept',
@@ -178,6 +200,42 @@ void main() {
     ));
     await tester.pump();
     expect(opened, 2);
+    semantics.dispose();
+  });
+
+  testWidgets(
+      'the credit link opens the OSM copyright page in the system browser '
+      'by default, by tap and by the screen-reader action', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final launcher = _RecordingUrlLauncher();
+    final original = UrlLauncherPlatform.instance;
+    UrlLauncherPlatform.instance = launcher;
+    addTearDown(() => UrlLauncherPlatform.instance = original);
+    final provider = await _failed(
+      WalkingDirectionsErrorType.outOfCoverage,
+      statusCode: 422,
+    );
+    addTearDown(provider.dispose);
+
+    // No onOpenAttribution: the panel's own default action runs.
+    await _pump(tester, provider);
+
+    await tester.tap(
+      find.text('Route data © OpenStreetMap contributors, ODbL'),
+    );
+    await tester.pump();
+    expect(launcher.urls, <String>['https://www.openstreetmap.org/copyright']);
+    expect(launcher.modes, <PreferredLaunchMode>[
+      PreferredLaunchMode.externalApplication,
+    ]);
+
+    tester.semantics.tap(find.semantics.byLabel(
+      'Route data © OpenStreetMap contributors, ODbL',
+    ));
+    await tester.pump();
+    expect(launcher.urls, hasLength(2));
+    expect(launcher.urls.last, 'https://www.openstreetmap.org/copyright');
+    expect(launcher.modes.last, PreferredLaunchMode.externalApplication);
     semantics.dispose();
   });
 
