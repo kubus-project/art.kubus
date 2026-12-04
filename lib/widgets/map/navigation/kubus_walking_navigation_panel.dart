@@ -1,12 +1,19 @@
+import 'dart:async';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../../../features/map/navigation/walking_navigation_models.dart';
 import '../../../providers/walking_navigation_provider.dart';
 import '../../../utils/design_tokens.dart';
+import '../../../utils/external_link_opener.dart';
 import '../../common/kubus_badge.dart';
 import '../../map_overlay_blocker.dart';
 import '../kubus_map_glass_surface.dart';
+
+/// Where the OpenStreetMap licence (ODbL) notice links to.
+final Uri walkingRouteAttributionUri =
+    Uri.parse('https://www.openstreetmap.org/copyright');
 
 class KubusWalkingNavigationPanel extends StatelessWidget {
   const KubusWalkingNavigationPanel({
@@ -20,6 +27,7 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
     required this.onOpenLocationSettings,
     required this.onUseExternalMaps,
     required this.onViewDestination,
+    this.onOpenAttribution,
   });
 
   final WalkingNavigationProvider navigation;
@@ -31,6 +39,9 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
   final VoidCallback onOpenLocationSettings;
   final VoidCallback onUseExternalMaps;
   final VoidCallback onViewDestination;
+
+  /// Opens the OpenStreetMap copyright page. Defaults to the system browser.
+  final VoidCallback? onOpenAttribution;
 
   @override
   Widget build(BuildContext context) {
@@ -99,10 +110,29 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: KubusSpacing.xs),
-                Text(
-                  l10n.walkingNavigationRouteAttribution,
-                  style: KubusTypography.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                Semantics(
+                  container: true,
+                  link: true,
+                  button: true,
+                  label: l10n.walkingNavigationRouteAttribution,
+                  hint: l10n.walkingNavigationRouteAttributionHint,
+                  excludeSemantics: true,
+                  child: InkWell(
+                    onTap: onOpenAttribution ??
+                        () => unawaited(
+                            openExternalHttpsLink(walkingRouteAttributionUri)),
+                    borderRadius: BorderRadius.circular(KubusRadius.sm),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text(
+                        l10n.walkingNavigationRouteAttribution,
+                        style: KubusTypography.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          decoration: TextDecoration.underline,
+                          decorationColor: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: KubusSpacing.sm),
@@ -138,6 +168,17 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
       ];
     }
     if (navigation.status == WalkingNavigationStatus.error) {
+      if (navigation.isOutOfCoverage) {
+        // Permanent state: the only way forward is the external-maps handoff,
+        // so no retry control is offered.
+        return <Widget>[
+          TextButton.icon(
+            onPressed: onUseExternalMaps,
+            icon: const Icon(Icons.open_in_new),
+            label: Text(l10n.walkingNavigationUseExternalMaps),
+          ),
+        ];
+      }
       final primary = switch (navigation.failureKind) {
         WalkingNavigationFailureKind.locationPermissionDenied =>
           TextButton.icon(
@@ -221,6 +262,8 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
             l10n.walkingNavigationRouteNetworkFailure,
           WalkingNavigationFailureKind.routeMalformed =>
             l10n.walkingNavigationRouteMalformed,
+          WalkingNavigationFailureKind.routeOutOfCoverage =>
+            l10n.walkingNavigationOutOfCoverage,
           null => l10n.walkingNavigationRouteUnavailable,
         };
       case WalkingNavigationStatus.rerouting:

@@ -1,0 +1,180 @@
+import 'package:art_kubus/features/map/navigation/walking_navigation_models.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/walking_navigation_provider.dart';
+import 'package:art_kubus/services/walking_directions_service.dart';
+import 'package:art_kubus/widgets/map/navigation/kubus_walking_navigation_panel.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+const _intent = WalkingNavigationIntent(
+  destinationId: 'artwork-1',
+  destinationLabel: 'Artwork',
+  destination: LatLng(45.65, 13.77),
+);
+
+class _FailingApi implements WalkingDirectionsApi {
+  _FailingApi(this.type, {this.statusCode});
+
+  final WalkingDirectionsErrorType type;
+  final int? statusCode;
+
+  @override
+  Future<WalkingRoute> route({
+    required LatLng origin,
+    required LatLng destination,
+  }) =>
+      Future<WalkingRoute>.error(
+        WalkingDirectionsException('detail',
+            type: type, statusCode: statusCode),
+      );
+
+  @override
+  void dispose() {}
+}
+
+Future<WalkingNavigationProvider> _failed(
+  WalkingDirectionsErrorType type, {
+  int? statusCode,
+}) async {
+  final provider = WalkingNavigationProvider(
+    directionsApi: _FailingApi(type, statusCode: statusCode),
+  );
+  provider.start(_intent);
+  await provider.updatePosition(const LatLng(45.649, 13.768));
+  return provider;
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  WalkingNavigationProvider provider, {
+  Locale locale = const Locale('en'),
+  VoidCallback? onUseExternalMaps,
+  VoidCallback? onRetry,
+  VoidCallback? onOpenAttribution,
+}) =>
+    tester.pumpWidget(
+      MaterialApp(
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: KubusWalkingNavigationPanel(
+            navigation: provider,
+            onEnd: () {},
+            onResume: () {},
+            onRetry: onRetry ?? () {},
+            onAllowLocation: () {},
+            onOpenAppSettings: () {},
+            onOpenLocationSettings: () {},
+            onUseExternalMaps: onUseExternalMaps ?? () {},
+            onViewDestination: () {},
+            onOpenAttribution: onOpenAttribution,
+          ),
+        ),
+      ),
+    );
+
+void main() {
+  testWidgets('English out-of-coverage state: honest, no retry, handoff kept',
+      (tester) async {
+    final provider = await _failed(
+      WalkingDirectionsErrorType.outOfCoverage,
+      statusCode: 422,
+    );
+    addTearDown(provider.dispose);
+    var handoffs = 0;
+
+    await _pump(tester, provider, onUseExternalMaps: () => handoffs += 1);
+
+    expect(find.text("Walking directions aren't available in this area yet."),
+        findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+    expect(find.byIcon(Icons.refresh), findsNothing);
+    expect(find.text('The walking route source could not be reached.'),
+        findsNothing);
+    expect(find.text('Use external maps'), findsOneWidget);
+    await tester.tap(find.text('Use external maps'));
+    expect(handoffs, 1);
+  });
+
+  testWidgets('Slovene out-of-coverage state: honest, no retry, handoff kept',
+      (tester) async {
+    final provider = await _failed(
+      WalkingDirectionsErrorType.outOfCoverage,
+      statusCode: 422,
+    );
+    addTearDown(provider.dispose);
+
+    await _pump(tester, provider, locale: const Locale('sl'));
+
+    expect(find.text('Navodila za hojo na tem območju še niso na voljo.'),
+        findsOneWidget);
+    expect(find.text('Poskusi znova'), findsNothing);
+    expect(find.byIcon(Icons.refresh), findsNothing);
+    expect(find.text('Uporabi zunanje zemljevide'), findsOneWidget);
+  });
+
+  testWidgets('the unavailable state keeps its retry control', (tester) async {
+    final provider = await _failed(
+      WalkingDirectionsErrorType.sourceHttp,
+      statusCode: 503,
+    );
+    addTearDown(provider.dispose);
+    var retries = 0;
+
+    await _pump(tester, provider, onRetry: () => retries += 1);
+
+    expect(find.text('The walking route source could not be reached.'),
+        findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Use external maps'), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    expect(retries, 1);
+  });
+
+  testWidgets('the ODbL credit is a focusable link to the OSM copyright page',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    final provider = await _failed(
+      WalkingDirectionsErrorType.outOfCoverage,
+      statusCode: 422,
+    );
+    addTearDown(provider.dispose);
+    var opened = 0;
+
+    await _pump(tester, provider, onOpenAttribution: () => opened += 1);
+
+    final credit = find.text('Route data © OpenStreetMap contributors, ODbL');
+    expect(credit, findsOneWidget);
+    final data = tester.getSemantics(
+      find.byWidgetPredicate(
+        (widget) => widget is Semantics && widget.properties.link == true,
+      ),
+    );
+    expect(data.flagsCollection.isLink, isTrue);
+    expect(data.label, 'Route data © OpenStreetMap contributors, ODbL');
+    expect(data.hint, contains('OpenStreetMap copyright'));
+    expect(walkingRouteAttributionUri.toString(),
+        'https://www.openstreetmap.org/copyright');
+
+    final inkWell = find.ancestor(of: credit, matching: find.byType(InkWell));
+    expect(tester.widget<InkWell>(inkWell).canRequestFocus, isTrue);
+    await tester.tap(credit);
+    expect(opened, 1);
+    semantics.dispose();
+  });
+
+  testWidgets('the Slovene credit names the ODbL licence', (tester) async {
+    final provider = await _failed(
+      WalkingDirectionsErrorType.outOfCoverage,
+      statusCode: 422,
+    );
+    addTearDown(provider.dispose);
+
+    await _pump(tester, provider, locale: const Locale('sl'));
+
+    expect(find.text('Podatki poti © sodelavci OpenStreetMap, ODbL'),
+        findsOneWidget);
+  });
+}

@@ -8037,6 +8037,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The walking route source returned an invalid response.';
 
   @override
+  String get walkingNavigationOutOfCoverage =>
+      'Walking directions aren\'t available in this area yet.';
+
+  @override
   String get walkingNavigationRetry => 'Retry';
 
   @override
@@ -8079,7 +8083,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walkingNavigationRouteAttribution =>
-      'Route data © OpenStreetMap contributors';
+      'Route data © OpenStreetMap contributors, ODbL';
+
+  @override
+  String get walkingNavigationRouteAttributionHint =>
+      'Opens the OpenStreetMap copyright page in your browser';
 
   @override
   String get artDetailNavigationGoogleMaps => 'Google Maps';

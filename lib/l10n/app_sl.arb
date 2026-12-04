@@ -3024,6 +3024,7 @@
   "walkingNavigationRouteSourceTimeout": "Vir poti za pešce se ni pravočasno odzval.",
   "walkingNavigationRouteNetworkFailure": "Vira poti za pešce ni bilo mogoče doseči.",
   "walkingNavigationRouteMalformed": "Vir poti za pešce je vrnil neveljaven odgovor.",
+  "walkingNavigationOutOfCoverage": "Navodila za hojo na tem območju še niso na voljo.",
   "walkingNavigationRetry": "Poskusi znova",
   "walkingNavigationResume": "Nadaljuj",
   "walkingNavigationEnd": "Končaj",
@@ -3047,7 +3048,8 @@
       }
     }
   },
-  "walkingNavigationRouteAttribution": "Podatki poti © sodelavci OpenStreetMap",
+  "walkingNavigationRouteAttribution": "Podatki poti © sodelavci OpenStreetMap, ODbL",
+  "walkingNavigationRouteAttributionHint": "Odpre stran z avtorskimi pravicami OpenStreetMap v brskalniku",
   "artDetailNavigationGoogleMaps": "Google Zemljevidi",
   "artDetailShowOnMap": "Prikaži na zemljevidu",
   "artDetailNavigationAppleMaps": "Apple Zemljevidi",
