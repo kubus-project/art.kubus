@@ -259,4 +259,40 @@ void main() {
           List<String>.filled(9, Uri.parse(AppConfig.baseApiUrl).host));
     },
   );
+
+  test(
+    'refreshBackendMode never probes a host named by a health response',
+    () async {
+      final requestedHosts = <String>[];
+
+      service.bindHttpClient(
+        MockClient((request) async {
+          requestedHosts.add(request.url.host);
+          if (request.url.path != '/health/writable') {
+            return http.Response('Not Found', 404);
+          }
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'writable': false,
+              'databaseRole': 'replica',
+              'switchRecommended': true,
+              'preferredWriteBaseUrl': 'https://other.example.test',
+              'preferredReadBaseUrl': 'https://other.example.test',
+              'nodeApiBaseUrl': 'https://other.example.test',
+            }),
+            503,
+          );
+        }),
+      );
+
+      for (var i = 0; i < 3; i++) {
+        await service.refreshBackendMode();
+      }
+
+      expect(
+        requestedHosts,
+        List<String>.filled(3, Uri.parse(AppConfig.baseApiUrl).host),
+      );
+    },
+  );
 }

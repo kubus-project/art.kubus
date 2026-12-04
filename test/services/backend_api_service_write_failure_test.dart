@@ -72,6 +72,9 @@ void main() {
           'success': false,
           'error': 'API is not writable',
           'code': 'NODE_NOT_WRITABLE',
+          // A server hint cannot choose where the bearer token is sent.
+          'preferredWriteBaseUrl': 'https://other.example.test',
+          'nodeApiBaseUrl': 'https://other.example.test',
         }),
         503,
         headers: const <String, String>{'content-type': 'application/json'},
