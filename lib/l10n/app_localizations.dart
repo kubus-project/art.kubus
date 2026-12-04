@@ -14029,6 +14029,12 @@ abstract class AppLocalizations {
   /// **'The walking route source returned an invalid response.'**
   String get walkingNavigationRouteMalformed;
 
+  /// No description provided for @walkingNavigationOutOfCoverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Walking directions aren\'t available in this area yet.'**
+  String get walkingNavigationOutOfCoverage;
+
   /// No description provided for @walkingNavigationRetry.
   ///
   /// In en, this message translates to:
@@ -14110,8 +14116,14 @@ abstract class AppLocalizations {
   /// No description provided for @walkingNavigationRouteAttribution.
   ///
   /// In en, this message translates to:
-  /// **'Route data © OpenStreetMap contributors'**
+  /// **'Route data © OpenStreetMap contributors, ODbL'**
   String get walkingNavigationRouteAttribution;
+
+  /// No description provided for @walkingNavigationRouteAttributionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the OpenStreetMap copyright page in your browser'**
+  String get walkingNavigationRouteAttributionHint;
 
   /// No description provided for @artDetailNavigationGoogleMaps.
   ///

@@ -41,6 +41,7 @@ enum WalkingNavigationFailureKind {
   routeTooLong,
   routeSourceTimeout,
   routeNetwork,
+  routeOutOfCoverage,
   routeMalformed,
 }
 

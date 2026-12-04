@@ -8097,6 +8097,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Vir poti za pešce je vrnil neveljaven odgovor.';
 
   @override
+  String get walkingNavigationOutOfCoverage =>
+      'Navodila za hojo na tem območju še niso na voljo.';
+
+  @override
   String get walkingNavigationRetry => 'Poskusi znova';
 
   @override
@@ -8140,7 +8144,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walkingNavigationRouteAttribution =>
-      'Podatki poti © sodelavci OpenStreetMap';
+      'Podatki poti © sodelavci OpenStreetMap, ODbL';
+
+  @override
+  String get walkingNavigationRouteAttributionHint =>
+      'Odpre stran z avtorskimi pravicami OpenStreetMap v brskalniku';
 
   @override
   String get artDetailNavigationGoogleMaps => 'Google Zemljevidi';
