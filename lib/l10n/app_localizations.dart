@@ -15778,7 +15778,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventManagerSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Manage your events'**
+  /// **'Browse events and manage the ones you can edit'**
   String get eventManagerSubtitle;
 
   /// No description provided for @eventManagerStatTotalEvents.
