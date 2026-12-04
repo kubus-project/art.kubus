@@ -9,9 +9,21 @@
 // The shells are derived from the BUILT index.html (base href and sign-in client id already applied), never hand-copied.
 const ORIGIN = 'https://app.kubus.site';
 
+// The hub links of the shell's first paint (web/index.html). The English block is the source; the Slovene
+// shell swaps in these links, so the Slovene page never shows English navigation. All six hub links are here
+// (contract 2.1, ruling 24); the backend Cities hub ships before this web build (contract 9.3 order).
+const SL_HOME_NAV = `<nav id="kubus-home-links" class="kubus-home-links" aria-label="Glavna navigacija">
+    <a href="/sl/umetnine">Umetnine</a>
+    <a href="/sl/umetniki">Umetniki</a>
+    <a href="/sl/institucije">Institucije</a>
+    <a href="/sl/mesta">Mesta</a>
+    <a href="/sl/dogodki">Dogodki</a>
+    <a href="/sl/zemljevid">Zemljevid</a>
+  </nav>`;
+
 const SL = {
   title: 'art.kubus — Odprti zemljevid umetnosti in skupnostna platforma',
-  description: 'Odkrivajte javno umetnost, razstave, umetnike in kulturne prostore na odprtem zemljevidu, ki ga soustvarja skupnost.',
+  description: 'Odkrivaj javno umetnost, razstave, umetnike in kulturne prostore na odprtem zemljevidu, ki ga soustvarja skupnost.',
   imageAlt: 'art.kubus, odprtokodni zemljevid javne umetnosti',
 };
 
@@ -43,6 +55,8 @@ export function localeShell(rootHtml, locale) {
     html = replaceOnce(html, metaPattern('property', 'og:locale:alternate'), '$1en_US$2', 'og:locale:alternate');
     html = replaceOnce(html, metaPattern('name', 'twitter:title'), `$1${SL.title}$2`, 'twitter:title');
     html = replaceOnce(html, metaPattern('name', 'twitter:description'), `$1${SL.description}$2`, 'twitter:description');
+    html = replaceOnce(html, /("@type": "WebSite"[^}]*?"description": ")[^"]*(")/, `$1${SL.description}$2`, 'WebSite description');
+    html = replaceOnce(html, /<nav id="kubus-home-links"[\s\S]*?<\/nav>/, SL_HOME_NAV, 'home links nav');
   }
   return html;
 }

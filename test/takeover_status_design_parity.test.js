@@ -1,8 +1,6 @@
 'use strict';
 
-// The WORLD HANDOFF design lives in the backend (src/services/takeoverStatusDesign.js) and is copied,
-// byte for byte, into web/seo-proxy.php by scripts/sync_takeover_status_design.mjs. The backend test pins the
-// same SHA-256, so a change to one side without the other fails CI on whichever repository is behind.
+// The backend owns the takeover CSS and placeholder markup. This gateway copy is regenerated from the same exports.
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -10,51 +8,59 @@ const path = require('node:path');
 const test = require('node:test');
 
 const SEO_PROXY = path.join(__dirname, '..', 'web', 'seo-proxy.php');
-const DESIGN_SHA256 = '67d5646157a09d963ed6a56de79407cf6246f5923760a904b773549f463c7ce5';
+const DESIGN_SHA256 = '77f09fe3058d73eef40b6dc4f8d494fd5a585b3f072a1fde32543329e09925f3';
 
-// A PHP constant defined as concatenated single-quoted literals (no escapes: the sync script refuses quotes and backslashes).
 const phpConstant = (source, name) => {
   const match = new RegExp(`const ${name} = ([\\s\\S]*?);\\r?\\n`).exec(source);
   assert.ok(match, `${name} exists in seo-proxy.php`);
   return [...match[1].matchAll(/'([^']*)'/g)].map((m) => m[1]).join('');
 };
 
-test('the PHP gateway carries the pinned WORLD HANDOFF design, byte for byte', () => {
+test('the PHP gateway pins the backend takeover CSS and placeholder markup bytes', () => {
   const php = fs.readFileSync(SEO_PROXY, 'utf8');
   const css = phpConstant(php, 'KUBUS_TAKEOVER_STATUS_CSS');
-  const svg = phpConstant(php, 'KUBUS_TAKEOVER_GLOBE_SVG');
-  const hash = crypto.createHash('sha256').update(`${css}\u0000${svg}`).digest('hex');
-  assert.equal(hash, DESIGN_SHA256, 'run scripts/sync_takeover_status_design.mjs <backend> and update both pinned hashes');
+  const markup = phpConstant(php, 'KUBUS_TAKEOVER_STATUS_MARKUP');
+  const hash = crypto.createHash('sha256').update(`${css}\u0000${markup}`).digest('hex');
+  assert.equal(hash, DESIGN_SHA256, 'run scripts/sync_takeover_status_design.mjs <backend> after backend design changes');
 });
 
-test('the PHP gateway section carries the same structure and copy as the backend section', () => {
+test('the shared PHP status template carries the app mark, all substitutions and Part A hooks', () => {
   const php = fs.readFileSync(SEO_PROXY, 'utf8');
-  for (const copy of [
-    'THE WORLD IS OPENING',
-    'Preparing the full interactive experience. You can keep exploring this page while it loads.',
-    'SVET UMETNOSTI SE ODPIRA',
-    'Pripravljamo celotno interaktivno izkušnjo. Med nalaganjem lahko še naprej raziskujete to stran.',
-  ]) {
-    assert.ok(php.includes(copy), `gateway has ${copy}`);
-  }
-  assert.match(php, /\. KUBUS_TAKEOVER_GLOBE_SVG/);
-  assert.match(php, /class="takeover-label"/);
-  assert.match(php, /class="takeover-note"/);
-  assert.match(php, /class="takeover-trace" aria-hidden="true"/);
-  // the same child order as the backend: globe, head (label, message), note, trace, actions
-  const order = ['KUBUS_TAKEOVER_GLOBE_SVG', 'class="takeover-head"', 'class="takeover-label"', 'data-kubus-takeover-message', 'class="takeover-note"', 'class="takeover-trace"', 'data-kubus-takeover-actions'].map((needle) => {
-    const index = php.indexOf(needle, php.indexOf('function takeoverStatusMarkup'));
-    assert.ok(index > 0, `${needle} in the gateway markup`);
-    return index;
-  });
-  assert.deepEqual(order, [...order].sort((x, y) => x - y), 'child order matches the backend');
-  // one live region, on the message only
-  const markup = /function takeoverStatusMarkup[\s\S]*?\n}\n/.exec(php)[0];
-  assert.equal(markup.match(/role="status"/g).length, 1);
-  // label and message sit inside the head wrapper, and the wrapper closes before the note
-  assert.match(
-    markup,
-    /'<span class="takeover-head">'[\s\S]*?class="takeover-label"[\s\S]*?data-kubus-takeover-message[\s\S]*?'<\/span>'\s*\.\s*'<span class="takeover-note">'/,
-    'label and message are inside takeover-head, which closes before the note',
-  );
+  const markup = phpConstant(php, 'KUBUS_TAKEOVER_STATUS_MARKUP');
+  const placeholders = [...new Set([...markup.matchAll(/\{\{([^{}]+)\}\}/g)].map(([, name]) => name))].sort();
+  assert.deepEqual(placeholders, ['appLabel', 'failure', 'href', 'loading', 'locale', 'message', 'opening', 'retry'].sort());
+  assert.match(markup, /data-takeover-mark data-kubus-squares data-member="app" data-solid/);
+  assert.match(markup, /aria-label="app.kubus"/);
+  assert.match(markup, /data-opening-text="\{\{opening\}\}"/);
+  assert.match(markup, /data-app-href="\{\{href\}\}"/);
+  assert.match(markup, /data-kubus-takeover-refresh/);
+  assert.match(markup, /data-kubus-takeover-app/);
+  assert.match(markup, /role="status" aria-live="polite"/);
+  assert.doesNotMatch(markup, /takeover-globe|takeover-trace|takeover-label|takeover-note/);
+
+  const render = /function takeoverStatusMarkup[\s\S]*?\n}\n/.exec(php)?.[0];
+  assert.ok(render, 'the PHP status renderer remains in place');
+  assert.match(render, /defined\('KUBUS_TAKEOVER_STATUS_MARKUP'\)/);
+  assert.match(render, /strtr\(KUBUS_TAKEOVER_STATUS_MARKUP/);
+  for (const placeholder of placeholders) assert.ok(render.includes(`'{{${placeholder}}}'`), `PHP substitutes {{${placeholder}}}`);
+  assert.match(render, /'\{\{appLabel\}\}' => \$copy\['app'\]/);
+  assert.match(render, /KUBUS_TAKEOVER_GLOBE_SVG/, 'the legacy B1 status-rendering branch remains as a fallback');
+});
+
+test('the status panel reserves occupied space and lays out failure controls safely', () => {
+  const css = phpConstant(fs.readFileSync(SEO_PROXY, 'utf8'), 'KUBUS_TAKEOVER_STATUS_CSS');
+  assert.match(css, /position:fixed;inset:auto 0 0/);
+  assert.match(css, /min-height:calc\(55px \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(css, /padding-bottom:var\(--kubus-takeover-band-height,calc\(55px \+ env\(safe-area-inset-bottom\)\)\)/);
+  assert.match(css, /data-state=failed.*min-height:calc\(108px \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(css, /padding-bottom:var\(--kubus-takeover-band-height,calc\(180px \+ env\(safe-area-inset-bottom\)\)\)/);
+  assert.match(css, /@media\(max-width:420px\)/);
+  assert.match(css, /prefers-color-scheme:dark/);
+  assert.doesNotMatch(css, /@keyframes/);
+});
+
+test('PHP gateway error handling remains after the generated design constants', () => {
+  const php = fs.readFileSync(SEO_PROXY, 'utf8');
+  assert.match(php, /function gatewayLocale\(\): string/);
+  assert.match(php, /function sendGatewayError\(int \$status\): void/);
 });

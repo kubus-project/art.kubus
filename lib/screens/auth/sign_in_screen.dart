@@ -13,6 +13,7 @@ import '../../providers/wallet_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/google_auth_service.dart';
 import '../../services/post_auth_coordinator.dart';
+import '../../services/public_entity_takeover_bridge.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../services/passkey_error_mapper.dart';
 import '../../services/wallet_backup_passkey_service.dart';
@@ -106,6 +107,15 @@ class _SignInScreenState extends State<SignInScreen> {
   @override
   void initState() {
     super.initState();
+    if (kIsWeb && !widget.embedded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final route = ModalRoute.of(context);
+        if (route?.isCurrent == true && route?.settings.name == '/sign-in') {
+          dispatchPublicSignInReady();
+        }
+      });
+    }
     final seededEmail = (widget.initialEmail ?? '').trim();
     if (seededEmail.isNotEmpty) {
       _emailController.text = seededEmail;
