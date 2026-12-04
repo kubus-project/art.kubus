@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
-import 'package:bip39/bip39.dart' as bip39;
+import 'package:kubus_web3_runtime/bip39.dart' as bip39;
 import 'package:crypto/crypto.dart' as crypto;
-import 'package:solana/solana.dart';
-import 'package:solana/encoder.dart';
-import 'package:solana/metaplex.dart';
+import 'package:kubus_web3_runtime/solana.dart';
+import 'package:kubus_web3_runtime/encoder.dart';
+import 'package:kubus_web3_runtime/metaplex.dart';
 import '../config/api_keys.dart';
 import '../config/config.dart';
 import '../models/wallet.dart';
@@ -41,6 +41,9 @@ class DerivedKeyPairResult {
 typedef TokenOnChainMetadata = ({String symbol, String name, String uri});
 
 class SolanaWalletService {
+  @visibleForTesting
+  static int debugConstructionCount = 0;
+
   static const String _devnetUrl = ApiKeys.solanaDevnetRpc;
   static const String _testnetUrl = ApiKeys.solanaTestnetRpc;
   static const String _mainnetUrl = ApiKeys.solanaMainnetRpc;
@@ -81,6 +84,10 @@ class SolanaWalletService {
   String _network = ApiKeys.defaultSolanaNetwork; // Use default from API keys
 
   SolanaWalletService() {
+    assert(() {
+      debugConstructionCount += 1;
+      return true;
+    }());
     // Initialize with the configured default network
     switchNetwork(ApiKeys.defaultSolanaNetwork);
   }

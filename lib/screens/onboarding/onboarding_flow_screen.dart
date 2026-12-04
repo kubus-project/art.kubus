@@ -2718,9 +2718,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     if (!mounted || recoveryPassword == null) return;
 
     try {
-      await walletProvider.createEncryptedWalletBackup(
+      final definition = await walletProvider.createEncryptedWalletBackup(
         recoveryPassword: recoveryPassword,
       );
+      if (definition == null) return;
       await _syncWalletBackupRequirement();
       _refreshAuthDerivedSteps();
       if (!mounted) return;
@@ -2760,6 +2761,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       final passkey = await walletProvider.enrollEncryptedWalletBackupPasskey(
         nickname: nickname,
       );
+      if (passkey == null) return;
       await _syncWalletBackupRequirement();
       if (!mounted) return;
       messenger.showKubusSnackBar(

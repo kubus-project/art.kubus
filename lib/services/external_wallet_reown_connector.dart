@@ -10,13 +10,24 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:reown_appkit/reown_appkit.dart';
+import 'package:kubus_web3_runtime/reown_appkit.dart';
 
 import '../config/api_keys.dart';
 import '../config/config.dart';
 import 'external_wallet_modal_connector.dart';
 
-ExternalWalletModalConnector createReownConnector() => _ReownModalConnector();
+class ReownConnectorConstructionProbe {
+  @visibleForTesting
+  static int debugConstructionCount = 0;
+}
+
+ExternalWalletModalConnector createReownConnector() {
+  assert(() {
+    ReownConnectorConstructionProbe.debugConstructionCount += 1;
+    return true;
+  }());
+  return _ReownModalConnector();
+}
 
 class _ReownModalConnector implements ExternalWalletModalConnector {
   static const String _solanaNamespace = 'solana';

@@ -1224,6 +1224,14 @@ class _TokenSwapState extends State<TokenSwap> {
         amount: amount,
         slippagePercent: _slippagePercent,
       );
+      if (quote == null) {
+        setState(() {
+          _quote = null;
+          _quoteError = walletProvider.lastError ??
+              'Wallet is unavailable in this build.';
+        });
+        return;
+      }
 
       setState(() {
         _quote = quote;
@@ -1268,6 +1276,19 @@ class _TokenSwapState extends State<TokenSwap> {
         slippage: _slippagePercent / 100,
         quote: _quote,
       );
+      if (result == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(
+            content: Text(
+              walletProvider.lastError ??
+                  'Wallet is unavailable in this build.',
+            ),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+        return;
+      }
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(

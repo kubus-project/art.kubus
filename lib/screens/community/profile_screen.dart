@@ -409,7 +409,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     required bool isArtist,
     required bool isInstitution,
   }) {
-    final web3Provider = Provider.of<Web3Provider>(context);
+    final web3Provider = Provider.of<Web3Provider?>(context);
     final profileProvider = Provider.of<ProfileProvider>(context);
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
@@ -527,9 +527,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                 ),
                 // A wallet is optional: an account without one shows nothing here
                 // instead of a prompt to connect one.
-                if (web3Provider.hasWalletIdentity)
+                if (web3Provider?.hasWalletIdentity ?? false)
                   Text(
-                    web3Provider.formatAddress(web3Provider.walletAddress),
+                    web3Provider!.formatAddress(web3Provider.walletAddress),
                     style: KubusTextStyles.detailCaption.copyWith(
                       fontFamily: 'RobotoMono',
                       color: roles.foregroundSubtle,
@@ -1858,10 +1858,10 @@ class _ProfileScreenState extends State<ProfileScreen>
         context,
         listen: false,
       );
-      final web3Provider = Provider.of<Web3Provider>(context, listen: false);
-      if (web3Provider.hasWalletIdentity &&
-          web3Provider.walletAddress.isNotEmpty) {
-        await profileProvider.loadProfile(web3Provider.walletAddress);
+      final web3Provider = Provider.of<Web3Provider?>(context, listen: false);
+      final walletAddress = web3Provider?.walletAddress ?? '';
+      if (web3Provider?.hasWalletIdentity == true && walletAddress.isNotEmpty) {
+        await profileProvider.loadProfile(walletAddress);
         // Refresh artist data after profile edit
         setState(() {
           _artistDataRequested = false;

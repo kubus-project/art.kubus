@@ -315,7 +315,9 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
   // Wallet dialog methods
   void _showTransactionHistoryDialog() {
     final l10n = AppLocalizations.of(context)!;
-    final web3Provider = Provider.of<Web3Provider>(context, listen: false);
+    final transactions =
+        Provider.of<Web3Provider?>(context, listen: false)?.transactions ??
+            const <WalletTransaction>[];
 
     showKubusDialog(
       context: context,
@@ -332,7 +334,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
         content: SizedBox(
           width: MediaQuery.of(context).size.width * 0.8,
           height: MediaQuery.of(context).size.height * 0.5,
-          child: web3Provider.transactions.isNotEmpty
+          child: transactions.isNotEmpty
               ? Column(
                   children: [
                     Text(
@@ -348,9 +350,9 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
                     const SizedBox(height: 16),
                     Expanded(
                       child: ListView.builder(
-                        itemCount: web3Provider.transactions.length,
+                        itemCount: transactions.length,
                         itemBuilder: (context, index) {
-                          final tx = web3Provider.transactions[index];
+                          final tx = transactions[index];
                           return _buildWalletTransactionItem(tx);
                         },
                       ),

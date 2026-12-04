@@ -3719,14 +3719,22 @@ class BackendApiService
     required String signature,
     required String message,
     int? expectedEpoch,
-  }) =>
-      _backendApiLoginWithWallet(
-        this,
-        walletAddress: walletAddress,
-        signature: signature,
-        message: message,
-        expectedEpoch: expectedEpoch,
+  }) async {
+    if (!AppConfig.web3Enabled) {
+      throw const BackendApiRequestException(
+        statusCode: 501,
+        path: '/api/auth/login',
+        body: 'Wallet sign-in is unavailable in this build.',
       );
+    }
+    return _backendApiLoginWithWallet(
+      this,
+      walletAddress: walletAddress,
+      signature: signature,
+      message: message,
+      expectedEpoch: expectedEpoch,
+    );
+  }
 
   /// Register with email + password.
   ///

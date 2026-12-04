@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../config/config.dart';
 import 'push_notification_service.dart';
 
 /// Centralized notification handler for routing notification taps
@@ -46,13 +47,13 @@ class NotificationHandler {
           _handleArtworkDiscoveryTap(data);
           break;
         case 'reward':
-          _handleRewardTap(data);
+          if (AppConfig.web3Enabled) _handleRewardTap(data);
           break;
         case 'nft_minting':
-          _handleNFTMintingTap(data);
+          if (AppConfig.web3Enabled) _handleNFTMintingTap(data);
           break;
         case 'trading':
-          _handleTradingTap(data);
+          if (AppConfig.web3Enabled) _handleTradingTap(data);
           break;
         case 'achievement':
           _handleAchievementTap(data);

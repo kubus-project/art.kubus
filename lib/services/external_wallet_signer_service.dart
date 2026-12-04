@@ -21,7 +21,15 @@ class ExternalWalletConnectionResult {
 }
 
 class ExternalWalletSignerService {
-  ExternalWalletSignerService._();
+  @visibleForTesting
+  static int debugConstructionCount = 0;
+
+  ExternalWalletSignerService._() {
+    assert(() {
+      debugConstructionCount += 1;
+      return true;
+    }());
+  }
 
   static final ExternalWalletSignerService instance =
       ExternalWalletSignerService._();

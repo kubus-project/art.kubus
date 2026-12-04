@@ -137,7 +137,7 @@ packages:
     source: hosted
     version: "2.0.1"
   bip39:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: bip39
       sha256: de1ee27ebe7d96b84bb3a04a4132a0a3007dcdd5ad27dd14aa87a29d97c45edc
@@ -161,7 +161,7 @@ packages:
     source: hosted
     version: "0.3.2"
   bs58:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: bs58
       sha256: "3ed24dadf386ca749ff50af678be1131ef569a3583a6f37b87b90c032270c767"
@@ -1154,6 +1154,13 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  kubus_web3_runtime:
+    dependency: "direct main"
+    description:
+      path: "packages/kubus_web3_runtime_real"
+      relative: true
+    source: path
+    version: "0.0.1"
   latlong2:
     dependency: "direct main"
     description:
@@ -1643,7 +1650,7 @@ packages:
     source: hosted
     version: "3.0.2"
   qr_flutter:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: qr_flutter
       sha256: "5095f0fc6e3f71d08adef8feccc8cea4f12eec18a2e31c2e8d82cb6019f4b097"
@@ -1675,7 +1682,7 @@ packages:
     source: hosted
     version: "0.6.0"
   reown_appkit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: reown_appkit
       sha256: "4bffd64bfc6610ee2bc7f26dac8d59464824a8fcea99c9a263dc4a94bab633bb"
@@ -1816,7 +1823,7 @@ packages:
     source: hosted
     version: "3.1.1"
   solana:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: solana
       sha256: c465bf2f18301fb652cf80ef41a47f687109823ea63f6f176c5091bbf04c12f7

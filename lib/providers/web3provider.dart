@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:solana/solana.dart' show Ed25519HDKeyPair;
+import 'package:kubus_web3_runtime/solana.dart' show Ed25519HDKeyPair;
 
 import '../config/api_keys.dart';
 import '../models/wallet.dart';
@@ -7,6 +7,9 @@ import '../providers/wallet_provider.dart';
 import '../services/solana_wallet_service.dart';
 
 class Web3Provider extends ChangeNotifier {
+  @visibleForTesting
+  static int debugConstructionCount = 0;
+
   final SolanaWalletService _solanaService;
   WalletProvider? _walletProvider;
   VoidCallback? _walletListener;
@@ -16,7 +19,12 @@ class Web3Provider extends ChangeNotifier {
   String? _initializeError;
 
   Web3Provider({SolanaWalletService? solanaWalletService})
-      : _solanaService = solanaWalletService ?? SolanaWalletService();
+      : _solanaService = solanaWalletService ?? SolanaWalletService() {
+    assert(() {
+      debugConstructionCount += 1;
+      return true;
+    }());
+  }
 
   void bindWalletProvider(WalletProvider walletProvider) {
     if (identical(_walletProvider, walletProvider)) return;
@@ -172,7 +180,7 @@ class Web3Provider extends ChangeNotifier {
       amount: amount,
       toAddress: toAddress,
     );
-    return result.primarySignature;
+    return result?.primarySignature ?? '';
   }
 
   Future<String> swapSolToKub8(double solAmount) async {
@@ -184,6 +192,7 @@ class Web3Provider extends ChangeNotifier {
       toToken: 'KUB8',
       amount: solAmount,
     );
+    if (quote == null) return '';
     final submission = await _boundWalletProvider.swapTokens(
       fromToken: 'SOL',
       toToken: 'KUB8',
@@ -192,6 +201,7 @@ class Web3Provider extends ChangeNotifier {
       quote: quote,
       slippage: 0.005,
     );
+    if (submission == null) return '';
     await _boundWalletProvider.refreshData();
     return submission.primarySignature;
   }
@@ -203,7 +213,8 @@ class Web3Provider extends ChangeNotifier {
     if (!_boundWalletProvider.hasLocalSigner) {
       throw Exception('Local signer required for digital edition creation');
     }
-    return _boundWalletProvider.solanaWalletService.mintNft(metadata: metadata);
+    return _boundWalletProvider.solanaWalletService!
+        .mintNft(metadata: metadata);
   }
 
   String formatBalance(double balance, {int decimals = 2}) {

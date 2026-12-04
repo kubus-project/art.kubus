@@ -713,7 +713,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
 
   Widget _buildHeader() {
     final profileProvider = Provider.of<ProfileProvider>(context);
-    final web3Provider = Provider.of<Web3Provider>(context);
+    final web3Provider = Provider.of<Web3Provider?>(context);
     final user = profileProvider.currentUser;
     final themeProvider = Provider.of<ThemeProvider>(context);
     final l10n = AppLocalizations.of(context)!;
@@ -729,7 +729,11 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
     // Same live network pill as mobile home: label from the provider and
     // theme-role colors instead of a hardcoded orange DEVNET badge.
     final scheme = Theme.of(context).colorScheme;
-    final networkName = web3Provider.currentNetwork.trim();
+    final networkName = web3Provider?.currentNetwork.trim() ?? '';
+    final walletAddress = web3Provider?.walletAddress ?? '';
+    final formattedWalletAddress = walletAddress.length > 10
+        ? '${walletAddress.substring(0, 6)}...${walletAddress.substring(walletAddress.length - 4)}'
+        : walletAddress;
     final networkLabel = networkName.isEmpty
         ? l10n.commonNotAvailableShort
         : networkName.toUpperCase();
@@ -762,7 +766,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
                             color: Theme.of(context).colorScheme.onSurface,
                           ),
                           compact: false,
-                          footer: user != null && web3Provider.hasWalletIdentity
+                          footer: user != null && walletAddress.isNotEmpty
                               ? Wrap(
                                   spacing: KubusSpacing.sm,
                                   runSpacing: KubusSpacing.xxs,
@@ -774,9 +778,8 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
                                         borderRadius: BorderRadius.circular(
                                           KubusRadius.sm,
                                         ),
-                                        onTap: () => _copyWalletAddress(
-                                          web3Provider.walletAddress,
-                                        ),
+                                        onTap: () =>
+                                            _copyWalletAddress(walletAddress),
                                         child: Padding(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: KubusSpacing.xxs,
@@ -786,9 +789,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               Text(
-                                                web3Provider.formatAddress(
-                                                  web3Provider.walletAddress,
-                                                ),
+                                                formattedWalletAddress,
                                                 style: KubusTextStyles
                                                     .screenSubtitle
                                                     .copyWith(
