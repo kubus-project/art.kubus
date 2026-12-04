@@ -3691,7 +3691,7 @@
   "commonNow": "Now",
   "commonNotAvailableShort": "N/A",
   "eventManagerTitle": "Event Manager",
-  "eventManagerSubtitle": "Manage your events",
+  "eventManagerSubtitle": "Browse events and manage the ones you can edit",
   "eventManagerStatTotalEvents": "Total events",
   "eventManagerStatActiveNow": "Active now",
   "eventManagerStatRegistrations": "Registrations",

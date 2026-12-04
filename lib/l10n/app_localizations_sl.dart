@@ -9116,7 +9116,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get eventManagerTitle => 'Upravitelj dogodkov';
 
   @override
-  String get eventManagerSubtitle => 'Upravljaj svoje dogodke';
+  String get eventManagerSubtitle =>
+      'Prebrskaj dogodke in upravljaj tiste, ki jih lahko urejaš';
 
   @override
   String get eventManagerStatTotalEvents => 'Skupaj dogodkov';

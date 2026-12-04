@@ -88,6 +88,36 @@ void main() {
     expect(event.location, 'Studio 2');
     expect(event.coverUrl, '/uploads/events/backend.png');
   });
+
+  test('a host account on a served event is not turned into an institution',
+      () async {
+    final provider = await _initializeWithEvent(<String, Object?>{
+      'id': 'event-2',
+      'title': 'Hosted Event',
+      'starts_at': '2026-08-01T18:00:00.000Z',
+      'host': {'id': 'user-1', 'walletAddress': 'WalletX'},
+    });
+
+    final event = provider.events.single;
+    expect(event.institutionId, isEmpty);
+    expect(event.institution, isNull);
+  });
+
+  test('an institution key served on an event still hydrates the institution',
+      () async {
+    // The adapter reads the field in case the backend serves an
+    // institution-event link later; nothing serves one today.
+    final provider = await _initializeWithEvent(<String, Object?>{
+      'id': 'event-3',
+      'title': 'Linked Event',
+      'starts_at': '2026-08-01T18:00:00.000Z',
+      'institution_id': 'inst-1',
+    });
+
+    final event = provider.events.single;
+    expect(event.institutionId, 'inst-1');
+    expect(event.institution?.id, 'inst-1');
+  });
 }
 
 http.Response _jsonResponse(Map<String, Object?> body) {
@@ -121,4 +151,30 @@ Map<String, Object?> _institutionPayload({required String id}) {
     'isVerified': true,
     'createdAt': '2026-07-01T10:00:00.000Z',
   };
+}
+
+Future<InstitutionProvider> _initializeWithEvent(
+  Map<String, Object?> eventPayload,
+) async {
+  BackendApiService().setHttpClient(MockClient((request) async {
+    if (request.url.path == '/api/institutions') {
+      return _jsonResponse({
+        'institutions': [
+          _institutionPayload(id: 'inst-1'),
+        ],
+      });
+    }
+    if (request.url.path == '/api/events') {
+      return _jsonResponse({
+        'data': {
+          'events': [eventPayload],
+        },
+      });
+    }
+    return http.Response('Unexpected request ${request.url}', 500);
+  }));
+
+  final provider = InstitutionProvider();
+  await provider.initialize();
+  return provider;
 }

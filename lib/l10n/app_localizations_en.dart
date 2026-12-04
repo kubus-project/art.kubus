@@ -9045,7 +9045,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventManagerTitle => 'Event Manager';
 
   @override
-  String get eventManagerSubtitle => 'Manage your events';
+  String get eventManagerSubtitle =>
+      'Browse events and manage the ones you can edit';
 
   @override
   String get eventManagerStatTotalEvents => 'Total events';

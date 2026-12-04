@@ -43,4 +43,33 @@ void main() {
     expect(event.allowRegistration, isFalse);
     expect(event.createdBy, 'host-1');
   });
+
+  test('a host account is never read as the event institution', () {
+    final event = Event.fromBackendJson({
+      'id': 'event-2',
+      'title': 'Hosted Event',
+      'starts_at': '2026-08-01T18:00:00.000Z',
+      'host': {'id': 'user-1', 'walletAddress': 'WalletX'},
+    });
+
+    expect(event.createdBy, 'user-1');
+    expect(
+      event.institutionId,
+      isEmpty,
+      reason: 'a host wallet or user id must not stand in for an institution',
+    );
+  });
+
+  test('an institution key served by the backend is still read', () {
+    // The adapter reads the field in case the backend serves an
+    // institution-event link later; nothing serves one today.
+    final event = Event.fromBackendJson({
+      'id': 'event-3',
+      'title': 'Linked Event',
+      'starts_at': '2026-08-01T18:00:00.000Z',
+      'institution_id': 'inst-1',
+    });
+
+    expect(event.institutionId, 'inst-1');
+  });
 }
