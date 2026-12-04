@@ -33,6 +33,36 @@ class _CountingApi implements WalkingDirectionsApi {
   void dispose() {}
 }
 
+/// Answers the first request with a route and every later one with [error].
+class _RouteThenRefusalApi implements WalkingDirectionsApi {
+  _RouteThenRefusalApi(this.error);
+
+  final Object error;
+  int calls = 0;
+
+  @override
+  Future<WalkingRoute> route({
+    required LatLng origin,
+    required LatLng destination,
+  }) {
+    calls += 1;
+    if (calls == 1) {
+      return Future<WalkingRoute>.value(
+        WalkingRoute(
+          points: <LatLng>[origin, destination],
+          steps: const <WalkingRouteStep>[],
+          distanceMeters: 200,
+          durationSeconds: 150,
+        ),
+      );
+    }
+    return Future<WalkingRoute>.error(error);
+  }
+
+  @override
+  void dispose() {}
+}
+
 const _outOfCoverage = WalkingDirectionsException(
   'not covered',
   type: WalkingDirectionsErrorType.outOfCoverage,
@@ -102,6 +132,50 @@ void main() {
     await provider.updatePosition(_farOrigin);
 
     expect(api.calls, 2);
+  });
+
+  test(
+      'a reroute refused as out of coverage is remembered: one request in '
+      'total while the walker stays off route on uncovered ground', () async {
+    var now = DateTime(2026, 1, 1);
+    final api = _RouteThenRefusalApi(_outOfCoverage);
+    final provider = WalkingNavigationProvider(
+      directionsApi: api,
+      now: () => now,
+    );
+    addTearDown(provider.dispose);
+
+    provider.start(_intent);
+    await provider.updatePosition(_origin, accuracyMeters: 5);
+    expect(provider.status, WalkingNavigationStatus.active);
+    expect(api.calls, 1);
+
+    Future<void> offRouteCycle(LatLng at) async {
+      now = now.add(WalkingNavigationProvider.minimumRerouteInterval);
+      for (var i = 0;
+          i < WalkingNavigationProvider.offRouteSamplesBeforeReroute;
+          i += 1) {
+        await provider.updatePosition(at, accuracyMeters: 5);
+      }
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    await offRouteCycle(_farOrigin); // the one reroute: refused with 422
+    expect(api.calls, 2);
+    expect(provider.status, WalkingNavigationStatus.active);
+    expect(provider.route, isNotNull);
+
+    await offRouteCycle(_farOrigin);
+    await offRouteCycle(
+        const LatLng(45.7004, 13.8004)); // same area, still refused
+    await offRouteCycle(_farOrigin);
+    expect(api.calls, 2); // the permanent answer is not asked for again
+    expect(provider.status, WalkingNavigationStatus.active);
+    expect(provider.route, isNotNull);
+
+    await offRouteCycle(
+        const LatLng(45.80, 13.90)); // another area is asked once
+    expect(api.calls, 3);
   });
 
   test('the unavailable failure stays retryable and re-requests', () async {

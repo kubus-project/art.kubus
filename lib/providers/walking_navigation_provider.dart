@@ -309,6 +309,12 @@ class WalkingNavigationProvider extends ChangeNotifier {
     final intent = _intent;
     if (intent == null) return Future<void>.value();
     final generation = _requestGeneration;
+    if (preserveCurrentRoute &&
+        _outOfCoverageRequests.contains(_requestKey(origin, intent))) {
+      // A reroute from ground already refused as outside coverage: the refusal
+      // is permanent, so keep following the current route and ask nothing.
+      return Future<void>.value();
+    }
     if (!preserveCurrentRoute &&
         _outOfCoverageRequests.contains(_requestKey(origin, intent))) {
       // Already refused for this destination: answer from memory, no request.
@@ -362,8 +368,7 @@ class WalkingNavigationProvider extends ChangeNotifier {
         if (generation != _requestGeneration || _intent != intent) return;
         final refusedAsOutOfCoverage = error is WalkingDirectionsException &&
             error.type == WalkingDirectionsErrorType.outOfCoverage;
-        if (refusedAsOutOfCoverage &&
-            (!preserveCurrentRoute || _route == null)) {
+        if (refusedAsOutOfCoverage) {
           _outOfCoverageRequests.add(_requestKey(origin, intent));
         }
         if (!preserveCurrentRoute || _route == null) {
