@@ -17,7 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _FakeCollaborationApi implements CollaborationApi {
+class _FakeCollabApi implements CollabApi {
   @override
   String? getAuthToken() => null;
 
@@ -69,7 +69,7 @@ Widget _wrap(Widget child) {
       ChangeNotifierProvider(create: (_) => WalletProvider(deferInit: true)),
       ChangeNotifierProvider(create: (_) => ArtworkProvider()),
       ChangeNotifierProvider(
-          create: (_) => CollabProvider(api: _FakeCollaborationApi())),
+          create: (_) => CollabProvider(api: _FakeCollabApi())),
     ],
     child: MaterialApp(
       theme: ThemeData(splashFactory: InkSplash.splashFactory),

@@ -2,7 +2,7 @@ import '../models/collab_invite.dart';
 import '../models/collab_member.dart';
 import 'backend_api_service.dart';
 
-abstract class CollaborationApi {
+abstract class CollabApi {
   String? getAuthToken();
 
   Future<CollabInvite?> inviteCollaborator(
@@ -12,8 +12,7 @@ abstract class CollaborationApi {
     String role,
   );
 
-  Future<List<CollabMember>> listCollaborators(
-      String entityType, String entityId);
+  Future<List<CollabMember>> listCollaborators(String entityType, String entityId);
 
   Future<List<CollabInvite>> listMyCollabInvites();
 
@@ -28,15 +27,13 @@ abstract class CollaborationApi {
     String role,
   );
 
-  Future<void> removeCollaborator(
-      String entityType, String entityId, String memberUserId);
+  Future<void> removeCollaborator(String entityType, String entityId, String memberUserId);
 }
 
-class BackendCollaborationApi implements CollaborationApi {
+class BackendCollabApi implements CollabApi {
   final BackendApiService _backend;
 
-  BackendCollaborationApi({BackendApiService? backend})
-      : _backend = backend ?? BackendApiService();
+  BackendCollabApi({BackendApiService? backend}) : _backend = backend ?? BackendApiService();
 
   @override
   String? getAuthToken() => _backend.getAuthToken();
@@ -48,13 +45,11 @@ class BackendCollaborationApi implements CollaborationApi {
     String invitedIdentifier,
     String role,
   ) {
-    return _backend.inviteCollaborator(
-        entityType, entityId, invitedIdentifier, role);
+    return _backend.inviteCollaborator(entityType, entityId, invitedIdentifier, role);
   }
 
   @override
-  Future<List<CollabMember>> listCollaborators(
-      String entityType, String entityId) {
+  Future<List<CollabMember>> listCollaborators(String entityType, String entityId) {
     return _backend.listCollaborators(entityType, entityId);
   }
 
@@ -80,13 +75,11 @@ class BackendCollaborationApi implements CollaborationApi {
     String memberUserId,
     String role,
   ) {
-    return _backend.updateCollaboratorRole(
-        entityType, entityId, memberUserId, role);
+    return _backend.updateCollaboratorRole(entityType, entityId, memberUserId, role);
   }
 
   @override
-  Future<void> removeCollaborator(
-      String entityType, String entityId, String memberUserId) {
+  Future<void> removeCollaborator(String entityType, String entityId, String memberUserId) {
     return _backend.removeCollaborator(entityType, entityId, memberUserId);
   }
 }

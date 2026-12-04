@@ -107,7 +107,7 @@ void main() {
     if (desktop) {
       testWidgets('artwork editor rail @ $w', (tester) async {
         final artworks = ArtworkProvider()..addOrUpdateArtwork(qaArtwork());
-        final collab = CollabProvider(api: QaFixtureCollaborationApi());
+        final collab = CollabProvider(api: QaFixtureCollabApi());
         addTearDown(collab.stopInvitePolling);
         await expectClean(
           tester,
@@ -178,7 +178,7 @@ void main() {
     });
     testWidgets('management rail, desktop 1440', (tester) async {
       final artworks = ArtworkProvider()..addOrUpdateArtwork(qaArtwork());
-      final collab = CollabProvider(api: QaFixtureCollaborationApi());
+      final collab = CollabProvider(api: QaFixtureCollabApi());
       addTearDown(collab.stopInvitePolling);
       await expectClean(
         tester,

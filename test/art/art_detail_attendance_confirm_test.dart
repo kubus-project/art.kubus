@@ -137,7 +137,7 @@ class _FakeArtworkBackendApi
   }
 }
 
-class _FakeCollaborationApi implements CollaborationApi {
+class _FakeCollabApi implements CollabApi {
   @override
   String? getAuthToken() => null;
 
@@ -270,7 +270,7 @@ void main() {
             ),
           ),
           ChangeNotifierProvider(
-            create: (_) => CollabProvider(api: _FakeCollaborationApi()),
+            create: (_) => CollabProvider(api: _FakeCollabApi()),
           ),
           ChangeNotifierProvider.value(value: attendanceProvider),
         ],

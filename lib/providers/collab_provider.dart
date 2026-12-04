@@ -16,13 +16,12 @@ import '../services/socket_service.dart';
 import '../utils/wallet_utils.dart';
 
 class CollabProvider extends ChangeNotifier {
-  final CollaborationApi _api;
+  final CollabApi _api;
   final PushNotificationService _notifications;
   final SocketService _socket;
 
-  CollabProvider(
-      {CollaborationApi? api, PushNotificationService? notifications})
-      : _api = api ?? BackendCollaborationApi(),
+  CollabProvider({CollabApi? api, PushNotificationService? notifications})
+      : _api = api ?? BackendCollabApi(),
         _notifications = notifications ?? PushNotificationService(),
         _socket = SocketService();
 

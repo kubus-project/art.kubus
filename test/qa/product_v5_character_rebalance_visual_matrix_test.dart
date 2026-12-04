@@ -205,7 +205,7 @@ void main() {
       extraProviders: [
         ChangeNotifierProvider<ArtworkProvider>.value(value: artworks),
         ChangeNotifierProvider<CollabProvider>(
-          create: (_) => CollabProvider(api: QaFixtureCollaborationApi()),
+          create: (_) => CollabProvider(api: QaFixtureCollabApi()),
         ),
       ],
     );
@@ -318,7 +318,7 @@ void main() {
       extraProviders: [
         ChangeNotifierProvider<ArtworkProvider>.value(value: artworks),
         ChangeNotifierProvider<CollabProvider>(
-          create: (_) => CollabProvider(api: QaFixtureCollaborationApi()),
+          create: (_) => CollabProvider(api: QaFixtureCollabApi()),
         ),
       ],
     );
