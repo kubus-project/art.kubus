@@ -14071,12 +14071,6 @@ abstract class AppLocalizations {
   /// **'Open location settings'**
   String get walkingNavigationOpenLocationSettings;
 
-  /// No description provided for @walkingNavigationUseExternalMaps.
-  ///
-  /// In en, this message translates to:
-  /// **'Use external maps'**
-  String get walkingNavigationUseExternalMaps;
-
   /// No description provided for @walkingNavigationOpenInMapsApp.
   ///
   /// In en, this message translates to:

@@ -8059,9 +8059,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walkingNavigationOpenLocationSettings => 'Open location settings';
 
   @override
-  String get walkingNavigationUseExternalMaps => 'Use external maps';
-
-  @override
   String get walkingNavigationOpenInMapsApp =>
       'Open the destination in another maps app';
 
