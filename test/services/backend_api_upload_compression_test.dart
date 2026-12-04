@@ -178,6 +178,40 @@ void main() {
     expect(body, contains('hybrid'));
   });
 
+  test('uploadAvatarToProfile sends one request to the configured API host',
+      () async {
+    final requestHosts = <String>[];
+
+    BackendApiService().setHttpClient(
+      MockClient((request) async {
+        expect(request.url.path, '/api/profiles/avatars');
+        requestHosts.add(request.url.host);
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'success': true,
+            'data': <String, Object?>{'avatar': '/uploads/avatar.png'},
+          }),
+          200,
+          headers: const <String, String>{'content-type': 'application/json'},
+        );
+      }),
+    );
+
+    final result = await BackendApiService().uploadAvatarToProfile(
+      fileBytes: <int>[1, 2, 3],
+      fileName: 'avatar.png',
+      fileType: 'image/png',
+      compress: false,
+    );
+
+    expect(result['uploadedUrl'], '/uploads/avatar.png');
+    expect(
+      BackendApiService().lastMultipartTimeoutForTesting,
+      AppConfig.uploadRequestTimeout,
+    );
+    expect(requestHosts, <String>[Uri.parse(AppConfig.baseApiUrl).host]);
+  });
+
   test('uploads surface a read-only API error after one primary request each',
       () async {
     final requestHosts = <String>[];

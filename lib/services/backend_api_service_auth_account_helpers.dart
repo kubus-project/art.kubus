@@ -44,8 +44,6 @@ Future<Map<String, dynamic>> _backendApiLoginWithWallet(
       'POST',
       path,
       includeAuth: false,
-      // The wallet challenge is consumed once before session creation.
-      replaySafe: false,
       headers: service._getHeaders(includeAuth: false),
       body: jsonEncode({
         'walletAddress': walletAddress,
@@ -167,8 +165,6 @@ Future<Map<String, dynamic>> _backendApiLoginWithEmail(
       'POST',
       path,
       includeAuth: false,
-      // Repeating login only issues another session, but requests stay on the configured API.
-      replaySafe: true,
       headers: service._getHeaders(includeAuth: false),
       body: jsonEncode({'email': email, 'password': password}),
     );
@@ -756,8 +752,6 @@ Future<Map<String, dynamic>> _backendApiLoginWithGoogle(
       'POST',
       endpoint,
       includeAuth: false,
-      // Authorization codes are single-use; only ID-token verification may replay.
-      replaySafe: !isCodeFlow,
       headers: service._getHeaders(includeAuth: false),
       body: jsonEncode(body),
     );
