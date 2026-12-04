@@ -266,6 +266,37 @@ void main() {
       );
     });
 
+    test('a 422 with the code from a non-first-party endpoint is not honoured',
+        () async {
+      final requested = <Uri>[];
+      final client = MockClient((request) async {
+        requested.add(request.url);
+        return _refusal(422, 'WALKING_GRAPH_OUT_OF_COVERAGE');
+      });
+      // No first-party endpoint: only the external interpreter is configured.
+      final service = WalkingDirectionsService(
+        client: client,
+        endpoints: const <String>[_external],
+        minimumRequestInterval: Duration.zero,
+        maximumSnapDistanceMeters: 300,
+      );
+      addTearDown(service.dispose);
+
+      await expectLater(
+        service.route(origin: _origin, destination: _destination),
+        throwsA(
+          isA<WalkingDirectionsException>()
+              .having(
+                (e) => e.type,
+                'type',
+                WalkingDirectionsErrorType.sourceHttp,
+              )
+              .having((e) => e.statusCode, 'statusCode', 422),
+        ),
+      );
+      expect(requested, <Uri>[Uri.parse(_external)]);
+    });
+
     test('an oversized refusal body falls back to generic handling', () async {
       final client = MockClient(
         (_) async => http.Response(

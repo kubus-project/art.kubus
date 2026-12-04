@@ -8038,7 +8038,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walkingNavigationOutOfCoverage =>
-      'Walking directions aren\'t available in this area yet.';
+      'Walking directions aren’t available in this area yet.';
 
   @override
   String get walkingNavigationRetry => 'Retry';
@@ -8060,6 +8060,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walkingNavigationUseExternalMaps => 'Use external maps';
+
+  @override
+  String get walkingNavigationOpenInMapsApp =>
+      'Open the destination in another maps app';
 
   @override
   String get walkingNavigationViewDestination => 'View destination';

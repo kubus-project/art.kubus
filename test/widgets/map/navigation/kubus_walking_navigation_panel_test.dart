@@ -77,7 +77,8 @@ void main() {
     await _pumpPanel(tester, provider, locale: const Locale('sl'));
 
     expect(find.textContaining('oddaljen več kot 5 km'), findsOneWidget);
-    expect(find.text('Uporabi zunanje zemljevide'), findsOneWidget);
+    expect(find.text('Odpri cilj v drugi aplikaciji za zemljevide'),
+        findsOneWidget);
     expect(find.textContaining('© sodelavci OpenStreetMap'), findsOneWidget);
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:art_kubus/features/map/navigation/walking_navigation_models.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/walking_navigation_provider.dart';
@@ -87,14 +89,16 @@ void main() {
 
     await _pump(tester, provider, onUseExternalMaps: () => handoffs += 1);
 
-    expect(find.text("Walking directions aren't available in this area yet."),
+    expect(find.text('Walking directions aren’t available in this area yet.'),
         findsOneWidget);
     expect(find.text('Retry'), findsNothing);
     expect(find.byIcon(Icons.refresh), findsNothing);
     expect(find.text('The walking route source could not be reached.'),
         findsNothing);
-    expect(find.text('Use external maps'), findsOneWidget);
-    await tester.tap(find.text('Use external maps'));
+    expect(
+        find.text('Open the destination in another maps app'), findsOneWidget);
+    expect(find.text('Use external maps'), findsNothing);
+    await tester.tap(find.text('Open the destination in another maps app'));
     expect(handoffs, 1);
   });
 
@@ -112,7 +116,9 @@ void main() {
         findsOneWidget);
     expect(find.text('Poskusi znova'), findsNothing);
     expect(find.byIcon(Icons.refresh), findsNothing);
-    expect(find.text('Uporabi zunanje zemljevide'), findsOneWidget);
+    expect(find.text('Odpri cilj v drugi aplikaciji za zemljevide'),
+        findsOneWidget);
+    expect(find.text('Uporabi zunanje zemljevide'), findsNothing);
   });
 
   testWidgets('the unavailable state keeps its retry control', (tester) async {
@@ -128,7 +134,9 @@ void main() {
     expect(find.text('The walking route source could not be reached.'),
         findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
-    expect(find.text('Use external maps'), findsOneWidget);
+    expect(
+        find.text('Open the destination in another maps app'), findsOneWidget);
+    expect(find.text('Use external maps'), findsNothing);
     await tester.tap(find.text('Retry'));
     expect(retries, 1);
   });
@@ -155,6 +163,9 @@ void main() {
     expect(data.flagsCollection.isLink, isTrue);
     expect(data.label, 'Route data © OpenStreetMap contributors, ODbL');
     expect(data.hint, contains('OpenStreetMap copyright'));
+    // A screen reader activates the link through the semantics tap action; the
+    // wrapper node must carry it because it hides the InkWell's own node.
+    expect(data.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
     expect(walkingRouteAttributionUri.toString(),
         'https://www.openstreetmap.org/copyright');
 
@@ -162,7 +173,29 @@ void main() {
     expect(tester.widget<InkWell>(inkWell).canRequestFocus, isTrue);
     await tester.tap(credit);
     expect(opened, 1);
+    tester.semantics.tap(find.semantics.byLabel(
+      'Route data © OpenStreetMap contributors, ODbL',
+    ));
+    await tester.pump();
+    expect(opened, 2);
     semantics.dispose();
+  });
+
+  testWidgets('the credit link is a tap target of at least 44 logical pixels',
+      (tester) async {
+    final provider = await _failed(
+      WalkingDirectionsErrorType.outOfCoverage,
+      statusCode: 422,
+    );
+    addTearDown(provider.dispose);
+
+    await _pump(tester, provider);
+
+    final inkWell = find.ancestor(
+      of: find.text('Route data © OpenStreetMap contributors, ODbL'),
+      matching: find.byType(InkWell),
+    );
+    expect(tester.getSize(inkWell).height, greaterThanOrEqualTo(44));
   });
 
   testWidgets('the Slovene credit names the ODbL licence', (tester) async {

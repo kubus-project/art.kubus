@@ -48,6 +48,8 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final instruction = _instruction(l10n, navigation);
+    final openAttribution = onOpenAttribution ??
+        () => unawaited(openExternalHttpsLink(walkingRouteAttributionUri));
     final remaining = l10n.walkingNavigationRemaining(
       _distance(navigation.remainingDistanceMeters),
       _duration(navigation.remainingDurationSeconds),
@@ -116,20 +118,25 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
                   button: true,
                   label: l10n.walkingNavigationRouteAttribution,
                   hint: l10n.walkingNavigationRouteAttributionHint,
+                  // excludeSemantics hides the InkWell's own node, so the tap
+                  // action a screen reader activates is carried here.
+                  onTap: openAttribution,
                   excludeSemantics: true,
                   child: InkWell(
-                    onTap: onOpenAttribution ??
-                        () => unawaited(
-                            openExternalHttpsLink(walkingRouteAttributionUri)),
+                    onTap: openAttribution,
                     borderRadius: BorderRadius.circular(KubusRadius.sm),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Text(
-                        l10n.walkingNavigationRouteAttribution,
-                        style: KubusTypography.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          decoration: TextDecoration.underline,
-                          decorationColor: scheme.onSurfaceVariant,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: 1,
+                        child: Text(
+                          l10n.walkingNavigationRouteAttribution,
+                          style: KubusTypography.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            decoration: TextDecoration.underline,
+                            decorationColor: scheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
@@ -175,7 +182,7 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
           TextButton.icon(
             onPressed: onUseExternalMaps,
             icon: const Icon(Icons.open_in_new),
-            label: Text(l10n.walkingNavigationUseExternalMaps),
+            label: Text(l10n.walkingNavigationOpenInMapsApp),
           ),
         ];
       }
@@ -209,7 +216,7 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
         TextButton.icon(
           onPressed: onUseExternalMaps,
           icon: const Icon(Icons.open_in_new),
-          label: Text(l10n.walkingNavigationUseExternalMaps),
+          label: Text(l10n.walkingNavigationOpenInMapsApp),
         ),
       ];
     }
