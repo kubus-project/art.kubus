@@ -14032,7 +14032,7 @@ abstract class AppLocalizations {
   /// No description provided for @walkingNavigationOutOfCoverage.
   ///
   /// In en, this message translates to:
-  /// **'Walking directions aren\'t available in this area yet.'**
+  /// **'Walking directions aren’t available in this area yet.'**
   String get walkingNavigationOutOfCoverage;
 
   /// No description provided for @walkingNavigationRetry.
@@ -14076,6 +14076,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use external maps'**
   String get walkingNavigationUseExternalMaps;
+
+  /// No description provided for @walkingNavigationOpenInMapsApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the destination in another maps app'**
+  String get walkingNavigationOpenInMapsApp;
 
   /// No description provided for @walkingNavigationViewDestination.
   ///

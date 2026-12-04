@@ -8123,6 +8123,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get walkingNavigationUseExternalMaps => 'Uporabi zunanje zemljevide';
 
   @override
+  String get walkingNavigationOpenInMapsApp =>
+      'Odpri cilj v drugi aplikaciji za zemljevide';
+
+  @override
   String get walkingNavigationViewDestination => 'Prikaži cilj';
 
   @override
