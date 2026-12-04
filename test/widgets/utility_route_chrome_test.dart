@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _FakeCollabApi implements CollabApi {
+class _FakeCollaborationApi implements CollaborationApi {
   @override
   Future<void> acceptInvite(String inviteId) async {}
 
@@ -114,7 +114,7 @@ void main() {
   testWidgets(
       'InvitesInboxScreen uses shared title sizing and suppresses standalone chrome when embedded',
       (tester) async {
-    final provider = CollabProvider(api: _FakeCollabApi());
+    final provider = CollabProvider(api: _FakeCollaborationApi());
 
     await tester.pumpWidget(
       ChangeNotifierProvider<CollabProvider>.value(

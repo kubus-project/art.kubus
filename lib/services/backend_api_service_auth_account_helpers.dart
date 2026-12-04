@@ -12,7 +12,7 @@ Future<Map<String, dynamic>> _backendApiRegisterWallet(
       if (username != null) 'username': username,
     };
     const path = '/api/auth/register';
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'POST',
       path,
       includeAuth: false,
@@ -40,7 +40,7 @@ Future<Map<String, dynamic>> _backendApiLoginWithWallet(
   var sessionEpoch = expectedEpoch ?? service._authSessionEpoch;
   try {
     const path = '/api/auth/login';
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'POST',
       path,
       includeAuth: false,
@@ -109,7 +109,7 @@ Future<Map<String, dynamic>> _backendApiRegisterWithEmail(
       if (walletAddress != null && walletAddress.isNotEmpty)
         'walletAddress': walletAddress,
     };
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'POST',
       path,
       includeAuth: includeAuth,
@@ -163,11 +163,11 @@ Future<Map<String, dynamic>> _backendApiLoginWithEmail(
     if (service._isRateLimited(key)) {
       throw Exception(service._rateLimitMessage(key));
     }
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'POST',
       path,
       includeAuth: false,
-      // A repeated login only issues another session, so it may move to the standby.
+      // Repeating login only issues another session, but requests stay on the configured API.
       replaySafe: true,
       headers: service._getHeaders(includeAuth: false),
       body: jsonEncode({'email': email, 'password': password}),
@@ -213,7 +213,7 @@ Future<Map<String, dynamic>> _backendApiGetPasskeyLoginOptions(
 }) async {
   try {
     const path = '/api/auth/passkey/login/options';
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'POST',
       path,
       includeAuth: false,
@@ -248,7 +248,7 @@ Future<Map<String, dynamic>> _backendApiVerifyPasskeyLogin(
   var sessionEpoch = service._authSessionEpoch;
   try {
     const path = '/api/auth/passkey/login/verify';
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'POST',
       path,
       includeAuth: false,
@@ -435,7 +435,7 @@ Future<Map<String, dynamic>> _backendApiResendEmailVerificationRequest(
       }
     }
     final normalizedEmail = email.trim();
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'POST',
       path,
       includeAuth: includeAuth,
@@ -476,7 +476,7 @@ Future<Map<String, dynamic>> _backendApiGetEmailVerificationStatus(
 }) async {
   try {
     const path = '/api/auth/email-status';
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'GET',
       path,
       queryParameters: {'email': email.trim()},
@@ -508,7 +508,7 @@ Future<Map<String, dynamic>> _backendApiGetAccountSecurityStatus(
 ) async {
   try {
     const path = '/api/auth/account-security-status';
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'GET',
       path,
       includeAuth: true,
@@ -566,7 +566,7 @@ Future<Map<String, dynamic>> _backendApiAddPasswordToCurrentAccount(
   var sessionEpoch = service._authSessionEpoch;
   try {
     const path = '/api/auth/account-security/password';
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'POST',
       path,
       includeAuth: true,
@@ -604,7 +604,7 @@ Future<Map<String, dynamic>> _backendApiVerifyEmail(
     if (service._isRateLimited(key)) {
       throw Exception(service._rateLimitMessage(key));
     }
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'POST',
       path,
       includeAuth: false,
@@ -643,7 +643,7 @@ Future<Map<String, dynamic>> _backendApiForgotPassword(
     if (service._isRateLimited(key)) {
       throw Exception(service._rateLimitMessage(key));
     }
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'POST',
       path,
       includeAuth: false,
@@ -680,7 +680,7 @@ Future<Map<String, dynamic>> _backendApiResetPassword(
     if (service._isRateLimited(key)) {
       throw Exception(service._rateLimitMessage(key));
     }
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'POST',
       path,
       includeAuth: false,
@@ -752,7 +752,7 @@ Future<Map<String, dynamic>> _backendApiLoginWithGoogle(
         'displayName': displayName,
     };
 
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'POST',
       endpoint,
       includeAuth: false,
@@ -819,7 +819,7 @@ Future<Map<String, dynamic>> _backendApiBindAuthenticatedWallet(
     final continuesSession = _browserSessionIsBound(service);
     const path = '/api/auth/bind-wallet';
     final normalizedSignature = (signature ?? '').trim();
-    final response = await service._sendAuthRequestWithFailover(
+    final response = await service._sendAuthRequest(
       'POST',
       path,
       includeAuth: true,

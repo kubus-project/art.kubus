@@ -110,7 +110,7 @@ class HeldArtworkBackendApi
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class NoCollabApi implements CollabApi {
+class NoCollaborationApi implements CollaborationApi {
   @override
   String? getAuthToken() => null;
 
@@ -158,7 +158,7 @@ List<SingleChildWidget> publicArtworkProviders({
         ),
       ),
       ChangeNotifierProvider(
-        create: (_) => CollabProvider(api: NoCollabApi()),
+        create: (_) => CollabProvider(api: NoCollaborationApi()),
       ),
       ChangeNotifierProvider(create: (_) => AttendanceProvider()),
       ChangeNotifierProvider.value(value: takeover),

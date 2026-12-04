@@ -276,7 +276,7 @@ class _CollectionHarness {
         wallet = WalletProvider(deferInit: true),
         savedItems = SavedItemsProvider(),
         takeover = PublicEntityTakeoverProvider(),
-        collab = CollabProvider(api: _FakeCollabApi()),
+        collab = CollabProvider(api: _FakeCollaborationApi()),
         profile = ProfileProvider() {
     // A collection that must be read from the API is not seeded: its load decides the outcome.
     if (loadError == null) {
@@ -369,7 +369,7 @@ class _FakeBackendApiService implements BackendApiService {
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _FakeCollabApi implements CollabApi {
+class _FakeCollaborationApi implements CollaborationApi {
   @override
   Future<List<CollabMember>> listCollaborators(
     String entityType,

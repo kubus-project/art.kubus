@@ -153,7 +153,7 @@ SingleChildWidget qaWalletProvider() {
   );
 }
 
-class QaFixtureCollabApi implements CollabApi {
+class QaFixtureCollaborationApi implements CollaborationApi {
   @override
   Future<void> acceptInvite(String inviteId) async {}
 

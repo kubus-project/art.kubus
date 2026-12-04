@@ -178,121 +178,7 @@ void main() {
     expect(body, contains('hybrid'));
   });
 
-  test('uploadAvatarToProfile switches once to preferred write base', () async {
-    final requestHosts = <String>[];
-    final primaryHost = Uri.parse(AppConfig.baseApiUrl).host;
-    final standbyHost = Uri.parse(AppConfig.standbyApiUrl).host;
-
-    BackendApiService().setHttpClient(
-      MockClient((request) async {
-        expect(request.url.path, '/api/profiles/avatars');
-        requestHosts.add(request.url.host);
-
-        if (request.url.host == primaryHost) {
-          return http.Response(
-            jsonEncode(<String, Object?>{
-              'success': false,
-              'error': 'Node is not writable',
-              'code': 'NODE_NOT_WRITABLE',
-              'databaseRole': 'standby',
-              'preferredWriteBaseUrl': AppConfig.standbyApiUrl,
-              'switchRecommended': true,
-            }),
-            503,
-            headers: const <String, String>{
-              'content-type': 'application/json',
-            },
-          );
-        }
-
-        if (request.url.host == standbyHost) {
-          return http.Response(
-            jsonEncode(<String, Object?>{
-              'success': true,
-              'data': <String, Object?>{'avatar': '/uploads/avatar.png'},
-            }),
-            200,
-            headers: const <String, String>{
-              'content-type': 'application/json',
-            },
-          );
-        }
-
-        return http.Response('unexpected host', 500);
-      }),
-    );
-
-    final result = await BackendApiService().uploadAvatarToProfile(
-      fileBytes: <int>[1, 2, 3],
-      fileName: 'avatar.png',
-      fileType: 'image/png',
-      compress: false,
-    );
-
-    expect(result['uploadedUrl'], '/uploads/avatar.png');
-    expect(
-      BackendApiService().lastMultipartTimeoutForTesting,
-      AppConfig.uploadRequestTimeout,
-    );
-    expect(requestHosts, <String>[primaryHost, standbyHost]);
-  });
-
-  test('uploadFile switches once to preferred write base', () async {
-    final requestHosts = <String>[];
-    final primaryHost = Uri.parse(AppConfig.baseApiUrl).host;
-    final standbyHost = Uri.parse(AppConfig.standbyApiUrl).host;
-
-    BackendApiService().setHttpClient(
-      MockClient((request) async {
-        expect(request.url.path, '/api/upload');
-        requestHosts.add(request.url.host);
-
-        if (request.url.host == primaryHost) {
-          return http.Response(
-            jsonEncode(<String, Object?>{
-              'success': false,
-              'error': 'Node is not writable',
-              'code': 'NODE_NOT_WRITABLE',
-              'databaseRole': 'standby',
-              'preferredWriteBaseUrl': AppConfig.standbyApiUrl,
-              'switchRecommended': true,
-            }),
-            503,
-            headers: const <String, String>{
-              'content-type': 'application/json',
-            },
-          );
-        }
-
-        if (request.url.host == standbyHost) {
-          return http.Response(
-            jsonEncode(<String, Object?>{
-              'success': true,
-              'data': <String, Object?>{'relativeUrl': '/uploads/file.png'},
-            }),
-            200,
-            headers: const <String, String>{
-              'content-type': 'application/json',
-            },
-          );
-        }
-
-        return http.Response('unexpected host', 500);
-      }),
-    );
-
-    final result = await BackendApiService().uploadFile(
-      fileBytes: <int>[1, 2, 3],
-      fileName: 'file.png',
-      fileType: 'image/png',
-      compress: false,
-    );
-
-    expect(result['uploadedUrl'], '/uploads/file.png');
-    expect(requestHosts, <String>[primaryHost, standbyHost]);
-  });
-
-  test('uploadFile fails fast when preferred write base matches attempted base',
+  test('uploads surface a read-only API error after one primary request each',
       () async {
     final requestHosts = <String>[];
     final primaryHost = Uri.parse(AppConfig.baseApiUrl).host;
@@ -300,14 +186,12 @@ void main() {
     BackendApiService().setHttpClient(
       MockClient((request) async {
         requestHosts.add(request.url.host);
+        expect(request.url.path, anyOf('/api/upload', '/api/profiles/avatars'));
         return http.Response(
           jsonEncode(<String, Object?>{
             'success': false,
-            'error': 'Node is not writable',
+            'error': 'API is not writable',
             'code': 'NODE_NOT_WRITABLE',
-            'databaseRole': 'standby',
-            'preferredWriteBaseUrl': AppConfig.baseApiUrl,
-            'switchRecommended': true,
           }),
           503,
           headers: const <String, String>{
@@ -317,110 +201,32 @@ void main() {
       }),
     );
 
-    final future = BackendApiService().uploadFile(
-      fileBytes: <int>[1, 2, 3],
-      fileName: 'cover.png',
-      fileType: 'image/png',
-      compress: false,
-    );
-
+    final service = BackendApiService();
     await expectLater(
-      future,
-      throwsA(
-        isA<BackendApiRequestException>()
-            .having((error) => error.statusCode, 'statusCode', 503)
-            .having((error) => error.body, 'body', contains('standby'))
-            .having(
-              (error) => error.body,
-              'body',
-              contains('same backend'),
-            ),
-      ),
-    );
-    expect(requestHosts, <String>[primaryHost]);
-  });
-
-  test('uploadAvatarToProfile fails fast when preferred write base is missing',
-      () async {
-    var attempts = 0;
-
-    BackendApiService().setHttpClient(
-      MockClient((request) async {
-        attempts++;
-        return http.Response(
-          jsonEncode(<String, Object?>{
-            'success': false,
-            'error': 'Node is not writable',
-            'code': 'NODE_NOT_WRITABLE',
-            'databaseRole': 'standby',
-            'switchRecommended': true,
-          }),
-          503,
-          headers: const <String, String>{
-            'content-type': 'application/json',
-          },
-        );
-      }),
-    );
-
-    await expectLater(
-      BackendApiService().uploadAvatarToProfile(
-        fileBytes: <int>[1, 2, 3],
-        fileName: 'avatar.png',
-        fileType: 'image/png',
-        compress: false,
-      ),
-      throwsA(
-        isA<BackendApiRequestException>()
-            .having((error) => error.statusCode, 'statusCode', 503)
-            .having(
-              (error) => error.body,
-              'body',
-              contains('NODE_NOT_WRITABLE'),
-            ),
-      ),
-    );
-    expect(attempts, 1);
-  });
-
-  test('uploadFile does not loop when preferred write node is also read-only',
-      () async {
-    final requestHosts = <String>[];
-    final primaryHost = Uri.parse(AppConfig.baseApiUrl).host;
-    final standbyHost = Uri.parse(AppConfig.standbyApiUrl).host;
-
-    BackendApiService().setHttpClient(
-      MockClient((request) async {
-        requestHosts.add(request.url.host);
-        return http.Response(
-          jsonEncode(<String, Object?>{
-            'success': false,
-            'error': 'Node is not writable',
-            'code': 'NODE_NOT_WRITABLE',
-            'databaseRole': 'standby',
-            'preferredWriteBaseUrl': request.url.host == primaryHost
-                ? AppConfig.standbyApiUrl
-                : AppConfig.baseApiUrl,
-            'switchRecommended': true,
-          }),
-          503,
-          headers: const <String, String>{
-            'content-type': 'application/json',
-          },
-        );
-      }),
-    );
-
-    await expectLater(
-      BackendApiService().uploadFile(
+      service.uploadFile(
         fileBytes: <int>[1, 2, 3],
         fileName: 'cover.png',
         fileType: 'image/png',
         compress: false,
       ),
-      throwsA(isA<BackendApiRequestException>()),
+      throwsA(isA<BackendApiRequestException>()
+          .having((error) => error.statusCode, 'statusCode', 503)
+          .having(
+              (error) => error.body, 'body', contains('NODE_NOT_WRITABLE'))),
     );
-    expect(requestHosts, <String>[primaryHost, standbyHost]);
+    await expectLater(
+      service.uploadAvatarToProfile(
+        fileBytes: <int>[1, 2, 3],
+        fileName: 'avatar.png',
+        fileType: 'image/png',
+        compress: false,
+      ),
+      throwsA(isA<BackendApiRequestException>()
+          .having((error) => error.statusCode, 'statusCode', 503)
+          .having(
+              (error) => error.body, 'body', contains('NODE_NOT_WRITABLE'))),
+    );
+    expect(requestHosts, <String>[primaryHost, primaryHost]);
   });
 
   test('uploadFile keeps 429 retry behavior', () async {

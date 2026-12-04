@@ -83,18 +83,33 @@ void main() {
   test(
       'flush removes applied-like statuses, keeps retryable errors, and does not resend retryables in the same call',
       () async {
-    for (final entityId in const <String>['art-1', 'art-2', 'art-3', 'art-4']) {
-      await outboxService.enqueueSignedAction(
-        PublicActionDraftPayload(
+    const walletAddress = 'WalletTest111111111111111111111111111111';
+    final queuedActions = <PublicQueuedActionRecord>[
+      for (var index = 1; index <= 4; index += 1)
+        PublicQueuedActionRecord(
+          clientActionId: 'action-$index',
+          walletAddress: walletAddress,
           actionType: 'like',
           entityType: 'artwork',
-          entityId: entityId,
+          entityId: 'art-$index',
+          createdAt: '2026-01-01T00:00:0$index.000Z',
+          payload: const <String, dynamic>{},
+          signature: 'signature-$index',
+          publicKey: walletAddress,
         ),
-      );
-    }
+    ];
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      'public_action_outbox_v1_$walletAddress',
+      queuedActions.map((entry) => jsonEncode(entry.toJson())).toList(),
+    );
 
+    final requestHosts = <String>[];
+    final requestPaths = <String>[];
     outboxService.bindHttpClient(
       MockClient((request) async {
+        requestHosts.add(request.url.host);
+        requestPaths.add(request.url.path);
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         final actions = body['actions'] as List<dynamic>;
         final results = actions.map((rawAction) {
@@ -117,7 +132,6 @@ void main() {
     );
 
     final result = await outboxService.flush();
-    final prefs = await SharedPreferences.getInstance();
     final key = prefs.getKeys().singleWhere(
           (entry) => entry.startsWith('public_action_outbox_v1_'),
         );
@@ -134,13 +148,15 @@ void main() {
     expect(flushedActionIds.toSet().length, flushedActionIds.length);
     expect(outboxService.queuedActionCount, 1);
     expect(remaining['entityId'], 'art-4');
+    expect(requestHosts, <String>[Uri.parse(AppConfig.baseApiUrl).host]);
+    expect(requestPaths, <String>['/api/public-sync/actions']);
   });
 
   test('recovery from IPFS fallback triggers an automatic flush', () async {
     for (var index = 0;
         index < AppConfig.backendOutageFailureThreshold;
         index += 1) {
-      fallbackService.recordDualBackendFailure();
+      fallbackService.recordBackendFailure();
     }
     expect(fallbackService.mode, AppRuntimeMode.ipfsFallback);
 
@@ -168,10 +184,10 @@ void main() {
       }),
     );
 
-    fallbackService.recordBackendSuccess(baseUrl: AppConfig.baseApiUrl);
+    fallbackService.recordBackendSuccess();
     expect(outboxService.queuedActionCount, 1);
 
-    fallbackService.recordBackendSuccess(baseUrl: AppConfig.baseApiUrl);
+    fallbackService.recordBackendSuccess();
     await _waitUntil(() => outboxService.queuedActionCount == 0);
 
     expect(fallbackService.mode, AppRuntimeMode.live);

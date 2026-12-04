@@ -210,7 +210,7 @@ async function installStableNetworkStubs(page) {
     },
   );
 
-  await page.route(/^https:\/\/(?:api|bapi)\.kubus\.site\//, async (route) => {
+  await page.route(/^https:\/\/api\.kubus\.site\//, async (route) => {
     const request = route.request();
     await route.fulfill(buildStableApiStub(request.url(), request.method()));
   });

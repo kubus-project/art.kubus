@@ -32,15 +32,16 @@ test('staging origins must be bare loopback origins', () => {
   assert.equal(parseStagingOrigin('http://127.0.0.1:53101'), STAGING);
   assert.equal(parseStagingOrigin(' http://localhost:53101/ '), 'http://localhost:53101');
   assert.equal(parseStagingOrigin('http://[::1]:53101'), 'http://[::1]:53101');
-  for (const bad of [undefined, '', 'https://api.kubus.site', 'https://bapi.kubus.site', 'http://192.168.1.20:53101',
+  for (const bad of [undefined, '', 'https://api.kubus.site', 'http://192.168.1.20:53101',
     'https://staging.example.org', 'http://127.0.0.1:53101/api', 'http://u:p@127.0.0.1:53101', 'ftp://127.0.0.1', '127.0.0.1:53101']) {
     assert.throws(() => parseStagingOrigin(bad), /required|loopback|production|bare origin|http or https|absolute URL/, String(bad));
   }
 });
 
-test('the client reads exactly the define keys the staging tools pin, and only production hosts default', () => {
+test('the client and staging tools share two API define keys, and only production hosts default', () => {
   const config = fs.readFileSync(path.join(appRoot, 'lib', 'config', 'config.dart'), 'utf8');
-  for (const key of ['BACKEND_BASE_URL', 'BACKEND_STANDBY_BASE_URL']) {
+  assert.deepEqual(BACKEND_DEFINE_KEYS, ['KUBUS_BACKEND_URL', 'BACKEND_BASE_URL']);
+  for (const key of ['BACKEND_BASE_URL']) {
     assert.ok(BACKEND_DEFINE_KEYS.includes(key));
     const declaration = config.match(new RegExp(`String\\.fromEnvironment\\(\\s*'${key}',[\\s\\S]*?\\);`));
     assert.ok(declaration, `lib/config/config.dart no longer reads ${key}: update scripts/qa/staging/isolation.mjs`);
@@ -55,16 +56,15 @@ test('defines from the public build script alone are not isolated; pinned define
   const raw = { KUBUS_BACKEND_URL: STAGING, COMMUNITY_MULTI_MEDIA_ENABLED: true };
   const problems = verifyStagingDefines(raw, STAGING);
   assert.ok(problems.some((p) => p.startsWith('BACKEND_BASE_URL is unset')));
-  assert.ok(problems.some((p) => p.startsWith('BACKEND_STANDBY_BASE_URL is unset')));
   const pinned = pinStagingDefines(raw, STAGING);
   assert.deepEqual(verifyStagingDefines(pinned, STAGING), []);
   assert.equal(pinned.COMMUNITY_MULTI_MEDIA_ENABLED, true);
-  assert.ok(verifyStagingDefines({ ...pinned, SOME_URL: 'https://bapi.kubus.site/x' }, STAGING).some((p) => /production host bapi/.test(p)));
+  assert.ok(verifyStagingDefines({ ...pinned, SOME_URL: 'https://api.kubus.site/x' }, STAGING).some((p) => /production host api/.test(p)));
   assert.ok(verifyStagingDefines({ ...pinned, KUBUS_SOLANA_PRIVATE_KEY: 'x' }, STAGING).some((p) => /not a known public build key/.test(p)));
 });
 
-test('artifact scan counts api and bapi endpoints separately; bare allowlist names are only noted', () => {
-  assert.deepEqual(findProductionHostReferences('x "https://bapi.kubus.site" y'), { 'bapi.kubus.site': 1 });
+test('artifact scan finds the production API endpoint; bare allowlist names are only noted', () => {
+  assert.deepEqual(findProductionHostReferences('x "https://api.kubus.site" y'), { 'api.kubus.site': 1 });
   assert.deepEqual(findProductionHostReferences('a https://api.kubus.site/x b wss://api.kubus.site c "//api.kubus.site"'), { 'api.kubus.site': 3 });
   assert.deepEqual(findProductionHostReferences(`const u="${STAGING}"; https://app.kubus.site; https://myapi.kubus.site; https://api.kubus.site.evil`), {});
   // The media resolver's direct-display allowlist compiles to a bare host name.
@@ -77,7 +77,7 @@ test('browser guard blocks production hosts and writes outside staging', () => {
   const allowedOrigins = [STAGING, WEB];
   const block = (url, method = 'GET') => shouldBlockRequest({ url, method }, { allowedOrigins }).block;
   assert.equal(block('https://api.kubus.site/api/community/posts'), true);
-  assert.equal(block('https://BAPI.kubus.site/health'), true);
+  assert.equal(block('https://API.kubus.site/health'), true);
   assert.equal(block('https://api.kubus.site/x', 'POST'), true);
   assert.equal(block(`${STAGING}/api/community/posts/1/like`, 'POST'), false);
   assert.equal(block('https://tiles.example.org/style.json'), false);
@@ -181,7 +181,7 @@ test('preflight passes only a pinned, production-free artifact with local-only s
   const unpinned = await runPreflight({ api: STAGING, web: WEB, webRoot: fakeArtifact(`x="${STAGING}"`, { KUBUS_BACKEND_URL: STAGING }) }, { fetchImpl: okFetch, exposure: noExposure });
   assert.equal(unpinned.ok, false);
 
-  const prodArtifact = await runPreflight({ api: STAGING, web: WEB, webRoot: fakeArtifact(`x="${STAGING}";y="https://bapi.kubus.site"`, pinned) }, { fetchImpl: okFetch, exposure: noExposure });
+  const prodArtifact = await runPreflight({ api: STAGING, web: WEB, webRoot: fakeArtifact(`x="${STAGING}";y="https://api.kubus.site"`, pinned) }, { fetchImpl: okFetch, exposure: noExposure });
   assert.equal(prodArtifact.checks.find((c) => c.name.startsWith('artifact has no production')).ok, false);
 
   const exposed = await runPreflight({ api: STAGING, web: WEB, webRoot: fakeArtifact(`x="${STAGING}"`, pinned) }, { fetchImpl: okFetch, exposure: async () => ['192.168.1.20'] });
@@ -194,7 +194,7 @@ test('preflight passes only a pinned, production-free artifact with local-only s
   await assert.rejects(runPreflight({ web: WEB, webRoot: '.' }), /required/);
 });
 
-test('staging build refuses to run without a staging origin and pins all three keys with one', () => {
+test('staging build refuses to run without a staging origin and pins both API keys with one', () => {
   const root = tmp('kubus-staging-build-');
   fs.mkdirSync(path.join(root, 'scripts', 'qa', 'staging'), { recursive: true });
   fs.mkdirSync(path.join(root, 'ios', 'Flutter'), { recursive: true });
