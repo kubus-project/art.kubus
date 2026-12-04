@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../widgets/inline_loading.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../providers/availability_operator_provider.dart';
 import '../../providers/kubus_node_provider.dart';
@@ -261,7 +262,7 @@ class _AvailabilityNodeOperatorBodyState
           vertical: KubusSpacing.lg,
         ),
         children: [
-          const _InfoPanel(),
+          _InfoPanel(onPair: () => setState(() => _section = 5)),
           const SizedBox(height: KubusSpacing.lg),
           _LocalNodePanel(provider: localNode),
           const SizedBox(height: KubusSpacing.md),
@@ -417,7 +418,9 @@ class _AvailabilityNodeOperatorBodyState
 }
 
 class _InfoPanel extends StatelessWidget {
-  const _InfoPanel();
+  const _InfoPanel({required this.onPair});
+
+  final VoidCallback onPair;
 
   @override
   Widget build(BuildContext context) {
@@ -432,6 +435,32 @@ class _InfoPanel extends StatelessWidget {
                 style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height: KubusSpacing.sm),
             Text(l10n.kubusNodeHeroBody),
+            const SizedBox(height: KubusSpacing.sm),
+            Text(l10n.kubusNodeHardwareGuide),
+            const SizedBox(height: KubusSpacing.sm),
+            Text(l10n.kubusNodeComputeRewardGuide),
+            const SizedBox(height: KubusSpacing.md),
+            Wrap(
+              spacing: KubusSpacing.sm,
+              runSpacing: KubusSpacing.sm,
+              children: [
+                FilledButton(
+                  onPressed: () => launchUrl(
+                      Uri.https('node.kubus.site', '/releases/'),
+                      mode: LaunchMode.externalApplication),
+                  child: KubusFamilyBrandText(l10n.kubusNodeDownloadAction),
+                ),
+                OutlinedButton(
+                  onPressed: () => launchUrl(
+                      Uri.https('node.kubus.site', '/install/'),
+                      mode: LaunchMode.externalApplication),
+                  child: Text(l10n.kubusNodeInstallAction),
+                ),
+                TextButton(
+                    onPressed: onPair,
+                    child: Text(l10n.kubusNodePairGuideAction)),
+              ],
+            ),
             const SizedBox(height: KubusSpacing.md),
             Row(
               children: [
@@ -664,8 +693,8 @@ class _ComputePanel extends StatelessWidget {
             onChanged: settingsAvailable
                 ? (value) => unawaited(_update(context, {'enabled': value}))
                 : null,
-            title: Text(l10n.kubusNodeOfferGpu),
-            subtitle: Text(l10n.kubusNodeOfferGpuBody),
+            title: KubusFamilyBrandText(l10n.kubusNodeOfferGpu),
+            subtitle: KubusFamilyBrandText(l10n.kubusNodeOfferGpuBody),
           ),
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
@@ -810,11 +839,11 @@ class _SectionPanel extends StatelessWidget {
 int _asInt(Object? value) => int.tryParse('${value ?? 0}') ?? 0;
 String _formatBytes(int bytes) {
   if (bytes < 1024) return '$bytes B';
-  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KiB';
   if (bytes < 1024 * 1024 * 1024) {
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MiB';
   }
-  return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+  return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GiB';
 }
 
 class _NodeStatusPanel extends StatelessWidget {

@@ -31,11 +31,14 @@ import '../../widgets/common/subject_options_sheet.dart';
 import '../../widgets/common/kubus_atmosphere.dart';
 import '../../widgets/kubus_button.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/media_url_resolver.dart';
 import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/artwork_private_preview_image.dart';
 import '../../widgets/glass_components.dart';
+import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../desktop/desktop_shell.dart';
+import '../spatial/artwork_spatial_upload_screen.dart';
 import '../web3/artist/artwork_ar_manager_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 
@@ -99,7 +102,8 @@ class ArtworkEditScreen extends StatefulWidget {
   State<ArtworkEditScreen> createState() => _ArtworkEditScreenState();
 }
 
-class _ArtworkEditScreenState extends State<ArtworkEditScreen> {
+class _ArtworkEditScreenState extends State<ArtworkEditScreen>
+    with SpatialAccountRebuild<ArtworkEditScreen> {
   late final TextEditingController _titleController;
   late final TextEditingController _artistController;
   late final TextEditingController _descriptionController;
@@ -122,6 +126,8 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen> {
 
   bool _isSaving = false;
   bool _arEnabled = false;
+  (String, String)? _spatialUploadCheck;
+  bool _canSpatialUpload = false;
 
   /// "I am the creator": the box as the form opened (from the artwork's
   /// attributed author) and as it stands now.
@@ -134,6 +140,61 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen> {
   String _seededArtistText = '';
   final Set<String> _deleteDialogOpenArtworkIds = <String>{};
   final Set<String> _deleteInFlightArtworkIds = <String>{};
+
+  void _checkSpatialUploadAccess(bool signedIn) {
+    final api = BackendApiService();
+    final check = kIsWeb &&
+            widget.artworkId == ArtworkSpatialUploadScreen.pilotArtworkId &&
+            signedIn &&
+            !api.hasPendingAccountSwitch
+        ? (widget.artworkId, api.authAccountKey)
+        : null;
+    if (_spatialUploadCheck == check) return;
+    _spatialUploadCheck = check;
+    _canSpatialUpload = false;
+    if (check == null) return;
+    unawaited(_loadSpatialUploadAccess(api, check));
+  }
+
+  Future<void> _loadSpatialUploadAccess(
+    BackendApiService api,
+    (String, String) check,
+  ) async {
+    try {
+      await api.getSpatialUploadDraft(check.$1);
+    } on Exception {
+      return;
+    }
+    if (!mounted || _spatialUploadCheck != check) return;
+    if (!api.isSessionOfAccount(check.$2)) {
+      _spatialUploadCheck = null;
+      return;
+    }
+    setState(() => _canSpatialUpload = true);
+  }
+
+  @override
+  void onAccountIdentityChanged() {
+    _checkSpatialUploadAccess(
+      context.read<ProfileProvider>().isSignedIn,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant ArtworkEditScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.artworkId != widget.artworkId) {
+      _checkSpatialUploadAccess(
+        context.read<ProfileProvider>().isSignedIn,
+      );
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _checkSpatialUploadAccess(context.watch<ProfileProvider>().isSignedIn);
+  }
 
   List<SubjectOptionsAction> _buildSubjectActions(Artwork artwork) {
     final l10n = AppLocalizations.of(context)!;
@@ -983,6 +1044,35 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen> {
         : ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             children: [
+              if (kIsWeb &&
+                  _canSpatialUpload &&
+                  art.id == ArtworkSpatialUploadScreen.pilotArtworkId) ...[
+                DetailCard(
+                  child: ListTile(
+                    leading: const Icon(Icons.view_in_ar_outlined),
+                    title: Text(l10n.spatialDraftUploadTitle),
+                    subtitle: Text(l10n.spatialDraftUploadEditorSummary),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _isSaving
+                        ? null
+                        : () {
+                            final check = _spatialUploadCheck;
+                            if (check == null || !_canSpatialUpload) return;
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => ArtworkSpatialUploadScreen(
+                                  artworkId: art.id,
+                                  accountKey: check.$2,
+                                  posterUrl: MediaUrlResolver.resolveDisplayUrl(
+                                      art.imageUrl),
+                                ),
+                              ),
+                            );
+                          },
+                  ),
+                ),
+                const SizedBox(height: DetailSpacing.md),
+              ],
               DetailCard(
                 padding: const EdgeInsets.all(DetailSpacing.md),
                 child: Column(
