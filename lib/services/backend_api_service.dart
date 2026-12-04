@@ -599,7 +599,7 @@ class BackendApiService
     if (includeAuth) request.headers['Authorization'] = 'Bearer $credential';
     if (body != null) request.body = jsonEncode(body);
     // A write carries the credential captured for this account epoch. This
-    // transport cannot follow a writable redirect or retry after reauth.
+    // transport does not retry after reauth.
     final response = await _client
         .send(request)
         .then(http.Response.fromStream)

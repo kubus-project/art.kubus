@@ -81,10 +81,16 @@ job):
 - The defines file may carry only known public keys (`STAGING_PUBLIC_DEFINE_KEYS`); an
   unknown key fails the build and the preflight.
 
-The admin dev server binds `127.0.0.1:5174` (`vite.config.ts` in admin.kubus).
-Use the admin repository's current local preview instructions for its client
-configuration. The staging launcher pins `ADMIN_MONITOR_TARGETS`, `PUBLIC_API_URL`,
-`APP_URL` and `SEO_PUBLIC_BASE_URL` so backend probes and public links stay local.
+The admin dev server already binds `127.0.0.1:5174` (`vite.config.ts` in admin.kubus), but its
+API defaults to production. Pin it to the loopback staging origin before starting it:
+
+```powershell
+$env:VITE_API_BASE_URL='http://127.0.0.1:53101'
+node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5174 --strictPort
+```
+
+The launcher also pins `ADMIN_MONITOR_TARGETS` (the backend's status monitor probes the
+production sites by default), `PUBLIC_API_URL`, `APP_URL` and `SEO_PUBLIC_BASE_URL`.
 
 ## Guest-first entry QA
 
