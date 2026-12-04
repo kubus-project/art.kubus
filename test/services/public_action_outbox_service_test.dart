@@ -152,6 +152,34 @@ void main() {
     expect(requestPaths, <String>['/api/public-sync/actions']);
   });
 
+  test(
+      'a 200 replay answer without results keeps the queue and counts as a failure',
+      () async {
+    var requestCount = 0;
+    outboxService.bindHttpClient(
+      MockClient((request) async {
+        requestCount += 1;
+        return http.Response(jsonEncode(<String, dynamic>{}), 200);
+      }),
+    );
+    await outboxService.enqueueSignedAction(
+      const PublicActionDraftPayload(
+        actionType: 'like',
+        entityType: 'artwork',
+        entityId: 'art-malformed',
+      ),
+    );
+    final failuresBefore = fallbackService.consecutiveBackendFailures;
+
+    final result = await outboxService.flush();
+
+    expect(result.removedCount, 0);
+    expect(result.remainingCount, 1);
+    expect(outboxService.queuedActionCount, 1);
+    expect(requestCount, 1);
+    expect(fallbackService.consecutiveBackendFailures, failuresBefore + 1);
+  });
+
   test('recovery from IPFS fallback triggers an automatic flush', () async {
     for (var index = 0;
         index < AppConfig.backendOutageFailureThreshold;

@@ -2866,7 +2866,9 @@ class BackendApiService
 
     if (_publicFallbackService.mode != AppRuntimeMode.ipfsFallback) {
       try {
-        return await liveRead(AppConfig.baseApiUrl);
+        final result = await liveRead(AppConfig.baseApiUrl);
+        _publicFallbackService.recordBackendSuccess();
+        return result;
       } catch (error) {
         if (!_isFallbackEligibleReadError(error)) {
           rethrow;

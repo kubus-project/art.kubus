@@ -334,9 +334,9 @@ async function verifyBrowser(
       `${browserLabel} unexpected browser-session restore response: ${JSON.stringify(httpFailures)}`);
     let guestRestoreConsoleBudget = guestRestores.length;
     const criticalConsoleErrors = consoleErrors.filter((entry) => {
-        if (!isGuestRestoreConsoleError(entry, guestRestoreConsoleBudget)) return true;
-        guestRestoreConsoleBudget -= 1;
-        return false;
+      if (!isGuestRestoreConsoleError(entry, guestRestoreConsoleBudget)) return true;
+      guestRestoreConsoleBudget -= 1;
+      return false;
     });
     const consoleErrorMessages = criticalConsoleErrors.map(({ text }) => text);
     ensure(consoleErrorMessages.length === 0, `${browserLabel} console errors: ${consoleErrorMessages.join(' | ')}; HTTP failures: ${JSON.stringify(httpFailures)}`);

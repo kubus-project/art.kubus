@@ -343,4 +343,38 @@ void main() {
     expect(fallbackService.mode, AppRuntimeMode.ipfsFallback);
     expect(requestCount, 0);
   });
+
+  test('an answered 404 read resets the outage counter before the threshold',
+      () async {
+    final fallbackService = PublicFallbackService();
+    final api = BackendApiService();
+    var status = 502;
+
+    api.setHttpClient(MockClient((request) async {
+      return http.Response(
+        jsonEncode(<String, Object?>{'success': false}),
+        status,
+        headers: const <String, String>{'content-type': 'application/json'},
+      );
+    }));
+
+    for (var i = 0; i < AppConfig.backendOutageFailureThreshold - 1; i += 1) {
+      await api.listEvents();
+    }
+    expect(
+      fallbackService.consecutiveBackendFailures,
+      AppConfig.backendOutageFailureThreshold - 1,
+    );
+
+    // A live server that answers 404 is reachable: the read is turned into an
+    // empty list and the consecutive-failure counter starts again.
+    status = 404;
+    expect(await api.listEvents(), isEmpty);
+    expect(fallbackService.consecutiveBackendFailures, 0);
+
+    status = 502;
+    await api.listEvents();
+    expect(fallbackService.consecutiveBackendFailures, 1);
+    expect(fallbackService.mode, AppRuntimeMode.live);
+  });
 }
