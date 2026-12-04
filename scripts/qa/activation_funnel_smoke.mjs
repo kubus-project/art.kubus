@@ -113,7 +113,7 @@ const QA_ARTWORK = {
   updatedAt: '2026-07-01T10:00:00.000Z',
 };
 
-function apiStub(pathname, method) {
+function stubApi(pathname, method) {
   const json = (body, status = 200) => ({
     status,
     contentType: 'application/json; charset=utf-8',
@@ -254,7 +254,7 @@ try {
       await page.route('**/api/**', async (route) => {
         const request = route.request();
         const { pathname } = new URL(request.url());
-        await route.fulfill(apiStub(pathname, request.method()));
+        await route.fulfill(stubApi(pathname, request.method()));
       });
 
       try {

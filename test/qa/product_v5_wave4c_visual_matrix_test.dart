@@ -186,7 +186,7 @@ void main() {
       signedIn: artist,
       extraProviders: [
         ChangeNotifierProvider<CollabProvider>(
-          create: (_) => CollabProvider(api: _FixtureCollaborationApi()),
+          create: (_) => CollabProvider(api: _FixtureCollabApi()),
         ),
       ],
     );
@@ -505,7 +505,7 @@ Future<(ArtworkProvider, CollectiblesProvider)> _seedMarket() async {
   return (artworks, provider);
 }
 
-class _FixtureCollaborationApi implements CollaborationApi {
+class _FixtureCollabApi implements CollabApi {
   @override
   Future<void> acceptInvite(String inviteId) async {}
 
