@@ -7308,7 +7308,6 @@ class BackendApiService
       requestBody['idempotencyKey'] = idempotencyKey ?? TelemetryUuid.v4();
       final response = await _post(
         Uri.parse('$baseUrl/api/community/posts'),
-        // Older backends may commit before failing. Never implicitly replay.
         headers: _getHeaders(),
         body: jsonEncode(requestBody),
       );
@@ -7817,7 +7816,6 @@ class BackendApiService
       body['idempotencyKey'] = idempotencyKey ?? TelemetryUuid.v4();
       final response = await _post(
         Uri.parse('$baseUrl/api/groups/$groupId/posts'),
-        // Older backends may commit before failing. Never implicitly replay.
         headers: _getHeaders(),
         body: jsonEncode(body),
       );
