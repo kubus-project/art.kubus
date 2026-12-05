@@ -11,6 +11,42 @@ function fail(message) {
   process.exit(1);
 }
 
+function parseDefineFile(contents) {
+  if (contents.trim().startsWith('{')) {
+    const definitions = JSON.parse(contents);
+    if (definitions === null || typeof definitions !== 'object' || Array.isArray(definitions)) {
+      throw new Error('Expected a JSON object of build definitions.');
+    }
+    return definitions;
+  }
+
+  const definitions = {};
+  for (const rawLine of contents.split('\n')) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    if (/^[A-Za-z_]+[A-Za-z0-9_]*\s*=\s*"""/.test(line)) {
+      throw new Error('Multi-line dotenv definitions are unsupported.');
+    }
+    const property = /^([A-Za-z_]+[A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+    if (!property) throw new Error('Invalid dotenv definition line.');
+    const [, name] = property;
+    let value = property[2];
+    const quoted = [
+      /^"(.*)"\s*(?:#\s*.*)?$/,
+      /^'(.*)'\s*(?:#\s*.*)?$/,
+      /^`(.*)`\s*(?:#\s*.*)?$/,
+    ].map((pattern) => pattern.exec(value)).find(Boolean);
+    if (quoted) {
+      value = quoted[1];
+    } else {
+      const unquoted = /^([^#\n\s]*)\s*(?:\s*#\s*.*)?$/.exec(value);
+      if (unquoted) value = unquoted[1];
+    }
+    definitions[name] = value;
+  }
+  return definitions;
+}
+
 if (web3Enabled !== 'false') {
   fail(`Store build requires ${switchName} to be exactly false in the environment; refusing to build.`);
 }
@@ -43,21 +79,6 @@ for (let index = 0; index < args.length; index += 1) {
   }
 }
 
-for (const path of defineFiles) {
-  let contents;
-  let definitions;
-  try {
-    contents = readFileSync(path, 'utf8');
-    definitions = JSON.parse(contents);
-  } catch (error) {
-    fail(`Cannot validate --dart-define-from-file ${path}: ${error.message}`);
-  }
-  if (definitions !== null && typeof definitions === 'object' &&
-      !Array.isArray(definitions) && Object.hasOwn(definitions, switchName)) {
-    fail(`${switchName} is defined in a --dart-define-from-file; the store build requires one command-line definition.`);
-  }
-}
-
 if (switchDefines.length > 1) {
   fail(`${switchName} is defined more than once in the build arguments.`);
 }
@@ -68,4 +89,22 @@ if (switchDefines[0] !== 'false') {
   fail(`${switchName} must be false in the build arguments; refusing conflicting definitions.`);
 }
 
-console.log('Store build environment and exact build arguments set Web3 to false once.');
+for (const path of defineFiles) {
+  let contents;
+  let definitions;
+  try {
+    contents = readFileSync(path, 'utf8');
+    definitions = parseDefineFile(contents);
+  } catch (error) {
+    fail(`Cannot validate --dart-define-from-file ${path}: ${error.message}`);
+  }
+  if (definitions !== null && typeof definitions === 'object' &&
+      !Array.isArray(definitions) && Object.hasOwn(definitions, switchName)) {
+    const value = definitions[switchName];
+    if (value !== false && value !== 'false') {
+      fail(`${switchName} in --dart-define-from-file ${path} must be boolean false or the string "false"; found ${JSON.stringify(value)}.`);
+    }
+  }
+}
+
+console.log('Store build environment and all define sources set Web3 to false.');
