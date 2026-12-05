@@ -35,7 +35,6 @@ inputs:
   expect_public_flutter_takeover: { required: false }
   public_takeover_url: { required: false }
   public_takeover_missing_url: { required: false }
-  public_takeover_optional_standby_url: { required: false }
   public_contract_artwork_id: { required: false }
 runs:
   using: composite
@@ -393,7 +392,6 @@ runs:
         EXPECT_PUBLIC_FLUTTER_TAKEOVER: ${{ inputs.expect_public_flutter_takeover }}
         PUBLIC_TAKEOVER_URL: ${{ inputs.public_takeover_url }}
         PUBLIC_TAKEOVER_MISSING_URL: ${{ inputs.public_takeover_missing_url }}
-        PUBLIC_TAKEOVER_OPTIONAL_STANDBY_URL: ${{ inputs.public_takeover_optional_standby_url }}
         PUBLIC_CONTRACT_ARTWORK_ID: ${{ inputs.public_contract_artwork_id }}
         SMOKE_BYPASS_TOKEN: ${{ inputs.smoke_bypass_token }}
       run: bash scripts/deploy/smoke_production_web.sh
