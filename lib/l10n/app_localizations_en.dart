@@ -7970,8 +7970,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walkingNavigationBeta => 'Beta';
 
   @override
-  String get walkingNavigationPreviewNotice =>
-      'On-device walking preview. Routes may be incomplete; stay aware of your surroundings.';
+  String walkingNavigationPreviewNotice(int km) {
+    return 'Walking directions cover destinations up to $km km away in a straight line. Routes may be incomplete. Stay aware of your surroundings.';
+  }
 
   @override
   String get walkingNavigationWaitingForLocation => 'Finding your location…';
@@ -8019,8 +8020,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'No connected pedestrian route was found.';
 
   @override
-  String get walkingNavigationRouteTooLong =>
-      'This destination is outside the supported walking-navigation distance.';
+  String walkingNavigationRouteTooLong(int km) {
+    return 'This destination is more than $km km away in a straight line. For directions, open it in another maps app.';
+  }
 
   @override
   String get walkingNavigationRouteSourceTimeout =>
@@ -8033,6 +8035,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get walkingNavigationRouteMalformed =>
       'The walking route source returned an invalid response.';
+
+  @override
+  String get walkingNavigationOutOfCoverage =>
+      'Walking directions aren\'t available in this area yet.';
 
   @override
   String get walkingNavigationRetry => 'Retry';
@@ -8053,7 +8059,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walkingNavigationOpenLocationSettings => 'Open location settings';
 
   @override
-  String get walkingNavigationUseExternalMaps => 'Use external maps';
+  String get walkingNavigationOpenInMapsApp =>
+      'Open the destination in another maps app';
 
   @override
   String get walkingNavigationViewDestination => 'View destination';
@@ -8077,7 +8084,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walkingNavigationRouteAttribution =>
-      'Route data © OpenStreetMap contributors';
+      'Route data © OpenStreetMap contributors, ODbL';
+
+  @override
+  String get walkingNavigationRouteAttributionHint =>
+      'Opens the OpenStreetMap copyright page in your browser';
 
   @override
   String get artDetailNavigationGoogleMaps => 'Google Maps';

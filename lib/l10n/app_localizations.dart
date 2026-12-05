@@ -13930,8 +13930,8 @@ abstract class AppLocalizations {
   /// No description provided for @walkingNavigationPreviewNotice.
   ///
   /// In en, this message translates to:
-  /// **'On-device walking preview. Routes may be incomplete; stay aware of your surroundings.'**
-  String get walkingNavigationPreviewNotice;
+  /// **'Walking directions cover destinations up to {km} km away in a straight line. Routes may be incomplete. Stay aware of your surroundings.'**
+  String walkingNavigationPreviewNotice(int km);
 
   /// No description provided for @walkingNavigationWaitingForLocation.
   ///
@@ -14008,8 +14008,8 @@ abstract class AppLocalizations {
   /// No description provided for @walkingNavigationRouteTooLong.
   ///
   /// In en, this message translates to:
-  /// **'This destination is outside the supported walking-navigation distance.'**
-  String get walkingNavigationRouteTooLong;
+  /// **'This destination is more than {km} km away in a straight line. For directions, open it in another maps app.'**
+  String walkingNavigationRouteTooLong(int km);
 
   /// No description provided for @walkingNavigationRouteSourceTimeout.
   ///
@@ -14028,6 +14028,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The walking route source returned an invalid response.'**
   String get walkingNavigationRouteMalformed;
+
+  /// No description provided for @walkingNavigationOutOfCoverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Walking directions aren\'t available in this area yet.'**
+  String get walkingNavigationOutOfCoverage;
 
   /// No description provided for @walkingNavigationRetry.
   ///
@@ -14065,11 +14071,11 @@ abstract class AppLocalizations {
   /// **'Open location settings'**
   String get walkingNavigationOpenLocationSettings;
 
-  /// No description provided for @walkingNavigationUseExternalMaps.
+  /// No description provided for @walkingNavigationOpenInMapsApp.
   ///
   /// In en, this message translates to:
-  /// **'Use external maps'**
-  String get walkingNavigationUseExternalMaps;
+  /// **'Open the destination in another maps app'**
+  String get walkingNavigationOpenInMapsApp;
 
   /// No description provided for @walkingNavigationViewDestination.
   ///
@@ -14110,8 +14116,14 @@ abstract class AppLocalizations {
   /// No description provided for @walkingNavigationRouteAttribution.
   ///
   /// In en, this message translates to:
-  /// **'Route data © OpenStreetMap contributors'**
+  /// **'Route data © OpenStreetMap contributors, ODbL'**
   String get walkingNavigationRouteAttribution;
+
+  /// No description provided for @walkingNavigationRouteAttributionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the OpenStreetMap copyright page in your browser'**
+  String get walkingNavigationRouteAttributionHint;
 
   /// No description provided for @artDetailNavigationGoogleMaps.
   ///

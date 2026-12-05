@@ -238,6 +238,48 @@ void main() {
       );
     });
 
+    test('requests the first-party graph for destinations up to 5 km',
+        () async {
+      const distance = Distance();
+      final withinRange = distance.offset(_origin, 5000, 0);
+      final outsideRange = distance.offset(_origin, 5001, 0);
+      final endpoint = Uri.https('api.test', '/api/walking-graph');
+      final requests = <Uri>[];
+      final client = MockClient((request) async {
+        requests.add(request.url);
+        return _overpassResponse([
+          _elementNode(1, _origin),
+          _elementNode(2, distance.offset(_origin, 1600, 0)),
+          _elementNode(3, distance.offset(_origin, 3200, 0)),
+          _elementNode(4, withinRange),
+          _elementWay(1, [1, 2, 3, 4]),
+        ]);
+      });
+      final service = WalkingDirectionsService(
+        client: client,
+        firstPartyEndpoint: endpoint,
+      );
+      addTearDown(client.close);
+      addTearDown(service.dispose);
+
+      await expectLater(
+        service.route(origin: _origin, destination: outsideRange),
+        throwsA(
+          isA<WalkingDirectionsException>().having(
+            (error) => error.type,
+            'type',
+            WalkingDirectionsErrorType.routeTooLong,
+          ),
+        ),
+      );
+      expect(requests, isEmpty);
+
+      final route =
+          await service.route(origin: _origin, destination: withinRange);
+      expect(route.points.last, withinRange);
+      expect(requests, [endpoint]);
+    });
+
     test('rejects routes outside the bounded client-navigation range',
         () async {
       var requests = 0;
