@@ -495,8 +495,8 @@ void main() {
 
     testWidgets('a failed load shows an error and a retry action',
         (tester) async {
-      // Every origin fails (the client also fails over implicitly), so the
-      // error persists until the visitor retries.
+      // The API fails every request, so the error persists until the visitor
+      // retries.
       var failing = true;
       backend((_) async {
         if (failing) return _error(500, 'boom');
