@@ -112,7 +112,7 @@ art.kubus is not a purely decentralized system today. The hosted API is the prim
         │
         │ REST + WebSocket
         ▼
- art.kubus API  (api.kubus.site, standby bapi.kubus.site)
+ art.kubus API  (api.kubus.site)
    implemented in art.kubus-backend: separate repository,
    separate licensing, included here as the backend/ submodule
         │

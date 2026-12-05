@@ -133,63 +133,6 @@ Map<String, dynamic>? _backendApiDecodeResponseObject(String? body) {
   return null;
 }
 
-bool _backendApiResponseBodyIsNodeNotWritable(String? body) {
-  if (body == null || body.trim().isEmpty) return false;
-
-  final decoded = _backendApiDecodeResponseObject(body);
-  if (decoded != null) {
-    if (decoded['code']?.toString() == 'NODE_NOT_WRITABLE') return true;
-    if (decoded['errorCode']?.toString() == 'NODE_NOT_WRITABLE') return true;
-
-    final data = decoded['data'];
-    if (data is Map && data['code']?.toString() == 'NODE_NOT_WRITABLE') {
-      return true;
-    }
-
-    final response = decoded['response'];
-    if (response is Map &&
-        response['code']?.toString() == 'NODE_NOT_WRITABLE') {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-String? _backendApiExtractPreferredWriteBaseUrl(String? body) {
-  final decoded = _backendApiDecodeResponseObject(body);
-  if (decoded != null) {
-    final response = decoded['response'];
-    if (response is Map) {
-      final value = _backendApiTrimmedString(response['preferredWriteBaseUrl']);
-      if (value != null) return value;
-    }
-    final data = decoded['data'];
-    if (data is Map) {
-      final value = _backendApiTrimmedString(data['preferredWriteBaseUrl']);
-      if (value != null) return value;
-    }
-    return _backendApiTrimmedString(decoded['preferredWriteBaseUrl']);
-  }
-  return null;
-}
-
-bool _backendApiIsValidWriteFailoverUrl(
-  Uri currentUri,
-  String? candidateBaseUrl,
-) {
-  if (candidateBaseUrl == null || candidateBaseUrl.isEmpty) return false;
-  try {
-    final candidate = Uri.parse(candidateBaseUrl);
-    if (candidate.scheme != 'http' && candidate.scheme != 'https') {
-      return false;
-    }
-    return candidate.origin != currentUri.origin;
-  } catch (_) {
-    return false;
-  }
-}
-
 String _backendApiUploadErrorBody({
   required String message,
   required String? upstreamBody,
@@ -257,19 +200,15 @@ Future<Map<String, dynamic>> _backendApiUploadFileImpl(
   }
 
   const int maxRetries = 3;
-  const int maxWriteFailovers = 1;
   int attempt = 0;
-  int writeFailoverAttempt = 0;
-  String? failoverBaseUrl;
 
   while (true) {
     attempt++;
     try {
       http.MultipartRequest buildRequest() {
-        final effectiveBaseUrl = failoverBaseUrl ?? service.baseUrl;
         final request = http.MultipartRequest(
           'POST',
-          Uri.parse('$effectiveBaseUrl/api/upload'),
+          Uri.parse('${service.baseUrl}/api/upload'),
         );
 
         request.headers.addAll(service._getHeaders());
@@ -296,14 +235,13 @@ Future<Map<String, dynamic>> _backendApiUploadFileImpl(
             request.url.toString(),
             data: <String, dynamic>{
               'attempt': attempt,
-              'failoverAttempt': writeFailoverAttempt,
               'contentType': 'multipart/form-data',
               'fileField': 'file',
               'fileName': uploadFileName,
               'bytes': uploadBytes.length,
               'fileType': fileType,
               'targetStorage': normalizedTargetStorage,
-              'baseUrl': effectiveBaseUrl,
+              'baseUrl': service.baseUrl,
               if (initialMetadata.isNotEmpty) 'metadata': initialMetadata,
             },
           );
@@ -334,8 +272,7 @@ Future<Map<String, dynamic>> _backendApiUploadFileImpl(
         if (kDebugMode && AppConfig.enableNetworkLogging) {
           AppConfig.networkLog(
             'UPLOAD_RES',
-            Uri.parse('${failoverBaseUrl ?? service.baseUrl}/api/upload')
-                .toString(),
+            Uri.parse('${service.baseUrl}/api/upload').toString(),
             data: <String, dynamic>{
               'status': response.statusCode,
               'success': body['success'],
@@ -356,8 +293,7 @@ Future<Map<String, dynamic>> _backendApiUploadFileImpl(
       if (kDebugMode && AppConfig.enableNetworkLogging) {
         AppConfig.networkLog(
           'UPLOAD_RES',
-          Uri.parse('${failoverBaseUrl ?? service.baseUrl}/api/upload')
-              .toString(),
+          Uri.parse('${service.baseUrl}/api/upload').toString(),
           data: <String, dynamic>{
             'status': response.statusCode,
             'bodyLen': response.body.length,
@@ -384,35 +320,9 @@ Future<Map<String, dynamic>> _backendApiUploadFileImpl(
         throw rateLimit;
       }
 
-      final currentUri =
-          Uri.parse('${failoverBaseUrl ?? service.baseUrl}/api/upload');
-      if (response.statusCode == 503 &&
-          _backendApiResponseBodyIsNodeNotWritable(response.body)) {
-        final writeBaseUrl =
-            _backendApiExtractPreferredWriteBaseUrl(response.body);
-
-        if (writeFailoverAttempt < maxWriteFailovers &&
-            _backendApiIsValidWriteFailoverUrl(currentUri, writeBaseUrl)) {
-          writeFailoverAttempt++;
-          service._debugLogThrottled(
-            'uploadFile:failover',
-            'BackendApiService.uploadFile: retrying once on preferred write base $writeBaseUrl',
-          );
-          failoverBaseUrl = writeBaseUrl;
-          attempt = 0;
-          continue;
-        }
-
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: currentUri.path,
-          body: response.body,
-        );
-      }
-
       throw BackendApiRequestException(
         statusCode: response.statusCode,
-        path: currentUri.path,
+        path: '/api/upload',
         body: response.body.trim().isEmpty
             ? _backendApiUploadErrorBody(
                 message: 'Failed to upload file',
@@ -491,7 +401,6 @@ Future<Map<String, dynamic>> _backendApiUploadAvatarToProfileImpl(
   );
 
   const int maxRetries = 3;
-  const int maxWriteFailovers = 1;
   final initialMetadata = Map<String, String>.from(metadata ?? const {});
   initialMetadata.putIfAbsent('publicationScope', () => 'draft');
 
@@ -537,8 +446,6 @@ Future<Map<String, dynamic>> _backendApiUploadAvatarToProfileImpl(
   }
 
   int attempt = 0;
-  int writeFailoverAttempt = 0;
-  String? failoverBaseUrl;
 
   while (true) {
     attempt++;
@@ -549,10 +456,9 @@ Future<Map<String, dynamic>> _backendApiUploadAvatarToProfileImpl(
 
     try {
       http.MultipartRequest buildRequest() {
-        final effectiveBaseUrl = failoverBaseUrl ?? service.baseUrl;
         final request = http.MultipartRequest(
           'POST',
-          Uri.parse('$effectiveBaseUrl/api/profiles/avatars'),
+          Uri.parse('${service.baseUrl}/api/profiles/avatars'),
         );
 
         request.headers.addAll(service._getHeaders());
@@ -623,36 +529,9 @@ Future<Map<String, dynamic>> _backendApiUploadAvatarToProfileImpl(
         throw rateLimit;
       }
 
-      final currentUri = Uri.parse(
-        '${failoverBaseUrl ?? service.baseUrl}/api/profiles/avatars',
-      );
-      if (response.statusCode == 503 &&
-          _backendApiResponseBodyIsNodeNotWritable(response.body)) {
-        final writeBaseUrl =
-            _backendApiExtractPreferredWriteBaseUrl(response.body);
-
-        if (writeFailoverAttempt < maxWriteFailovers &&
-            _backendApiIsValidWriteFailoverUrl(currentUri, writeBaseUrl)) {
-          writeFailoverAttempt++;
-          service._debugLogThrottled(
-            'uploadAvatarToProfile:failover',
-            'BackendApiService.uploadAvatarToProfile: retrying once on preferred write base $writeBaseUrl',
-          );
-          failoverBaseUrl = writeBaseUrl;
-          attempt = 0;
-          continue;
-        }
-
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: currentUri.path,
-          body: response.body,
-        );
-      }
-
       throw BackendApiRequestException(
         statusCode: response.statusCode,
-        path: currentUri.path,
+        path: '/api/profiles/avatars',
         body: response.body.trim().isEmpty
             ? _backendApiUploadErrorBody(
                 message: 'Failed to upload avatar',

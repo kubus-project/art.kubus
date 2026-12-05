@@ -79,7 +79,7 @@ extension BackendApiAuthTransport on BackendApiService {
     }
 
     const path = '/api/auth/challenge';
-    final response = await _sendAuthRequestWithFailover(
+    final response = await _sendAuthRequest(
       'GET',
       path,
       queryParameters: <String, String>{'walletAddress': normalizedWallet},
@@ -202,7 +202,7 @@ extension BackendApiAuthTransport on BackendApiService {
     final sessionEpoch = authSessionEpoch;
     try {
       const path = '/api/profiles/issue-token';
-      final resp = await _sendAuthRequestWithFailover(
+      final resp = await _sendAuthRequest(
         'POST',
         path,
         includeAuth: false,

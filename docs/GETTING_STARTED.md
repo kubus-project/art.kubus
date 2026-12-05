@@ -84,7 +84,6 @@ flutter run --dart-define=BACKEND_BASE_URL=http://localhost:3000
 
 Optional related defines (see `lib/config/config.dart`):
 
-- `BACKEND_STANDBY_BASE_URL`
 - `PUBLIC_SNAPSHOT_REGISTRY_URL`
 
 ### List Available Devices

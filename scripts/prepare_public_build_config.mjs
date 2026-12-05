@@ -87,11 +87,10 @@ if (!['https:', 'http:'].includes(backendUrl.protocol)) {
   process.exit(1);
 }
 
-// The client reads its API origin from BACKEND_BASE_URL (and fails over to
-// BACKEND_STANDBY_BASE_URL), not from KUBUS_BACKEND_URL, and both default to
-// production. A build that will be deployed to development therefore must name
-// its own backend, and must not fail over to production: it never falls back
-// silently. Validation builds (not deployed) do not set the switch.
+// The client reads its API origin from BACKEND_BASE_URL, not from
+// KUBUS_BACKEND_URL, and both default to production. A build that will be
+// deployed to development therefore must name its own backend. Validation
+// builds (not deployed) do not set the switch.
 let developmentBackend = null;
 if ((process.env.KUBUS_REQUIRE_STAGING_BACKEND || '').trim() === 'true') {
   const raw = (process.env.KUBUS_DEVELOPMENT_BACKEND_URL || '').trim();
@@ -123,7 +122,7 @@ if ((process.env.KUBUS_REQUIRE_STAGING_BACKEND || '').trim() === 'true') {
     console.error('KUBUS_DEVELOPMENT_BACKEND_URL must be a bare origin (no credentials, path, query or fragment).');
     process.exit(1);
   }
-  const productionHosts = new Set(['api.kubus.site', 'bapi.kubus.site']);
+  const productionHosts = new Set(['api.kubus.site']);
   const productionBase = new URL(process.env.KUBUS_BACKEND_URL).hostname.toLowerCase();
   if (productionHosts.has(host) || host === productionBase) {
     console.error('KUBUS_DEVELOPMENT_BACKEND_URL points at a production backend; a development build must use staging.');
@@ -167,8 +166,6 @@ if (suppliedBuildMetadataCount === buildMetadata.length) {
 if (developmentBackend) {
   values.KUBUS_BACKEND_URL = developmentBackend;
   values.BACKEND_BASE_URL = developmentBackend;
-  // Same origin as the primary, so failover can never reach production.
-  values.BACKEND_STANDBY_BASE_URL = developmentBackend;
 }
 values.KUBUS_ENABLE_WEB_SEMANTICS = false;
 // This is build capability, never consent. ConfigProvider owns the persisted

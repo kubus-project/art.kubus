@@ -429,55 +429,43 @@ class PublicActionOutboxService extends ChangeNotifier {
   Future<List<Map<String, dynamic>>?> _postActionBatch(
     List<PublicQueuedActionRecord> batch,
   ) async {
-    Object? lastError;
+    try {
+      final response = await _client
+          .post(
+            Uri.parse(
+              '${_normalizeBaseUrl(AppConfig.baseApiUrl)}/api/public-sync/actions',
+            ),
+            headers: const <String, String>{
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode(<String, dynamic>{
+              'actions':
+                  batch.map((entry) => entry.toJson()).toList(growable: false),
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
 
-    // Unlike other writes (BackendApiService.mayRepeatOnAnotherBackend), this batch
-    // may be resent to every write base: each action carries a clientActionId the
-    // backend records in public_action_replays and answers as a duplicate.
-    for (final baseUrl in _fallbackService.preferredWriteBaseUrls) {
-      try {
-        final response = await _client
-            .post(
-              Uri.parse(
-                '${_normalizeBaseUrl(baseUrl)}/api/public-sync/actions',
-              ),
-              headers: const <String, String>{
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-              },
-              body: jsonEncode(<String, dynamic>{
-                'actions': batch
-                    .map((entry) => entry.toJson())
-                    .toList(growable: false),
-              }),
-            )
-            .timeout(const Duration(seconds: 8));
-
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          lastError = Exception(
-            'Public action replay failed (${response.statusCode})',
-          );
-          continue;
-        }
-
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map && decoded['results'] is List) {
-          _fallbackService.recordBackendSuccess(baseUrl: baseUrl);
-          return (decoded['results'] as List)
-              .whereType<Map>()
-              .map((entry) => Map<String, dynamic>.from(entry))
-              .toList(growable: false);
-        }
-      } catch (error) {
-        lastError = error;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(
+          'Public action replay failed (${response.statusCode})',
+        );
       }
-    }
 
-    if (lastError != null) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map && decoded['results'] is List) {
+        _fallbackService.recordBackendSuccess();
+        return (decoded['results'] as List)
+            .whereType<Map>()
+            .map((entry) => Map<String, dynamic>.from(entry))
+            .toList(growable: false);
+      }
+      throw const FormatException('Public action replay response is invalid');
+    } catch (error) {
       AppConfig.debugPrint(
-        'PublicActionOutboxService.flush failed: $lastError',
+        'PublicActionOutboxService.flush failed: $error',
       );
-      _fallbackService.recordDualBackendFailure();
+      _fallbackService.recordBackendFailure();
     }
     return null;
   }

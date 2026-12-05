@@ -306,26 +306,20 @@ class AppConfig {
         isDevelopment ? 'https://api.kubus.site' : 'https://api.kubus.site',
   );
 
-  /// Standby API endpoint used during primary backend failover.
-  static const String standbyApiUrl = String.fromEnvironment(
-    'BACKEND_STANDBY_BASE_URL',
-    defaultValue: 'https://bapi.kubus.site',
-  );
-
   /// Mutable public snapshot registry pointer resolved through DNSLink/IPNS.
   static const String publicSnapshotRegistryUrl = String.fromEnvironment(
     'PUBLIC_SNAPSHOT_REGISTRY_URL',
     defaultValue: 'ipns://public.kubus.site/public-index.json',
   );
 
-  /// Consecutive dual-backend failures required before the app enters
+  /// Consecutive primary-backend failures required before the app enters
   /// IPFS-backed public snapshot mode.
   static const int backendOutageFailureThreshold = int.fromEnvironment(
     'BACKEND_OUTAGE_FAILURE_THRESHOLD',
     defaultValue: 3,
   );
 
-  /// Consecutive successful checks against either backend required before the
+  /// Consecutive successful primary checks required before the
   /// app exits IPFS fallback mode.
   static const int backendRecoverySuccessThreshold = int.fromEnvironment(
     'BACKEND_RECOVERY_SUCCESS_THRESHOLD',
