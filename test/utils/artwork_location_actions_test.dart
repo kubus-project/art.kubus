@@ -252,7 +252,7 @@ void main() {
       );
       expect(inAppTile.enabled, isTrue);
       expect(
-        find.textContaining('Predogled hoje v napravi'),
+        find.textContaining('do 5 km po zračni črti'),
         findsOneWidget,
       );
       expect(find.text('Google Zemljevidi'), findsOneWidget);

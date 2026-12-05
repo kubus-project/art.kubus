@@ -252,8 +252,9 @@ change updates code, this contract, widget tests and browser acceptance together
 
 Official wordmarks are art.***kubus***, ***kubus*** and ***kubus*** Node: only `kubus` is bold
 italic; `art.` and capitalized `Node` are regular upright. Apply this beside the existing
-graphical logo in headers and explicitly designed brand compositions. Running text stays plain
-(art.kubus, kubus, kubus Node); technical identifiers retain exact spelling. Future frontend,
+graphical logo, in headers, in designed brand compositions and in authored running text alike
+(owner decision, 21 November 2026; the rendering rule is "kubus family wordmark" above);
+technical identifiers and user-authored content retain exact spelling. Future frontend,
 redesign and branding work must preserve the [canonical wordmark
 specification](https://github.com/kubus-project/art.kubus.site/blob/master/docs/CONTENT-AND-BRAND.md#2-brand-identity--wordmark-typography),
 including genuine font faces, responsive alignment and one combined accessible name.
