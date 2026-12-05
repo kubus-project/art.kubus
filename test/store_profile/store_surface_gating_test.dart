@@ -1,9 +1,9 @@
-import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/providers/email_preferences_provider.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
 import 'package:art_kubus/providers/platform_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
@@ -25,6 +25,7 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'store_profile_test_helpers.dart';
 import '../support/product_surface_harness.dart';
 import '../support/product_v5_qa_fixtures.dart';
 
@@ -42,10 +43,14 @@ const _forbiddenVisibleStrings = <String>[
   'mint',
   'dao',
   'governance',
-  'upravljanj',
   'treasury',
   'zaklad',
   'marketplace',
+  'market',
+  'trg',
+  'tržn',
+  'key',
+  'ključ',
   'tržnic',
   'walletconnect',
   'recovery phrase',
@@ -94,21 +99,40 @@ String _renderedCopy(WidgetTester tester) {
 
 Future<void> _pumpStoreSurface(
   WidgetTester tester, {
+  required String surface,
   required Widget child,
   required Locale locale,
   bool signedIn = true,
   bool desktop = false,
 }) async {
-  await pumpProductSurface(
-    tester,
-    child: child,
-    locale: locale,
-    size: desktop ? const Size(1440, 1000) : const Size(390, 844),
-    signedInProfile: signedIn ? qaOwner().copyWith(walletAddress: '') : null,
-    extraProviders: _settingsProviders(),
-    settle: const Duration(milliseconds: 100),
+  final signedInProfile = signedIn
+      ? qaOwner().copyWith(
+          id: '00000000-0000-4000-8000-000000000001',
+          userId: '00000000-0000-4000-8000-000000000002',
+          walletAddress: '',
+        )
+      : null;
+  final previousOnError = FlutterError.onError;
+  late final List<String> errors;
+  try {
+    errors = await pumpProductSurface(
+      tester,
+      child: child,
+      locale: locale,
+      size: desktop ? const Size(1440, 1000) : const Size(390, 844),
+      signedInProfile: signedInProfile,
+      extraProviders: _settingsProviders(),
+      settle: const Duration(milliseconds: 100),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+  } finally {
+    FlutterError.onError = previousOnError;
+  }
+  expect(
+    errors,
+    isEmpty,
+    reason: '$surface (${locale.languageCode}) rendered with framework errors.',
   );
-  await tester.pump(const Duration(milliseconds: 250));
 }
 
 void _expectNoWeb3Copy(WidgetTester tester, String surface, Locale locale) {
@@ -125,17 +149,10 @@ void _expectNoWeb3Copy(WidgetTester tester, String surface, Locale locale) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() {
-    if (AppConfig.web3Enabled) {
-      fail(
-        'Store-profile tests require --dart-define=KUBUS_WEB3_ENABLED=false.',
-      );
-    }
-  });
-
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-  testWidgets('English and Slovenian store surfaces contain no web3 copy',
+  storeProfileWidgetTest(
+      'English and Slovenian store surfaces contain no web3 copy',
       (tester) async {
     final surfaces = <(String, Widget, bool, bool)>[
       ('app shell and home', const HomeScreen(), true, false),
@@ -164,23 +181,37 @@ void main() {
       for (final (name, child, signedIn, desktop) in surfaces) {
         await _pumpStoreSurface(
           tester,
+          surface: name,
           child: child,
           locale: locale,
           signedIn: signedIn,
           desktop: desktop,
         );
         _expectNoWeb3Copy(tester, name, locale);
+        if (name == 'profile') {
+          final l10n = AppLocalizations.of(
+            tester.element(find.byType(ProfileScreen)),
+          )!;
+          expect(find.text(l10n.settingsEditProfileTileTitle), findsWidgets);
+          await tester.tap(find.byTooltip(l10n.profileMoreOptionsTitle));
+          await tester.pumpAndSettle();
+          expect(find.text(l10n.commonShare), findsOneWidget);
+          await tester.tapAt(const Offset(10, 10));
+          await tester.pumpAndSettle();
+        }
         expect(tester.takeException(), isNull,
             reason: '$name ${locale.languageCode}');
       }
     }
   });
 
-  testWidgets('onboarding omits wallet steps for a new and existing session',
+  storeProfileWidgetTest(
+      'onboarding omits wallet steps for a new and existing session',
       (tester) async {
     for (final existingSession in <bool>[false, true]) {
       await _pumpStoreSurface(
         tester,
+        surface: 'onboarding account step',
         child: const OnboardingFlowScreen(
           initialStepId: 'walletConnect',
           requiresWalletSetup: true,
@@ -198,12 +229,14 @@ void main() {
     }
   });
 
-  testWidgets('mixed creator and backend screens retain ordinary actions',
+  storeProfileWidgetTest(
+      'mixed creator and backend screens retain ordinary actions',
       (tester) async {
     final l10n = AppLocalizationsEn();
 
     await _pumpStoreSurface(
       tester,
+      surface: 'artist create',
       child: const ArtistStudioCreateScreen(),
       locale: const Locale('en'),
     );
@@ -215,6 +248,7 @@ void main() {
 
     await _pumpStoreSurface(
       tester,
+      surface: 'institution hub',
       child: const InstitutionHub(embedded: true),
       locale: const Locale('en'),
     );
@@ -225,6 +259,7 @@ void main() {
 
     await _pumpStoreSurface(
       tester,
+      surface: 'achievements',
       child: const AchievementsPage(),
       locale: const Locale('en'),
     );
@@ -234,10 +269,11 @@ void main() {
     _expectNoWeb3Copy(tester, 'achievements', const Locale('en'));
   });
 
-  testWidgets('desktop walletless security rows remain available',
+  storeProfileWidgetTest('desktop walletless security rows remain available',
       (tester) async {
     await _pumpStoreSurface(
       tester,
+      surface: 'desktop settings security',
       child: const DesktopSettingsScreen(),
       locale: const Locale('en'),
       desktop: true,
@@ -256,10 +292,12 @@ void main() {
     _expectNoWeb3Copy(tester, 'desktop settings security', const Locale('en'));
   });
 
-  testWidgets('kubus Node pairing stays without token entries or amounts',
+  storeProfileWidgetTest(
+      'kubus Node pairing stays without token entries or amounts',
       (tester) async {
     await _pumpStoreSurface(
       tester,
+      surface: 'kubus Node pairing',
       child: const KubusNodeScreen(),
       locale: const Locale('en'),
     );
@@ -274,16 +312,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('mobile walletless security rows remain available',
+  storeProfileWidgetTest('mobile walletless security rows remain available',
       (tester) async {
     await _pumpStoreSurface(
       tester,
+      surface: 'mobile settings security',
       child: const SettingsScreen(),
       locale: const Locale('en'),
     );
 
-    final l10n =
-        AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
+    final settingsContext = tester.element(find.byType(SettingsScreen));
+    expect(settingsContext.read<ProfileProvider>().isSignedIn, isTrue);
+    final l10n = AppLocalizations.of(settingsContext)!;
+    final scrollView = find.byType(CustomScrollView);
+    final pinTitle = find.text(l10n.settingsSetPinTileTitle);
+    expect(scrollView, findsOneWidget);
+    for (var attempt = 0;
+        attempt < 8 && pinTitle.evaluate().isEmpty;
+        attempt++) {
+      await tester.drag(scrollView, const Offset(0, -400));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(pinTitle, findsOneWidget);
+    await tester.ensureVisible(find.text(l10n.settingsBiometricTileTitle));
     expect(find.text(l10n.settingsSetPinTileTitle), findsOneWidget);
     expect(find.text(l10n.settingsBiometricTileTitle), findsOneWidget);
     expect(find.text(l10n.settingsWalletSectionTitle), findsNothing);
@@ -291,10 +342,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('sign in and auth methods panel never expose wallet entry',
+  storeProfileWidgetTest(
+      'sign in and auth methods panel never expose wallet entry',
       (tester) async {
     await _pumpStoreSurface(
       tester,
+      surface: 'sign in',
       child: const SignInScreen(),
       locale: const Locale('en'),
       signedIn: false,
@@ -305,6 +358,7 @@ void main() {
 
     await _pumpStoreSurface(
       tester,
+      surface: 'auth methods panel',
       child: const AuthMethodsPanel(embedded: true),
       locale: const Locale('en'),
       signedIn: false,

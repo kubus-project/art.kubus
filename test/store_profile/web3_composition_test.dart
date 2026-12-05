@@ -13,16 +13,10 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'store_profile_test_helpers.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  setUpAll(() {
-    if (AppConfig.web3Enabled) {
-      fail(
-        'Store-profile tests require --dart-define=KUBUS_WEB3_ENABLED=false.',
-      );
-    }
-  });
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -33,7 +27,7 @@ void main() {
     ExternalWalletSignerService.debugConstructionCount = 0;
   });
 
-  testWidgets(
+  storeProfileWidgetTest(
       'store composition builds without Web3 services or signer binding',
       (tester) async {
     final composition = Web3ProviderComposition(enabled: AppConfig.web3Enabled);

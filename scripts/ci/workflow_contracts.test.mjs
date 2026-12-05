@@ -134,6 +134,23 @@ test('PR validation installs php-curl with the gateway runtime: the origin fetch
   assert.match(gatewayStep, /node --test test\/seo_proxy_gateway\.test\.js/);
 });
 
+test('PR validation runs store-profile tests with Web3 disabled', () => {
+  const content = workflow('pr-validation.yml');
+  const start = content.indexOf('\n  flutter_quality:');
+  const end = content.indexOf('\n  map_browser_regression:', start);
+  assert.ok(start >= 0 && end > start, 'Flutter quality job exists');
+  const flutter = content.slice(start, end);
+  const stepStart = flutter.indexOf('- name: Store-profile tests in disabled profile');
+  assert.ok(stepStart >= 0, 'store-profile test step exists in flutter_quality');
+  const nextStep = flutter.indexOf('\n      - ', stepStart);
+  const step = flutter.slice(stepStart, nextStep < 0 ? undefined : nextStep);
+  assert.match(
+    step,
+    /run:\s*(?:\|\s*)?flutter test --dart-define=KUBUS_WEB3_ENABLED=false test\/store_profile(?:\s|$)/,
+    'store-profile step must run the suite with KUBUS_WEB3_ENABLED=false',
+  );
+});
+
 test('PR validation keeps the PRODUCT motion acceptance gate', () => {
   const content = workflow('pr-validation.yml');
   assert.match(content, /product_motion_gallery_main\.dart/);

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -63,7 +64,9 @@ class InstitutionVerificationPanel extends StatelessWidget {
       children: [
         KubusStatusPanel(
           title: l10n.verificationInstitutionCardTitle,
-          description: l10n.verificationInstitutionCardSubtitle,
+          description: AppConfig.web3Enabled
+              ? l10n.verificationInstitutionCardSubtitle
+              : null,
           statusLabel: statusLabel,
           tone: tone,
           isLoading: provider.isLoading,

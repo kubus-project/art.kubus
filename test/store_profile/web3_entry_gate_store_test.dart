@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/features/web3/web3_entry_gate.dart';
 import 'package:art_kubus/providers/navigation_provider.dart';
 import 'package:art_kubus/providers/platform_deep_link_listener_provider.dart';
@@ -28,6 +27,8 @@ import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
 import 'package:art_kubus/services/notification_handler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'store_profile_test_helpers.dart';
 
 class _WalletDispatchProbe extends WalletProvider {
   _WalletDispatchProbe() : super(deferInit: true);
@@ -58,14 +59,6 @@ class _GatedScreenSentinel extends StatelessWidget {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() {
-    if (AppConfig.web3Enabled) {
-      fail(
-        'Store-profile tests require --dart-define=KUBUS_WEB3_ENABLED=false.',
-      );
-    }
-  });
-
   const gatedNamedRoutes = <String>[
     '/connect-wallet',
     '/wallet_connect',
@@ -75,7 +68,8 @@ void main() {
   ];
   const labsRoutes = <String>['/governance', '/marketplace'];
 
-  test('named and Labs routes fail closed to the main destination', () {
+  storeProfileTest('named and Labs routes fail closed to the main destination',
+      () {
     for (final route in <String>[...gatedNamedRoutes, ...labsRoutes]) {
       expect(
         Web3EntryGate.failClosedDestination(route),
@@ -106,7 +100,8 @@ void main() {
     );
   });
 
-  testWidgets('a gated named route builds only the existing home fallback',
+  storeProfileWidgetTest(
+      'a gated named route builds only the existing home fallback',
       (tester) async {
     final navigatorKey = GlobalKey<NavigatorState>();
     final routeScreens = <String, Widget Function()>{
@@ -192,7 +187,8 @@ void main() {
     expect(find.byType(_StoreHomeSentinel), findsWidgets);
   });
 
-  test('navigation definitions omit web3 and retain backend destinations', () {
+  storeProfileTest(
+      'navigation definitions omit web3 and retain backend destinations', () {
     final keys = NavigationProvider.screenDefinitions.keys.toSet();
     expect(keys, isNot(contains('wallet')));
     expect(keys, isNot(contains('dao_hub')));
@@ -203,7 +199,8 @@ void main() {
     expect(keys, contains('kubus_node'));
   });
 
-  test('gated notification types have no destination and do not throw', () {
+  storeProfileTest(
+      'gated notification types have no destination and do not throw', () {
     final handler = NotificationHandler();
     final destinations = <String>[];
     handler.onNavigate = (route, _) => destinations.add(route);
@@ -221,7 +218,7 @@ void main() {
     expect(destinations, isEmpty);
   });
 
-  test('backend event notifications still open their event', () {
+  storeProfileTest('backend event notifications still open their event', () {
     final handler = NotificationHandler();
     final destinations = <String>[];
     handler.onNavigate = (route, _) => destinations.add(route);
@@ -234,7 +231,8 @@ void main() {
     expect(destinations, <String>['/en/events/event-17']);
   });
 
-  test('community, message, achievement and collection notifications remain',
+  storeProfileTest(
+      'community, message, achievement and collection notifications remain',
       () {
     final handler = NotificationHandler();
     final destinations = <String>[];
@@ -260,7 +258,7 @@ void main() {
     }
   });
 
-  test('wallet return deep link is consumed without dispatch', () {
+  storeProfileTest('wallet return deep link is consumed without dispatch', () {
     final listener = PlatformDeepLinkListenerProvider();
     final wallet = _WalletDispatchProbe();
     listener.setWalletProviderForTesting(wallet);
@@ -274,7 +272,7 @@ void main() {
     wallet.dispose();
   });
 
-  test('main and Labs route owners use the central gate', () {
+  storeProfileTest('main and Labs route owners use the central gate', () {
     final main = File('lib/main.dart').readAsStringSync();
     final labs = File('lib/utils/kubus_labs_feature.dart').readAsStringSync();
     final notification =
@@ -290,7 +288,8 @@ void main() {
     expect(deepLinks, contains('if (Web3EntryGate.enabled)'));
   });
 
-  test('route dispatch owners outside gated screens consult the central gate',
+  storeProfileTest(
+      'route dispatch owners outside gated screens consult the central gate',
       () {
     final lib = Directory('lib');
     final gateCall = RegExp(

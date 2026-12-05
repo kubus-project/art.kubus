@@ -1,7 +1,8 @@
-import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+
+import 'store_profile_test_helpers.dart';
 
 class _FailOnRequestClient extends http.BaseClient {
   int requestCount = 0;
@@ -14,15 +15,8 @@ class _FailOnRequestClient extends http.BaseClient {
 }
 
 void main() {
-  setUpAll(() {
-    if (AppConfig.web3Enabled) {
-      fail(
-        'Store-profile tests require --dart-define=KUBUS_WEB3_ENABLED=false.',
-      );
-    }
-  });
-
-  test('wallet login and challenge fail unavailable before any HTTP request',
+  storeProfileTest(
+      'wallet login and challenge fail unavailable before any HTTP request',
       () async {
     final client = _FailOnRequestClient();
     final api = BackendApiService()..setHttpClient(client);

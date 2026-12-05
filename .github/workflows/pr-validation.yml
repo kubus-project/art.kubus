@@ -222,6 +222,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$RELEASE_CANDIDATE" = true ]; then flutter test --coverage; else flutter test; fi
+      - name: Store-profile tests in disabled profile
+        run: flutter test --dart-define=KUBUS_WEB3_ENABLED=false test/store_profile
       - name: PRODUCT motion acceptance (real browser pointer)
         if: ${{ needs.changes.outputs.tier == 'full' }}
         # Measures what is painted, not what is built: lift, continuous float,
