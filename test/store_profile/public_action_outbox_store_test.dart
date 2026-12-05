@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/services/public_action_outbox_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
