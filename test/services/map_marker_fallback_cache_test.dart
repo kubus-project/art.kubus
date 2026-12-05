@@ -51,7 +51,7 @@ void main() {
   void enterIpfsFallback() {
     final fallback = PublicFallbackService();
     for (var i = 0; i < AppConfig.backendOutageFailureThreshold; i++) {
-      fallback.recordDualBackendFailure(notify: false);
+      fallback.recordBackendFailure(notify: false);
     }
     expect(fallback.isIpfsFallbackMode, isTrue);
   }

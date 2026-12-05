@@ -54,6 +54,7 @@ import '../services/telemetry/telemetry_service.dart';
 import '../services/map_marker_service.dart';
 import '../services/public_fallback_service.dart';
 import '../services/share/share_types.dart';
+import '../widgets/public_entity_takeover_ready.dart';
 import '../services/push_notification_service.dart';
 import '../services/map_attribution_helper.dart';
 import '../services/walking_location_service.dart';
@@ -2577,10 +2578,12 @@ class _MapScreenState extends State<MapScreen>
           ShareEntityType.marker,
           markerId,
         );
+        // The unresolved marker has a definitive answer: the overlay gives way to the app's map (contract 7.5).
+        _signalMarkerTakeoverOutcome(markerId, PublicEntityOutcome.notFound);
       case MapTargetEntryEffect.markFailed:
         // The lookup failed without an answer: the marker may exist, so the
         // entity keeps its address (no entryUnresolved, no URL rewrite).
-        _signalMarkerTakeoverFailed(markerId);
+        _signalMarkerTakeoverOutcome(markerId, PublicEntityOutcome.failed);
       case MapTargetEntryEffect.markReady:
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
@@ -2602,16 +2605,22 @@ class _MapScreenState extends State<MapScreen>
     }
   }
 
-  void _signalMarkerTakeoverFailed(String markerId) {
+  void _signalMarkerTakeoverOutcome(
+      String markerId, PublicEntityOutcome outcome) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       try {
-        unawaited(
-          context.read<PublicEntityTakeoverProvider>().markEntityFailed(
-                ShareEntityType.marker,
-                markerId,
-              ),
-        );
+        final takeover = context.read<PublicEntityTakeoverProvider>();
+        unawaited(switch (outcome) {
+          PublicEntityOutcome.notFound => takeover.markEntityResolvedNotFound(
+              ShareEntityType.marker,
+              markerId,
+            ),
+          PublicEntityOutcome.failed => takeover.markEntityFailed(
+              ShareEntityType.marker,
+              markerId,
+            ),
+        });
       } catch (_) {}
     });
     WidgetsBinding.instance.ensureVisualUpdate();
@@ -5453,14 +5462,6 @@ class _MapScreenState extends State<MapScreen>
     return KubusMarkerOverlayHelpers.canOpenStreetArtClaims(marker);
   }
 
-  bool _markerOwnedByCurrentUser(ArtMarker marker) {
-    return KubusMarkerOverlayHelpers.markerOwnedByCurrentUser(
-      marker: marker,
-      walletAddress: context.read<WalletProvider>().currentWalletAddress,
-      currentUserId: context.read<ProfileProvider>().currentUser?.id,
-    );
-  }
-
   Future<void> _openStreetArtClaimsDialog(ArtMarker marker) async {
     if (!_canOpenStreetArtClaims(marker)) return;
 
@@ -5476,7 +5477,10 @@ class _MapScreenState extends State<MapScreen>
     await StreetArtClaimsDialog.show(
       context: context,
       marker: marker,
-      isMarkerOwner: _markerOwnedByCurrentUser(marker),
+      isMarkerOwner: KubusMarkerOverlayHelpers.markerOwnedByCurrentUser(
+        marker: marker,
+        profile: context.read<ProfileProvider>(),
+      ),
       canUseDaoReviewActions: false,
     );
   }

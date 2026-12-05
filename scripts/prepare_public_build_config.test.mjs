@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -165,7 +165,7 @@ test('a development build refuses to build without a staging backend', () => {
 });
 
 for (const bad of [
-  'https://api.kubus.site', 'https://bapi.kubus.site', 'http://staging.example.test',
+  'https://api.kubus.site', 'http://staging.example.test',
   'https://localhost', 'https://127.0.0.1', 'https://10.0.0.5', 'https://staging',
   'https://staging.example.test/api', 'https://user:pw@staging.example.test', 'not a url',
 ]) {
@@ -177,14 +177,13 @@ for (const bad of [
   });
 }
 
-test('a development build targets staging for both the primary and the failover origin', () => {
+test('a development build targets the single staging API origin', () => {
   const { result, defines } = runDevelopmentBuild({
     KUBUS_REQUIRE_STAGING_BACKEND: 'true',
     KUBUS_DEVELOPMENT_BACKEND_URL: 'https://staging-api.example.test',
   });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(defines.BACKEND_BASE_URL, 'https://staging-api.example.test');
-  assert.equal(defines.BACKEND_STANDBY_BASE_URL, 'https://staging-api.example.test');
   assert.equal(defines.KUBUS_BACKEND_URL, 'https://staging-api.example.test');
 });
 
@@ -195,7 +194,6 @@ test('a build that is not deployed is unchanged and ignores the development back
   assert.equal(result.status, 0, result.stderr);
   assert.equal(defines.KUBUS_BACKEND_URL, 'https://api.kubus.site');
   assert.equal(defines.BACKEND_BASE_URL, undefined);
-  assert.equal(defines.BACKEND_STANDBY_BASE_URL, undefined);
 });
 
 test('development deployment explicitly opts into the existing shared API', () => {
@@ -207,7 +205,6 @@ test('development deployment explicitly opts into the existing shared API', () =
   assert.equal(result.status, 0, result.stderr);
   assert.equal(defines.KUBUS_BACKEND_URL, 'https://api.kubus.site');
   assert.equal(defines.BACKEND_BASE_URL, undefined);
-  assert.equal(defines.BACKEND_STANDBY_BASE_URL, undefined);
 });
 
 for (const [flag, enabled] of [[undefined, false], ['false', false], ['true', true], ['TRUE', true]]) {
