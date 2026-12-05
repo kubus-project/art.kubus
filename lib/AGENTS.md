@@ -18,7 +18,7 @@ Only release and emergency hotfix pull requests target `master`.
 
 ## One API host
 - There is one production API host. The app takes a single API base URL from configuration (`AppConfig.baseApiUrl`); see the root `AGENTS.md`.
-- The second API host, the standby behind it and all client-side failover are being removed in release 0.8.9 (owner decision, 4 December 2026). Add no new reference to a standby, peer, fallback host or second API host in code, configuration, tests, build defines or documentation.
+- The second API host and failover between API hosts were removed from the app in release 0.8.9 (owner decision, 4 December 2026); the standby behind that host is being retired on the server. Add no new reference to a standby, peer, fallback host or second API host in code, configuration, tests, build defines or documentation.
 
 ## Design tokens & Kubus colors (single source of truth)
 - Import `package:art_kubus/widgets/kubus_kit.dart` for the canonical component set; its dartdoc has the component decision table.

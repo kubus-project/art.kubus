@@ -17,7 +17,7 @@ Ordinary pull requests target `dev`.
 Only release and emergency hotfix pull requests target `master`.
 
 ## One API host
-- There is one production API host and every API request uses the configured base URL. The second API host, the standby behind it and all client-side failover were removed in release 0.8.9 (owner decision, 4 December 2026): do not add a fallback host, health-based host switching or any new reference to a standby or peer.
+- There is one production API host and every API request uses the configured base URL. The second API host and failover between API hosts were removed from the app in release 0.8.9 (owner decision, 4 December 2026); the standby behind that host is being retired on the server: do not add a fallback host, health-based host switching or any new reference to a standby or peer. The choice between a person's own Node routes (`lib/services/node/`) is a separate mechanism and stays.
 - `BackendApiService` sends every request (JSON, sign-in, signed action, delete, upload) to `AppConfig.baseApiUrl` and retries none of them against another origin. Host hints in a server answer (`preferred*BaseUrl`, `switchRecommended`, node or peer URLs) are not parsed. `NODE_NOT_WRITABLE` and a 503 surface as the existing error state; no write is dropped silently.
 - `PublicFallbackService` counts answers from the configured API only: snapshot mode starts after three consecutive failures and ends after two answers; a live read that comes back answered, even as a handled 404, resets the failure count.
 - `PublicActionOutboxService` keeps its local queue and idempotency keys and replays to the one API; a 2xx replay answer without a `results` list is a failed replay and keeps the queue.
