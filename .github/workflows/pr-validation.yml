@@ -119,7 +119,7 @@ jobs:
           node scripts/prepare_store_pubspec.mjs --check
           node scripts/assert_store_lock.mjs pubspec.store.lock
           node scripts/prepare_store_native.mjs --check
-          node --test scripts/prepare_store_native.test.mjs scripts/assert_store_build_define.test.mjs scripts/scan_store_artifact.test.mjs
+          node --test scripts/prepare_store_native.test.mjs scripts/assert_store_build_define.test.mjs scripts/scan_store_artifact.test.mjs scripts/store_profile_scripts.test.mjs
       - name: Validate deployment contracts locally
         if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.deployment == 'true' }}
         run: npm run verify:ci

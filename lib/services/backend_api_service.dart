@@ -884,6 +884,10 @@ class BackendApiService
     bool persist = true,
     int? expectedAuthSessionEpoch,
   }) {
+    if (!AppConfig.web3Enabled) {
+      _preferredWalletCanonical = null;
+      return;
+    }
     if (expectedAuthSessionEpoch != null &&
         expectedAuthSessionEpoch != _authSessionEpoch) {
       return;
@@ -924,6 +928,7 @@ class BackendApiService
   }
 
   String? _tryExtractWalletFromToken(String? token) {
+    if (!AppConfig.web3Enabled) return null;
     final t = (token ?? '').trim();
     if (t.isEmpty) return null;
     final payload = _tryDecodeJwtPayload(t);
@@ -972,7 +977,9 @@ class BackendApiService
       return AuthSignInMethod.email;
     }
     if (provider.contains('wallet') || provider.contains('solana')) {
-      return AuthSignInMethod.wallet;
+      return AppConfig.web3Enabled
+          ? AuthSignInMethod.wallet
+          : AuthSignInMethod.unknown;
     }
     if (provider.contains('passkey')) {
       return AuthSignInMethod.passkey;
@@ -996,6 +1003,10 @@ class BackendApiService
     AuthSignInMethod method, {
     int? sessionEpoch,
   }) async {
+    if (!AppConfig.web3Enabled && method == AuthSignInMethod.wallet) {
+      _signInMethod = AuthSignInMethod.unknown;
+      return;
+    }
     final epoch = sessionEpoch ?? _authSessionEpoch;
     final value = _authSignInMethodToStorageValue(method);
     if (epoch == _authSessionEpoch) _signInMethod = method;
@@ -1013,6 +1024,7 @@ class BackendApiService
   }
 
   Future<AuthSignInMethod> getLastSignInMethod() async {
+    if (!AppConfig.web3Enabled) return AuthSignInMethod.unknown;
     try {
       final prefs = await SharedPreferences.getInstance();
       final stored = _authSignInMethodFromStorageValue(
@@ -3682,6 +3694,7 @@ class BackendApiService
   /// Returns wallet claim from current auth token, if present.
   /// This only reads explicit wallet claims and intentionally ignores `id/sub`.
   String? getCurrentAuthWalletAddress() {
+    if (!AppConfig.web3Enabled) return null;
     final claims = getCurrentAuthTokenClaims();
     if (claims == null) return null;
     final wallet = (claims['walletAddress'] ??

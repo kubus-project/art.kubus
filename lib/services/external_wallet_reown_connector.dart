@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 import 'package:kubus_web3_runtime/reown_appkit.dart';
 
 import '../config/api_keys.dart';
+import '../config/build_features.dart';
 import '../config/config.dart';
 import 'external_wallet_modal_connector.dart';
 
@@ -45,6 +46,7 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
     BuildContext context,
     ExternalWalletModalCallbacks callbacks,
   ) async {
+    if (!BuildFeatures.web3Enabled) return;
     _callbacks = callbacks;
     final existing = _modal;
     if (existing != null && identical(_context, context)) {
@@ -53,7 +55,7 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
 
     _context = context;
     final projectId = ApiKeys.walletConnectProjectId.trim();
-    if (projectId.isEmpty || projectId == 'YOUR_WALLETCONNECT_PROJECT_ID') {
+    if (!ApiKeys.hasWalletConnectProjectId) {
       throw StateError('WalletConnect project ID is not configured.');
     }
 
@@ -61,13 +63,17 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
       context: context,
       projectId: projectId,
       metadata: const PairingMetadata(
-        name: 'art.kubus',
-        description: 'Noncustodial art.kubus wallet signing',
-        url: 'https://app.kubus.site',
-        icons: ['https://app.kubus.site/app-icons/Icon-512.png'],
+        name: BuildFeatures.web3Enabled ? 'art.kubus' : '',
+        description: BuildFeatures.web3Enabled
+            ? 'Noncustodial art.kubus wallet signing'
+            : '',
+        url: BuildFeatures.web3Enabled ? 'https://app.kubus.site' : '',
+        icons: BuildFeatures.web3Enabled
+            ? const ['https://app.kubus.site/app-icons/Icon-512.png']
+            : const <String>[],
         redirect: Redirect(
           native: kExternalWalletCallbackUri,
-          universal: 'https://app.kubus.site/walletconnect',
+          universal: ApiKeys.walletConnectUniversalLink,
         ),
       ),
       optionalNamespaces: {

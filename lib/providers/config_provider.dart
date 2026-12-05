@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/config.dart';
 import '../services/telemetry/optional_analytics_consent.dart';
 
 /// Configuration provider that manages app-wide settings
@@ -32,7 +33,7 @@ class ConfigProvider extends ChangeNotifier {
   static const String _serverVersionFetchedAtKey = 'serverVersionFetchedAtMs';
 
   // Default values (fallback if no preferences exist)
-  bool _useRealBlockchain = true;
+  bool _useRealBlockchain = AppConfig.web3Enabled;
   bool _enableAnalytics = false;
   bool _enableCrashReporting = true;
   String? _serverVersion;
@@ -56,7 +57,9 @@ class ConfigProvider extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      _useRealBlockchain = prefs.getBool('useRealBlockchain') ?? true;
+      _useRealBlockchain = AppConfig.web3Enabled
+          ? prefs.getBool('useRealBlockchain') ?? true
+          : false;
       final legacyCrashReporting = prefs.getBool('crashReporting');
       _enableAnalytics = _analyticsConsent.granted;
       _enableCrashReporting =
@@ -91,6 +94,7 @@ class ConfigProvider extends ChangeNotifier {
 
   /// Update blockchain setting
   Future<void> setUseRealBlockchain(bool value) async {
+    if (!AppConfig.web3Enabled) return;
     if (_useRealBlockchain != value) {
       _useRealBlockchain = value;
       await _saveSetting('useRealBlockchain', value);
@@ -160,7 +164,9 @@ class ConfigProvider extends ChangeNotifier {
     await _analyticsConsent.setGranted(false);
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('useRealBlockchain');
+      if (AppConfig.web3Enabled) {
+        await prefs.remove('useRealBlockchain');
+      }
       await prefs.remove('enableAnalytics');
       await prefs.remove('enableCrashReporting');
       await prefs.remove('analytics');
@@ -168,7 +174,7 @@ class ConfigProvider extends ChangeNotifier {
       await prefs.remove(_serverVersionKey);
       await prefs.remove(_serverVersionFetchedAtKey);
 
-      _useRealBlockchain = true;
+      _useRealBlockchain = AppConfig.web3Enabled;
       _enableAnalytics = false;
       _enableCrashReporting = true;
       _serverVersion = null;

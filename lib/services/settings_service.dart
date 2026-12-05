@@ -62,8 +62,12 @@ class SettingsService {
     await prefs.setBool(
         'skipOnboardingForReturningUsers', state.skipOnboarding);
 
-    await prefs.setString('networkSelection', state.networkSelection);
-    await prefs.setBool('autoBackup', state.autoBackup);
+    if (AppConfig.web3Enabled) {
+      await prefs.setString('networkSelection', state.networkSelection);
+    }
+    if (AppConfig.web3Enabled) {
+      await prefs.setBool('autoBackup', state.autoBackup);
+    }
 
     await prefs.setString('profileVisibility', state.profileVisibility);
     await prefs.setBool('showAchievements', state.showAchievements);
@@ -122,7 +126,8 @@ class SettingsService {
     final prefs = await SharedPreferences.getInstance();
     final keep = {..._criticalWalletKeys, ...preserveKeys};
     for (final key in prefs.getKeys()) {
-      if (!keep.contains(key)) {
+      if (!keep.contains(key) &&
+          (AppConfig.web3Enabled || !_isStorePreservedWalletPreference(key))) {
         await prefs.remove(key);
       }
     }
@@ -198,7 +203,7 @@ class SettingsService {
       'refreshToken',
       'auth_refresh_token',
       'authRefreshToken',
-      if (!preserveWallet) ...const [
+      if (AppConfig.web3Enabled && !preserveWallet) ...const [
         'wallet_address',
         'wallet',
         'walletAddress',
@@ -262,6 +267,21 @@ class SettingsService {
     required WalletProvider walletProvider,
   }) async {
     final prefs = await SharedPreferences.getInstance();
+    if (!AppConfig.web3Enabled) {
+      final preservedWalletKeys =
+          prefs.getKeys().where(_isStorePreservedWalletPreference).toSet();
+      final keepBrowserLogout =
+          prefs.getBool(PreferenceKeys.browserSessionPendingLogoutV1) == true;
+      for (final key in prefs.getKeys()) {
+        if (preservedWalletKeys.contains(key) ||
+            (keepBrowserLogout &&
+                key == PreferenceKeys.browserSessionPendingLogoutV1)) {
+          continue;
+        }
+        await prefs.remove(key);
+      }
+      return;
+    }
     final keepPurge =
         prefs.getBool(WalletProvider.pendingMnemonicPurgeKey) == true ||
             await walletProvider.cachedMnemonicMayRemain();
@@ -274,6 +294,23 @@ class SettingsService {
     if (keepBrowserLogout) {
       await prefs.setBool(PreferenceKeys.browserSessionPendingLogoutV1, true);
     }
+  }
+
+  static bool _isStorePreservedWalletPreference(String key) {
+    final normalized = key.toLowerCase();
+    return normalized.startsWith('wallet') ||
+        normalized == 'has_wallet' ||
+        normalized == 'autobackup' ||
+        normalized == 'userealblockchain' ||
+        normalized == 'networkselection' ||
+        normalized == 'selected_network' ||
+        normalized == WalletProvider.pendingMnemonicPurgeKey ||
+        normalized.startsWith('public_action_outbox_v1_') ||
+        normalized == 'promotion_pending_kub8_payment_v1' ||
+        normalized.startsWith('user_persona_') ||
+        normalized.startsWith('notification_preference_') ||
+        key.startsWith('${PreferenceKeys.pendingAuthOnboarding}:wallet:') ||
+        key == OnboardingStateService.capabilityScopeKey;
   }
 
   /// Test seam for the prefs-clearing step of [resetApp].
@@ -367,7 +404,8 @@ class SettingsState {
       useBiometricsOnUnlock: true,
       privacyMode: false,
       skipOnboarding: AppConfig.skipOnboardingForReturningUsers,
-      networkSelection: fallbackNetwork ?? 'Mainnet',
+      networkSelection:
+          AppConfig.web3Enabled ? fallbackNetwork ?? 'Mainnet' : '',
       autoBackup: true,
       profileVisibility: 'Public',
       showAchievements: true,
@@ -417,10 +455,14 @@ class SettingsState {
       privacyMode: prefs.getBool('privacyMode') ?? defaults.privacyMode,
       skipOnboarding: prefs.getBool('skipOnboardingForReturningUsers') ??
           defaults.skipOnboarding,
-      networkSelection: prefs.getString('networkSelection') ??
-          prefs.getString('selected_network') ??
-          defaults.networkSelection,
-      autoBackup: prefs.getBool('autoBackup') ?? defaults.autoBackup,
+      networkSelection: AppConfig.web3Enabled
+          ? prefs.getString('networkSelection') ??
+              prefs.getString('selected_network') ??
+              defaults.networkSelection
+          : '',
+      autoBackup: AppConfig.web3Enabled
+          ? prefs.getBool('autoBackup') ?? defaults.autoBackup
+          : false,
       profileVisibility:
           prefs.getString('profileVisibility') ?? defaults.profileVisibility,
       showAchievements:

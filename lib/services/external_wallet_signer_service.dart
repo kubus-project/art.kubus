@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../config/api_keys.dart';
+import '../config/build_features.dart';
 import '../utils/wallet_utils.dart';
 import 'browser_solana_wallet_service.dart';
 import 'external_wallet_modal_connector.dart';
@@ -357,16 +358,16 @@ class ExternalWalletSignerService {
   }
 
   String _solanaChainId() {
+    if (!BuildFeatures.web3Enabled) return '';
     final fromConnector = (_modalConnector?.solanaChainId() ?? '').trim();
     if (fromConnector.isNotEmpty) return fromConnector;
 
     final currentNetwork = ApiKeys.defaultSolanaNetwork.toLowerCase();
-    final cluster = switch (currentNetwork) {
-      'mainnet' || 'mainnet-beta' => '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
-      'testnet' => '4uhcVJyU9pJkvQyS88uRDiswHXSCkY3z',
-      _ => 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1',
+    return switch (currentNetwork) {
+      'mainnet' || 'mainnet-beta' => ApiKeys.solanaMainnetChainId,
+      'testnet' => ApiKeys.solanaTestnetChainId,
+      _ => ApiKeys.solanaDevnetChainId,
     };
-    return '$_solanaNamespace:$cluster';
   }
 
   String _extractSignature(dynamic result) {

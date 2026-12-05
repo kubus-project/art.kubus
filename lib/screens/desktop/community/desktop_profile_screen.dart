@@ -1,4 +1,5 @@
 import 'package:art_kubus/models/gallery_presentation.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import '../../../widgets/common/kubus_screen_header.dart';
@@ -22,6 +23,7 @@ import '../../../providers/stats_provider.dart';
 import '../../../providers/community_interactions_provider.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../services/profile_package_service.dart';
+import '../../../services/stored_wallet_address.dart';
 import '../../../services/account_identity.dart';
 import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart';
@@ -1798,12 +1800,13 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   Future<String?> _resolveCurrentWallet() async {
+    if (!AppConfig.web3Enabled) return null;
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
     final wallet = profileProvider.currentUser?.walletAddress;
     if (wallet != null && wallet.isNotEmpty) return wallet;
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('wallet_address');
+    return StoredWalletAddress.read(prefs);
   }
 
   Future<List<CommunityPost>> _loadUserPosts({String? walletOverride}) async {

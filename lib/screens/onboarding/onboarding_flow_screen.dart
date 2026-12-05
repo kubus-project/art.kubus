@@ -28,6 +28,7 @@ import 'package:art_kubus/services/telemetry/telemetry_service.dart';
 import 'package:art_kubus/services/wallet_backup_passkey_service.dart';
 import 'package:art_kubus/services/wallet_session_sync_dependencies.dart';
 import 'package:art_kubus/services/wallet_session_sync_service.dart';
+import 'package:art_kubus/services/stored_wallet_address.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_accent_gradients.dart';
 import 'package:art_kubus/widgets/verification/artist_verification_panel.dart';
@@ -838,6 +839,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   Future<String?> _resolveWalletForBackupCheck({
     SharedPreferences? prefs,
   }) async {
+    if (!AppConfig.web3Enabled) return null;
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
@@ -849,13 +851,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     final fromSession = _currentSessionWalletAddress();
     if (fromSession.isNotEmpty) return fromSession;
     final resolvedPrefs = prefs ?? await SharedPreferences.getInstance();
-    final fallback = (resolvedPrefs.getString(PreferenceKeys.walletAddress) ??
-            resolvedPrefs.getString('wallet_address') ??
-            resolvedPrefs.getString('walletAddress') ??
-            resolvedPrefs.getString('wallet') ??
-            '')
-        .trim();
-    return fallback.isEmpty ? null : fallback;
+    return StoredWalletAddress.read(resolvedPrefs);
   }
 
   Future<String?> _resolveFlowScopeKey({
@@ -2829,12 +2825,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         final authToken = (api.getAuthToken() ?? '').trim();
         if (authToken.isNotEmpty) {
           final prefs = await SharedPreferences.getInstance();
-          final storedWallet = (_currentSessionWalletAddress().isNotEmpty
+          final storedWallet = AppConfig.web3Enabled
+              ? (_currentSessionWalletAddress().isNotEmpty
                   ? _currentSessionWalletAddress()
-                  : (prefs.getString('wallet_address') ??
-                      prefs.getString('walletAddress') ??
-                      ''))
-              .trim();
+                  : StoredWalletAddress.read(prefs) ?? '')
+              : '';
           if (storedWallet.isNotEmpty) {
             try {
               await profileProvider

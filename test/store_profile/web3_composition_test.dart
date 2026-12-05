@@ -52,12 +52,7 @@ void main() {
               expect(context.read<SolanaWalletService?>(), isNull);
               expect(context.read<DAOProvider?>(), isNull);
               expect(context.read<Web3Provider?>(), isNull);
-              expect(
-                context
-                    .read<PublicActionOutboxService>()
-                    .hasSignerBindingForTesting,
-                isFalse,
-              );
+              expect(context.read<PublicActionOutboxService?>(), isNull);
               return const Scaffold(body: Text('store composition ready'));
             },
           ),

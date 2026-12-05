@@ -83,8 +83,6 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - name: Require the Web3 switch to be disabled
-        run: node scripts/assert_store_build_define.mjs
       - name: Prepare the locked store dependency profile
         shell: bash
         run: |
@@ -134,7 +132,18 @@ jobs:
           } >> "$GITHUB_ENV"
       - id: build
         name: Build a release APK with the disposable key
-        run: flutter build apk --release --build-name="${{ steps.metadata.outputs.version }}" --build-number="${{ steps.metadata.outputs.build_number }}" --dart-define-from-file=.dart_tool/public-build-defines.json --dart-define=KUBUS_WEB3_ENABLED=false
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_args=(
+            --release
+            "--build-name=${{ steps.metadata.outputs.version }}"
+            "--build-number=${{ steps.metadata.outputs.build_number }}"
+            --dart-define-from-file=.dart_tool/public-build-defines.json
+            --dart-define=KUBUS_WEB3_ENABLED=false
+          )
+          node scripts/assert_store_build_define.mjs "${build_args[@]}"
+          flutter build apk "${build_args[@]}"
       - name: Record packaged native library 16 KB alignment
         if: ${{ always() && steps.build.outcome == 'success' }}
         shell: bash
@@ -256,8 +265,6 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - name: Require the Web3 switch to be disabled
-        run: node scripts/assert_store_build_define.mjs
       - name: Prepare the locked store dependency profile
         shell: bash
         run: |
@@ -301,7 +308,19 @@ jobs:
         run: node scripts/prepare_public_build_config.mjs
       - id: build
         name: Build the iOS archive without code signing
-        run: flutter build ipa --release --no-codesign --build-name="${{ steps.metadata.outputs.version }}" --build-number="${{ steps.metadata.outputs.build_number }}" --dart-define-from-file=.dart_tool/public-build-defines.json --dart-define=KUBUS_WEB3_ENABLED=false
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_args=(
+            --release
+            --no-codesign
+            "--build-name=${{ steps.metadata.outputs.version }}"
+            "--build-number=${{ steps.metadata.outputs.build_number }}"
+            --dart-define-from-file=.dart_tool/public-build-defines.json
+            --dart-define=KUBUS_WEB3_ENABLED=false
+          )
+          node scripts/assert_store_build_define.mjs "${build_args[@]}"
+          flutter build ipa "${build_args[@]}"
       - id: package
         name: Package and verify the unsigned IPA
         if: ${{ always() && steps.build.outcome == 'success' }}

@@ -5,11 +5,13 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/config.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/app_localizations_en.dart';
 import '../l10n/app_localizations_sl.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../services/stored_wallet_address.dart';
 import '../services/socket_service.dart';
 import '../services/push_notification_service.dart';
 import '../utils/wallet_utils.dart';
@@ -220,6 +222,7 @@ class NotificationProvider extends ChangeNotifier {
   }
 
   Future<String?> _resolveWallet(String? override) async {
+    if (!AppConfig.web3Enabled) return null;
     if (override != null && override.isNotEmpty) return override;
     try {
       if (_backend.hasAuthSession) {
@@ -253,14 +256,16 @@ class NotificationProvider extends ChangeNotifier {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      final stored =
-          prefs.getString('wallet_address') ?? prefs.getString('wallet');
-      if (stored != null && stored.isNotEmpty) return stored;
+      return StoredWalletAddress.read(prefs);
     } catch (e) {
       debugPrint('NotificationProvider._resolveWallet: prefs read failed: $e');
     }
     return null;
   }
+
+  @visibleForTesting
+  Future<String?> resolveWalletForTesting(String? override) =>
+      _resolveWallet(override);
 
   void _registerSocketListeners() {
     if (!_socketListenersRegistered) {

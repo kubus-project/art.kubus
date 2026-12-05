@@ -8,9 +8,10 @@ export const FORBIDDEN_STORE_PACKAGES = Object.freeze([
   'qr_flutter',
 ]);
 
-// Every literal is package-shaped or an explicit network/scheme identifier. The
-// framework-name rule is scoped to iOS framework paths, and query-scheme rules
-// are scoped to Info.plist's LSApplicationQueriesSchemes property.
+// Every literal is package-shaped, an explicit network/scheme identifier, or
+// precise wallet-only wording. Generic words such as "wallet" are excluded.
+// The framework-name rule is scoped to iOS framework paths, and query-scheme
+// rules are scoped to Info.plist's LSApplicationQueriesSchemes property.
 export const FORBIDDEN_STORE_ARTIFACT_PATTERNS = Object.freeze([
   { pattern: 'com/reown', kind: 'literal' },
   { pattern: 'com.reown', kind: 'literal' },
@@ -26,10 +27,41 @@ export const FORBIDDEN_STORE_ARTIFACT_PATTERNS = Object.freeze([
   { pattern: 'phantom://', kind: 'literal' },
   { pattern: 'solflare://', kind: 'literal' },
   { pattern: 'metamask://', kind: 'literal' },
+  { pattern: 'walletconnect', kind: 'literal' },
+  { pattern: 'metamask', kind: 'literal' },
+  { pattern: 'solflare', kind: 'literal' },
+  { pattern: 'phantom, solflare', kind: 'literal' },
+  { pattern: 'install phantom', kind: 'literal' },
+  { pattern: 'namesti phantom', kind: 'literal' },
+  { pattern: 'metamask, phantom', kind: 'literal' },
+  { pattern: 'solana wallet', kind: 'literal' },
+  { pattern: 'recovery phrase', kind: 'literal' },
+  { pattern: 'obnovitvene fraze', kind: 'literal' },
+  { pattern: 'mainnet', kind: 'literal' },
+  { pattern: 'devnet', kind: 'literal' },
+  { pattern: 'testnet', kind: 'literal' },
   { pattern: 'artkubus://walletconnect', kind: 'literal' },
   { pattern: 'api.mainnet-beta.solana.com', kind: 'literal' },
   { pattern: 'api.devnet.solana.com', kind: 'literal' },
   { pattern: 'api.testnet.solana.com', kind: 'literal' },
+  { pattern: 'lite-api.jup.ag/swap/v1', kind: 'literal' },
+  { pattern: 'explorer.solana.com', kind: 'literal' },
+  { pattern: 'app.kubus.site/walletconnect', kind: 'literal' },
+  {
+    pattern: 'raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet',
+    kind: 'literal',
+  },
+  { pattern: 'mainnet.infura.io/v3/', kind: 'literal' },
+  { pattern: 'goerli.infura.io/v3/', kind: 'literal' },
+  { pattern: 'polygon-rpc.com/', kind: 'literal' },
+  { pattern: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', kind: 'literal' },
+  { pattern: 'BnRyTep3pLBJrBDt9UxbRYeh3jzQt4nrG99FT3yoKXrm', kind: 'literal' },
+  { pattern: 'A8FtJ7fvJHZfsmMLfT85rTE6itNCf4qu26A4nU9LeCZ2', kind: 'literal' },
+  { pattern: 'F81jSXoiB15kcEERt8nxYabm5kgZ37jGbC9fmAQZMSws', kind: 'literal' },
+  { pattern: 'So11111111111111111111111111111111111111112', kind: 'literal' },
+  { pattern: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', kind: 'literal' },
+  { pattern: 'solana:4uhcVJyU9pJkvQyS88uRDiswHXSCkY3z', kind: 'literal' },
+  { pattern: 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1', kind: 'literal' },
   ...FORBIDDEN_STORE_PACKAGES.flatMap((name) => [
     { pattern: `package:${name}/`, kind: 'literal' },
     { pattern: `packages/${name}/`, kind: 'literal' },

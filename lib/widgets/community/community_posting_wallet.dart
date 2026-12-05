@@ -1,18 +1,12 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../services/stored_wallet_address.dart';
+
 /// Wallet address stored for the current account, or null when the account
 /// has no wallet (email-only accounts). Mirrors the mobile posting gate.
 Future<String?> readCommunityPostingWallet() async {
   final prefs = await SharedPreferences.getInstance();
-  for (final key in const <String>[
-    'wallet',
-    'wallet_address',
-    'walletAddress'
-  ]) {
-    final value = (prefs.getString(key) ?? '').trim();
-    if (value.isNotEmpty) return value;
-  }
-  return null;
+  return StoredWalletAddress.read(prefs);
 }
 
 /// True when a post was rejected because the account has no wallet. The

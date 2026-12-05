@@ -45,6 +45,7 @@ import '../../providers/community_subject_provider.dart';
 import '../../providers/task_provider.dart';
 import '../../models/community_group.dart';
 import '../../services/backend_api_service.dart';
+import '../../services/stored_wallet_address.dart';
 import '../../services/community_post_save_controller.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/profile_package_mutation_tracker.dart';
