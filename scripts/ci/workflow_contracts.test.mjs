@@ -855,8 +855,20 @@ test('Android workflow keeps bounded download retry before the ordinary test and
   const initScript = readFileSync(resolve(repositoryRoot, 'scripts/ci/resolve_android_preflight.gradle'), 'utf8');
   assert.match(initScript, /resolveCiReleaseAndTestDependencies/);
   assert.match(initScript, /\['releaseRuntimeClasspath', 'releaseCompileClasspath'\]/);
-  assert.match(initScript, /\['testDebugUnitTestRuntimeClasspath', 'testDebugUnitTestCompileClasspath'\]/);
-  assert.match(initScript, /configuration\.resolve\(\)/);
+  // AGP names the unit-test classpaths after the variant, not after the test task.
+  assert.match(initScript, /\['debugUnitTestRuntimeClasspath', 'debugUnitTestCompileClasspath'\]/);
+  assert.doesNotMatch(initScript, /testDebugUnitTest(Runtime|Compile)Classpath/);
+  // The hook must run after the variants exist, and only an included build may be skipped.
+  const initCode = initScript.split('\n').filter((line) => !line.trim().startsWith('//')).join('\n');
+  assert.match(initCode, /gradle\.projectsEvaluated\s*\{/);
+  assert.match(initCode, /evaluatedGradle\.parent != null/);
+  // A strict view of repository artifacts is resolved at execution time; nothing is skipped silently.
+  assert.match(initCode, /artifactView\.lenient = false/);
+  assert.match(initCode, /ModuleComponentIdentifier/);
+  assert.match(initCode, /view\.artifacts\.artifactFiles\.files/);
+  assert.match(initCode, /could not find \$\{target\.path\}:\$\{name\}/);
+  assert.match(initCode, /resolved no files for \$\{target\.path\}:\$\{name\}/);
+  assert.doesNotMatch(initCode, /skipping missing configuration|skipping optional project/);
   assert.doesNotMatch(android.slice(testsStart, apkStart), /gradle_transient_retry\.mjs/);
   assert.doesNotMatch(android.slice(apkStart), /gradle_transient_retry\.mjs/);
   assert.doesNotMatch(android.slice(0, retryStart), /GRADLE_USER_HOME:/);
