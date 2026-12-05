@@ -85,7 +85,7 @@ class _DesktopSettingsScreenState extends State<DesktopSettingsScreen>
   late AnimationController _animationController;
   late TabController _tabController;
 
-  int _selectedSettingsIndex = 0;
+  int _selectedSettingsIndex = AppConfig.web3Enabled ? 0 : 1;
 
   // Profile settings state
   String _profileVisibility = 'Public';

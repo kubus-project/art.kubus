@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import '../config/config.dart';
+import '../features/web3/web3_entry_gate.dart';
 import 'push_notification_service.dart';
 
 /// Centralized notification handler for routing notification taps
@@ -40,6 +40,9 @@ class NotificationHandler {
         case 'ar_proximity':
           _handleARProximityTap(data);
           break;
+        case 'ar_event':
+          if (!Web3EntryGate.enabled) _handleAREventTap(data);
+          break;
         case 'community_post':
           _handleCommunityPostTap(data);
           break;
@@ -47,13 +50,19 @@ class NotificationHandler {
           _handleArtworkDiscoveryTap(data);
           break;
         case 'reward':
-          if (AppConfig.web3Enabled) _handleRewardTap(data);
+          if (Web3EntryGate.canHandleNotificationType(type)) {
+            _handleRewardTap(data);
+          }
           break;
         case 'nft_minting':
-          if (AppConfig.web3Enabled) _handleNFTMintingTap(data);
+          if (Web3EntryGate.canHandleNotificationType(type)) {
+            _handleNFTMintingTap(data);
+          }
           break;
         case 'trading':
-          if (AppConfig.web3Enabled) _handleTradingTap(data);
+          if (Web3EntryGate.canHandleNotificationType(type)) {
+            _handleTradingTap(data);
+          }
           break;
         case 'achievement':
           _handleAchievementTap(data);
@@ -151,6 +160,16 @@ class NotificationHandler {
       'markerId': markerId,
       'artworkId': artworkId,
       'action': 'focus',
+    });
+  }
+
+  void _handleAREventTap(Map<String, dynamic> data) {
+    final eventId =
+        (data['eventId'] ?? data['event_id'] ?? '').toString().trim();
+    if (eventId.isEmpty) return;
+    _navigate('/en/events/${Uri.encodeComponent(eventId)}', {
+      'eventId': eventId,
+      'action': 'view',
     });
   }
 
@@ -266,6 +285,7 @@ class NotificationHandler {
 
   /// Navigate to route with parameters
   void _navigate(String route, Map<String, dynamic> params) {
+    if (!Web3EntryGate.canOpenRoute(route)) return;
     final navigator = onNavigate;
     if (navigator != null) {
       try {

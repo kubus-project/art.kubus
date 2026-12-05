@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../models/exhibition.dart';
 import '../models/event.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../providers/artwork_drafts_provider.dart';
 import '../screens/art/collection_detail_screen.dart';
 import '../screens/art/collection_settings_screen.dart';
@@ -47,6 +48,7 @@ class CreatorShellNavigation {
     BuildContext context, {
     void Function(String collectionId)? onCreated,
   }) async {
+    if (!Web3EntryGate.canOpenRoute('/collection/create')) return;
     final shellScope = DesktopShellScope.of(context);
     final isDesktop =
         shellScope != null || DesktopBreakpoints.isDesktop(context);

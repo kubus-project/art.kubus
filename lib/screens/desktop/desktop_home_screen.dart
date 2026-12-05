@@ -39,6 +39,7 @@ import '../../widgets/home/home_promotion_rail.dart';
 import '../../widgets/profile_identity_summary.dart';
 import '../../utils/app_animations.dart';
 import '../../utils/activity_navigation.dart';
+import '../../features/web3/web3_entry_gate.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -1213,22 +1214,30 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
   }
 
   String _indexToRoute(int index) {
+    final String route;
     switch (index) {
       case 1:
-        return '/explore';
+        route = '/explore';
+        break;
       case 2:
-        return '/community';
+        route = '/community';
+        break;
       case 3:
-        return '/artist-studio';
+        route = '/artist-studio';
+        break;
       case 4:
-        return '/institution';
+        route = '/institution';
+        break;
       case 5:
-        return '/governance';
+        route = '/governance';
+        break;
       case 6:
-        return '/marketplace';
+        route = '/marketplace';
+        break;
       default:
-        return '/home';
+        route = '/home';
     }
+    return Web3EntryGate.failClosedDestination(route) ?? route;
   }
 
   String _indexToKey(int index) {

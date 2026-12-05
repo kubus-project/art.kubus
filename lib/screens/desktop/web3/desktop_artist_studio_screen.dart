@@ -211,13 +211,14 @@ class _DesktopArtistStudioScreenState extends State<DesktopArtistStudioScreen>
           label: l10n.desktopArtistStudioQuickActionCreateArtworkTitle,
           isFullWidth: true,
         ),
-        KubusButton(
-          onPressed: _openCollectionWorkspace,
-          icon: Icons.collections_bookmark_outlined,
-          label: l10n.collectionCreatorTitle,
-          isFullWidth: true,
-          variant: KubusButtonVariant.secondary,
-        ),
+        if (AppConfig.web3Enabled)
+          KubusButton(
+            onPressed: _openCollectionWorkspace,
+            icon: Icons.collections_bookmark_outlined,
+            label: l10n.collectionCreatorTitle,
+            isFullWidth: true,
+            variant: KubusButtonVariant.secondary,
+          ),
         if (showExhibitions)
           KubusButton(
             onPressed: _openExhibitionWorkspace,
@@ -359,7 +360,7 @@ class _DesktopArtistStudioScreenState extends State<DesktopArtistStudioScreen>
             caption: l10n.dashboardNumbersCaption,
             children: [_buildStatsGrid()],
           ),
-          if (isApprovedArtist) ...[
+          if (AppConfig.web3Enabled && isApprovedArtist) ...[
             const SizedBox(height: sectionGap),
             KubusPanelSection(
               notion: l10n.dashboardNotionInfrastructure,
@@ -403,6 +404,7 @@ class _DesktopArtistStudioScreenState extends State<DesktopArtistStudioScreen>
   }
 
   Future<void> _openProfilePromotionFlow() async {
+    if (!AppConfig.web3Enabled) return;
     final l10n = AppLocalizations.of(context)!;
     final profile = context.read<ProfileProvider>().currentUser;
     final wallet = _resolveWalletAddress(listen: false);

@@ -1155,8 +1155,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authSignInTitle => 'Sign in to art.kubus';
 
   @override
+  String get authSignInToContinue => 'Sign in to continue.';
+
+  @override
+  String get artworkCreatorDraftOnlyUntilApproval =>
+      'Draft mode stays on until your account is approved.';
+
+  @override
   String get authSignInSubtitle =>
       'Start with art discovery, artists, institutions and community. Add a wallet later for digital editions or governance.';
+
+  @override
+  String get authStoreSubtitle =>
+      'Use email or Google to continue. Explore art, places, and community after you sign in.';
+
+  @override
+  String get authStoreMethodsHighlight => 'Email or Google';
+
+  @override
+  String get authStoreRegisterSubtitle =>
+      'Create a profile with email or Google. Your profile brings activity and saved places together.';
 
   @override
   String get authRegisterTitle => 'Create your account';
@@ -1686,6 +1704,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get onboardingFlowAccountBody =>
       'Use email, Google, or wallet sign-in. Discovery, map browsing, and community access work without a wallet.';
+
+  @override
+  String get onboardingFlowAccountStoreBody =>
+      'Create an account with email or Google. Browse art, places, and community from your profile.';
 
   @override
   String get onboardingFlowAccountVerifyHint =>

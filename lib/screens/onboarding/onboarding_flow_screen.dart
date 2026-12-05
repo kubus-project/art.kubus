@@ -298,7 +298,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   /// recommendation is already satisfied we omit it so a fully-secured user is
   /// never nagged.
   bool get _shouldOfferWalletBackupIntro {
-    if (!_walletBackupOnboardingEnabled) return false;
+    if (!AppConfig.web3Enabled || !_walletBackupOnboardingEnabled) {
+      return false;
+    }
     final hasWalletShell = _walletBackupStatus.walletAddress != null ||
         _walletBackupStatus.hasWalletIdentity ||
         _walletBackupStatus.isSignedIn;
@@ -314,6 +316,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   bool get _accountRequiresWalletSetup {
+    if (!AppConfig.web3Enabled) return false;
     // `walletConnect` is an explicit legacy/deep-link contract for the wallet
     // setup flow. Preserve it as an intentional capability request while
     // keeping ordinary account acquisition wallet-optional.
@@ -562,8 +565,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       // Infer branch from initialStepId so that tests and deep-links can jump
       // directly into account or guest steps without going through the welcome
       // wizard.
-      final initialStepId =
+      var initialStepId =
           AuthOnboardingService.normalizeStepId(widget.initialStepId);
+      if (!AppConfig.web3Enabled &&
+          const <String>{'walletConnect', 'walletBackupIntro', 'walletBackup'}
+              .contains(initialStepId)) {
+        initialStepId = 'account';
+      }
       if (initialStepId.isNotEmpty) {
         final accountStepIds = AuthOnboardingService.accountStepIds.toSet();
         const guestStepIds = {'guestPermissions'};
@@ -3133,7 +3141,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             Provider.of<ProfileProvider>(context, listen: false).heldProfile;
         content = _AccountStep(
           title: l10n.onboardingFlowAccountTitle,
-          body: l10n.onboardingFlowAccountBody,
+          body: AppConfig.web3Enabled
+              ? l10n.onboardingFlowAccountBody
+              : l10n.onboardingFlowAccountStoreBody,
           verifyHint: l10n.onboardingFlowAccountVerifyHint,
           profileDisplayName: (_localProfileDraft['displayName'] ??
                   currentProfile?.displayName ??
@@ -3611,7 +3621,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                                 discoverBody:
                                     l10n.onboardingWelcomeDiscoverBody,
                                 createTitle: l10n.commonCreateAccount,
-                                createBody: l10n.onboardingFlowAccountBody,
+                                createBody: AppConfig.web3Enabled
+                                    ? l10n.onboardingFlowAccountBody
+                                    : l10n.onboardingFlowAccountStoreBody,
                                 onSelectGuest: _selectGuestBranch,
                                 onSelectAccount: _selectAccountBranch,
                                 onSignIn: () {
@@ -3653,7 +3665,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                                 discoverBody:
                                     l10n.onboardingWelcomeDiscoverBody,
                                 createTitle: l10n.commonCreateAccount,
-                                createBody: l10n.onboardingFlowAccountBody,
+                                createBody: AppConfig.web3Enabled
+                                    ? l10n.onboardingFlowAccountBody
+                                    : l10n.onboardingFlowAccountStoreBody,
                                 onSelectGuest: _selectGuestBranch,
                                 onSelectAccount: _selectAccountBranch,
                                 onSignIn: () {
@@ -3689,7 +3703,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                                 discoverBody:
                                     l10n.onboardingWelcomeDiscoverBody,
                                 createTitle: l10n.commonCreateAccount,
-                                createBody: l10n.onboardingFlowAccountBody,
+                                createBody: AppConfig.web3Enabled
+                                    ? l10n.onboardingFlowAccountBody
+                                    : l10n.onboardingFlowAccountStoreBody,
                                 onSelectGuest: _selectGuestBranch,
                                 onSelectAccount: _selectAccountBranch,
                                 onSignIn: () {

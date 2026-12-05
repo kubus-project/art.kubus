@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -104,6 +105,27 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
       wallet: walletProvider?.currentWalletAddress ??
           web3Provider?.walletAddress ??
           '',
+    );
+  }
+
+  bool _canManageArConfiguration(BuildContext context) {
+    if (AppConfig.web3Enabled) {
+      return _resolveWalletAddress(context).isNotEmpty;
+    }
+    return context.read<ProfileProvider>().isSignedIn;
+  }
+
+  String? _resolveArAuthWallet(BuildContext context) =>
+      AppConfig.web3Enabled ? _resolveWalletAddress(context) : null;
+
+  void _showArAuthorizationMessage(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    ScaffoldMessenger.of(context).showKubusSnackBar(
+      SnackBar(
+        content: Text(AppConfig.web3Enabled
+            ? l10n.communityCommentAuthRequiredToast
+            : l10n.authSignInToContinue),
+      ),
     );
   }
 
@@ -288,13 +310,8 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
                   onPressed: arState.isLoading
                       ? null
                       : () async {
-                          final wallet = _resolveWalletAddress(context);
-                          if (wallet.isEmpty) {
-                            ScaffoldMessenger.of(context).showKubusSnackBar(
-                              SnackBar(
-                                  content: Text(
-                                      l10n.communityCommentAuthRequiredToast)),
-                            );
+                          if (!_canManageArConfiguration(context)) {
+                            _showArAuthorizationMessage(context);
                             return;
                           }
                           final subjectColor =
@@ -303,7 +320,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
                               .read<ArtworkArConfigProvider>()
                               .autogenerateMarker(
                                 artworkId: widget.artworkId,
-                                walletAddress: wallet,
+                                walletAddress: _resolveArAuthWallet(context),
                                 subjectColor: subjectColor,
                                 markerSizePx: _markerSizePx,
                               );
@@ -373,20 +390,15 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
                 onPressed: arState.isLoading
                     ? null
                     : () async {
-                        final wallet = _resolveWalletAddress(context);
-                        if (wallet.isEmpty) {
-                          ScaffoldMessenger.of(context).showKubusSnackBar(
-                            SnackBar(
-                                content: Text(
-                                    l10n.communityCommentAuthRequiredToast)),
-                          );
+                        if (!_canManageArConfiguration(context)) {
+                          _showArAuthorizationMessage(context);
                           return;
                         }
                         await context
                             .read<ArtworkArConfigProvider>()
                             .uploadMarker(
                               artworkId: widget.artworkId,
-                              walletAddress: wallet,
+                              walletAddress: _resolveArAuthWallet(context),
                             );
                       },
                 icon: arState.isLoading
@@ -433,18 +445,13 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
                             final messenger = ScaffoldMessenger.of(context);
                             final arConfigProvider =
                                 context.read<ArtworkArConfigProvider>();
-                            final wallet = _resolveWalletAddress(context);
-                            if (wallet.isEmpty) {
-                              messenger.showKubusSnackBar(
-                                SnackBar(
-                                    content: Text(l10n
-                                        .communityCommentAuthRequiredToast)),
-                              );
+                            if (!_canManageArConfiguration(context)) {
+                              _showArAuthorizationMessage(context);
                               return;
                             }
                             await arConfigProvider.finalize(
                               artworkId: widget.artworkId,
-                              walletAddress: wallet,
+                              walletAddress: _resolveArAuthWallet(context),
                             );
                             if (!mounted) return;
                             messenger.showKubusSnackBar(

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 
 import '../config/config.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../features/map/shared/map_screen_shared_helpers.dart';
 import '../models/recent_activity.dart';
 import '../providers/profile_provider.dart';
@@ -39,6 +40,12 @@ class ActivityNavigation {
     final metadata = Map<String, dynamic>.from(activity.metadata);
     final actionUrl = activity.actionUrl ?? _string(metadata['actionUrl']);
 
+    if (actionUrl != null &&
+        actionUrl.isNotEmpty &&
+        !Web3EntryGate.canOpenRoute(actionUrl)) {
+      return false;
+    }
+
     if (await _handleActionUrl(context, navigator, actionUrl, metadata)) {
       return true;
     }
@@ -68,6 +75,7 @@ class ActivityNavigation {
         }
         break;
       case ActivityCategory.reward:
+        if (!Web3EntryGate.enabled) return false;
         await _openWallet(context, navigator);
         return true;
       case ActivityCategory.follow:
@@ -426,6 +434,7 @@ class ActivityNavigation {
     BuildContext context,
     NavigatorState navigator,
   ) async {
+    if (!Web3EntryGate.enabled) return;
     final shellScope = DesktopShellScope.of(context);
     if (shellScope != null) {
       shellScope.navigateToRoute('/wallet');
@@ -479,6 +488,7 @@ class ActivityNavigation {
     BuildContext context,
     NavigatorState navigator,
   ) async {
+    if (!Web3EntryGate.canOpenRoute('/marketplace')) return;
     final shellScope = DesktopShellScope.of(context);
     if (shellScope != null) {
       shellScope.navigateToRoute('/marketplace');

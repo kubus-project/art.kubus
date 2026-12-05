@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/config.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../l10n/app_localizations.dart';
 import 'kubus_color_roles.dart';
 
@@ -46,6 +47,17 @@ enum KubusLabsFeature {
   final IconData navIcon;
   final IconData navActiveIcon;
 
+  bool get isAvailable {
+    switch (this) {
+      case KubusLabsFeature.dao:
+        return AppConfig.enableDAO;
+      case KubusLabsFeature.marketplace:
+        return AppConfig.enableMarketplace;
+      case KubusLabsFeature.node:
+        return AppConfig.isFeatureEnabled('availabilityNodes');
+    }
+  }
+
   bool get showLabsMarker => AppConfig.isFeatureEnabled('labs');
 
   Color accent(KubusColorRoles roles) {
@@ -72,34 +84,30 @@ enum KubusLabsFeature {
 }
 
 KubusLabsFeature? kubusLabsFeatureForScreenKey(String screenKey) {
-  switch (screenKey.trim().toLowerCase()) {
-    case 'dao':
-    case 'dao_hub':
-    case 'govern':
-    case 'governance':
-    case 'governance_hub':
-      return KubusLabsFeature.dao;
-    case 'marketplace':
-    case 'trade':
-      return KubusLabsFeature.marketplace;
-    case 'node':
-    case 'kubus_node':
-    case 'kubus-node':
-      return KubusLabsFeature.node;
-    default:
-      return null;
-  }
+  final feature = switch (screenKey.trim().toLowerCase()) {
+    'dao' ||
+    'dao_hub' ||
+    'govern' ||
+    'governance' ||
+    'governance_hub' =>
+      KubusLabsFeature.dao,
+    'marketplace' || 'trade' => KubusLabsFeature.marketplace,
+    'node' || 'kubus_node' || 'kubus-node' => KubusLabsFeature.node,
+    _ => null,
+  };
+  if (!Web3EntryGate.canShowScreenKey(feature?.screenKey ?? '')) return null;
+  if (Web3EntryGate.enabled) return feature;
+  return feature?.isAvailable == true ? feature : null;
 }
 
 KubusLabsFeature? kubusLabsFeatureForRoute(String route) {
-  switch (route.trim().toLowerCase()) {
-    case '/governance':
-      return KubusLabsFeature.dao;
-    case '/marketplace':
-      return KubusLabsFeature.marketplace;
-    case '/kubus-node':
-      return KubusLabsFeature.node;
-    default:
-      return null;
-  }
+  final feature = switch (route.trim().toLowerCase()) {
+    '/governance' => KubusLabsFeature.dao,
+    '/marketplace' => KubusLabsFeature.marketplace,
+    '/kubus-node' => KubusLabsFeature.node,
+    _ => null,
+  };
+  if (!Web3EntryGate.canOpenRoute(route)) return null;
+  if (Web3EntryGate.enabled) return feature;
+  return feature?.isAvailable == true ? feature : null;
 }
