@@ -2258,6 +2258,7 @@ class BackendApiService
         retriedAfterReauth: true,
         boundedBody: boundedBody,
         allowRestrictionReadRetry: allowRestrictionReadRetry,
+        expectedSessionEpoch: expectedSessionEpoch,
         abort: abort,
       );
     }

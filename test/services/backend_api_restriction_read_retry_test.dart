@@ -3,7 +3,11 @@ import 'dart:convert';
 
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
+import 'package:art_kubus/services/auth_session_coordinator.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/browser_session/browser_session_api.dart';
+import 'package:art_kubus/services/browser_session/browser_session_controller.dart';
+import 'package:art_kubus/services/browser_session/browser_session_lock.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,12 +101,18 @@ void main() {
 
   http.Response status(int code) => http.Response('{"error":"other"}', code);
 
-  String authTokenFor(String userId) {
+  String authTokenFor(
+    String userId, {
+    String? browserSessionId,
+    String nonce = '',
+  }) {
     final payload = base64Url
         .encode(utf8.encode(jsonEncode(<String, Object?>{
           'id': userId,
           'sub': userId,
           'exp': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600,
+          if (browserSessionId != null) 'bsid': browserSessionId,
+          if (nonce.isNotEmpty) 'nonce': nonce,
         })))
         .replaceAll('=', '');
     return 'header.$payload.signature';
@@ -274,6 +284,142 @@ void main() {
     expect(primaryRequests(), hasLength(1));
     expect(authorization(primaryRequests().single), 'Bearer $oldToken');
     expect(waits, isEmpty);
+  });
+
+  test('each retry recursion door preserves the originating session epoch',
+      () async {
+    const doors = <String>[
+      'restriction retry request',
+      'nested retry response',
+      'browser-session recovery',
+      'coordinator reauthentication',
+    ];
+
+    for (final door in doors) {
+      api.debugSetBrowserSessionForTesting(null);
+      api.resetCredentialStoreForTesting(
+        store: AuthCredentialStore(web: true),
+      );
+      api.setAuthTokenForTesting(null);
+      requests.clear();
+      fakeElapsed = Duration.zero;
+      waits.clear();
+      await fallback.resetForTesting();
+      fallback.bindHttpClient(
+        MockClient((_) async => http.Response('offline', 503)),
+      );
+
+      final isBrowserDoor = door == 'browser-session recovery';
+      final oldToken = authTokenFor(
+        'retry-recursion-account',
+        browserSessionId: isBrowserDoor ? 'retry-browser-family' : null,
+        nonce: 'old',
+      );
+      final newToken = authTokenFor(
+        'retry-recursion-account',
+        browserSessionId: isBrowserDoor ? 'retry-browser-family' : null,
+        nonce: 'refreshed',
+      );
+      _RetryTestBrowserSessionApi? browserApi;
+      if (isBrowserDoor) {
+        browserApi = _RetryTestBrowserSessionApi(
+          <String>[oldToken, newToken],
+          userId: 'retry-recursion-account',
+        );
+        api.debugSetBrowserSessionForTesting(
+          BrowserSessionController(
+            api: browserApi,
+            lock: InProcessBrowserSessionLock(),
+          ),
+          isWeb: () => true,
+        );
+        expect(await api.restoreExistingSession(), isTrue);
+        expect(api.browserSessionBearerActive, isTrue);
+      } else {
+        await api.setAuthToken(oldToken);
+      }
+
+      final initialEpoch = api.authSessionEpoch;
+      var coordinator = _RetryTestAuthCoordinator(
+        onWaitForResolution: door == 'restriction retry request'
+            ? () => api.setAuthToken(newToken)
+            : null,
+      );
+      api.bindAuthCoordinator(coordinator);
+      if (door == 'coordinator reauthentication') {
+        coordinator = _RetryTestAuthCoordinator(
+          onFailure: () => api.setAuthToken(newToken),
+        );
+        api.bindAuthCoordinator(coordinator);
+      }
+
+      var primaryCount = 0;
+      backend((request) {
+        if (isOrbit(request)) return status(503);
+        primaryCount += 1;
+        if (primaryCount == 1) return retryRequired(retryAfter: '1');
+        if (door == 'nested retry response' && primaryCount == 2) {
+          return retryRequired(retryAfter: '1');
+        }
+        if (primaryCount == 2) return status(401);
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'success': true,
+            'data': <String, Object?>{'artworks': <Object?>[]},
+          }),
+          200,
+          headers: const <String, String>{'content-type': 'application/json'},
+        );
+      });
+      api.setRestrictionReadRetryClockForTesting(
+        now: () => DateTime.utc(2026, 12, 5),
+        elapsed: () => fakeElapsed,
+        delay: (duration) async {
+          waits.add(duration);
+          if (door == 'restriction retry request') {
+            coordinator.resolving = true;
+          }
+          if (door == 'nested retry response' && waits.length == 2) {
+            await api.setAuthToken(newToken);
+          }
+          fakeElapsed += duration;
+        },
+      );
+
+      final result = await outcome(api.getArtworks(mine: true));
+
+      expect(result, isA<Exception>(), reason: door);
+      expect(result.toString(), contains('503'), reason: door);
+      expect(
+        primaryRequests(),
+        hasLength(door == 'restriction retry request' ? 1 : 2),
+        reason: '$door must not send under the later epoch',
+      );
+      expect(
+        primaryRequests().map(authorization),
+        everyElement('Bearer $oldToken'),
+        reason: '$door must not send the refreshed bearer to the old caller',
+      );
+      expect(
+        waits,
+        door == 'nested retry response'
+            ? const <Duration>[Duration(seconds: 1), Duration(seconds: 1)]
+            : const <Duration>[Duration(seconds: 1)],
+        reason: door,
+      );
+      expect(api.authSessionEpoch, greaterThan(initialEpoch), reason: door);
+      if (door == 'coordinator reauthentication') {
+        expect(coordinator.failures, 1);
+        expect(await api.getArtworks(mine: true), isEmpty);
+        expect(
+          authorization(primaryRequests().last),
+          'Bearer $newToken',
+        );
+      }
+      if (isBrowserDoor) {
+        expect(browserApi!.restoreCalls, 2);
+      }
+    }
   });
 
   test('a different-epoch caller does not join a stale retry flight', () async {
@@ -727,4 +873,73 @@ void main() {
     expect(primaryRequests(), hasLength(1));
     expect(waits, isEmpty);
   });
+}
+
+class _RetryTestAuthCoordinator implements AuthSessionCoordinator {
+  _RetryTestAuthCoordinator({this.onFailure, this.onWaitForResolution});
+
+  final Future<void> Function()? onFailure;
+  final Future<void> Function()? onWaitForResolution;
+  int failures = 0;
+  bool resolving = false;
+
+  @override
+  bool get isResolving => resolving;
+
+  @override
+  Future<AuthReauthResult> handleAuthFailure(AuthFailureContext context) async {
+    failures += 1;
+    await onFailure?.call();
+    return AuthReauthResult(
+      onFailure == null ? AuthReauthOutcome.failed : AuthReauthOutcome.success,
+    );
+  }
+
+  @override
+  Future<AuthReauthResult?> waitForResolution() async {
+    final resolve = onWaitForResolution;
+    if (resolve == null) return null;
+    await resolve();
+    resolving = false;
+    return const AuthReauthResult(AuthReauthOutcome.success);
+  }
+
+  @override
+  void reset() {}
+}
+
+class _RetryTestBrowserSessionApi implements BrowserSessionApi {
+  _RetryTestBrowserSessionApi(this.tokens, {required this.userId});
+
+  final List<String> tokens;
+  final String userId;
+  int restoreCalls = 0;
+
+  @override
+  Future<BrowserSessionResult> issue({required String loginToken}) async =>
+      BrowserSessionResult.failure(
+        BrowserSessionOutcome.disabled,
+        statusCode: 404,
+      );
+
+  @override
+  Future<BrowserSessionResult> restore() async {
+    final index = restoreCalls++;
+    if (index >= tokens.length) {
+      return const BrowserSessionResult.unavailable();
+    }
+    return BrowserSessionResult.success(<String, dynamic>{
+      'success': true,
+      'data': <String, dynamic>{
+        'token': tokens[index],
+        'user': <String, dynamic>{'id': userId},
+      },
+    });
+  }
+
+  @override
+  Future<BrowserSessionResult> logout() async => BrowserSessionResult.failure(
+        BrowserSessionOutcome.disabled,
+        statusCode: 404,
+      );
 }
