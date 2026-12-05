@@ -5,13 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 Map<String, dynamic> _osmSource({
+  Object? id = 'osm',
   Object? fields = const ['name', 'coordinates'],
   Object? exportUrl = '/api/open-data/institutions-odbl.geojson',
   Object? licenseUrl = 'https://opendatacommons.org/licenses/odbl/1-0/',
   Object? sourceUrls = const ['https://www.openstreetmap.org/node/1'],
 }) =>
     {
-      'id': 'osm',
+      'id': id,
       'attribution': '© OpenStreetMap contributors',
       'attributionLine': 'Data © OpenStreetMap contributors (ODbL)',
       'license': 'ODbL-1.0',
@@ -60,9 +61,53 @@ void main() {
       expect(source.sourceUrls, ['https://www.openstreetmap.org/node/1']);
       expect(source.fields, ['name', 'coordinates']);
       expect(
-        source.exportUri('https://api.kubus.site/')?.toString(),
-        'https://api.kubus.site/api/open-data/institutions-odbl.geojson',
+        source.exportUri('https://api.example.test/')?.path,
+        '/api/open-data/institutions-odbl.geojson',
       );
+      expect(
+        InstitutionDataSource.openStreetMapExportPath,
+        '/api/open-data/institutions-odbl.geojson',
+      );
+    });
+
+    test('missing OSM URLs receive the canonical licence and export offer', () {
+      final source = Institution.fromJson(_payload(dataSources: [
+        _osmSource(licenseUrl: null, exportUrl: null),
+      ])).openStreetMapSource!;
+
+      expect(
+        source.licenseUrl,
+        InstitutionDataSource.openStreetMapLicenseUrl,
+      );
+      expect(
+        source.exportUri('https://api.example.test')?.toString(),
+        'https://api.example.test${InstitutionDataSource.openStreetMapExportPath}',
+      );
+    });
+
+    test('accepts an HTTPS export on the configured API host', () {
+      final source = Institution.fromJson(_payload(dataSources: [
+        _osmSource(
+          exportUrl:
+              'https://api.example.test/api/open-data/custom-export.geojson',
+        ),
+      ])).openStreetMapSource!;
+
+      expect(
+        source.exportUri('https://api.example.test')?.toString(),
+        'https://api.example.test/api/open-data/custom-export.geojson',
+      );
+    });
+
+    test('recognizes normalized OSM ids and the backend alias', () {
+      for (final id in ['OSM', ' osm ', ' OpenStreetMap ']) {
+        final source = Institution.fromJson(
+          _payload(dataSources: [_osmSource(id: id)]),
+        ).openStreetMapSource;
+
+        expect(source, isNotNull, reason: 'id=$id');
+        expect(source!.isOpenStreetMap, isTrue, reason: 'id=$id');
+      }
     });
 
     test('a payload without data sources has none', () {
@@ -78,7 +123,8 @@ void main() {
       expect(institution.dataSources, isEmpty);
     });
 
-    test('never follows a foreign origin or an unsafe link', () {
+    test('does not use a foreign export host and falls back on the API host',
+        () {
       final institution = Institution.fromJson(_payload(dataSources: [
         _osmSource(
           exportUrl: 'https://evil.example/data.geojson',
@@ -90,10 +136,31 @@ void main() {
         ),
       ]));
       final source = institution.openStreetMapSource!;
-      expect(source.exportPath, isNull);
-      expect(source.exportUri('https://api.kubus.site'), isNull);
-      expect(source.licenseUrl, isNull);
+      expect(
+        source.exportUri('https://api.example.test')?.toString(),
+        'https://api.example.test${InstitutionDataSource.openStreetMapExportPath}',
+      );
+      expect(source.exportUri('http://api.example.test'), isNull);
+      expect(
+        source.licenseUrl,
+        InstitutionDataSource.openStreetMapLicenseUrl,
+      );
       expect(source.sourceUrls, ['https://www.openstreetmap.org/way/2']);
+    });
+
+    test('non-OpenStreetMap sources never get ODbL fallbacks', () {
+      final source = Institution.fromJson(_payload(dataSources: [
+        _osmSource(
+          id: 'regional-register',
+          licenseUrl: null,
+          exportUrl: null,
+        ),
+      ])).dataSources.single;
+
+      expect(source.isOpenStreetMap, isFalse);
+      expect(source.licenseUrl, isNull);
+      expect(source.effectiveLicenseUrl, isNull);
+      expect(source.exportUri('https://api.example.test'), isNull);
     });
 
     test('survives a JSON round trip', () {

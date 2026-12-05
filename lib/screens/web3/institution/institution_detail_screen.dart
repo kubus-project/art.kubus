@@ -671,9 +671,12 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     final textStyle = KubusTypography.textTheme.bodySmall?.copyWith(
       color: scheme.onSurfaceVariant,
     );
-    final licenceUrl = source.licenseUrl;
+    final licenceUrl = source.effectiveLicenseUrl;
     final copyrightUrl = source.copyrightUrl;
     final exportUri = source.exportUri(AppConfig.baseApiUrl);
+    if (source.isOpenStreetMap && (licenceUrl == null || exportUri == null)) {
+      return const SizedBox.shrink();
+    }
     final objectUrl =
         source.sourceUrls.isEmpty ? null : source.sourceUrls.first;
     final links = <({String label, String semantics, Uri uri})>[
