@@ -5,6 +5,8 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/walking_navigation_provider.dart';
 import 'package:art_kubus/services/walking_directions_service.dart';
 import 'package:art_kubus/widgets/map/navigation/kubus_walking_navigation_panel.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -111,7 +113,7 @@ void main() {
 
     await _pump(tester, provider, onUseExternalMaps: () => handoffs += 1);
 
-    expect(find.text('Walking directions aren’t available in this area yet.'),
+    expect(find.text("Walking directions aren't available in this area yet."),
         findsOneWidget);
     expect(find.text('Retry'), findsNothing);
     expect(find.byIcon(Icons.refresh), findsNothing);
@@ -268,4 +270,69 @@ void main() {
     expect(find.text('Podatki poti © sodelavci OpenStreetMap, ODbL'),
         findsOneWidget);
   });
+
+  for (final desktop in <TargetPlatform>[
+    TargetPlatform.windows,
+    TargetPlatform.android,
+  ]) {
+    for (final entry in <String,
+        ({
+      WalkingDirectionsErrorType type,
+      int status,
+      List<String> labels,
+    })>{
+      'out of coverage': (
+        type: WalkingDirectionsErrorType.outOfCoverage,
+        status: 422,
+        labels: <String>['Open the destination in another maps app'],
+      ),
+      'unavailable (503)': (
+        type: WalkingDirectionsErrorType.sourceHttp,
+        status: 503,
+        labels: <String>[
+          'Retry',
+          'Open the destination in another maps app',
+        ],
+      ),
+    }.entries) {
+      testWidgets(
+          'every action in the ${entry.key} state is a button of at least '
+          '44 logical pixels on ${desktop.name}, with a tap action',
+          (tester) async {
+        // Reset in finally: the binding checks the override before tear-downs.
+        debugDefaultTargetPlatformOverride = desktop;
+        final semantics = tester.ensureSemantics();
+        final provider = await _failed(
+          entry.value.type,
+          statusCode: entry.value.status,
+        );
+        addTearDown(provider.dispose);
+
+        try {
+          await _pump(tester, provider);
+
+          final buttons = find.bySubtype<TextButton>();
+          // The handoff (and Retry when offered) plus End.
+          expect(buttons, findsNWidgets(entry.value.labels.length + 1));
+          for (final element in buttons.evaluate()) {
+            final size = tester.getSize(find.byElementPredicate(
+              (candidate) => candidate == element,
+            ));
+            expect(size.height, greaterThanOrEqualTo(44));
+          }
+          for (final label in entry.value.labels) {
+            final data = tester.getSemantics(find.text(label));
+            expect(data.flagsCollection.isButton, isTrue, reason: label);
+            expect(data.label, contains(label));
+            expect(
+                data.getSemanticsData().hasAction(SemanticsAction.tap), isTrue,
+                reason: label);
+          }
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+        semantics.dispose();
+      });
+    }
+  }
 }

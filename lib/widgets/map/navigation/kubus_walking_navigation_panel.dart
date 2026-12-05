@@ -150,6 +150,7 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
                   children: [
                     ..._stateActions(l10n),
                     TextButton.icon(
+                      style: _actionStyle,
                       onPressed: onEnd,
                       icon: const Icon(Icons.close),
                       label: Text(l10n.walkingNavigationEnd),
@@ -164,10 +165,21 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
     );
   }
 
+  /// Every action in the panel is at least 44 logical pixels tall, also on
+  /// desktop platforms, whose default shrink-wraps buttons and applies the
+  /// compact visual density that takes another 8 px off the minimum height.
+  /// Only the size is set: shape and colours still come from the app theme.
+  static final ButtonStyle _actionStyle = TextButton.styleFrom(
+    minimumSize: const Size(0, 44),
+    visualDensity: VisualDensity.standard,
+    tapTargetSize: MaterialTapTargetSize.padded,
+  );
+
   List<Widget> _stateActions(AppLocalizations l10n) {
     if (navigation.status == WalkingNavigationStatus.arrived) {
       return <Widget>[
         TextButton.icon(
+          style: _actionStyle,
           onPressed: onViewDestination,
           icon: const Icon(Icons.place_outlined),
           label: Text(l10n.walkingNavigationViewDestination),
@@ -180,6 +192,7 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
         // so no retry control is offered.
         return <Widget>[
           TextButton.icon(
+            style: _actionStyle,
             onPressed: onUseExternalMaps,
             icon: const Icon(Icons.open_in_new),
             label: Text(l10n.walkingNavigationOpenInMapsApp),
@@ -189,23 +202,27 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
       final primary = switch (navigation.failureKind) {
         WalkingNavigationFailureKind.locationPermissionDenied =>
           TextButton.icon(
+            style: _actionStyle,
             onPressed: onAllowLocation,
             icon: const Icon(Icons.location_on_outlined),
             label: Text(l10n.walkingNavigationAllowLocation),
           ),
         WalkingNavigationFailureKind.locationPermissionDeniedPermanently =>
           TextButton.icon(
+            style: _actionStyle,
             onPressed: onOpenAppSettings,
             icon: const Icon(Icons.settings_outlined),
             label: Text(l10n.walkingNavigationOpenAppSettings),
           ),
         WalkingNavigationFailureKind.locationServicesDisabled =>
           TextButton.icon(
+            style: _actionStyle,
             onPressed: onOpenLocationSettings,
             icon: const Icon(Icons.location_searching),
             label: Text(l10n.walkingNavigationOpenLocationSettings),
           ),
         _ => TextButton.icon(
+            style: _actionStyle,
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),
             label: Text(l10n.walkingNavigationRetry),
@@ -214,6 +231,7 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
       return <Widget>[
         primary,
         TextButton.icon(
+          style: _actionStyle,
           onPressed: onUseExternalMaps,
           icon: const Icon(Icons.open_in_new),
           label: Text(l10n.walkingNavigationOpenInMapsApp),
@@ -224,6 +242,7 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
         navigation.status == WalkingNavigationStatus.rerouting) {
       return <Widget>[
         TextButton.icon(
+          style: _actionStyle,
           onPressed: onResume,
           icon: const Icon(Icons.my_location),
           label: Text(l10n.walkingNavigationResume),
