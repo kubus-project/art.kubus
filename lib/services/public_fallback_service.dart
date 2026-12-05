@@ -10,7 +10,7 @@ import '../config/config.dart';
 import 'http_client_factory.dart';
 import 'storage_config.dart';
 
-enum AppRuntimeMode { live, standby, ipfsFallback }
+enum AppRuntimeMode { live, ipfsFallback }
 
 class BackendWritableStatusRecord {
   const BackendWritableStatusRecord({
@@ -19,12 +19,6 @@ class BackendWritableStatusRecord {
     required this.writable,
     required this.databaseRole,
     required this.checkedAt,
-    this.preferredWriteBaseUrl,
-    this.preferredReadBaseUrl,
-    this.nodeApiBaseUrl,
-    this.peerApiBaseUrl,
-    this.switchRecommended = false,
-    this.switchReason,
     this.statusCode,
     this.error,
   });
@@ -34,12 +28,6 @@ class BackendWritableStatusRecord {
   final bool writable;
   final String databaseRole;
   final DateTime checkedAt;
-  final String? preferredWriteBaseUrl;
-  final String? preferredReadBaseUrl;
-  final String? nodeApiBaseUrl;
-  final String? peerApiBaseUrl;
-  final bool switchRecommended;
-  final String? switchReason;
   final int? statusCode;
   final String? error;
 }
@@ -147,70 +135,18 @@ class PublicFallbackService extends ChangeNotifier {
   Future<void>? _initializeFuture;
   Future<void>? _refreshHealthFuture;
   bool _initialized = false;
-  int _consecutiveDualFailures = 0;
+  int _consecutiveBackendFailures = 0;
   int _consecutiveRecoverySuccesses = 0;
-  int _consecutiveStandbyProbeFailures = 0;
   BackendWritableStatusRecord? _primaryStatus;
-  BackendWritableStatusRecord? _standbyStatus;
-  DateTime? _lastStandbyProbeAt;
   PublicSnapshotRegistryRecord? _registryCache;
   final Map<String, List<dynamic>> _datasetCache = <String, List<dynamic>>{};
   final Map<String, String> _datasetCidCache = <String, String>{};
 
   AppRuntimeMode get mode => _mode;
   bool get isIpfsFallbackMode => _mode == AppRuntimeMode.ipfsFallback;
-  int get consecutiveDualFailures => _consecutiveDualFailures;
+  int get consecutiveBackendFailures => _consecutiveBackendFailures;
   int get consecutiveRecoverySuccesses => _consecutiveRecoverySuccesses;
   BackendWritableStatusRecord? get primaryStatus => _primaryStatus;
-  BackendWritableStatusRecord? get standbyStatus => _standbyStatus;
-
-  List<String> get preferredReadBaseUrls {
-    if (_mode == AppRuntimeMode.standby) {
-      return <String>[AppConfig.standbyApiUrl, AppConfig.baseApiUrl];
-    }
-    return <String>[AppConfig.baseApiUrl, AppConfig.standbyApiUrl];
-  }
-
-  List<String> get preferredWriteBaseUrls {
-    final candidates = <String>[];
-
-    void addCandidate(String? rawBaseUrl) {
-      final normalized = _normalizeOptionalBaseUrl(rawBaseUrl);
-      if (normalized == null) return;
-      if (!candidates.any((existing) => _isSameBaseUrl(existing, normalized))) {
-        candidates.add(normalized);
-      }
-    }
-
-    for (final status in <BackendWritableStatusRecord?>[
-      _primaryStatus,
-      _standbyStatus,
-    ]) {
-      if (status?.writable == true) {
-        addCandidate(status?.baseUrl);
-        addCandidate(status?.preferredWriteBaseUrl);
-      }
-    }
-
-    for (final status in <BackendWritableStatusRecord?>[
-      _primaryStatus,
-      _standbyStatus,
-    ]) {
-      if (status?.switchRecommended == true) {
-        addCandidate(status?.preferredWriteBaseUrl);
-      }
-    }
-
-    if (_mode == AppRuntimeMode.standby) {
-      addCandidate(AppConfig.standbyApiUrl);
-      addCandidate(AppConfig.baseApiUrl);
-    } else {
-      addCandidate(AppConfig.baseApiUrl);
-      addCandidate(AppConfig.standbyApiUrl);
-    }
-
-    return candidates;
-  }
 
   Future<void> initialize() {
     final existing = _initializeFuture;
@@ -257,72 +193,22 @@ class PublicFallbackService extends ChangeNotifier {
     () async {
       try {
         final primary = await _fetchWritableStatus(AppConfig.baseApiUrl);
-        final shouldProbeStandby = _shouldProbeStandbyNow(primary: primary);
-        final standby = shouldProbeStandby
-            ? await _fetchWritableStatus(AppConfig.standbyApiUrl)
-            : _standbyStatus;
-
         _primaryStatus = primary;
-        _standbyStatus = standby;
-        if (shouldProbeStandby) {
-          _lastStandbyProbeAt = DateTime.now().toUtc();
-          if (standby != null && standby.reachable) {
-            _consecutiveStandbyProbeFailures = 0;
-          } else {
-            _consecutiveStandbyProbeFailures += 1;
-          }
-        }
-
-        final hintedMode = _resolveHintedMode(
-          primary: _primaryStatus!,
-          standby: _standbyStatus ??
-              BackendWritableStatusRecord(
-                baseUrl: AppConfig.standbyApiUrl,
-                reachable: false,
-                writable: false,
-                databaseRole: 'unavailable',
-                checkedAt: DateTime.now().toUtc(),
-                error: shouldProbeStandby
-                    ? null
-                    : 'standby probe skipped while primary healthy',
-              ),
-        );
-        final writableMode = _resolveWritableMode(
-          primary: _primaryStatus!,
-          standby: _standbyStatus ??
-              BackendWritableStatusRecord(
-                baseUrl: AppConfig.standbyApiUrl,
-                reachable: false,
-                writable: false,
-                databaseRole: 'unavailable',
-                checkedAt: DateTime.now().toUtc(),
-                error: shouldProbeStandby
-                    ? null
-                    : 'standby probe skipped while primary healthy',
-              ),
-        );
-        final preferredMode = hintedMode ?? writableMode;
-
-        if (preferredMode != null) {
-          _consecutiveDualFailures = 0;
+        if (primary.reachable && primary.writable) {
+          _consecutiveBackendFailures = 0;
           if (_mode == AppRuntimeMode.ipfsFallback) {
-            if (hintedMode != null) {
-              _consecutiveRecoverySuccesses = 0;
-              _setMode(preferredMode);
-            } else {
-              _consecutiveRecoverySuccesses += 1;
-              if (_consecutiveRecoverySuccesses >=
-                  AppConfig.backendRecoverySuccessThreshold) {
-                _setMode(preferredMode);
-              }
+            _consecutiveRecoverySuccesses += 1;
+            if (_consecutiveRecoverySuccesses >=
+                AppConfig.backendRecoverySuccessThreshold) {
+              _setMode(AppRuntimeMode.live);
             }
           } else {
             _consecutiveRecoverySuccesses = 0;
-            _setMode(preferredMode);
+            _setMode(AppRuntimeMode.live);
           }
         } else {
           _consecutiveRecoverySuccesses = 0;
-          recordDualBackendFailure(notify: false);
+          recordBackendFailure(notify: false);
         }
         notifyListeners();
       } finally {
@@ -336,31 +222,25 @@ class PublicFallbackService extends ChangeNotifier {
     return completer.future;
   }
 
-  void recordBackendSuccess({required String baseUrl}) {
-    _consecutiveDualFailures = 0;
-
-    final nextMode = _resolveModeFromSuccessfulBaseUrl(baseUrl);
-    if (nextMode == null) {
-      _consecutiveRecoverySuccesses = 0;
-      return;
-    }
-
+  void recordBackendSuccess() {
+    _consecutiveBackendFailures = 0;
     if (_mode == AppRuntimeMode.ipfsFallback) {
       _consecutiveRecoverySuccesses += 1;
       if (_consecutiveRecoverySuccesses >=
           AppConfig.backendRecoverySuccessThreshold) {
-        _setMode(nextMode);
+        _setMode(AppRuntimeMode.live);
       }
     } else {
       _consecutiveRecoverySuccesses = 0;
-      _setMode(nextMode);
+      _setMode(AppRuntimeMode.live);
     }
   }
 
-  void recordDualBackendFailure({bool notify = true}) {
+  void recordBackendFailure({bool notify = true}) {
     _consecutiveRecoverySuccesses = 0;
-    _consecutiveDualFailures += 1;
-    if (_consecutiveDualFailures >= AppConfig.backendOutageFailureThreshold) {
+    _consecutiveBackendFailures += 1;
+    if (_consecutiveBackendFailures >=
+        AppConfig.backendOutageFailureThreshold) {
       _setMode(AppRuntimeMode.ipfsFallback, notify: false);
     }
     if (notify) {
@@ -564,12 +444,9 @@ class PublicFallbackService extends ChangeNotifier {
     _healthTimer = null;
     _initialized = false;
     _mode = AppRuntimeMode.live;
-    _consecutiveDualFailures = 0;
+    _consecutiveBackendFailures = 0;
     _consecutiveRecoverySuccesses = 0;
-    _consecutiveStandbyProbeFailures = 0;
     _primaryStatus = null;
-    _standbyStatus = null;
-    _lastStandbyProbeAt = null;
     _registryCache = null;
     _datasetCache.clear();
     _datasetCidCache.clear();
@@ -584,7 +461,7 @@ class PublicFallbackService extends ChangeNotifier {
     }
 
     if (_mode == AppRuntimeMode.ipfsFallback) {
-      final deepOutage = _consecutiveDualFailures >=
+      final deepOutage = _consecutiveBackendFailures >=
           (AppConfig.backendOutageFailureThreshold * 2);
       if (deepOutage) {
         return atLeastConfigured(
@@ -605,90 +482,6 @@ class PublicFallbackService extends ChangeNotifier {
     }
 
     return atLeastConfigured(const Duration(seconds: 240));
-  }
-
-  Duration _standbyProbeIntervalWhenPrimaryHealthy() {
-    final base = _isAppForeground
-        ? const Duration(minutes: 6)
-        : const Duration(minutes: 12);
-    // A standby that keeps failing while the primary is healthy is most
-    // likely not deployed at all (bapi DNS/CORS errors on every probe).
-    // Back the probe cadence off up to 4x so we stop burning a request and
-    // a console error every few minutes; one success resets the backoff and
-    // outage handling (_shouldProbeStandbyNow) bypasses this entirely when
-    // the primary is down.
-    if (_consecutiveStandbyProbeFailures >= 3) {
-      final factor = _consecutiveStandbyProbeFailures >= 6 ? 4 : 2;
-      return base * factor;
-    }
-    return base;
-  }
-
-  Duration _standbyProbeIntervalWhenNotLive() {
-    if (_mode == AppRuntimeMode.ipfsFallback) {
-      final deepOutage = _consecutiveDualFailures >=
-          (AppConfig.backendOutageFailureThreshold * 2);
-      if (deepOutage) {
-        return _isAppForeground
-            ? const Duration(minutes: 8)
-            : const Duration(minutes: 16);
-      }
-      return _isAppForeground
-          ? const Duration(minutes: 3)
-          : const Duration(minutes: 6);
-    }
-
-    return _isAppForeground
-        ? const Duration(minutes: 2)
-        : const Duration(minutes: 4);
-  }
-
-  bool _shouldProbeStandbyNow({required BackendWritableStatusRecord primary}) {
-    if (_isSameBaseUrl(AppConfig.baseApiUrl, AppConfig.standbyApiUrl)) {
-      return false;
-    }
-
-    if (_standbyStatus == null) {
-      return true;
-    }
-
-    if (!primary.reachable || !primary.writable) {
-      final deepIpfsOutage = _mode == AppRuntimeMode.ipfsFallback &&
-          _consecutiveDualFailures >=
-              (AppConfig.backendOutageFailureThreshold * 3);
-      if (!deepIpfsOutage) {
-        return true;
-      }
-      final lastProbeAt = _lastStandbyProbeAt ?? _standbyStatus?.checkedAt;
-      if (lastProbeAt == null) {
-        return true;
-      }
-      final elapsed = DateTime.now().toUtc().difference(lastProbeAt);
-      return elapsed >= _standbyProbeIntervalWhenNotLive();
-    }
-
-    if (_mode != AppRuntimeMode.live) {
-      final deepIpfsOutage = _mode == AppRuntimeMode.ipfsFallback &&
-          _consecutiveDualFailures >=
-              (AppConfig.backendOutageFailureThreshold * 3);
-      if (!deepIpfsOutage) {
-        return true;
-      }
-      final lastProbeAt = _lastStandbyProbeAt ?? _standbyStatus?.checkedAt;
-      if (lastProbeAt == null) {
-        return true;
-      }
-      final elapsed = DateTime.now().toUtc().difference(lastProbeAt);
-      return elapsed >= _standbyProbeIntervalWhenNotLive();
-    }
-
-    final lastProbeAt = _lastStandbyProbeAt ?? _standbyStatus?.checkedAt;
-    if (lastProbeAt == null) {
-      return true;
-    }
-
-    final elapsed = DateTime.now().toUtc().difference(lastProbeAt);
-    return elapsed >= _standbyProbeIntervalWhenPrimaryHealthy();
   }
 
   void _startHealthMonitor({bool forceRestart = false}) {
@@ -749,33 +542,12 @@ class PublicFallbackService extends ChangeNotifier {
           (payload?['writable'] == null || payload?['writable'] == true);
       final reachable = response.statusCode == 200 ||
           (response.statusCode == 503 && databaseRole.isNotEmpty);
-      final preferredWriteBaseUrl = _normalizeOptionalBaseUrl(
-        payload?['preferredWriteBaseUrl'],
-      );
-      final preferredReadBaseUrl = _normalizeOptionalBaseUrl(
-        payload?['preferredReadBaseUrl'],
-      );
-      final nodeApiBaseUrl = _normalizeOptionalBaseUrl(
-        payload?['nodeApiBaseUrl'] ?? payload?['apiBaseUrl'],
-      );
-      final peerApiBaseUrl = _normalizeOptionalBaseUrl(
-        payload?['peerApiBaseUrl'] ?? payload?['fallbackApiBaseUrl'],
-      );
-      final switchRecommended = _parseBoolFlag(payload?['switchRecommended']);
-      final switchReason = (payload?['switchReason'] ?? '').toString().trim();
-
       return BackendWritableStatusRecord(
         baseUrl: baseUrl,
         reachable: reachable,
         writable: writable,
         databaseRole: databaseRole.isEmpty ? 'unavailable' : databaseRole,
         checkedAt: checkedAt,
-        preferredWriteBaseUrl: preferredWriteBaseUrl,
-        preferredReadBaseUrl: preferredReadBaseUrl,
-        nodeApiBaseUrl: nodeApiBaseUrl,
-        peerApiBaseUrl: peerApiBaseUrl,
-        switchRecommended: switchRecommended,
-        switchReason: switchReason.isEmpty ? null : switchReason,
         statusCode: response.statusCode,
         error: payload?['error']?.toString(),
       );
@@ -791,67 +563,6 @@ class PublicFallbackService extends ChangeNotifier {
     }
   }
 
-  AppRuntimeMode? _resolveHintedMode({
-    required BackendWritableStatusRecord primary,
-    required BackendWritableStatusRecord standby,
-  }) {
-    final preferredTargets = <String>[];
-
-    for (final status in <BackendWritableStatusRecord>[primary, standby]) {
-      final preferred = status.preferredWriteBaseUrl;
-      if (preferred == null || preferred.isEmpty) {
-        continue;
-      }
-
-      if (status.switchRecommended) {
-        preferredTargets.insert(0, preferred);
-      } else {
-        preferredTargets.add(preferred);
-      }
-    }
-
-    for (final preferred in preferredTargets) {
-      if (_isSameBaseUrl(preferred, AppConfig.baseApiUrl) &&
-          primary.reachable &&
-          primary.writable) {
-        return AppRuntimeMode.live;
-      }
-
-      if (_isSameBaseUrl(preferred, AppConfig.standbyApiUrl) &&
-          standby.reachable &&
-          standby.writable) {
-        return AppRuntimeMode.standby;
-      }
-    }
-
-    return null;
-  }
-
-  AppRuntimeMode? _resolveWritableMode({
-    required BackendWritableStatusRecord primary,
-    required BackendWritableStatusRecord standby,
-  }) {
-    if (primary.reachable && primary.writable) {
-      return AppRuntimeMode.live;
-    }
-    if (standby.reachable && standby.writable) {
-      return AppRuntimeMode.standby;
-    }
-    return null;
-  }
-
-  AppRuntimeMode? _resolveModeFromSuccessfulBaseUrl(String baseUrl) {
-    final normalizedBaseUrl = _normalizeBaseUrl(baseUrl);
-    if (normalizedBaseUrl == _normalizeBaseUrl(AppConfig.baseApiUrl)) {
-      return AppRuntimeMode.live;
-    }
-    if (normalizedBaseUrl == _normalizeBaseUrl(AppConfig.standbyApiUrl) &&
-        _standbyStatus?.writable == true) {
-      return AppRuntimeMode.standby;
-    }
-    return null;
-  }
-
   bool _hasRequiredDatasets(PublicSnapshotRegistryRecord registry) {
     return requiredDatasetKeys.every(registry.datasets.containsKey);
   }
@@ -861,42 +572,6 @@ class PublicFallbackService extends ChangeNotifier {
     return trimmed.endsWith('/')
         ? trimmed.substring(0, trimmed.length - 1)
         : trimmed;
-  }
-
-  String? _normalizeOptionalBaseUrl(dynamic baseUrl) {
-    final raw = (baseUrl ?? '').toString().trim();
-    if (raw.isEmpty) {
-      return null;
-    }
-    return _normalizeBaseUrl(raw);
-  }
-
-  bool _parseBoolFlag(dynamic rawValue) {
-    if (rawValue is bool) {
-      return rawValue;
-    }
-
-    if (rawValue is num) {
-      return rawValue != 0;
-    }
-
-    if (rawValue is String) {
-      final normalized = rawValue.trim().toLowerCase();
-      return normalized == 'true' ||
-          normalized == '1' ||
-          normalized == 'yes' ||
-          normalized == 'y' ||
-          normalized == 'on';
-    }
-
-    return false;
-  }
-
-  bool _isSameBaseUrl(String? left, String right) {
-    if (left == null || left.trim().isEmpty) {
-      return false;
-    }
-    return _normalizeBaseUrl(left) == _normalizeBaseUrl(right);
   }
 
   String _normalizeBaseUrlValue(String baseUrl) => _normalizeBaseUrl(baseUrl);

@@ -154,7 +154,7 @@ void main() {
       expect(state.debugHasDrawableOverviewForTest, isTrue);
 
       for (var i = 0; i < AppConfig.backendOutageFailureThreshold; i++) {
-        PublicFallbackService().recordDualBackendFailure();
+        PublicFallbackService().recordBackendFailure();
       }
       expect(PublicFallbackService().isIpfsFallbackMode, isTrue);
       await tester.pump();

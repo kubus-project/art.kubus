@@ -8051,8 +8051,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get walkingNavigationBeta => 'Beta';
 
   @override
-  String get walkingNavigationPreviewNotice =>
-      'Predogled hoje v napravi. Poti so lahko nepopolne; spremljajte okolico.';
+  String walkingNavigationPreviewNotice(int km) {
+    return 'Navodila za hojo so na voljo za cilje, oddaljene do $km km po zračni črti. Poti so lahko nepopolne. Bodite pozorni na okolico.';
+  }
 
   @override
   String get walkingNavigationWaitingForLocation =>
@@ -8101,8 +8102,9 @@ class AppLocalizationsSl extends AppLocalizations {
       'Povezana pot za pešce ni bila najdena.';
 
   @override
-  String get walkingNavigationRouteTooLong =>
-      'Cilj je zunaj podprte razdalje navigacije za pešce.';
+  String walkingNavigationRouteTooLong(int km) {
+    return 'Cilj je po zračni črti oddaljen več kot $km km. Za navodila ga odprite v drugi aplikaciji za zemljevide.';
+  }
 
   @override
   String get walkingNavigationRouteSourceTimeout =>
@@ -8115,6 +8117,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get walkingNavigationRouteMalformed =>
       'Vir poti za pešce je vrnil neveljaven odgovor.';
+
+  @override
+  String get walkingNavigationOutOfCoverage =>
+      'Navodila za hojo na tem območju še niso na voljo.';
 
   @override
   String get walkingNavigationRetry => 'Poskusi znova';
@@ -8136,7 +8142,8 @@ class AppLocalizationsSl extends AppLocalizations {
       'Odpri nastavitve lokacije';
 
   @override
-  String get walkingNavigationUseExternalMaps => 'Uporabi zunanje zemljevide';
+  String get walkingNavigationOpenInMapsApp =>
+      'Odpri cilj v drugi aplikaciji za zemljevide';
 
   @override
   String get walkingNavigationViewDestination => 'Prikaži cilj';
@@ -8160,7 +8167,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walkingNavigationRouteAttribution =>
-      'Podatki poti © sodelavci OpenStreetMap';
+      'Podatki poti © sodelavci OpenStreetMap, ODbL';
+
+  @override
+  String get walkingNavigationRouteAttributionHint =>
+      'Odpre stran z avtorskimi pravicami OpenStreetMap v brskalniku';
 
   @override
   String get artDetailNavigationGoogleMaps => 'Google Zemljevidi';
