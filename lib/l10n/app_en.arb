@@ -3274,7 +3274,14 @@
   "artDetailNavigationInApp": "In-app walking navigation",
   "artDetailNavigationInDevelopment": "In development",
   "walkingNavigationBeta": "Beta",
-  "walkingNavigationPreviewNotice": "On-device walking preview. Routes may be incomplete; stay aware of your surroundings.",
+  "walkingNavigationPreviewNotice": "Walking directions cover destinations up to {km} km away in a straight line. Routes may be incomplete. Stay aware of your surroundings.",
+  "@walkingNavigationPreviewNotice": {
+    "placeholders": {
+      "km": {
+        "type": "int"
+      }
+    }
+  },
   "walkingNavigationWaitingForLocation": "Finding your location…",
   "walkingNavigationRequestingPermission": "Requesting location access…",
   "walkingNavigationCalculating": "Calculating a pedestrian route on this device…",
@@ -3287,17 +3294,25 @@
   "walkingNavigationLocationUnavailable": "A live location fix is not available yet.",
   "walkingNavigationLocationTimedOut": "Finding your live location took too long.",
   "walkingNavigationNoRoute": "No connected pedestrian route was found.",
-  "walkingNavigationRouteTooLong": "This destination is outside the supported walking-navigation distance.",
+  "walkingNavigationRouteTooLong": "This destination is more than {km} km away in a straight line. For directions, open it in another maps app.",
+  "@walkingNavigationRouteTooLong": {
+    "placeholders": {
+      "km": {
+        "type": "int"
+      }
+    }
+  },
   "walkingNavigationRouteSourceTimeout": "The walking route source timed out.",
   "walkingNavigationRouteNetworkFailure": "The walking route source could not be reached.",
   "walkingNavigationRouteMalformed": "The walking route source returned an invalid response.",
+  "walkingNavigationOutOfCoverage": "Walking directions aren't available in this area yet.",
   "walkingNavigationRetry": "Retry",
   "walkingNavigationResume": "Resume",
   "walkingNavigationEnd": "End",
   "walkingNavigationAllowLocation": "Allow location",
   "walkingNavigationOpenAppSettings": "Open app settings",
   "walkingNavigationOpenLocationSettings": "Open location settings",
-  "walkingNavigationUseExternalMaps": "Use external maps",
+  "walkingNavigationOpenInMapsApp": "Open the destination in another maps app",
   "walkingNavigationViewDestination": "View destination",
   "walkingNavigationContinue": "Continue on the route",
   "walkingNavigationTurnLeft": "Turn left",
@@ -3314,7 +3329,8 @@
       }
     }
   },
-  "walkingNavigationRouteAttribution": "Route data © OpenStreetMap contributors",
+  "walkingNavigationRouteAttribution": "Route data © OpenStreetMap contributors, ODbL",
+  "walkingNavigationRouteAttributionHint": "Opens the OpenStreetMap copyright page in your browser",
   "artDetailNavigationGoogleMaps": "Google Maps",
   "artDetailShowOnMap": "Show on map",
   "artDetailNavigationAppleMaps": "Apple Maps",
@@ -3353,8 +3369,8 @@
   "artworkDetailLiked": "Liked",
   "artworkDetailHideComments": "Hide comments",
   "artworkDetailMintNft": "Create digital edition",
-  "eventCreatorNoInstitutionAvailableMessage": "No institution is available for this event yet.",
-  "eventCreatorInstitutionLabel": "Institution",
+  "eventCreatorNoInstitutionAvailableMessage": "There are no institutions to choose from for this event.",
+  "eventCreatorInstitutionLabel": "Event location on the map",
   "eventCreatorSelectDateLabel": "Select date",
   "eventCreatorSelectTimeLabel": "Select time",
   "eventCreatorNotSelectedLabel": "Not selected",
@@ -3414,8 +3430,8 @@
   "eventCreatorReviewRegistrationLabel": "Registration",
   "eventCreatorSelectStartEndDatesToast": "Please select start and end dates",
   "eventCreatorEnterCapacityToast": "Please enter event capacity",
-  "eventCreatorNoInstitutionAvailableToast": "No institution available for this event",
-  "eventCreatorSelectedInstitutionNotFoundToast": "Selected institution not found",
+  "eventCreatorNoInstitutionAvailableToast": "No institutions to choose from",
+  "eventCreatorSelectedInstitutionNotFoundToast": "That institution is no longer available",
   "eventCreatorEndTimeAfterStartToast": "End time must be after start time",
   "eventCreatorEventUpdatedTitle": "Event updated",
   "eventCreatorEventCreatedTitle": "Event created",
@@ -3436,14 +3452,14 @@
     }
   },
   "eventCreatorHelpTooltip": "Help",
-  "eventCreatorReadyInstitutionLabel": "Institution selected",
-  "eventCreatorReadyInstitutionComplete": "The event will belong to {institutionName}.",
+  "eventCreatorReadyInstitutionLabel": "Event location on the map",
+  "eventCreatorReadyInstitutionComplete": "We'll use {institutionName} only to place your event on the map. The event will be saved to your account.",
   "@eventCreatorReadyInstitutionComplete": {
     "placeholders": {
       "institutionName": {}
     }
   },
-  "eventCreatorReadyInstitutionPending": "Choose the institution first.",
+  "eventCreatorReadyInstitutionPending": "Choose an institution to place your event on the map.",
   "eventCreatorReadyBasicsLabel": "Basics complete",
   "eventCreatorReadyBasicsDescription": "Title, description, and event type are in place.",
   "eventCreatorReadyDatesLabel": "Dates selected",
@@ -3672,7 +3688,7 @@
   "desktopInstitutionPromoteProfileSubtitle": "Boost institution visibility with priority placement",
   "desktopInstitutionCreatorWorkspaceSubtitle": "Launch institution creator workspaces as dedicated desktop flows.",
   "desktopInstitutionCreateEventTitle": "Create Event",
-  "desktopInstitutionCreateEventSubtitle": "Schedule and publish institution events",
+  "desktopInstitutionCreateEventSubtitle": "Save a draft or publish an event",
   "desktopInstitutionCreateExhibitionSubtitle": "Create a curated exhibition experience",
   "desktopInstitutionManageEventsTitle": "Manage Events",
   "desktopInstitutionManageEventsSubtitle": "Edit upcoming events and attendance details",
@@ -3691,7 +3707,7 @@
   "commonNow": "Now",
   "commonNotAvailableShort": "N/A",
   "eventManagerTitle": "Event Manager",
-  "eventManagerSubtitle": "Manage your institution's events",
+  "eventManagerSubtitle": "Browse public events. Edit or delete the ones you can manage.",
   "eventManagerStatTotalEvents": "Total events",
   "eventManagerStatActiveNow": "Active now",
   "eventManagerStatRegistrations": "Registrations",
@@ -7987,12 +8003,8 @@
   "institutionDetailAccessibility": "Accessibility",
   "institutionDetailBookingLink": "Book a visit",
   "institutionDetailVisitorSourceLink": "Official visitor information",
-  "institutionDetailStatActiveEvents": "Active events",
   "institutionDetailStatArtworkViews": "Artwork views",
   "institutionDetailStatVisitors": "Visitors",
-  "institutionDetailEventsTitle": "Events",
-  "institutionDetailNoEventsTitle": "No events yet",
-  "institutionDetailNoEventsDescription": "This institution does not have public events scheduled right now.",
   "institutionDetailFallbackTitle": "Institution",
   "institutionDetailNotFoundTitle": "Institution not found",
   "institutionDetailNotFoundDescription": "We could not find this institution.",

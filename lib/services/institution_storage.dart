@@ -14,15 +14,15 @@ class InstitutionStorage {
   factory InstitutionStorage() => _instance;
   InstitutionStorage._internal();
 
-  static const String _legacyInstitutionsKey = 'institutions_v1';
-  static const String _institutionsKey = 'institutions_v2';
+  static const String legacyInstitutionsKey = 'institutions_v1';
+  static const String institutionsKey = 'institutions_v2';
   static const String _eventsKey = 'institution_events_v1';
   static const String _registrationsPrefix = 'event_registrations_v1_';
 
   Future<List<Institution>> loadInstitutions() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_institutionsKey);
+      final raw = prefs.getString(institutionsKey);
       if (raw == null || raw.trim().isEmpty) return const [];
       final decoded = jsonDecode(raw);
       if (decoded is! List) return const [];
@@ -58,7 +58,7 @@ class InstitutionStorage {
   Future<void> saveInstitutions(List<Institution> institutions) async {
     final prefs = await SharedPreferences.getInstance();
     final payload = jsonEncode(institutions.map((e) => e.toJson()).toList());
-    await prefs.setString(_institutionsKey, payload);
+    await prefs.setString(institutionsKey, payload);
   }
 
   Future<void> saveEvents(List<Event> events) async {
@@ -98,8 +98,8 @@ class InstitutionStorage {
 
   Future<void> clear() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_legacyInstitutionsKey);
-    await prefs.remove(_institutionsKey);
+    await prefs.remove(legacyInstitutionsKey);
+    await prefs.remove(institutionsKey);
     await prefs.remove(_eventsKey);
   }
 }

@@ -8,6 +8,7 @@ import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/institution_storage.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -841,7 +842,8 @@ void main() {
       'artwork_view_history_v1',
       'collectibles_v1',
       'collectible_series_v1',
-      'institutions_v1',
+      InstitutionStorage.legacyInstitutionsKey,
+      InstitutionStorage.institutionsKey,
       'institution_events_v1',
       'event_registrations_v1_event-1',
     ];
@@ -852,7 +854,8 @@ void main() {
         'artwork_view_history_v1': '[]',
         'collectibles_v1': '[]',
         'collectible_series_v1': '[]',
-        'institutions_v1': '[]',
+        InstitutionStorage.legacyInstitutionsKey: '[]',
+        InstitutionStorage.institutionsKey: '[]',
         'institution_events_v1': '[]',
         'event_registrations_v1_event-1': '[]',
         'theme_mode': 'dark',

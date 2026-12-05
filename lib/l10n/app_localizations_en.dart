@@ -7970,8 +7970,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walkingNavigationBeta => 'Beta';
 
   @override
-  String get walkingNavigationPreviewNotice =>
-      'On-device walking preview. Routes may be incomplete; stay aware of your surroundings.';
+  String walkingNavigationPreviewNotice(int km) {
+    return 'Walking directions cover destinations up to $km km away in a straight line. Routes may be incomplete. Stay aware of your surroundings.';
+  }
 
   @override
   String get walkingNavigationWaitingForLocation => 'Finding your location…';
@@ -8019,8 +8020,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'No connected pedestrian route was found.';
 
   @override
-  String get walkingNavigationRouteTooLong =>
-      'This destination is outside the supported walking-navigation distance.';
+  String walkingNavigationRouteTooLong(int km) {
+    return 'This destination is more than $km km away in a straight line. For directions, open it in another maps app.';
+  }
 
   @override
   String get walkingNavigationRouteSourceTimeout =>
@@ -8033,6 +8035,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get walkingNavigationRouteMalformed =>
       'The walking route source returned an invalid response.';
+
+  @override
+  String get walkingNavigationOutOfCoverage =>
+      'Walking directions aren\'t available in this area yet.';
 
   @override
   String get walkingNavigationRetry => 'Retry';
@@ -8053,7 +8059,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walkingNavigationOpenLocationSettings => 'Open location settings';
 
   @override
-  String get walkingNavigationUseExternalMaps => 'Use external maps';
+  String get walkingNavigationOpenInMapsApp =>
+      'Open the destination in another maps app';
 
   @override
   String get walkingNavigationViewDestination => 'View destination';
@@ -8077,7 +8084,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walkingNavigationRouteAttribution =>
-      'Route data © OpenStreetMap contributors';
+      'Route data © OpenStreetMap contributors, ODbL';
+
+  @override
+  String get walkingNavigationRouteAttributionHint =>
+      'Opens the OpenStreetMap copyright page in your browser';
 
   @override
   String get artDetailNavigationGoogleMaps => 'Google Maps';
@@ -8147,10 +8158,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventCreatorNoInstitutionAvailableMessage =>
-      'No institution is available for this event yet.';
+      'There are no institutions to choose from for this event.';
 
   @override
-  String get eventCreatorInstitutionLabel => 'Institution';
+  String get eventCreatorInstitutionLabel => 'Event location on the map';
 
   @override
   String get eventCreatorSelectDateLabel => 'Select date';
@@ -8338,11 +8349,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventCreatorNoInstitutionAvailableToast =>
-      'No institution available for this event';
+      'No institutions to choose from';
 
   @override
   String get eventCreatorSelectedInstitutionNotFoundToast =>
-      'Selected institution not found';
+      'That institution is no longer available';
 
   @override
   String get eventCreatorEndTimeAfterStartToast =>
@@ -8392,16 +8403,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventCreatorHelpTooltip => 'Help';
 
   @override
-  String get eventCreatorReadyInstitutionLabel => 'Institution selected';
+  String get eventCreatorReadyInstitutionLabel => 'Event location on the map';
 
   @override
   String eventCreatorReadyInstitutionComplete(Object institutionName) {
-    return 'The event will belong to $institutionName.';
+    return 'We\'ll use $institutionName only to place your event on the map. The event will be saved to your account.';
   }
 
   @override
   String get eventCreatorReadyInstitutionPending =>
-      'Choose the institution first.';
+      'Choose an institution to place your event on the map.';
 
   @override
   String get eventCreatorReadyBasicsLabel => 'Basics complete';
@@ -8981,7 +8992,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopInstitutionCreateEventSubtitle =>
-      'Schedule and publish institution events';
+      'Save a draft or publish an event';
 
   @override
   String get desktopInstitutionCreateExhibitionSubtitle =>
@@ -9045,7 +9056,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventManagerTitle => 'Event Manager';
 
   @override
-  String get eventManagerSubtitle => 'Manage your institution\'s events';
+  String get eventManagerSubtitle =>
+      'Browse public events. Edit or delete the ones you can manage.';
 
   @override
   String get eventManagerStatTotalEvents => 'Total events';
@@ -18599,23 +18611,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Official visitor information';
 
   @override
-  String get institutionDetailStatActiveEvents => 'Active events';
-
-  @override
   String get institutionDetailStatArtworkViews => 'Artwork views';
 
   @override
   String get institutionDetailStatVisitors => 'Visitors';
-
-  @override
-  String get institutionDetailEventsTitle => 'Events';
-
-  @override
-  String get institutionDetailNoEventsTitle => 'No events yet';
-
-  @override
-  String get institutionDetailNoEventsDescription =>
-      'This institution does not have public events scheduled right now.';
 
   @override
   String get institutionDetailFallbackTitle => 'Institution';
