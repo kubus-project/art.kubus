@@ -41,6 +41,16 @@ A merge is not deployment proof. Report implemented, tested, pushed, merged, dep
 owner-accepted and released separately. The production web release is a GitHub
 workflow with an approval gate.
 
+For a local store-profile check, activate `pubspec.store.yaml` and
+`pubspec.store.lock`, run `flutter pub get --enforce-lockfile`,
+`node scripts/assert_store_lock.mjs pubspec.store.lock`, then
+`node scripts/prepare_store_native.mjs --apply` and `--check`. Build with
+`flutter build apk --release --dart-define=KUBUS_WEB3_ENABLED=false`; restore the
+normal pubspec files and native inputs afterwards. The dispatch-only store test
+workflow uploads artifacts only. A store job never receives
+`KUBUS_WALLETCONNECT_PROJECT_ID` and never signs with a store key without the
+owner's yes.
+
 Nothing destructive to tidy up: no bulk worktree removal, no `--force`, no `git clean`
 outside your own worktree, no closing unrelated pull requests. Never read, print or
 commit env files, key files or dumps; test fixtures use obviously fake values.

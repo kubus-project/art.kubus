@@ -151,6 +151,83 @@ test('PR validation runs store-profile tests with Web3 disabled', () => {
   );
 });
 
+test('store-profile verifier runs only when store-related paths or a full run change', () => {
+  for (const path of [
+    'pubspec.store.yaml',
+    'pubspec.store.lock',
+    'native/store_profile/ios/Runner/Info.plist',
+    'scripts/scan_store_artifact.mjs',
+    'scripts/assert_store_build_define.test.mjs',
+    'test/store_profile/store_surface_gating_test.dart',
+  ]) {
+    assert.equal(classifyPaths([path]).store, true, `${path} selects store verification`);
+    assert.equal(classifyPaths([path]).full, false, `${path} does not promote unrelated surfaces to full`);
+  }
+  const content = workflow('pr-validation.yml');
+  const start = content.indexOf('- name: Check the store package and native profile');
+  assert.ok(start >= 0, 'store verifier step exists in guardrails');
+  const end = content.indexOf('\n      - ', start);
+  const step = content.slice(start, end < 0 ? undefined : end);
+  assert.match(step, /needs\.changes\.outputs\.full == 'true' \|\| needs\.changes\.outputs\.store == 'true'/);
+  for (const command of [
+    'node scripts/prepare_store_pubspec.mjs --check',
+    'node scripts/assert_store_lock.mjs pubspec.store.lock',
+    'node scripts/prepare_store_native.mjs --check',
+    'scripts/scan_store_artifact.test.mjs',
+  ]) assert.ok(step.includes(command), `${command} is run by the store verifier`);
+  assert.doesNotMatch(step, /flutter build|gradle|xcodebuild/i, 'store PR verification does not add a platform build');
+});
+
+test('manual store workflow builds checked artifacts without store credentials or publication', () => {
+  const content = workflow('store-test-build.yml');
+  assert.match(content, /^on:\s*\n\s+workflow_dispatch:/m, 'workflow is manual only');
+  assert.match(content, /permissions:\s*\n\s+contents: read/);
+  assert.doesNotMatch(content, /\bsecrets\./, 'workflow does not consume repository secrets');
+  assert.doesNotMatch(content, /^\s+KUBUS_WALLETCONNECT_PROJECT_ID\s*:/m, 'store jobs never receive the WalletConnect project ID');
+  assert.match(content, /disposable key generated and deleted inside the job/);
+  assert.match(content, /store upload key is never used/);
+  assert.doesNotMatch(content, /create-release|upload-url|softprops\/action-gh-release|gh release create/i);
+  for (const [name, next, buildNeedle] of [
+    ['android', 'ios', 'flutter build apk --release'],
+    ['ios', undefined, 'flutter build ipa --release --no-codesign'],
+  ]) {
+    const start = content.indexOf(`\n  ${name}:`);
+    const end = next ? content.indexOf(`\n  ${next}:`, start) : undefined;
+    assert.ok(start >= 0 && (end === undefined || end > start), `${name} job exists`);
+    const job = content.slice(start, end);
+    assert.match(job, /KUBUS_BUILD_PROFILE: store/);
+    assert.match(job, /KUBUS_WEB3_ENABLED: 'false'/);
+    const guard = job.indexOf('node scripts/assert_store_build_define.mjs');
+    const build = job.indexOf(buildNeedle);
+    assert.ok(guard >= 0 && build > guard, `${name} checks the define before building`);
+    for (const command of [
+      'node scripts/prepare_store_pubspec.mjs --check',
+      'cp pubspec.store.yaml pubspec.yaml',
+      'cp pubspec.store.lock pubspec.lock',
+      'flutter pub get --enforce-lockfile',
+      'node scripts/assert_store_lock.mjs pubspec.store.lock',
+      'node scripts/prepare_store_native.mjs --apply',
+      'node scripts/prepare_store_native.mjs --check',
+      'node scripts/scan_store_artifact.mjs',
+      '--dart-define=KUBUS_WEB3_ENABLED=false',
+    ]) assert.ok(job.includes(command), `${name} runs ${command}`);
+    assert.match(job, /actions\/upload-artifact@[0-9a-f]{40}/);
+    assert.match(job, /name: store-(?:android|ios)-\$\{\{ steps\.source\.outputs\.sha \}\}/);
+  }
+  const android = content.slice(content.indexOf('\n  android:'), content.indexOf('\n  ios:'));
+  assert.match(android, /keytool -genkeypair/);
+  assert.match(android, /ANDROID_KEYSTORE_PASSWORD=/);
+  assert.match(android, /Record packaged native library 16 KB alignment/);
+  assert.match(android, /app-release\.scan-report\.json/);
+  assert.match(android, /app-release\.apk\.sha256/);
+  assert.match(android, /SCAN_OUTCOME/);
+  assert.match(android, /rm -f "\$RUNNER_TEMP\/kubus-store-test\.p12"/);
+  assert.match(content, /EVENT_REF.*github\.ref/);
+  assert.match(content, /refs\/heads\/integration\/\*/);
+  assert.match(content, /source_ref must be a v\* tag, dev or master/);
+  assert.doesNotMatch(content, /GRADLE_USER_HOME/);
+});
+
 test('PR validation keeps the PRODUCT motion acceptance gate', () => {
   const content = workflow('pr-validation.yml');
   assert.match(content, /product_motion_gallery_main\.dart/);

@@ -14,6 +14,7 @@ export const categories = [
   'ci',
   'deployment',
   'agents',
+  'store',
 ];
 
 const matches = (path, patterns) => patterns.some((pattern) => pattern.test(path));
@@ -47,6 +48,7 @@ export function classifyPaths(paths) {
     if (matches(path, [
       /^AGENTS\.md$/,
       /\/AGENTS\.md$/,
+      /^CLAUDE\.md$/,
       /^\.github\/copilot-instructions\.md$/,
     ])) {
       result.agents = true;
@@ -70,6 +72,16 @@ export function classifyPaths(paths) {
       result.web = true;
       result.android = true;
       result.ios = true;
+      recognized = true;
+    }
+
+    if (matches(path, [
+      /^pubspec\.store\.(?:yaml|lock)$/,
+      /^native\/store_profile\//,
+      /^scripts\/(?:store_profile_contract\.mjs|store_profile_scripts\.test\.mjs|assert_store_lock\.mjs|assert_store_build_define(?:\.test)?\.mjs|prepare_store_pubspec\.mjs|prepare_store_native(?:\.test)?\.mjs|scan_store_artifact(?:\.test)?\.mjs)$/,
+      /^test\/store_profile\//,
+    ])) {
+      result.store = true;
       recognized = true;
     }
 
