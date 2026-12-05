@@ -388,7 +388,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      GRADLE_USER_HOME: ${{ github.workspace }}/.gradle
       GRADLE_OPTS: -Dorg.gradle.workers.max=1 -Dorg.gradle.daemon=false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
@@ -423,6 +422,10 @@ jobs:
             sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
           fi
       - run: flutter pub get
+      - name: Retry transient Gradle dependency resolution
+        shell: bash
+        working-directory: android
+        run: node ../scripts/ci/gradle_transient_retry.mjs -- ./gradlew --init-script ../scripts/ci/resolve_android_preflight.gradle help :app:resolveCiReleaseAndTestDependencies --console=plain
       - name: ARCore plugin JVM unit tests
         shell: bash
         working-directory: android
