@@ -131,7 +131,6 @@ Future<Map<String, dynamic>> _backendApiGetProfilesBatchImpl(
           headers: service._getHeaders(includeAuth: false),
           body: jsonEncode({'wallets': wallets}),
           isIdempotent: true,
-          allowImplicitBackendFailover: false,
         );
         if (response.statusCode != 200) {
           throw BackendApiRequestException(
