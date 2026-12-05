@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
+import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/models/institution.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
@@ -12,6 +14,8 @@ import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import '../../support/product_surface_harness.dart';
 
@@ -39,6 +43,7 @@ Map<String, Object?> _payload({
   Map<String, Object?>? coverAttribution,
   Map<String, Object?>? logoAttribution,
   Map<String, Object?>? visitorAccess,
+  List<Map<String, Object?>>? dataSources,
   int activeEvents = 0,
   int artworkViews = 0,
   int totalVisitors = 0,
@@ -67,6 +72,7 @@ Map<String, Object?> _payload({
     if (coverAttribution != null) 'coverAttribution': coverAttribution,
     if (logoAttribution != null) 'logoAttribution': logoAttribution,
     if (visitorAccess != null) 'visitorAccess': visitorAccess,
+    if (dataSources != null) 'dataSources': dataSources,
     'stats': {
       'totalVisitors': totalVisitors,
       'activeEvents': activeEvents,
@@ -80,10 +86,26 @@ Map<String, Object?> _payload({
   };
 }
 
-void _serve(Map<String, Object?> institution) {
+const _osmDataSource = <String, Object?>{
+  'id': 'osm',
+  'attribution': '© OpenStreetMap contributors',
+  'attributionLine': 'Data © OpenStreetMap contributors (ODbL)',
+  'license': 'ODbL-1.0',
+  'licenseUrl': 'https://opendatacommons.org/licenses/odbl/1-0/',
+  'copyrightUrl': 'https://www.openstreetmap.org/copyright',
+  'exportUrl': '/api/open-data/institutions-odbl.geojson',
+  'sourceUrls': ['https://www.openstreetmap.org/node/1'],
+  'fields': ['name', 'coordinates'],
+};
+
+void _serve(
+  Map<String, Object?> institution, {
+  List<Uri>? requestedUrls,
+}) {
   _requestedPaths.clear();
   BackendApiService().setHttpClient(MockClient((request) async {
     _requestedPaths.add(request.url.path);
+    requestedUrls?.add(request.url);
     final data = request.url.path == '/api/institutions'
         ? {
             'success': true,
@@ -103,8 +125,9 @@ Future<List<String>> _pump(
   required Map<String, Object?> institution,
   Size size = const Size(390, 844),
   Locale locale = const Locale('en'),
+  List<Uri>? requestedUrls,
 }) async {
-  _serve(institution);
+  _serve(institution, requestedUrls: requestedUrls);
   final prior = FlutterError.onError;
   final errors = await pumpProductSurface(
     tester,
@@ -404,4 +427,134 @@ void main() {
     expect(errors, isEmpty);
     expect(find.textContaining('reading column honest'), findsOneWidget);
   });
+  testWidgets(
+      'OpenStreetMap-derived data is credited with licence and download',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    final launcher = _RecordingUrlLauncher();
+    final originalLauncher = UrlLauncherPlatform.instance;
+    UrlLauncherPlatform.instance = launcher;
+    addTearDown(() => UrlLauncherPlatform.instance = originalLauncher);
+    final requestedUrls = <Uri>[];
+    final errors = await _pump(
+      tester,
+      institution: _payload(dataSources: [
+        {
+          ..._osmDataSource,
+          'licenseUrl': null,
+          'exportUrl': null,
+        },
+      ]),
+      requestedUrls: requestedUrls,
+    );
+    expect(errors, isEmpty);
+    expect(
+        find.byKey(const ValueKey('institution-data-sources')), findsOneWidget);
+    expect(find.text('Data sources'), findsOneWidget);
+    expect(
+        find.text('Data © OpenStreetMap contributors (ODbL)'), findsOneWidget);
+    expect(find.text('ODbL 1.0 licence'), findsOneWidget);
+    expect(find.text('OpenStreetMap copyright'), findsOneWidget);
+    expect(find.text('Download OpenStreetMap-derived data (ODbL)'),
+        findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+          'Download OpenStreetMap-derived data (ODbL), opens in browser'),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('ODbL 1.0 licence, opens in browser'),
+      findsOneWidget,
+    );
+    expect(launcher.launches, isEmpty);
+    expect(
+      requestedUrls.any(
+        (uri) => uri.path == InstitutionDataSource.openStreetMapExportPath,
+      ),
+      isFalse,
+    );
+
+    final licenceButton = find.ancestor(
+      of: find.text('ODbL 1.0 licence'),
+      matching: find.byType(TextButton),
+    );
+    await tester.ensureVisible(licenceButton);
+    await tester.tap(licenceButton);
+    await tester.pump();
+
+    expect(
+      launcher.launches,
+      [
+        (
+          'https://opendatacommons.org/licenses/odbl/1-0/',
+          PreferredLaunchMode.externalApplication,
+        ),
+      ],
+    );
+
+    final exportButton = find.ancestor(
+      of: find.text('Download OpenStreetMap-derived data (ODbL)'),
+      matching: find.byType(TextButton),
+    );
+    await tester.ensureVisible(exportButton);
+    await tester.tap(exportButton);
+    await tester.pump();
+    final apiBase = Uri.parse(AppConfig.baseApiUrl);
+    final expectedExportUrl = Uri(
+      scheme: 'https',
+      host: apiBase.host,
+      port: apiBase.hasPort ? apiBase.port : null,
+      path: InstitutionDataSource.openStreetMapExportPath,
+    );
+    expect(
+      launcher.launches,
+      [
+        (
+          'https://opendatacommons.org/licenses/odbl/1-0/',
+          PreferredLaunchMode.externalApplication,
+        ),
+        (expectedExportUrl.toString(), PreferredLaunchMode.externalApplication),
+      ],
+    );
+    handle.dispose();
+  });
+
+  testWidgets('the OpenStreetMap credit is shown in Slovene too',
+      (tester) async {
+    final errors = await _pump(
+      tester,
+      institution: _payload(dataSources: const [_osmDataSource]),
+      locale: const Locale('sl'),
+    );
+    expect(errors, isEmpty);
+    expect(find.text('Viri podatkov'), findsOneWidget);
+    expect(find.text('Podatki © OpenStreetMap contributors (ODbL)'),
+        findsOneWidget);
+    expect(find.text('Licenca ODbL 1.0'), findsOneWidget);
+    expect(find.text('Prenesi podatke, izpeljane iz OpenStreetMap (ODbL)'),
+        findsOneWidget);
+  });
+
+  testWidgets('no credit appears when no shown fact came from OpenStreetMap',
+      (tester) async {
+    final errors = await _pump(tester, institution: _payload());
+    expect(errors, isEmpty);
+    expect(
+        find.byKey(const ValueKey('institution-data-sources')), findsNothing);
+    expect(find.textContaining('OpenStreetMap'), findsNothing);
+  });
+}
+
+class _RecordingUrlLauncher extends UrlLauncherPlatform {
+  final List<(String, PreferredLaunchMode)> launches =
+      <(String, PreferredLaunchMode)>[];
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    launches.add((url, options.mode));
+    return true;
+  }
 }

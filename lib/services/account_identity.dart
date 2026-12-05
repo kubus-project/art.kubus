@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/wallet_utils.dart';
 import 'account_cache_store.dart';
+import 'institution_storage.dart';
 
 /// The one place that tracks which account this device is signed in as, and
 /// announces when that identity changes: a session was cleared (sign-out, a
@@ -35,7 +36,8 @@ abstract final class AccountIdentity {
     // Local collectible and institution stores.
     'collectibles_v1',
     'collectible_series_v1',
-    'institutions_v1',
+    InstitutionStorage.legacyInstitutionsKey,
+    InstitutionStorage.institutionsKey,
     'institution_events_v1',
   ];
 
