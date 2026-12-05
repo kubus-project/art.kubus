@@ -8219,10 +8219,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get eventCreatorNoInstitutionAvailableMessage =>
-      'Za ta dogodek še ni na voljo institucije.';
+      'Za ta dogodek ni na voljo nobene institucije.';
 
   @override
-  String get eventCreatorInstitutionLabel => 'Institucija';
+  String get eventCreatorInstitutionLabel => 'Lokacija dogodka na zemljevidu';
 
   @override
   String get eventCreatorSelectDateLabel => 'Izberi datum';
@@ -8410,11 +8410,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get eventCreatorNoInstitutionAvailableToast =>
-      'Za ta dogodek ni na voljo institucije';
+      'Nobene institucije ni na voljo';
 
   @override
   String get eventCreatorSelectedInstitutionNotFoundToast =>
-      'Izbrana institucija ni najdena';
+      'Ta institucija ni več na voljo';
 
   @override
   String get eventCreatorEndTimeAfterStartToast =>
@@ -8464,16 +8464,17 @@ class AppLocalizationsSl extends AppLocalizations {
   String get eventCreatorHelpTooltip => 'Pomoč';
 
   @override
-  String get eventCreatorReadyInstitutionLabel => 'Institucija izbrana';
+  String get eventCreatorReadyInstitutionLabel =>
+      'Lokacija dogodka na zemljevidu';
 
   @override
   String eventCreatorReadyInstitutionComplete(Object institutionName) {
-    return 'Dogodek bo pripadal instituciji $institutionName.';
+    return 'Za dogodek uporabimo le lokacijo izbrane institucije ($institutionName). Dogodek bo shranjen v tvojem računu.';
   }
 
   @override
   String get eventCreatorReadyInstitutionPending =>
-      'Najprej izberi institucijo.';
+      'Izberi institucijo, da določiš, kje bo dogodek na zemljevidu.';
 
   @override
   String get eventCreatorReadyBasicsLabel => 'Osnove zaključene';
@@ -9062,7 +9063,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get desktopInstitutionCreateEventSubtitle =>
-      'Načrtuj in objavi dogodke institucije';
+      'Shrani osnutek ali objavi dogodek';
 
   @override
   String get desktopInstitutionCreateExhibitionSubtitle =>
@@ -9127,7 +9128,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get eventManagerTitle => 'Upravitelj dogodkov';
 
   @override
-  String get eventManagerSubtitle => 'Upravljaj dogodke svoje institucije';
+  String get eventManagerSubtitle =>
+      'Oglej si javne dogodke. Uredi ali izbriši le tiste, za katere imaš dovoljenje.';
 
   @override
   String get eventManagerStatTotalEvents => 'Skupaj dogodkov';
@@ -18771,53 +18773,42 @@ class AppLocalizationsSl extends AppLocalizations {
       'Uradne informacije za obiskovalce';
 
   @override
-  String get institutionDetailStatActiveEvents => 'Aktivni dogodki';
-
-  @override
   String get institutionDetailStatArtworkViews => 'Ogledi umetnin';
 
   @override
   String get institutionDetailStatVisitors => 'Obiskovalci';
 
   @override
-  String get institutionDetailEventsTitle => 'Dogodki';
+  String get institutionDetailFallbackTitle => 'Institucija';
 
   @override
-  String get institutionDetailNoEventsTitle => 'Dogodkov še ni';
-
-  @override
-  String get institutionDetailNoEventsDescription =>
-      'Ta ustanova trenutno nima javno napovedanih dogodkov.';
-
-  @override
-  String get institutionDetailFallbackTitle => 'Ustanova';
-
-  @override
-  String get institutionDetailNotFoundTitle => 'Ustanove ni mogoče najti';
+  String get institutionDetailNotFoundTitle => 'Institucije ni mogoče najti';
 
   @override
   String get institutionDetailNotFoundDescription =>
-      'Te ustanove ni bilo mogoče najti.';
+      'Te institucije ni bilo mogoče najti.';
 
   @override
-  String get institutionDetailLoadErrorTitle => 'Ustanove ni mogoče naložiti';
+  String get institutionDetailLoadErrorTitle =>
+      'Institucije ni mogoče naložiti';
 
   @override
   String get institutionDetailLoadErrorDescription =>
-      'Ustanove trenutno ni mogoče naložiti.';
+      'Institucije trenutno ni mogoče naložiti.';
 
   @override
   String get institutionImportedNoticeTitle => 'Ni uradni profil';
 
   @override
   String get institutionImportedNoticeMessage =>
-      'Ta profil je bil sestavljen iz javnih virov na internetu (OpenStreetMap, Wikidata) in ni uraden. Ustanova ga ni preverila.';
+      'Ta profil je bil sestavljen iz javnih virov na internetu (OpenStreetMap, Wikidata) in ni uraden. Institucija ga ni preverila.';
 
   @override
   String get institutionClaimButton => 'Prevzemi ta profil';
 
   @override
-  String get institutionClaimButtonSemantics => 'Prevzemi profil te ustanove';
+  String get institutionClaimButtonSemantics =>
+      'Prevzemi profil te institucije';
 
   @override
   String get institutionClaimAuthAction => 'prevzeli ta profil';
@@ -18837,10 +18828,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get institutionClaimSheetIntro =>
-      'Povejte nam, kako ste povezani s to ustanovo. Skrbnik pregleda vsak zahtevek, preden se profil kakor koli spremeni.';
+      'Povejte nam, kako ste povezani s to institucijo. Skrbnik pregleda vsak zahtevek, preden se profil kakor koli spremeni.';
 
   @override
-  String get institutionClaimTitleLabel => 'Vaša vloga v ustanovi (neobvezno)';
+  String get institutionClaimTitleLabel =>
+      'Vaša vloga v instituciji (neobvezno)';
 
   @override
   String get institutionClaimMessageLabel => 'Sporočilo pregledovalcu *';
