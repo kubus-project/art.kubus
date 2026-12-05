@@ -382,7 +382,9 @@ class MapDestination {
                       0,
                     ),
                     child: Text(
-                      l10n.walkingNavigationPreviewNotice,
+                      l10n.walkingNavigationPreviewNotice(
+                        WalkingNavigationLimits.maxRouteKilometers,
+                      ),
                       textAlign: TextAlign.center,
                       style: KubusTypography.textTheme.bodySmall?.copyWith(
                         color:
