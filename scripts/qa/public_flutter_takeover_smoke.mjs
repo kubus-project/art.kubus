@@ -1,6 +1,5 @@
 import { chromium, firefox, request } from 'playwright';
 import {
-  classifyBrowserFailures,
   isExpectedGuestRestore,
   isGuestRestoreConsoleError,
   parseTakeoverEventDetail,
@@ -74,7 +73,6 @@ const browserRepetitions = positiveIntegerFromEnv(
   defaultBrowserRepetitions,
 );
 const entityId = new URL(canonicalUrl).pathname.split('/').filter(Boolean).at(-1);
-const optionalStandbyProbeUrl = optionalUrl('PUBLIC_TAKEOVER_OPTIONAL_STANDBY_URL');
 
 const requiredMarkup = [
   /id=["']public-document["']/,
@@ -335,28 +333,23 @@ async function verifyBrowser(
     ensure(guestRestores.every(Boolean),
       `${browserLabel} unexpected browser-session restore response: ${JSON.stringify(httpFailures)}`);
     let guestRestoreConsoleBudget = guestRestores.length;
-    const failures = classifyBrowserFailures({
-      consoleErrors: consoleErrors.filter((entry) => {
-        if (!isGuestRestoreConsoleError(entry, guestRestoreConsoleBudget)) return true;
-        guestRestoreConsoleBudget -= 1;
-        return false;
-      }).map(({ text }) => text),
-      failedRequests,
-      optionalStandbyProbeUrl,
+    const criticalConsoleErrors = consoleErrors.filter((entry) => {
+      if (!isGuestRestoreConsoleError(entry, guestRestoreConsoleBudget)) return true;
+      guestRestoreConsoleBudget -= 1;
+      return false;
     });
-    ensure(failures.criticalConsoleErrors.length === 0, `${browserLabel} console errors: ${failures.criticalConsoleErrors.join(' | ')}; HTTP failures: ${JSON.stringify(httpFailures)}`);
-    ensure(failures.criticalFailedRequests.length === 0, `${browserLabel} failed requests: ${JSON.stringify(failures.criticalFailedRequests)}`);
+    const consoleErrorMessages = criticalConsoleErrors.map(({ text }) => text);
+    ensure(consoleErrorMessages.length === 0, `${browserLabel} console errors: ${consoleErrorMessages.join(' | ')}; HTTP failures: ${JSON.stringify(httpFailures)}`);
+    ensure(failedRequests.length === 0, `${browserLabel} failed requests: ${JSON.stringify(failedRequests)}`);
     return {
       browser: browserName,
       viewport: viewportName,
       repetition,
       takeover: true,
       marks: state.marks,
-      consoleErrors: failures.criticalConsoleErrors,
+      consoleErrors: consoleErrorMessages,
       externalBeaconCspErrors,
-      failedRequests: failures.criticalFailedRequests,
-      optionalStandbyConsoleErrors: failures.optionalStandbyConsoleErrors,
-      optionalStandbyFailures: failures.optionalStandbyFailures,
+      failedRequests,
     };
   } finally {
     releaseBoot();
