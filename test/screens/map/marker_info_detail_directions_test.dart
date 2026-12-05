@@ -39,44 +39,119 @@ Future<void> _pump(WidgetTester tester, ArtMarker marker) {
   );
 }
 
+// A map reference: a maps provider or library name, a map class from this app,
+// or a variable named map. Not the Dart type (`Map<K, V>`, `is Map`) and not an
+// iterable's `.map(...)` call, which any build method may contain.
+final RegExp _mapReference = RegExp(
+  r'\b(?:[Mm]aps|[Mm]ap[Ll]ibre|[Oo]pen[Ss]treet[Mm]ap)\b(?!\s*<)|'
+  r'(?<![.\w])map\b(?!\s*[<(])|'
+  r'[Mm]ap(?:Destination|Navigation|Screen|Marker|Overlay)',
+);
+
+// A class member or top-level function declaration line: a return type or
+// modifier, then the name and its parameter list (dart format puts members at
+// two spaces, top-level code at none). A statement in a top-level function body
+// also sits at two spaces, so keyword statements and one-word calls are out.
+final RegExp _memberDeclaration = RegExp(
+  r'^ {0,2}(?!(?:return|if|for|while|switch|else|await|case|try|catch|final|'
+  r'const|var|late|class|import|part|export|throw|yield|assert|new|do)\b)'
+  r'(?:[A-Za-z_@][\w<>?,.\[\]]*\s+)+[A-Za-z_]\w*\s*\(',
+);
+
+/// [line] without string contents and the trailing line comment, so braces and
+/// parentheses inside text do not count.
+String _codeOnly(String line) {
+  final out = StringBuffer();
+  String? quote;
+  for (var i = 0; i < line.length; i++) {
+    final character = line[i];
+    if (quote != null) {
+      if (character == r'\') {
+        i++;
+      } else if (character == quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (character == "'" || character == '"') {
+      quote = character;
+      continue;
+    }
+    if (character == '/' && i + 1 < line.length && line[i + 1] == '/') break;
+    out.write(character);
+  }
+  return out.toString();
+}
+
+/// The last line of the member that starts at [start]: past its parameter list
+/// (so `({ named })` is not taken for the body), then either a `{ }` block or
+/// an `=>` expression that ends at its `;`. Null when no body is found.
+int? _memberEnd(List<String> lines, int start) {
+  var parenDepth = 0;
+  var seenParen = false;
+  var paramsDone = false;
+  var bodyStarted = false;
+  var isBlock = false;
+  var depth = 0;
+  for (var i = start; i < lines.length; i++) {
+    final code = _codeOnly(lines[i]);
+    for (var c = 0; c < code.length; c++) {
+      final character = code[c];
+      if (!paramsDone) {
+        if (character == '(') {
+          parenDepth++;
+          seenParen = true;
+        } else if (character == ')') {
+          parenDepth--;
+          if (seenParen && parenDepth == 0) paramsDone = true;
+        }
+      } else if (!bodyStarted) {
+        if (character == '{') {
+          bodyStarted = true;
+          isBlock = true;
+          depth = 1;
+        } else if (character == '=' &&
+            c + 1 < code.length &&
+            code[c + 1] == '>') {
+          bodyStarted = true;
+          c++;
+        } else if (character == ';') {
+          return null;
+        }
+      } else if (isBlock) {
+        if (character == '{') depth++;
+        if (character == '}') {
+          depth--;
+          if (depth == 0) return i;
+        }
+      } else {
+        if (character == '(' || character == '[' || character == '{') depth++;
+        if (character == ')' || character == ']' || character == '}') depth--;
+        if (character == ';' && depth == 0) return i;
+      }
+    }
+  }
+  return null;
+}
+
+/// True when the `launchUrl(` on [launchLine] sits in a member that also
+/// mentions a map, or when its member cannot be found: the guard fails closed.
 bool _launchSharesMethodWithMapReference(
   List<String> lines,
   int launchLine,
   RegExp mapReference,
 ) {
-  final methodDeclaration = RegExp(
-    r'^\s*(?:Future(?:<[^>]+>)?|void|bool|[A-Z]\w*(?:<[^>]+>)?)\s+'
-    r'\w+\s*\(',
-  );
-  var methodStart = -1;
+  var start = -1;
   for (var i = launchLine; i >= 0; i--) {
-    if (methodDeclaration.hasMatch(lines[i])) {
-      methodStart = i;
+    if (_memberDeclaration.hasMatch(lines[i])) {
+      start = i;
       break;
     }
   }
-  if (methodStart < 0) return false;
-
-  var bodyStarted = false;
-  var depth = 0;
-  final methodLines = <String>[];
-  for (var i = methodStart; i < lines.length; i++) {
-    final line = lines[i];
-    methodLines.add(line);
-    for (final character in line.runes) {
-      if (character == 123) {
-        bodyStarted = true;
-        depth++;
-      } else if (character == 125 && bodyStarted) {
-        depth--;
-        if (depth == 0) break;
-      }
-    }
-    if (bodyStarted && depth == 0) break;
-  }
-  final methodSource = methodLines.join('\n');
-  return mapReference.hasMatch(methodSource) ||
-      RegExp(r'\bmap\b').hasMatch(methodSource);
+  if (start < 0) return true;
+  final end = _memberEnd(lines, start);
+  if (end == null || end < launchLine) return true;
+  return mapReference.hasMatch(lines.sublist(start, end + 1).join('\n'));
 }
 
 void main() {
@@ -142,12 +217,6 @@ void main() {
         .toList(growable: false);
     expect(files, isNotEmpty);
 
-    // A map reference, not the Dart type Map<K, V>.
-    final mapReference = RegExp(
-      r'\b(?:maps|maplibre|openstreetmap)\b(?!\s*<)|'
-      r'Map(?:Destination|Navigation|Screen|Marker|Overlay)',
-      caseSensitive: false,
-    );
     final offenders = <String>[];
     for (final file in files) {
       final path = file.path.replaceAll('\\', '/');
@@ -161,7 +230,7 @@ void main() {
       final lines = source.split('\n');
       for (var i = 0; i < lines.length; i++) {
         if (!lines[i].contains('launchUrl(')) continue;
-        if (_launchSharesMethodWithMapReference(lines, i, mapReference)) {
+        if (_launchSharesMethodWithMapReference(lines, i, _mapReference)) {
           offenders.add('$path:${i + 1} launches a URL near map code');
         }
       }
@@ -197,17 +266,56 @@ void main() {
       '  launchUrl(uri);',
       '}',
     ];
-    final mapReference = RegExp(
-      r'\b(?:maps|maplibre|openstreetmap)\b(?!\s*<)|'
-      r'Map(?:Destination|Navigation|Screen|Marker|Overlay)',
-      caseSensitive: false,
-    );
+    // The shapes the old scanner mis-scoped: a named-parameter signature, a
+    // static member, an expression body, and braces inside a string.
+    const namedParametersMapLaunch = <String>[
+      '  Future<void> _confirm({',
+      '    required String id,',
+      '  }) async {',
+      "    final route = 'https://example.com/{id}';",
+      '    launchUrl(Uri.parse(route));',
+      '    MapNavigation.open(id);',
+      '  }',
+    ];
+    const staticExternalAfterMapMember = <String>[
+      '  static void _show(LatLng position) {',
+      '    MapNavigation.open(position);',
+      '  }',
+      '',
+      '  static Future<bool> _openLink(Uri uri) async {',
+      '    return launchUrl(uri);',
+      '  }',
+    ];
+    const expressionBodyLaunch = <String>[
+      '  Future<bool> _open(Uri uri) => launchUrl(uri);',
+      '  void _showMap() => MapNavigation.open(null);',
+    ];
+    const namedParametersExternalLaunch = <String>[
+      '  Future<void> _openLink({',
+      '    required Uri uri,',
+      '  }) async {',
+      '    await launchUrl(uri);',
+      '  }',
+      '  void _openOnMap() {',
+      '    MapNavigation.open(null);',
+      '  }',
+    ];
+    const iterableAndTypeCheckExternalLaunch = <String>[
+      '  Widget _poap(Object? raw, List<String> lines) {',
+      '    if (raw is! Map) return const SizedBox.shrink();',
+      '    final rows = lines.map((line) => Text(line)).toList();',
+      '    return TextButton(onPressed: () => launchUrl(uri), child: rows[0]);',
+      '  }',
+    ];
+    const unscopedLaunch = <String>[
+      '  final opened = launchUrl(uri);',
+    ];
 
     expect(
       _launchSharesMethodWithMapReference(
         externalLinkBesideMapMethod,
         1,
-        mapReference,
+        _mapReference,
       ),
       isFalse,
     );
@@ -215,7 +323,7 @@ void main() {
       _launchSharesMethodWithMapReference(
         rawDirectionsLaunch,
         3,
-        mapReference,
+        _mapReference,
       ),
       isTrue,
     );
@@ -223,7 +331,7 @@ void main() {
       _launchSharesMethodWithMapReference(
         lowercaseMapLaunch,
         2,
-        mapReference,
+        _mapReference,
       ),
       isTrue,
     );
@@ -231,9 +339,58 @@ void main() {
       _launchSharesMethodWithMapReference(
         dartMapTypeExternalLaunch,
         2,
-        mapReference,
+        _mapReference,
       ),
       isFalse,
+    );
+    expect(
+      _launchSharesMethodWithMapReference(
+        namedParametersMapLaunch,
+        4,
+        _mapReference,
+      ),
+      isTrue,
+    );
+    expect(
+      _launchSharesMethodWithMapReference(
+        staticExternalAfterMapMember,
+        5,
+        _mapReference,
+      ),
+      isFalse,
+    );
+    expect(
+      _launchSharesMethodWithMapReference(
+        expressionBodyLaunch,
+        0,
+        _mapReference,
+      ),
+      isFalse,
+    );
+    expect(
+      _launchSharesMethodWithMapReference(
+        namedParametersExternalLaunch,
+        3,
+        _mapReference,
+      ),
+      isFalse,
+    );
+    expect(
+      _launchSharesMethodWithMapReference(
+        iterableAndTypeCheckExternalLaunch,
+        3,
+        _mapReference,
+      ),
+      isFalse,
+    );
+    expect(
+      _launchSharesMethodWithMapReference(
+        unscopedLaunch,
+        0,
+        _mapReference,
+      ),
+      isTrue,
+      reason: 'a launch outside any member cannot be scoped, so it is flagged',
     );
   });
 }
