@@ -3274,7 +3274,14 @@
   "artDetailNavigationInApp": "In-app walking navigation",
   "artDetailNavigationInDevelopment": "In development",
   "walkingNavigationBeta": "Beta",
-  "walkingNavigationPreviewNotice": "On-device walking preview. Routes may be incomplete; stay aware of your surroundings.",
+  "walkingNavigationPreviewNotice": "Walking directions cover destinations up to {km} km away in a straight line. Routes may be incomplete. Stay aware of your surroundings.",
+  "@walkingNavigationPreviewNotice": {
+    "placeholders": {
+      "km": {
+        "type": "int"
+      }
+    }
+  },
   "walkingNavigationWaitingForLocation": "Finding your location…",
   "walkingNavigationRequestingPermission": "Requesting location access…",
   "walkingNavigationCalculating": "Calculating a pedestrian route on this device…",
@@ -3287,17 +3294,25 @@
   "walkingNavigationLocationUnavailable": "A live location fix is not available yet.",
   "walkingNavigationLocationTimedOut": "Finding your live location took too long.",
   "walkingNavigationNoRoute": "No connected pedestrian route was found.",
-  "walkingNavigationRouteTooLong": "This destination is outside the supported walking-navigation distance.",
+  "walkingNavigationRouteTooLong": "This destination is more than {km} km away in a straight line. For directions, open it in another maps app.",
+  "@walkingNavigationRouteTooLong": {
+    "placeholders": {
+      "km": {
+        "type": "int"
+      }
+    }
+  },
   "walkingNavigationRouteSourceTimeout": "The walking route source timed out.",
   "walkingNavigationRouteNetworkFailure": "The walking route source could not be reached.",
   "walkingNavigationRouteMalformed": "The walking route source returned an invalid response.",
+  "walkingNavigationOutOfCoverage": "Walking directions aren't available in this area yet.",
   "walkingNavigationRetry": "Retry",
   "walkingNavigationResume": "Resume",
   "walkingNavigationEnd": "End",
   "walkingNavigationAllowLocation": "Allow location",
   "walkingNavigationOpenAppSettings": "Open app settings",
   "walkingNavigationOpenLocationSettings": "Open location settings",
-  "walkingNavigationUseExternalMaps": "Use external maps",
+  "walkingNavigationOpenInMapsApp": "Open the destination in another maps app",
   "walkingNavigationViewDestination": "View destination",
   "walkingNavigationContinue": "Continue on the route",
   "walkingNavigationTurnLeft": "Turn left",
@@ -3314,7 +3329,8 @@
       }
     }
   },
-  "walkingNavigationRouteAttribution": "Route data © OpenStreetMap contributors",
+  "walkingNavigationRouteAttribution": "Route data © OpenStreetMap contributors, ODbL",
+  "walkingNavigationRouteAttributionHint": "Opens the OpenStreetMap copyright page in your browser",
   "artDetailNavigationGoogleMaps": "Google Maps",
   "artDetailShowOnMap": "Show on map",
   "artDetailNavigationAppleMaps": "Apple Maps",

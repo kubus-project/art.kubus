@@ -34,6 +34,43 @@ enum WalkingDirectionsErrorType {
   sourceHttp,
   sourceCancelled,
   sourceInvalidResponse,
+
+  /// The first-party graph endpoint answered that it holds no walking data for
+  /// this area (`422 WALKING_GRAPH_OUT_OF_COVERAGE`). Permanent until the
+  /// backend's coverage grows, so it is never retried and never falls back.
+  outOfCoverage,
+}
+
+/// Machine-readable refusal codes of `POST /api/walking-graph`.
+enum WalkingGraphErrorCode {
+  outOfCoverage,
+  unavailable,
+  busy,
+
+  /// A body that is not JSON, carries no `errorCode`, or names a code this
+  /// client does not know (an older or newer backend).
+  unknown,
+}
+
+/// Reads the `errorCode` of a walking-graph error body without ever throwing.
+///
+/// Anything that is not a JSON object with a known string `errorCode` is
+/// [WalkingGraphErrorCode.unknown], so an unfamiliar backend keeps the generic
+/// HTTP handling.
+WalkingGraphErrorCode parseWalkingGraphErrorCode(List<int>? body) {
+  if (body == null || body.isEmpty) return WalkingGraphErrorCode.unknown;
+  try {
+    final decoded = jsonDecode(utf8.decode(body));
+    if (decoded is! Map) return WalkingGraphErrorCode.unknown;
+    return switch (decoded['errorCode']) {
+      'WALKING_GRAPH_OUT_OF_COVERAGE' => WalkingGraphErrorCode.outOfCoverage,
+      'WALKING_GRAPH_UNAVAILABLE' => WalkingGraphErrorCode.unavailable,
+      'WALKING_GRAPH_BUSY' => WalkingGraphErrorCode.busy,
+      _ => WalkingGraphErrorCode.unknown,
+    };
+  } on FormatException {
+    return WalkingGraphErrorCode.unknown;
+  }
 }
 
 class WalkingDirectionsException implements Exception {
@@ -80,7 +117,7 @@ class WalkingDirectionsService
     Uri? firstPartyEndpoint,
     Duration timeout = const Duration(seconds: 20),
     Duration minimumRequestInterval = const Duration(seconds: 1),
-    double maximumRouteDistanceMeters = 8000,
+    double maximumRouteDistanceMeters = WalkingNavigationLimits.maxRouteMeters,
     double graphMarginMeters = 450,
     double maximumSnapDistanceMeters = 180,
     double snapCandidateSlackMeters = 35,
@@ -109,6 +146,7 @@ class WalkingDirectionsService
 
   static const double _walkingSpeedMetersPerSecond = 1.35;
   static const int _maximumSnapCandidates = 8;
+  static const int _maximumErrorBodyBytes = 4096;
 
   final http.Client _client;
   final bool _ownsClient;
@@ -384,6 +422,25 @@ class WalkingDirectionsService
             continue;
           }
         }
+        if (firstParty && response.statusCode == 422) {
+          final code = parseWalkingGraphErrorCode(
+            await _readErrorBody(response).timeout(
+              const Duration(seconds: 5),
+              onTimeout: () => null,
+            ),
+          );
+          _throwIfObsolete(generation);
+          if (code == WalkingGraphErrorCode.outOfCoverage) {
+            // Permanent for this area: stop here, with no retry and no
+            // fallback to a public interpreter.
+            throw WalkingDirectionsException(
+              'Walking directions are not available in this area.',
+              type: WalkingDirectionsErrorType.outOfCoverage,
+              endpoint: endpoint,
+              statusCode: response.statusCode,
+            );
+          }
+        }
         final failure = WalkingDirectionsException(
           'The walking map request failed (${response.statusCode}).',
           type: WalkingDirectionsErrorType.sourceHttp,
@@ -434,6 +491,21 @@ class WalkingDirectionsService
           'The walking map could not be downloaded.',
           type: WalkingDirectionsErrorType.sourceTransport,
         );
+  }
+
+  /// Reads at most [_maximumErrorBodyBytes] of a refusal body; null when the
+  /// body is larger or cannot be read.
+  Future<List<int>?> _readErrorBody(http.StreamedResponse response) async {
+    final builder = BytesBuilder(copy: false);
+    try {
+      await for (final chunk in response.stream) {
+        if (builder.length + chunk.length > _maximumErrorBodyBytes) return null;
+        builder.add(chunk);
+      }
+    } on http.ClientException {
+      return null;
+    }
+    return builder.takeBytes();
   }
 
   Future<List<dynamic>> _readGraphElements(
