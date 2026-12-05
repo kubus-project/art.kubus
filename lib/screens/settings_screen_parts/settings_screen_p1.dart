@@ -151,7 +151,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                         color: roles.warning,
                       ),
                     ),
-                ] else
+                ] else if (AppConfig.web3Enabled)
                   Text(
                     l10n.settingsNoWalletConnected,
                     style: textTheme.bodySmall?.copyWith(

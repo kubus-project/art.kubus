@@ -2,7 +2,6 @@
 // while the root development profile still selects the real implementation.
 // ignore_for_file: avoid_relative_lib_imports
 
-import 'package:art_kubus/config/config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../packages/kubus_web3_runtime_stub/lib/bip39.dart' as bip39;
@@ -12,16 +11,11 @@ import '../../packages/kubus_web3_runtime_stub/lib/reown_appkit.dart' as reown;
 import '../../packages/kubus_web3_runtime_stub/lib/solana.dart' as solana;
 import '../../packages/kubus_web3_runtime_stub/lib/web3_unavailable_error.dart';
 
-void main() {
-  setUpAll(() {
-    if (AppConfig.web3Enabled) {
-      fail(
-        'Store-profile tests require --dart-define=KUBUS_WEB3_ENABLED=false.',
-      );
-    }
-  });
+import 'store_profile_test_helpers.dart';
 
-  test('mnemonic generation fails closed and validation returns false', () {
+void main() {
+  storeProfileTest(
+      'mnemonic generation fails closed and validation returns false', () {
     expect(
       () => bip39.generateMnemonic(),
       throwsA(
@@ -35,7 +29,8 @@ void main() {
     expect(bip39.validateMnemonic('any phrase'), isFalse);
   });
 
-  test('key derivation and RPC operations throw the typed unavailable error',
+  storeProfileTest(
+      'key derivation and RPC operations throw the typed unavailable error',
       () async {
     await expectLater(
       solana.Ed25519HDKeyPair.fromMnemonic('phrase'),
@@ -53,8 +48,8 @@ void main() {
     );
   });
 
-  test('transaction encoding and signing throw the typed unavailable error',
-      () {
+  storeProfileTest(
+      'transaction encoding and signing throw the typed unavailable error', () {
     expect(
       () => encoder.SignedTx().encode(),
       throwsA(
@@ -71,7 +66,7 @@ void main() {
     );
   });
 
-  testWidgets('QR rendering and wallet modal operations fail typed',
+  storeProfileWidgetTest('QR rendering and wallet modal operations fail typed',
       (tester) async {
     BuildContext? rootContext;
     await tester.pumpWidget(
