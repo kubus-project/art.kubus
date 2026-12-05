@@ -12,7 +12,7 @@ for (const flag of [undefined, 'false', 'true', 'TRUE', 'invalid']) {
       mkdirSync(join(root, 'scripts'));
       mkdirSync(join(root, 'ios', 'Flutter'), { recursive: true });
       copyFileSync(new URL('./prepare_public_build_config.mjs', import.meta.url), join(root, 'scripts', 'prepare_public_build_config.mjs'));
-      const env = { ...process.env, KUBUS_BACKEND_URL: 'https://api.example.test',
+      const env = { ...process.env, KUBUS_BUILD_PROFILE: 'web', KUBUS_WEB3_ENABLED: 'true', KUBUS_BACKEND_URL: 'https://api.example.test',
         KUBUS_GOOGLE_CLIENT_ID: 'public-client', KUBUS_GOOGLE_WEB_CLIENT_ID: 'public-web-client',
         KUBUS_GOOGLE_IOS_CLIENT_ID: 'public-ios.apps.googleusercontent.com' };
       delete env.KUBUS_COMMUNITY_MULTI_MEDIA_ENABLED;
@@ -40,7 +40,7 @@ for (const flag of [undefined, 'false', 'true', 'invalid']) {
       mkdirSync(join(root, 'scripts'));
       mkdirSync(join(root, 'ios', 'Flutter'), { recursive: true });
       copyFileSync(new URL('./prepare_public_build_config.mjs', import.meta.url), join(root, 'scripts', 'prepare_public_build_config.mjs'));
-      const env = { ...process.env, KUBUS_BACKEND_URL: 'https://api.example.test',
+      const env = { ...process.env, KUBUS_BUILD_PROFILE: 'web', KUBUS_WEB3_ENABLED: 'true', KUBUS_BACKEND_URL: 'https://api.example.test',
         KUBUS_GOOGLE_CLIENT_ID: 'public-client', KUBUS_GOOGLE_WEB_CLIENT_ID: 'public-web-client',
         KUBUS_GOOGLE_IOS_CLIENT_ID: 'public-ios.apps.googleusercontent.com' };
       delete env.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED;
@@ -87,7 +87,7 @@ for (const flag of [undefined, 'false', 'true', 'invalid']) {
       mkdirSync(join(root, 'scripts'));
       mkdirSync(join(root, 'ios', 'Flutter'), { recursive: true });
       copyFileSync(new URL('./prepare_public_build_config.mjs', import.meta.url), join(root, 'scripts', 'prepare_public_build_config.mjs'));
-      const env = { ...process.env, KUBUS_BACKEND_URL: 'https://api.example.test',
+      const env = { ...process.env, KUBUS_BUILD_PROFILE: 'web', KUBUS_WEB3_ENABLED: 'true', KUBUS_BACKEND_URL: 'https://api.example.test',
         KUBUS_GOOGLE_CLIENT_ID: 'public-client', KUBUS_GOOGLE_WEB_CLIENT_ID: 'public-web-client',
         KUBUS_GOOGLE_IOS_CLIENT_ID: 'public-ios.apps.googleusercontent.com' };
       delete env.KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED;
@@ -112,7 +112,7 @@ test('an empty repository variable keeps both video switches on', () => {
     mkdirSync(join(root, 'scripts'));
     mkdirSync(join(root, 'ios', 'Flutter'), { recursive: true });
     copyFileSync(new URL('./prepare_public_build_config.mjs', import.meta.url), join(root, 'scripts', 'prepare_public_build_config.mjs'));
-    const env = { ...process.env, KUBUS_BACKEND_URL: 'https://api.example.test',
+      const env = { ...process.env, KUBUS_BUILD_PROFILE: 'web', KUBUS_WEB3_ENABLED: 'true', KUBUS_BACKEND_URL: 'https://api.example.test',
       KUBUS_GOOGLE_CLIENT_ID: 'public-client', KUBUS_GOOGLE_WEB_CLIENT_ID: 'public-web-client',
       KUBUS_GOOGLE_IOS_CLIENT_ID: 'public-ios.apps.googleusercontent.com',
       KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED: '', KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED: '' };
@@ -146,7 +146,7 @@ function runDevelopmentBuild(extra) {
     mkdirSync(join(root, 'scripts'));
     mkdirSync(join(root, 'ios', 'Flutter'), { recursive: true });
     copyFileSync(new URL('./prepare_public_build_config.mjs', import.meta.url), join(root, 'scripts', 'prepare_public_build_config.mjs'));
-    const env = { ...process.env, KUBUS_BACKEND_URL: 'https://api.kubus.site',
+      const env = { ...process.env, KUBUS_BUILD_PROFILE: 'web', KUBUS_WEB3_ENABLED: 'true', KUBUS_BACKEND_URL: 'https://api.kubus.site',
       KUBUS_GOOGLE_CLIENT_ID: 'public-client', KUBUS_GOOGLE_WEB_CLIENT_ID: 'public-web-client',
       KUBUS_GOOGLE_IOS_CLIENT_ID: 'public-ios.apps.googleusercontent.com', ...extra };
     for (const name of ['KUBUS_APP_VERSION', 'KUBUS_BUILD_NUMBER', 'KUBUS_BUILD_DATE']) delete env[name];
@@ -218,4 +218,116 @@ for (const [flag, enabled] of [[undefined, false], ['false', false], ['true', tr
 test('an invalid Support tickets flag fails the build', () => {
   const { result } = runDevelopmentBuild({ KUBUS_SUPPORT_TICKETS_ENABLED: 'maybe' });
   assert.equal(result.status, 1);
+});
+
+function runPublicConfig(overrides = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'kubus-profile-build-'));
+  mkdirSync(join(root, 'scripts'));
+  mkdirSync(join(root, 'ios', 'Flutter'), { recursive: true });
+  copyFileSync(
+    new URL('./prepare_public_build_config.mjs', import.meta.url),
+    join(root, 'scripts', 'prepare_public_build_config.mjs'),
+  );
+  const env = {
+    ...process.env,
+    KUBUS_BUILD_PROFILE: 'web',
+    KUBUS_WEB3_ENABLED: 'true',
+    KUBUS_BACKEND_URL: 'https://api.example.test',
+    KUBUS_GOOGLE_CLIENT_ID: 'public-client',
+    KUBUS_GOOGLE_WEB_CLIENT_ID: 'public-web-client',
+    KUBUS_GOOGLE_IOS_CLIENT_ID: 'public-ios.apps.googleusercontent.com',
+  };
+  for (const [name, value] of Object.entries(overrides)) {
+    if (value === undefined) delete env[name];
+    else env[name] = value;
+  }
+  const result = spawnSync(
+    process.execPath,
+    [join(root, 'scripts', 'prepare_public_build_config.mjs')],
+    { env, encoding: 'utf8' },
+  );
+  const definesPath = join(root, '.dart_tool', 'public-build-defines.json');
+  const defines = result.status === 0
+    ? JSON.parse(readFileSync(definesPath, 'utf8'))
+    : undefined;
+  return { root, result, defines };
+}
+
+test('public build profile is required', () => {
+  const { root, result } = runPublicConfig({ KUBUS_BUILD_PROFILE: undefined });
+  try {
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /KUBUS_BUILD_PROFILE.*store.*web/i);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('public build profile accepts only store or web', () => {
+  const { root, result } = runPublicConfig({ KUBUS_BUILD_PROFILE: 'mobile' });
+  try {
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /KUBUS_BUILD_PROFILE.*store.*web/i);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+for (const value of [undefined, '', 'true', '1', 'False', ' false ', 'no']) {
+  test(`store profile requires exact KUBUS_WEB3_ENABLED=false (${String(value)})`, () => {
+    const { root, result } = runPublicConfig({
+      KUBUS_BUILD_PROFILE: 'store',
+      KUBUS_WEB3_ENABLED: value,
+    });
+    try {
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /KUBUS_WEB3_ENABLED.*exactly false/i);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
+test('store profile writes false and omits the WalletConnect project id', () => {
+  const { root, result, defines } = runPublicConfig({
+    KUBUS_BUILD_PROFILE: 'store',
+    KUBUS_WEB3_ENABLED: 'false',
+    KUBUS_WALLETCONNECT_PROJECT_ID: undefined,
+  });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(defines.KUBUS_WEB3_ENABLED, false);
+    assert.equal(Object.hasOwn(defines, 'KUBUS_WALLETCONNECT_PROJECT_ID'), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('store profile rejects a supplied WalletConnect project id', () => {
+  const { root, result } = runPublicConfig({
+    KUBUS_BUILD_PROFILE: 'store',
+    KUBUS_WEB3_ENABLED: 'false',
+    KUBUS_WALLETCONNECT_PROJECT_ID: 'configured-project',
+  });
+  try {
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /KUBUS_WALLETCONNECT_PROJECT_ID.*store/i);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('web profile explicitly keeps web3 enabled and its WalletConnect project id', () => {
+  const { root, result, defines } = runPublicConfig({
+    KUBUS_BUILD_PROFILE: 'web',
+    KUBUS_WEB3_ENABLED: 'true',
+    KUBUS_WALLETCONNECT_PROJECT_ID: 'configured-project',
+  });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(defines.KUBUS_WEB3_ENABLED, true);
+    assert.equal(defines.KUBUS_WALLETCONNECT_PROJECT_ID, 'configured-project');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

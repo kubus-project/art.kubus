@@ -7,6 +7,7 @@ import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/account_verification_provider.dart';
+import '../../../providers/wallet_provider.dart';
 import '../../../providers/web3provider.dart';
 import '../../../providers/collab_provider.dart';
 import '../../../providers/stats_provider.dart';
@@ -101,11 +102,16 @@ class _DesktopInstitutionHubScreenState
     final profileProvider = listen
         ? context.watch<ProfileProvider>()
         : context.read<ProfileProvider>();
-    final web3Provider =
-        listen ? context.watch<Web3Provider>() : context.read<Web3Provider>();
+    final walletProvider = Provider.of<WalletProvider?>(
+      context,
+      listen: listen,
+    );
+    final web3Provider = Provider.of<Web3Provider?>(context, listen: listen);
     return WalletUtils.coalesce(
       walletAddress: profileProvider.currentUser?.walletAddress,
-      wallet: web3Provider.walletAddress,
+      wallet: walletProvider?.currentWalletAddress ??
+          web3Provider?.walletAddress ??
+          '',
     );
   }
 
@@ -213,7 +219,7 @@ class _DesktopInstitutionHubScreenState
     final membership = verification.selectedMembership;
     final isApprovedInstitution = membership != null;
     final canSelfServeInstitutionPromotion =
-        membership != null && membership.canAdminister;
+        AppConfig.web3Enabled && membership != null && membership.canAdminister;
 
     final programme = <Widget>[
       if (section == DesktopInstitutionSection.create &&
@@ -412,6 +418,7 @@ class _DesktopInstitutionHubScreenState
   }
 
   Future<void> _openInstitutionPromotionFlow() async {
+    if (!AppConfig.web3Enabled) return;
     final unavailableReason = _institutionPromotionUnavailableReason();
     if (unavailableReason != null) {
       ScaffoldMessenger.of(context).showKubusSnackBar(

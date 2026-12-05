@@ -1238,6 +1238,12 @@ class CommunityService {
 
   static String _resolveWalletIdentifier(SharedPreferences prefs,
       {String? walletOverride}) {
+    if (!AppConfig.web3Enabled) {
+      final account = AccountIdentity.accountKey.trim();
+      return WalletUtils.isAccountUuid(account)
+          ? account.toLowerCase()
+          : 'guest';
+    }
     final wallet = (walletOverride ?? '').trim();
     if (wallet.isNotEmpty) return wallet.toLowerCase();
     // A walletless account is scoped by its own account id. The preferences
@@ -1254,4 +1260,10 @@ class CommunityService {
     }
     return raw.toLowerCase();
   }
+
+  @visibleForTesting
+  static String walletScopedLikesIdentifierForTesting(
+    SharedPreferences prefs,
+  ) =>
+      _resolveWalletIdentifier(prefs);
 }

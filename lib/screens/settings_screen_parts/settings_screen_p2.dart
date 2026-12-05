@@ -593,12 +593,21 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
       }
     }
     if (value) {
+      if (!AppConfig.web3Enabled && !await walletProvider.hasPin()) {
+        await _showSetPinDialog();
+      }
       final hasPin = await walletProvider.hasPin();
+      if (!mounted) return;
       if (!hasPin) {
         if (mounted) {
           ScaffoldMessenger.of(context).showKubusSnackBar(
             SnackBar(
-                content: Text(l10n.settingsConnectOrCreateWalletFirstToast)),
+              content: Text(
+                AppConfig.web3Enabled
+                    ? l10n.settingsConnectOrCreateWalletFirstToast
+                    : l10n.settingsPinSetFailedToast,
+              ),
+            ),
           );
         }
         _applyState(() => _biometricAuth = false);

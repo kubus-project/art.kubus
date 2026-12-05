@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../config/config.dart';
+import '../../features/web3/web3_entry_gate.dart';
 import '../guest_session_service.dart';
 import '../backend_api_service.dart';
 import '../account_identity.dart';
@@ -1485,6 +1486,7 @@ class TelemetryService {
   String? _screenNameForRouteName(String routeName) {
     final name = routeName.trim();
     if (name.isEmpty) return null;
+    if (!Web3EntryGate.canOpenRoute(name)) return null;
     if (name == '/' || name == '/init') return 'AppInitializer';
     if (name == '/main') return 'MainApp';
     if (name == '/sign-in') return 'SignIn';
@@ -1510,6 +1512,7 @@ class TelemetryService {
   bool _isAuthFlowScreen(String screenName, String? screenRoute) {
     final lowerName = screenName.toLowerCase();
     final lowerRoute = (screenRoute ?? '').toLowerCase();
+    if (!Web3EntryGate.canOpenRoute(lowerRoute)) return false;
     return lowerRoute.startsWith('/sign-in') ||
         lowerRoute.startsWith('/register') ||
         lowerRoute.startsWith('/connect-wallet') ||

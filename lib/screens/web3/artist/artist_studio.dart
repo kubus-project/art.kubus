@@ -17,6 +17,7 @@ import '../../../config/config.dart';
 import '../../../providers/collab_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/account_verification_provider.dart';
+import '../../../providers/wallet_provider.dart';
 import '../../../providers/web3provider.dart';
 import '../../../models/account_verification.dart';
 import '../../../models/promotion.dart';
@@ -94,6 +95,7 @@ class _ArtistStudioState extends State<ArtistStudio> {
   }
 
   Future<void> _checkOnboarding() async {
+    if (!AppConfig.web3Enabled) return;
     if (await isOnboardingNeeded(ArtistStudioOnboardingData.featureKey)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _showOnboarding();
@@ -102,6 +104,7 @@ class _ArtistStudioState extends State<ArtistStudio> {
   }
 
   void _showOnboarding() {
+    if (!AppConfig.web3Enabled) return;
     final l10n = AppLocalizations.of(context)!;
     Navigator.push(
       context,
@@ -120,11 +123,16 @@ class _ArtistStudioState extends State<ArtistStudio> {
     final profileProvider = listen
         ? context.watch<ProfileProvider>()
         : context.read<ProfileProvider>();
-    final web3Provider =
-        listen ? context.watch<Web3Provider>() : context.read<Web3Provider>();
+    final walletProvider = Provider.of<WalletProvider?>(
+      context,
+      listen: listen,
+    );
+    final web3Provider = Provider.of<Web3Provider?>(context, listen: listen);
     return WalletUtils.coalesce(
       walletAddress: profileProvider.currentUser?.walletAddress,
-      wallet: web3Provider.walletAddress,
+      wallet: walletProvider?.currentWalletAddress ??
+          web3Provider?.walletAddress ??
+          '',
     );
   }
 
@@ -145,7 +153,8 @@ class _ArtistStudioState extends State<ArtistStudio> {
     // or cached flag is consulted, and an institution membership never blocks it.
     final verification = context.watch<AccountVerificationProvider>();
     final isApprovedArtist = verification.isArtist;
-    final canSelfServeArtistPromotion = isApprovedArtist;
+    final canSelfServeArtistPromotion =
+        AppConfig.web3Enabled && isApprovedArtist;
 
     // Build pages list - Exhibitions tab is optional based on feature flag
     final exhibitionsEnabled = AppConfig.isFeatureEnabled('exhibitions');
@@ -159,7 +168,8 @@ class _ArtistStudioState extends State<ArtistStudio> {
         onArtworkCreated: () => _setSelectedIndex(0),
         onCollectionCreated: () => _setSelectedIndex(0),
         onOpenArtworkCreator: widget.onOpenArtworkCreator,
-        onOpenCollectionCreator: widget.onOpenCollectionCreator,
+        onOpenCollectionCreator:
+            AppConfig.web3Enabled ? widget.onOpenCollectionCreator : null,
         onOpenExhibitionCreator: widget.onOpenExhibitionCreator,
       ),
       if (exhibitionsEnabled)
@@ -179,14 +189,15 @@ class _ArtistStudioState extends State<ArtistStudio> {
               // No title: the dashboard header below is the page title
               // (and carries any Lab marker). The bar holds actions only.
               actions: [
-                TopBarIcon(
-                  tooltip: l10n.artistCreatorHelpTitle,
-                  icon: Icon(
-                    Icons.help_outline,
-                    color: Theme.of(context).colorScheme.onSurface,
+                if (AppConfig.web3Enabled)
+                  TopBarIcon(
+                    tooltip: l10n.artistCreatorHelpTitle,
+                    icon: Icon(
+                      Icons.help_outline,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                    onPressed: _showOnboarding,
                   ),
-                  onPressed: _showOnboarding,
-                ),
                 if (AppConfig.isFeatureEnabled('collabInvites'))
                   Consumer<CollabProvider>(
                     builder: (context, collabProvider, _) {
@@ -391,6 +402,7 @@ class _ArtistStudioState extends State<ArtistStudio> {
   Future<void> debugOpenProfilePromotionFlow() => _openProfilePromotionFlow();
 
   Future<void> _openProfilePromotionFlow() async {
+    if (!AppConfig.web3Enabled) return;
     final l10n = AppLocalizations.of(context)!;
     final unavailableReason = _artistPromotionUnavailableReason();
     if (unavailableReason != null) {

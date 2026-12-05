@@ -9,6 +9,7 @@ import 'backend_api_service.dart';
 import 'account_cache_store.dart';
 import 'account_identity.dart';
 import 'profile_package_mutation_tracker.dart';
+import 'stored_wallet_address.dart';
 import 'stats_api_service.dart';
 import 'achievement_service.dart' as achievement_svc;
 import '../utils/media_url_resolver.dart';
@@ -263,12 +264,7 @@ class UserService {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      final stored = (prefs.getString(PreferenceKeys.walletAddress) ??
-              prefs.getString('wallet_address') ??
-              prefs.getString('wallet') ??
-              prefs.getString('walletAddress') ??
-              '')
-          .trim();
+      final stored = StoredWalletAddress.read(prefs) ?? '';
       if (stored.isEmpty) return false;
       return WalletUtils.equals(stored, normalizedTarget);
     } catch (_) {
@@ -279,17 +275,15 @@ class UserService {
   static Future<String> _activeWalletAddressFromPrefs() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      return WalletUtils.canonical(
-        prefs.getString(PreferenceKeys.walletAddress) ??
-            prefs.getString('wallet_address') ??
-            prefs.getString('wallet') ??
-            prefs.getString('walletAddress') ??
-            '',
-      );
+      return WalletUtils.canonical(StoredWalletAddress.read(prefs) ?? '');
     } catch (_) {
       return '';
     }
   }
+
+  @visibleForTesting
+  static Future<String> activeWalletAddressFromPrefsForTesting() =>
+      _activeWalletAddressFromPrefs();
 
   static String _followingKeyForWallet(String walletAddress) {
     final canonical = WalletUtils.canonical(walletAddress);

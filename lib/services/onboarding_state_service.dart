@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/config.dart';
+import '../models/protected_action_requirements.dart';
 import '../utils/wallet_utils.dart';
 import 'guest_session_service.dart';
 
@@ -77,7 +78,9 @@ class OnboardingStateService {
     final keys = prefs
         .getKeys()
         .where(
-          (key) => key == baseKey || key.startsWith('$baseKey:'),
+          (key) =>
+              (key == baseKey || key.startsWith('$baseKey:')) &&
+              (AppConfig.web3Enabled || !key.startsWith('$baseKey:wallet:')),
         )
         .toList(growable: false);
     for (final key in keys) {
@@ -90,6 +93,9 @@ class OnboardingStateService {
     String? scopeKey,
   }) async {
     final normalizedScope = (scopeKey ?? '').trim();
+    if (!AppConfig.web3Enabled && normalizedScope.startsWith('wallet:')) {
+      return;
+    }
     if (normalizedScope.isEmpty) {
       await prefs.remove(PreferenceKeys.pendingAuthOnboarding);
       return;
@@ -104,7 +110,8 @@ class OnboardingStateService {
     String? walletAddress,
     String? userId,
   }) {
-    final canonicalWallet = WalletUtils.canonical(walletAddress);
+    final canonicalWallet =
+        AppConfig.web3Enabled ? WalletUtils.canonical(walletAddress) : '';
     if (canonicalWallet.isNotEmpty) {
       return 'wallet:$canonicalWallet';
     }
@@ -143,7 +150,7 @@ class OnboardingStateService {
       p,
       scopeKey: authOnboardingScopeKey,
     );
-    await p.remove(capabilityScopeKey);
+    await clearCapabilityScope(prefs: p);
     // A user who finished onboarding (created/linked an account) is no longer a
     // guest; subsequent launches use the normal returning-user flow.
     await GuestSessionService.clearGuestMode(prefs: p);
@@ -166,7 +173,7 @@ class OnboardingStateService {
     await p.setBool(PreferenceKeys.hasSeenWelcome, false);
     await p.setBool(PreferenceKeys.isFirstLaunch, true);
     await _clearPendingAuthOnboardingKeys(p);
-    await p.remove(capabilityScopeKey);
+    await clearCapabilityScope(prefs: p);
   }
 
   /// Remembers the capability scope of the journey that is starting.
@@ -176,12 +183,24 @@ class OnboardingStateService {
   }) async {
     final normalized = scope.trim();
     if (normalized.isEmpty) return;
+    if (!AppConfig.web3Enabled &&
+        ProtectedActionRequirements.fromStorage(normalized)?.requiresWallet ==
+            true) {
+      return;
+    }
     final p = prefs ?? await SharedPreferences.getInstance();
     await p.setString(capabilityScopeKey, normalized);
   }
 
   static Future<void> clearCapabilityScope({SharedPreferences? prefs}) async {
     final p = prefs ?? await SharedPreferences.getInstance();
+    if (!AppConfig.web3Enabled &&
+        ProtectedActionRequirements.fromStorage(
+              p.getString(capabilityScopeKey) ?? '',
+            )?.requiresWallet ==
+            true) {
+      return;
+    }
     await p.remove(capabilityScopeKey);
   }
 
@@ -193,6 +212,11 @@ class OnboardingStateService {
   static String? capabilityScopeSync(SharedPreferences prefs) {
     final scope = (prefs.getString(capabilityScopeKey) ?? '').trim();
     if (scope.isEmpty) return null;
+    if (!AppConfig.web3Enabled &&
+        ProtectedActionRequirements.fromStorage(scope)?.requiresWallet ==
+            true) {
+      return null;
+    }
     final hasPendingJourney =
         (prefs.getBool(_pendingEmailVerificationKey) ?? false) ||
             hasAnyPendingAuthOnboardingSync(prefs) ||
@@ -213,6 +237,9 @@ class OnboardingStateService {
     final base = PreferenceKeys.pendingAuthOnboarding;
     for (final key in prefs.getKeys()) {
       if (key != base && !key.startsWith('$base:')) continue;
+      if (!AppConfig.web3Enabled && key.startsWith('$base:wallet:')) {
+        continue;
+      }
       final value = prefs.get(key);
       if (value == true) return true;
     }
@@ -336,6 +363,9 @@ class OnboardingStateService {
     String? scopeKey,
   }) {
     final normalizedScope = (scopeKey ?? '').trim();
+    if (!AppConfig.web3Enabled && normalizedScope.startsWith('wallet:')) {
+      return false;
+    }
     if (normalizedScope.isNotEmpty) {
       final scopedKey =
           _scopedKey(PreferenceKeys.pendingAuthOnboarding, normalizedScope);
@@ -360,6 +390,9 @@ class OnboardingStateService {
   }) async {
     final p = prefs ?? await SharedPreferences.getInstance();
     final normalizedScope = (scopeKey ?? '').trim();
+    if (!AppConfig.web3Enabled && normalizedScope.startsWith('wallet:')) {
+      return;
+    }
     await p.setBool(
         _scopedKey(PreferenceKeys.pendingAuthOnboarding, scopeKey), true);
     if (normalizedScope.isNotEmpty) {
@@ -381,7 +414,7 @@ class OnboardingStateService {
       await _clearPendingAuthOnboardingForScope(p, scopeKey: normalizedScope);
     }
     // The scope describes the pending journey; without one it is meaningless.
-    await p.remove(capabilityScopeKey);
+    await clearCapabilityScope(prefs: p);
   }
 
   static bool hasActiveGoogleOnboardingRegistrationGuardSync(
@@ -439,6 +472,7 @@ class OnboardingStateService {
     SharedPreferences prefs, {
     DateTime? now,
   }) {
+    if (!AppConfig.web3Enabled) return false;
     final active = prefs.getBool(onboardingAccountLinkInProgressKey) ?? false;
     if (!active) return false;
     final startedAtMs = prefs.getInt(onboardingAccountLinkStartedAtKey) ?? 0;
@@ -457,6 +491,7 @@ class OnboardingStateService {
   }
 
   static String? accountLinkGuardUserIdSync(SharedPreferences prefs) {
+    if (!AppConfig.web3Enabled) return null;
     final userId =
         (prefs.getString(onboardingAccountLinkUserIdKey) ?? '').trim();
     return userId.isEmpty ? null : userId;
@@ -466,6 +501,7 @@ class OnboardingStateService {
     SharedPreferences? prefs,
     required String userId,
   }) async {
+    if (!AppConfig.web3Enabled) return;
     final p = prefs ?? await SharedPreferences.getInstance();
     await p.setBool(onboardingAccountLinkInProgressKey, true);
     await p.setString(onboardingAccountLinkUserIdKey, userId.trim());
@@ -478,6 +514,7 @@ class OnboardingStateService {
   static Future<void> clearAccountLinkGuard({
     SharedPreferences? prefs,
   }) async {
+    if (!AppConfig.web3Enabled) return;
     final p = prefs ?? await SharedPreferences.getInstance();
     await p.remove(onboardingAccountLinkInProgressKey);
     await p.remove(onboardingAccountLinkUserIdKey);

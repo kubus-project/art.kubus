@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'account_wallet_link_service.dart';
 import 'backend_api_service.dart';
 import 'wallet_session_sync_dependencies.dart';
+import '../config/config.dart';
 
 class WalletSessionSyncService {
   const WalletSessionSyncService();
@@ -67,6 +68,7 @@ class WalletSessionSyncService {
     Future<Object?> Function(String walletAddress)? syncBackendWallet,
     Future<Map<String, dynamic>> Function()? fetchAuthenticatedProfile,
   }) async {
+    if (!AppConfig.web3Enabled) return;
     final normalizedWallet = walletAddress.trim();
     if (normalizedWallet.isEmpty ||
         normalizedWallet.toLowerCase().startsWith('linked_auth:')) {

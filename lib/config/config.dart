@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart' as foundation;
 
+import 'build_features.dart';
+
 /// Production-ready configuration for art.kubus app
 /// Manages feature flags, debug settings, and environment configuration
 class AppConfig {
@@ -17,7 +19,7 @@ class AppConfig {
   // ===========================================
 
   /// Use real blockchain connections by default
-  static const bool useRealBlockchain = true;
+  static const bool useRealBlockchain = web3Enabled;
 
   /// Community features
   static const bool enableLiking = true;
@@ -86,16 +88,17 @@ class AppConfig {
   );
 
   /// Web3 and Marketplace features
-  static const bool enableWeb3 = true;
-  static const bool enableMarketplace = true;
-  static const bool enableNFTMinting = true;
+  static const bool web3Enabled = BuildFeatures.web3Enabled;
+  static const bool enableWeb3 = web3Enabled;
+  static const bool enableMarketplace = web3Enabled;
+  static const bool enableNFTMinting = web3Enabled;
   static const bool enableEvents = true;
   static const bool enableExhibitions = true;
-  static const bool enableCollections = true;
+  static const bool enableCollections = web3Enabled;
   static const bool enableInstitutions = true;
-  static const bool enableDAO = true;
-  static const bool enableDaoOnchainTreasury = true;
-  static const bool enableWalletConnect = true;
+  static const bool enableDAO = web3Enabled;
+  static const bool enableDaoOnchainTreasury = web3Enabled;
+  static const bool enableWalletConnect = web3Enabled;
   static const bool enableEmailAuth = true;
   static const bool enableGoogleAuth = true;
   static const bool enablePasskeySignIn = true;
@@ -105,14 +108,15 @@ class AppConfig {
   static const bool enableMultiAuthEntry = true;
   static const bool enforceWalletOnboarding =
       false; // Don't force wallet during onboarding - let users set it up when needed
-  static const bool enableWalletBackupOnboarding = true;
-  static const bool enableEncryptedWalletBackup = true;
-  static const bool enableWalletBackupPasskeyWeb = true;
-  static const bool enableWalletSettlements = true;
+  static const bool enableWalletBackupOnboarding = web3Enabled;
+  static const bool enableEncryptedWalletBackup = web3Enabled;
+  static const bool enableWalletBackupPasskeyWeb = web3Enabled;
+  static const bool enableWalletSettlements = web3Enabled;
   static const bool enableAvailabilityNodes = true;
 
-  /// Token swaps are intentionally disabled at the app surface for now.
-  static const bool enableTokenSwap = false;
+  /// Token swaps remain off until separately implemented and accepted.
+  static const bool _tokenSwapAvailable = false;
+  static const bool enableTokenSwap = web3Enabled && _tokenSwapAvailable;
 
   /// AR and Camera features
   static const bool enableARViewer = true;
@@ -226,10 +230,10 @@ class AppConfig {
   static const bool enableCollabInviteNotifications = true;
 
   /// Season 0 beta program
-  static const bool enableSeason0 = true;
+  static const bool enableSeason0 = web3Enabled;
 
   /// Labs section (advanced Web3 surfaces: marketplace/minting/DAO terminology)
-  static const bool enableLabs = true;
+  static const bool enableLabs = web3Enabled;
 
   /// Analytics and tracking
   static const bool enableAnalytics = bool.fromEnvironment(
@@ -347,12 +351,15 @@ class AppConfig {
   static const bool enableIPFS = false; // Future feature
 
   /// Blockchain networks
-  static const String defaultNetwork = isDevelopment ? 'goerli' : 'mainnet';
-  static const Map<String, String> rpcUrls = {
-    'mainnet': 'https://mainnet.infura.io/v3/',
-    'goerli': 'https://goerli.infura.io/v3/',
-    'polygon': 'https://polygon-rpc.com/',
-  };
+  static const String defaultNetwork =
+      web3Enabled ? (isDevelopment ? 'goerli' : 'mainnet') : '';
+  static const Map<String, String> rpcUrls = web3Enabled
+      ? <String, String>{
+          'mainnet': 'https://mainnet.infura.io/v3/',
+          'goerli': 'https://goerli.infura.io/v3/',
+          'polygon': 'https://polygon-rpc.com/',
+        }
+      : <String, String>{};
 
   // ===========================================
   // CONTENT AND MEDIA SETTINGS

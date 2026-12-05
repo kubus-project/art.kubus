@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/community_hub_provider.dart';
 import '../../widgets/community/community_compose_intent_resumer.dart';
@@ -12,6 +11,7 @@ import '../../providers/app_mode_provider.dart';
 import '../../services/user_service.dart';
 import '../../services/account_cache_store.dart';
 import '../../services/backend_api_service.dart';
+import '../../services/stored_wallet_address.dart';
 import '../../models/user.dart';
 import '../../models/conversation.dart';
 import '../../core/conversation_navigator.dart';
@@ -73,8 +73,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
     );
     Future(() async {
       try {
-        final wallet = profileProvider.currentUser?.walletAddress ??
-            (await SharedPreferences.getInstance()).getString('wallet_address');
+        final wallet = await StoredWalletAddress.forProfileStartup(
+          profileProvider.currentUser?.walletAddress,
+        );
         if (wallet != null && wallet.isNotEmpty) {
           // If we don't have a cached entry for any displayed participant, initialize persisted cache
           final cached = UserService.getCachedUser(wallet);

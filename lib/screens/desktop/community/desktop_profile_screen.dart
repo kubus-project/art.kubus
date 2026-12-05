@@ -22,6 +22,7 @@ import '../../../providers/stats_provider.dart';
 import '../../../providers/community_interactions_provider.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../services/profile_package_service.dart';
+import '../../../services/stored_wallet_address.dart';
 import '../../../services/account_identity.dart';
 import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart';
@@ -833,7 +834,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     bool isInstitution,
   ) {
     final user = profileProvider.currentUser;
-    final web3Provider = Provider.of<Web3Provider>(context);
+    final web3Provider = Provider.of<Web3Provider?>(context);
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
     final coverImageUrl = MediaUrlResolver.resolveDisplayUrl(user?.coverImage);
@@ -899,9 +900,9 @@ class _ProfileScreenState extends State<ProfileScreen>
             ),
             // A wallet is optional: an account without one shows nothing here
             // instead of a prompt to connect one.
-            if (web3Provider.hasWalletIdentity)
+            if (web3Provider?.hasWalletIdentity ?? false)
               Text(
-                web3Provider.formatAddress(web3Provider.walletAddress),
+                web3Provider!.formatAddress(web3Provider.walletAddress),
                 style: KubusTextStyles.detailCaption.copyWith(
                   fontFamily: 'RobotoMono',
                   color: roles.foregroundSubtle,
@@ -1798,12 +1799,13 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   Future<String?> _resolveCurrentWallet() async {
+    if (!AppConfig.web3Enabled) return null;
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
     final wallet = profileProvider.currentUser?.walletAddress;
     if (wallet != null && wallet.isNotEmpty) return wallet;
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('wallet_address');
+    return StoredWalletAddress.read(prefs);
   }
 
   Future<List<CommunityPost>> _loadUserPosts({String? walletOverride}) async {
@@ -1976,9 +1978,10 @@ class _ProfileScreenState extends State<ProfileScreen>
   Future<void> _refreshProfileAfterEdit() async {
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
-    final web3Provider = Provider.of<Web3Provider>(context, listen: false);
-    final wallet = web3Provider.walletAddress.trim();
-    final hasWallet = web3Provider.hasWalletIdentity && wallet.isNotEmpty;
+    final web3Provider = Provider.of<Web3Provider?>(context, listen: false);
+    final wallet = (web3Provider?.walletAddress ?? '').trim();
+    final hasWallet =
+        (web3Provider?.hasWalletIdentity ?? false) && wallet.isNotEmpty;
     // A wallet is optional: an email/Google account reloads by its session.
     if (!hasWallet && !profileProvider.isSignedIn) {
       return;

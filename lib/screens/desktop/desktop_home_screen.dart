@@ -39,6 +39,7 @@ import '../../widgets/home/home_promotion_rail.dart';
 import '../../widgets/profile_identity_summary.dart';
 import '../../utils/app_animations.dart';
 import '../../utils/activity_navigation.dart';
+import '../../features/web3/web3_entry_gate.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -713,7 +714,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
 
   Widget _buildHeader() {
     final profileProvider = Provider.of<ProfileProvider>(context);
-    final web3Provider = Provider.of<Web3Provider>(context);
+    final web3Provider = Provider.of<Web3Provider?>(context);
     final user = profileProvider.currentUser;
     final themeProvider = Provider.of<ThemeProvider>(context);
     final l10n = AppLocalizations.of(context)!;
@@ -729,7 +730,11 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
     // Same live network pill as mobile home: label from the provider and
     // theme-role colors instead of a hardcoded orange DEVNET badge.
     final scheme = Theme.of(context).colorScheme;
-    final networkName = web3Provider.currentNetwork.trim();
+    final networkName = web3Provider?.currentNetwork.trim() ?? '';
+    final walletAddress = web3Provider?.walletAddress ?? '';
+    final formattedWalletAddress = walletAddress.length > 10
+        ? '${walletAddress.substring(0, 6)}...${walletAddress.substring(walletAddress.length - 4)}'
+        : walletAddress;
     final networkLabel = networkName.isEmpty
         ? l10n.commonNotAvailableShort
         : networkName.toUpperCase();
@@ -762,7 +767,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
                             color: Theme.of(context).colorScheme.onSurface,
                           ),
                           compact: false,
-                          footer: user != null && web3Provider.hasWalletIdentity
+                          footer: user != null && walletAddress.isNotEmpty
                               ? Wrap(
                                   spacing: KubusSpacing.sm,
                                   runSpacing: KubusSpacing.xxs,
@@ -774,9 +779,8 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
                                         borderRadius: BorderRadius.circular(
                                           KubusRadius.sm,
                                         ),
-                                        onTap: () => _copyWalletAddress(
-                                          web3Provider.walletAddress,
-                                        ),
+                                        onTap: () =>
+                                            _copyWalletAddress(walletAddress),
                                         child: Padding(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: KubusSpacing.xxs,
@@ -786,9 +790,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               Text(
-                                                web3Provider.formatAddress(
-                                                  web3Provider.walletAddress,
-                                                ),
+                                                formattedWalletAddress,
                                                 style: KubusTextStyles
                                                     .screenSubtitle
                                                     .copyWith(
@@ -1212,22 +1214,30 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
   }
 
   String _indexToRoute(int index) {
+    final String route;
     switch (index) {
       case 1:
-        return '/explore';
+        route = '/explore';
+        break;
       case 2:
-        return '/community';
+        route = '/community';
+        break;
       case 3:
-        return '/artist-studio';
+        route = '/artist-studio';
+        break;
       case 4:
-        return '/institution';
+        route = '/institution';
+        break;
       case 5:
-        return '/governance';
+        route = '/governance';
+        break;
       case 6:
-        return '/marketplace';
+        route = '/marketplace';
+        break;
       default:
-        return '/home';
+        route = '/home';
     }
+    return Web3EntryGate.failClosedDestination(route) ?? route;
   }
 
   String _indexToKey(int index) {

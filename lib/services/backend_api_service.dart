@@ -894,6 +894,10 @@ class BackendApiService
     bool persist = true,
     int? expectedAuthSessionEpoch,
   }) {
+    if (!AppConfig.web3Enabled) {
+      _preferredWalletCanonical = null;
+      return;
+    }
     if (expectedAuthSessionEpoch != null &&
         expectedAuthSessionEpoch != _authSessionEpoch) {
       return;
@@ -934,6 +938,7 @@ class BackendApiService
   }
 
   String? _tryExtractWalletFromToken(String? token) {
+    if (!AppConfig.web3Enabled) return null;
     final t = (token ?? '').trim();
     if (t.isEmpty) return null;
     final payload = _tryDecodeJwtPayload(t);
@@ -982,7 +987,9 @@ class BackendApiService
       return AuthSignInMethod.email;
     }
     if (provider.contains('wallet') || provider.contains('solana')) {
-      return AuthSignInMethod.wallet;
+      return AppConfig.web3Enabled
+          ? AuthSignInMethod.wallet
+          : AuthSignInMethod.unknown;
     }
     if (provider.contains('passkey')) {
       return AuthSignInMethod.passkey;
@@ -1006,6 +1013,10 @@ class BackendApiService
     AuthSignInMethod method, {
     int? sessionEpoch,
   }) async {
+    if (!AppConfig.web3Enabled && method == AuthSignInMethod.wallet) {
+      _signInMethod = AuthSignInMethod.unknown;
+      return;
+    }
     final epoch = sessionEpoch ?? _authSessionEpoch;
     final value = _authSignInMethodToStorageValue(method);
     if (epoch == _authSessionEpoch) _signInMethod = method;
@@ -1023,6 +1034,7 @@ class BackendApiService
   }
 
   Future<AuthSignInMethod> getLastSignInMethod() async {
+    if (!AppConfig.web3Enabled) return AuthSignInMethod.unknown;
     try {
       final prefs = await SharedPreferences.getInstance();
       final stored = _authSignInMethodFromStorageValue(
@@ -3363,14 +3375,22 @@ class BackendApiService
     required String signature,
     required String message,
     int? expectedEpoch,
-  }) =>
-      _backendApiLoginWithWallet(
-        this,
-        walletAddress: walletAddress,
-        signature: signature,
-        message: message,
-        expectedEpoch: expectedEpoch,
+  }) async {
+    if (!AppConfig.web3Enabled) {
+      throw const BackendApiRequestException(
+        statusCode: 501,
+        path: '/api/auth/login',
+        body: 'Wallet sign-in is unavailable in this build.',
       );
+    }
+    return _backendApiLoginWithWallet(
+      this,
+      walletAddress: walletAddress,
+      signature: signature,
+      message: message,
+      expectedEpoch: expectedEpoch,
+    );
+  }
 
   /// Register with email + password.
   ///
@@ -3867,6 +3887,7 @@ class BackendApiService
   /// Returns wallet claim from current auth token, if present.
   /// This only reads explicit wallet claims and intentionally ignores `id/sub`.
   String? getCurrentAuthWalletAddress() {
+    if (!AppConfig.web3Enabled) return null;
     final claims = getCurrentAuthTokenClaims();
     if (claims == null) return null;
     final wallet = (claims['walletAddress'] ??
@@ -6545,7 +6566,7 @@ class BackendApiService
   /// POST /api/ar/:artworkId/marker/autogenerate
   Future<Map<String, dynamic>?> autogenerateArMarker({
     required String artworkId,
-    required String walletAddress,
+    required String? walletAddress,
     String? subjectColor,
     int? markerSizePx,
     bool regenerate = false,
@@ -6587,7 +6608,7 @@ class BackendApiService
   /// POST /api/ar/:artworkId/marker/upload (multipart: file)
   Future<Map<String, dynamic>?> uploadArMarker({
     required String artworkId,
-    required String walletAddress,
+    required String? walletAddress,
     required List<int> fileBytes,
     required String fileName,
   }) async {
@@ -6632,7 +6653,7 @@ class BackendApiService
   /// PUT /api/ar/:arConfigId
   Future<Map<String, dynamic>?> updateArConfig({
     required String arConfigId,
-    required String walletAddress,
+    required String? walletAddress,
     String? status,
     Map<String, dynamic>? markerMeta,
   }) async {

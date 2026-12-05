@@ -157,7 +157,7 @@ class KubusStatusPanel extends StatelessWidget {
   const KubusStatusPanel({
     super.key,
     required this.title,
-    required this.description,
+    this.description,
     this.statusLabel,
     this.tone = KubusStatusTone.neutral,
     this.isLoading = false,
@@ -171,7 +171,7 @@ class KubusStatusPanel extends StatelessWidget {
   });
 
   final String title;
-  final String description;
+  final String? description;
   final String? statusLabel;
   final KubusStatusTone tone;
   final bool isLoading;
@@ -207,13 +207,15 @@ class KubusStatusPanel extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: KubusSpacing.xxs),
-          Text(
-            description,
-            style: KubusTextStyles.detailCaption.copyWith(
-              color: roles.foregroundMuted,
+          if (description != null && description!.trim().isNotEmpty) ...[
+            const SizedBox(height: KubusSpacing.xxs),
+            Text(
+              description!,
+              style: KubusTextStyles.detailCaption.copyWith(
+                color: roles.foregroundMuted,
+              ),
             ),
-          ),
+          ],
           if (statusLabel != null || isLoading) ...[
             const SizedBox(height: KubusSpacing.sm),
             Wrap(
