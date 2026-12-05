@@ -113,8 +113,8 @@ void main() {
   });
 
   testWidgets(
-      'without a membership the creator names a location source, '
-      'not an institution owner (EN)', (tester) async {
+      'without membership the creator says institutions are unavailable (EN)',
+      (tester) async {
     final errors = await _pump(
       tester,
       locale: const Locale('en'),
@@ -122,13 +122,14 @@ void main() {
     );
     expect(errors, isEmpty);
     expect(
-      find.text('No location source is available for this event yet.'),
+      find.text('There are no institutions to choose from for this event.'),
       findsOneWidget,
     );
     expect(_visibleTexts(tester).where(_ownershipClaim.hasMatch), isEmpty);
   });
 
-  testWidgets('without a membership the creator is truthful in Slovenian',
+  testWidgets(
+      'without membership the creator says institutions are unavailable in Slovenian',
       (tester) async {
     final errors = await _pump(
       tester,
@@ -137,28 +138,26 @@ void main() {
     );
     expect(errors, isEmpty);
     expect(
-      find.text('Za ta dogodek še ni na voljo vira lokacije.'),
+      find.text('Za ta dogodek ni na voljo nobene institucije.'),
       findsOneWidget,
     );
     expect(_visibleTexts(tester).where(_ownershipClaim.hasMatch), isEmpty);
   });
 
-  testWidgets('a membership offers a location source selector (EN)',
-      (tester) async {
+  testWidgets('a membership offers a map location label (EN)', (tester) async {
     final errors = await _pump(
       tester,
       locale: const Locale('en'),
       withMembership: true,
     );
     expect(errors, isEmpty);
-    expect(find.text('Location source'), findsWidgets);
+    expect(find.text('Event location on the map'), findsWidgets);
     expect(find.text('Institution'), findsNothing);
     expect(_visibleTexts(tester).where(_ownershipClaim.hasMatch), isEmpty);
   });
 
-  testWidgets(
-      'the readiness note says where coordinates come from and that '
-      'no institution link is stored (EN)', (tester) async {
+  testWidgets('the readiness note uses the approved map placement wording (EN)',
+      (tester) async {
     final errors = await _pump(
       tester,
       locale: const Locale('en'),
@@ -168,8 +167,8 @@ void main() {
     expect(errors, isEmpty);
     expect(
       find.text(
-        'Coordinates are taken from Kubus Gallery. The event is saved under '
-        'your account; linking events to institutions is not supported yet.',
+        "We'll use Kubus Gallery only to place your event on the map. "
+        'The event will be saved to your account.',
       ),
       findsOneWidget,
     );
@@ -177,7 +176,9 @@ void main() {
     expect(_visibleTexts(tester).where(_ownershipClaim.hasMatch), isEmpty);
   });
 
-  testWidgets('the readiness note is truthful in Slovenian', (tester) async {
+  testWidgets(
+      'the readiness note uses the approved map placement wording in Slovenian',
+      (tester) async {
     final errors = await _pump(
       tester,
       locale: const Locale('sl'),
@@ -187,8 +188,8 @@ void main() {
     expect(errors, isEmpty);
     expect(
       find.text(
-        'Koordinate so povzete po ustanovi Kubus Gallery. Dogodek se shrani '
-        'pod tvojim računom; povezovanje dogodkov z ustanovami še ni podprto.',
+        'Za dogodek uporabimo le lokacijo izbrane institucije (Kubus Gallery). '
+        'Dogodek bo shranjen v tvojem računu.',
       ),
       findsOneWidget,
     );

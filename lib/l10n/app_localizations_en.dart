@@ -8147,10 +8147,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventCreatorNoInstitutionAvailableMessage =>
-      'No location source is available for this event yet.';
+      'There are no institutions to choose from for this event.';
 
   @override
-  String get eventCreatorInstitutionLabel => 'Location source';
+  String get eventCreatorInstitutionLabel => 'Event location on the map';
 
   @override
   String get eventCreatorSelectDateLabel => 'Select date';
@@ -8338,11 +8338,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventCreatorNoInstitutionAvailableToast =>
-      'No location source is available for this event';
+      'No institutions to choose from';
 
   @override
   String get eventCreatorSelectedInstitutionNotFoundToast =>
-      'Selected location source not found';
+      'That institution is no longer available';
 
   @override
   String get eventCreatorEndTimeAfterStartToast =>
@@ -8392,16 +8392,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventCreatorHelpTooltip => 'Help';
 
   @override
-  String get eventCreatorReadyInstitutionLabel => 'Location source';
+  String get eventCreatorReadyInstitutionLabel => 'Event location on the map';
 
   @override
   String eventCreatorReadyInstitutionComplete(Object institutionName) {
-    return 'Coordinates are taken from $institutionName. The event is saved under your account; linking events to institutions is not supported yet.';
+    return 'We\'ll use $institutionName only to place your event on the map. The event will be saved to your account.';
   }
 
   @override
   String get eventCreatorReadyInstitutionPending =>
-      'Choose a location source first.';
+      'Choose an institution to place your event on the map.';
 
   @override
   String get eventCreatorReadyBasicsLabel => 'Basics complete';
@@ -8981,7 +8981,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopInstitutionCreateEventSubtitle =>
-      'Schedule and publish events';
+      'Save a draft or publish an event';
 
   @override
   String get desktopInstitutionCreateExhibitionSubtitle =>
@@ -9046,7 +9046,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventManagerSubtitle =>
-      'Browse events and manage the ones you can edit';
+      'Browse public events. Edit or delete the ones you can manage.';
 
   @override
   String get eventManagerStatTotalEvents => 'Total events';
@@ -18578,14 +18578,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get institutionDetailStatVisitors => 'Visitors';
-
-  @override
-  String get institutionDetailNoEventsTitle =>
-      'Institution events are not linked yet';
-
-  @override
-  String get institutionDetailNoEventsDescription =>
-      'Events can be browsed separately, but the service does not currently link events to institution profiles.';
 
   @override
   String get institutionDetailFallbackTitle => 'Institution';
