@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -25,6 +33,28 @@ import {
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const workflow = (name) => readFileSync(resolve(repositoryRoot, '.github/workflows', name), 'utf8');
+
+function extractStoreBuildArgs(content, platform, defineFile) {
+  const command = platform === 'android' ? 'flutter build apk' : 'flutter build ipa';
+  const commandIndex = content.indexOf(`${command} "${'${build_args[@]}'}"`);
+  assert.ok(commandIndex >= 0, `${platform} Flutter build command exists`);
+  const argsStart = content.lastIndexOf('build_args=(', commandIndex);
+  const argsEnd = content.indexOf(')', argsStart);
+  assert.ok(argsStart >= 0 && argsEnd > argsStart, `${platform} build_args array exists`);
+  const block = content.slice(argsStart + 'build_args=('.length, argsEnd);
+  const args = block.split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => line.startsWith('"') && line.endsWith('"') ? line.slice(1, -1) : line)
+    .map((argument) => argument
+      .replace(/\$\{\{\s*steps\.metadata\.outputs\.version\s*\}\}/g, '0.8.8')
+      .replace(/\$\{\{\s*steps\.metadata\.outputs\.build_number\s*\}\}/g, '263390001')
+      .replace('.dart_tool/public-build-defines.json', defineFile));
+  const validationCommand = content.slice(argsStart, commandIndex);
+  assert.match(validationCommand, /node scripts\/assert_store_build_define\.mjs "\$\{build_args\[@\]\}"/);
+  assert.ok(content.slice(commandIndex).startsWith(`${command} "\${build_args[@]}"`));
+  return args;
+}
 // Evaluates the `required` job's name expression in pr-validation.yml for a given tier output, as
 // the Actions runner does: `${{ needs.changes.outputs.tier == 'draft' && 'A' || 'B' }}`. The
 // accepted shape is deliberately narrow so a rewrite of the expression has to update this contract.
@@ -227,14 +257,69 @@ test('manual store workflow builds checked artifacts without store credentials o
   assert.match(android, /keytool -genkeypair/);
   assert.match(android, /ANDROID_KEYSTORE_PASSWORD=/);
   assert.match(android, /Record packaged native library 16 KB alignment/);
-  assert.match(android, /app-release\.scan-report\.json/);
+  assert.match(android, /node scripts\/scan_store_artifact\.mjs build\/app\/outputs\/flutter-apk\/app-release\.apk > release\/android\/app-release\.scan-report\.json/);
+  assert.match(android, /release\/android\/app-release\.scan-report\.json/);
   assert.match(android, /app-release\.apk\.sha256/);
   assert.match(android, /SCAN_OUTCOME/);
   assert.match(android, /rm -f "\$RUNNER_TEMP\/kubus-store-test\.p12"/);
+  const ios = content.slice(content.indexOf('\n  ios:'));
+  assert.match(ios, /report="\$\{ipa%\.ipa\}\.scan-report\.json"/);
+  assert.match(ios, /node scripts\/scan_store_artifact\.mjs "\$ipa" > "\$report"/);
+  assert.match(ios, /path: release\/ios-unsigned/);
   assert.match(content, /EVENT_REF.*github\.ref/);
   assert.match(content, /refs\/heads\/integration\/\*/);
   assert.match(content, /source_ref must be a v\* tag, dev or master/);
   assert.doesNotMatch(content, /GRADLE_USER_HOME/);
+});
+
+test('store config writer output passes the exact Android and iOS workflow guard arguments', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kubus-store-build-define-e2e-'));
+  try {
+    mkdirSync(join(root, 'scripts'), { recursive: true });
+    mkdirSync(join(root, 'ios', 'Flutter'), { recursive: true });
+    copyFileSync(new URL('../prepare_public_build_config.mjs', import.meta.url),
+      join(root, 'scripts/prepare_public_build_config.mjs'));
+    copyFileSync(new URL('../assert_store_build_define.mjs', import.meta.url),
+      join(root, 'scripts/assert_store_build_define.mjs'));
+
+    const env = {
+      ...process.env,
+      KUBUS_BUILD_PROFILE: 'store',
+      KUBUS_WEB3_ENABLED: 'false',
+      KUBUS_BACKEND_URL: 'https://api.example.test',
+      KUBUS_GOOGLE_CLIENT_ID: 'fake-public-client',
+      KUBUS_GOOGLE_WEB_CLIENT_ID: 'fake-public-web-client',
+      KUBUS_GOOGLE_IOS_CLIENT_ID: 'fake-ios.apps.googleusercontent.com',
+    };
+    for (const name of [
+      'KUBUS_WALLETCONNECT_PROJECT_ID',
+      'KUBUS_APP_VERSION',
+      'KUBUS_BUILD_NUMBER',
+      'KUBUS_BUILD_DATE',
+      'KUBUS_REQUIRE_STAGING_BACKEND',
+      'KUBUS_DEVELOPMENT_BACKEND_URL',
+    ]) delete env[name];
+
+    const prepare = spawnSync(process.execPath,
+      [join(root, 'scripts/prepare_public_build_config.mjs')],
+      { cwd: root, env, encoding: 'utf8' });
+    assert.equal(prepare.status, 0, prepare.stderr);
+    const configPath = join(root, '.dart_tool/public-build-defines.json');
+    const definitions = JSON.parse(readFileSync(configPath, 'utf8'));
+    assert.equal(definitions.KUBUS_WEB3_ENABLED, false);
+
+    const contents = workflow('store-test-build.yml');
+    for (const platform of ['android', 'ios']) {
+      const args = extractStoreBuildArgs(contents, platform, configPath);
+      const checked = spawnSync(process.execPath,
+        [join(root, 'scripts/assert_store_build_define.mjs'), ...args],
+        { cwd: root, env, encoding: 'utf8' });
+      assert.equal(checked.status, 0,
+        `${platform} workflow arguments were rejected: ${checked.stderr}`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('PR validation keeps the PRODUCT motion acceptance gate', () => {
