@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
+import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/models/institution.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
@@ -12,6 +14,8 @@ import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import '../../support/product_surface_harness.dart';
 
@@ -91,8 +95,12 @@ const _osmDataSource = <String, Object?>{
   'fields': ['name', 'coordinates'],
 };
 
-void _serve(Map<String, Object?> institution) {
+void _serve(
+  Map<String, Object?> institution, {
+  List<Uri>? requestedUrls,
+}) {
   BackendApiService().setHttpClient(MockClient((request) async {
+    requestedUrls?.add(request.url);
     final data = request.url.path == '/api/institutions'
         ? {
             'success': true,
@@ -112,8 +120,9 @@ Future<List<String>> _pump(
   required Map<String, Object?> institution,
   Size size = const Size(390, 844),
   Locale locale = const Locale('en'),
+  List<Uri>? requestedUrls,
 }) async {
-  _serve(institution);
+  _serve(institution, requestedUrls: requestedUrls);
   final prior = FlutterError.onError;
   final errors = await pumpProductSurface(
     tester,
@@ -381,9 +390,21 @@ void main() {
       'OpenStreetMap-derived data is credited with licence and download',
       (tester) async {
     final handle = tester.ensureSemantics();
+    final launcher = _RecordingUrlLauncher();
+    final originalLauncher = UrlLauncherPlatform.instance;
+    UrlLauncherPlatform.instance = launcher;
+    addTearDown(() => UrlLauncherPlatform.instance = originalLauncher);
+    final requestedUrls = <Uri>[];
     final errors = await _pump(
       tester,
-      institution: _payload(dataSources: const [_osmDataSource]),
+      institution: _payload(dataSources: [
+        {
+          ..._osmDataSource,
+          'licenseUrl': null,
+          'exportUrl': null,
+        },
+      ]),
+      requestedUrls: requestedUrls,
     );
     expect(errors, isEmpty);
     expect(
@@ -399,6 +420,60 @@ void main() {
       find.bySemanticsLabel(
           'Download OpenStreetMap-derived data (ODbL), opens in browser'),
       findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('ODbL 1.0 licence, opens in browser'),
+      findsOneWidget,
+    );
+    expect(launcher.launches, isEmpty);
+    expect(
+      requestedUrls.any(
+        (uri) => uri.path == InstitutionDataSource.openStreetMapExportPath,
+      ),
+      isFalse,
+    );
+
+    final licenceButton = find.ancestor(
+      of: find.text('ODbL 1.0 licence'),
+      matching: find.byType(TextButton),
+    );
+    await tester.ensureVisible(licenceButton);
+    await tester.tap(licenceButton);
+    await tester.pump();
+
+    expect(
+      launcher.launches,
+      [
+        (
+          'https://opendatacommons.org/licenses/odbl/1-0/',
+          PreferredLaunchMode.externalApplication,
+        ),
+      ],
+    );
+
+    final exportButton = find.ancestor(
+      of: find.text('Download OpenStreetMap-derived data (ODbL)'),
+      matching: find.byType(TextButton),
+    );
+    await tester.ensureVisible(exportButton);
+    await tester.tap(exportButton);
+    await tester.pump();
+    final apiBase = Uri.parse(AppConfig.baseApiUrl);
+    final expectedExportUrl = Uri(
+      scheme: 'https',
+      host: apiBase.host,
+      port: apiBase.hasPort ? apiBase.port : null,
+      path: InstitutionDataSource.openStreetMapExportPath,
+    );
+    expect(
+      launcher.launches,
+      [
+        (
+          'https://opendatacommons.org/licenses/odbl/1-0/',
+          PreferredLaunchMode.externalApplication,
+        ),
+        (expectedExportUrl.toString(), PreferredLaunchMode.externalApplication),
+      ],
     );
     handle.dispose();
   });
@@ -427,4 +502,18 @@ void main() {
         find.byKey(const ValueKey('institution-data-sources')), findsNothing);
     expect(find.textContaining('OpenStreetMap'), findsNothing);
   });
+}
+
+class _RecordingUrlLauncher extends UrlLauncherPlatform {
+  final List<(String, PreferredLaunchMode)> launches =
+      <(String, PreferredLaunchMode)>[];
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    launches.add((url, options.mode));
+    return true;
+  }
 }
