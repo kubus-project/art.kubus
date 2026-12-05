@@ -79,6 +79,23 @@ void main() {
     expect(event.location, 'Studio 2');
     expect(event.coverUrl, '/uploads/events/backend.png');
   });
+
+  test('legacy cached institutions without dataSources are not shown offline',
+      () async {
+    final legacyInstitution = _institutionPayload(id: 'legacy-cached');
+    expect(legacyInstitution, isNot(contains('dataSources')));
+    SharedPreferences.setMockInitialValues({
+      'institutions_v1': jsonEncode([legacyInstitution]),
+    });
+    BackendApiService().setHttpClient(MockClient((request) async {
+      return http.Response('offline', 503);
+    }));
+
+    final provider = InstitutionProvider();
+    await provider.initialize();
+
+    expect(provider.getInstitutionById('legacy-cached'), isNull);
+  });
 }
 
 http.Response _jsonResponse(Map<String, Object?> body) {

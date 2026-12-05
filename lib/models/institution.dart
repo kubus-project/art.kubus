@@ -238,6 +238,28 @@ class InstitutionImageAttribution {
     }
     return uri.toString();
   }
+
+  static String? _httpsUrlOnTrustedDomains(
+    Object? value,
+    List<String> trustedDomains,
+  ) {
+    final text = _cleanText(value);
+    if (text == null) return null;
+    final uri = Uri.tryParse(text);
+    if (uri == null ||
+        uri.scheme.toLowerCase() != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        (uri.hasPort && uri.port != 443)) {
+      return null;
+    }
+
+    final host = uri.host.toLowerCase();
+    final trusted = trustedDomains.any(
+      (domain) => host == domain || host.endsWith('.$domain'),
+    );
+    return trusted ? uri.toString() : null;
+  }
 }
 
 /// Where part of an institution's public data comes from, with the credit and
@@ -278,7 +300,8 @@ class InstitutionDataSource {
   final String? copyrightUrl;
 
   /// URL supplied by the backend. OSM links are checked against the configured
-  /// API origin before use; invalid or absent values use the canonical route.
+  /// API origin and canonical route before use; invalid or absent values use
+  /// the canonical route.
   final String? exportUrl;
 
   /// The source objects this institution's data came from.
@@ -316,7 +339,10 @@ class InstitutionDataSource {
         supplied.scheme.toLowerCase() == 'https' &&
         supplied.host.toLowerCase() == base.host.toLowerCase() &&
         supplied.port == base.port &&
-        supplied.userInfo.isEmpty) {
+        supplied.userInfo.isEmpty &&
+        supplied.path == openStreetMapExportPath &&
+        !supplied.hasQuery &&
+        !supplied.hasFragment) {
       return supplied;
     }
 
@@ -356,12 +382,18 @@ class InstitutionDataSource {
                 openStreetMapLicenseUrl
             : InstitutionImageAttribution._safeAttributionUrl(
                 entry['licenseUrl']),
-        copyrightUrl: InstitutionImageAttribution._safeAttributionUrl(
-            entry['copyrightUrl']),
+        copyrightUrl: isOpenStreetMap
+            ? InstitutionImageAttribution._httpsUrlOnTrustedDomains(
+                entry['copyrightUrl'], const ['openstreetmap.org'])
+            : InstitutionImageAttribution._safeAttributionUrl(
+                entry['copyrightUrl']),
         exportUrl: InstitutionImageAttribution._cleanText(entry['exportUrl']),
         sourceUrls: entry['sourceUrls'] is List
             ? (entry['sourceUrls'] as List)
-                .map(InstitutionImageAttribution._safeAttributionUrl)
+                .map((url) => isOpenStreetMap
+                    ? InstitutionImageAttribution._httpsUrlOnTrustedDomains(
+                        url, const ['openstreetmap.org'])
+                    : InstitutionImageAttribution._safeAttributionUrl(url))
                 .whereType<String>()
                 .toList(growable: false)
             : const <String>[],
@@ -405,26 +437,10 @@ class InstitutionDataSource {
   }
 
   static String? _openStreetMapLicenseUrl(Object? value) {
-    final text = InstitutionImageAttribution._cleanText(value);
-    if (text == null) return null;
-    final uri = Uri.tryParse(text);
-    if (uri == null ||
-        uri.scheme.toLowerCase() != 'https' ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        (uri.hasPort && uri.port != 443)) {
-      return null;
-    }
-
-    final host = uri.host.toLowerCase();
-    const trustedDomains = <String>[
+    return InstitutionImageAttribution._httpsUrlOnTrustedDomains(value, const [
       'opendatacommons.org',
       'openstreetmap.org',
-    ];
-    final trusted = trustedDomains.any(
-      (domain) => host == domain || host.endsWith('.$domain'),
-    );
-    return trusted ? uri.toString() : null;
+    ]);
   }
 }
 

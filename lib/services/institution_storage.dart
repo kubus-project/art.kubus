@@ -14,7 +14,8 @@ class InstitutionStorage {
   factory InstitutionStorage() => _instance;
   InstitutionStorage._internal();
 
-  static const String _institutionsKey = 'institutions_v1';
+  static const String _legacyInstitutionsKey = 'institutions_v1';
+  static const String _institutionsKey = 'institutions_v2';
   static const String _eventsKey = 'institution_events_v1';
   static const String _registrationsPrefix = 'event_registrations_v1_';
 
@@ -75,14 +76,19 @@ class InstitutionStorage {
       if (raw == null || raw.trim().isEmpty) return <String>{};
       final decoded = jsonDecode(raw);
       if (decoded is! List) return <String>{};
-      return decoded.whereType<String>().map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
+      return decoded
+          .whereType<String>()
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toSet();
     } catch (e) {
       debugPrint('InstitutionStorage.loadRegistrationsForUser failed: $e');
       return <String>{};
     }
   }
 
-  Future<void> saveRegistrationsForUser(String userId, Set<String> eventIds) async {
+  Future<void> saveRegistrationsForUser(
+      String userId, Set<String> eventIds) async {
     final normalized = userId.trim();
     if (normalized.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
@@ -92,8 +98,8 @@ class InstitutionStorage {
 
   Future<void> clear() async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_legacyInstitutionsKey);
     await prefs.remove(_institutionsKey);
     await prefs.remove(_eventsKey);
   }
 }
-
