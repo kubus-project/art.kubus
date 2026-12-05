@@ -422,9 +422,9 @@ class _AppInitializerState extends State<AppInitializer> {
       StartupTrace.mark('config ready');
       if (!mounted) return;
 
-      // AppModeProvider.initialize() probes backend /health/writable on BOTH the
-      // primary and fallback hosts to decide live vs standby vs IPFS-fallback
-      // mode. The [BOOT] trace showed those probes dominating the critical path
+      // AppModeProvider.initialize() checks the configured primary's
+      // /health/writable endpoint to decide live vs IPFS-fallback mode. The
+      // [BOOT] trace showed those probes dominating the critical path
       // (~350ms between "config ready" and "wallet restore start"). The default
       // mode is `live` (no UI degradation banner), warm-up re-runs
       // initialize()/refreshMode() after the shell mounts, and initialize() is

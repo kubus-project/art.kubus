@@ -1,5 +1,5 @@
 const stableGeneratedAt = '2026-01-01T00:00:00.000Z';
-const apiHosts = new Set(['api.kubus.site', 'bapi.kubus.site']);
+const apiHosts = new Set(['api.kubus.site']);
 
 function jsonResponse(payload) {
   return {
