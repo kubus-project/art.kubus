@@ -25,11 +25,12 @@ Read the nearest scoped `AGENTS.md` before editing a folder that has one.
 - There is one production API host, `https://api.kubus.site`. The app takes a single
   API base URL from configuration (`BACKEND_BASE_URL`, `AppConfig.baseApiUrl`). It has
   no fallback host and no health-based host switching.
-- A second API host, the standby behind it and all client-side failover were removed
-  in release 0.8.9 (owner decision, 4 December 2026). Add no new reference to a
-  standby, peer, fallback host or second API host in code, configuration, tests,
-  build defines or documentation. A server response never chooses where the next
-  request goes.
+- The second API host and failover between API hosts were removed from the app in
+  release 0.8.9 (owner decision, 4 December 2026); the standby behind that host is
+  being retired on the server. Add no new reference to a standby, peer, fallback host
+  or second API host in code, configuration, tests, build defines or documentation.
+  A server response never chooses where the next request goes. The choice between a
+  person's own Node routes (`lib/services/node/`) is a separate mechanism and stays.
 - When the API is unreachable the app may show eligible public data from the read-only
   public snapshot (DNSLink/IPFS); writes are never sent to another origin.
 

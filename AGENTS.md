@@ -50,11 +50,12 @@ commit env files, key files or dumps; test fixtures use obviously fake values.
 - There is one production API host, `https://api.kubus.site`. The app takes a single
   API base URL from configuration (`BACKEND_BASE_URL`, `AppConfig.baseApiUrl`). It has
   no fallback host and no health-based host switching.
-- A second API host, the standby behind it and all client-side failover were removed
-  in release 0.8.9 (owner decision, 4 December 2026). Add no new reference to a
-  standby, peer, fallback host or second API host in code, configuration, tests,
-  build defines or documentation. A server response never chooses where the next
-  request goes.
+- The second API host and failover between API hosts were removed from the app in
+  release 0.8.9 (owner decision, 4 December 2026); the standby behind that host is
+  being retired on the server. Add no new reference to a standby, peer, fallback host
+  or second API host in code, configuration, tests, build defines or documentation.
+  A server response never chooses where the next request goes. The choice between a
+  person's own Node routes (`lib/services/node/`) is a separate mechanism and stays.
 - When the API is unreachable the app may show eligible public data from the read-only
   public snapshot (DNSLink/IPFS); writes are never sent to another origin.
 
@@ -109,7 +110,7 @@ commit env files, key files or dumps; test fixtures use obviously fake values.
 ## Verification and documentation
 
 Completion requires relevant regression tests (a behaviour change comes with a test that
-fails without it), formatting and that `flutter analyze passes`, plus exact-head required CI.
+fails without it), formatting and that `flutter analyze` passes, plus exact-head required CI.
 Appearance changes require inspected responsive visual
 proof; browser emulation, compilation, emulator and physical-device evidence differ.
 PRODUCT hover changes update the Design system, primitives, widget tests and painted
