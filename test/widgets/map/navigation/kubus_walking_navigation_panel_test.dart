@@ -45,7 +45,7 @@ void main() {
       WalkingDirectionsErrorType.noRoute:
           'No connected pedestrian route was found.',
       WalkingDirectionsErrorType.routeTooLong:
-          'outside the supported walking-navigation distance',
+          'more than 5 km away in a straight line',
       WalkingDirectionsErrorType.sourceTimeout: 'route source timed out',
       WalkingDirectionsErrorType.sourceTransport:
           'route source could not be reached',
@@ -64,6 +64,23 @@ void main() {
       provider.dispose();
     }
   });
+
+  testWidgets('Slovene range message retains the map handoff and credit',
+      (tester) async {
+    final provider = WalkingNavigationProvider(
+      directionsApi: _ThrowingApi(WalkingDirectionsErrorType.routeTooLong),
+    );
+    addTearDown(provider.dispose);
+    provider.start(_intent);
+    await provider.updatePosition(const LatLng(46.04, 14.49));
+
+    await _pumpPanel(tester, provider, locale: const Locale('sl'));
+
+    expect(find.textContaining('oddaljen več kot 5 km'), findsOneWidget);
+    expect(find.text('Odpri cilj v drugi aplikaciji za zemljevide'),
+        findsOneWidget);
+    expect(find.textContaining('© sodelavci OpenStreetMap'), findsOneWidget);
+  });
 }
 
 WalkingNavigationProvider _providerWithLocationFailure(
@@ -77,11 +94,12 @@ WalkingNavigationProvider _providerWithLocationFailure(
 
 Future<void> _pumpPanel(
   WidgetTester tester,
-  WalkingNavigationProvider provider,
-) =>
+  WalkingNavigationProvider provider, {
+  Locale locale = const Locale('en'),
+}) =>
     tester.pumpWidget(
       MaterialApp(
-        locale: const Locale('en'),
+        locale: locale,
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: Scaffold(
