@@ -1,0 +1,35 @@
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def app = root.findProject(':app')
+    def arcorePlugin = root.findProject(':arcore_flutter_plugin')
+
+    if (app == null) {
+        throw new GradleException("Android dependency preflight could not find project ':app'.")
+    }
+    if (arcorePlugin == null) {
+        throw new GradleException("Android dependency preflight could not find project ':arcore_flutter_plugin'.")
+    }
+
+    app.tasks.register('resolveCiReleaseAndTestDependencies') {
+        group = 'verification'
+        description = 'Resolves the Android release and ARCore unit-test dependency classpaths for CI.'
+
+        doLast {
+            [
+                [project: app, names: ['releaseRuntimeClasspath', 'releaseCompileClasspath']],
+                [project: arcorePlugin, names: ['testDebugUnitTestRuntimeClasspath', 'testDebugUnitTestCompileClasspath']],
+            ].each { entry ->
+                entry.names.each { name ->
+                    def configuration = entry.project.configurations.findByName(name)
+                    if (configuration == null) {
+                        throw new GradleException("Android dependency preflight could not find ${entry.project.path}:${name}.")
+                    }
+                    if (!configuration.canBeResolved) {
+                        throw new GradleException("Android dependency preflight configuration ${entry.project.path}:${name} is not resolvable.")
+                    }
+                    configuration.resolve()
+                }
+            }
+        }
+    }
+}

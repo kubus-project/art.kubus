@@ -775,7 +775,7 @@ test('Android Gradle retry recognizes the three incident downloads and rejects r
     assert.equal(shouldRetryDownloadFailure(sample.output), true, `${sample.log} should retry its 429 download`);
   }
   for (const status of [429, 502, 503, 504]) {
-    const output = `Could not GET 'https://repo.maven.apache.org/maven2/example/thing/1.0/thing-1.0.pom'. Received status code ${status}`;
+    const output = `Could not GET 'https://repo.maven.apache.org/maven2/example/thing/1.0/thing-1.0.pom'. Received status code ${status} from server`;
     assert.equal(shouldRetryDownloadFailure(output), true, `HTTP ${status} download failures are transient`);
   }
 
@@ -793,6 +793,10 @@ test('Android Gradle retry recognizes the three incident downloads and rejects r
     'Could not resolve plugin: invalid plugin version',
     'Unrelated request failed with status code 429',
     'Timeout waiting for a task lock',
+    'Could not resolve foo:bar:1.0\nconnect timeout=429 HTTP 503 test',
+    'Downloading dependencies\nstatus code 429 in http test',
+    'Failed to download resource; test HTTP 503 handler timed out',
+    'Downloading https://services.gradle.org/x.zip\nTimeout waiting to lock build',
   ];
   for (const output of nonTransientFailures) {
     assert.equal(shouldRetryDownloadFailure(output), false, output);
@@ -840,13 +844,19 @@ test('Android workflow keeps bounded download retry before the ordinary test and
 
   const retryStep = android.slice(retryStart, testsStart);
   assert.match(retryStep, /working-directory: android/);
-  assert.match(retryStep, /node \.\.\/scripts\/ci\/gradle_transient_retry\.mjs -- \.\/gradlew help :app:dependencies :arcore_flutter_plugin:dependencies --console=plain/);
+  assert.match(retryStep, /node \.\.\/scripts\/ci\/gradle_transient_retry\.mjs -- \.\/gradlew --init-script \.\.\/scripts\/ci\/resolve_android_preflight\.gradle help :app:resolveCiReleaseAndTestDependencies --console=plain/);
+  assert.doesNotMatch(retryStep, /:app:dependencies|:arcore_flutter_plugin:dependencies/);
 
   const contractSource = readFileSync(resolve(repositoryRoot, 'scripts/ci/gradle_transient_retry.mjs'), 'utf8');
   assert.match(contractSource, /export const MAX_ATTEMPTS = 4/);
   assert.match(contractSource, /RETRY_DELAYS_MS = Object\.freeze\(\[30_000, 60_000, 120_000\]\)/);
   assert.match(contractSource, /attempt === MAX_ATTEMPTS \|\| !shouldRetryDownloadFailure\(result\.output\)/);
   assert.doesNotMatch(contractSource, /process\.env|Object\.entries\(process\.env\)/);
+  const initScript = readFileSync(resolve(repositoryRoot, 'scripts/ci/resolve_android_preflight.gradle'), 'utf8');
+  assert.match(initScript, /resolveCiReleaseAndTestDependencies/);
+  assert.match(initScript, /\['releaseRuntimeClasspath', 'releaseCompileClasspath'\]/);
+  assert.match(initScript, /\['testDebugUnitTestRuntimeClasspath', 'testDebugUnitTestCompileClasspath'\]/);
+  assert.match(initScript, /configuration\.resolve\(\)/);
   assert.doesNotMatch(android.slice(testsStart, apkStart), /gradle_transient_retry\.mjs/);
   assert.doesNotMatch(android.slice(apkStart), /gradle_transient_retry\.mjs/);
   assert.doesNotMatch(android.slice(0, retryStart), /GRADLE_USER_HOME:/);
