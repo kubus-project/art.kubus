@@ -425,7 +425,7 @@ jobs:
       - name: Retry transient Gradle dependency resolution
         shell: bash
         working-directory: android
-        run: node ../scripts/ci/gradle_transient_retry.mjs -- ./gradlew help :app:dependencies :arcore_flutter_plugin:dependencies --console=plain
+        run: node ../scripts/ci/gradle_transient_retry.mjs -- ./gradlew --init-script ../scripts/ci/resolve_android_preflight.gradle help :app:resolveCiReleaseAndTestDependencies --console=plain
       - name: ARCore plugin JVM unit tests
         shell: bash
         working-directory: android

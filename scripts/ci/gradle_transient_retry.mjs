@@ -5,13 +5,15 @@ import { pathToFileURL } from 'node:url';
 export const MAX_ATTEMPTS = 4;
 export const RETRY_DELAYS_MS = Object.freeze([30_000, 60_000, 120_000]);
 
-const transientHttpStatus = /\b(?:status code\s+|HTTP(?:\/\d(?:\.\d)?)?\s+|response code\s+)(?:429|502|503|504)\b/i;
+const transientHttpStatus = /\b(?:Received\s+status\s+code\s+(?:429|502|503|504)\s+from\s+server|status\s+code\s*:\s*(?:429|502|503|504)|HTTP\s+response\s+code\s*:?\s*(?:429|502|503|504))\b/i;
 const connectionReset = /\b(?:ECONNRESET|connection reset(?: by peer)?)\b/i;
-const downloadTimeout = /\b(?:timed? out|timeout|SocketTimeoutException)\b/i;
-const downloadContext = /(?:could not|failed to)\s+(?:get|download|resolve)\b|\bdownloading\b|\b(?:GET|HEAD)\s+['"]?https?:\/\/|\b(?:resource|artifact)\s+['"]?https?:\/\//i;
+const downloadTimeout = /\b(?:Read timed out|Connect to [^\r\n]*? timed out|SocketTimeoutException)\b/i;
+const downloadRequestLine = /^\s*>?\s*(?:Could not\s+(?:GET|HEAD|download)|Failed to download)\b[^\r\n]*https?:\/\/\S+/i;
+const exceptionLine = /^\s*(?:Exception in thread\b|(?:Caused by:\s*)?[\w.$]+(?:Exception|Error)\b)/i;
+const exceptionRequest = /(?:https?:\/\/\S+|\bConnect to [a-z\d][a-z\d.-]*\.[a-z]{2,}(?::\d+)?\b)/i;
 
 const terminalFailurePatterns = [
-  /\b(?:status code\s+404|HTTP(?:\/\d(?:\.\d)?)?\s+404)\b/i,
+  /\b(?:status code\s*:?\s*404|HTTP(?:\/\d(?:\.\d)?)?\s+404|HTTP\s+response\s+code\s*:?\s*404)\b/i,
   /\b(?:checksum|sha(?:-?256|1)?|digest)\b[^\r\n]{0,120}\b(?:mismatch|failed|invalid|does not match|doesn't match|verification failed)\b/i,
   /\b(?:compilation failed|compilation error|compile error|unresolved reference|cannot find symbol)\b/i,
   /^\s*(?:e|error):\s+\S+/mi,
@@ -24,13 +26,30 @@ function hasTerminalFailure(output) {
 
 function hasTransientDownloadFault(output) {
   const lines = output.split(/\r?\n/);
-  return lines.some((line, index) => {
-    const fault = transientHttpStatus.test(line) || connectionReset.test(line) || downloadTimeout.test(line);
-    if (!fault) return false;
+  for (let index = 0; index < lines.length; index += 1) {
+    if (downloadRequestLine.test(lines[index])) {
+      const requestBlock = [lines[index]];
+      for (let continuation = index + 1; continuation < lines.length; continuation += 1) {
+        const line = lines[continuation];
+        if (line.trim() === '' || !/^\s+>/.test(line)) break;
+        requestBlock.push(line);
+      }
+      const message = requestBlock.join('\n');
+      if (transientHttpStatus.test(message) || connectionReset.test(message) || downloadTimeout.test(message)) {
+        return true;
+      }
+    }
 
-    const nearbyLines = lines.slice(Math.max(0, index - 3), Math.min(lines.length, index + 4));
-    return downloadContext.test(nearbyLines.join('\n'));
-  });
+    const line = lines[index];
+    if (
+      exceptionLine.test(line)
+      && exceptionRequest.test(line)
+      && (transientHttpStatus.test(line) || connectionReset.test(line) || downloadTimeout.test(line))
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function shouldRetryDownloadFailure(output) {
