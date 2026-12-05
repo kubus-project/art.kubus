@@ -222,7 +222,7 @@ extension BackendApiWalletSettlementTransport on BackendApiService {
   Future<BackendWalletFeeSplitterConfigDto>
       fetchWalletFeeSplitterConfig() async {
     const path = '/api/wallet-settlements/fee-splitter/config';
-    final response = await _sendAuthRequestWithFailover(
+    final response = await _sendAuthRequest(
       'GET',
       path,
       includeAuth: false,
@@ -250,7 +250,7 @@ extension BackendApiWalletSettlementTransport on BackendApiService {
     String? platformFeeAccountAddress,
   }) async {
     const path = '/api/wallet-settlements/swap-fees';
-    final response = await _sendAuthRequestWithFailover(
+    final response = await _sendAuthRequest(
       'POST',
       path,
       includeAuth: true,
@@ -282,7 +282,7 @@ extension BackendApiWalletSettlementTransport on BackendApiService {
   ) async {
     final normalizedSignature = swapSignature.trim();
     final path = '/api/wallet-settlements/swap-fees/$normalizedSignature';
-    final response = await _sendAuthRequestWithFailover(
+    final response = await _sendAuthRequest(
       'GET',
       path,
       includeAuth: true,

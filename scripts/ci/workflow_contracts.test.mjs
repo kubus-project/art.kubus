@@ -238,7 +238,6 @@ test('composite deploy action is context-safe and fed environment config by its 
     'expect_public_flutter_takeover',
     'public_takeover_url',
     'public_takeover_missing_url',
-    'public_takeover_optional_standby_url',
   ]) {
     assert.match(production, new RegExp(`${input}:\\s*\\$\\{\\{ vars\\.`), `production caller must forward ${input}`);
   }

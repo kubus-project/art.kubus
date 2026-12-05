@@ -133,8 +133,7 @@ void main() {
 
   group('the review read', () {
     // The bearer goes only to this API's review route. A server error from the
-    // primary host must not be repeated on another host with the same bearer,
-    // which a 5xx on an ordinary read would do.
+    // configured host is surfaced without trying another host.
     test('a server error is not repeated on another host with the bearer',
         () async {
       final primaryHost = Uri.parse(AppConfig.baseApiUrl).host;
@@ -145,7 +144,8 @@ void main() {
           return http.Response('{"success":false}', 500,
               headers: {'content-type': 'application/json'});
         }
-        // A standby that would answer, so a repeated read would succeed.
+        // A repeat to any other API host would succeed, so the one-request
+        // assertion below catches an accidental reroute.
         return http.Response(
           jsonEncode({
             'success': true,
