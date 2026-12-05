@@ -8,6 +8,7 @@ import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart';
 import '../../../models/event.dart';
 import '../../../providers/events_provider.dart';
+import '../../../providers/profile_provider.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../utils/app_color_utils.dart';
 import '../../../utils/design_tokens.dart';
@@ -89,6 +90,8 @@ class _EventManagerState extends State<EventManager>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final eventsProvider = context.watch<EventsProvider>();
+    // Rebuild when the signed-in account changes: it decides who can manage.
+    context.watch<ProfileProvider>();
     final filteredEvents = _getFilteredEvents(eventsProvider.events);
 
     Widget body = FadeTransition(
@@ -555,10 +558,19 @@ class _EventManagerState extends State<EventManager>
     );
   }
 
+  /// Editing and deleting are offered only where the person can manage the
+  /// event: the account that hosts it, or a role the server granted. The list
+  /// is read without a session, so the server sends no role for it: an empty
+  /// role grants nothing.
   bool _canManageEvent(KubusEvent event) {
+    final accountId =
+        context.read<ProfileProvider>().currentUser?.accountId?.toLowerCase();
+    final hostId = event.host?.id.trim().toLowerCase() ?? '';
+    if (accountId != null && hostId.isNotEmpty && hostId == accountId) {
+      return true;
+    }
     final role = (event.myRole ?? '').trim().toLowerCase();
-    return role.isEmpty ||
-        role == 'owner' ||
+    return role == 'owner' ||
         role == 'admin' ||
         role == 'publisher' ||
         role == 'editor';
