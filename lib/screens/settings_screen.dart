@@ -219,8 +219,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                             _buildSettingsGroupHeading(
                                 l10n.settingsGroupInfrastructure),
                             _buildPlatformCapabilitiesSection(l10n),
-                            const SizedBox(height: 24),
-                            _buildWalletSection(l10n),
+                            if (AppConfig.web3Enabled) ...[
+                              const SizedBox(height: 24),
+                              _buildWalletSection(l10n),
+                            ],
                             const SizedBox(height: 40),
                           ],
                           _buildAboutSection(l10n),

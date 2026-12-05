@@ -73,6 +73,7 @@ import 'providers/spatial_library_provider.dart';
 import 'providers/availability_operator_provider.dart';
 import 'core/app_initializer.dart';
 import 'core/web3_provider_composition.dart';
+import 'features/web3/web3_entry_gate.dart';
 import 'core/browser_entry_router.dart';
 import 'core/browser_history_step.dart';
 import 'core/public_entry_navigation.dart';
@@ -1181,25 +1182,34 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
                 : null,
           );
         },
-        '/connect-wallet': (context) => DesktopBreakpoints.isDesktop(context)
-            ? const DesktopConnectWalletScreen()
-            : const ConnectWallet(),
+        if (AppConfig.web3Enabled) ...{
+          '/connect-wallet': (context) => DesktopBreakpoints.isDesktop(context)
+              ? const DesktopConnectWalletScreen()
+              : const ConnectWallet(),
+          '/wallet_connect': (context) => DesktopBreakpoints.isDesktop(context)
+              ? const DesktopConnectWalletScreen()
+              : const ConnectWallet(),
+          '/connect_wallet': (context) => DesktopBreakpoints.isDesktop(context)
+              ? const DesktopConnectWalletScreen()
+              : const ConnectWallet(),
+          '/import-wallet': (context) => DesktopBreakpoints.isDesktop(context)
+              ? const DesktopConnectWalletScreen(initialStep: 1)
+              : const ConnectWallet(initialStep: 1),
+          '/web3': (context) {
+            final l10n = AppLocalizations.of(context)!;
+            return Scaffold(
+              body: Center(child: Text(l10n.web3DashboardComingSoon)),
+            );
+          },
+        },
         '/wallet/availability-node': (context) => const KubusNodeScreen(),
         '/settings/availability-node': (context) => const KubusNodeScreen(),
         // The operator-token workflow is advanced setup, not the node's front
         // door. It keeps its own route rather than being what "kubus Node"
         // opens onto.
-        '/settings/availability-node/advanced': (context) =>
-            const AvailabilityNodeOperatorScreen(),
-        '/wallet_connect': (context) => DesktopBreakpoints.isDesktop(context)
-            ? const DesktopConnectWalletScreen()
-            : const ConnectWallet(),
-        '/connect_wallet': (context) => DesktopBreakpoints.isDesktop(context)
-            ? const DesktopConnectWalletScreen()
-            : const ConnectWallet(),
-        '/import-wallet': (context) => DesktopBreakpoints.isDesktop(context)
-            ? const DesktopConnectWalletScreen(initialStep: 1)
-            : const ConnectWallet(initialStep: 1),
+        if (AppConfig.web3Enabled)
+          '/settings/availability-node/advanced': (context) =>
+              const AvailabilityNodeOperatorScreen(),
         // Post-auth return target for Support Center continuations. Arguments are
         // string-only and identify the section and request, never the draft.
         '/account-closure': (context) => const AccountClosureStatusScreen(),
@@ -1219,18 +1229,25 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         '/sign-in': (context) {
           final args = ModalRoute.of(context)?.settings.arguments;
           if (args is Map) {
-            final redirectRoute = args['redirectRoute']?.toString();
+            final requestedRedirect = args['redirectRoute']?.toString();
             final redirectArguments = args['redirectArguments'];
             final email = args['email']?.toString();
+            final savedRequirements = ProtectedActionRequirements.fromStorage(
+              args['requirements']?.toString(),
+            );
             return SignInScreen(
-              redirectRoute: redirectRoute,
+              redirectRoute: Web3EntryGate.canOpenRoute(
+                requestedRedirect ?? '',
+              )
+                  ? requestedRedirect
+                  : null,
               redirectArguments: redirectArguments,
               initialEmail: email,
-              requiresWalletSetup: args['requiresWalletSetup'] == true,
-              requirements: ProtectedActionRequirements.fromStorage(
-                    args['requirements']?.toString(),
-                  ) ??
-                  ProtectedActionRequirements.accountOnly,
+              requiresWalletSetup:
+                  AppConfig.web3Enabled && args['requiresWalletSetup'] == true,
+              requirements: AppConfig.web3Enabled
+                  ? savedRequirements ?? ProtectedActionRequirements.accountOnly
+                  : ProtectedActionRequirements.accountOnly,
             );
           }
           return const SignInScreen();
@@ -1256,17 +1273,23 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
               forceDesktop: DesktopBreakpoints.isDesktop(context),
               initialStepId: args['initialStepId']?.toString(),
               completionRoute: PendingActionIntent.isSafeInternalRoute(
-                args['completionRoute']?.toString(),
-              )
+                        args['completionRoute']?.toString(),
+                      ) &&
+                      Web3EntryGate.canOpenRoute(
+                        args['completionRoute']?.toString() ?? '',
+                      )
                   ? args['completionRoute']!.toString()
                   : null,
               completionArguments: PendingActionIntent.sanitizeReturnArguments(
                 args['completionArguments'],
               ),
-              requiresWalletSetup: args['requiresWalletSetup'] == true,
-              requirements: ProtectedActionRequirements.fromStorage(
-                args['requirements']?.toString(),
-              ),
+              requiresWalletSetup:
+                  AppConfig.web3Enabled && args['requiresWalletSetup'] == true,
+              requirements: AppConfig.web3Enabled
+                  ? ProtectedActionRequirements.fromStorage(
+                      args['requirements']?.toString(),
+                    )
+                  : ProtectedActionRequirements.accountOnly,
               preferredAuthMethod: PreferredAuthMethod.fromStorage(
                 args['preferredAuthMethod']?.toString(),
               ),
@@ -1339,11 +1362,6 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
                 sessionId?.trim().isNotEmpty == true ? sessionId!.trim() : null,
           );
         },
-        '/web3': (context) {
-          final l10n = AppLocalizations.of(context)!;
-          return Scaffold(
-              body: Center(child: Text(l10n.web3DashboardComingSoon)));
-        },
       };
 
   Route<dynamic> _buildAppRoute(RouteSettings settings) {
@@ -1356,6 +1374,15 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     }
 
     final uri = Uri.tryParse(name) ?? Uri(path: name);
+
+    final failClosedDestination = Web3EntryGate.failClosedDestination(name);
+    if (failClosedDestination != null) {
+      return MaterialPageRoute<void>(
+        builder: (_) =>
+            const AppInitializer(preferredShellRoute: ShellRoutes.main),
+        settings: RouteSettings(name: failClosedDestination),
+      );
+    }
 
     final mapCamera = MapEntryCamera.fromUri(uri);
     if (mapCamera != null) {

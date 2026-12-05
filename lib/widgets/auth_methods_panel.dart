@@ -648,6 +648,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     int initialStep = 0,
     String? requiredWalletAddress,
   }) async {
+    if (!AppConfig.web3Enabled) return;
     if (_walletFlowOpening) {
       await _walletFlowCompleter?.future;
       return;
@@ -698,6 +699,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
   }
 
   Future<void> _showConnectWalletModal() async {
+    if (!AppConfig.web3Enabled) return;
     final l10n = AppLocalizations.of(context)!;
     if (!AppConfig.enableWalletConnect || !AppConfig.enableWeb3) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -747,7 +749,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       colorScheme: colorScheme,
       roles: roles,
       showCompactEmailForm: _showCompactEmailForm,
-      showInlineWalletFlow: _showInlineWalletFlow,
+      showInlineWalletFlow: AppConfig.web3Enabled && _showInlineWalletFlow,
       compactLayout: compactLayout,
       enableWallet: enableWallet,
       enableEmail: enableEmail,
@@ -849,12 +851,16 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
 
     return AuthEntryShell(
       title: l10n.authRegisterTitle,
-      subtitle: l10n.authRegisterSubtitle,
+      subtitle: AppConfig.web3Enabled
+          ? l10n.authRegisterSubtitle
+          : l10n.authStoreRegisterSubtitle,
       heroIcon: Icons.person_add_alt_rounded,
       highlights: [
-        l10n.authHighlightOnboardingOptions,
-        l10n.authHighlightKeysLocal,
-        l10n.authHighlightOptionalWeb3,
+        AppConfig.web3Enabled
+            ? l10n.authHighlightOnboardingOptions
+            : l10n.authStoreMethodsHighlight,
+        if (AppConfig.web3Enabled) l10n.authHighlightKeysLocal,
+        if (AppConfig.web3Enabled) l10n.authHighlightOptionalWeb3,
       ],
       topAction: TextButton(
         onPressed: _navigateToSignIn,

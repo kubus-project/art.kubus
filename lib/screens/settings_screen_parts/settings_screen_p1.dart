@@ -649,6 +649,14 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                 ],
               ),
             ),
+            if (AppConfig.isFeatureEnabled('availabilityNodes'))
+              _buildSettingsTile(
+                _availabilityNodeNavTitle(context),
+                _availabilityNodeNavSubtitle(context),
+                Icons.dns_outlined,
+                onTap: () => Navigator.of(context)
+                    .pushNamed('/wallet/availability-node'),
+              ),
             // Developer Tools Section (Debug Mode Only)
             if (kDebugMode) const SizedBox(height: 24),
             if (kDebugMode)
@@ -1032,14 +1040,6 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
           Icons.history,
           onTap: () => _showTransactionHistoryDialog(),
         ),
-        if (AppConfig.isFeatureEnabled('availabilityNodes'))
-          _buildSettingsTile(
-            _availabilityNodeNavTitle(context),
-            _availabilityNodeNavSubtitle(context),
-            Icons.dns_outlined,
-            onTap: () =>
-                Navigator.of(context).pushNamed('/wallet/availability-node'),
-          ),
         _buildSettingsTile(
           l10n.settingsBackupSettingsTileTitle,
           _walletBackupSummary(l10n),
@@ -1090,7 +1090,9 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
   }
 
   Widget _buildSecuritySection(AppLocalizations l10n) {
-    final canShowBiometricsToggle = _hasPin && _biometricsSupported;
+    final canShowBiometricsToggle = AppConfig.web3Enabled
+        ? _hasPin && _biometricsSupported
+        : _biometricsSupported;
     return _buildSection(
       l10n.settingsSecurityPrivacySectionTitle,
       [
@@ -1122,7 +1124,9 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
               activeThumbColor: KubusColorRoles.of(context).active,
             ),
           )
-        else if (_hasPin && !_biometricsSupported)
+        else if (AppConfig.web3Enabled
+            ? _hasPin && !_biometricsSupported
+            : !_biometricsSupported)
           _buildSettingsTile(
             l10n.settingsBiometricTileTitle,
             l10n.settingsBiometricUnavailableToast,

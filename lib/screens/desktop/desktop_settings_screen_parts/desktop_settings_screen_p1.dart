@@ -224,8 +224,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     final errorColor = Theme.of(context).colorScheme.error;
     final settingsItems = [
-      _SettingsItem(l10n.settingsWalletSectionTitle,
-          Icons.account_balance_wallet_outlined, 0),
+      if (AppConfig.web3Enabled)
+        _SettingsItem(l10n.settingsWalletSectionTitle,
+            Icons.account_balance_wallet_outlined, 0),
       _SettingsItem(
           l10n.settingsAppearanceSectionTitle, Icons.palette_outlined, 1),
       _SettingsItem(
@@ -548,7 +549,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   Widget _buildSelectedContent(ThemeProvider themeProvider) {
     switch (_selectedSettingsIndex) {
       case 0:
-        return _buildWalletSettings(themeProvider);
+        return AppConfig.web3Enabled
+            ? _buildWalletSettings(themeProvider)
+            : _buildAppearanceSettings(themeProvider);
       case 1:
         return _buildAppearanceSettings(themeProvider);
       case 2:
@@ -568,7 +571,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
       case 9:
         return _buildDangerZoneSettings();
       default:
-        return _buildWalletSettings(themeProvider);
+        return AppConfig.web3Enabled
+            ? _buildWalletSettings(themeProvider)
+            : _buildAppearanceSettings(themeProvider);
     }
   }
 

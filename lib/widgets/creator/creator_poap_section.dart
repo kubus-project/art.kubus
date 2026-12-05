@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../detail/poap_detail_card.dart';
@@ -160,16 +161,18 @@ class CreatorPoapSection extends StatelessWidget {
               onChanged();
             },
           ),
-          const CreatorFieldSpacing(),
-          CreatorTextField(
-            controller: config.rewardController,
-            label: l10n.creatorPoapRewardLabel,
-            keyboardType: TextInputType.number,
-            enabled: enabled,
-            accentColor: accentColor,
-            onChanged: (_) => onChanged(),
-          ),
-          const CreatorFieldSpacing(),
+          if (AppConfig.web3Enabled) ...[
+            const CreatorFieldSpacing(),
+            CreatorTextField(
+              controller: config.rewardController,
+              label: l10n.creatorPoapRewardLabel,
+              keyboardType: TextInputType.number,
+              enabled: enabled,
+              accentColor: accentColor,
+              onChanged: (_) => onChanged(),
+            ),
+            const CreatorFieldSpacing(),
+          ],
           _CreatorDropdownField<String>(
             label: l10n.creatorPoapProofTypeLabel,
             value: config.proofType,
@@ -224,8 +227,9 @@ class CreatorPoapSection extends StatelessWidget {
                 : l10n.creatorPoapSectionSubtitle,
             iconUrl: config.iconUrl,
             rarityLabel: localizedPoapRarityLabel(l10n, config.rarity),
-            rewardLabel:
-                config.rewardKub8 > 0 ? '+${config.rewardKub8} KUB8' : null,
+            rewardLabel: AppConfig.web3Enabled && config.rewardKub8 > 0
+                ? '+${config.rewardKub8} KUB8'
+                : null,
             eligibilityLabel: config.proofType == 'scan_proof'
                 ? l10n.creatorPoapProofScan
                 : l10n.creatorPoapProofMarkerAttendance,

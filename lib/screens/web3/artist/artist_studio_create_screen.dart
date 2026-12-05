@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/config/config.dart';
 
 import '../../../utils/design_tokens.dart';
 import '../../../utils/app_color_utils.dart';
@@ -57,36 +58,38 @@ class ArtistStudioCreateScreen extends StatelessWidget {
             );
           },
         ),
-        const SizedBox(height: 12),
-        _CreateOptionTile(
-          title: l10n.artistStudioCreateOptionCollectionTitle,
-          subtitle: l10n.artistStudioCreateOptionCollectionSubtitle,
-          icon: Icons.collections_bookmark_outlined,
-          accent: studioAccent,
-          onTap: () async {
-            if (onOpenCollectionCreator != null) {
-              onOpenCollectionCreator!();
-              return;
-            }
-            String? createdId;
-            await CreatorShellNavigation.openCollectionCreatorWorkspace(
-              context,
-              onCreated: (id) {
-                createdId = id;
-                onCollectionCreated?.call();
-              },
-            );
-            final collectionId = createdId;
-            if (collectionId != null &&
-                collectionId.isNotEmpty &&
-                context.mounted) {
-              await CreatorShellNavigation.openCollectionDetailWorkspace(
+        if (AppConfig.web3Enabled) ...[
+          const SizedBox(height: 12),
+          _CreateOptionTile(
+            title: l10n.artistStudioCreateOptionCollectionTitle,
+            subtitle: l10n.artistStudioCreateOptionCollectionSubtitle,
+            icon: Icons.collections_bookmark_outlined,
+            accent: studioAccent,
+            onTap: () async {
+              if (onOpenCollectionCreator != null) {
+                onOpenCollectionCreator!();
+                return;
+              }
+              String? createdId;
+              await CreatorShellNavigation.openCollectionCreatorWorkspace(
                 context,
-                collectionId: collectionId,
+                onCreated: (id) {
+                  createdId = id;
+                  onCollectionCreated?.call();
+                },
               );
-            }
-          },
-        ),
+              final collectionId = createdId;
+              if (collectionId != null &&
+                  collectionId.isNotEmpty &&
+                  context.mounted) {
+                await CreatorShellNavigation.openCollectionDetailWorkspace(
+                  context,
+                  collectionId: collectionId,
+                );
+              }
+            },
+          ),
+        ],
         const SizedBox(height: 12),
         _CreateOptionTile(
           title: l10n.exhibitionCreatorAppBarTitle,

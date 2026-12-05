@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/config.dart';
+import '../../features/web3/web3_entry_gate.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/kubus_node_models.dart';
 import '../../providers/availability_operator_provider.dart';
@@ -126,7 +128,8 @@ class _KubusNodeScreenState extends State<KubusNodeScreen> {
                 _l10n.kubusNodeEntryFeatureArchive,
                 _l10n.kubusNodeEntryFeatureSpatial,
                 _l10n.kubusNodeEntryFeatureNetwork,
-                _l10n.kubusNodeEntryFeatureContribution,
+                if (AppConfig.web3Enabled)
+                  _l10n.kubusNodeEntryFeatureContribution,
               ])
                 Padding(
                   padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
@@ -303,7 +306,8 @@ class _KubusNodeScreenState extends State<KubusNodeScreen> {
         _NodeSection.archive: _l10n.kubusNodeArchive,
         _NodeSection.spatial: _l10n.kubusNodeSpatial,
         _NodeSection.compute: _l10n.kubusNodeCompute,
-        _NodeSection.contribution: _l10n.kubusNodeContribution,
+        if (AppConfig.web3Enabled)
+          _NodeSection.contribution: _l10n.kubusNodeContribution,
         _NodeSection.setup: _l10n.kubusNodeSecuritySetup,
       };
 
@@ -327,7 +331,9 @@ class _KubusNodeScreenState extends State<KubusNodeScreen> {
       case _NodeSection.compute:
         return _ComputeSection(node: node);
       case _NodeSection.contribution:
-        return const _ContributionSection();
+        return AppConfig.web3Enabled
+            ? const _ContributionSection()
+            : const SizedBox.shrink();
       case _NodeSection.setup:
         return _SetupSection(node: node, onPair: _openPairing);
     }
@@ -586,8 +592,10 @@ class _OverviewSection extends StatelessWidget {
             style: Theme.of(context).textTheme.bodyMedium,
           ),
         ),
-        const SizedBox(height: KubusSpacing.md),
-        const _ContributionSection(compact: true),
+        if (AppConfig.web3Enabled) ...[
+          const SizedBox(height: KubusSpacing.md),
+          const _ContributionSection(compact: true),
+        ],
         const SizedBox(height: KubusSpacing.lg),
         Text(
           l10n.kubusNodeReciprocity,
@@ -975,43 +983,47 @@ class _SetupSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: KubusSpacing.md),
-        NodePanel(
-          child: NodeDisclosure(
-            title: l10n.kubusNodeAdvancedDetails,
-            children: [
-              if (nodeId.isNotEmpty)
-                NodeIdentifierRow(
-                  label: l10n.kubusNodeEntryTitle,
-                  value: nodeId,
+        if (AppConfig.web3Enabled)
+          NodePanel(
+            child: NodeDisclosure(
+              title: l10n.kubusNodeAdvancedDetails,
+              children: [
+                if (nodeId.isNotEmpty)
+                  NodeIdentifierRow(
+                    label: l10n.kubusNodeEntryTitle,
+                    value: nodeId,
+                  ),
+                if (peerId.isNotEmpty)
+                  NodeIdentifierRow(
+                    label: 'Peer ID',
+                    value: peerId,
+                  ),
+                // Recovery, not the normal path. Operator identity, tokens and
+                // environment are a real need when a Node has to be recovered
+                // by hand, so they are kept — but behind this disclosure, with
+                // their cost stated, rather than offered as pairing UX.
+                const SizedBox(height: KubusSpacing.sm),
+                NodeDetailRow(
+                  label: l10n.kubusNodeAdvancedOperatorSetup,
+                  value: l10n.kubusNodeAdvancedOperatorSetupBody,
                 ),
-              if (peerId.isNotEmpty)
-                NodeIdentifierRow(
-                  label: 'Peer ID',
-                  value: peerId,
+                const SizedBox(height: KubusSpacing.sm),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    key: const ValueKey<String>('node_advanced_operator_setup'),
+                    onPressed: () {
+                      const route = '/settings/availability-node/advanced';
+                      if (!Web3EntryGate.canOpenRoute(route)) return;
+                      Navigator.of(context).pushNamed(route);
+                    },
+                    icon: const Icon(Icons.tune_rounded),
+                    label: Text(l10n.kubusNodeAdvancedOperatorSetup),
+                  ),
                 ),
-              // Recovery, not the normal path. Operator identity, tokens and
-              // environment are a real need when a Node has to be recovered
-              // by hand, so they are kept — but behind this disclosure, with
-              // their cost stated, rather than offered as pairing UX.
-              const SizedBox(height: KubusSpacing.sm),
-              NodeDetailRow(
-                label: l10n.kubusNodeAdvancedOperatorSetup,
-                value: l10n.kubusNodeAdvancedOperatorSetupBody,
-              ),
-              const SizedBox(height: KubusSpacing.sm),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  key: const ValueKey<String>('node_advanced_operator_setup'),
-                  onPressed: () => Navigator.of(context)
-                      .pushNamed('/settings/availability-node/advanced'),
-                  icon: const Icon(Icons.tune_rounded),
-                  label: Text(l10n.kubusNodeAdvancedOperatorSetup),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         const SizedBox(height: KubusSpacing.lg),
         // Disconnecting is separated from everyday controls rather than sitting
         // among them.

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../features/web3/web3_entry_gate.dart';
+
 /// Identity-dependent action a visitor attempted before having an account.
 ///
 /// Only non-sensitive engagement actions are representable here. Wallet, DAO,
@@ -183,6 +185,7 @@ class PendingActionIntent {
     final parsed = Uri.tryParse(value);
     if (parsed == null) return false;
     if (parsed.hasScheme || parsed.hasAuthority) return false;
+    if (!Web3EntryGate.canOpenRoute(parsed.path)) return false;
     // A colon in the first segment is read as a scheme by some parsers.
     final firstSegment = value.substring(1).split('/').first;
     if (firstSegment.contains(':')) return false;

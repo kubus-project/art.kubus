@@ -6915,7 +6915,7 @@ class BackendApiService
   /// POST /api/ar/:artworkId/marker/autogenerate
   Future<Map<String, dynamic>?> autogenerateArMarker({
     required String artworkId,
-    required String walletAddress,
+    required String? walletAddress,
     String? subjectColor,
     int? markerSizePx,
     bool regenerate = false,
@@ -6957,7 +6957,7 @@ class BackendApiService
   /// POST /api/ar/:artworkId/marker/upload (multipart: file)
   Future<Map<String, dynamic>?> uploadArMarker({
     required String artworkId,
-    required String walletAddress,
+    required String? walletAddress,
     required List<int> fileBytes,
     required String fileName,
   }) async {
@@ -7002,7 +7002,7 @@ class BackendApiService
   /// PUT /api/ar/:arConfigId
   Future<Map<String, dynamic>?> updateArConfig({
     required String arConfigId,
-    required String walletAddress,
+    required String? walletAddress,
     String? status,
     Map<String, dynamic>? markerMeta,
   }) async {

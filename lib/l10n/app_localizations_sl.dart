@@ -1154,8 +1154,26 @@ class AppLocalizationsSl extends AppLocalizations {
   String get authSignInTitle => 'Prijava v art.kubus';
 
   @override
+  String get authSignInToContinue => 'Za nadaljevanje se prijavi.';
+
+  @override
+  String get artworkCreatorDraftOnlyUntilApproval =>
+      'Osnutek ostane vklopljen do odobritve računa.';
+
+  @override
   String get authSignInSubtitle =>
       'Začni z odkrivanjem umetnosti, ustvarjalci, institucijami in skupnostjo. Denarnico dodaš pozneje za digitalne izdaje ali upravljanje.';
+
+  @override
+  String get authStoreSubtitle =>
+      'Za nadaljevanje uporabi e-pošto ali Google. Po prijavi raziskuj umetnost, kraje in skupnost.';
+
+  @override
+  String get authStoreMethodsHighlight => 'E-pošta ali Google';
+
+  @override
+  String get authStoreRegisterSubtitle =>
+      'Profil ustvari z e-pošto ali Googlom. V njem se povežejo tvoja dejavnost in shranjena mesta.';
 
   @override
   String get authRegisterTitle => 'Ustvari račun';
@@ -1695,6 +1713,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get onboardingFlowAccountBody =>
       'Uporabi e-pošto, Google ali prijavo z denarnico. Odkrivanje, zemljevid in skupnost delujejo brez denarnice.';
+
+  @override
+  String get onboardingFlowAccountStoreBody =>
+      'Ustvari račun z e-pošto ali Googlom. V svojem profilu raziskuj umetnost, kraje in skupnost.';
 
   @override
   String get onboardingFlowAccountVerifyHint =>

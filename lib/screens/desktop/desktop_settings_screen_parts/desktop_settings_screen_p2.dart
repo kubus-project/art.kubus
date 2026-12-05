@@ -247,7 +247,11 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
       }
     }
     if (value) {
+      if (!AppConfig.web3Enabled && !await walletProvider.hasPin()) {
+        await _showSetPinDialog();
+      }
       final hasPin = await walletProvider.hasPin();
+      if (!mounted) return;
       if (!hasPin) {
         if (mounted) {
           _applyState(() => _biometricAuth = false);

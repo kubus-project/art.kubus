@@ -2115,11 +2115,41 @@ abstract class AppLocalizations {
   /// **'Sign in to art.kubus'**
   String get authSignInTitle;
 
+  /// No description provided for @authSignInToContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to continue.'**
+  String get authSignInToContinue;
+
+  /// No description provided for @artworkCreatorDraftOnlyUntilApproval.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft mode stays on until your account is approved.'**
+  String get artworkCreatorDraftOnlyUntilApproval;
+
   /// No description provided for @authSignInSubtitle.
   ///
   /// In en, this message translates to:
   /// **'Start with art discovery, artists, institutions and community. Add a wallet later for digital editions or governance.'**
   String get authSignInSubtitle;
+
+  /// No description provided for @authStoreSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use email or Google to continue. Explore art, places, and community after you sign in.'**
+  String get authStoreSubtitle;
+
+  /// No description provided for @authStoreMethodsHighlight.
+  ///
+  /// In en, this message translates to:
+  /// **'Email or Google'**
+  String get authStoreMethodsHighlight;
+
+  /// No description provided for @authStoreRegisterSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a profile with email or Google. Your profile brings activity and saved places together.'**
+  String get authStoreRegisterSubtitle;
 
   /// No description provided for @authRegisterTitle.
   ///
@@ -3032,6 +3062,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use email, Google, or wallet sign-in. Discovery, map browsing, and community access work without a wallet.'**
   String get onboardingFlowAccountBody;
+
+  /// No description provided for @onboardingFlowAccountStoreBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Create an account with email or Google. Browse art, places, and community from your profile.'**
+  String get onboardingFlowAccountStoreBody;
 
   /// No description provided for @onboardingFlowAccountVerifyHint.
   ///

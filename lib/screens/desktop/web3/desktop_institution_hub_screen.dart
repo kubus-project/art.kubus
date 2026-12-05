@@ -219,7 +219,7 @@ class _DesktopInstitutionHubScreenState
     final membership = verification.selectedMembership;
     final isApprovedInstitution = membership != null;
     final canSelfServeInstitutionPromotion =
-        membership != null && membership.canAdminister;
+        AppConfig.web3Enabled && membership != null && membership.canAdminister;
 
     final programme = <Widget>[
       if (section == DesktopInstitutionSection.create &&
@@ -418,6 +418,7 @@ class _DesktopInstitutionHubScreenState
   }
 
   Future<void> _openInstitutionPromotionFlow() async {
+    if (!AppConfig.web3Enabled) return;
     final unavailableReason = _institutionPromotionUnavailableReason();
     if (unavailableReason != null) {
       ScaffoldMessenger.of(context).showKubusSnackBar(

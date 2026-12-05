@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../utils/home/home_quick_action_executor.dart';
 import '../utils/home/home_quick_action_models.dart';
 import '../utils/home/home_quick_action_registry.dart';
@@ -26,6 +27,8 @@ enum NavigationScreenLabelKey {
   profile,
   marketplace,
   wallet,
+  events,
+  kubusNode,
   analytics,
   settings,
   myStats,
@@ -50,6 +53,10 @@ extension NavigationScreenLabelKeyX on NavigationScreenLabelKey {
         return l10n.navigationScreenMarketplace;
       case NavigationScreenLabelKey.wallet:
         return l10n.navigationScreenWallet;
+      case NavigationScreenLabelKey.events:
+        return l10n.mapMarkerTypeEvents;
+      case NavigationScreenLabelKey.kubusNode:
+        return l10n.kubusNodeEntryTitle;
       case NavigationScreenLabelKey.analytics:
         return l10n.navigationScreenAnalytics;
       case NavigationScreenLabelKey.settings:
@@ -98,7 +105,7 @@ class NavigationProvider with ChangeNotifier {
   List<String> get frequentScreens => _frequentScreens;
 
   // Screen definitions with their display names and navigation actions
-  static final Map<String, ScreenDefinition> screenDefinitions = {
+  static final Map<String, ScreenDefinition> _allScreenDefinitions = {
     'ar': ScreenDefinition(
         labelKey: NavigationScreenLabelKey.createAr, icon: Icons.add_box),
     'map': ScreenDefinition(
@@ -129,12 +136,34 @@ class NavigationProvider with ChangeNotifier {
       icon: KubusLabsFeature.dao.screenIcon,
       labsFeature: KubusLabsFeature.dao,
     ),
+    if (!Web3EntryGate.enabled)
+      'events': ScreenDefinition(
+        labelKey: NavigationScreenLabelKey.events,
+        icon: Icons.event,
+      ),
+    if (!Web3EntryGate.enabled)
+      'kubus_node': ScreenDefinition(
+        labelKey: NavigationScreenLabelKey.kubusNode,
+        icon: Icons.dns,
+        labsFeature: KubusLabsFeature.node,
+      ),
     'studio': ScreenDefinition(
         labelKey: NavigationScreenLabelKey.artistStudio, icon: Icons.palette),
     'institution_hub': ScreenDefinition(
         labelKey: NavigationScreenLabelKey.institutionHub,
         icon: Icons.location_city),
   };
+
+  static Map<String, ScreenDefinition> get screenDefinitions {
+    if (Web3EntryGate.enabled) return _allScreenDefinitions;
+    return Map<String, ScreenDefinition>.unmodifiable(
+      Map<String, ScreenDefinition>.fromEntries(
+        _allScreenDefinitions.entries
+            .where((entry) => Web3EntryGate.canShowScreenKey(entry.key))
+            .where((entry) => entry.value.labsFeature?.isAvailable != false),
+      ),
+    );
+  }
 
   Future<void> initialize() async {
     await _loadVisitCounts();
