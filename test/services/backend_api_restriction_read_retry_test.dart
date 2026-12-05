@@ -241,6 +241,157 @@ void main() {
     expect(fallback.consecutiveBackendFailures, 1);
   });
 
+  test('does not retry when the session changes during the first GET',
+      () async {
+    final firstRequestReceived = Completer<void>();
+    final initialResponse = Completer<http.Response>();
+    final oldToken = authTokenFor('account-before-first-response');
+    final newToken = authTokenFor('account-after-first-response');
+    await api.setAuthToken(oldToken);
+    var primaryCount = 0;
+    backend((request) async {
+      if (isOrbit(request)) return status(503);
+      primaryCount += 1;
+      if (primaryCount == 1) {
+        firstRequestReceived.complete();
+        return initialResponse.future;
+      }
+      return ok();
+    });
+
+    final read = outcome(api.getArtworks(mine: true));
+    await firstRequestReceived.future;
+
+    expect(primaryRequests(), hasLength(1));
+    expect(authorization(primaryRequests().single), 'Bearer $oldToken');
+
+    await api.setAuthToken(newToken);
+    initialResponse.complete(retryRequired(retryAfter: '1'));
+    final result = await read;
+
+    expect(result, isA<Exception>());
+    expect(result.toString(), contains('503'));
+    expect(primaryRequests(), hasLength(1));
+    expect(authorization(primaryRequests().single), 'Bearer $oldToken');
+    expect(waits, isEmpty);
+  });
+
+  test('a different-epoch caller does not join a stale retry flight', () async {
+    final firstRequestReceived = Completer<void>();
+    final oldInitialResponse = Completer<http.Response>();
+    final secondRequestReceived = Completer<void>();
+    final newInitialResponse = Completer<http.Response>();
+    final oldRetryWaiting = Completer<void>();
+    final releaseOldRetry = Completer<void>();
+    final oldCallFinished = Completer<void>();
+    final newRetryWaiting = Completer<void>();
+    final oldToken = authTokenFor('flight-account-before-switch');
+    final newToken = authTokenFor('flight-account-after-switch');
+    await api.setAuthToken(oldToken);
+    var primaryCount = 0;
+    backend((request) {
+      if (isOrbit(request)) return status(503);
+      primaryCount += 1;
+      if (primaryCount == 1) {
+        firstRequestReceived.complete();
+        return oldInitialResponse.future;
+      }
+      if (primaryCount == 2) {
+        secondRequestReceived.complete();
+        return newInitialResponse.future;
+      }
+      return ok();
+    });
+    api.setRestrictionReadRetryClockForTesting(
+      now: () => DateTime.utc(2026, 12, 5),
+      elapsed: () => fakeElapsed,
+      delay: (duration) async {
+        waits.add(duration);
+        if (!oldCallFinished.isCompleted) {
+          if (!oldRetryWaiting.isCompleted) oldRetryWaiting.complete();
+          await releaseOldRetry.future;
+        } else if (!newRetryWaiting.isCompleted) {
+          newRetryWaiting.complete();
+        }
+        fakeElapsed += duration;
+      },
+    );
+
+    final oldRead = outcome(api.getArtworks(mine: true));
+    oldRead.then((_) {
+      if (!oldCallFinished.isCompleted) oldCallFinished.complete();
+    });
+    await firstRequestReceived.future;
+    expect(authorization(primaryRequests().single), 'Bearer $oldToken');
+
+    await api.setAuthToken(newToken);
+    final newRead = outcome(api.getArtworks(mine: true));
+    await secondRequestReceived.future;
+    expect(authorization(primaryRequests().last), 'Bearer $newToken');
+
+    oldInitialResponse.complete(retryRequired(retryAfter: '1'));
+    await Future.any<void>(<Future<void>>[
+      oldRetryWaiting.future,
+      oldCallFinished.future,
+    ]);
+    newInitialResponse.complete(retryRequired(retryAfter: '1'));
+    var startedNewRetry = false;
+    try {
+      await newRetryWaiting.future.timeout(const Duration(seconds: 2));
+      startedNewRetry = true;
+    } on TimeoutException {
+      // Release a mistakenly shared old flight below so both callers settle.
+    }
+    if (!releaseOldRetry.isCompleted) releaseOldRetry.complete();
+
+    final oldResult = await oldRead;
+    final newResult = await newRead;
+
+    expect(oldResult, isA<Exception>());
+    expect(oldResult.toString(), contains('503'));
+    expect(newResult, isEmpty);
+    expect(startedNewRetry, isTrue);
+    expect(oldRetryWaiting.isCompleted, isFalse);
+    expect(primaryRequests(), hasLength(3));
+    expect(
+      primaryRequests().map(authorization),
+      <String?>['Bearer $oldToken', 'Bearer $newToken', 'Bearer $newToken'],
+    );
+    expect(waits, const <Duration>[Duration(seconds: 1)]);
+  });
+
+  test('cleans the retry flight when its wait throws', () async {
+    var primaryCount = 0;
+    var delayCount = 0;
+    backend((request) {
+      if (isOrbit(request)) return status(503);
+      primaryCount += 1;
+      return primaryCount == 3 ? ok() : retryRequired();
+    });
+    api.setRestrictionReadRetryClockForTesting(
+      now: () => DateTime.utc(2026, 12, 5),
+      elapsed: () => fakeElapsed,
+      delay: (duration) async {
+        waits.add(duration);
+        delayCount += 1;
+        if (delayCount == 1) throw StateError('fake wait failed');
+        fakeElapsed += duration;
+      },
+    );
+
+    await outcome(api.getArtwork(artworkId));
+    expect(primaryRequests(), hasLength(1));
+
+    final artwork = await api.getArtwork(artworkId);
+
+    expect(artwork, isNotNull);
+    expect(primaryRequests(), hasLength(3));
+    expect(waits, const <Duration>[
+      Duration(seconds: 1),
+      Duration(seconds: 1),
+    ]);
+  });
+
   test('does not retry after sign-out while a public read is waiting',
       () async {
     final waiting = Completer<void>();
@@ -351,6 +502,8 @@ void main() {
   test('the deadline aborts an in-flight retry before existing fallback',
       () async {
     final aborted = Completer<void>();
+    final secondRetryAborted = Completer<void>();
+    var abortedRetryCount = 0;
     api.setRestrictionReadRetryClockForTesting(
       now: () => DateTime.utc(2026, 12, 5),
       elapsed: () => fakeElapsed,
@@ -377,7 +530,11 @@ void main() {
             throw StateError('The retry request has no abort trigger.');
           }
           await abortTrigger;
+          abortedRetryCount += 1;
           if (!aborted.isCompleted) aborted.complete();
+          if (abortedRetryCount == 2 && !secondRetryAborted.isCompleted) {
+            secondRetryAborted.complete();
+          }
           throw http.RequestAbortedException(request.url);
         }
         return http.StreamedResponse(
@@ -404,6 +561,16 @@ void main() {
     expect(primaryRequests(), hasLength(2));
     expect(requests.where(isOrbit), hasLength(1));
     expect(fallback.consecutiveBackendFailures, 1);
+
+    fakeElapsed = Duration.zero;
+    await outcome(api.getArtwork(artworkId));
+    await secondRetryAborted.future.timeout(const Duration(seconds: 3));
+
+    expect(primaryRequests(), hasLength(4));
+    expect(waits, const <Duration>[
+      Duration(seconds: 1),
+      Duration(seconds: 1),
+    ]);
   });
 
   test(
