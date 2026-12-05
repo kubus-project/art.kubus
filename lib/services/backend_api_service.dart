@@ -694,6 +694,16 @@ class BackendApiService
   }
 
   http.Client _client = http.Client();
+  // Carries the existing public-read boundary to its transport calls so
+  // standalone and authentication requests keep their current behavior.
+  static const Object _publicReadRetryZoneKey = Object();
+  static const int _restrictionReadMaxRetries = 2;
+  static const Duration _restrictionReadRetryBudget = Duration(seconds: 8);
+  final Map<String, Future<http.Response>> _restrictionReadRetryFlights =
+      <String, Future<http.Response>>{};
+  DateTime Function()? _restrictionReadRetryNowForTesting;
+  Duration Function()? _restrictionReadRetryElapsedForTesting;
+  Future<void> Function(Duration)? _restrictionReadRetryDelayForTesting;
   AuthSessionCoordinator? _authCoordinator;
 
   // Web browser-session state (backend_api_service_browser_session.dart). Native
@@ -1066,6 +1076,17 @@ class BackendApiService
   @visibleForTesting
   void setHttpClient(http.Client client) {
     _client = client;
+  }
+
+  @visibleForTesting
+  void setRestrictionReadRetryClockForTesting({
+    DateTime Function()? now,
+    Duration Function()? elapsed,
+    Future<void> Function(Duration)? delay,
+  }) {
+    _restrictionReadRetryNowForTesting = now;
+    _restrictionReadRetryElapsedForTesting = elapsed;
+    _restrictionReadRetryDelayForTesting = delay;
   }
 
   @visibleForTesting
@@ -1924,8 +1945,19 @@ class BackendApiService
     Duration timeout = AppConfig.requestTimeout,
     bool retriedAfterReauth = false,
     _BoundedBodyRequest? boundedBody,
+    bool allowRestrictionReadRetry = true,
+    int? expectedSessionEpoch,
+    Completer<void>? abort,
   }) async {
     assert(boundedBody == null || method.toUpperCase() == 'GET');
+
+    void throwIfAborted() {
+      if (abort?.isCompleted ?? false) {
+        throw http.RequestAbortedException(uri);
+      }
+    }
+
+    throwIfAborted();
 
     if (includeAuth &&
         _authCoordinator != null &&
@@ -1938,6 +1970,7 @@ class BackendApiService
           body: settled.message,
         );
       }
+      throwIfAborted();
     }
 
     if (includeAuth) {
@@ -1952,6 +1985,7 @@ class BackendApiService
         } catch (_) {
           // Fall through and let the request/auth-coordinator path decide.
         }
+        throwIfAborted();
       }
     }
 
@@ -1960,9 +1994,15 @@ class BackendApiService
       if (token.isNotEmpty && await _isClosurePendingFor(token)) {
         throw StateError('Account closure is pending for this account');
       }
+      throwIfAborted();
       if (token != (_authToken ?? '').trim()) {
         throw StateError('Authentication session changed');
       }
+    }
+
+    if (expectedSessionEpoch != null &&
+        expectedSessionEpoch != _authSessionEpoch) {
+      throw StateError('Authentication session changed');
     }
 
     final resolvedHeaders = _applyAuthHeader(
@@ -2011,28 +2051,38 @@ class BackendApiService
       );
     }
 
-    final http.Response response;
+    throwIfAborted();
+    final http.Response receivedResponse;
     switch (method.toUpperCase()) {
       case 'GET':
         final bounded = boundedBody;
         if (bounded != null) {
-          response = await _getBoundedBody(
+          receivedResponse = await _getBoundedBody(
             uri,
             headers: resolvedHeaders,
             timeout: timeout,
             bounded: bounded,
           );
+        } else if (abort != null) {
+          final request = http.AbortableRequest(
+            'GET',
+            uri,
+            abortTrigger: abort.future,
+          )..headers.addAll(resolvedHeaders);
+          final streamed = await _client.send(request).timeout(timeout);
+          receivedResponse =
+              await http.Response.fromStream(streamed).timeout(timeout);
         } else {
-          response =
+          receivedResponse =
               await _client.get(uri, headers: resolvedHeaders).timeout(timeout);
         }
         break;
       case 'HEAD':
-        response =
+        receivedResponse =
             await _client.head(uri, headers: resolvedHeaders).timeout(timeout);
         break;
       case 'POST':
-        response = await _client
+        receivedResponse = await _client
             .post(
               uri,
               headers: resolvedHeaders,
@@ -2042,7 +2092,7 @@ class BackendApiService
             .timeout(timeout);
         break;
       case 'PUT':
-        response = await _client
+        receivedResponse = await _client
             .put(
               uri,
               headers: resolvedHeaders,
@@ -2052,7 +2102,7 @@ class BackendApiService
             .timeout(timeout);
         break;
       case 'PATCH':
-        response = await _client
+        receivedResponse = await _client
             .patch(
               uri,
               headers: resolvedHeaders,
@@ -2062,7 +2112,7 @@ class BackendApiService
             .timeout(timeout);
         break;
       case 'DELETE':
-        response = await _client
+        receivedResponse = await _client
             .delete(
               uri,
               headers: resolvedHeaders,
@@ -2074,6 +2124,26 @@ class BackendApiService
       default:
         throw ArgumentError('Unsupported method: $method');
     }
+    throwIfAborted();
+
+    final isRetryablePublicRead = allowRestrictionReadRetry &&
+        method.toUpperCase() == 'GET' &&
+        Zone.current[_publicReadRetryZoneKey] == true &&
+        _isConfiguredApiUri(uri) &&
+        uri.path.startsWith('/api/') &&
+        uri.path != '/api/auth' &&
+        !uri.path.startsWith('/api/auth/') &&
+        uri.queryParameters['source'] != 'orbit';
+    final http.Response response = isRetryablePublicRead &&
+            _isRestrictionReadRetryResponse(receivedResponse)
+        ? await _retryRestrictionReadSingleFlight(
+            uri: uri,
+            firstResponse: receivedResponse,
+            includeAuth: includeAuth,
+            headers: resolvedHeaders,
+            requestSessionEpoch: requestSessionEpoch,
+          )
+        : receivedResponse;
 
     if (shouldTrace) {
       final snippet = response.body.length <= 240
@@ -2121,6 +2191,9 @@ class BackendApiService
         timeout: timeout,
         retriedAfterReauth: true,
         boundedBody: boundedBody,
+        allowRestrictionReadRetry: allowRestrictionReadRetry,
+        expectedSessionEpoch: expectedSessionEpoch,
+        abort: abort,
       );
     }
 
@@ -2196,6 +2269,9 @@ class BackendApiService
         timeout: timeout,
         retriedAfterReauth: true,
         boundedBody: boundedBody,
+        allowRestrictionReadRetry: allowRestrictionReadRetry,
+        expectedSessionEpoch: expectedSessionEpoch,
+        abort: abort,
       );
     }
 
@@ -2834,6 +2910,118 @@ class BackendApiService
     return false;
   }
 
+  bool _isRestrictionReadRetryResponse(http.Response response) {
+    if (response.statusCode != 503) return false;
+    return _decodeResponseJsonObject(response)?['errorCode'] ==
+        'RESTRICTION_READ_RETRY_REQUIRED';
+  }
+
+  Duration _restrictionReadRetryDelay(http.Response response) {
+    final requested = parseHttpRetryAfter(
+          response.headers['retry-after'],
+          now: _restrictionReadRetryNowForTesting?.call() ?? DateTime.now(),
+        ) ??
+        const Duration(seconds: 1);
+    return Duration(
+      milliseconds: requested.inMilliseconds.clamp(1000, 5000).toInt(),
+    );
+  }
+
+  Duration _minimumDuration(Duration first, Duration second) =>
+      first <= second ? first : second;
+
+  Future<http.Response> _retryRestrictionReadSingleFlight({
+    required Uri uri,
+    required http.Response firstResponse,
+    required bool includeAuth,
+    required Map<String, String> headers,
+    required int requestSessionEpoch,
+  }) {
+    if (_authSessionEpoch != requestSessionEpoch) {
+      return Future<http.Response>.value(firstResponse);
+    }
+
+    final key = '$uri|auth=$includeAuth|epoch=$requestSessionEpoch';
+    final existing = _restrictionReadRetryFlights[key];
+    if (existing != null) return existing;
+
+    final retryHeaders = Map<String, String>.from(headers)
+      ..removeWhere((name, _) => name.toLowerCase() == 'authorization');
+
+    final flight = _runRestrictionReadRetrySequence(
+      uri: uri,
+      firstResponse: firstResponse,
+      includeAuth: includeAuth,
+      headers: retryHeaders,
+      sessionEpoch: requestSessionEpoch,
+    );
+    _restrictionReadRetryFlights[key] = flight;
+    return flight.whenComplete(() {
+      if (identical(_restrictionReadRetryFlights[key], flight)) {
+        _restrictionReadRetryFlights.remove(key);
+      }
+    });
+  }
+
+  Future<http.Response> _runRestrictionReadRetrySequence({
+    required Uri uri,
+    required http.Response firstResponse,
+    required bool includeAuth,
+    required Map<String, String> headers,
+    required int sessionEpoch,
+  }) async {
+    final stopwatch = Stopwatch()..start();
+    Duration elapsed() =>
+        _restrictionReadRetryElapsedForTesting?.call() ?? stopwatch.elapsed;
+    Future<void> wait(Duration duration) =>
+        _restrictionReadRetryDelayForTesting?.call(duration) ??
+        Future<void>.delayed(duration);
+
+    var response = firstResponse;
+    var retries = 0;
+    while (retries < _restrictionReadMaxRetries &&
+        _isRestrictionReadRetryResponse(response)) {
+      if (_authSessionEpoch != sessionEpoch) return response;
+
+      final remaining = _restrictionReadRetryBudget - elapsed();
+      if (remaining <= Duration.zero) return response;
+
+      final requestedDelay = _restrictionReadRetryDelay(response);
+      if (requestedDelay > remaining) return response;
+
+      await wait(requestedDelay);
+      if (_authSessionEpoch != sessionEpoch ||
+          elapsed() >= _restrictionReadRetryBudget) {
+        return response;
+      }
+
+      final requestBudget = _restrictionReadRetryBudget - elapsed();
+      if (requestBudget <= Duration.zero) return response;
+
+      final abort = Completer<void>();
+      try {
+        response = await _request(
+          'GET',
+          uri,
+          includeAuth: includeAuth,
+          headers: headers,
+          isIdempotent: true,
+          timeout: _minimumDuration(AppConfig.requestTimeout, requestBudget),
+          allowRestrictionReadRetry: false,
+          expectedSessionEpoch: sessionEpoch,
+          abort: abort,
+        ).timeout(requestBudget);
+      } catch (_) {
+        if (!abort.isCompleted) abort.complete();
+        // Continue through the existing 503 fallback path using the last
+        // restriction response. A failed retry never starts another request.
+        return response;
+      }
+      retries += 1;
+    }
+    return response;
+  }
+
   Future<Map<String, dynamic>> _fetchJsonFromBaseUrl(
     String rawBaseUrl,
     String path, {
@@ -2885,7 +3073,12 @@ class BackendApiService
 
     if (_publicFallbackService.mode != AppRuntimeMode.ipfsFallback) {
       try {
-        final result = await liveRead(AppConfig.baseApiUrl);
+        // Keep retry eligibility scoped to this existing read path without
+        // changing unrelated GETs that share the same transport.
+        final result = await runZoned<Future<R>>(
+          () => liveRead(AppConfig.baseApiUrl),
+          zoneValues: <Object, Object>{_publicReadRetryZoneKey: true},
+        );
         _publicFallbackService.recordBackendSuccess();
         return result;
       } catch (error) {

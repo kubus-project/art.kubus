@@ -16,6 +16,12 @@ import {
 } from './pr_validation_tier.mjs';
 import { describeSkippedJobs, validateJobResults } from './validate_job_results.mjs';
 import { validatePrSource } from './validate_pr_source.mjs';
+import {
+  MAX_ATTEMPTS as GRADLE_RETRY_MAX_ATTEMPTS,
+  RETRY_DELAYS_MS as GRADLE_RETRY_DELAYS_MS,
+  runWithBoundedRetry,
+  shouldRetryDownloadFailure,
+} from './gradle_transient_retry.mjs';
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const workflow = (name) => readFileSync(resolve(repositoryRoot, '.github/workflows', name), 'utf8');
@@ -843,4 +849,124 @@ test('browser test modules never end in host.dart (flutter_tools serves host.dar
   walk(resolve(repositoryRoot, 'lib'));
   walk(resolve(repositoryRoot, 'test'));
   assert.deepEqual(offenders, [], 'rename these to *mount.dart or similar; a *host.dart module never loads in a browser test');
+});
+
+// ---- Android dependency retry contract --------------------------------------
+
+test('Android Gradle retry recognizes the three incident downloads and rejects real build failures', () => {
+  const incidentSamples = [
+    {
+      log: 'ci-489-fail.log',
+      output: "> Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.pom'. Received status code 429 from server: Too Many Requests",
+    },
+    {
+      log: 'ci-489-fail-2.log',
+      output: "> Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.2.20/kotlin-gradle-plugins-bom-2.2.20.pom'. Received status code 429 from server: Too Many Requests",
+    },
+    {
+      log: 'android-145549252312.log',
+      output: "> Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin-api/2.0.21/kotlin-gradle-plugin-api-2.0.21.pom'. Received status code 429 from server: Too Many Requests",
+    },
+  ];
+  for (const sample of incidentSamples) {
+    assert.equal(shouldRetryDownloadFailure(sample.output), true, `${sample.log} should retry its 429 download`);
+  }
+  for (const status of [429, 502, 503, 504]) {
+    const output = `Could not GET 'https://repo.maven.apache.org/maven2/example/thing/1.0/thing-1.0.pom'. Received status code ${status} from server`;
+    assert.equal(shouldRetryDownloadFailure(output), true, `HTTP ${status} download failures are transient`);
+  }
+
+  const compileError = [
+    '> Task :app:compileReleaseKotlin FAILED',
+    'e: file:///workspace/android/app/src/main/kotlin/App.kt:12:5 Unresolved reference: missingSymbol',
+  ].join('\n');
+  const nonTransientFailures = [
+    compileError,
+    `${compileError}\nCould not GET 'https://repo.maven.apache.org/maven2/example/thing/1.0/thing-1.0.pom'. Received status code 429`,
+    "Could not GET 'https://repo.maven.apache.org/maven2/example/missing/1.0/missing-1.0.pom'. Received status code 404",
+    'Could not verify checksum: checksum mismatch for artifact example-1.0.jar',
+    '> There were failing tests. See the report at: build/reports/tests/test/index.html',
+    'Could not resolve example:dependency:1.0 because the artifact was not found',
+    'Could not resolve plugin: invalid plugin version',
+    'Unrelated request failed with status code 429',
+    'Timeout waiting for a task lock',
+    'Could not resolve foo:bar:1.0\nconnect timeout=429 HTTP 503 test',
+    'Downloading dependencies\nstatus code 429 in http test',
+    'Failed to download resource; test HTTP 503 handler timed out',
+    'Downloading https://services.gradle.org/x.zip\nTimeout waiting to lock build',
+  ];
+  for (const output of nonTransientFailures) {
+    assert.equal(shouldRetryDownloadFailure(output), false, output);
+  }
+  assert.equal(shouldRetryDownloadFailure("Could not GET 'https://repo.maven.apache.org/maven2/example/thing/1.0/thing-1.0.pom'. Connection reset by peer"), true);
+  assert.equal(shouldRetryDownloadFailure("Could not GET 'https://repo.maven.apache.org/maven2/example/thing/1.0/thing-1.0.pom'. Read timed out"), true);
+});
+
+test('Android Gradle retry has four total attempts and 30/60/120 second waits', async () => {
+  assert.equal(GRADLE_RETRY_MAX_ATTEMPTS, 4);
+  assert.deepEqual(GRADLE_RETRY_DELAYS_MS, [30_000, 60_000, 120_000]);
+
+  let attempts = 0;
+  const waits = [];
+  const result = await runWithBoundedRetry(async () => {
+    attempts += 1;
+    return {
+      exitCode: 1,
+      output: "Could not GET 'https://repo.maven.apache.org/maven2/example/thing/1.0/thing-1.0.pom'. Received status code 503 from server: Service Unavailable",
+    };
+  }, { sleep: async (delay) => waits.push(delay) });
+
+  assert.deepEqual(result, { exitCode: 1, attempts: 4 });
+  assert.equal(attempts, 4);
+  assert.deepEqual(waits, [30_000, 60_000, 120_000]);
+
+  attempts = 0;
+  const compileResult = await runWithBoundedRetry(async () => {
+    attempts += 1;
+    return { exitCode: 1, output: 'Compilation failed: unresolved reference to missingSymbol' };
+  }, { sleep: async () => assert.fail('compile failures must not wait or retry') });
+  assert.deepEqual(compileResult, { exitCode: 1, attempts: 1 });
+  assert.equal(attempts, 1);
+});
+
+test('Android workflow keeps bounded download retry before the ordinary test and release build steps', () => {
+  const content = workflow('pr-validation.yml');
+  const android = content.slice(content.indexOf('\n  android:'));
+  const retryStart = android.indexOf('      - name: Retry transient Gradle dependency resolution');
+  const testsStart = android.indexOf('      - name: ARCore plugin JVM unit tests');
+  const apkStart = android.indexOf('      - run: flutter build apk --release');
+  assert.ok(retryStart >= 0, 'Android job must keep the retry preflight step');
+  assert.ok(testsStart > retryStart, 'retry preflight must precede the unit-test Gradle call');
+  assert.ok(apkStart > testsStart, 'APK build must remain after the unit-test step');
+
+  const retryStep = android.slice(retryStart, testsStart);
+  assert.match(retryStep, /working-directory: android/);
+  assert.match(retryStep, /node \.\.\/scripts\/ci\/gradle_transient_retry\.mjs -- \.\/gradlew --init-script \.\.\/scripts\/ci\/resolve_android_preflight\.gradle help :app:resolveCiReleaseAndTestDependencies --console=plain/);
+  assert.doesNotMatch(retryStep, /:app:dependencies|:arcore_flutter_plugin:dependencies/);
+
+  const contractSource = readFileSync(resolve(repositoryRoot, 'scripts/ci/gradle_transient_retry.mjs'), 'utf8');
+  assert.match(contractSource, /export const MAX_ATTEMPTS = 4/);
+  assert.match(contractSource, /RETRY_DELAYS_MS = Object\.freeze\(\[30_000, 60_000, 120_000\]\)/);
+  assert.match(contractSource, /attempt === MAX_ATTEMPTS \|\| !shouldRetryDownloadFailure\(result\.output\)/);
+  assert.doesNotMatch(contractSource, /process\.env|Object\.entries\(process\.env\)/);
+  const initScript = readFileSync(resolve(repositoryRoot, 'scripts/ci/resolve_android_preflight.gradle'), 'utf8');
+  assert.match(initScript, /resolveCiReleaseAndTestDependencies/);
+  assert.match(initScript, /\['releaseRuntimeClasspath', 'releaseCompileClasspath'\]/);
+  // AGP names the unit-test classpaths after the variant, not after the test task.
+  assert.match(initScript, /\['debugUnitTestRuntimeClasspath', 'debugUnitTestCompileClasspath'\]/);
+  assert.doesNotMatch(initScript, /testDebugUnitTest(Runtime|Compile)Classpath/);
+  // The hook must run after the variants exist, and only an included build may be skipped.
+  const initCode = initScript.split('\n').filter((line) => !line.trim().startsWith('//')).join('\n');
+  assert.match(initCode, /gradle\.projectsEvaluated\s*\{/);
+  assert.match(initCode, /evaluatedGradle\.parent != null/);
+  // A strict view of repository artifacts is resolved at execution time; nothing is skipped silently.
+  assert.match(initCode, /artifactView\.lenient = false/);
+  assert.match(initCode, /ModuleComponentIdentifier/);
+  assert.match(initCode, /view\.artifacts\.artifactFiles\.files/);
+  assert.match(initCode, /could not find \$\{target\.path\}:\$\{name\}/);
+  assert.match(initCode, /resolved no files for \$\{target\.path\}:\$\{name\}/);
+  assert.doesNotMatch(initCode, /skipping missing configuration|skipping optional project/);
+  assert.doesNotMatch(android.slice(testsStart, apkStart), /gradle_transient_retry\.mjs/);
+  assert.doesNotMatch(android.slice(apkStart), /gradle_transient_retry\.mjs/);
+  assert.doesNotMatch(android.slice(0, retryStart), /GRADLE_USER_HOME:/);
 });

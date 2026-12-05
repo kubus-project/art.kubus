@@ -238,6 +238,210 @@ class InstitutionImageAttribution {
     }
     return uri.toString();
   }
+
+  static String? _httpsUrlOnTrustedDomains(
+    Object? value,
+    List<String> trustedDomains,
+  ) {
+    final text = _cleanText(value);
+    if (text == null) return null;
+    final uri = Uri.tryParse(text);
+    if (uri == null ||
+        uri.scheme.toLowerCase() != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        (uri.hasPort && uri.port != 443)) {
+      return null;
+    }
+
+    final host = uri.host.toLowerCase();
+    final trusted = trustedDomains.any(
+      (domain) => host == domain || host.endsWith('.$domain'),
+    );
+    return trusted ? uri.toString() : null;
+  }
+}
+
+/// Where part of an institution's public data comes from, with the credit and
+/// the open-data offer its licence requires. OpenStreetMap ids are normalized
+/// for recognition, and a source with no derived field is not a source.
+class InstitutionDataSource {
+  const InstitutionDataSource({
+    required this.id,
+    required this.attributionLine,
+    this.license,
+    this.licenseUrl,
+    this.copyrightUrl,
+    this.exportUrl,
+    this.sourceUrls = const [],
+    this.fields = const [],
+  });
+
+  static const String openStreetMapId = 'osm';
+  static const String openStreetMapAliasId = 'openstreetmap';
+  static const String openStreetMapLicenseUrl =
+      'https://opendatacommons.org/licenses/odbl/1-0/';
+  static const String openStreetMapExportPath =
+      '/api/open-data/institutions-odbl.geojson';
+
+  /// Source id, `osm` for OpenStreetMap.
+  final String id;
+
+  /// The credit line as the backend states it, e.g. `Data © OpenStreetMap
+  /// contributors (ODbL)`. Used verbatim for sources the app has no localised
+  /// wording for.
+  final String attributionLine;
+
+  /// Short licence name, e.g. `ODbL-1.0`.
+  final String? license;
+  final String? licenseUrl;
+
+  /// The source's own copyright page.
+  final String? copyrightUrl;
+
+  /// URL supplied by the backend. OSM links are checked against the configured
+  /// API origin and canonical route before use; invalid or absent values use
+  /// the canonical route.
+  final String? exportUrl;
+
+  /// The source objects this institution's data came from.
+  final List<String> sourceUrls;
+
+  /// Institution fields still taken from the source (name, coordinates, ...).
+  final List<String> fields;
+
+  bool get isOpenStreetMap {
+    final normalizedId = id.trim().toLowerCase();
+    return normalizedId == openStreetMapId ||
+        normalizedId == openStreetMapAliasId;
+  }
+
+  /// A safe licence address for display. Only OSM receives the known ODbL URL
+  /// fallback; other source ids keep their supplied URL or no URL.
+  String? get effectiveLicenseUrl => isOpenStreetMap
+      ? _openStreetMapLicenseUrl(licenseUrl) ?? openStreetMapLicenseUrl
+      : licenseUrl;
+
+  /// Absolute download URL on the configured API host, or null if its base is
+  /// not a usable HTTPS address.
+  Uri? exportUri(String backendBaseUrl) {
+    final base = Uri.tryParse(backendBaseUrl.trim());
+    if (!isOpenStreetMap ||
+        base == null ||
+        base.scheme.toLowerCase() != 'https' ||
+        base.host.isEmpty ||
+        base.userInfo.isNotEmpty) {
+      return null;
+    }
+
+    final supplied = Uri.tryParse(exportUrl ?? '');
+    if (supplied != null &&
+        supplied.scheme.toLowerCase() == 'https' &&
+        supplied.host.toLowerCase() == base.host.toLowerCase() &&
+        supplied.port == base.port &&
+        supplied.userInfo.isEmpty &&
+        supplied.path == openStreetMapExportPath &&
+        !supplied.hasQuery &&
+        !supplied.hasFragment) {
+      return supplied;
+    }
+
+    return Uri(
+      scheme: 'https',
+      host: base.host,
+      port: base.hasPort ? base.port : null,
+      path: openStreetMapExportPath,
+    );
+  }
+
+  static List<InstitutionDataSource> listFromJson(Object? value) {
+    if (value is! List) return const [];
+    final out = <InstitutionDataSource>[];
+    for (final entry in value) {
+      if (entry is! Map) continue;
+      final id = InstitutionImageAttribution._cleanText(entry['id']);
+      final line = InstitutionImageAttribution._cleanText(
+          entry['attributionLine'] ?? entry['attribution']);
+      final isOpenStreetMap = _isOpenStreetMapId(id);
+      final fields = entry['fields'] is List
+          ? (entry['fields'] as List)
+              .whereType<String>()
+              .map((f) => f.trim())
+              .where((f) => f.isNotEmpty)
+              .toList(growable: false)
+          : const <String>[];
+      if (id == null || fields.isEmpty || (!isOpenStreetMap && line == null)) {
+        continue;
+      }
+      out.add(InstitutionDataSource(
+        id: id,
+        attributionLine: line ?? '',
+        license: InstitutionImageAttribution._cleanText(entry['license']),
+        licenseUrl: isOpenStreetMap
+            ? _openStreetMapLicenseUrl(entry['licenseUrl']) ??
+                openStreetMapLicenseUrl
+            : InstitutionImageAttribution._safeAttributionUrl(
+                entry['licenseUrl']),
+        copyrightUrl: isOpenStreetMap
+            ? InstitutionImageAttribution._httpsUrlOnTrustedDomains(
+                entry['copyrightUrl'], const ['openstreetmap.org'])
+            : InstitutionImageAttribution._safeAttributionUrl(
+                entry['copyrightUrl']),
+        exportUrl: InstitutionImageAttribution._cleanText(entry['exportUrl']),
+        sourceUrls: entry['sourceUrls'] is List
+            ? (entry['sourceUrls'] as List)
+                .map((url) => isOpenStreetMap
+                    ? InstitutionImageAttribution._httpsUrlOnTrustedDomains(
+                        url, const ['openstreetmap.org'])
+                    : InstitutionImageAttribution._safeAttributionUrl(url))
+                .whereType<String>()
+                .toList(growable: false)
+            : const <String>[],
+        fields: fields,
+      ));
+    }
+    return List.unmodifiable(out);
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'attributionLine': attributionLine,
+        if (license != null) 'license': license,
+        if (effectiveLicenseUrl != null) 'licenseUrl': effectiveLicenseUrl,
+        if (copyrightUrl != null) 'copyrightUrl': copyrightUrl,
+        if (exportUrl != null) 'exportUrl': exportUrl,
+        'sourceUrls': sourceUrls,
+        'fields': fields,
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      other is InstitutionDataSource &&
+      other.id == id &&
+      other.attributionLine == attributionLine &&
+      other.license == license &&
+      other.licenseUrl == licenseUrl &&
+      other.copyrightUrl == copyrightUrl &&
+      other.exportUrl == exportUrl &&
+      jsonEncode(other.sourceUrls) == jsonEncode(sourceUrls) &&
+      jsonEncode(other.fields) == jsonEncode(fields);
+
+  @override
+  int get hashCode => Object.hash(id, attributionLine, license, licenseUrl,
+      copyrightUrl, exportUrl, jsonEncode(sourceUrls), jsonEncode(fields));
+
+  static bool _isOpenStreetMapId(String? id) {
+    final normalizedId = id?.trim().toLowerCase();
+    return normalizedId == openStreetMapId ||
+        normalizedId == openStreetMapAliasId;
+  }
+
+  static String? _openStreetMapLicenseUrl(Object? value) {
+    return InstitutionImageAttribution._httpsUrlOnTrustedDomains(value, const [
+      'opendatacommons.org',
+      'openstreetmap.org',
+    ]);
+  }
 }
 
 /// The creator of a work visible in an institution image (the building's
@@ -455,6 +659,10 @@ class Institution {
   final InstitutionImageAttribution? logoAttribution;
   final InstitutionVisitorAccess? visitorAccess;
   final List<InstitutionDiscipline> disciplines;
+
+  /// Credit and open-data offer for facts taken from an open source (ODbL).
+  /// Empty when none of the shown facts came from one.
+  final List<InstitutionDataSource> dataSources;
   final InstitutionStats stats;
   final bool isVerified;
   final VerifiedInstitutionAccountProfile? verifiedAccountProfile;
@@ -489,6 +697,7 @@ class Institution {
     this.logoAttribution,
     this.visitorAccess,
     this.disciplines = const [],
+    this.dataSources = const [],
     required this.stats,
     this.isVerified = false,
     this.verifiedAccountProfile,
@@ -513,6 +722,15 @@ class Institution {
   /// The venue kind to display, from [kind] or the legacy [type] guess.
   InstitutionKind? get institutionKind =>
       InstitutionKind.resolve(kind: kind, type: type);
+
+  /// The OpenStreetMap credit of this institution, or null when no shown fact
+  /// came from OpenStreetMap.
+  InstitutionDataSource? get openStreetMapSource {
+    for (final source in dataSources) {
+      if (source.isOpenStreetMap) return source;
+    }
+    return null;
+  }
 
   /// True for a profile compiled from public sources that no institution has
   /// claimed: it is unofficial and unverified, and anyone may ask to claim it.
@@ -551,6 +769,7 @@ class Institution {
               labelEn: v['labelEn'] as String,
               labelSl: v['labelSl'] is String ? v['labelSl'] as String : ''))
           .toList(growable: false),
+      dataSources: InstitutionDataSource.listFromJson(json['dataSources']),
       stats: InstitutionStats.fromJson(json['stats']),
       isVerified: json['isVerified'] ?? false,
       verifiedAccountProfile: json['verifiedAccountProfile'] == null
@@ -582,6 +801,9 @@ class Institution {
       if (logoAttribution != null) 'logoAttribution': logoAttribution!.toJson(),
       if (visitorAccess != null) 'visitorAccess': visitorAccess!.toJson(),
       'disciplines': disciplines.map((d) => d.toJson()).toList(growable: false),
+      if (dataSources.isNotEmpty)
+        'dataSources':
+            dataSources.map((s) => s.toJson()).toList(growable: false),
       'stats': stats.toJson(),
       'isVerified': isVerified,
       if (verifiedAccountProfile != null)
@@ -609,6 +831,7 @@ class Institution {
     InstitutionImageAttribution? logoAttribution,
     InstitutionVisitorAccess? visitorAccess,
     List<InstitutionDiscipline>? disciplines,
+    List<InstitutionDataSource>? dataSources,
     InstitutionStats? stats,
     bool? isVerified,
     VerifiedInstitutionAccountProfile? verifiedAccountProfile,
@@ -633,6 +856,7 @@ class Institution {
       logoAttribution: logoAttribution ?? this.logoAttribution,
       visitorAccess: visitorAccess ?? this.visitorAccess,
       disciplines: disciplines ?? this.disciplines,
+      dataSources: dataSources ?? this.dataSources,
       stats: stats ?? this.stats,
       isVerified: isVerified ?? this.isVerified,
       verifiedAccountProfile:
