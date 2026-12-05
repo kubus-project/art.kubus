@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -26,6 +28,7 @@ void main() {
   });
 
   setUp(() async {
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
     SharedPreferences.setMockInitialValues(<String, Object>{});
     fallback = PublicFallbackService();
     await fallback.resetForTesting();
@@ -34,6 +37,9 @@ void main() {
     );
 
     api = BackendApiService();
+    api.resetCredentialStoreForTesting(
+      store: AuthCredentialStore(web: true),
+    );
     api.setAuthTokenForTesting(null);
     requests = <http.Request>[];
     fakeElapsed = Duration.zero;
@@ -91,12 +97,38 @@ void main() {
 
   http.Response status(int code) => http.Response('{"error":"other"}', code);
 
+  String authTokenFor(String userId) {
+    final payload = base64Url
+        .encode(utf8.encode(jsonEncode(<String, Object?>{
+          'id': userId,
+          'sub': userId,
+          'exp': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600,
+        })))
+        .replaceAll('=', '');
+    return 'header.$payload.signature';
+  }
+
+  Future<Object?> outcome(Future<dynamic> future) async {
+    try {
+      return await future;
+    } catch (error) {
+      return error;
+    }
+  }
+
   bool isOrbit(http.Request request) =>
       request.url.queryParameters['source'] == 'orbit';
 
   List<http.Request> primaryRequests() => requests
       .where((request) => request.url.host == primaryHost && !isOrbit(request))
       .toList(growable: false);
+
+  String? authorization(http.Request request) {
+    for (final entry in request.headers.entries) {
+      if (entry.key.toLowerCase() == 'authorization') return entry.value;
+    }
+    return null;
+  }
 
   void backend(FutureOr<http.Response> Function(http.Request) answer) {
     api.setHttpClient(
@@ -122,7 +154,7 @@ void main() {
       elapsed: () => fakeElapsed,
       delay: (duration) async {
         waits.add(duration);
-        waiting.complete();
+        if (!waiting.isCompleted) waiting.complete();
         await releaseWait.future;
         fakeElapsed += duration;
       },
@@ -189,7 +221,7 @@ void main() {
     });
   }
 
-  test('clamps waits and exhausts the whole sequence at eight seconds',
+  test('returns immediately when Retry-After exceeds the remaining budget',
       () async {
     backend((request) {
       if (isOrbit(request)) return status(503);
@@ -203,10 +235,117 @@ void main() {
     }
 
     expect(primaryRequests(), hasLength(2));
-    expect(waits, const <Duration>[Duration(seconds: 5), Duration(seconds: 3)]);
-    expect(fakeElapsed, const Duration(seconds: 8));
+    expect(waits, const <Duration>[Duration(seconds: 5)]);
+    expect(fakeElapsed, const Duration(seconds: 5));
     expect(requests.where(isOrbit), hasLength(1));
     expect(fallback.consecutiveBackendFailures, 1);
+  });
+
+  test('does not retry after sign-out while a public read is waiting',
+      () async {
+    final waiting = Completer<void>();
+    final releaseWait = Completer<void>();
+    final oldToken = authTokenFor('signing-out-account');
+    await api.setAuthToken(oldToken);
+    backend((request) {
+      if (isOrbit(request)) return status(503);
+      return retryRequired(retryAfter: '1');
+    });
+    api.setRestrictionReadRetryClockForTesting(
+      now: () => DateTime.utc(2026, 12, 5),
+      elapsed: () => fakeElapsed,
+      delay: (duration) async {
+        waits.add(duration);
+        if (!waiting.isCompleted) waiting.complete();
+        await releaseWait.future;
+        fakeElapsed += duration;
+      },
+    );
+
+    final read = outcome(api.getArtworks(mine: true));
+    await waiting.future;
+    expect(primaryRequests(), hasLength(1));
+    expect(fallback.consecutiveBackendFailures, 0);
+
+    await api.clearAuth();
+    releaseWait.complete();
+    final result = await read;
+
+    expect(result, isA<Exception>());
+    expect(result.toString(), contains('503'));
+    expect(primaryRequests(), hasLength(1));
+    expect(authorization(primaryRequests().single), 'Bearer $oldToken');
+    expect(waits, const <Duration>[Duration(seconds: 1)]);
+  });
+
+  test('session switch returns 503 to shared callers and starts a new flight',
+      () async {
+    final waiting = Completer<void>();
+    final releaseWait = Completer<void>();
+    final oldToken = authTokenFor('account-before-switch');
+    final newToken = authTokenFor('account-after-switch');
+    await api.setAuthToken(oldToken);
+    final oldEpoch = api.authSessionEpoch;
+    var primaryCount = 0;
+    var newReadCanStart = false;
+    backend((request) {
+      if (isOrbit(request)) return status(503);
+      primaryCount += 1;
+      if (primaryCount <= 2) return retryRequired(retryAfter: '1');
+      if (!newReadCanStart) return ok();
+      return primaryCount == 3 ? retryRequired(retryAfter: '1') : ok();
+    });
+    api.setRestrictionReadRetryClockForTesting(
+      now: () => DateTime.utc(2026, 12, 5),
+      elapsed: () => fakeElapsed,
+      delay: (duration) async {
+        waits.add(duration);
+        if (!waiting.isCompleted) waiting.complete();
+        if (waits.length == 1) await releaseWait.future;
+        fakeElapsed += duration;
+      },
+    );
+
+    final first = outcome(api.getArtworks(mine: true));
+    final second = outcome(api.getArtworks(mine: true));
+    await waiting.future;
+    while (primaryCount < 2) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(primaryRequests(), hasLength(2));
+    expect(fallback.consecutiveBackendFailures, 0);
+
+    await api.setAuthToken(newToken);
+    expect(api.authSessionEpoch, greaterThan(oldEpoch));
+    releaseWait.complete();
+    final oldCallerResults =
+        await Future.wait(<Future<Object?>>[first, second]);
+
+    newReadCanStart = true;
+    fakeElapsed = Duration.zero;
+    final newArtworks = await api.getArtworks(mine: true);
+    final primary = primaryRequests();
+
+    expect(
+      oldCallerResults,
+      everyElement(isA<Exception>()),
+    );
+    expect(
+      oldCallerResults.map((error) => error.toString()),
+      everyElement(contains('503')),
+    );
+    expect(newArtworks, isEmpty);
+    expect(primary, hasLength(4));
+    expect(
+      primary.take(2).map(authorization),
+      everyElement('Bearer $oldToken'),
+    );
+    expect(
+      primary.skip(2).map(authorization),
+      everyElement('Bearer $newToken'),
+    );
+    expect(waits, const <Duration>[Duration(seconds: 1), Duration(seconds: 1)]);
+    expect(fallback.consecutiveBackendFailures, 0);
   });
 
   test('the deadline aborts an in-flight retry before existing fallback',
@@ -267,7 +406,8 @@ void main() {
     expect(fallback.consecutiveBackendFailures, 1);
   });
 
-  test('tries at most two retries, then counts one exhausted read failure',
+  test(
+      'tries at most two retries within the eight-second budget, then counts one exhausted read failure',
       () async {
     backend((request) => isOrbit(request) ? status(503) : retryRequired());
 
@@ -282,6 +422,7 @@ void main() {
       Duration(seconds: 1),
       Duration(seconds: 1),
     ]);
+    expect(fakeElapsed, lessThanOrEqualTo(const Duration(seconds: 8)));
     expect(requests.where(isOrbit), hasLength(1));
     expect(fallback.consecutiveBackendFailures, 1);
   });

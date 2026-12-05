@@ -1934,6 +1934,7 @@ class BackendApiService
     bool retriedAfterReauth = false,
     _BoundedBodyRequest? boundedBody,
     bool allowRestrictionReadRetry = true,
+    int? expectedSessionEpoch,
     Completer<void>? abort,
   }) async {
     assert(boundedBody == null || method.toUpperCase() == 'GET');
@@ -1985,6 +1986,11 @@ class BackendApiService
       if (token != (_authToken ?? '').trim()) {
         throw StateError('Authentication session changed');
       }
+    }
+
+    if (expectedSessionEpoch != null &&
+        expectedSessionEpoch != _authSessionEpoch) {
+      throw StateError('Authentication session changed');
     }
 
     final resolvedHeaders = _applyAuthHeader(
@@ -2173,6 +2179,7 @@ class BackendApiService
         retriedAfterReauth: true,
         boundedBody: boundedBody,
         allowRestrictionReadRetry: allowRestrictionReadRetry,
+        expectedSessionEpoch: expectedSessionEpoch,
         abort: abort,
       );
     }
@@ -2915,15 +2922,20 @@ class BackendApiService
     required bool includeAuth,
     required Map<String, String> headers,
   }) {
-    final key = '$uri|auth=$includeAuth|epoch=$_authSessionEpoch';
+    final sessionEpoch = _authSessionEpoch;
+    final key = '$uri|auth=$includeAuth|epoch=$sessionEpoch';
     final existing = _restrictionReadRetryFlights[key];
     if (existing != null) return existing;
+
+    final retryHeaders = Map<String, String>.from(headers)
+      ..removeWhere((name, _) => name.toLowerCase() == 'authorization');
 
     final flight = _runRestrictionReadRetrySequence(
       uri: uri,
       firstResponse: firstResponse,
       includeAuth: includeAuth,
-      headers: headers,
+      headers: retryHeaders,
+      sessionEpoch: sessionEpoch,
     );
     _restrictionReadRetryFlights[key] = flight;
     return flight.whenComplete(() {
@@ -2938,6 +2950,7 @@ class BackendApiService
     required http.Response firstResponse,
     required bool includeAuth,
     required Map<String, String> headers,
+    required int sessionEpoch,
   }) async {
     final stopwatch = Stopwatch()..start();
     Duration elapsed() =>
@@ -2950,13 +2963,17 @@ class BackendApiService
     var retries = 0;
     while (retries < _restrictionReadMaxRetries &&
         _isRestrictionReadRetryResponse(response)) {
+      if (_authSessionEpoch != sessionEpoch) return response;
+
       final remaining = _restrictionReadRetryBudget - elapsed();
       if (remaining <= Duration.zero) return response;
 
       final requestedDelay = _restrictionReadRetryDelay(response);
-      final delay = _minimumDuration(requestedDelay, remaining);
-      await wait(delay);
-      if (delay < requestedDelay || elapsed() >= _restrictionReadRetryBudget) {
+      if (requestedDelay > remaining) return response;
+
+      await wait(requestedDelay);
+      if (_authSessionEpoch != sessionEpoch ||
+          elapsed() >= _restrictionReadRetryBudget) {
         return response;
       }
 
@@ -2973,6 +2990,7 @@ class BackendApiService
           isIdempotent: true,
           timeout: _minimumDuration(AppConfig.requestTimeout, requestBudget),
           allowRestrictionReadRetry: false,
+          expectedSessionEpoch: sessionEpoch,
           abort: abort,
         ).timeout(requestBudget);
       } catch (_) {
