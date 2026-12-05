@@ -110,7 +110,7 @@ commit env files, key files or dumps; test fixtures use obviously fake values.
 ## Verification and documentation
 
 Completion requires relevant regression tests (a behaviour change comes with a test that
-fails without it), formatting and that `flutter analyze` passes, plus exact-head required CI.
+fails without it), formatting and that flutter analyze passes, plus exact-head required CI.
 Appearance changes require inspected responsive visual
 proof; browser emulation, compilation, emulator and physical-device evidence differ.
 PRODUCT hover changes update the Design system, primitives, widget tests and painted
