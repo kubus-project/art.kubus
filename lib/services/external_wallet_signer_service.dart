@@ -38,7 +38,6 @@ class ExternalWalletSignerService {
   static const String callbackScheme = kExternalWalletCallbackScheme;
   static const String callbackHost = kExternalWalletCallbackHost;
   static const String callbackUri = kExternalWalletCallbackUri;
-  static const String _solanaNamespace = 'solana';
 
   BrowserSolanaWalletService _browserWalletService =
       createBrowserSolanaWalletService();

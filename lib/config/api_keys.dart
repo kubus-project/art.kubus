@@ -1,3 +1,5 @@
+import 'build_features.dart';
+
 /// API keys and environment configuration for the art.kubus Flutter app.
 ///
 /// This file is **safe to commit**: it contains no secrets.
@@ -8,8 +10,6 @@
 /// Example:
 ///   flutter build apk --release \
 ///     --dart-define=KUBUS_WALLETCONNECT_PROJECT_ID=...
-import 'build_features.dart';
-
 class ApiKeys {
   // ================= Backend & API =================
   static const String backendUrl = String.fromEnvironment(

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:provider/provider.dart';
-import '../../config/config.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/community_hub_provider.dart';
 import '../../widgets/community/community_compose_intent_resumer.dart';

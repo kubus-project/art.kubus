@@ -69,8 +69,8 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
             : '',
         url: BuildFeatures.web3Enabled ? 'https://app.kubus.site' : '',
         icons: BuildFeatures.web3Enabled
-            ? const ['https://app.kubus.site/app-icons/Icon-512.png']
-            : const <String>[],
+            ? ['https://app.kubus.site/app-icons/Icon-512.png']
+            : <String>[],
         redirect: Redirect(
           native: kExternalWalletCallbackUri,
           universal: ApiKeys.walletConnectUniversalLink,

@@ -1,5 +1,4 @@
 import 'package:art_kubus/models/gallery_presentation.dart';
-import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
