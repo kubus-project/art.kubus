@@ -30,6 +30,15 @@
     Header set Cache-Control "public, max-age=86400"
   </FilesMatch>
 
+  # The static not-found documents answer every unknown address through the
+  # ErrorDocument below, so they are 404 responses. Contract 5.5 requires
+  # no-store and noindex, follow on every not-found answer (the renderer and the
+  # gateway send both). `always` keeps the headers on error responses.
+  <FilesMatch "^404(?:\.sl)?\.html$">
+    Header always set Cache-Control "no-store"
+    Header always set X-Robots-Tag "noindex, follow"
+  </FilesMatch>
+
 </IfModule>
 
 <IfModule mod_mime.c>
@@ -42,6 +51,14 @@
   # Useful, index-safe error document for paths outside the finite Flutter and
   # public-document route sets below. ErrorDocument preserves the original 404.
   ErrorDocument 404 /404.html
+
+  # Slovene route names outside the renderer's set answer the Slovene not-found
+  # document without JavaScript (contract 6.1). The error subrequest keeps the
+  # original request line in THE_REQUEST (REDIRECT_URL is not set); the answer
+  # stays a 404.
+  RewriteCond %{ENV:REDIRECT_STATUS} ^404$
+  RewriteCond %{THE_REQUEST} ^(?:GET|HEAD)\s/(?:sl|umetnine|umetniki|institucije|mesta|dogodki|zemljevid|profili|razstave|objave|zbirke|zbirateljski-predmeti)(?:/|\?|\s)
+  RewriteRule ^404\.html$ 404.sl.html [L]
 
   # Avoid SPA rewrites serving index.html for missing source maps (noise in DevTools).
   RewriteCond %{REQUEST_URI} \.map$ [NC]

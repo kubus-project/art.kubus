@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'dart:ui' show CheckedState, SemanticsRole, Tristate;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/screens/support_center_screen.dart';
+import 'package:art_kubus/widgets/legal_document_link_action.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +17,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/signed_in_profile.dart';
 
 const _authToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
     'eyJleHAiOjQ3MzM4NTYwMDAsIndhbGxldEFkZHJlc3MiOiJXYWxsZXRUZXN0MTExMTExMTExMTExMTExMTExMTExMTExMTExMSJ9.'
@@ -155,15 +159,27 @@ void main() {
     bool supportEnabled = true,
     bool dark = false,
     Map<String, WidgetBuilder>? routes,
+    // The signed-in account, held by the owner (ProfileProvider) behind a
+    // session token for it. Without one the session is an anonymous token.
+    String? accountId,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    api.setAuthTokenForTesting(signedIn ? _authToken : null);
+    final owner =
+        accountId == null ? null : signedInProfile(accountId: accountId);
+    if (owner == null) api.setAuthTokenForTesting(signedIn ? _authToken : null);
     final themes = ThemeProvider();
     await tester.pumpWidget(
-      ChangeNotifierProvider<SupportCenterProvider>(
-        create: (_) => SupportCenterProvider(supportEnabled: supportEnabled),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<SupportCenterProvider>(
+            create: (_) =>
+                SupportCenterProvider(supportEnabled: supportEnabled),
+          ),
+          if (owner != null)
+            ChangeNotifierProvider<ProfileProvider>.value(value: owner),
+        ],
         child: MaterialApp(
           locale: locale,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -207,6 +223,23 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(fake.requests, isEmpty);
+    });
+
+    testWidgets('tells a rights holder how to ask for removal', (tester) async {
+      final fake = backend((_) async => _ok(<Object?>[]));
+      await pumpScreen(tester, signedIn: false);
+
+      const question =
+          'I hold rights in something shown here. How do I ask for its removal?';
+      await tester.ensureVisible(find.text(question));
+      await tester.tap(find.text(question));
+      await settle(tester);
+      expect(find.textContaining('support@kubus.site'), findsOneWidget);
+      expect(find.textContaining('needs no legal action'), findsOneWidget);
+      final link = tester.widget<LegalDocumentLinkAction>(
+          find.byType(LegalDocumentLinkAction));
+      expect(link.document, LegalDocument.takedownNotice);
       expect(fake.requests, isEmpty);
     });
   });
@@ -462,8 +495,8 @@ void main() {
 
     testWidgets('a failed load shows an error and a retry action',
         (tester) async {
-      // Every origin fails (the client also fails over implicitly), so the
-      // error persists until the visitor retries.
+      // The API fails every request, so the error persists until the visitor
+      // retries.
       var failing = true;
       backend((_) async {
         if (failing) return _error(500, 'boom');
@@ -1144,13 +1177,11 @@ void main() {
         }
         return _ok(<Object?>[_ticket()]);
       });
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'user_id': 'account-a',
-      });
       await pumpScreen(
         tester,
         section: SupportSection.requests,
         routes: freshSignIn(),
+        accountId: 'account-a',
       );
       await tester.tap(find.text('Map does not load'));
       await settle(tester);
@@ -1184,13 +1215,11 @@ void main() {
         }
         return _ok(<Object?>[_ticket()]);
       });
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'user_id': 'account-a',
-      });
       await pumpScreen(
         tester,
         section: SupportSection.requests,
         routes: freshSignIn(),
+        accountId: 'account-a',
       );
       await tester.tap(find.text('Map does not load'));
       await settle(tester);

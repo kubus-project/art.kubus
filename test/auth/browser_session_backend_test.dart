@@ -694,6 +694,45 @@ void main() {
       expect(api.getAuthToken(), sessionJwt('rotated'));
     });
 
+    test('a bounded private read stays bounded after the restore', () async {
+      session.restoreScript = () => BrowserSessionResult.success({
+            'success': true,
+            'data': {'token': sessionJwt('restored')},
+          });
+      await api.restoreBrowserSessionForStart();
+      var calls = 0;
+      api.setHttpClient(MockClient((request) async {
+        if (!request.url.path.endsWith('/images/thumb/photo_00000')) {
+          return http.Response('{}', 200);
+        }
+        calls += 1;
+        if (calls == 1) return http.Response('{"success":false}', 401);
+        // The retry sends back more than the image limit. It must be refused
+        // unread, as the first attempt's bound would refuse it.
+        return http.Response.bytes(Uint8List(2 * 1024 * 1024), 200, headers: {
+          'content-type': 'image/jpeg',
+          'cache-control': 'private, no-store',
+        });
+      }));
+      session.restoreScript = () => BrowserSessionResult.success({
+            'success': true,
+            'data': {'token': sessionJwt('rotated')},
+          });
+
+      final digest = 'a' * 64;
+      await expectLater(
+        api.getSpatialMaskReviewImage('attempt-1',
+            url:
+                '/api/spatial/reconstructions/attempt-1/mask-review/images/thumb/photo_00000?set=$digest',
+            kind: 'thumb',
+            name: 'photo_00000',
+            reviewSet: digest),
+        throwsA(isA<FormatException>()),
+      );
+      expect(calls, 2);
+      expect(session.restoreCalls, 2);
+    });
+
     for (final mutation in [false, true]) {
       test('delayed A ${mutation ? 'POST' : 'GET'} 401 is not replayed as B',
           () async {

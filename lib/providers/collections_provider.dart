@@ -4,6 +4,7 @@ import '../models/collection_record.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/profile_package_mutation_tracker.dart';
+import '../services/public_entity_load_outcome.dart';
 import '../utils/wallet_utils.dart';
 
 class CollectionsProvider extends ChangeNotifier {
@@ -51,7 +52,9 @@ class CollectionsProvider extends ChangeNotifier {
   final Map<String, CollectionRecord> _byId = <String, CollectionRecord>{};
   final Set<String> _publicBootstrapSeededIds = <String>{};
   final Set<String> _loadingIds = <String>{};
-  final Map<String, String> _errorsById = <String, String>{};
+  // The error object, not its text: the text of a 404 can be the API's body,
+  // which no longer says "404", so the status is read from the object.
+  final Map<String, Object> _errorsById = <String, Object>{};
 
   List<CollectionRecord> get collections => List.unmodifiable(_collections);
   bool get listLoading => _listLoading;
@@ -97,7 +100,14 @@ class CollectionsProvider extends ChangeNotifier {
 
   bool isLoading(String id) => _loadingIds.contains(id.trim());
 
-  String? errorFor(String id) => _errorsById[id.trim()];
+  String? errorFor(String id) => _errorsById[id.trim()]?.toString();
+
+  /// Whether the last load or change of [id] was answered 404 or 410: the
+  /// collection is gone or no longer visible. Other failures are not this answer.
+  bool isNotFound(String id) {
+    final error = _errorsById[id.trim()];
+    return error != null && isEntityNotFoundError(error);
+  }
 
   Future<void> loadCollections({
     bool refresh = false,
@@ -160,7 +170,7 @@ class CollectionsProvider extends ChangeNotifier {
       notifyListeners();
       return record;
     } catch (e) {
-      _errorsById[collectionId] = e.toString();
+      _errorsById[collectionId] = e;
       notifyListeners();
       rethrow;
     } finally {
@@ -205,7 +215,7 @@ class CollectionsProvider extends ChangeNotifier {
       notifyListeners();
       return record;
     } catch (e) {
-      _errorsById[collectionId] = e.toString();
+      _errorsById[collectionId] = e;
       notifyListeners();
       rethrow;
     } finally {
@@ -566,7 +576,7 @@ class CollectionsProvider extends ChangeNotifier {
       notifyListeners();
       return record;
     } catch (e) {
-      _errorsById[id] = e.toString();
+      _errorsById[id] = e;
       notifyListeners();
       rethrow;
     } finally {
@@ -612,7 +622,7 @@ class CollectionsProvider extends ChangeNotifier {
       notifyListeners();
       return record;
     } catch (e) {
-      _errorsById[id] = e.toString();
+      _errorsById[id] = e;
       notifyListeners();
       rethrow;
     } finally {
@@ -651,7 +661,7 @@ class CollectionsProvider extends ChangeNotifier {
       notifyListeners();
       return record;
     } catch (e) {
-      _errorsById[id] = e.toString();
+      _errorsById[id] = e;
       notifyListeners();
       rethrow;
     } finally {
@@ -678,7 +688,7 @@ class CollectionsProvider extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
-      _errorsById[id] = e.toString();
+      _errorsById[id] = e;
       notifyListeners();
       rethrow;
     } finally {

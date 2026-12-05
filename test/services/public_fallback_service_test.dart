@@ -7,12 +7,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-enum _HealthState {
-  bothDown,
-  standbyWritable,
-  hintedStandbyWritable,
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -25,44 +19,29 @@ void main() {
   });
 
   test(
-    'refreshBackendMode enters IPFS fallback after three dual failures and recovers after two standby successes',
+    'refreshBackendMode enters snapshot fallback after primary outages and recovers after two primary successes',
     () async {
-      var healthState = _HealthState.bothDown;
+      var isHealthy = false;
+      final requestedHosts = <String>[];
 
       service.bindHttpClient(
         MockClient((request) async {
+          requestedHosts.add(request.url.host);
           if (request.url.path != '/health/writable') {
             return http.Response('Not Found', 404);
           }
 
-          switch (healthState) {
-            case _HealthState.bothDown:
-              throw Exception('offline');
-            case _HealthState.standbyWritable:
-              if (request.url.host == 'bapi.kubus.site') {
-                return http.Response(
-                  jsonEncode(<String, dynamic>{
-                    'writable': true,
-                    'databaseRole': 'primary',
-                  }),
-                  200,
-                );
-              }
-              throw Exception('offline');
-            case _HealthState.hintedStandbyWritable:
-              if (request.url.host == 'bapi.kubus.site') {
-                return http.Response(
-                  jsonEncode(<String, dynamic>{
-                    'writable': true,
-                    'databaseRole': 'primary',
-                    'switchRecommended': true,
-                    'preferredWriteBaseUrl': AppConfig.standbyApiUrl,
-                  }),
-                  200,
-                );
-              }
-              throw Exception('offline');
+          if (request.url.host == Uri.parse(AppConfig.baseApiUrl).host &&
+              isHealthy) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'writable': true,
+                'databaseRole': 'primary',
+              }),
+              200,
+            );
           }
+          throw Exception('offline');
         }),
       );
 
@@ -72,103 +51,22 @@ void main() {
 
       await service.refreshBackendMode();
       expect(service.mode, AppRuntimeMode.ipfsFallback);
-      expect(service.consecutiveDualFailures, 3);
+      expect(service.consecutiveBackendFailures, 3);
 
-      healthState = _HealthState.standbyWritable;
+      isHealthy = true;
 
       await service.refreshBackendMode();
       expect(service.mode, AppRuntimeMode.ipfsFallback);
       expect(service.consecutiveRecoverySuccesses, 1);
 
       await service.refreshBackendMode();
-      expect(service.mode, AppRuntimeMode.standby);
-    },
-  );
-
-  test(
-    'switch hint exits IPFS fallback immediately when standby becomes writable',
-    () async {
-      var healthState = _HealthState.bothDown;
-
-      service.bindHttpClient(
-        MockClient((request) async {
-          if (request.url.path != '/health/writable') {
-            return http.Response('Not Found', 404);
-          }
-
-          switch (healthState) {
-            case _HealthState.bothDown:
-              throw Exception('offline');
-            case _HealthState.standbyWritable:
-              if (request.url.host == 'bapi.kubus.site') {
-                return http.Response(
-                  jsonEncode(<String, dynamic>{
-                    'writable': true,
-                    'databaseRole': 'primary',
-                  }),
-                  200,
-                );
-              }
-              throw Exception('offline');
-            case _HealthState.hintedStandbyWritable:
-              if (request.url.host == 'bapi.kubus.site') {
-                return http.Response(
-                  jsonEncode(<String, dynamic>{
-                    'writable': true,
-                    'databaseRole': 'primary',
-                    'switchRecommended': true,
-                    'preferredWriteBaseUrl': AppConfig.standbyApiUrl,
-                  }),
-                  200,
-                );
-              }
-              throw Exception('offline');
-          }
-        }),
+      expect(service.mode, AppRuntimeMode.live);
+      expect(
+        requestedHosts,
+        List<String>.filled(5, Uri.parse(AppConfig.baseApiUrl).host),
       );
-
-      await service.refreshBackendMode();
-      await service.refreshBackendMode();
-      await service.refreshBackendMode();
-      expect(service.mode, AppRuntimeMode.ipfsFallback);
-
-      healthState = _HealthState.hintedStandbyWritable;
-      await service.refreshBackendMode();
-
-      expect(service.mode, AppRuntimeMode.standby);
-      expect(service.consecutiveRecoverySuccesses, 0);
     },
   );
-
-  test(
-      'standby read success does not promote mode when standby is not writable',
-      () async {
-    service.bindHttpClient(
-      MockClient((request) async {
-        if (request.url.path != '/health/writable') {
-          return http.Response('Not Found', 404);
-        }
-
-        if (request.url.host == Uri.parse(AppConfig.standbyApiUrl).host) {
-          return http.Response(
-            jsonEncode(<String, dynamic>{
-              'writable': false,
-              'databaseRole': 'standby',
-            }),
-            503,
-          );
-        }
-
-        throw Exception('offline');
-      }),
-    );
-
-    await service.refreshBackendMode();
-    service.recordBackendSuccess(baseUrl: AppConfig.standbyApiUrl);
-
-    expect(service.standbyStatus?.writable, isFalse);
-    expect(service.mode, AppRuntimeMode.live);
-  });
 
   test(
       'loadRegistry and loadDatasetArray cache DNSLink registry data for offline reuse',
@@ -308,7 +206,7 @@ void main() {
 
     await service.resetForTesting();
     for (var i = 0; i < AppConfig.backendOutageFailureThreshold; i++) {
-      service.recordDualBackendFailure();
+      service.recordBackendFailure();
     }
     expect(service.mode, AppRuntimeMode.ipfsFallback);
     final prefs = await SharedPreferences.getInstance();
@@ -336,22 +234,15 @@ void main() {
   });
 
   test(
-    'refreshBackendMode reduces standby probe frequency in deep prolonged IPFS fallback outages',
+    'refreshBackendMode continues probing only the configured API during prolonged snapshot outages',
     () async {
-      var primaryChecks = 0;
-      var standbyChecks = 0;
+      final requestedHosts = <String>[];
 
       service.bindHttpClient(
         MockClient((request) async {
+          requestedHosts.add(request.url.host);
           if (request.url.path != '/health/writable') {
             return http.Response('Not Found', 404);
-          }
-
-          if (request.url.host == Uri.parse(AppConfig.baseApiUrl).host) {
-            primaryChecks += 1;
-          }
-          if (request.url.host == Uri.parse(AppConfig.standbyApiUrl).host) {
-            standbyChecks += 1;
           }
 
           throw Exception('offline');
@@ -363,14 +254,45 @@ void main() {
       }
 
       expect(service.mode, AppRuntimeMode.ipfsFallback);
-      expect(service.consecutiveDualFailures, 9);
-      expect(primaryChecks, 9);
-      expect(standbyChecks, 9);
+      expect(service.consecutiveBackendFailures, 9);
+      expect(requestedHosts,
+          List<String>.filled(9, Uri.parse(AppConfig.baseApiUrl).host));
+    },
+  );
 
-      await service.refreshBackendMode();
+  test(
+    'refreshBackendMode never probes a host named by a health response',
+    () async {
+      final requestedHosts = <String>[];
 
-      expect(primaryChecks, 10);
-      expect(standbyChecks, 9);
+      service.bindHttpClient(
+        MockClient((request) async {
+          requestedHosts.add(request.url.host);
+          if (request.url.path != '/health/writable') {
+            return http.Response('Not Found', 404);
+          }
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'writable': false,
+              'databaseRole': 'replica',
+              'switchRecommended': true,
+              'preferredWriteBaseUrl': 'https://other.example.test',
+              'preferredReadBaseUrl': 'https://other.example.test',
+              'nodeApiBaseUrl': 'https://other.example.test',
+            }),
+            503,
+          );
+        }),
+      );
+
+      for (var i = 0; i < 3; i++) {
+        await service.refreshBackendMode();
+      }
+
+      expect(
+        requestedHosts,
+        List<String>.filled(3, Uri.parse(AppConfig.baseApiUrl).host),
+      );
     },
   );
 }

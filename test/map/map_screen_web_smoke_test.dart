@@ -50,7 +50,7 @@ Widget _wrapWithProviders({
       ChangeNotifierProvider(create: (_) => ExhibitionsProvider()),
       ChangeNotifierProvider(create: (_) => EventsProvider()),
       ChangeNotifierProvider(
-        create: (_) => ActivationPromptProvider(hasAuthSession: () => false),
+        create: (_) => ActivationPromptProvider(),
       ),
       ChangeNotifierProvider(create: (_) => MarkerManagementProvider()),
       ChangeNotifierProvider(create: (_) => PresenceProvider()),
@@ -154,7 +154,7 @@ void main() {
       expect(state.debugHasDrawableOverviewForTest, isTrue);
 
       for (var i = 0; i < AppConfig.backendOutageFailureThreshold; i++) {
-        PublicFallbackService().recordDualBackendFailure();
+        PublicFallbackService().recordBackendFailure();
       }
       expect(PublicFallbackService().isIpfsFallbackMode, isTrue);
       await tester.pump();

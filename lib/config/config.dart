@@ -301,26 +301,20 @@ class AppConfig {
         isDevelopment ? 'https://api.kubus.site' : 'https://api.kubus.site',
   );
 
-  /// Standby API endpoint used during primary backend failover.
-  static const String standbyApiUrl = String.fromEnvironment(
-    'BACKEND_STANDBY_BASE_URL',
-    defaultValue: 'https://bapi.kubus.site',
-  );
-
   /// Mutable public snapshot registry pointer resolved through DNSLink/IPNS.
   static const String publicSnapshotRegistryUrl = String.fromEnvironment(
     'PUBLIC_SNAPSHOT_REGISTRY_URL',
     defaultValue: 'ipns://public.kubus.site/public-index.json',
   );
 
-  /// Consecutive dual-backend failures required before the app enters
+  /// Consecutive primary-backend failures required before the app enters
   /// IPFS-backed public snapshot mode.
   static const int backendOutageFailureThreshold = int.fromEnvironment(
     'BACKEND_OUTAGE_FAILURE_THRESHOLD',
     defaultValue: 3,
   );
 
-  /// Consecutive successful checks against either backend required before the
+  /// Consecutive successful primary checks required before the
   /// app exits IPFS fallback mode.
   static const int backendRecoverySuccessThreshold = int.fromEnvironment(
     'BACKEND_RECOVERY_SUCCESS_THRESHOLD',
@@ -681,15 +675,15 @@ class AppInfo {
   static const String appName = 'art.kubus';
   static const String version = String.fromEnvironment(
     'KUBUS_APP_VERSION',
-    defaultValue: '0.8.7',
+    defaultValue: '0.8.8',
   );
   static const int buildNumber = int.fromEnvironment(
     'KUBUS_BUILD_NUMBER',
-    defaultValue: 26111201,
+    defaultValue: 26112301,
   );
   static const String buildDate = String.fromEnvironment(
     'KUBUS_BUILD_DATE',
-    defaultValue: '2026-11-12',
+    defaultValue: '2026-11-23',
   );
 
   /// Get full version string

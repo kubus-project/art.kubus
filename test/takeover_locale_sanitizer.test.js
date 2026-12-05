@@ -88,6 +88,6 @@ test('ordinary and SSR shells load the same blocking capability before Flutter',
   assert.match(gateway, /'<script src="\/takeover_capability\.js"><\/script>'/);
   assert.match(
     gateway,
-    /preg_replace\('\/<\\\/head>\/i', \$takeoverStyle \. \$capabilityScript \. '<\/head>'/,
+    /preg_replace\('\/<\\\/head>\/i', \$takeoverStyle \. \$capabilityScript \. \$familyAssets \. '<\/head>'/,
   );
 });

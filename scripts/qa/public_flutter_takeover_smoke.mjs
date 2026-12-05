@@ -1,7 +1,9 @@
 import { chromium, firefox, request } from 'playwright';
 import {
-  classifyBrowserFailures,
+  isExpectedGuestRestore,
+  isGuestRestoreConsoleError,
   parseTakeoverEventDetail,
+  productionGuestRestoreUrl,
 } from './public_flutter_takeover_smoke_support.mjs';
 
 // Optional SSH SOCKS egress (see open_smoke_ssh_egress.sh): when set, both the
@@ -71,7 +73,6 @@ const browserRepetitions = positiveIntegerFromEnv(
   defaultBrowserRepetitions,
 );
 const entityId = new URL(canonicalUrl).pathname.split('/').filter(Boolean).at(-1);
-const optionalStandbyProbeUrl = optionalUrl('PUBLIC_TAKEOVER_OPTIONAL_STANDBY_URL');
 
 const requiredMarkup = [
   /id=["']public-document["']/,
@@ -229,8 +230,26 @@ async function verifyBrowser(
   }
   const consoleErrors = [];
   const httpFailures = [];
+  const guestRestoreChecks = [];
+  let homeRailsRequests = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'GET' && new URL(request.url()).pathname === '/api/public/home-rails') {
+      homeRailsRequests += 1;
+    }
+  });
   page.on('response', (response) => {
     if (response.status() < 400) return;
+    if (response.url() === productionGuestRestoreUrl) {
+      guestRestoreChecks.push((async () => {
+        const body = response.status() === 401 ? await response.json().catch(() => null) : null;
+        return isExpectedGuestRestore({
+          url: response.url(),
+          status: response.status(),
+          method: response.request().method(),
+          errorCode: body?.errorCode,
+        });
+      })());
+    }
     const url = new URL(response.url());
     httpFailures.push({ status: response.status(), url: url.origin + url.pathname });
   });
@@ -243,7 +262,7 @@ async function verifyBrowser(
       externalBeaconCspErrors.push(text);
       return;
     }
-    consoleErrors.push(text);
+    consoleErrors.push({ text, url: message.location().url });
   });
   page.on('requestfailed', (request) => {
     if (!isExternalBeaconCspFailure(request)) {
@@ -307,24 +326,30 @@ async function verifyBrowser(
     ensure(readyDetail?.path === new URL(canonicalUrl).pathname, `${browserLabel} entity-ready path did not match requested URL`);
     ensure(parsedDetail?.type === readyDetail?.type, `${browserLabel} route-parsed type did not match entity-ready type`);
     ensure(page.url() === canonicalUrl, `${browserLabel} changed URL during takeover`);
-    const failures = classifyBrowserFailures({
-      consoleErrors,
-      failedRequests,
-      optionalStandbyProbeUrl,
+    if (viewportName === 'desktop' && parsedDetail?.type === 'artwork') {
+      ensure(homeRailsRequests === 0, `${browserLabel} started loading Home rails while opening an artwork`);
+    }
+    const guestRestores = await Promise.all(guestRestoreChecks);
+    ensure(guestRestores.every(Boolean),
+      `${browserLabel} unexpected browser-session restore response: ${JSON.stringify(httpFailures)}`);
+    let guestRestoreConsoleBudget = guestRestores.length;
+    const criticalConsoleErrors = consoleErrors.filter((entry) => {
+      if (!isGuestRestoreConsoleError(entry, guestRestoreConsoleBudget)) return true;
+      guestRestoreConsoleBudget -= 1;
+      return false;
     });
-    ensure(failures.criticalConsoleErrors.length === 0, `${browserLabel} console errors: ${failures.criticalConsoleErrors.join(' | ')}; HTTP failures: ${JSON.stringify(httpFailures)}`);
-    ensure(failures.criticalFailedRequests.length === 0, `${browserLabel} failed requests: ${JSON.stringify(failures.criticalFailedRequests)}`);
+    const consoleErrorMessages = criticalConsoleErrors.map(({ text }) => text);
+    ensure(consoleErrorMessages.length === 0, `${browserLabel} console errors: ${consoleErrorMessages.join(' | ')}; HTTP failures: ${JSON.stringify(httpFailures)}`);
+    ensure(failedRequests.length === 0, `${browserLabel} failed requests: ${JSON.stringify(failedRequests)}`);
     return {
       browser: browserName,
       viewport: viewportName,
       repetition,
       takeover: true,
       marks: state.marks,
-      consoleErrors: failures.criticalConsoleErrors,
+      consoleErrors: consoleErrorMessages,
       externalBeaconCspErrors,
-      failedRequests: failures.criticalFailedRequests,
-      optionalStandbyConsoleErrors: failures.optionalStandbyConsoleErrors,
-      optionalStandbyFailures: failures.optionalStandbyFailures,
+      failedRequests,
     };
   } finally {
     releaseBoot();

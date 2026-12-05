@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/models/account_closure.dart';
@@ -485,19 +486,22 @@ void main() {
         () async {
       api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
       var deletes = 0;
+      final hosts = <String>{};
       api.setHttpClient(MockClient((request) async {
+        hosts.add(request.url.host);
         if (request.url.path.endsWith('/prepare')) return preparedReceipt();
         deletes++;
         return http.Response(
             jsonEncode({
               'code': 'NODE_NOT_WRITABLE',
-              'preferredWriteBaseUrl': 'https://bapi.kubus.site'
+              'preferredWriteBaseUrl': 'https://other.example.test',
             }),
             503);
       }));
       await expectLater(
           api.deleteMyAccount(), throwsA(isA<BackendApiRequestException>()));
       expect(deletes, 1);
+      expect(hosts, <String>{Uri.parse(AppConfig.baseApiUrl).host});
       expect((await api.loadAccountClosureReceipt())?.accountId, 'synthetic-A');
     });
 

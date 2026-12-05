@@ -63,13 +63,16 @@
   root.classList.add("kubus-takeover-capable");
 
   // Safety: the main takeover script never ran (blocked, failed or missing). The section then moves to
-  // the failed state with its failure text; Retry and Go to app stay usable, and the SSR page is untouched.
+  // the failed state with its failure text; Retry and Open in art.kubus stay usable, and the SSR page is untouched.
   setTimeout(function () {
     if (globalThis.kubusPublicTakeover !== undefined) return;
     var status = document.getElementById("flutter-takeover-status");
     if (!status || status.getAttribute("data-state") !== "pending") return;
     status.setAttribute("data-state", "failed");
     status.removeAttribute("hidden");
+    // Retry and the app link are shown only in the failed state; the pending panel carries no link.
+    var actions = status.querySelector("[data-kubus-takeover-actions]");
+    if (actions) actions.style.display = "";
     var message = status.querySelector("[data-kubus-takeover-message]");
     var failure = status.getAttribute("data-failure-text");
     if (message && failure) message.textContent = failure;

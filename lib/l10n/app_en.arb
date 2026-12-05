@@ -1022,10 +1022,11 @@
   },
   "walletActionSignInRequiredToast": "Sign in to continue.",
   "walletActionConnectWalletRequiredToast": "Connect a wallet to continue with this wallet-linked action.",
-  "walletActionAccountShellNeedsWalletToast": "Your account is signed in, but this device still needs the wallet restored or connected before this action can continue.",
+  "walletActionAccountShellNeedsWalletToast": "Your account is signed in without a wallet. Connect one to continue with this action.",
   "walletActionEncryptedBackupRestoreToast": "An encrypted backup is available. Restore wallet access on this device before continuing.",
-  "walletActionRecoveryNeededToast": "Restore wallet access on this device before continuing.",
-  "walletActionReadOnlyReconnectToast": "Reconnect with your wallet provider or restore wallet access on this device before continuing.",
+  "walletActionRecoveryNeededToast": "Reconnect your wallet or import your recovery phrase on this device before continuing.",
+  "walletActionReadOnlyReconnectToast": "Reconnect with your wallet provider or import your recovery phrase on this device before continuing.",
+  "walletBackupStatusUnavailableHint": "Backup status is unavailable right now. Try again in a moment.",
   "settingsNetworkTileTitle": "Network",
   "settingsCurrentNetworkValue": "Current: {network}",
   "@settingsCurrentNetworkValue": {
@@ -1043,7 +1044,8 @@
     }
   },
   "settingsBackupStatusNoWallet": "No wallet connected yet",
-  "settingsBackupStatusAccountShellOnly": "Account wallet has not been restored on this device yet",
+  "settingsBackupStatusChecking": "Checking wallet status…",
+  "settingsBackupStatusWalletless": "No wallet linked to this account",
   "settingsBackupStatusNoBackup": "No backup protection configured yet",
   "settingsBackupStatusRecoveryPhraseRequired": "Recovery phrase backup still required",
   "settingsBackupStatusEncryptedServerBackup": "Encrypted server backup configured",
@@ -1193,6 +1195,7 @@
   "settingsEnableNotificationsInSystemToast": "Enable notifications in system settings to receive alerts.",
   "settingsLogoutDialogTitle": "Log out",
   "settingsLogoutDialogBody": "Disconnect your wallet and clear your session on this device?",
+  "settingsLogoutDialogBodyAccountOnly": "Clear your session on this device?",
   "settingsLogoutButton": "Log out",
   "settingsBrowserLogoutPending": "You are signed out on this device. The browser could not confirm server sign-out; it will retry before restoring a session.",
   "@settingsBrowserLogoutPending": {"description": "Message shown when local sign-out completed but cookie revocation is pending."},
@@ -1236,11 +1239,12 @@
     }
   },
   "settingsTermsDialogTitle": "Terms of service",
-  "settingsTermsDialogBody": "By using art.kubus, you agree to these terms:\n\n1. art.kubus is an open art platform and research-development prototype.\n2. You are responsible for protecting any wallet, recovery phrase, and recovery passwords you choose to use.\n3. Wallet-based actions can be final and irreversible.\n4. Discovery, community participation, and public cultural access should be used responsibly.\n5. We may update these terms over time.\n\nFor the complete terms, visit our website.",
+  "settingsTermsDialogBody": "By using art.kubus, you agree to these terms:\n\n1. art.kubus is an open art platform and research-development prototype.\n2. You are responsible for protecting any wallet, recovery phrase, and recovery passwords you choose to use.\n3. Wallet-based actions can be final and irreversible.\n4. Discovery, community participation, and public cultural access should be used responsibly.\n5. If you hold rights in something shown here, or you appear in it, you can ask us to remove it: write to support@kubus.site (any content, no account needed) or use the report control on a post or profile. It costs nothing and needs no legal action. A person reads each notice, we may hide the content while we review it, and we tell you what we decided.\n6. We may update these terms over time.\n\nFor the complete terms, visit our website.",
   "settingsPrivacyPolicyDialogTitle": "Privacy policy",
-  "settingsPrivacyPolicyDialogBody": "Your privacy matters to us:\n\n• We only collect personal data when it is needed and you have consented\n• Your wallet keys and recovery phrase stay under your control\n• We may collect anonymous usage statistics to improve the app\n• We do not share your data with third parties\n• You can disable analytics in Privacy settings\n\nFor our complete privacy policy, visit our website.",
+  "settingsPrivacyPolicyDialogBody": "Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• We may collect anonymous usage statistics to improve the app\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can disable analytics in Privacy settings\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.",
   "settingsLegalOpenFullTerms": "Read full terms",
   "settingsLegalOpenFullPrivacy": "Read full privacy policy",
+  "settingsLegalOpenTakedown": "How notice and takedown works",
   "settingsLegalOpenFailed": "Could not open {url}",
   "@settingsLegalOpenFailed": {"placeholders": {"url": {"type": "String"}}},
   "settingsSupportDialogTitle": "Support",
@@ -2921,7 +2925,7 @@
   "spatialStageReceiving": "Receiving result",
   "spatialStageVerifying": "Verifying",
   "spatialProgressLocalBody": "Processing on your kubus Node.",
-  "spatialProgressRemoteBody": "Processing on the Kubus network.",
+  "spatialProgressRemoteBody": "Processing on the kubus network.",
   "spatialProgressLeaveHint": "You can leave this screen. Processing continues on your kubus Node.",
   "spatialFailedTitle": "Processing stopped",
   "spatialFailedRemoteBody": "The provider node became unavailable before reconstruction finished. Your original capture is still available.",
@@ -3250,6 +3254,7 @@
   "commentLikeTooltip": "Like comment",
   "commentUnlikeTooltip": "Unlike comment",
   "artworkNotFound": "Artwork not found",
+  "publicEntityNotFoundMessage": "Oops, this is no longer on kubus. But there is a lot of art that is. Come and find some.",
   "web3DashboardComingSoon": "Web3 dashboard - coming soon",
   "artDetailLoadingTitle": "Loading artwork",
   "artDetailTitle": "Artwork",
@@ -4846,9 +4851,11 @@
   "walletBackupConfirmAction": "I backed it up safely",
   "walletBackupMarkedCompleteToast": "Recovery phrase backup marked as complete.",
   "walletBackupProtectionNoWalletHeadline": "No wallet is connected on this device yet.",
-  "walletBackupProtectionNoWalletBody": "Connect or restore the wallet on this device before managing backup protection.",
-  "walletBackupProtectionAccountShellHeadline": "Your account is ready, but this device does not have wallet access yet.",
-  "walletBackupProtectionAccountShellBody": "Restore the account wallet on this device before you configure wallet backup protection, transfers, or future wallet-linked access.",
+  "walletBackupProtectionNoWalletBody": "Connect a wallet on this device before managing backup protection.",
+  "walletBackupProtectionCheckingHeadline": "Checking wallet status…",
+  "walletBackupProtectionCheckingBody": "This device is checking whether a wallet is linked to your account. Backup options appear when the check finishes.",
+  "walletBackupProtectionWalletlessHeadline": "No wallet is linked to this account.",
+  "walletBackupProtectionWalletlessBody": "A wallet is optional. Connect one from the Wallet screen when you need wallet-based ownership or participation.",
   "walletBackupProtectionNoBackupHeadline": "No encrypted server backup is configured yet.",
   "walletBackupProtectionNoBackupBody": "Create an encrypted server backup if you want a server-side recovery option, and store its recovery password separately from the recovery phrase.",
   "walletBackupProtectionRecoveryPhraseHeadline": "Recovery phrase backup is still required.",
@@ -4860,7 +4867,7 @@
   "walletBackupProtectionPasskeyHeadline": "Passkey-protected server backup is configured.",
   "walletBackupProtectionPasskeyBody": "This encrypted server backup is protected with a passkey on web. Keep the recovery password stored separately from the recovery phrase.",
   "walletBackupProtectionReadOnlyHeadline": "This device has read-only wallet access.",
-  "walletBackupProtectionReadOnlyBody": "Restore signing access with your encrypted backup or recovery phrase before using transfers and other wallet-protected actions on this device.",
+  "walletBackupProtectionReadOnlyBody": "Reconnect your wallet provider, or import your recovery phrase, before using transfers and other wallet-protected actions on this device.",
   "walletSessionStateAccountShellOnly": "Account shell only",
   "walletSessionStateWalletReadOnly": "Wallet identity, read-only",
   "walletSessionStateLocalSignerReady": "Wallet access ready on this device",
@@ -5147,7 +5154,6 @@
   },
   "securityHubExternalWalletConnected": "External wallet connected.",
   "securityHubExternalSignerConnected": "External signer connected",
-  "securityHubConnectOrRestoreWallet": "Connect or restore a wallet",
   "securityHubDeleteBackupAction": "Delete backup",
   "securityHubBiometricUnlockDescription": "Uses this device biometric prompt after a local PIN exists.",
   "walletRecoveryFallbackTitle": "Restore wallet access",
@@ -6801,7 +6807,7 @@
   "spatialProcessTitle": "Process spatial capture",
   "spatialProcessLocalTitle": "This kubus Node",
   "spatialProcessLocalPrivacy": "Source capture stays on hardware you control.",
-  "spatialProcessNetworkTitle": "Kubus network",
+  "spatialProcessNetworkTitle": "kubus network",
   "spatialProcessNetworkAvailable": "{count} compatible nodes available",
   "@spatialProcessNetworkAvailable": {
     "placeholders": {
@@ -6832,7 +6838,7 @@
       "rate": {}
     }
   },
-  "spatialRemotePrivacyTitle": "Use a Kubus network GPU?",
+  "spatialRemotePrivacyTitle": "Use a kubus network GPU?",
   "spatialRemotePrivacyBody": "The capture is encrypted in transit and sent to the selected compute node. That node temporarily decrypts the source data to process the job. The source capture is not published to the public archive.",
   "spatialRemotePrivacyConfirm": "Continue with network GPU",
   "spatialResultReviewTitle": "Spatial result is ready",
@@ -6843,7 +6849,7 @@
   "kubusNodeCompute": "Compute",
   "kubusNodeComputeTitle": "Compute network",
   "kubusNodeComputeBody": "Offering your GPU is optional. Local jobs keep priority and archive contribution remains required.",
-  "kubusNodeOfferGpu": "Offer GPU to Kubus network",
+  "kubusNodeOfferGpu": "Offer GPU to kubus network",
   "kubusNodeOfferGpuBody": "Accept new compatible spatial jobs from other art.kubus users.",
   "kubusNodePauseRemoteJobs": "Pause accepting new remote jobs",
   "kubusNodeMaxRemoteJobs": "Maximum concurrent remote jobs",
@@ -6877,6 +6883,39 @@
   },
   "spatialHistoryTitle": "Spatial history",
   "spatialLoadArchiveQuality": "Load archival quality",
+  "spatialLoadArchiveQualityWithSize": "Load archival quality ({size})",
+  "@spatialLoadArchiveQualityWithSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialArchiveConsentBody": "The archival version is the full-detail capture. It is large and can use a lot of data, so it only loads when you ask.",
+  "spatialArchiveConfirmTitle": "Load a large archive?",
+  "spatialArchiveConfirmBody": "This download is about {size}. Continue only on a connection you are happy to use.",
+  "@spatialArchiveConfirmBody": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialArchiveConfirmBodyUnknownSize": "This download is large and its size is not known. Continue only on a connection you are happy to use.",
+  "spatialLoadFullQuality": "Load full quality",
+  "spatialLoadFullQualityWithSize": "Load full quality ({size})",
+  "@spatialLoadFullQualityWithSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialLoadFullQualitySemantics": "Load the full-quality model. It is a larger download.",
+  "spatialFullConfirmTitle": "Load the full-quality model?",
+  "spatialFullConsentBody": "The full-quality model is large and can use a lot of data, so it only loads when you ask.",
+  "spatialReviewLightweightNotice": "Showing a lighter preview suited to this device.",
+  "spatialReviewPreviewUnavailable": "The preview could not be loaded. You can try again.",
   "spatialQualityMobile": "Optimised",
   "spatialQualityPreview": "Preview",
   "spatialQualityArchive": "Archival",
@@ -6884,6 +6923,9 @@
   "spatialViewerFullscreen": "Fullscreen",
   "spatialViewerRetry": "Try again",
   "spatialViewerUnavailable": "This spatial archive is currently unavailable.",
+  "spatialViewerLoading": "Loading the 3D view…",
+  "spatialViewerActivate": "Tap to interact",
+  "spatialViewerDragHint": "Drag to look around",
   "spatialViewerFallback": "Trying another archive route…",
   "spatialViewerWebSafety": "Open the public archive in a compatible viewer. A secure web page does not contact local LAN nodes.",
   "spatialCaptureFinish": "Finish capture",
@@ -7635,6 +7677,8 @@
   "supportFaqAnswer4": "Choose Report a bug and describe the steps to reproduce it. You can follow the report under My requests.",
   "supportFaqQuestion5": "Where are support replies?",
   "supportFaqAnswer5": "Open My requests and select a request to read replies and respond.",
+  "supportFaqQuestion6": "I hold rights in something shown here. How do I ask for its removal?",
+  "supportFaqAnswer6": "Write to support@kubus.site, or use the report control on a post or profile and choose Copyright or other rights. Say what the work is, what right you hold and where it appears. It costs nothing and needs no legal action. The Terms of service describe what happens next.",
   "supportFormSubjectLabel": "Subject",
   "supportFormMessageLabel": "Message",
   "supportFormSubmitContact": "Send request",
@@ -8015,6 +8059,7 @@
   "reportContentGoodFaith": "I state in good faith that the information in this report is accurate and complete.",
   "reportContentContactLabel": "Contact email (optional)",
   "reportContentContactInvalid": "Enter a valid email address.",
+  "reportContentRightsNote": "A person on our team reads this report. If it looks well founded we may hide the content while we review it, and we tell you what we decided. It costs nothing and needs no legal action. You can also write to support@kubus.site.",
   "reportContentAccountNote": "Your report is linked to your account so that we can tell you what was decided.",
   "reportContentSubmit": "Send report",
   "moderationScreenTitle": "Reports and decisions",
@@ -8194,5 +8239,263 @@
   },
   "artworkPublishHeldWithdrawn": "An editor withdrew this artwork. Only an editorial decision can restore it.",
   "artworkPublishHeldInReview": "This artwork is waiting for editorial review. It can be published once it is approved.",
-  "artworkPublishHeldGeneric": "This artwork is on editorial hold and cannot be published yet."
+  "artworkPublishHeldGeneric": "This artwork is on editorial hold and cannot be published yet.",
+  "publicLinksCity": "City",
+  "publicLinksNearbyArtworks": "Nearby artworks",
+  "publicLinksMoreByArtist": "More by this artist",
+  "publicLinksInstitutionsWithArtwork": "Institutions with this artwork",
+  "publicLinksNearbyInstitutions": "Nearby institutions",
+  "publicLinksOtherInstitutionsInCity": "Other institutions in this city",
+  "publicLinksArtworksHere": "Artworks here",
+  "publicLinksCityInstitutions": "Institutions",
+  "publicLinksCityArtworks": "Artworks",
+  "publicLinksCityEmpty": "Nothing is listed in this city yet.",
+  "spatialDraftUploadTitle": "Spatial",
+  "spatialDraftUploadEditorSummary": "Upload a prepared 3D model as a private draft.",
+  "spatialDraftUploadPrivateTitle": "Private spatial draft",
+  "spatialDraftUploadIntro": "Choose a prepared Gaussian splat from your device. The upload stays private. You can pause and resume by choosing the same file.",
+  "spatialDraftUploadFormats": "PLY, SPZ, SPLAT or KSPLAT, up to 512 MiB.",
+  "spatialDraftUploadLoading": "Loading the spatial draft…",
+  "spatialDraftUploadChecking": "Checking the file…",
+  "spatialDraftUploadSending": "Uploading the spatial model…",
+  "spatialDraftUploadReady": "Upload complete. This model is saved as a private draft.",
+  "spatialReviewNewCandidate": "Start a new candidate",
+  "spatialReviewPlacement": "Placement matrix (optional)",
+  "spatialReviewPlacementHelp": "Paste the 16 values in column-major order from the Node capture.",
+  "spatialReviewPlacementInvalid": "Enter a valid placement matrix.",
+  "spatialSourceTitle": "Create from photos or video",
+  "spatialSourceFormats": "Upload JPEG or PNG photos, MP4 or MOV clips, or a mix. The total limit is 2 GiB.",
+  "spatialSourceProviderDisclosure": "I understand that a selected kubus Node provider can read the source files while processing them.",
+  "spatialSourceProcessingPaused": "Remote reconstruction is paused. You can upload and verify your files now.",
+  "spatialSourceTooLarge": "Select up to 256 files totalling 2 GiB.",
+  "spatialSourceChoose": "Choose files or resume upload",
+  "spatialSourceVerified": "Verified",
+  "spatialSourceDelete": "Delete source files now",
+  "spatialSourceDeleteFile": "Delete this source file",
+  "spatialSourceDeleteConfirmation": "All photos and clips in this private workspace will be deleted.",
+  "spatialReconstructionFree": "Free during the pilot. Processing needs only your kubus account: no wallet, no payment.",
+  "spatialReconstructionStart": "Create reconstruction",
+  "spatialReconstructionAddViews": "Add more views and retry",
+  "spatialReconstructionCancel": "Cancel reconstruction",
+  "spatialReconstructionCancelling": "Cancelling. The kubus Node is stopping the job.",
+  "spatialReconstructionQueued": "Queued for processing.",
+  "spatialReconstructionPreparing": "Preparing your photos and clips: masking faces and solving camera positions.",
+  "spatialReconstructionWaiting": "Waiting for a node. No eligible kubus Node has capacity right now. Your files stay verified.",
+  "spatialReconstructionProcessing": "Processing on a kubus Node.",
+  "spatialReconstructionImporting": "Importing the verified result as a private candidate.",
+  "spatialReconstructionReady": "Reconstruction ready. It is a private candidate beside any uploaded splat; the published model does not change.",
+  "spatialReconstructionOpen": "Preview and submit",
+  "spatialReconstructionNeedsViews": "Too few views could be used: {usable} of the {required} needed. Add photos or clips that overlap, then retry.",
+  "@spatialReconstructionNeedsViews": {
+    "placeholders": {
+      "usable": {
+        "type": "int"
+      },
+      "required": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialReconstructionNeedsViewsGeneric": "The files could not be turned into a 3D model. Add more photos or clips with good overlap, taken from different angles, then retry.",
+  "spatialReconstructionFailed": "Processing failed. Your verified files are kept, so you can retry.",
+  "spatialReconstructionCancelled": "Reconstruction cancelled. Your verified files are kept.",
+  "spatialMaskReviewAwaiting": "Some blurred areas need checking before processing continues.",
+  "spatialMaskReviewOpen": "Check blurred areas",
+  "spatialMaskReviewExpired": "No one checked the blurred areas in time, so this attempt was closed. Choose Retry to start a new attempt.",
+  "spatialMaskReviewUnsupported": "This kubus Node cannot check blurred areas yet. Update it, then try again.",
+  "spatialMaskReviewFailed": "Preparing the blurred areas for checking did not finish. Your verified files are kept, so you can retry.",
+  "spatialMaskReviewIncomplete": "Some blurred areas had no decision, so processing stopped. Your verified files are kept, so you can retry.",
+  "spatialMaskReviewInvalid": "The decisions on the blurred areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.",
+  "spatialMaskReviewTooManyRegions": "One photo has more blurred areas than can be checked. Replace it with a clearer photo, then retry.",
+  "spatialMaskReviewTooLarge": "There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.",
+  "spatialFaceMaskingFailed": "Blurring the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.",
+  "spatialMaskReviewTitle": "Check blurred areas",
+  "spatialMaskReviewIntro": "Open each photo with blurred areas and decide what happens to each area.",
+  "spatialMaskReviewNotice": "Keep all faces blurred unless the person whose face it is has given permission.",
+  "spatialMaskReviewNoticeAccept": "I have read the notice, and my decisions follow it.",
+  "spatialMaskReviewUnfinished": "To send, decide every area that needs a decision and tick the notice.",
+  "spatialMaskReviewKeepOne": "Keep at least one photo or video frame in, so the decisions can be sent.",
+  "spatialMaskReviewSubmit": "Send decisions",
+  "spatialMaskReviewSummaryTitle": "Send these decisions?",
+  "spatialMaskReviewSummaryBody": "Once sent, the decisions cannot be changed. Processing then continues with them.",
+  "spatialMaskReviewSummaryLeftOut": "Photos and frames left out: {count}",
+  "@spatialMaskReviewSummaryLeftOut": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialMaskReviewSummaryBlurred": "Areas that stay blurred: {count}",
+  "@spatialMaskReviewSummaryBlurred": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialMaskReviewSummaryNotAFace": "Shown, not a face: {count}",
+  "@spatialMaskReviewSummaryNotAFace": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialMaskReviewSummaryPermission": "Shown with permission: {count}",
+  "@spatialMaskReviewSummaryPermission": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialMaskReviewTileLeftOut": "Left out",
+  "spatialMaskReviewTileNeedsDecision": "Needs a decision",
+  "spatialMaskReviewTileBlurred": "{count, plural, one {{count} blurred area} other {{count} blurred areas}}",
+  "@spatialMaskReviewTileBlurred": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialMaskReviewTileNone": "No blurred areas",
+  "spatialMaskReviewViewBlurred": "Blurred",
+  "spatialMaskReviewViewOriginal": "Original",
+  "spatialMaskReviewOriginalLowResolution": "The original is shown at low resolution on purpose.",
+  "spatialMaskReviewLeaveOut": "Leave this photo out",
+  "spatialMaskReviewLeaveOutFrame": "Leave this video frame out",
+  "spatialMaskReviewFrameAt": "Video frame at {seconds} s",
+  "@spatialMaskReviewFrameAt": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialMaskReviewNoRegions": "No blurred areas in this image.",
+  "spatialMaskReviewAreaTitle": "Area {number}",
+  "@spatialMaskReviewAreaTitle": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialMaskReviewAreaSemantics": "Area {number}: {status}",
+  "@spatialMaskReviewAreaSemantics": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialMaskReviewChoiceBlur": "Keep blurred",
+  "spatialMaskReviewChoiceBlurFlagged": "Blur it",
+  "spatialMaskReviewChoiceNotAFace": "Not a face: part of the artwork",
+  "spatialMaskReviewChoicePermission": "This person gave permission",
+  "spatialMaskReviewAttest": "I confirm that the person whose face it is gave permission.",
+  "spatialMaskReviewNote": "Note (optional)",
+  "spatialMaskReviewChooseOne": "Choose what happens to this area.",
+  "spatialMaskReviewLoadFailed": "The review could not be loaded. Try again.",
+  "spatialMaskReviewClosed": "This review is no longer open for decisions.",
+  "spatialMaskReviewNoticeChanged": "This review uses a notice that this version of the app does not show. Update the app to decide.",
+  "spatialMaskReviewSubmitFailed": "The decisions could not be sent. Try sending them again.",
+  "spatialMaskReviewChoicesCleared": "The photos were prepared again, so your choices were cleared. Check the blurred areas once more.",
+  "spatialMaskReviewImageFailed": "This image could not be loaded.",
+  "spatialMaskReviewFaceUnconfirmed": "Some faces could not be confirmed as blurred, so processing stopped. Your verified files are kept, so you can retry.",
+  "spatialSourceUsableViews": "Usable views: {count}",
+  "@spatialSourceUsableViews": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spatialSourceNotUsable": "Not usable",
+  "spatialReconstructionFaceReview": "Some photos or clips may show a person's face. Remove or replace the marked files, then retry.",
+  "spatialSourceFaceReview": "May show a face",
+  "spatialSourceFaceReviewSemantics": "{name}: may show a person's face. Remove or replace this file.",
+  "@spatialSourceFaceReviewSemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialSourceLocked": "Files are locked while a reconstruction runs.",
+  "spatialSourceRetention": "After a failed or expired attempt, unmasked source photos may remain on the kubus requester for up to seven days. You can delete them sooner when it is idle.",
+  "spatialReviewTitle": "Preview and submit",
+  "spatialReviewPreview": "Open private preview",
+  "spatialReviewClosePreview": "Close preview",
+  "spatialReviewRefresh": "Refresh status",
+  "spatialReviewPublishing": "Publishing",
+  "spatialReviewDeliveryFailed": "Delivery failed. The reviewer can retry delivery.",
+  "spatialReviewPublished": "Published",
+  "spatialReviewPending": "Awaiting independent review",
+  "spatialReviewChanges": "Changes requested",
+  "spatialReviewHeld": "Publication on hold",
+  "spatialReviewFailed": "Could not complete the request. Refresh the review and try again.",
+  "spatialReviewGrantRequired": "An active permission record is required before submission.",
+  "spatialReviewMarker": "Artwork marker",
+  "spatialReviewDate": "Capture date",
+  "spatialReviewAttribution": "Public capture credit (optional)",
+  "spatialReviewEvidence": "Private rights summary",
+  "spatialReviewDocument": "Private permission record reference",
+  "spatialReviewRequiredField": "Enter this information",
+  "spatialReviewConfirm": "I confirm the artwork, marker, capture date and credit. I have permission to capture and reproduce the work, create the model, and make it available worldwide for display, download and IPFS distribution after approval.",
+  "spatialReviewSubmit": "Submit for review",
+  "spatialReviewVariantFull": "Full quality ({size})",
+  "@spatialReviewVariantFull": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialReviewVariantLightweight": "Lightweight preview ({size})",
+  "@spatialReviewVariantLightweight": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialReviewVariantExplainer": "The lightweight preview keeps the base colour but drops colour that changes with the viewing angle. Phones and the homepage load it.",
+  "spatialReviewVariantsRequired": "Open both previews, full quality and lightweight, before you submit.",
+  "spatialReviewVariantsNotReviewed": "The review was not sent. Open both previews, full quality and lightweight, then submit again.",
+  "spatialReviewCandidateChanged": "This reconstruction changed after you opened it. Open both versions again, then submit.",
+  "spatialReviewVariantsConfirmed": "The review covers both variants: full quality ({fullSize}) and lightweight preview ({lightweightSize}).",
+  "@spatialReviewVariantsConfirmed": {
+    "placeholders": {
+      "fullSize": {
+        "type": "String"
+      },
+      "lightweightSize": {
+        "type": "String"
+      }
+    }
+  },
+  "spatialPilotNodeExplanation": "Artists with a compatible kubus Node can reconstruct on their own hardware and upload the finished splat here.",
+  "kubusNodeDownloadAction": "Download kubus Node",
+  "kubusNodeInstallAction": "Installation guide",
+  "kubusNodePairGuideAction": "Pair a Node",
+  "kubusNodeHardwareGuide": "Archive hosting uses local storage and a reliable network connection. Spatial reconstruction requires a compatible NVIDIA GPU and the spatial worker. Artists can upload a prepared splat from a browser without installing a Node.",
+  "kubusNodeComputeRewardGuide": "Reconstructing locally does not earn a compute reward. Operators can qualify through eligible archive contributions or verified work for other operators. Pending accounting and settled KUB8 are shown separately.",
+  "spatialDraftUploadIncomplete": "Upload incomplete. Choose the same file to resume.",
+  "spatialDraftUploadUnavailable": "Spatial uploads are unavailable on this server.",
+  "spatialAccountSignInRequired": "Sign in to the account that opened this screen to continue.",
+  "spatialDraftUploadFailed": "Could not complete the request. Any saved upload progress is kept.",
+  "spatialDraftUploadUnsupported": "Choose a nonempty PLY, SPZ, SPLAT or KSPLAT file.",
+  "spatialDraftUploadTooLarge": "This file exceeds the 512 MiB upload limit.",
+  "spatialDraftUploadDifferentFile": "Choose the same file to resume this draft, or remove the draft to upload a different file.",
+  "spatialDraftUploadPause": "Pause upload",
+  "spatialDraftUploadChoose": "Choose and upload",
+  "spatialDraftUploadResume": "Choose the same file",
+  "spatialDraftUploadRemoveTitle": "Remove private draft",
+  "spatialDraftUploadRemoveBody": "Remove this model and any uploaded parts from the private draft?"
 }
