@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -15,15 +16,39 @@ import '../../providers/kubus_node_provider.dart';
 import '../../providers/marker_management_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/spatial_library_provider.dart';
+import '../../services/backend_api_service.dart';
 import '../../services/spatial_library_store.dart';
 import '../inline_loading.dart';
+import '../../screens/spatial/artwork_spatial_upload_screen.dart';
 import '../../screens/spatial/spatial_capture_launch.dart';
 import '../../screens/spatial/spatial_library_detail_screen.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/media_url_resolver.dart';
 import '../common/kubus_reading_surface.dart';
 import '../kubus_button.dart';
 import '../../utils/kubus_color_roles.dart';
+import 'spatial_account_rebuild.dart';
+import 'spatial_lazy_reveal.dart';
 import 'spatial_viewer.dart';
+
+/// The upload check the archive section should be running now: the artwork and
+/// the account that asked, or null when no check may run.
+///
+/// The account is the live one, so a same-account token refresh while a check
+/// runs keeps the upload entry, and another account ends it. While another
+/// account's switch is pending the live token still belongs to the account
+/// signed in before it, and a check keyed on that account would confirm an
+/// upload entry for a session that is about to be replaced. No check runs then,
+/// so the entry is hidden for the switch and checked again for the account that
+/// is stored.
+@visibleForTesting
+(String, String)? uploadCheckFor({
+  required String artworkId,
+  required bool signedIn,
+  required bool switchPending,
+  required String liveAccountKey,
+}) =>
+    signedIn && !switchPending ? (artworkId, liveAccountKey) : null;
 
 /// The artwork's spatial presence, on the artwork's own screen.
 ///
@@ -53,7 +78,69 @@ class ArtworkSpatialArchiveSection extends StatefulWidget {
 }
 
 class _ArtworkSpatialArchiveSectionState
-    extends State<ArtworkSpatialArchiveSection> {
+    extends State<ArtworkSpatialArchiveSection>
+    with SpatialAccountRebuild<ArtworkSpatialArchiveSection> {
+  /// While the fullscreen dialog is open the inline viewer is unmounted, so a
+  /// page never holds two WebGL contexts (and two downloads) for one piece.
+  bool _dialogOpen = false;
+  (String, String)? _uploadCheck;
+  bool _canUpload = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (kIsWeb) {
+      _checkUploadAccess(
+          context.watch<ProfileProvider?>()?.isSignedIn ?? false);
+    }
+  }
+
+  void _checkUploadAccess(bool signedIn) {
+    final api = BackendApiService();
+    final check = uploadCheckFor(
+      artworkId: widget.artwork.id,
+      signedIn: signedIn,
+      switchPending: api.hasPendingAccountSwitch,
+      liveAccountKey: api.authAccountKey,
+    );
+    if (_uploadCheck == check) return;
+    _uploadCheck = check;
+    _canUpload = false;
+    if (check == null) return;
+    unawaited(_loadUploadAccess(api, check));
+  }
+
+  Future<void> _loadUploadAccess(
+    BackendApiService api,
+    (String, String) check,
+  ) async {
+    try {
+      await api.getSpatialUploadDraft(check.$1);
+    } on Exception {
+      return;
+    }
+    if (!mounted || _uploadCheck != check) return;
+    if (!api.isSessionOfAccount(check.$2)) {
+      // The check was made for an account the session is no longer. It is not
+      // kept: a check that ended in another session would otherwise hide the
+      // entry until the screen is left, since the same check is never run again.
+      _uploadCheck = null;
+      return;
+    }
+    setState(() => _canUpload = true);
+  }
+
+  /// Runs after each announced change. The upload check runs again when the
+  /// session is back, if the last check ended in another session. Only the
+  /// check reads the profile's signed-in state, and that state does not change
+  /// when the account changes between two signed-in accounts.
+  @override
+  void onAccountIdentityChanged() {
+    if (kIsWeb) {
+      _checkUploadAccess(context.read<ProfileProvider?>()?.isSignedIn ?? false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -72,6 +159,9 @@ class _ArtworkSpatialArchiveSectionState
   void didUpdateWidget(covariant ArtworkSpatialArchiveSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.artwork.id == widget.artwork.id) return;
+    if (kIsWeb) {
+      _checkUploadAccess(context.read<ProfileProvider?>()?.isSignedIn ?? false);
+    }
     unawaited(
       context
           .read<ArtworkProvider>()
@@ -105,26 +195,30 @@ class _ArtworkSpatialArchiveSectionState
         knownCount == 0 &&
         drafts.isEmpty &&
         !canCapture &&
+        !_canUpload &&
         history == null) {
       return const SizedBox.shrink();
     }
 
-    if (!hasPublic && knownCount > 0 && error != null && drafts.isEmpty) {
-      return KubusReadingSurface(
-        child: Row(
-          children: <Widget>[
-            const Icon(Icons.view_in_ar_outlined),
-            const SizedBox(width: KubusSpacing.sm),
-            Expanded(child: Text(l10n.spatialViewerUnavailable)),
-            TextButton(
-              onPressed: () => unawaited(
-                provider.loadSpatialHistory(widget.artwork.id, refresh: true),
+    final showHistoryError =
+        !hasPublic && knownCount > 0 && error != null && drafts.isEmpty;
+    final historyError = showHistoryError
+        ? Row(
+            children: <Widget>[
+              const Icon(Icons.view_in_ar_outlined),
+              const SizedBox(width: KubusSpacing.sm),
+              Expanded(child: Text(l10n.spatialViewerUnavailable)),
+              TextButton(
+                onPressed: () => unawaited(
+                  provider.loadSpatialHistory(widget.artwork.id, refresh: true),
+                ),
+                child: Text(l10n.spatialViewerRetry),
               ),
-              child: Text(l10n.spatialViewerRetry),
-            ),
-          ],
-        ),
-      );
+            ],
+          )
+        : null;
+    if (historyError != null && !_canUpload) {
+      return KubusReadingSurface(child: historyError);
     }
 
     return KubusReadingSurface(
@@ -145,6 +239,7 @@ class _ArtworkSpatialArchiveSectionState
                 Text(l10n.spatialCaptureCount(history.history.length)),
             ],
           ),
+          if (historyError != null) historyError,
           if (!hasPublic && history != null && knownCount == 0) ...<Widget>[
             const SizedBox(height: KubusSpacing.sm),
             Text(
@@ -162,6 +257,15 @@ class _ArtworkSpatialArchiveSectionState
           if (hasPublic) ...<Widget>[
             const SizedBox(height: KubusSpacing.sm),
             _PublicArchiveSummary(history: history),
+            if (kIsWeb) ...<Widget>[
+              const SizedBox(height: KubusSpacing.md),
+              _InlineArchiveViewer(
+                key: const ValueKey<String>('spatial-inline-viewer'),
+                content: history.current!.content,
+                suspended: _dialogOpen,
+                posterUrl: _posterUrl,
+              ),
+            ],
             const SizedBox(height: KubusSpacing.md),
             FilledButton.icon(
               onPressed: () => _openArchive(context, history),
@@ -201,6 +305,34 @@ class _ArtworkSpatialArchiveSectionState
               ),
               const SizedBox(height: KubusSpacing.sm),
             ],
+          ],
+          if (_canUpload &&
+              widget.artwork.id ==
+                  ArtworkSpatialUploadScreen.pilotArtworkId) ...<Widget>[
+            const SizedBox(height: KubusSpacing.md),
+            KubusButton(
+              onPressed: () {
+                // The upload is bound to the account the entry was checked for,
+                // not to the live session. After a switch the live account has
+                // no check, so the screen it opens shows that it is unavailable
+                // and sends nothing for the account that is not checked.
+                final check = _uploadCheck;
+                if (check == null) return;
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ArtworkSpatialUploadScreen(
+                      artworkId: widget.artwork.id,
+                      accountKey: check.$2,
+                      posterUrl: _posterUrl,
+                    ),
+                  ),
+                );
+              },
+              label: l10n.spatialDraftUploadTitle,
+              icon: Icons.upload_file_outlined,
+              variant: KubusButtonVariant.secondary,
+              isFullWidth: true,
+            ),
           ],
           if (canCapture) ...<Widget>[
             const SizedBox(height: KubusSpacing.md),
@@ -251,14 +383,84 @@ class _ArtworkSpatialArchiveSectionState
     );
   }
 
+  /// The artwork's cover, shown where the viewer cannot show the model.
+  String? get _posterUrl =>
+      MediaUrlResolver.resolveDisplayUrl(widget.artwork.imageUrl);
+
   Future<void> _openArchive(
     BuildContext context,
     ArtworkSpatialHistory history,
-  ) =>
-      showDialog<void>(
+  ) async {
+    setState(() => _dialogOpen = true);
+    try {
+      await showDialog<void>(
         context: context,
-        builder: (_) => _SpatialArchiveDialog(history: history),
+        builder: (_) =>
+            _SpatialArchiveDialog(history: history, posterUrl: _posterUrl),
       );
+    } finally {
+      if (mounted) setState(() => _dialogOpen = false);
+    }
+  }
+}
+
+/// The viewer inline on the artwork screen (web).
+///
+/// Created when it scrolls into view, not on page load. Its height follows the
+/// available width so it reads the same in the desktop column and on a phone.
+class _InlineArchiveViewer extends StatelessWidget {
+  const _InlineArchiveViewer({
+    required this.content,
+    required this.suspended,
+    this.posterUrl,
+    super.key,
+  });
+
+  final SpatialContent content;
+  final bool suspended;
+  final String? posterUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final nodeService = context.read<KubusNodeProvider>().service;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width =
+            constraints.hasBoundedWidth ? constraints.maxWidth : 640.0;
+        final height = (width * 0.75).clamp(260.0, 460.0);
+        // The live viewer is its canvas plus a 36 px control row. The stand-in
+        // that replaces it while the fullscreen dialog is open has the same
+        // total height, so the page does not jump when the dialog opens/closes.
+        final liveHeight = height + 36;
+        final placeholder = ColoredBox(
+          color: scheme.surfaceContainerHighest,
+          child: Center(
+            child: Icon(
+              Icons.view_in_ar_outlined,
+              size: 40,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        );
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(KubusRadius.md),
+          child: suspended
+              ? SizedBox(height: liveHeight, child: placeholder)
+              : SpatialLazyReveal(
+                  height: liveHeight,
+                  placeholder: placeholder,
+                  child: SpatialViewer(
+                    key: ValueKey<String>('inline-${content.id}'),
+                    content: content,
+                    nodeService: nodeService,
+                    posterUrl: posterUrl,
+                  ),
+                ),
+        );
+      },
+    );
+  }
 }
 
 /// The public archive's current version and when it was captured.
@@ -310,9 +512,10 @@ class _PublicArchiveSummary extends StatelessWidget {
 }
 
 class _SpatialArchiveDialog extends StatefulWidget {
-  const _SpatialArchiveDialog({required this.history});
+  const _SpatialArchiveDialog({required this.history, this.posterUrl});
 
   final ArtworkSpatialHistory history;
+  final String? posterUrl;
 
   @override
   State<_SpatialArchiveDialog> createState() => _SpatialArchiveDialogState();
@@ -320,6 +523,16 @@ class _SpatialArchiveDialog extends StatefulWidget {
 
 class _SpatialArchiveDialogState extends State<_SpatialArchiveDialog> {
   late ArtworkSpatialCapture selected = widget.history.current!;
+
+  /// Escape inside the web viewer closes this dialog, and only this dialog:
+  /// while another route (the archive-consent prompt) is above it, it is not
+  /// the current route and the key is ignored.
+  void _closeOnEscape() {
+    if (!mounted) return;
+    if (ModalRoute.of(context)?.isCurrent ?? false) {
+      Navigator.of(context).maybePop();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -345,6 +558,8 @@ class _SpatialArchiveDialogState extends State<_SpatialArchiveDialog> {
                     key: ValueKey(selected.id),
                     content: selected.content,
                     nodeService: nodeService,
+                    posterUrl: widget.posterUrl,
+                    onEscape: _closeOnEscape,
                   ),
                 ),
               ),

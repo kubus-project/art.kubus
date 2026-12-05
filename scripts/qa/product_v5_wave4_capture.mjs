@@ -87,7 +87,7 @@ async function installNetworkPolicy(page) {
     });
     ws.send('0{"sid":"qa","upgrades":[],"pingInterval":25000,"pingTimeout":20000,"maxPayload":1000000}');
   });
-  await page.route(/^https:\/\/(?:api|bapi)\.kubus\.site\//, async (route) => {
+  await page.route(/^https:\/\/api\.kubus\.site\//, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const isAnalytics = /\/api\/(analytics|diagnostics|telemetry)/.test(url.pathname);

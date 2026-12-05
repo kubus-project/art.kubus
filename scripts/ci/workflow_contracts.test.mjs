@@ -126,6 +126,14 @@ test('PR validation is deployment-secret-free and has a stable aggregate', () =>
   assert.doesNotMatch(content, /SFTP_|HTTP_BASIC_|SIGNING_|APPLE_/);
 });
 
+test('PR validation installs php-curl with the gateway runtime: the origin fetch needs curl_init', () => {
+  // web/seo-proxy.php answers 503 for every public path without curl, so the gateway tests need the extension.
+  const content = workflow('pr-validation.yml');
+  assert.match(content, /apt-get install -y --no-install-recommends php-cli php-curl /);
+  const gatewayStep = content.slice(content.indexOf('- name: Run the PHP gateway tests'));
+  assert.match(gatewayStep, /node --test test\/seo_proxy_gateway\.test\.js/);
+});
+
 test('PR validation keeps the PRODUCT motion acceptance gate', () => {
   const content = workflow('pr-validation.yml');
   assert.match(content, /product_motion_gallery_main\.dart/);
@@ -230,7 +238,6 @@ test('composite deploy action is context-safe and fed environment config by its 
     'expect_public_flutter_takeover',
     'public_takeover_url',
     'public_takeover_missing_url',
-    'public_takeover_optional_standby_url',
   ]) {
     assert.match(production, new RegExp(`${input}:\\s*\\$\\{\\{ vars\\.`), `production caller must forward ${input}`);
   }
@@ -621,6 +628,11 @@ test('PR validation workflow wires the tiers without weakening the required chec
   assert.ok(controlAt > 0 && controlAt < mapStepAt, 'the browser harness positive control runs before the map test');
   assert.match(mapBrowser.slice(controlAt, mapStepAt), /test\/web\/basic_browser_smoke_test\.dart[\s\S]*All tests passed/);
   assert.match(mapBrowser.slice(controlAt, mapStepAt), /test\/widgets\/map\/glass\/kubus_map_platform_backdrop_mount_browser_test\.dart/);
+  // The spatial viewer's browser proof and asset contract are wired into CI, not manual-only.
+  assert.match(mapBrowser, /node scripts\/qa\/spatial_viewer_smoke\.mjs/);
+  assert.match(mapBrowser, /flutter build web --release -t tool\/qa\/spatial_viewer_web_harness_main\.dart --output build\/spatial-harness/);
+  assert.match(mapBrowser, /node scripts\/qa\/spatial_viewer_flutter_smoke\.mjs/);
+  assert.match(content, /node --test [^\n]*test\/spatial_viewer_asset_contract\.test\.js/, 'the spatial viewer asset contract test runs in the guardrails job');
   assert.match(content.slice(content.indexOf('\n  required:')), /^\s+- map_browser_regression$/m, 'the required aggregate must need map_browser_regression');
   assert.match(content, /EXPECTED_JOBS:[^\n]*map_browser_regression/);
   const required = content.slice(content.indexOf('\n  required:'));

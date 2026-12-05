@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -40,6 +41,33 @@ void main() {
 
     expect(ok, isTrue);
     expect(methods, <String>['HEAD']);
+  });
+
+  test('a 2xx from a media host does not reset the API outage counter',
+      () async {
+    final fallbackService = PublicFallbackService();
+    await fallbackService.resetForTesting();
+    fallbackService.recordBackendFailure();
+    fallbackService.recordBackendFailure();
+    expect(fallbackService.consecutiveBackendFailures, 2);
+
+    BackendApiService().setHttpClient(
+      MockClient((request) async {
+        expect(request.url.host, 'cdn.example.test');
+        return http.Response(
+          '',
+          200,
+          headers: <String, String>{'content-type': 'image/png'},
+        );
+      }),
+    );
+
+    final ok = await BackendApiService()
+        .verifyImageUrl('https://cdn.example.test/a.png');
+
+    expect(ok, isTrue);
+    expect(fallbackService.consecutiveBackendFailures, 2);
+    await fallbackService.resetForTesting();
   });
 
   test('verifyImageUrl falls back to GET when HEAD is unavailable', () async {

@@ -2,11 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../helpers/secure_storage_absent.dart';
+import '../support/held_session_credential_store.dart';
 
 const _id = '11111111-1111-4111-8111-111111111111';
 const _path = '/api/artworks/$_id/media/cover';
@@ -66,6 +70,63 @@ void main() {
     },
   );
 
+  test('current media detail sends only headers the API lets a browser send',
+      () async {
+    // Web browsers preflight every request header outside the CORS-safelisted
+    // set. The API allow-list (Access-Control-Allow-Headers) does not name
+    // Cache-Control, so a request carrying it is blocked before it reaches the
+    // server: "Request header field cache-control is not allowed". That broke
+    // the artwork detail screen on dev.kubus.site (2026-11-23).
+    const allowedByApi = <String>{
+      'accept',
+      'accept-language',
+      'content-language',
+      'content-type',
+      'authorization',
+      'x-requested-with',
+      'x-api-key',
+      'x-csrf-token',
+      'x-kubus-client',
+      'x-kubus-version',
+      'x-request-id',
+      'x-kubus-request-id',
+      'x-kubus-session-id',
+      'x-kubus-screen-name',
+      'x-kubus-screen-route',
+      'x-kubus-flow-stage',
+    };
+    final requests = <http.Request>[];
+    api.setHttpClient(
+      MockClient((request) async {
+        requests.add(request);
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'success': true,
+            'source': 'postgresql',
+            'mode': 'current-media',
+            'current': true,
+            'publicMediaAllowed': true,
+            'data': _draftJson()
+              ..['isPublic'] = true
+              ..['isActive'] = true
+              ..['editorialState'] = 'approved',
+          }),
+          200,
+          headers: const <String, String>{
+            'content-type': 'application/json',
+            'cache-control': 'private, no-cache, no-store',
+          },
+        );
+      }),
+    );
+
+    await api.getArtworkCurrentMediaDetail(_id, includeAuth: false);
+
+    expect(requests, hasLength(1));
+    final sent = requests.single.headers.keys.map((k) => k.toLowerCase());
+    expect(sent.where((k) => !allowedByApi.contains(k)), isEmpty);
+  });
+
   test('current media detail is a bounded direct current-row request',
       () async {
     final requests = <http.Request>[];
@@ -78,7 +139,7 @@ void main() {
             <String, String>{'currentMedia': 'true'});
         expect(request.followRedirects, isFalse);
         expect(request.headers['authorization'], 'Bearer preview-test-token');
-        expect(request.headers['cache-control'], 'no-cache, no-store');
+        expect(request.headers.containsKey('cache-control'), isFalse);
         return http.Response(
           jsonEncode(<String, Object?>{
             'success': true,
@@ -326,6 +387,66 @@ void main() {
     );
 
     await expectLater(pending, throwsStateError);
+  });
+
+  // The owner's private bytes are judged by account, not by the raw bearer or
+  // the epoch. These tests use account-shaped bearers, so the account is
+  // readable: a same-account refresh keeps the bytes, a switch refuses them.
+  group('owner private bytes across a session change', () {
+    String accountJwt(String account, {String nonce = 'first'}) =>
+        'e30.${base64Url.encode(utf8.encode(jsonEncode({
+                  'id': account,
+                  'exp': 2100000000,
+                  'nonce': nonce,
+                }))).replaceAll('=', '')}.synthetic';
+
+    Future<List<int>> readCover() => api.getArtworkPrivateMediaBytes(
+          artworkId: _id,
+          slot: 'cover',
+          descriptorPath: _path,
+        );
+
+    http.Response bytesResponse() => http.Response.bytes(
+          <int>[1, 2, 3],
+          200,
+          headers: const <String, String>{
+            'content-type': 'image/png',
+            'cache-control': 'private, no-store',
+          },
+        );
+
+    setUp(() {
+      installEmptySecureStorage();
+      api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+      api.setAuthTokenForTesting(accountJwt('owner'));
+    });
+
+    test('a bearer refreshed for the same account still delivers the bytes',
+        () async {
+      api.setHttpClient(MockClient((request) async {
+        // What the pre-send restore does: the same account, a new bearer and
+        // a new session epoch.
+        await api.setAuthToken(accountJwt('owner', nonce: 'refreshed'));
+        return bytesResponse();
+      }));
+      expect(await readCover(), <int>[1, 2, 3]);
+    });
+
+    test('another account whose sign-in is still committing rejects the bytes',
+        () async {
+      final store = HeldSessionCredentialStore(accountJwt('someone-else'));
+      api.resetCredentialStoreForTesting(store: store);
+      Future<int>? commit;
+      api.setHttpClient(MockClient((request) async {
+        commit = api.setAuthToken(accountJwt('someone-else'));
+        await store.entered.future;
+        expect(api.pendingAuthAccountKey, 'someone-else');
+        return bytesResponse();
+      }));
+      await expectLater(readCover(), throwsStateError);
+      store.release.complete();
+      await commit;
+    });
   });
 
   group('bounded private media stream', () {

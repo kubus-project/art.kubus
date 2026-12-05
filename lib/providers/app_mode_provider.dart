@@ -21,7 +21,6 @@ class AppModeProvider extends ChangeNotifier {
 
   AppRuntimeMode get mode => _fallbackService.mode;
   bool get isLiveMode => mode == AppRuntimeMode.live;
-  bool get isStandbyMode => mode == AppRuntimeMode.standby;
   bool get isIpfsFallbackMode => mode == AppRuntimeMode.ipfsFallback;
   int get queuedActionCount => _outboxService.queuedActionCount;
 
@@ -29,8 +28,6 @@ class AppModeProvider extends ChangeNotifier {
     switch (mode) {
       case AppRuntimeMode.live:
         return null;
-      case AppRuntimeMode.standby:
-        return 'Standby backend active';
       case AppRuntimeMode.ipfsFallback:
         return 'Public snapshot fallback active';
     }
@@ -40,9 +37,6 @@ class AppModeProvider extends ChangeNotifier {
     final label = featureLabel.trim().isEmpty ? 'This feature' : featureLabel;
     if (mode == AppRuntimeMode.ipfsFallback) {
       return '$label is unavailable while the app is running on public snapshot fallback.';
-    }
-    if (mode == AppRuntimeMode.standby) {
-      return '$label is temporarily degraded while the standby backend is active.';
     }
     return '$label is unavailable.';
   }

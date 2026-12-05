@@ -495,7 +495,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true });
 
 async function newPage(context) {
   const page = await context.newPage();
-  await page.route(/^https:\/\/(?:api|bapi)\.kubus\.site\//, routeApi);
+  await page.route(/^https:\/\/api\.kubus\.site\//, routeApi);
   await page.route('https://accounts.google.com/gsi/client**', (route) =>
     route.fulfill({
       status: 200,
