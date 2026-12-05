@@ -195,6 +195,17 @@ function apk(entries = []) {
   return zip([...files]);
 }
 
+function aab(entries = []) {
+  const files = new Map([
+    ['base/manifest/AndroidManifest.xml', Buffer.from([0x0a, ...Buffer.from('artkubuswalletconnect')])],
+    ['base/dex/classes.dex', Buffer.from('DEX\n035\0 safe code')],
+    ['base/lib/arm64-v8a/libapp.so', Buffer.from([0x7f, 0x45, 0x4c, 0x46])],
+    ['base/assets/flutter_assets/AssetManifest.bin', Buffer.from('flutter assets', 'utf8')],
+  ]);
+  for (const [name, data] of entries) files.set(name, data);
+  return zip([...files]);
+}
+
 function ipa(entries = []) {
   const files = new Map([
     ['Payload/Runner.app/Info.plist', cleanPlist],
@@ -261,6 +272,96 @@ test('Android native library names are scanned', () => {
   assert.ok(result.report.hits.some((hit) => hit.kind === 'android_native_library_name' && hit.pattern === 'walletconnect_'));
 });
 
+test('native library scan catches wallet identifiers, not ordinary wallet wording', () => {
+  const result = scan(apk([
+    ['lib/arm64-v8a/libapp.so', Buffer.concat([
+      Buffer.from([0x7f, 0x45, 0x4c, 0x46]),
+      Buffer.from('KUBUS_WALLETCONNECT_PROJECT_ID reown_appkit wallet balance', 'ascii'),
+    ])],
+  ]));
+  assert.equal(result.status, 1);
+  assert.ok(result.report.hits.some((hit) => hit.pattern === 'walletconnect_'));
+  assert.ok(result.report.hits.some((hit) => hit.pattern === 'reown_'));
+  assert.ok(result.report.hits.every((hit) => hit.pattern !== 'wallet'));
+
+  const ordinary = scan(apk([
+    ['lib/arm64-v8a/libapp.so', Buffer.from('wallet balance', 'ascii')],
+  ]));
+  assert.equal(ordinary.status, 0, ordinary.stderr);
+  assert.deepEqual(ordinary.report.hits, []);
+});
+
+test('native library scan catches specific wallet copy and network labels', () => {
+  const result = scan(apk([
+    ['lib/arm64-v8a/libapp.so', Buffer.concat([
+      Buffer.from([0x7f, 0x45, 0x4c, 0x46]),
+      Buffer.from(
+        'WalletConnect MetaMask Solflare Phantom, Solflare Solana wallet recovery phrase Mainnet Devnet Testnet',
+        'ascii',
+      ),
+    ])],
+  ]));
+  assert.equal(result.status, 1);
+  const patterns = new Set(result.report.hits.map((hit) => hit.pattern));
+  for (const pattern of [
+    'walletconnect',
+    'metamask',
+    'solflare',
+    'phantom, solflare',
+    'solana wallet',
+    'recovery phrase',
+    'mainnet',
+    'devnet',
+    'testnet',
+  ]) {
+    assert.ok(patterns.has(pattern), `expected a hit for ${pattern}`);
+  }
+});
+
+test('native library payload scans forbidden literals as ASCII and UTF-16LE', () => {
+  for (const [label, payload] of [
+    ['ASCII', Buffer.from('package:solana/src/rpc.dart', 'ascii')],
+    ['UTF-16LE', Buffer.from('package:solana/src/rpc.dart', 'utf16le')],
+  ]) {
+    const result = scan(apk([
+      ['lib/arm64-v8a/libapp.so', Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46]), payload])],
+    ]));
+    assert.equal(result.status, 1, `${label} payload should be rejected`);
+    assert.ok(result.report.hits.some((hit) =>
+      hit.kind === 'android_native_library' && hit.pattern === 'package:solana/'));
+  }
+});
+
+test('Android App Bundle scans module entries and reports native-library bytes', () => {
+  const result = scan(aab([
+    ['base/dex/classes.dex', Buffer.from('DEX\n035\0 package:bip39/words')],
+  ]), 'aab');
+  assert.equal(result.status, 1, result.stderr);
+  assert.ok(result.report.hits.some((hit) => hit.pattern === 'package:bip39/'));
+  assert.ok(result.report.scanned.androidNativeLibraries.entries > 0);
+  assert.ok(result.report.scanned.androidNativeLibraries.bytes > 0);
+  assert.match(result.report.notes.join(' '), /protobuf.*raw bytes/i);
+});
+
+test('nested APKs and archives under Flutter assets are scanned one level deep', () => {
+  const nestedApk = scan(
+    zip([['splits/base.apk', apk([['classes3.dex', Buffer.from('package:bs58/src/encoder.dart')]])]]),
+    'apks',
+  );
+  assert.equal(nestedApk.status, 1, nestedApk.stderr);
+  assert.ok(nestedApk.report.hits.some((hit) => hit.pattern === 'package:bs58/'));
+
+  const nestedJar = zip([['org/walletconnect/Client.class', Buffer.from('com.walletconnect/relay')]]);
+  const nestedAar = zip([['AndroidManifest.xml', Buffer.from('safe aar com.walletconnect metadata')]]);
+  const archives = scan(apk([
+    ['assets/flutter_assets/wallet-helper.jar', nestedJar],
+    ['assets/flutter_assets/wallet-helper.aar', nestedAar],
+  ]));
+  assert.equal(archives.status, 1, archives.stderr);
+  assert.ok(archives.report.hits.some((hit) => hit.pattern === 'com.walletconnect'));
+  assert.ok(archives.report.scanned.nestedArchives.entries >= 2);
+});
+
 test('XML Info.plist contents and wallet query schemes are scanned', () => {
   const plist = '<?xml version="1.0"?><plist><dict><key>CFBundleURLSchemes</key><array><string>phantom://</string></array><key>LSApplicationQueriesSchemes</key><array><string>solflare</string></array></dict></plist>';
   const result = scan(ipa([['Payload/Runner.app/Info.plist', plist]]), 'ipa');
@@ -297,4 +398,25 @@ test('a corrupt archive or entry fails closed', () => {
   const result = scan(copy);
   assert.equal(result.status, 2);
   assert.match(result.report.error, /CRC mismatch/);
+
+  const truncated = Buffer.from(apk());
+  let cursor = truncated.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+  const dexName = Buffer.from('classes.dex');
+  let foundDex = false;
+  while (cursor >= 0 && cursor < truncated.length) {
+    const nameLength = truncated.readUInt16LE(cursor + 28);
+    const extraLength = truncated.readUInt16LE(cursor + 30);
+    const commentLength = truncated.readUInt16LE(cursor + 32);
+    const name = truncated.subarray(cursor + 46, cursor + 46 + nameLength);
+    if (name.equals(dexName)) {
+      truncated.writeUInt32LE(truncated.readUInt32LE(cursor + 20) + truncated.length, cursor + 20);
+      foundDex = true;
+      break;
+    }
+    cursor += 46 + nameLength + extraLength + commentLength;
+  }
+  assert.ok(foundDex);
+  const incompleteEntry = scan(truncated);
+  assert.equal(incompleteEntry.status, 2);
+  assert.match(incompleteEntry.report.error, /truncated|invalid offset/i);
 });

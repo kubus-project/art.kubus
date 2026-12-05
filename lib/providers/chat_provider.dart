@@ -4,6 +4,7 @@ import 'dart:async';
 import '../config/config.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../services/stored_wallet_address.dart';
 import '../services/socket_service.dart';
 import '../models/conversation.dart';
 import '../models/resolved_conversation_participant.dart';
@@ -1250,7 +1251,8 @@ class ChatProvider extends ChangeNotifier {
   }
 
   Future<void> initialize({String? initialWallet}) async {
-    final normalizedInitialWallet = (initialWallet ?? '').trim();
+    final normalizedInitialWallet =
+        AppConfig.web3Enabled ? (initialWallet ?? '').trim() : '';
     if (_initialized) {
       if (normalizedInitialWallet.isNotEmpty) {
         await setCurrentWallet(normalizedInitialWallet);
@@ -1299,11 +1301,9 @@ class ChatProvider extends ChangeNotifier {
       debugPrint('ChatProvider.initialize: getMyProfile response: $meResp');
       if (meResp['success'] == true && meResp['data'] != null) {
         final me = meResp['data'] as Map<String, dynamic>;
-        final resolvedWallet =
-            (me['wallet_address'] ?? me['walletAddress'] ?? me['wallet'])
-                ?.toString();
+        final resolvedWallet = walletFromProfilePayload(me);
         if (initGeneration == _sessionGeneration) {
-          _currentWallet = resolvedWallet;
+          _currentWallet = resolvedWallet.isEmpty ? null : resolvedWallet;
         }
         debugPrint(
           'ChatProvider.initialize: wallet from getMyProfile: $_currentWallet',
@@ -1430,11 +1430,9 @@ class ChatProvider extends ChangeNotifier {
           final meResp2 = await _api.getMyProfile();
           if (meResp2['success'] == true && meResp2['data'] != null) {
             final me2 = meResp2['data'] as Map<String, dynamic>;
-            final resolvedWallet2 =
-                (me2['wallet_address'] ?? me2['walletAddress'] ?? me2['wallet'])
-                    ?.toString();
+            final resolvedWallet2 = walletFromProfilePayload(me2);
             if (superseded()) return;
-            _currentWallet = resolvedWallet2;
+            _currentWallet = resolvedWallet2.isEmpty ? null : resolvedWallet2;
             if (_currentWallet != null && _currentWallet!.isNotEmpty) {
               try {
                 final ok2 = await _socket.connectAndSubscribe(
@@ -1737,15 +1735,16 @@ class ChatProvider extends ChangeNotifier {
   /// Wallet named by a /profiles/me payload. The profile row `id` is not a
   /// wallet: subscribing with it makes the server reject subscribe:user.
   static String walletFromProfilePayload(Map<String, dynamic> me) =>
-      (me['wallet_address'] ?? me['walletAddress'] ?? me['wallet'] ?? '')
-          .toString()
-          .trim();
+      AppConfig.web3Enabled
+          ? (me['wallet_address'] ?? me['walletAddress'] ?? me['wallet'] ?? '')
+              .toString()
+              .trim()
+          : '';
 
   /// Wallet persisted by the auth/profile flow. `user_id` is an account key
   /// and may not be a wallet, so it must never be used as a socket room id.
   static String storedWalletFromPrefs(SharedPreferences prefs) =>
-      (prefs.getString('wallet_address') ?? prefs.getString('wallet') ?? '')
-          .trim();
+      StoredWalletAddress.read(prefs) ?? '';
 
   Map<String, dynamic>? _normalizeIncomingMessagePayload(
     Map<String, dynamic> data,
@@ -2615,10 +2614,8 @@ class ChatProvider extends ChangeNotifier {
                 if (generation != _sessionGeneration) return _noConversation;
                 if (meResp['success'] == true && meResp['data'] != null) {
                   final me = meResp['data'] as Map<String, dynamic>;
-                  _currentWallet = (me['wallet_address'] ??
-                          me['walletAddress'] ??
-                          me['wallet'])
-                      ?.toString();
+                  final wallet = walletFromProfilePayload(me);
+                  _currentWallet = wallet.isEmpty ? null : wallet;
                 }
               } catch (e) {
                 debugPrint(
@@ -2785,10 +2782,8 @@ class ChatProvider extends ChangeNotifier {
               if (generation != _sessionGeneration) return _noConversation;
               if (meResp['success'] == true && meResp['data'] != null) {
                 final me = meResp['data'] as Map<String, dynamic>;
-                _currentWallet = (me['wallet_address'] ??
-                        me['walletAddress'] ??
-                        me['wallet'])
-                    ?.toString();
+                final wallet = walletFromProfilePayload(me);
+                _currentWallet = wallet.isEmpty ? null : wallet;
               }
             } catch (e) {
               debugPrint(
@@ -3197,6 +3192,10 @@ class ChatProvider extends ChangeNotifier {
     String wallet, {
     bool Function()? shouldContinue,
   }) async {
+    if (!AppConfig.web3Enabled) {
+      _currentWallet = null;
+      return;
+    }
     await _chatProviderSetCurrentWallet(
       this,
       wallet,

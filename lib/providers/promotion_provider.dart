@@ -149,6 +149,7 @@ class PromotionProvider extends ChangeNotifier {
   /// unpaid and inviting a second transfer. Returns the request id when there
   /// was one to resume.
   Future<String?> restorePendingKub8Payment() async {
+    if (!AppConfig.web3Enabled) return null;
     if (_pendingKub8RequestId != null) return _pendingKub8RequestId;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -174,6 +175,7 @@ class PromotionProvider extends ChangeNotifier {
     String requestId,
     String signature,
   ) async {
+    if (!AppConfig.web3Enabled) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
@@ -192,6 +194,7 @@ class PromotionProvider extends ChangeNotifier {
   }
 
   Future<void> _forgetPendingKub8Payment() async {
+    if (!AppConfig.web3Enabled) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_pendingKub8Key);

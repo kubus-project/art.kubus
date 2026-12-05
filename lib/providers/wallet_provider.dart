@@ -569,6 +569,7 @@ class WalletProvider extends ChangeNotifier {
   /// Returns null while a purge is pending. The phrase is then never revealed,
   /// and the purge is retried here without throwing.
   Future<String?> readCachedMnemonic() async {
+    if (!AppConfig.web3Enabled) return null;
     if (_reportWalletUnavailable()) return null;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -590,6 +591,7 @@ class WalletProvider extends ChangeNotifier {
   /// True when a cached recovery phrase may still be in secure storage. A read
   /// that fails or times out counts as "may still be present".
   Future<bool> cachedMnemonicMayRemain() async {
+    if (!AppConfig.web3Enabled) return false;
     if (_reportWalletUnavailable()) return false;
     try {
       final phrase = await _secureStorage
@@ -604,6 +606,7 @@ class WalletProvider extends ChangeNotifier {
 
   // Cache mnemonic for 7 days so user doesn't need to re-enter it
   Future<void> _cacheMnemonic(String mnemonic) async {
+    if (!AppConfig.web3Enabled) return;
     try {
       await _secureStorage
           .write(key: 'cached_mnemonic', value: mnemonic)
@@ -626,6 +629,7 @@ class WalletProvider extends ChangeNotifier {
   /// retry is made after a failure. Callers that must not leave a phrase behind
   /// persist a pending purge when this returns false.
   Future<bool> clearCachedMnemonic() async {
+    if (!AppConfig.web3Enabled) return false;
     // No phrase should be imported once it is being removed.
     _cancelImportRetry();
     for (var attempt = 1; attempt <= 2; attempt++) {
@@ -659,6 +663,7 @@ class WalletProvider extends ChangeNotifier {
 
   /// Persists or clears the "purge the cached phrase at next startup" flag.
   Future<void> _setPendingMnemonicPurge(bool pending) async {
+    if (!AppConfig.web3Enabled) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       if (pending) {
@@ -676,6 +681,7 @@ class WalletProvider extends ChangeNotifier {
   Future<void> loadCachedWalletForTesting() => _loadCachedWallet();
 
   Future<void> _loadCachedWallet() async {
+    if (!walletOperationsAvailable) return;
     try {
       _walletLog('_loadCachedWallet: starting cached wallet check');
       final prefs = await SharedPreferences.getInstance();
@@ -1080,6 +1086,7 @@ class WalletProvider extends ChangeNotifier {
     String address, {
     int? expectedAuthEpoch,
   }) async {
+    if (!AppConfig.web3Enabled) return;
     if (_suppressAccountLinkIdentityPersistence) return;
     final prefs = await SharedPreferences.getInstance();
     bool ended() => _isStaleAuthEpoch(expectedAuthEpoch, forWallet: address);
@@ -1119,6 +1126,7 @@ class WalletProvider extends ChangeNotifier {
   }
 
   Future<String?> _resolveWalletAddressFromPrefs() async {
+    if (!AppConfig.web3Enabled) return null;
     try {
       final prefs = await SharedPreferences.getInstance();
       final fromPrefs = (prefs.getString(PreferenceKeys.walletAddress) ??
@@ -2471,8 +2479,7 @@ class WalletProvider extends ChangeNotifier {
           changePercentage: 0.0,
           contractAddress: 'native',
           decimals: 9,
-          logoUrl:
-              'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png',
+          logoUrl: ApiKeys.solanaNativeTokenLogoUrl,
           network: 'Solana',
         ),
       ];
@@ -4477,6 +4484,21 @@ class WalletProvider extends ChangeNotifier {
 
   Future<void> disconnectWallet(
       {bool preserveAuthenticatedWallet = true}) async {
+    if (!AppConfig.web3Enabled) {
+      _resetAccountWalletLinkPhase();
+      _currentWalletAddress = null;
+      _wallet = null;
+      _clearAccountData();
+      _clearAccountShellState();
+      _clearEncryptedWalletBackupState();
+      _cachedDerivedCandidate = null;
+      _cancelImportRetry();
+      _apiService.setPreferredWalletAddress(null, persist: false);
+      _sessionPhase = WalletSessionPhase.ready;
+      _lastError = null;
+      notifyListeners();
+      return;
+    }
     _resetAccountWalletLinkPhase();
     notifyListeners();
     // The connected identity ends here. Listeners run before the first await.

@@ -62,6 +62,10 @@ test('store lock assertion accepts a lock without forbidden packages', () => {
       new URL('./assert_store_lock.mjs', import.meta.url),
       join(fixture, 'scripts', 'assert_store_lock.mjs'),
     );
+    copyFileSync(
+      new URL('./store_profile_contract.mjs', import.meta.url),
+      join(fixture, 'scripts', 'store_profile_contract.mjs'),
+    );
     const lock = join(fixture, 'store.lock');
     writeFileSync(lock, 'packages:\n  pointycastle:\n    dependency: "direct main"\n');
     const result = run(join(fixture, 'scripts', 'assert_store_lock.mjs'), [lock], fixture);
@@ -79,6 +83,10 @@ for (const name of forbiddenPackages) {
       copyFileSync(
         new URL('./assert_store_lock.mjs', import.meta.url),
         join(fixture, 'scripts', 'assert_store_lock.mjs'),
+      );
+      copyFileSync(
+        new URL('./store_profile_contract.mjs', import.meta.url),
+        join(fixture, 'scripts', 'store_profile_contract.mjs'),
       );
       const lock = join(fixture, 'store.lock');
       writeFileSync(

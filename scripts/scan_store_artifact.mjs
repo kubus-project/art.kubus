@@ -1,14 +1,18 @@
 #!/usr/bin/env node
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import {
   FORBIDDEN_STORE_ARTIFACT_PATTERNS,
 } from './store_profile_contract.mjs';
 
-const MAX_ARCHIVE_BYTES = 1_500 * 1024 * 1024;
-const MAX_ENTRY_BYTES = 768 * 1024 * 1024;
-const MAX_TOTAL_UNCOMPRESSED_BYTES = 1_400 * 1024 * 1024;
+const MAX_ARCHIVE_BYTES = 300 * 1024 * 1024;
+const MAX_ENTRY_BYTES = 64 * 1024 * 1024;
+const MAX_TOTAL_UNCOMPRESSED_BYTES = 512 * 1024 * 1024;
+const MAX_ARCHIVE_ENTRIES = 50_000;
+const MAX_TOTAL_ENTRIES = 100_000;
+const MAX_NESTED_ARCHIVES = 512;
+const MAX_TOTAL_SCANNED_BYTES = 1024 * 1024 * 1024;
 
 function crc32(bytes) {
   let crc = 0xffffffff;
@@ -54,6 +58,7 @@ function zipEntries(bytes) {
   if (entryCount === 0xffff || directorySize === 0xffffffff || directoryOffset === 0xffffffff) {
     throw new Error('ZIP64 archives are unsupported; refusing to scan incompletely.');
   }
+  if (entryCount > MAX_ARCHIVE_ENTRIES) throw new Error('ZIP entry count exceeds the scanner limit.');
   requireRange(bytes, directoryOffset, directorySize, 'Central directory');
   if (directoryOffset + directorySize > end) {
     throw new Error('Central directory overlaps the ZIP end record.');
@@ -109,6 +114,9 @@ function zipEntries(bytes) {
     if (localName !== name) throw new Error(`Central and local ZIP names differ for ${name}.`);
     const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
     requireRange(bytes, dataOffset, compressedSize, `Compressed body for ${name}`);
+    if (dataOffset + compressedSize > directoryOffset) {
+      throw new Error(`Compressed body overlaps the central directory for ${name}.`);
+    }
     entries.push({
       name,
       flags,
@@ -179,8 +187,91 @@ function utf8Offset(text, index) {
 }
 
 function scanRawBytes(bytes, entry, kind, hits, baseOffset = 0) {
-  const text = bytes.toString('latin1');
-  findPatternHits(text, entry, kind, baseOffset, (index) => index, hits);
+  const search = (pattern, width) => {
+    const needle = [...pattern].map((character) => character.charCodeAt(0));
+    const shifts = new Uint16Array(256);
+    shifts.fill(needle.length);
+    for (let index = 0; index < needle.length - 1; index += 1) {
+      shifts[asciiLowerByte(needle[index])] = needle.length - index - 1;
+    }
+    const finalByte = (offset) => asciiLowerByte(bytes[offset + (needle.length - 1) * width]);
+    const matchesAt = (offset) => {
+      for (let index = needle.length - 1; index >= 0; index -= 1) {
+        const byteOffset = offset + index * width;
+        if (asciiLowerByte(bytes[byteOffset]) !== asciiLowerByte(needle[index])) {
+          return false;
+        }
+        if (width === 2 && bytes[byteOffset + 1] !== 0) return false;
+      }
+      return true;
+    };
+    const makeContext = (offset) => {
+      const start = Math.max(0, offset - 64);
+      const alignedStart = width === 2 ? start - (start % 2) : start;
+      const end = Math.min(bytes.length, offset + needle.length * width + 96);
+      const alignedEnd = width === 2 ? end - (end % 2) : end;
+      const context = bytes.subarray(alignedStart, alignedEnd)
+        .toString(width === 2 ? 'utf16le' : 'latin1')
+        .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '.');
+      return {
+        pattern,
+        entry,
+        kind,
+        offset: baseOffset + offset,
+        context,
+      };
+    };
+
+    const parities = width === 2 ? [0, 1] : [0];
+    for (const parity of parities) {
+      let offset = parity;
+      while (offset + needle.length * width <= bytes.length) {
+        if (matchesAt(offset)) {
+          hits.push(makeContext(offset));
+          offset += width === 2 ? 2 : 1;
+          continue;
+        }
+        const last = finalByte(offset);
+        const shift = shifts[last] || needle.length;
+        offset += width === 2 ? shift * 2 : shift;
+      }
+    }
+  };
+
+  for (const candidate of FORBIDDEN_STORE_ARTIFACT_PATTERNS) {
+    if (candidate.kind === 'plist_query_scheme' ||
+        candidate.kind === 'android_manifest_scheme_host' ||
+        candidate.nameOnly) {
+      continue;
+    }
+    if (candidate.kind === 'regex') {
+      throw new Error('Raw-byte scanner cannot evaluate a non-name regex pattern.');
+    }
+    search(candidate.pattern, 1);
+    search(candidate.pattern, 2);
+  }
+}
+
+function asciiLowerByte(byte) {
+  return byte >= 0x41 && byte <= 0x5a ? byte + 0x20 : byte;
+}
+
+function containsBytesLiteral(bytes, literal) {
+  const needle = [...literal].map((character) => character.charCodeAt(0));
+  const matchesAt = (offset, width) => needle.every((character, index) => {
+    const byteOffset = offset + index * width;
+    return asciiLowerByte(bytes[byteOffset]) === asciiLowerByte(character) &&
+      (width !== 2 || bytes[byteOffset + 1] === 0);
+  });
+  for (let offset = 0; offset + needle.length <= bytes.length; offset += 1) {
+    if (matchesAt(offset, 1)) return true;
+  }
+  for (let parity = 0; parity < 2; parity += 1) {
+    for (let offset = parity; offset + needle.length * 2 <= bytes.length; offset += 2) {
+      if (matchesAt(offset, 2)) return true;
+    }
+  }
+  return false;
 }
 
 function decodeLength8(bytes, offset) {
@@ -478,88 +569,188 @@ function isMachO(bytes) {
     0xcafebabf, 0xbfbafeca].includes(magic);
 }
 
-function scanArchive(archiveBytes, artifactPath) {
+function emptyScanCounts() {
+  return Object.fromEntries([
+    'archiveEntries', 'dex', 'androidManifest', 'androidNativeLibraries',
+    'iosInfoPlists', 'iosMachO', 'iosFrameworkNames', 'flutterAssets',
+    'nestedArchives',
+  ].map((category) => [category, { entries: 0, bytes: 0 }]));
+}
+
+function recordScan(scanned, category, byteCount) {
+  scanned[category].entries += 1;
+  scanned[category].bytes += byteCount;
+}
+
+function mergeScanCounts(target, source) {
+  for (const [category, counts] of Object.entries(source)) {
+    target[category].entries += counts.entries;
+    target[category].bytes += counts.bytes;
+  }
+}
+
+function scanArchive(archiveBytes, artifactPath, {
+  state = { entryCount: 0, scannedBytes: 0, nestedArchives: 0 },
+  depth = 0,
+  allowPartial = false,
+} = {}) {
+  if (depth > 1) throw new Error('Nested archive depth exceeds one level.');
+  if (archiveBytes.length > MAX_ARCHIVE_BYTES) throw new Error('ZIP archive exceeds the scanner size limit.');
   const suffix = artifactPath.toLowerCase().split('.').at(-1);
-  if (!['apk', 'ipa'].includes(suffix)) throw new Error('Usage: node scripts/scan_store_artifact.mjs <apk-or-ipa>');
+  if (!['apk', 'ipa', 'aab', 'apks', 'jar', 'aar'].includes(suffix)) {
+    throw new Error('Usage: node scripts/scan_store_artifact.mjs <apk-or-ipa-or-aab-or-apks>');
+  }
   const entries = zipEntries(archiveBytes);
+  state.entryCount += entries.length;
+  if (state.entryCount > MAX_TOTAL_ENTRIES) throw new Error('Total ZIP entry count exceeds the scanner limit.');
   const hits = [];
-  const scanned = {
-    dex: 0,
-    androidManifest: 0,
-    androidNativeLibraries: 0,
-    iosInfoPlists: 0,
-    iosMachO: 0,
-    iosFrameworkNames: 0,
-    flutterAssets: 0,
-  };
+  const notes = [];
+  const scanned = emptyScanCounts();
+  let nestedApkCount = 0;
+  let nestedEntryCount = 0;
 
   for (const entry of entries) {
     const name = entry.name;
     const lowerName = name.toLowerCase();
+    if (entry.uncompressedSize > MAX_ENTRY_BYTES) {
+      throw new Error(`ZIP entry exceeds the scanner size limit: ${name}.`);
+    }
+    state.scannedBytes += entry.uncompressedSize;
+    if (state.scannedBytes > MAX_TOTAL_SCANNED_BYTES) {
+      throw new Error('Total expanded bytes exceed the scanner limit.');
+    }
+    const data = entry.uncompressedSize === 0 && name.endsWith('/')
+      ? Buffer.alloc(0)
+      : readEntry(archiveBytes, entry);
+    recordScan(scanned, 'archiveEntries', data.length);
+
     const isDex = /(^|\/)classes(?:\d+)?\.dex$/i.test(name);
     const isManifest = /(^|\/)AndroidManifest\.xml$/i.test(name);
     const isPlist = /(^|\/)Info\.plist$/i.test(name);
-    const isNativeLibrary = /^lib\/[^/]+\/[^/]+\.so$/i.test(name);
+    const isNativeLibrary = /(^|\/)lib\/[^/]+\/[^/]+\.so$/i.test(name);
     const isFlutterAsset = /(^|\/)flutter_assets\//i.test(name);
     const isFrameworkName = /\.framework(?:\/|$)/i.test(name);
-    const data = entry.uncompressedSize === 0 && name.endsWith('/') ? Buffer.alloc(0) : readEntry(archiveBytes, entry);
+    const isMachOEntry = /(^|\/)payload\//i.test(lowerName) && isMachO(data);
+    const isApksChild = suffix === 'apks' && /(?:^|\/)[^/]+\.apk$/i.test(name);
+    const isAssetArchive = depth === 0 && /(^|\/)assets\//i.test(name) &&
+      /\.(?:jar|aar)$/i.test(name);
+
+    if (isApksChild || isAssetArchive) {
+      if (depth !== 0) throw new Error(`Nested archive depth exceeds one level at ${name}.`);
+      state.nestedArchives += 1;
+      if (state.nestedArchives > MAX_NESTED_ARCHIVES) {
+        throw new Error('Nested archive count exceeds the scanner limit.');
+      }
+      if (isApksChild) nestedApkCount += 1;
+      recordScan(scanned, 'nestedArchives', data.length);
+      const childPath = `${artifactPath}!${name}`;
+      const child = scanArchive(data, childPath, {
+        state,
+        depth: 1,
+        allowPartial: true,
+      });
+      nestedEntryCount += child.entryCount;
+      mergeScanCounts(scanned, child.scanned);
+      hits.push(...child.hits);
+      notes.push(...child.notes);
+      continue;
+    }
 
     if (isDex) {
-      scanned.dex += 1;
+      recordScan(scanned, 'dex', data.length);
       scanRawBytes(data, name, 'android_dex', hits);
     }
     if (isManifest) {
-      scanned.androidManifest += 1;
-      scanAndroidManifest(data, name, hits);
+      recordScan(scanned, 'androidManifest', data.length);
+      if (suffix === 'aab') {
+        scanRawBytes(data, name, 'android_aab_protobuf_manifest', hits);
+        notes.push('AAB protobuf AndroidManifest.xml was scanned as raw bytes; its protobuf schema was not decoded.');
+        if (containsBytesLiteral(data, 'artkubus') && containsBytesLiteral(data, 'walletconnect')) {
+          const pair = 'AAB protobuf manifest contains both artkubus and walletconnect strings';
+          hits.push(makeHit('artkubus://walletconnect', name, 'android_manifest_scheme_host', 0,
+            pair, 0, pair.length));
+        }
+      } else {
+        scanAndroidManifest(data, name, hits);
+      }
     }
     if (isNativeLibrary) {
-      scanned.androidNativeLibraries += 1;
-      findPatternHits(name, name, 'android_native_library_name', 0, (index) => index, hits, { namesOnly: true });
+      recordScan(scanned, 'androidNativeLibraries', data.length);
+      findPatternHits(name, name, 'android_native_library_name', 0,
+        (index) => index, hits, { namesOnly: true });
+      scanRawBytes(data, name, 'android_native_library', hits);
     }
     if (isPlist) {
-      scanned.iosInfoPlists += 1;
+      recordScan(scanned, 'iosInfoPlists', data.length);
       scanPlist(data, name, hits);
     }
     if (isFrameworkName) {
-      scanned.iosFrameworkNames += 1;
-      findPatternHits(name, name, 'ios_framework_name', 0, (index) => index, hits, { namesOnly: true });
+      recordScan(scanned, 'iosFrameworkNames', Buffer.byteLength(name));
+      findPatternHits(name, name, 'ios_framework_name', 0,
+        (index) => index, hits, { namesOnly: true });
     }
     if (isFlutterAsset) {
-      scanned.flutterAssets += 1;
-      findPatternHits(name, name, 'flutter_asset_name', 0, (index) => index, hits, { namesOnly: true });
+      recordScan(scanned, 'flutterAssets', data.length);
+      findPatternHits(name, name, 'flutter_asset_name', 0,
+        (index) => index, hits, { namesOnly: true });
       scanRawBytes(data, name, 'flutter_asset', hits);
     }
-    if (/(^|\/)payload\//i.test(lowerName) && isMachO(data)) {
-      scanned.iosMachO += 1;
-      findPatternHits(name, name, 'ios_macho_name', 0, (index) => index, hits, { namesOnly: true });
+    if (isMachOEntry) {
+      recordScan(scanned, 'iosMachO', data.length);
+      findPatternHits(name, name, 'ios_macho_name', 0,
+        (index) => index, hits, { namesOnly: true });
       scanRawBytes(data, name, 'ios_macho', hits);
+    }
+
+    if (!isDex && !isManifest && !isNativeLibrary && !isPlist &&
+        !isFrameworkName && !isFlutterAsset && !isMachOEntry) {
+      scanRawBytes(data, name, 'archive_entry', hits);
     }
   }
 
-  if (suffix === 'apk') {
-    for (const [label, count] of [['merged Android manifest', scanned.androidManifest], ['DEX files', scanned.dex],
-      ['native libraries', scanned.androidNativeLibraries], ['Flutter assets', scanned.flutterAssets]]) {
-      if (count === 0) throw new Error(`APK is missing ${label}; refusing to report a partial scan.`);
-    }
-  } else {
-    for (const [label, count] of [['Info.plist', scanned.iosInfoPlists], ['Mach-O binaries', scanned.iosMachO],
-      ['Flutter assets', scanned.flutterAssets]]) {
-      if (count === 0) throw new Error(`IPA is missing ${label}; refusing to report a partial scan.`);
+  if (!allowPartial) {
+    const requireCategories = (labels) => {
+      for (const [label, counts] of labels) {
+        if (counts.entries === 0) throw new Error(`${suffix.toUpperCase()} is missing ${label}; refusing to report a partial scan.`);
+      }
+    };
+    if (suffix === 'apk') {
+      requireCategories([
+        ['merged Android manifest', scanned.androidManifest], ['DEX files', scanned.dex],
+        ['native libraries', scanned.androidNativeLibraries], ['Flutter assets', scanned.flutterAssets],
+      ]);
+    } else if (suffix === 'ipa') {
+      requireCategories([
+        ['Info.plist', scanned.iosInfoPlists], ['Mach-O binaries', scanned.iosMachO],
+        ['Flutter assets', scanned.flutterAssets],
+      ]);
+    } else if (suffix === 'aab') {
+      requireCategories([
+        ['module AndroidManifest.xml', scanned.androidManifest], ['module DEX files', scanned.dex],
+        ['module native libraries', scanned.androidNativeLibraries], ['module Flutter assets', scanned.flutterAssets],
+      ]);
+    } else if (suffix === 'apks' && nestedApkCount === 0) {
+      throw new Error('APKS set contains no nested APK; refusing to report a partial scan.');
+    } else if (suffix === 'apks' && nestedEntryCount === 0) {
+      throw new Error('APKS set contains no readable entries; refusing to report a partial scan.');
     }
   }
   return {
     artifact: artifactPath,
-    entryCount: entries.length,
+    entryCount: entries.length + nestedEntryCount,
     scanned,
     hits,
+    notes,
   };
 }
 
 function main() {
   const artifactPath = process.argv[2];
   if (!artifactPath || process.argv.length !== 3) {
-    throw new Error('Usage: node scripts/scan_store_artifact.mjs <apk-or-ipa>');
+    throw new Error('Usage: node scripts/scan_store_artifact.mjs <apk-or-ipa-or-aab-or-apks>');
   }
+  const size = statSync(artifactPath).size;
+  if (size > MAX_ARCHIVE_BYTES) throw new Error('Artifact exceeds the scanner size limit.');
   const bytes = readFileSync(artifactPath);
   const report = scanArchive(bytes, artifactPath);
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);

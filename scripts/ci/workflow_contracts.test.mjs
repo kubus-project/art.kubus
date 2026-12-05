@@ -174,6 +174,7 @@ test('store-profile verifier runs only when store-related paths or a full run ch
     'node scripts/assert_store_lock.mjs pubspec.store.lock',
     'node scripts/prepare_store_native.mjs --check',
     'scripts/scan_store_artifact.test.mjs',
+    'scripts/store_profile_scripts.test.mjs',
   ]) assert.ok(step.includes(command), `${command} is run by the store verifier`);
   assert.doesNotMatch(step, /flutter build|gradle|xcodebuild/i, 'store PR verification does not add a platform build');
 });
@@ -188,8 +189,8 @@ test('manual store workflow builds checked artifacts without store credentials o
   assert.match(content, /store upload key is never used/);
   assert.doesNotMatch(content, /create-release|upload-url|softprops\/action-gh-release|gh release create/i);
   for (const [name, next, buildNeedle] of [
-    ['android', 'ios', 'flutter build apk --release'],
-    ['ios', undefined, 'flutter build ipa --release --no-codesign'],
+    ['android', 'ios', 'flutter build apk "${build_args[@]}"'],
+    ['ios', undefined, 'flutter build ipa "${build_args[@]}"'],
   ]) {
     const start = content.indexOf(`\n  ${name}:`);
     const end = next ? content.indexOf(`\n  ${next}:`, start) : undefined;
@@ -200,6 +201,8 @@ test('manual store workflow builds checked artifacts without store credentials o
     const guard = job.indexOf('node scripts/assert_store_build_define.mjs');
     const build = job.indexOf(buildNeedle);
     assert.ok(guard >= 0 && build > guard, `${name} checks the define before building`);
+    assert.match(job, /build_args=\(/, `${name} creates one final argument list`);
+    assert.match(job, /node scripts\/assert_store_build_define\.mjs "\$\{build_args\[@\]\}"/);
     for (const command of [
       'node scripts/prepare_store_pubspec.mjs --check',
       'cp pubspec.store.yaml pubspec.yaml',

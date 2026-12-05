@@ -70,14 +70,5 @@ class Web3ProviderComposition {
             },
           ),
         ]
-      : <SingleChildWidget>[
-          ChangeNotifierProvider<PublicActionOutboxService>(
-            lazy: false,
-            create: (_) {
-              final service = PublicActionOutboxService();
-              unawaited(service.initialize());
-              return service;
-            },
-          ),
-        ];
+      : const <SingleChildWidget>[];
 }

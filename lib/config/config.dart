@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart' as foundation;
 
+import 'build_features.dart';
+
 /// Production-ready configuration for art.kubus app
 /// Manages feature flags, debug settings, and environment configuration
 class AppConfig {
@@ -17,7 +19,7 @@ class AppConfig {
   // ===========================================
 
   /// Use real blockchain connections by default
-  static const bool useRealBlockchain = true;
+  static const bool useRealBlockchain = web3Enabled;
 
   /// Community features
   static const bool enableLiking = true;
@@ -86,10 +88,7 @@ class AppConfig {
   );
 
   /// Web3 and Marketplace features
-  static const bool web3Enabled = bool.fromEnvironment(
-    'KUBUS_WEB3_ENABLED',
-    defaultValue: true,
-  );
+  static const bool web3Enabled = BuildFeatures.web3Enabled;
   static const bool enableWeb3 = web3Enabled;
   static const bool enableMarketplace = web3Enabled;
   static const bool enableNFTMinting = web3Enabled;
@@ -352,12 +351,15 @@ class AppConfig {
   static const bool enableIPFS = false; // Future feature
 
   /// Blockchain networks
-  static const String defaultNetwork = isDevelopment ? 'goerli' : 'mainnet';
-  static const Map<String, String> rpcUrls = {
-    'mainnet': 'https://mainnet.infura.io/v3/',
-    'goerli': 'https://goerli.infura.io/v3/',
-    'polygon': 'https://polygon-rpc.com/',
-  };
+  static const String defaultNetwork =
+      web3Enabled ? (isDevelopment ? 'goerli' : 'mainnet') : '';
+  static const Map<String, String> rpcUrls = web3Enabled
+      ? <String, String>{
+          'mainnet': 'https://mainnet.infura.io/v3/',
+          'goerli': 'https://goerli.infura.io/v3/',
+          'polygon': 'https://polygon-rpc.com/',
+        }
+      : <String, String>{};
 
   // ===========================================
   // CONTENT AND MEDIA SETTINGS

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/config.dart';
 import '../core/app_navigator.dart';
 import '../l10n/app_localizations.dart';
 import '../services/account_identity.dart';
@@ -14,6 +15,7 @@ import '../services/backend_api_service.dart';
 import '../services/onboarding_state_service.dart';
 import '../services/pin_hashing.dart';
 import '../services/settings_service.dart';
+import '../services/stored_wallet_address.dart';
 import '../providers/notification_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/saved_items_provider.dart';
@@ -1088,6 +1090,7 @@ class SecurityGateProvider extends ChangeNotifier
   // The wallet the lock screen and PIN are filed under: device key material,
   // not who is signed in, so it may resolve without a live session.
   Future<String?> _resolveWalletAddress() async {
+    if (!AppConfig.web3Enabled) return null;
     final fromProfile = _profileProvider?.currentUser?.walletAddress;
     if (fromProfile != null && fromProfile.trim().isNotEmpty) {
       return fromProfile;
@@ -1097,13 +1100,13 @@ class SecurityGateProvider extends ChangeNotifier
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      final stored = prefs.getString('wallet_address') ??
-          prefs.getString('wallet') ??
-          prefs.getString('walletAddress');
-      if (stored != null && stored.trim().isNotEmpty) return stored.trim();
+      return StoredWalletAddress.read(prefs);
     } catch (_) {}
     return null;
   }
+
+  @visibleForTesting
+  Future<String?> resolveWalletAddressForTesting() => _resolveWalletAddress();
 
   /// Resolves the pending lock as the overlay would after a successful unlock
   /// ([localAuthentication] true: PIN or biometric) or after signing in again.
