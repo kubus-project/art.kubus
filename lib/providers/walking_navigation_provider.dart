@@ -42,6 +42,12 @@ class WalkingNavigationProvider extends ChangeNotifier {
   double? _positionAccuracyMeters;
   int _arrivalSamples = 0;
 
+  /// Routes the backend has refused as out of coverage. The refusal is
+  /// permanent until coverage grows, so for the lifetime of this provider (one
+  /// app session) the same destination from the same area is never requested
+  /// again.
+  final Set<String> _outOfCoverageRequests = <String>{};
+
   WalkingNavigationStatus get status => _status;
   WalkingNavigationIntent? get intent => _intent;
   WalkingRoute? get route => _route;
@@ -58,6 +64,11 @@ class WalkingNavigationProvider extends ChangeNotifier {
   bool get isCalculating => _status == WalkingNavigationStatus.calculating;
   double? get positionAccuracyMeters => _positionAccuracyMeters;
   WalkingNavigationFailureKind? get failureKind => _failureKind;
+
+  /// True when the failure is permanent for this destination: no retry
+  /// control and no automatic request may be offered.
+  bool get isOutOfCoverage =>
+      _failureKind == WalkingNavigationFailureKind.routeOutOfCoverage;
   bool get needsLiveLocation => switch (_failureKind) {
         WalkingNavigationFailureKind.locationPermissionDenied ||
         WalkingNavigationFailureKind.locationPermissionDeniedPermanently ||
@@ -181,6 +192,8 @@ class WalkingNavigationProvider extends ChangeNotifier {
     if (!_ownsSession(lease)) return;
     final position = _currentPosition;
     if (_intent == null) return;
+    // Permanent refusal: a retry would only repeat the same request.
+    if (isOutOfCoverage) return;
     if (position == null) {
       _status = WalkingNavigationStatus.awaitingLocation;
       _failureKind = null;
@@ -241,7 +254,7 @@ class WalkingNavigationProvider extends ChangeNotifier {
     // service-disabled states carry the settings recovery action, which a
     // generic `locationUnavailable` would silently drop.
     if (_status == WalkingNavigationStatus.error &&
-        _isLocationFailure(_failureKind)) {
+        (_isLocationFailure(_failureKind) || isOutOfCoverage)) {
       return;
     }
     _status = WalkingNavigationStatus.error;
@@ -296,6 +309,24 @@ class WalkingNavigationProvider extends ChangeNotifier {
     final intent = _intent;
     if (intent == null) return Future<void>.value();
     final generation = _requestGeneration;
+    if (preserveCurrentRoute &&
+        _outOfCoverageRequests.contains(_requestKey(origin, intent))) {
+      // A reroute from ground already refused as outside coverage: the refusal
+      // is permanent, so keep following the current route and ask nothing.
+      return Future<void>.value();
+    }
+    if (!preserveCurrentRoute &&
+        _outOfCoverageRequests.contains(_requestKey(origin, intent))) {
+      // Already refused for this destination: answer from memory, no request.
+      _status = WalkingNavigationStatus.error;
+      _failureKind = WalkingNavigationFailureKind.routeOutOfCoverage;
+      WalkingNavigationDiagnostics.record(
+        'route_request_failed',
+        reason: _failureKind!.name,
+      );
+      notifyListeners();
+      return Future<void>.value();
+    }
     _lastRouteRequestAt = _now();
     WalkingNavigationDiagnostics.record(
       preserveCurrentRoute ? 'reroute_triggered' : 'route_request_started',
@@ -335,6 +366,11 @@ class WalkingNavigationProvider extends ChangeNotifier {
         notifyListeners();
       } catch (error) {
         if (generation != _requestGeneration || _intent != intent) return;
+        final refusedAsOutOfCoverage = error is WalkingDirectionsException &&
+            error.type == WalkingDirectionsErrorType.outOfCoverage;
+        if (refusedAsOutOfCoverage) {
+          _outOfCoverageRequests.add(_requestKey(origin, intent));
+        }
         if (!preserveCurrentRoute || _route == null) {
           _status = WalkingNavigationStatus.error;
           _failureKind = _failureFor(error);
@@ -371,12 +407,23 @@ class WalkingNavigationProvider extends ChangeNotifier {
         WalkingNavigationFailureKind.routeSourceTimeout,
       WalkingDirectionsErrorType.sourceInvalidResponse =>
         WalkingNavigationFailureKind.routeMalformed,
+      WalkingDirectionsErrorType.outOfCoverage =>
+        WalkingNavigationFailureKind.routeOutOfCoverage,
       WalkingDirectionsErrorType.sourceTransport ||
       WalkingDirectionsErrorType.sourceHttp ||
       WalkingDirectionsErrorType.sourceCancelled =>
         WalkingNavigationFailureKind.routeNetwork,
     };
   }
+
+  /// The destination to about one metre plus the origin to about one
+  /// kilometre. Coverage is judged on the box around both ends, so a start
+  /// point in a different area must not inherit a refusal.
+  String _requestKey(LatLng origin, WalkingNavigationIntent intent) =>
+      '${intent.destination.latitude.toStringAsFixed(5)},'
+      '${intent.destination.longitude.toStringAsFixed(5)}|'
+      '${origin.latitude.toStringAsFixed(2)},'
+      '${origin.longitude.toStringAsFixed(2)}';
 
   bool _isLocationFailure(WalkingNavigationFailureKind? failure) =>
       switch (failure) {
