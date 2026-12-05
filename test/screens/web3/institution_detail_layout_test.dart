@@ -24,6 +24,7 @@ const _validAuthToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
 const _coverKey = ValueKey('profile-identity-hero-cover');
 const _avatarKey = ValueKey('institution-profile-image');
 const _mapKey = ValueKey('institution-open-on-map');
+final List<String> _requestedPaths = <String>[];
 
 Map<String, Object?> _payload({
   String type = 'museum',
@@ -39,6 +40,8 @@ Map<String, Object?> _payload({
   Map<String, Object?>? logoAttribution,
   Map<String, Object?>? visitorAccess,
   int activeEvents = 0,
+  int artworkViews = 0,
+  int totalVisitors = 0,
 }) {
   return {
     'id': 'inst-layout',
@@ -65,9 +68,9 @@ Map<String, Object?> _payload({
     if (logoAttribution != null) 'logoAttribution': logoAttribution,
     if (visitorAccess != null) 'visitorAccess': visitorAccess,
     'stats': {
-      'totalVisitors': 0,
+      'totalVisitors': totalVisitors,
       'activeEvents': activeEvents,
-      'artworkViews': 0,
+      'artworkViews': artworkViews,
       'revenue': 0,
       'visitorGrowth': 0,
       'revenueGrowth': 0,
@@ -78,7 +81,9 @@ Map<String, Object?> _payload({
 }
 
 void _serve(Map<String, Object?> institution) {
+  _requestedPaths.clear();
   BackendApiService().setHttpClient(MockClient((request) async {
+    _requestedPaths.add(request.url.path);
     final data = request.url.path == '/api/institutions'
         ? {
             'success': true,
@@ -342,16 +347,52 @@ void main() {
     expect(find.text('Painting'), findsOneWidget);
   });
 
-  testWidgets('stats appear only when at least one value is non-zero',
+  testWidgets('stats show artwork views and visitors only when non-zero',
       (tester) async {
     var errors = await _pump(tester, institution: _payload());
     expect(errors, isEmpty);
+    expect(find.text('Artwork views'), findsNothing);
+    expect(find.text('Visitors'), findsNothing);
     expect(find.text('Active events'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     errors = await _pump(tester, institution: _payload(activeEvents: 2));
     expect(errors, isEmpty);
-    expect(find.text('Active events'), findsOneWidget);
+    expect(find.text('Artwork views'), findsNothing);
+    expect(find.text('Visitors'), findsNothing);
+    expect(find.text('Active events'), findsNothing,
+        reason: 'activeEvents is an unsupported placeholder on the API');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    errors = await _pump(tester, institution: _payload(artworkViews: 5));
+    expect(errors, isEmpty);
+    expect(find.text('Artwork views'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
+    expect(find.text('Active events'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    errors = await _pump(tester, institution: _payload(totalVisitors: 3));
+    expect(errors, isEmpty);
+    expect(find.text('Visitors'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+  });
+
+  testWidgets('institution page omits events until it can show its events',
+      (tester) async {
+    final errors = await _pump(tester, institution: _payload());
+    expect(errors, isEmpty);
+    expect(find.text('Events'), findsNothing);
+    expect(_requestedPaths,
+        isNot(contains('/api/institutions/inst-layout/events')));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final slErrors = await _pump(
+      tester,
+      institution: _payload(),
+      locale: const Locale('sl'),
+    );
+    expect(slErrors, isEmpty);
+    expect(find.text('Dogodki'), findsNothing);
   });
 
   testWidgets('a long description wraps without overflow', (tester) async {
