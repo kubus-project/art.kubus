@@ -65,6 +65,7 @@ Keep the localized stable-ID routes:
 | collection | `/en/collections/:id` | `/sl/zbirke/:id` |
 | collectible | `/en/collectibles/:id` | `/sl/zbirateljski-predmeti/:id` |
 | map record | `/en/map/:id` | `/sl/zemljevid/:id` |
+| institution | `/en/institutions/:id` | `/sl/institucije/:id` |
 
 Compact aliases remain compatibility/share redirects; they are not the primary
 product URL.
@@ -158,7 +159,8 @@ no automatic reload.
 Inline loading section: the backend (and the PHP gateway, when the backend page
 lacks one) renders `#flutter-takeover-status` with `data-locale`, a message,
 Retry and a Go to app link to `/map?lang=<locale>`. The section is revealed at
-script execution, and is removed on the exact entity's ready or resolved answer.
+script execution, and is removed when the exact entity is ready or resolved, or
+when the active sign-in page paints after interrupting the public entry.
 Older markup gets the actions group added. Its Go to app link is taken from the
 markup only when it is a same-origin single-slash path that is not the entity
 itself. A late `kubus:public-entity-ready` cannot cover a failed
@@ -195,7 +197,11 @@ app shows the map. Changing it needs a marker not-found design of its own.
 
 Target rule:
 
-> Only the exact entity screen can declare the handoff ready.
+> Only the exact entity screen can declare entity readiness.
+
+If authentication redirects startup to the named sign-in page, that page signals
+its own first frame and takes over the document. While waiting, the Flutter host
+stays laid out, inert and fully transparent.
 
 If Flutter is slow or fails, the semantic product frame remains usable.
 

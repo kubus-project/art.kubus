@@ -84,7 +84,6 @@ jobs:
           expect_public_flutter_takeover: ${{ vars.EXPECT_PUBLIC_FLUTTER_TAKEOVER }}
           public_takeover_url: ${{ vars.PUBLIC_TAKEOVER_URL }}
           public_takeover_missing_url: ${{ vars.PUBLIC_TAKEOVER_MISSING_URL }}
-          public_takeover_optional_standby_url: ${{ vars.PUBLIC_TAKEOVER_OPTIONAL_STANDBY_URL }}
           public_contract_artwork_id: ${{ vars.PUBLIC_CONTRACT_ARTWORK_ID }}
           bootstrap_web_root: ${{ github.event_name == 'workflow_dispatch' && inputs.bootstrap_web_root }}
           sftp_server: ${{ secrets.SFTP_SERVER }}

@@ -1,4 +1,5 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/models/collab_member.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/collections_provider.dart';
@@ -10,13 +11,18 @@ import 'package:art_kubus/screens/art/collection_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/collab_api.dart';
+import 'package:art_kubus/services/share/share_deep_link_parser.dart';
+import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/creator/creator_kit.dart';
+import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+
+import '../../support/account_session_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -158,6 +164,70 @@ void main() {
           'the sub-screen header owns the name; the body does not repeat it',
     );
   });
+
+  testWidgets(
+      'a 404 for the collection is a not-found takeover, not a failed one',
+      (tester) async {
+    final harness = _CollectionHarness(
+      loadError: const BackendApiRequestException(
+        statusCode: 404,
+        path: '/api/collections/collection-1',
+      ),
+    );
+    addTearDown(harness.dispose);
+    harness.takeover.seed(
+      initialUri: Uri.parse('/en/collections/collection-1'),
+      target: ShareDeepLinkTarget(
+        type: ShareEntityType.collection,
+        id: 'collection-1',
+        localeCode: 'en',
+      ),
+    );
+
+    await tester.pumpWidget(harness.app(
+      const CollectionDetailScreen(collectionId: 'collection-1'),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(harness.takeover.isResolvedNotFound, isTrue);
+    expect(harness.takeover.isFailed, isFalse);
+    // A removed collection shows the owner's copy, not the failed-to-load text, and no retry (ruling 27).
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+    expect(find.text(l10n.collectionDetailLoadFailedMessage), findsNothing);
+    expect(find.text(l10n.commonRetry), findsNothing);
+  });
+
+  testWidgets('another failure of the collection read is a failed takeover',
+      (tester) async {
+    final harness = _CollectionHarness(
+      loadError: const BackendApiRequestException(
+        statusCode: 500,
+        path: '/api/collections/collection-1',
+      ),
+    );
+    addTearDown(harness.dispose);
+    harness.takeover.seed(
+      initialUri: Uri.parse('/en/collections/collection-1'),
+      target: ShareDeepLinkTarget(
+        type: ShareEntityType.collection,
+        id: 'collection-1',
+        localeCode: 'en',
+      ),
+    );
+
+    await tester.pumpWidget(harness.app(
+      const CollectionDetailScreen(collectionId: 'collection-1'),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(harness.takeover.isFailed, isTrue);
+    expect(harness.takeover.isResolvedNotFound, isFalse);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.byType(PublicEntityNotFoundBody), findsNothing);
+    expect(find.text(l10n.collectionDetailLoadFailedMessage), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsWidgets);
+  });
 }
 
 /// Alpha of [gradient] at [at] (0..1 from its start), from its colour stops.
@@ -199,19 +269,43 @@ double _contrast(Color a, Color b) {
 }
 
 class _CollectionHarness {
-  _CollectionHarness({bool owner = false})
-      : collections = CollectionsProvider(api: _FakeBackendApiService()),
+  _CollectionHarness({bool owner = false, Object? loadError})
+      : collections = CollectionsProvider(
+          api: _FakeBackendApiService(loadError: loadError),
+        ),
         wallet = WalletProvider(deferInit: true),
         savedItems = SavedItemsProvider(),
         takeover = PublicEntityTakeoverProvider(),
         collab = CollabProvider(api: _FakeCollabApi()),
         profile = ProfileProvider() {
-    collections.seedPublicPresentation(const <String, dynamic>{
-      'id': 'collection-1',
-      'title': 'Public collection',
-      'itemCount': 0,
-    });
-    if (owner) wallet.setCurrentWalletAddressForTesting('owner-wallet');
+    // A collection that must be read from the API is not seeded: its load decides the outcome.
+    if (loadError == null) {
+      collections.seedPublicPresentation(const <String, dynamic>{
+        'id': 'collection-1',
+        'title': 'Public collection',
+        'itemCount': 0,
+      });
+    }
+    if (owner) {
+      wallet.setCurrentWalletAddressForTesting('owner-wallet');
+      // The owner is the signed-in account behind a live session.
+      AccountSessionFixture.start(
+        accountId: 'owner-account',
+        wallet: 'owner-wallet',
+      );
+      addTearDown(AccountSessionFixture.end);
+      profile.setCurrentUser(UserProfile(
+        id: 'owner-account',
+        userId: 'owner-account',
+        walletAddress: 'owner-wallet',
+        username: 'owner',
+        displayName: 'Owner',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      ));
+    }
   }
 
   final CollectionsProvider collections;
@@ -252,16 +346,24 @@ class _CollectionHarness {
 }
 
 class _FakeBackendApiService implements BackendApiService {
+  _FakeBackendApiService({this.loadError});
+
+  /// What the collection read fails with, when it is set.
+  final Object? loadError;
+
   @override
-  Future<Map<String, dynamic>> getCollection(String collectionId) async =>
-      <String, dynamic>{
-        'id': collectionId,
-        'name': 'Public collection',
-        'wallet_address': 'owner-wallet',
-        'is_public': true,
-        'artwork_count': 0,
-        'artworks': <dynamic>[],
-      };
+  Future<Map<String, dynamic>> getCollection(String collectionId) async {
+    final error = loadError;
+    if (error != null) throw error;
+    return <String, dynamic>{
+      'id': collectionId,
+      'name': 'Public collection',
+      'wallet_address': 'owner-wallet',
+      'is_public': true,
+      'artwork_count': 0,
+      'artworks': <dynamic>[],
+    };
+  }
 
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
