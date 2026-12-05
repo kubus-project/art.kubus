@@ -929,15 +929,6 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     );
   }
 
-  Widget _buildEventsSection(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return EmptyStateCard(
-      icon: Icons.event_busy_outlined,
-      title: l10n.institutionDetailNoEventsTitle,
-      description: l10n.institutionDetailNoEventsDescription,
-    );
-  }
-
   @override
   Widget build(BuildContext context) => GalleryHostScope(
         type: GalleryHostType.institution,
@@ -1051,7 +1042,6 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
                     if (institution.visitorAccess != null)
                       'visit': _buildVisitSection(
                           context, institution.visitorAccess!),
-                    'events': _buildEventsSection(context),
                     'artworks': const GalleryPanel(fallback: SizedBox.shrink()),
                   })) ...[
                     section,

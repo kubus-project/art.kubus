@@ -377,36 +377,22 @@ void main() {
     expect(find.text('3'), findsOneWidget);
   });
 
-  testWidgets('institution events explain that the relation is unsupported',
+  testWidgets('institution page omits events until it can show its events',
       (tester) async {
     final errors = await _pump(tester, institution: _payload());
     expect(errors, isEmpty);
-    expect(find.text('Institution events are not linked yet'), findsOneWidget);
-    expect(
-      find.text(
-        'Events can be browsed separately, but the service does not currently link events to institution profiles.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Events'), findsNothing);
     expect(_requestedPaths,
         isNot(contains('/api/institutions/inst-layout/events')));
-  });
 
-  testWidgets('institution event relation notice is localized in Slovenian',
-      (tester) async {
-    final errors = await _pump(
+    await tester.pumpWidget(const SizedBox.shrink());
+    final slErrors = await _pump(
       tester,
       institution: _payload(),
       locale: const Locale('sl'),
     );
-    expect(errors, isEmpty);
-    expect(find.text('Dogodki še niso povezani z ustanovami'), findsOneWidget);
-    expect(
-      find.text(
-        'Dogodke lahko pregleduješ ločeno, storitev pa jih za zdaj ne povezuje s profili ustanov.',
-      ),
-      findsOneWidget,
-    );
+    expect(slErrors, isEmpty);
+    expect(find.text('Dogodki'), findsNothing);
   });
 
   testWidgets('a long description wraps without overflow', (tester) async {

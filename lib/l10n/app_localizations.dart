@@ -14224,13 +14224,13 @@ abstract class AppLocalizations {
   /// No description provided for @eventCreatorNoInstitutionAvailableMessage.
   ///
   /// In en, this message translates to:
-  /// **'No location source is available for this event yet.'**
+  /// **'There are no institutions to choose from for this event.'**
   String get eventCreatorNoInstitutionAvailableMessage;
 
   /// No description provided for @eventCreatorInstitutionLabel.
   ///
   /// In en, this message translates to:
-  /// **'Location source'**
+  /// **'Event location on the map'**
   String get eventCreatorInstitutionLabel;
 
   /// No description provided for @eventCreatorSelectDateLabel.
@@ -14590,13 +14590,13 @@ abstract class AppLocalizations {
   /// No description provided for @eventCreatorNoInstitutionAvailableToast.
   ///
   /// In en, this message translates to:
-  /// **'No location source is available for this event'**
+  /// **'No institutions to choose from'**
   String get eventCreatorNoInstitutionAvailableToast;
 
   /// No description provided for @eventCreatorSelectedInstitutionNotFoundToast.
   ///
   /// In en, this message translates to:
-  /// **'Selected location source not found'**
+  /// **'That institution is no longer available'**
   String get eventCreatorSelectedInstitutionNotFoundToast;
 
   /// No description provided for @eventCreatorEndTimeAfterStartToast.
@@ -14680,19 +14680,19 @@ abstract class AppLocalizations {
   /// No description provided for @eventCreatorReadyInstitutionLabel.
   ///
   /// In en, this message translates to:
-  /// **'Location source'**
+  /// **'Event location on the map'**
   String get eventCreatorReadyInstitutionLabel;
 
   /// No description provided for @eventCreatorReadyInstitutionComplete.
   ///
   /// In en, this message translates to:
-  /// **'Coordinates are taken from {institutionName}. The event is saved under your account; linking events to institutions is not supported yet.'**
+  /// **'We\'ll use {institutionName} only to place your event on the map. The event will be saved to your account.'**
   String eventCreatorReadyInstitutionComplete(Object institutionName);
 
   /// No description provided for @eventCreatorReadyInstitutionPending.
   ///
   /// In en, this message translates to:
-  /// **'Choose a location source first.'**
+  /// **'Choose an institution to place your event on the map.'**
   String get eventCreatorReadyInstitutionPending;
 
   /// No description provided for @eventCreatorReadyBasicsLabel.
@@ -15664,7 +15664,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopInstitutionCreateEventSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Schedule and publish events'**
+  /// **'Save a draft or publish an event'**
   String get desktopInstitutionCreateEventSubtitle;
 
   /// No description provided for @desktopInstitutionCreateExhibitionSubtitle.
@@ -15778,7 +15778,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventManagerSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Browse events and manage the ones you can edit'**
+  /// **'Browse public events. Edit or delete the ones you can manage.'**
   String get eventManagerSubtitle;
 
   /// No description provided for @eventManagerStatTotalEvents.
@@ -32198,18 +32198,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Visitors'**
   String get institutionDetailStatVisitors;
-
-  /// No description provided for @institutionDetailNoEventsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Institution events are not linked yet'**
-  String get institutionDetailNoEventsTitle;
-
-  /// No description provided for @institutionDetailNoEventsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Events can be browsed separately, but the service does not currently link events to institution profiles.'**
-  String get institutionDetailNoEventsDescription;
 
   /// No description provided for @institutionDetailFallbackTitle.
   ///
