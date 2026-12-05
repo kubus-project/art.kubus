@@ -2129,6 +2129,7 @@ class BackendApiService
             firstResponse: receivedResponse,
             includeAuth: includeAuth,
             headers: resolvedHeaders,
+            requestSessionEpoch: requestSessionEpoch,
           )
         : receivedResponse;
 
@@ -2921,9 +2922,13 @@ class BackendApiService
     required http.Response firstResponse,
     required bool includeAuth,
     required Map<String, String> headers,
+    required int requestSessionEpoch,
   }) {
-    final sessionEpoch = _authSessionEpoch;
-    final key = '$uri|auth=$includeAuth|epoch=$sessionEpoch';
+    if (_authSessionEpoch != requestSessionEpoch) {
+      return Future<http.Response>.value(firstResponse);
+    }
+
+    final key = '$uri|auth=$includeAuth|epoch=$requestSessionEpoch';
     final existing = _restrictionReadRetryFlights[key];
     if (existing != null) return existing;
 
@@ -2935,7 +2940,7 @@ class BackendApiService
       firstResponse: firstResponse,
       includeAuth: includeAuth,
       headers: retryHeaders,
-      sessionEpoch: sessionEpoch,
+      sessionEpoch: requestSessionEpoch,
     );
     _restrictionReadRetryFlights[key] = flight;
     return flight.whenComplete(() {
