@@ -599,7 +599,7 @@ class BackendApiService
     if (includeAuth) request.headers['Authorization'] = 'Bearer $credential';
     if (body != null) request.body = jsonEncode(body);
     // A write carries the credential captured for this account epoch. This
-    // transport cannot follow a writable redirect or retry after reauth.
+    // transport does not retry after reauth.
     final response = await _client
         .send(request)
         .then(http.Response.fromStream)
@@ -1251,7 +1251,6 @@ class BackendApiService
         headers: _getHeaders(includeAuth: false),
         body: jsonBody,
         isIdempotent: false,
-        allowImplicitBackendFailover: false,
         timeout: const Duration(seconds: 5),
       );
     } catch (_) {
@@ -1894,6 +1893,14 @@ class BackendApiService
     return false;
   }
 
+  bool _isConfiguredApiUri(Uri uri) {
+    final base = Uri.tryParse(AppConfig.baseApiUrl);
+    if (base == null) return false;
+    return uri.scheme == base.scheme &&
+        uri.host == base.host &&
+        uri.port == base.port;
+  }
+
   Future<http.Response> _request(
     String method,
     Uri uri, {
@@ -1904,21 +1911,9 @@ class BackendApiService
     bool isIdempotent = false,
     Duration timeout = AppConfig.requestTimeout,
     bool retriedAfterReauth = false,
-    bool retriedAfterWritableRedirect = false,
-    bool allowWritableRedirect = true,
-    bool allowImplicitBackendFailover = true,
-    bool replaySafe = false,
-    Set<String>? attemptedBackendOrigins,
     _BoundedBodyRequest? boundedBody,
   }) async {
     assert(boundedBody == null || method.toUpperCase() == 'GET');
-    final attemptedOrigins = Set<String>.from(
-      attemptedBackendOrigins ?? const <String>{},
-    );
-    final currentOrigin = _uriOriginKey(uri);
-    if (currentOrigin != null) {
-      attemptedOrigins.add(currentOrigin);
-    }
 
     if (includeAuth &&
         _authCoordinator != null &&
@@ -2005,105 +2000,67 @@ class BackendApiService
     }
 
     final http.Response response;
-    try {
-      switch (method.toUpperCase()) {
-        case 'GET':
-          final bounded = boundedBody;
-          if (bounded != null) {
-            response = await _getBoundedBody(
+    switch (method.toUpperCase()) {
+      case 'GET':
+        final bounded = boundedBody;
+        if (bounded != null) {
+          response = await _getBoundedBody(
+            uri,
+            headers: resolvedHeaders,
+            timeout: timeout,
+            bounded: bounded,
+          );
+        } else {
+          response =
+              await _client.get(uri, headers: resolvedHeaders).timeout(timeout);
+        }
+        break;
+      case 'HEAD':
+        response =
+            await _client.head(uri, headers: resolvedHeaders).timeout(timeout);
+        break;
+      case 'POST':
+        response = await _client
+            .post(
               uri,
               headers: resolvedHeaders,
-              timeout: timeout,
-              bounded: bounded,
-            );
-          } else {
-            response = await _client
-                .get(uri, headers: resolvedHeaders)
-                .timeout(timeout);
-          }
-          break;
-        case 'HEAD':
-          response = await _client
-              .head(uri, headers: resolvedHeaders)
-              .timeout(timeout);
-          break;
-        case 'POST':
-          response = await _client
-              .post(
-                uri,
-                headers: resolvedHeaders,
-                body: body,
-                encoding: encoding,
-              )
-              .timeout(timeout);
-          break;
-        case 'PUT':
-          response = await _client
-              .put(
-                uri,
-                headers: resolvedHeaders,
-                body: body,
-                encoding: encoding,
-              )
-              .timeout(timeout);
-          break;
-        case 'PATCH':
-          response = await _client
-              .patch(
-                uri,
-                headers: resolvedHeaders,
-                body: body,
-                encoding: encoding,
-              )
-              .timeout(timeout);
-          break;
-        case 'DELETE':
-          response = await _client
-              .delete(
-                uri,
-                headers: resolvedHeaders,
-                body: body,
-                encoding: encoding,
-              )
-              .timeout(timeout);
-          break;
-        default:
-          throw ArgumentError('Unsupported method: $method');
-      }
-    } catch (error) {
-      if (allowImplicitBackendFailover &&
-          _isFallbackEligibleReadError(error) &&
-          mayRepeatOnAnotherBackend(
-            method: method,
-            replaySafe: replaySafe,
-            error: error,
-          )) {
-        final failoverUri = _nextImplicitFailoverUri(
-          uri,
-          method: method,
-          attemptedOrigins: attemptedOrigins,
-        );
-        if (failoverUri != null) {
-          return _request(
-            method,
-            failoverUri,
-            includeAuth: includeAuth,
-            headers: headers,
-            body: body,
-            encoding: encoding,
-            isIdempotent: isIdempotent,
-            replaySafe: replaySafe,
-            timeout: timeout,
-            retriedAfterReauth: retriedAfterReauth,
-            retriedAfterWritableRedirect: retriedAfterWritableRedirect,
-            allowWritableRedirect: allowWritableRedirect,
-            allowImplicitBackendFailover: allowImplicitBackendFailover,
-            attemptedBackendOrigins: attemptedOrigins,
-            boundedBody: boundedBody,
-          );
-        }
-      }
-      rethrow;
+              body: body,
+              encoding: encoding,
+            )
+            .timeout(timeout);
+        break;
+      case 'PUT':
+        response = await _client
+            .put(
+              uri,
+              headers: resolvedHeaders,
+              body: body,
+              encoding: encoding,
+            )
+            .timeout(timeout);
+        break;
+      case 'PATCH':
+        response = await _client
+            .patch(
+              uri,
+              headers: resolvedHeaders,
+              body: body,
+              encoding: encoding,
+            )
+            .timeout(timeout);
+        break;
+      case 'DELETE':
+        response = await _client
+            .delete(
+              uri,
+              headers: resolvedHeaders,
+              body: body,
+              encoding: encoding,
+            )
+            .timeout(timeout);
+        break;
+      default:
+        throw ArgumentError('Unsupported method: $method');
     }
 
     if (shouldTrace) {
@@ -2130,11 +2087,11 @@ class BackendApiService
 
     // Web browser session: a 401 for the bearer this request sent. One restore,
     // then one retry. A failed restore falls through to the re-auth path below.
-    // The retry keeps this request's bounds and redirect rule, so a bounded
+    // The retry keeps this request's bounds, so a bounded
     // private read stays bounded after a restore.
     if (response.statusCode == 401 &&
         includeAuth &&
-        (isIdempotent || replaySafe) &&
+        isIdempotent &&
         !retriedAfterReauth &&
         requestSessionEpoch == _authSessionEpoch &&
         await _browserSessionRecoverRejectedBearer(
@@ -2149,13 +2106,8 @@ class BackendApiService
         body: body,
         encoding: encoding,
         isIdempotent: isIdempotent,
-        replaySafe: replaySafe,
         timeout: timeout,
         retriedAfterReauth: true,
-        retriedAfterWritableRedirect: retriedAfterWritableRedirect,
-        allowWritableRedirect: allowWritableRedirect,
-        allowImplicitBackendFailover: allowImplicitBackendFailover,
-        attemptedBackendOrigins: attemptedOrigins,
         boundedBody: boundedBody,
       );
     }
@@ -2181,77 +2133,19 @@ class BackendApiService
             ));
 
     if (!isAuthFailure) {
-      if (_isSuccessStatus(response.statusCode)) {
-        final successfulBaseUrl = _configuredBaseUrlForUri(uri);
-        if (successfulBaseUrl != null) {
-          _publicFallbackService.recordBackendSuccess(
-            baseUrl: successfulBaseUrl,
-          );
-        }
+      // Only an answer from the configured API counts towards leaving the
+      // snapshot mode: `verifyImageUrl` sends this request to media hosts too.
+      if (_isSuccessStatus(response.statusCode) && _isConfiguredApiUri(uri)) {
+        _publicFallbackService.recordBackendSuccess();
       }
 
       if (_isNodeNotWritableResponse(response) &&
           method.toUpperCase() != 'GET') {
-        final redirected = allowWritableRedirect
-            ? _redirectNodeNotWritableRequest(
-                response,
-                uri,
-                alreadyRedirected: retriedAfterWritableRedirect,
-              )
-            : null;
-        if (redirected != null) {
-          return _request(
-            method,
-            redirected,
-            includeAuth: includeAuth,
-            headers: headers,
-            body: body,
-            encoding: encoding,
-            isIdempotent: isIdempotent,
-            replaySafe: replaySafe,
-            timeout: timeout,
-            retriedAfterReauth: retriedAfterReauth,
-            retriedAfterWritableRedirect: true,
-            allowWritableRedirect: allowWritableRedirect,
-            allowImplicitBackendFailover: false,
-            attemptedBackendOrigins: attemptedOrigins,
-            boundedBody: boundedBody,
-          );
-        }
-        throw _nodeNotWritableException(response, uri);
-      }
-
-      if (allowImplicitBackendFailover &&
-          _shouldImplicitFailoverOnStatus(method, response.statusCode) &&
-          mayRepeatOnAnotherBackend(
-            method: method,
-            replaySafe: replaySafe,
-            statusCode: response.statusCode,
-          )) {
-        final failoverUri = _nextImplicitFailoverUri(
-          uri,
-          method: method,
-          attemptedOrigins: attemptedOrigins,
+        throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: uri.path,
+          body: response.body,
         );
-        if (failoverUri != null) {
-          return _request(
-            method,
-            failoverUri,
-            includeAuth: includeAuth,
-            headers: headers,
-            body: body,
-            encoding: encoding,
-            isIdempotent: isIdempotent,
-            replaySafe: replaySafe,
-            timeout: timeout,
-            retriedAfterReauth: retriedAfterReauth,
-            retriedAfterWritableRedirect: retriedAfterWritableRedirect,
-            allowWritableRedirect: allowWritableRedirect,
-            allowImplicitBackendFailover: allowImplicitBackendFailover,
-            attemptedBackendOrigins: attemptedOrigins,
-            boundedBody: boundedBody,
-          );
-        }
       }
 
       return response;
@@ -2287,13 +2181,8 @@ class BackendApiService
         body: body,
         encoding: encoding,
         isIdempotent: isIdempotent,
-        replaySafe: replaySafe,
         timeout: timeout,
         retriedAfterReauth: true,
-        retriedAfterWritableRedirect: retriedAfterWritableRedirect,
-        allowWritableRedirect: allowWritableRedirect,
-        allowImplicitBackendFailover: allowImplicitBackendFailover,
-        attemptedBackendOrigins: attemptedOrigins,
         boundedBody: boundedBody,
       );
     }
@@ -2446,7 +2335,6 @@ class BackendApiService
     Object? body,
     Encoding? encoding,
     bool isIdempotent = false,
-    bool allowImplicitBackendFailover = true,
     Duration timeout = AppConfig.requestTimeout,
   }) {
     return _request(
@@ -2457,7 +2345,6 @@ class BackendApiService
       body: body,
       encoding: encoding,
       isIdempotent: isIdempotent,
-      allowImplicitBackendFailover: allowImplicitBackendFailover,
       timeout: timeout,
     );
   }
@@ -2511,7 +2398,6 @@ class BackendApiService
     Object? body,
     Encoding? encoding,
     bool isIdempotent = false,
-    bool allowWritableRedirect = true,
     Duration timeout = AppConfig.requestTimeout,
   }) {
     return _request(
@@ -2522,7 +2408,6 @@ class BackendApiService
       body: body,
       encoding: encoding,
       isIdempotent: isIdempotent,
-      allowWritableRedirect: allowWritableRedirect,
       timeout: timeout,
     );
   }
@@ -2532,15 +2417,8 @@ class BackendApiService
     bool includeAuth = true,
     Duration timeout = AppConfig.requestTimeout,
     bool retriedAfterReauth = false,
-    bool retriedAfterWritableRedirect = false,
-    bool allowImplicitBackendFailover = true,
-    bool replaySafe = false,
-    Set<String>? attemptedBackendOrigins,
   }) async {
     _lastMultipartTimeoutForTesting = timeout;
-    final attemptedOrigins = Set<String>.from(
-      attemptedBackendOrigins ?? const <String>{},
-    );
 
     if (includeAuth &&
         _authCoordinator != null &&
@@ -2566,10 +2444,6 @@ class BackendApiService
       }
     }
     final request = requestFactory();
-    final currentOrigin = _uriOriginKey(request.url);
-    if (currentOrigin != null) {
-      attemptedOrigins.add(currentOrigin);
-    }
     final baseHeaders = <String, String>{
       'Accept': 'application/json',
       ...request.headers,
@@ -2578,125 +2452,20 @@ class BackendApiService
       ..clear()
       ..addAll(_applyAuthHeader(baseHeaders, includeAuth: includeAuth));
 
-    final http.Response response;
-    try {
-      final streamed = await _client.send(request).timeout(timeout);
-      response = await http.Response.fromStream(streamed).timeout(timeout);
-    } catch (error) {
-      if (error is TimeoutException) {
-        rethrow;
-      }
-      if (allowImplicitBackendFailover &&
-          _isFallbackEligibleReadError(error) &&
-          mayRepeatOnAnotherBackend(
-            method: request.method,
-            replaySafe: replaySafe,
-            error: error,
-          )) {
-        final failoverUri = _nextImplicitFailoverUri(
-          request.url,
-          method: request.method,
-          attemptedOrigins: attemptedOrigins,
-        );
-        if (failoverUri != null) {
-          return _sendMultipart(
-            () {
-              final retryRequest = requestFactory();
-              final rewritten = http.MultipartRequest(
-                retryRequest.method,
-                failoverUri,
-              );
-              rewritten.headers.addAll(retryRequest.headers);
-              rewritten.fields.addAll(retryRequest.fields);
-              rewritten.files.addAll(retryRequest.files);
-              return rewritten;
-            },
-            includeAuth: includeAuth,
-            timeout: timeout,
-            retriedAfterReauth: retriedAfterReauth,
-            retriedAfterWritableRedirect: retriedAfterWritableRedirect,
-            allowImplicitBackendFailover: allowImplicitBackendFailover,
-            replaySafe: replaySafe,
-            attemptedBackendOrigins: attemptedOrigins,
-          );
-        }
-      }
-      rethrow;
-    }
+    final streamed = await _client.send(request).timeout(timeout);
+    final response = await http.Response.fromStream(streamed).timeout(timeout);
 
     if (_isSuccessStatus(response.statusCode)) {
-      final successfulBaseUrl = _configuredBaseUrlForUri(request.url);
-      if (successfulBaseUrl != null) {
-        _publicFallbackService.recordBackendSuccess(baseUrl: successfulBaseUrl);
-      }
+      _publicFallbackService.recordBackendSuccess();
     }
 
     if (_isNodeNotWritableResponse(response) &&
         request.method.toUpperCase() != 'GET') {
-      final redirected = _redirectNodeNotWritableRequest(
-        response,
-        request.url,
-        alreadyRedirected: retriedAfterWritableRedirect,
+      throw BackendApiRequestException(
+        statusCode: response.statusCode,
+        path: request.url.path,
+        body: response.body,
       );
-      if (redirected != null) {
-        return _sendMultipart(
-          () {
-            final retryRequest = requestFactory();
-            final rewritten = http.MultipartRequest(
-              retryRequest.method,
-              redirected,
-            );
-            rewritten.headers.addAll(retryRequest.headers);
-            rewritten.fields.addAll(retryRequest.fields);
-            rewritten.files.addAll(retryRequest.files);
-            return rewritten;
-          },
-          includeAuth: includeAuth,
-          timeout: timeout,
-          retriedAfterReauth: retriedAfterReauth,
-          retriedAfterWritableRedirect: true,
-          allowImplicitBackendFailover: false,
-          replaySafe: replaySafe,
-          attemptedBackendOrigins: attemptedOrigins,
-        );
-      }
-      throw _nodeNotWritableException(response, request.url);
-    }
-
-    if (allowImplicitBackendFailover &&
-        _shouldImplicitFailoverOnStatus(request.method, response.statusCode) &&
-        mayRepeatOnAnotherBackend(
-          method: request.method,
-          replaySafe: replaySafe,
-          statusCode: response.statusCode,
-        )) {
-      final failoverUri = _nextImplicitFailoverUri(
-        request.url,
-        method: request.method,
-        attemptedOrigins: attemptedOrigins,
-      );
-      if (failoverUri != null) {
-        return _sendMultipart(
-          () {
-            final retryRequest = requestFactory();
-            final rewritten = http.MultipartRequest(
-              retryRequest.method,
-              failoverUri,
-            );
-            rewritten.headers.addAll(retryRequest.headers);
-            rewritten.fields.addAll(retryRequest.fields);
-            rewritten.files.addAll(retryRequest.files);
-            return rewritten;
-          },
-          includeAuth: includeAuth,
-          timeout: timeout,
-          retriedAfterReauth: retriedAfterReauth,
-          retriedAfterWritableRedirect: retriedAfterWritableRedirect,
-          allowImplicitBackendFailover: allowImplicitBackendFailover,
-          replaySafe: replaySafe,
-          attemptedBackendOrigins: attemptedOrigins,
-        );
-      }
     }
 
     final coordinator = _authCoordinator;
@@ -2737,10 +2506,6 @@ class BackendApiService
       includeAuth: includeAuth,
       timeout: timeout,
       retriedAfterReauth: true,
-      retriedAfterWritableRedirect: retriedAfterWritableRedirect,
-      allowImplicitBackendFailover: allowImplicitBackendFailover,
-      replaySafe: replaySafe,
-      attemptedBackendOrigins: attemptedOrigins,
     );
   }
 
@@ -2838,6 +2603,8 @@ class BackendApiService
   bool _isSuccessStatus(int statusCode) =>
       statusCode >= 200 && statusCode < 300;
 
+  bool _isTransientWriteStatusCode(int statusCode) => statusCode >= 500;
+
   Uri _withOrbitSource(Uri uri) {
     final qp = Map<String, String>.from(uri.queryParameters);
     qp['source'] = 'orbit';
@@ -2868,13 +2635,12 @@ class BackendApiService
   /// primary failure in the form `_isFallbackEligibleReadError` and
   /// `_tryParseRequestFailedStatus` understand (`Request failed: <code>`, or the
   /// transport error text). That is what lets `_performPublicRead` move on to
-  /// the secondary backend and the public snapshot when both the primary API
+  /// the public snapshot when the primary API
   /// and its Orbit mirror are down, instead of surfacing a raw exception.
   Future<Map<String, dynamic>> _fetchJson(
     Uri uri, {
     bool includeAuth = true,
     bool allowOrbitFallback = false,
-    bool allowImplicitBackendFailover = true,
     bool orbitAnswerIsAuthoritative = false,
   }) async {
     final key = _rateLimitKey('GET', uri);
@@ -2898,7 +2664,6 @@ class BackendApiService
         includeAuth: includeAuth,
         headers: headers,
         isIdempotent: true,
-        allowImplicitBackendFailover: allowImplicitBackendFailover,
       );
     } catch (e) {
       if (!allowOrbitFallback) {
@@ -2967,7 +2732,6 @@ class BackendApiService
         includeAuth: includeAuth,
         headers: headers,
         isIdempotent: true,
-        allowImplicitBackendFailover: allowImplicitBackendFailover,
       );
     } catch (e) {
       _debugLogThrottled(
@@ -3027,62 +2791,6 @@ class BackendApiService
     ).replace(queryParameters: queryParameters);
   }
 
-  int _effectivePort(Uri uri) {
-    if (uri.hasPort) return uri.port;
-    switch (uri.scheme.toLowerCase()) {
-      case 'https':
-        return 443;
-      case 'http':
-        return 80;
-      default:
-        return -1;
-    }
-  }
-
-  String? _uriOriginKey(Uri uri) {
-    final scheme = uri.scheme.toLowerCase().trim();
-    final host = uri.host.toLowerCase().trim();
-    if (scheme.isEmpty || host.isEmpty) return null;
-    return '$scheme://$host:${_effectivePort(uri)}';
-  }
-
-  Uri _baseUrlOriginUri(String rawBaseUrl) {
-    return Uri.parse(_normalizeApiBaseUrl(rawBaseUrl));
-  }
-
-  bool _isConfiguredBackendUri(Uri uri) {
-    final origin = _uriOriginKey(uri);
-    if (origin == null) return false;
-    return origin == _uriOriginKey(_baseUrlOriginUri(AppConfig.baseApiUrl)) ||
-        origin == _uriOriginKey(_baseUrlOriginUri(AppConfig.standbyApiUrl));
-  }
-
-  String? _configuredBaseUrlForUri(Uri uri) {
-    final origin = _uriOriginKey(uri);
-    if (origin == null) return null;
-
-    if (origin == _uriOriginKey(_baseUrlOriginUri(AppConfig.baseApiUrl))) {
-      return AppConfig.baseApiUrl;
-    }
-    if (origin == _uriOriginKey(_baseUrlOriginUri(AppConfig.standbyApiUrl))) {
-      return AppConfig.standbyApiUrl;
-    }
-    return null;
-  }
-
-  Uri _rewriteUriBase(Uri originalUri, String rawBaseUrl) {
-    final baseUri = _baseUrlOriginUri(rawBaseUrl);
-    return Uri(
-      scheme: baseUri.scheme,
-      userInfo: baseUri.userInfo,
-      host: baseUri.host,
-      port: baseUri.hasPort ? baseUri.port : null,
-      path: originalUri.path,
-      query: originalUri.hasQuery ? originalUri.query : null,
-      fragment: originalUri.hasFragment ? originalUri.fragment : null,
-    );
-  }
-
   Map<String, dynamic>? _decodeResponseJsonObject(http.Response response) {
     final raw = response.body.trim();
     if (raw.isEmpty) return null;
@@ -3095,41 +2803,6 @@ class BackendApiService
       return null;
     }
     return null;
-  }
-
-  String? _extractPreferredWriteBaseUrl(http.Response response) {
-    final payload = _decodeResponseJsonObject(response);
-    final responsePayload = payload?['response'];
-    if (responsePayload is Map) {
-      final raw = responsePayload['preferredWriteBaseUrl']?.toString().trim();
-      if (raw != null && raw.isNotEmpty) {
-        return _validatedApiBaseUrl(raw);
-      }
-    }
-    final dataPayload = payload?['data'];
-    if (dataPayload is Map) {
-      final raw = dataPayload['preferredWriteBaseUrl']?.toString().trim();
-      if (raw != null && raw.isNotEmpty) {
-        return _validatedApiBaseUrl(raw);
-      }
-    }
-    final value = payload?['preferredWriteBaseUrl'];
-    final raw = value?.toString().trim();
-    if (raw == null || raw.isEmpty) return null;
-    return _validatedApiBaseUrl(raw);
-  }
-
-  String? _validatedApiBaseUrl(String raw) {
-    try {
-      final normalized = _normalizeApiBaseUrl(raw);
-      final uri = Uri.parse(normalized);
-      if (uri.scheme.trim().isEmpty || uri.host.trim().isEmpty) return null;
-      final scheme = uri.scheme.toLowerCase();
-      if (scheme != 'http' && scheme != 'https') return null;
-      return normalized;
-    } catch (_) {
-      return null;
-    }
   }
 
   bool _isNodeNotWritableResponse(http.Response response) {
@@ -3149,93 +2822,6 @@ class BackendApiService
     return false;
   }
 
-  Uri? _redirectNodeNotWritableRequest(
-    http.Response response,
-    Uri originalUri, {
-    required bool alreadyRedirected,
-  }) {
-    if (alreadyRedirected) return null;
-    final preferredWriteBaseUrl = _extractPreferredWriteBaseUrl(response);
-    if (preferredWriteBaseUrl == null) return null;
-
-    final preferredOrigin = _uriOriginKey(
-      _baseUrlOriginUri(preferredWriteBaseUrl),
-    );
-    if (preferredOrigin == null ||
-        preferredOrigin == _uriOriginKey(originalUri)) {
-      return null;
-    }
-
-    return _rewriteUriBase(originalUri, preferredWriteBaseUrl);
-  }
-
-  BackendApiRequestException _nodeNotWritableException(
-    http.Response response,
-    Uri attemptedUri,
-  ) {
-    final preferredWriteBaseUrl = _extractPreferredWriteBaseUrl(response) ?? '';
-    final body = jsonEncode(<String, Object?>{
-      'success': false,
-      'error': preferredWriteBaseUrl.isEmpty
-          ? 'Node is not writable and did not provide a preferred write base URL.'
-          : 'Node is not writable and the configured preferred write base URL points to the same backend.',
-      'code': 'NODE_NOT_WRITABLE',
-      'attemptedUrl': attemptedUri.toString(),
-      'preferredWriteBaseUrl':
-          preferredWriteBaseUrl.isEmpty ? null : preferredWriteBaseUrl,
-      'upstream': _decodeResponseJsonObject(response) ?? response.body,
-    });
-    return BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: attemptedUri.path,
-      body: body,
-    );
-  }
-
-  Iterable<String> _implicitFailoverCandidates(String method) {
-    return method.toUpperCase() == 'GET'
-        ? _publicFallbackService.preferredReadBaseUrls
-        : _publicFallbackService.preferredWriteBaseUrls;
-  }
-
-  bool _shouldImplicitFailoverOnStatus(String method, int statusCode) {
-    if (method.toUpperCase() == 'GET') {
-      return const <int>{
-        500,
-        502,
-        503,
-        504,
-        522,
-        523,
-        524,
-        530,
-      }.contains(statusCode);
-    }
-    return _isTransientWriteStatusCode(statusCode);
-  }
-
-  Uri? _nextImplicitFailoverUri(
-    Uri originalUri, {
-    required String method,
-    required Set<String> attemptedOrigins,
-  }) {
-    if (!_isConfiguredBackendUri(originalUri)) {
-      return null;
-    }
-
-    for (final candidateBaseUrl in _implicitFailoverCandidates(method)) {
-      final candidateOriginUri = _baseUrlOriginUri(candidateBaseUrl);
-      final candidateOrigin = _uriOriginKey(candidateOriginUri);
-      if (candidateOrigin == null ||
-          attemptedOrigins.contains(candidateOrigin)) {
-        continue;
-      }
-      return _rewriteUriBase(originalUri, candidateBaseUrl);
-    }
-
-    return null;
-  }
-
   Future<Map<String, dynamic>> _fetchJsonFromBaseUrl(
     String rawBaseUrl,
     String path, {
@@ -3248,38 +2834,8 @@ class BackendApiService
       _buildApiUri(rawBaseUrl, path, queryParameters: queryParameters),
       includeAuth: includeAuth,
       allowOrbitFallback: allowOrbitFallback,
-      allowImplicitBackendFailover: false,
       orbitAnswerIsAuthoritative: orbitAnswerIsAuthoritative,
     );
-  }
-
-  /// Whether an unconfirmed request may be repeated on another backend.
-  /// Reads and operations with authoritative server replay protection may move.
-  /// Generic HTTP statuses and transport error text never prove non-commit.
-  /// NODE_NOT_WRITABLE is a structured rejection from the pre-mutation guard.
-  @visibleForTesting
-  static bool mayRepeatOnAnotherBackend({
-    required String method,
-    required bool replaySafe,
-    int? statusCode,
-    Object? error,
-  }) {
-    final normalized = method.toUpperCase();
-    if (normalized == 'GET' ||
-        normalized == 'HEAD' ||
-        normalized == 'OPTIONS') {
-      return true;
-    }
-    if (replaySafe) return true;
-    if (error is BackendApiRequestException && error.statusCode == 503) {
-      try {
-        final payload = jsonDecode(error.body ?? '');
-        return payload is Map && payload['code'] == 'NODE_NOT_WRITABLE';
-      } on FormatException {
-        return false;
-      }
-    }
-    return false;
   }
 
   bool _isFallbackEligibleReadError(Object error) {
@@ -3297,9 +2853,9 @@ class BackendApiService
           message.contains('cors');
     }
 
-    // Only treat gateway/outage-style responses as failover triggers.
-    // Generic 500 application errors should not move the app into public
-    // snapshot mode when the primary API is still the source of truth.
+    // Only gateway/outage-style responses activate the public snapshot.
+    // Generic 500 application errors should not move the app into snapshot
+    // mode when the primary API is still the source of truth.
     return const <int>{502, 503, 504, 522, 523, 524, 530}.contains(status);
   }
 
@@ -3316,23 +2872,17 @@ class BackendApiService
     Object? lastFallbackEligibleError;
 
     if (_publicFallbackService.mode != AppRuntimeMode.ipfsFallback) {
-      for (final candidateBaseUrl
-          in _publicFallbackService.preferredReadBaseUrls) {
-        try {
-          final result = await liveRead(candidateBaseUrl);
-          _publicFallbackService.recordBackendSuccess(
-            baseUrl: candidateBaseUrl,
-          );
-          return result;
-        } catch (error) {
-          if (!_isFallbackEligibleReadError(error)) {
-            rethrow;
-          }
-          lastFallbackEligibleError = error;
+      try {
+        final result = await liveRead(AppConfig.baseApiUrl);
+        _publicFallbackService.recordBackendSuccess();
+        return result;
+      } catch (error) {
+        if (!_isFallbackEligibleReadError(error)) {
+          rethrow;
         }
+        lastFallbackEligibleError = error;
       }
-
-      _publicFallbackService.recordDualBackendFailure();
+      _publicFallbackService.recordBackendFailure();
     }
 
     if (allowSnapshot) {
@@ -3369,11 +2919,7 @@ class BackendApiService
         .toList(growable: false);
   }
 
-  bool _isTransientWriteStatusCode(int statusCode) {
-    return statusCode >= 500;
-  }
-
-  Future<http.Response?> _sendWriteWithFailover(
+  Future<http.Response> _sendWrite(
     String method,
     String path, {
     bool includeAuth = true,
@@ -3381,63 +2927,20 @@ class BackendApiService
     Object? body,
     Encoding? encoding,
     bool isIdempotent = false,
-    bool replaySafe = false,
     Duration timeout = AppConfig.requestTimeout,
-  }) async {
-    http.Response? lastResponse;
-    Object? lastError;
+  }) =>
+      _request(
+        method,
+        _buildApiUri(AppConfig.baseApiUrl, path),
+        includeAuth: includeAuth,
+        headers: headers,
+        body: body,
+        encoding: encoding,
+        isIdempotent: isIdempotent,
+        timeout: timeout,
+      );
 
-    for (final candidateBaseUrl
-        in _publicFallbackService.preferredWriteBaseUrls) {
-      // A later candidate only gets this request when the previous failure
-      // proves it was not applied, or repeating it is harmless.
-      if ((lastResponse != null || lastError != null) &&
-          !mayRepeatOnAnotherBackend(
-            method: method,
-            replaySafe: replaySafe,
-            statusCode: lastError == null ? lastResponse?.statusCode : null,
-            error: lastError,
-          )) {
-        break;
-      }
-      final uri = _buildApiUri(candidateBaseUrl, path);
-      try {
-        final response = await _request(
-          method,
-          uri,
-          includeAuth: includeAuth,
-          headers: headers,
-          body: body,
-          encoding: encoding,
-          isIdempotent: isIdempotent,
-          replaySafe: replaySafe,
-          timeout: timeout,
-          allowImplicitBackendFailover: false,
-        );
-        if (_isSuccessStatus(response.statusCode)) {
-          _publicFallbackService.recordBackendSuccess(
-            baseUrl: candidateBaseUrl,
-          );
-          return response;
-        }
-        if (!_isTransientWriteStatusCode(response.statusCode)) {
-          return response;
-        }
-        lastResponse = response;
-        lastError = null;
-      } catch (error) {
-        lastError = error;
-        lastResponse = null;
-      }
-    }
-
-    if (lastError != null) {
-      throw lastError;
-    }
-    return lastResponse;
-  }
-
-  Future<http.Response> _sendAuthRequestWithFailover(
+  Future<http.Response> _sendAuthRequest(
     String method,
     String path, {
     Map<String, String>? queryParameters,
@@ -3446,75 +2949,23 @@ class BackendApiService
     Object? body,
     Encoding? encoding,
     bool isIdempotent = false,
-    bool replaySafe = false,
     Duration timeout = AppConfig.requestTimeout,
-  }) async {
-    http.Response? lastResponse;
-    Object? lastError;
+  }) {
     final normalizedPath = path.startsWith('/') ? path : '/$path';
     final normalizedMethod = method.toUpperCase();
-    final candidateBaseUrls = normalizedMethod == 'GET'
-        ? _publicFallbackService.preferredReadBaseUrls
-        : _publicFallbackService.preferredWriteBaseUrls;
-
-    for (final candidateBaseUrl in candidateBaseUrls) {
-      // A later candidate only gets this request when the previous failure
-      // proves it was not applied, or repeating it is harmless.
-      if ((lastResponse != null || lastError != null) &&
-          !mayRepeatOnAnotherBackend(
-            method: normalizedMethod,
-            replaySafe: replaySafe,
-            statusCode: lastError == null ? lastResponse?.statusCode : null,
-            error: lastError,
-          )) {
-        break;
-      }
-      final uri = _buildApiUri(
-        candidateBaseUrl,
+    return _request(
+      normalizedMethod,
+      _buildApiUri(
+        AppConfig.baseApiUrl,
         normalizedPath,
         queryParameters: queryParameters,
-      );
-      try {
-        final response = await _request(
-          normalizedMethod,
-          uri,
-          includeAuth: includeAuth,
-          headers: headers,
-          body: body,
-          encoding: encoding,
-          isIdempotent: isIdempotent || normalizedMethod == 'GET',
-          replaySafe: replaySafe,
-          timeout: timeout,
-          allowImplicitBackendFailover: false,
-        );
-        if (_isSuccessStatus(response.statusCode)) {
-          _publicFallbackService.recordBackendSuccess(
-            baseUrl: candidateBaseUrl,
-          );
-          return response;
-        }
-        if (!_isTransientWriteStatusCode(response.statusCode)) {
-          return response;
-        }
-        lastResponse = response;
-        lastError = null;
-      } catch (error) {
-        lastError = error;
-        lastResponse = null;
-      }
-    }
-
-    if (lastError != null) {
-      throw lastError;
-    }
-    if (lastResponse != null) {
-      return lastResponse;
-    }
-
-    throw BackendApiRequestException(
-      statusCode: 0,
-      path: normalizedPath,
-      body: '',
+      ),
+      includeAuth: includeAuth,
+      headers: headers,
+      body: body,
+      encoding: encoding,
+      isIdempotent: isIdempotent || normalizedMethod == 'GET',
+      timeout: timeout,
     );
   }
 
@@ -6501,8 +5952,6 @@ class BackendApiService
       includeAuth: true,
       isIdempotent: true,
       timeout: const Duration(seconds: 5),
-      allowWritableRedirect: false,
-      allowImplicitBackendFailover: false,
     );
     if (!_isSameSession(token)) {
       throw StateError('Authentication session changed');
@@ -6526,7 +5975,7 @@ class BackendApiService
   }
 
   /// Reads one current PostgreSQL detail and its media permission together.
-  /// This explicit mode never uses shared cache, Orbit, snapshots, or failover.
+  /// This explicit mode never uses shared cache, Orbit, or snapshot fallback.
   @override
   Future<ArtworkCurrentMediaDetail> getArtworkCurrentMediaDetail(
     String identifier, {
@@ -6554,8 +6003,6 @@ class BackendApiService
       includeAuth: includeAuth,
       isIdempotent: true,
       timeout: const Duration(seconds: 5),
-      allowWritableRedirect: false,
-      allowImplicitBackendFailover: false,
       boundedBody: _BoundedBodyRequest(
         maxBytes: 1024 * 1024,
         isCurrent: isCurrent,
@@ -6642,8 +6089,6 @@ class BackendApiService
       includeAuth: true,
       isIdempotent: true,
       timeout: const Duration(seconds: 5),
-      allowWritableRedirect: false,
-      allowImplicitBackendFailover: false,
       boundedBody: _BoundedBodyRequest(
         maxBytes: _privateArtworkMediaMaxBytes,
         isCurrent: isCurrent,
@@ -7374,7 +6819,6 @@ class BackendApiService
           includeAuth: false,
           headers: _getHeaders(includeAuth: false),
           isIdempotent: true,
-          allowImplicitBackendFailover: false,
         );
         if (response.statusCode != 200) {
           throw BackendApiRequestException(
@@ -7869,8 +7313,6 @@ class BackendApiService
       requestBody['idempotencyKey'] = idempotencyKey ?? TelemetryUuid.v4();
       final response = await _post(
         Uri.parse('$baseUrl/api/community/posts'),
-        // Older backends may commit before failing. Never implicitly replay.
-        allowImplicitBackendFailover: false,
         headers: _getHeaders(),
         body: jsonEncode(requestBody),
       );
@@ -8379,8 +7821,6 @@ class BackendApiService
       body['idempotencyKey'] = idempotencyKey ?? TelemetryUuid.v4();
       final response = await _post(
         Uri.parse('$baseUrl/api/groups/$groupId/posts'),
-        // Older backends may commit before failing. Never implicitly replay.
-        allowImplicitBackendFailover: false,
         headers: _getHeaders(),
         body: jsonEncode(body),
       );
@@ -8769,7 +8209,6 @@ class BackendApiService
             includeAuth: false,
             headers: _getHeaders(includeAuth: false),
             isIdempotent: true,
-            allowImplicitBackendFailover: false,
           );
           if (response.statusCode != 200) {
             throw BackendApiRequestException(
@@ -9496,7 +8935,6 @@ class BackendApiService
         // stored but answered with a 5xx or lost must not be sent again to
         // another origin, which would open a duplicate request.
         isIdempotent: false,
-        allowImplicitBackendFailover: false,
       );
       return _asSupportMap(_supportEnvelopeData(response, path: path), path);
     } catch (e) {
@@ -9553,7 +8991,6 @@ class BackendApiService
       // idempotency key, so it is never resent to another origin. The caller
       // reloads the ticket to show what the server actually stored.
       isIdempotent: false,
-      allowImplicitBackendFailover: false,
     );
     return _asSupportMap(_supportEnvelopeData(response, path: path), path);
   }
@@ -11714,8 +11151,8 @@ class BackendApiService
         return null;
       }
       final uri = Uri.parse('$baseUrl/api/analytics/app');
-      // Optional measurement does not use authenticated request replay or
-      // failover retries. The final permission check precedes network handoff.
+      // Optional measurement does not replay authenticated requests. The final
+      // permission check precedes network handoff.
       if (!consent.granted || generation != consent.generation) return null;
       return await _client
           .post(uri, headers: _getHeaders(includeAuth: false), body: jsonBody)
@@ -12352,7 +11789,6 @@ class BackendApiService
       },
       body: jsonEncode({'operationId': receipt.operationId}),
       isIdempotent: true,
-      allowImplicitBackendFailover: false,
     );
     if (response.statusCode != 200) {
       throw BackendApiRequestException(
@@ -12447,7 +11883,6 @@ class BackendApiService
         includeAuth: false,
         headers: closureHeaders,
         isIdempotent: false,
-        allowWritableRedirect: false,
       );
       if (response.statusCode != 200 && response.statusCode != 204) {
         if (_isDefinitiveClosureRefusal(response.statusCode)) {

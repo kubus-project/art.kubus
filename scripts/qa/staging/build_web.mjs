@@ -6,9 +6,9 @@
 //   node scripts/qa/staging/build_web.mjs [--skip-flutter]
 //
 // The public build script (scripts/prepare_public_build_config.mjs) is used unchanged and
-// only sets KUBUS_BACKEND_URL; the client reads BACKEND_BASE_URL and
-// BACKEND_STANDBY_BASE_URL, which default to production. This wrapper pins all three to
-// the loopback staging origin, refuses to build without one, and scans the compiled
+// only sets KUBUS_BACKEND_URL; the client reads BACKEND_BASE_URL, which defaults
+// to production. This wrapper pins both to the loopback staging origin, refuses
+// to build without one, and scans the compiled
 // artifact for production API hosts afterwards. It never touches release configuration.
 import cp from 'node:child_process';
 import fs from 'node:fs';
@@ -51,7 +51,7 @@ async function main() {
   try {
     run(process.execPath, [path.join('scripts', 'prepare_public_build_config.mjs'), '--web'], env);
     pinDefinesFile(path.join(cwd, DEFINES), origin);
-    console.log(`staging build: ${DEFINES} pins KUBUS_BACKEND_URL, BACKEND_BASE_URL and BACKEND_STANDBY_BASE_URL to ${origin}`);
+    console.log(`staging build: ${DEFINES} pins KUBUS_BACKEND_URL and BACKEND_BASE_URL to ${origin}`);
     if (skipFlutter) return;
     const flutter = process.env.FLUTTER_BIN || 'flutter';
     const buildName = process.env.KUBUS_APP_VERSION || '0.0.0';
