@@ -13,9 +13,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 Widget _harness({
   required Widget child,
   PendingActionProvider? pendingActions,
+  Locale locale = const Locale('en'),
   Map<String, WidgetBuilder> routes = const <String, WidgetBuilder>{},
 }) {
   final app = MaterialApp(
+    locale: locale,
     theme: ThemeData(splashFactory: NoSplash.splashFactory),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
@@ -35,28 +37,31 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets('the gate leads with the value of the attempted action',
-      (tester) async {
-    await tester.pumpWidget(_harness(
-      child: Builder(
-        builder: (context) => Column(
-          children: [
-            const Text('public artwork'),
-            TextButton(
-              onPressed: () => const ContextualAuthGate().ensureAuthenticated(
-                context,
-                actionLabel: 'save',
-                returnRoute: '/a/art-1',
-                actionType: PendingActionType.save,
-                targetType: PendingActionTargetType.artwork,
-                targetId: 'art-1',
+  testWidgets('the gate leads with the value of the attempted action', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        child: Builder(
+          builder: (context) => Column(
+            children: [
+              const Text('public artwork'),
+              TextButton(
+                onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+                  context,
+                  actionLabel: 'save',
+                  returnRoute: '/a/art-1',
+                  actionType: PendingActionType.save,
+                  targetType: PendingActionTargetType.artwork,
+                  targetId: 'art-1',
+                ),
+                child: const Text('save'),
               ),
-              child: const Text('save'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ));
+    );
 
     await tester.tap(find.text('save'));
     await tester.pumpAndSettle();
@@ -68,21 +73,23 @@ void main() {
   });
 
   testWidgets('the headline adapts to the action and target', (tester) async {
-    await tester.pumpWidget(_harness(
-      child: Builder(
-        builder: (context) => TextButton(
-          onPressed: () => const ContextualAuthGate().ensureAuthenticated(
-            context,
-            actionLabel: 'follow',
-            returnRoute: '/u/artist-1',
-            actionType: PendingActionType.follow,
-            targetType: PendingActionTargetType.user,
-            targetId: 'artist-1',
+    await tester.pumpWidget(
+      _harness(
+        child: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+              context,
+              actionLabel: 'follow',
+              returnRoute: '/u/artist-1',
+              actionType: PendingActionType.follow,
+              targetType: PendingActionTargetType.user,
+              targetId: 'artist-1',
+            ),
+            child: const Text('follow'),
           ),
-          child: const Text('follow'),
         ),
       ),
-    ));
+    );
 
     await tester.tap(find.text('follow'));
     await tester.pumpAndSettle();
@@ -90,33 +97,65 @@ void main() {
     expect(find.text('Follow this artist'), findsOneWidget);
   });
 
-  testWidgets('dismissing returns to the same entity and runs no mutation',
-      (tester) async {
-    bool? result;
-    var mutationRuns = 0;
-    await tester.pumpWidget(_harness(
-      child: Builder(
-        builder: (context) => Column(
-          children: [
-            const Text('public artwork'),
-            TextButton(
-              onPressed: () async {
-                result = await const ContextualAuthGate().ensureAuthenticated(
-                  context,
-                  actionLabel: 'save',
-                  returnRoute: '/a/art-1',
-                  actionType: PendingActionType.save,
-                  targetType: PendingActionTargetType.artwork,
-                  targetId: 'art-1',
-                );
-                if (result == true) mutationRuns += 1;
-              },
-              child: const Text('save'),
+  testWidgets('institution save gate uses the localized institution name', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        locale: const Locale('sl'),
+        child: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+              context,
+              actionLabel: 'shrani',
+              returnRoute: '/sl/institucije/fake-institution-1',
+              actionType: PendingActionType.save,
+              targetType: PendingActionTargetType.institution,
+              targetId: 'fake-institution-1',
+              targetLabel: 'Synthetic Museum',
             ),
-          ],
+            child: const Text('shrani'),
+          ),
         ),
       ),
-    ));
+    );
+
+    await tester.tap(find.text('shrani'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Shrani to institucijo v svojo zbirko'), findsOneWidget);
+  });
+
+  testWidgets('dismissing returns to the same entity and runs no mutation', (
+    tester,
+  ) async {
+    bool? result;
+    var mutationRuns = 0;
+    await tester.pumpWidget(
+      _harness(
+        child: Builder(
+          builder: (context) => Column(
+            children: [
+              const Text('public artwork'),
+              TextButton(
+                onPressed: () async {
+                  result = await const ContextualAuthGate().ensureAuthenticated(
+                    context,
+                    actionLabel: 'save',
+                    returnRoute: '/a/art-1',
+                    actionType: PendingActionType.save,
+                    targetType: PendingActionTargetType.artwork,
+                    targetId: 'art-1',
+                  );
+                  if (result == true) mutationRuns += 1;
+                },
+                child: const Text('save'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
 
     await tester.tap(find.text('save'));
     await tester.pumpAndSettle();
@@ -130,221 +169,230 @@ void main() {
   });
 
   testWidgets(
-      'choosing a method enters structured onboarding with the return route',
-      (tester) async {
-    var mutationRuns = 0;
-    Object? onboardingArguments;
+    'choosing a method enters structured onboarding with the return route',
+    (tester) async {
+      var mutationRuns = 0;
+      Object? onboardingArguments;
 
-    await tester.pumpWidget(_harness(
-      routes: <String, WidgetBuilder>{
-        '/onboarding': (context) {
-          onboardingArguments = ModalRoute.of(context)?.settings.arguments;
-          return const Scaffold(body: Text('onboarding route'));
-        },
-      },
-      child: Builder(
-        builder: (context) => TextButton(
-          onPressed: () async {
-            final authenticated =
-                await const ContextualAuthGate().ensureAuthenticated(
-              context,
-              actionLabel: 'follow',
-              returnRoute: '/u/profile-1',
-              actionType: PendingActionType.follow,
-              targetType: PendingActionTargetType.user,
-              targetId: 'profile-1',
-            );
-            if (authenticated) mutationRuns += 1;
+      await tester.pumpWidget(
+        _harness(
+          routes: <String, WidgetBuilder>{
+            '/onboarding': (context) {
+              onboardingArguments = ModalRoute.of(context)?.settings.arguments;
+              return const Scaffold(body: Text('onboarding route'));
+            },
           },
-          child: const Text('follow'),
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                final authenticated =
+                    await const ContextualAuthGate().ensureAuthenticated(
+                  context,
+                  actionLabel: 'follow',
+                  returnRoute: '/u/profile-1',
+                  actionType: PendingActionType.follow,
+                  targetType: PendingActionTargetType.user,
+                  targetId: 'profile-1',
+                );
+                if (authenticated) mutationRuns += 1;
+              },
+              child: const Text('follow'),
+            ),
+          ),
         ),
-      ),
-    ));
+      );
 
-    await tester.tap(find.text('follow'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue with email'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('follow'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue with email'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('onboarding route'), findsOneWidget);
-    // The mutation is deliberately never replayed by the gate itself.
-    expect(mutationRuns, 0);
-    expect(
-      (onboardingArguments as Map?)?['completionRoute'],
-      '/u/profile-1',
-    );
-  });
+      expect(find.text('onboarding route'), findsOneWidget);
+      // The mutation is deliberately never replayed by the gate itself.
+      expect(mutationRuns, 0);
+      expect((onboardingArguments as Map?)?['completionRoute'], '/u/profile-1');
+    },
+  );
 
   testWidgets(
-      'choosing Google forwards a preferred method so the account step does '
-      'not ask again', (tester) async {
-    Object? onboardingArguments;
-    await tester.pumpWidget(_harness(
-      routes: <String, WidgetBuilder>{
-        '/onboarding': (context) {
-          onboardingArguments = ModalRoute.of(context)?.settings.arguments;
-          return const Scaffold(body: Text('onboarding route'));
-        },
-      },
-      child: Builder(
-        builder: (context) => TextButton(
-          onPressed: () => const ContextualAuthGate().ensureAuthenticated(
-            context,
-            actionLabel: 'save',
-            returnRoute: '/a/art-1',
-            actionType: PendingActionType.save,
-            targetType: PendingActionTargetType.artwork,
-            targetId: 'art-1',
+    'choosing Google forwards a preferred method so the account step does '
+    'not ask again',
+    (tester) async {
+      Object? onboardingArguments;
+      await tester.pumpWidget(
+        _harness(
+          routes: <String, WidgetBuilder>{
+            '/onboarding': (context) {
+              onboardingArguments = ModalRoute.of(context)?.settings.arguments;
+              return const Scaffold(body: Text('onboarding route'));
+            },
+          },
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+                context,
+                actionLabel: 'save',
+                returnRoute: '/a/art-1',
+                actionType: PendingActionType.save,
+                targetType: PendingActionTargetType.artwork,
+                targetId: 'art-1',
+              ),
+              child: const Text('save'),
+            ),
           ),
-          child: const Text('save'),
         ),
-      ),
-    ));
+      );
 
-    await tester.tap(find.text('save'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(GoogleSignInButton));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('save'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(GoogleSignInButton));
+      await tester.pumpAndSettle();
 
-    expect(find.text('onboarding route'), findsOneWidget);
-    expect(
-      (onboardingArguments as Map?)?['preferredAuthMethod'],
-      'google',
-    );
-  });
+      expect(find.text('onboarding route'), findsOneWidget);
+      expect((onboardingArguments as Map?)?['preferredAuthMethod'], 'google');
+    },
+  );
 
   testWidgets(
-      'choosing email forwards a preferred method so the account step does '
-      'not ask again', (tester) async {
-    Object? onboardingArguments;
-    await tester.pumpWidget(_harness(
-      routes: <String, WidgetBuilder>{
-        '/onboarding': (context) {
-          onboardingArguments = ModalRoute.of(context)?.settings.arguments;
-          return const Scaffold(body: Text('onboarding route'));
-        },
-      },
-      child: Builder(
-        builder: (context) => TextButton(
-          onPressed: () => const ContextualAuthGate().ensureAuthenticated(
-            context,
-            actionLabel: 'save',
-            returnRoute: '/a/art-1',
-            actionType: PendingActionType.save,
-            targetType: PendingActionTargetType.artwork,
-            targetId: 'art-1',
+    'choosing email forwards a preferred method so the account step does '
+    'not ask again',
+    (tester) async {
+      Object? onboardingArguments;
+      await tester.pumpWidget(
+        _harness(
+          routes: <String, WidgetBuilder>{
+            '/onboarding': (context) {
+              onboardingArguments = ModalRoute.of(context)?.settings.arguments;
+              return const Scaffold(body: Text('onboarding route'));
+            },
+          },
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+                context,
+                actionLabel: 'save',
+                returnRoute: '/a/art-1',
+                actionType: PendingActionType.save,
+                targetType: PendingActionTargetType.artwork,
+                targetId: 'art-1',
+              ),
+              child: const Text('save'),
+            ),
           ),
-          child: const Text('save'),
         ),
-      ),
-    ));
+      );
 
-    await tester.tap(find.text('save'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue with email'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('save'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue with email'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('onboarding route'), findsOneWidget);
-    expect(
-      (onboardingArguments as Map?)?['preferredAuthMethod'],
-      'email',
-    );
-  });
+      expect(find.text('onboarding route'), findsOneWidget);
+      expect((onboardingArguments as Map?)?['preferredAuthMethod'], 'email');
+    },
+  );
 
   testWidgets(
-      'choosing wallet forwards a preferred method so the account step does '
-      'not ask again', (tester) async {
-    Object? onboardingArguments;
-    await tester.pumpWidget(_harness(
-      routes: <String, WidgetBuilder>{
-        '/onboarding': (context) {
-          onboardingArguments = ModalRoute.of(context)?.settings.arguments;
-          return const Scaffold(body: Text('onboarding route'));
-        },
-      },
-      child: Builder(
-        builder: (context) => TextButton(
-          onPressed: () => const ContextualAuthGate().ensureAuthenticated(
-            context,
-            actionLabel: 'save',
-            returnRoute: '/a/art-1',
-            actionType: PendingActionType.save,
-            targetType: PendingActionTargetType.artwork,
-            targetId: 'art-1',
+    'choosing wallet forwards a preferred method so the account step does '
+    'not ask again',
+    (tester) async {
+      Object? onboardingArguments;
+      await tester.pumpWidget(
+        _harness(
+          routes: <String, WidgetBuilder>{
+            '/onboarding': (context) {
+              onboardingArguments = ModalRoute.of(context)?.settings.arguments;
+              return const Scaffold(body: Text('onboarding route'));
+            },
+          },
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+                context,
+                actionLabel: 'save',
+                returnRoute: '/a/art-1',
+                actionType: PendingActionType.save,
+                targetType: PendingActionTargetType.artwork,
+                targetId: 'art-1',
+              ),
+              child: const Text('save'),
+            ),
           ),
-          child: const Text('save'),
         ),
-      ),
-    ));
+      );
 
-    await tester.tap(find.text('save'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Use wallet'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('save'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use wallet'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('onboarding route'), findsOneWidget);
-    expect(
-      (onboardingArguments as Map?)?['preferredAuthMethod'],
-      'wallet',
-    );
-  });
+      expect(find.text('onboarding route'), findsOneWidget);
+      expect((onboardingArguments as Map?)?['preferredAuthMethod'], 'wallet');
+    },
+  );
 
   testWidgets(
-      'onboarding opened from the gate is flagged to return to origin, not '
-      'duplicate it', (tester) async {
-    Object? onboardingArguments;
-    await tester.pumpWidget(_harness(
-      routes: <String, WidgetBuilder>{
-        '/onboarding': (context) {
-          onboardingArguments = ModalRoute.of(context)?.settings.arguments;
-          return const Scaffold(body: Text('onboarding route'));
-        },
-      },
-      child: Builder(
-        builder: (context) => TextButton(
-          onPressed: () => const ContextualAuthGate().ensureAuthenticated(
-            context,
-            actionLabel: 'save',
-            returnRoute: '/a/art-1',
-            actionType: PendingActionType.save,
-            targetType: PendingActionTargetType.artwork,
-            targetId: 'art-1',
+    'onboarding opened from the gate is flagged to return to origin, not '
+    'duplicate it',
+    (tester) async {
+      Object? onboardingArguments;
+      await tester.pumpWidget(
+        _harness(
+          routes: <String, WidgetBuilder>{
+            '/onboarding': (context) {
+              onboardingArguments = ModalRoute.of(context)?.settings.arguments;
+              return const Scaffold(body: Text('onboarding route'));
+            },
+          },
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+                context,
+                actionLabel: 'save',
+                returnRoute: '/a/art-1',
+                actionType: PendingActionType.save,
+                targetType: PendingActionTargetType.artwork,
+                targetId: 'art-1',
+              ),
+              child: const Text('save'),
+            ),
           ),
-          child: const Text('save'),
         ),
-      ),
-    ));
+      );
 
-    await tester.tap(find.text('save'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue with email'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('save'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue with email'));
+      await tester.pumpAndSettle();
 
-    expect(
-      (onboardingArguments as Map?)?['completionNavigation'],
-      'returnToOrigin',
-    );
-  });
+      expect(
+        (onboardingArguments as Map?)?['completionNavigation'],
+        'returnToOrigin',
+      );
+    },
+  );
 
   testWidgets('an existing-account choice routes to sign-in', (tester) async {
-    await tester.pumpWidget(_harness(
-      routes: <String, WidgetBuilder>{
-        '/sign-in': (_) => const Scaffold(body: Text('sign-in route')),
-      },
-      child: Builder(
-        builder: (context) => TextButton(
-          onPressed: () => const ContextualAuthGate().ensureAuthenticated(
-            context,
-            actionLabel: 'save',
-            returnRoute: '/a/art-1',
-            actionType: PendingActionType.save,
-            targetType: PendingActionTargetType.artwork,
-            targetId: 'art-1',
+    await tester.pumpWidget(
+      _harness(
+        routes: <String, WidgetBuilder>{
+          '/sign-in': (_) => const Scaffold(body: Text('sign-in route')),
+        },
+        child: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+              context,
+              actionLabel: 'save',
+              returnRoute: '/a/art-1',
+              actionType: PendingActionType.save,
+              targetType: PendingActionTargetType.artwork,
+              targetId: 'art-1',
+            ),
+            child: const Text('save'),
           ),
-          child: const Text('save'),
         ),
       ),
-    ));
+    );
 
     await tester.tap(find.text('save'));
     await tester.pumpAndSettle();
@@ -355,42 +403,45 @@ void main() {
   });
 
   testWidgets(
-      'wallet-required acquisition carries wallet setup into onboarding',
-      (tester) async {
-    Object? onboardingArguments;
-    await tester.pumpWidget(_harness(
-      routes: <String, WidgetBuilder>{
-        '/onboarding': (context) {
-          onboardingArguments = ModalRoute.of(context)?.settings.arguments;
-          return const Scaffold(body: Text('wallet onboarding route'));
-        },
-      },
-      child: Builder(
-        builder: (context) => TextButton(
-          onPressed: () => const ContextualAuthGate().ensureAuthenticated(
-            context,
-            actionLabel: 'infrastructure',
-            returnRoute: '/wallet/availability-node',
-            requirements: ProtectedActionRequirements.wallet,
+    'wallet-required acquisition carries wallet setup into onboarding',
+    (tester) async {
+      Object? onboardingArguments;
+      await tester.pumpWidget(
+        _harness(
+          routes: <String, WidgetBuilder>{
+            '/onboarding': (context) {
+              onboardingArguments = ModalRoute.of(context)?.settings.arguments;
+              return const Scaffold(body: Text('wallet onboarding route'));
+            },
+          },
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+                context,
+                actionLabel: 'infrastructure',
+                returnRoute: '/wallet/availability-node',
+                requirements: ProtectedActionRequirements.wallet,
+              ),
+              child: const Text('open infrastructure'),
+            ),
           ),
-          child: const Text('open infrastructure'),
         ),
-      ),
-    ));
+      );
 
-    await tester.tap(find.text('open infrastructure'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue with email'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('open infrastructure'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue with email'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('wallet onboarding route'), findsOneWidget);
-    expect((onboardingArguments as Map?)?['initialStepId'], 'account');
-    expect((onboardingArguments as Map?)?['requiresWalletSetup'], isTrue);
-    expect(
-      (onboardingArguments as Map?)?['completionRoute'],
-      '/wallet/availability-node',
-    );
-  });
+      expect(find.text('wallet onboarding route'), findsOneWidget);
+      expect((onboardingArguments as Map?)?['initialStepId'], 'account');
+      expect((onboardingArguments as Map?)?['requiresWalletSetup'], isTrue);
+      expect(
+        (onboardingArguments as Map?)?['completionRoute'],
+        '/wallet/availability-node',
+      );
+    },
+  );
 
   group('capability scope carried into the account journey', () {
     Future<Map?> scopeFor(
@@ -402,29 +453,31 @@ void main() {
       ProtectedActionRequirements? requirements,
     }) async {
       Object? onboardingArguments;
-      await tester.pumpWidget(_harness(
-        routes: <String, WidgetBuilder>{
-          '/onboarding': (context) {
-            onboardingArguments = ModalRoute.of(context)?.settings.arguments;
-            return const Scaffold(body: Text('onboarding route'));
+      await tester.pumpWidget(
+        _harness(
+          routes: <String, WidgetBuilder>{
+            '/onboarding': (context) {
+              onboardingArguments = ModalRoute.of(context)?.settings.arguments;
+              return const Scaffold(body: Text('onboarding route'));
+            },
           },
-        },
-        child: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => const ContextualAuthGate().ensureAuthenticated(
-              context,
-              actionLabel: label,
-              returnRoute: '/a/art-1',
-              actionType: actionType,
-              targetType: targetType,
-              targetId: targetId,
-              requirements:
-                  requirements ?? ProtectedActionRequirements.accountOnly,
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+                context,
+                actionLabel: label,
+                returnRoute: '/a/art-1',
+                actionType: actionType,
+                targetType: targetType,
+                targetId: targetId,
+                requirements:
+                    requirements ?? ProtectedActionRequirements.accountOnly,
+              ),
+              child: Text(label),
             ),
-            child: Text(label),
           ),
         ),
-      ));
+      );
 
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
@@ -478,8 +531,9 @@ void main() {
       expect(args?['requiresWalletSetup'], isFalse);
     });
 
-    testWidgets('a public-identity action names the participant scope',
-        (tester) async {
+    testWidgets('a public-identity action names the participant scope', (
+      tester,
+    ) async {
       final args = await scopeFor(
         tester,
         label: 'message',
@@ -490,8 +544,9 @@ void main() {
       expect(args?['requiresWalletSetup'], isFalse);
     });
 
-    testWidgets('a creator action names the creator scope, without a wallet',
-        (tester) async {
+    testWidgets('a creator action names the creator scope, without a wallet', (
+      tester,
+    ) async {
       final args = await scopeFor(
         tester,
         label: 'create',
@@ -502,8 +557,9 @@ void main() {
       expect(args?['requiresWalletSetup'], isFalse);
     });
 
-    testWidgets('a wallet action is the only one that asks for wallet setup',
-        (tester) async {
+    testWidgets('a wallet action is the only one that asks for wallet setup', (
+      tester,
+    ) async {
       final args = await scopeFor(
         tester,
         label: 'connect',
@@ -515,29 +571,32 @@ void main() {
     });
   });
 
-  testWidgets('the attempted action is captured for later continuation',
-      (tester) async {
+  testWidgets('the attempted action is captured for later continuation', (
+    tester,
+  ) async {
     final pendingActions = PendingActionProvider();
 
-    await tester.pumpWidget(_harness(
-      pendingActions: pendingActions,
-      child: Builder(
-        builder: (context) => TextButton(
-          onPressed: () => const ContextualAuthGate().ensureAuthenticated(
-            context,
-            actionLabel: 'save',
-            returnRoute: '/m/marker-9',
-            actionType: PendingActionType.save,
-            targetType: PendingActionTargetType.artwork,
-            targetId: 'art-1',
-            targetLabel: 'Blue Wall',
-            markerId: 'marker-9',
-            sourceScreen: 'map_marker',
+    await tester.pumpWidget(
+      _harness(
+        pendingActions: pendingActions,
+        child: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+              context,
+              actionLabel: 'save',
+              returnRoute: '/m/marker-9',
+              actionType: PendingActionType.save,
+              targetType: PendingActionTargetType.artwork,
+              targetId: 'art-1',
+              targetLabel: 'Blue Wall',
+              markerId: 'marker-9',
+              sourceScreen: 'map_marker',
+            ),
+            child: const Text('save'),
           ),
-          child: const Text('save'),
         ),
       ),
-    ));
+    );
 
     await tester.tap(find.text('save'));
     await tester.pumpAndSettle();
@@ -559,25 +618,28 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('privileged actions capture no replayable intent',
-      (tester) async {
+  testWidgets('privileged actions capture no replayable intent', (
+    tester,
+  ) async {
     final pendingActions = PendingActionProvider();
 
-    await tester.pumpWidget(_harness(
-      pendingActions: pendingActions,
-      child: Builder(
-        builder: (context) => TextButton(
-          // Claiming street art is privileged: no descriptors are supplied, so
-          // nothing about it may cross the authentication boundary.
-          onPressed: () => const ContextualAuthGate().ensureAuthenticated(
-            context,
-            actionLabel: 'claim',
-            returnRoute: '/map',
+    await tester.pumpWidget(
+      _harness(
+        pendingActions: pendingActions,
+        child: Builder(
+          builder: (context) => TextButton(
+            // Claiming street art is privileged: no descriptors are supplied, so
+            // nothing about it may cross the authentication boundary.
+            onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+              context,
+              actionLabel: 'claim',
+              returnRoute: '/map',
+            ),
+            child: const Text('claim'),
           ),
-          child: const Text('claim'),
         ),
       ),
-    ));
+    );
 
     await tester.tap(find.text('claim'));
     await tester.pumpAndSettle();
@@ -590,24 +652,27 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('non-replayable comments retain their contextual copy',
-      (tester) async {
+  testWidgets('non-replayable comments retain their contextual copy', (
+    tester,
+  ) async {
     final pendingActions = PendingActionProvider();
 
-    await tester.pumpWidget(_harness(
-      pendingActions: pendingActions,
-      child: Builder(
-        builder: (context) => TextButton(
-          onPressed: () => const ContextualAuthGate().ensureAuthenticated(
-            context,
-            actionLabel: 'comments',
-            returnRoute: '/a/art-1',
-            actionType: PendingActionType.comment,
+    await tester.pumpWidget(
+      _harness(
+        pendingActions: pendingActions,
+        child: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+              context,
+              actionLabel: 'comments',
+              returnRoute: '/a/art-1',
+              actionType: PendingActionType.comment,
+            ),
+            child: const Text('comment'),
           ),
-          child: const Text('comment'),
         ),
       ),
-    ));
+    );
 
     await tester.tap(find.text('comment'));
     await tester.pumpAndSettle();
@@ -625,23 +690,25 @@ void main() {
     addTearDown(() => BackendApiService().setAuthTokenForTesting(null));
 
     bool? result;
-    await tester.pumpWidget(_harness(
-      child: Builder(
-        builder: (context) => TextButton(
-          onPressed: () async {
-            result = await const ContextualAuthGate().ensureAuthenticated(
-              context,
-              actionLabel: 'save',
-              returnRoute: '/a/art-1',
-              actionType: PendingActionType.save,
-              targetType: PendingActionTargetType.artwork,
-              targetId: 'art-1',
-            );
-          },
-          child: const Text('save'),
+    await tester.pumpWidget(
+      _harness(
+        child: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              result = await const ContextualAuthGate().ensureAuthenticated(
+                context,
+                actionLabel: 'save',
+                returnRoute: '/a/art-1',
+                actionType: PendingActionType.save,
+                targetType: PendingActionTargetType.artwork,
+                targetId: 'art-1',
+              );
+            },
+            child: const Text('save'),
+          ),
         ),
       ),
-    ));
+    );
 
     await tester.tap(find.text('save'));
     await tester.pumpAndSettle();
@@ -650,30 +717,33 @@ void main() {
     expect(find.text('Save this artwork to your collection'), findsNothing);
   });
 
-  testWidgets('message notification keeps its conversation through sign-in',
-      (tester) async {
+  testWidgets('message notification keeps its conversation through sign-in', (
+    tester,
+  ) async {
     Object? onboardingArguments;
-    await tester.pumpWidget(_harness(
-      routes: <String, WidgetBuilder>{
-        '/onboarding': (context) {
-          onboardingArguments = ModalRoute.of(context)?.settings.arguments;
-          return const Scaffold(body: Text('onboarding route'));
+    await tester.pumpWidget(
+      _harness(
+        routes: <String, WidgetBuilder>{
+          '/onboarding': (context) {
+            onboardingArguments = ModalRoute.of(context)?.settings.arguments;
+            return const Scaffold(body: Text('onboarding route'));
+          },
         },
-      },
-      child: Builder(
-        builder: (context) => TextButton(
-          onPressed: () => const ContextualAuthGate().ensureAuthenticated(
-            context,
-            actionLabel: 'messages',
-            returnRoute: '/messages',
-            returnArguments: const <String, String>{
-              'conversationId': 'conversation-notification-1',
-            },
+        child: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+              context,
+              actionLabel: 'messages',
+              returnRoute: '/messages',
+              returnArguments: const <String, String>{
+                'conversationId': 'conversation-notification-1',
+              },
+            ),
+            child: const Text('open message notification'),
           ),
-          child: const Text('open message notification'),
         ),
       ),
-    ));
+    );
 
     await tester.tap(find.text('open message notification'));
     await tester.pumpAndSettle();
@@ -702,8 +772,9 @@ void main() {
           ),
         );
 
-    testWidgets('does not fire when the visitor dismisses the gate',
-        (tester) async {
+    testWidgets('does not fire when the visitor dismisses the gate', (
+      tester,
+    ) async {
       var started = 0;
       await tester.pumpWidget(_harness(child: gateButton(() => started++)));
       await tester.tap(find.text('compose'));
@@ -713,15 +784,19 @@ void main() {
       expect(started, 0);
     });
 
-    testWidgets('fires once when the visitor continues into onboarding',
-        (tester) async {
+    testWidgets('fires once when the visitor continues into onboarding', (
+      tester,
+    ) async {
       var started = 0;
-      await tester.pumpWidget(_harness(
-        routes: <String, WidgetBuilder>{
-          '/onboarding': (_) => const Scaffold(body: Text('onboarding route')),
-        },
-        child: gateButton(() => started++),
-      ));
+      await tester.pumpWidget(
+        _harness(
+          routes: <String, WidgetBuilder>{
+            '/onboarding': (_) =>
+                const Scaffold(body: Text('onboarding route')),
+          },
+          child: gateButton(() => started++),
+        ),
+      );
       await tester.tap(find.text('compose'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue with email'));
@@ -730,15 +805,18 @@ void main() {
       expect(started, 1);
     });
 
-    testWidgets('fires when an existing account chooses to sign in',
-        (tester) async {
+    testWidgets('fires when an existing account chooses to sign in', (
+      tester,
+    ) async {
       var started = 0;
-      await tester.pumpWidget(_harness(
-        routes: <String, WidgetBuilder>{
-          '/sign-in': (_) => const Scaffold(body: Text('sign-in route')),
-        },
-        child: gateButton(() => started++),
-      ));
+      await tester.pumpWidget(
+        _harness(
+          routes: <String, WidgetBuilder>{
+            '/sign-in': (_) => const Scaffold(body: Text('sign-in route')),
+          },
+          child: gateButton(() => started++),
+        ),
+      );
       await tester.tap(find.text('compose'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Already have an account? Sign in'));

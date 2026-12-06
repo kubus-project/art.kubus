@@ -17,7 +17,8 @@ class UserActionLogger {
     String? authorName,
     String? postContent,
   }) async {
-    final title = 'You liked ${_safeDisplayName(authorName, fallback: 'a post')}';
+    final title =
+        'You liked ${_safeDisplayName(authorName, fallback: 'a post')}';
     await _record(
       type: 'like',
       idPrefix: 'post_like',
@@ -28,7 +29,8 @@ class UserActionLogger {
         'postId': postId,
         'targetId': postId,
         'targetType': 'post',
-        if (postContent != null && postContent.trim().isNotEmpty) 'targetTitle': postContent,
+        if (postContent != null && postContent.trim().isNotEmpty)
+          'targetTitle': postContent,
         if (authorId != null) 'authorId': authorId,
         if (authorName != null) 'authorName': authorName,
         'actionUrl': 'app://community/posts/$postId',
@@ -109,7 +111,8 @@ class UserActionLogger {
         'postId': postId,
         'targetId': postId,
         'targetType': 'post',
-        if (postContent != null && postContent.trim().isNotEmpty) 'targetTitle': postContent,
+        if (postContent != null && postContent.trim().isNotEmpty)
+          'targetTitle': postContent,
         if (authorName != null) 'authorName': authorName,
         'actionUrl': 'app://community/posts/$postId',
       },
@@ -134,7 +137,8 @@ class UserActionLogger {
         'targetId': artworkId,
         'targetType': 'artwork',
         'artworkTitle': artworkTitle,
-        if (artistName != null && artistName.trim().isNotEmpty) 'artistName': artistName,
+        if (artistName != null && artistName.trim().isNotEmpty)
+          'artistName': artistName,
         'actionUrl': 'app://artworks/$artworkId',
       },
     );
@@ -158,8 +162,32 @@ class UserActionLogger {
         'targetId': artworkId,
         'targetType': 'artwork',
         'artworkTitle': artworkTitle,
-        if (artistName != null && artistName.trim().isNotEmpty) 'artistName': artistName,
+        if (artistName != null && artistName.trim().isNotEmpty)
+          'artistName': artistName,
         'actionUrl': 'app://artworks/$artworkId',
+      },
+    );
+  }
+
+  /// Record that the current user saved an institution.
+  static Future<void> logInstitutionSave({
+    required String institutionId,
+    required String institutionName,
+    String? place,
+  }) async {
+    await _record(
+      type: 'save',
+      idPrefix: 'institution_save',
+      targetId: institutionId,
+      title: 'Saved ${_quoteIfNeeded(institutionName)}',
+      description: _truncate(place),
+      metadata: {
+        'institutionId': institutionId,
+        'targetId': institutionId,
+        'targetType': 'institution',
+        'institutionName': institutionName,
+        if (place != null && place.trim().isNotEmpty) 'place': place,
+        'actionUrl': 'app://institutions/$institutionId',
       },
     );
   }
@@ -181,7 +209,8 @@ class UserActionLogger {
         'artworkId': artworkId,
         'targetId': artworkId,
         'targetType': 'artwork',
-        if (artworkTitle != null && artworkTitle.trim().isNotEmpty) 'artworkTitle': artworkTitle,
+        if (artworkTitle != null && artworkTitle.trim().isNotEmpty)
+          'artworkTitle': artworkTitle,
         if (markerId != null && markerId.isNotEmpty) 'markerId': markerId,
         'actionUrl': 'app://artworks/$artworkId',
       },

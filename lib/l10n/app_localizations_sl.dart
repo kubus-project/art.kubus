@@ -464,6 +464,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get activationGateSaveEventTitle => 'Shrani ta dogodek v svojo zbirko';
 
   @override
+  String get activationGateSaveInstitutionTitle =>
+      'Shrani to institucijo v svojo zbirko';
+
+  @override
   String get activationGateSaveExhibitionTitle =>
       'Dodaj ta kraj v svojo zbirko';
 
@@ -522,6 +526,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get activationConfirmSaveEvent => 'Želiš shraniti ta dogodek?';
+
+  @override
+  String get activationConfirmSaveInstitution =>
+      'Želiš shraniti to institucijo?';
 
   @override
   String get activationConfirmSaveExhibition => 'Želiš shraniti ta kraj?';
@@ -5381,6 +5389,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get savedItemsInstitutionLabel => 'institucije';
+
+  @override
+  String get savedItemsInstitutionsSectionTitle => 'Shranjene institucije';
 
   @override
   String get savedItemsGroupLabel => 'skupine';

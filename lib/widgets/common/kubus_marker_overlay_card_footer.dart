@@ -39,6 +39,7 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                     for (var i = 0; i < actionRows[rowIndex].length; i++) ...[
                       if (i > 0) const SizedBox(width: KubusSpacing.xs),
                       Expanded(
+                        flex: actionRows[rowIndex][i].flex,
                         child: FocusTraversalOrder(
                           // Rows are filled in list order, so the flat index
                           // is the visual reading order.
@@ -47,7 +48,10 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                           ),
                           child: _OverlayActionButton(
                             spec: actionRows[rowIndex][i],
-                            showLabel: !iconOnlyActions,
+                            showLabel: !actionRows[rowIndex][i].iconOnly &&
+                                (!iconOnlyActions ||
+                                    actionRows[rowIndex][i]
+                                        .showLabelWhenCompact),
                           ),
                         ),
                       ),
@@ -67,8 +71,9 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                     count: stackCount,
                     index: stackIndex,
                     accent: baseColor,
-                    inactiveColor:
-                        scheme.onSurfaceVariant.withValues(alpha: 0.4),
+                    inactiveColor: scheme.onSurfaceVariant.withValues(
+                      alpha: 0.4,
+                    ),
                     arrowColor: scheme.onSurfaceVariant,
                     onPrevious: onPreviousStacked,
                     onNext: onNextStacked,

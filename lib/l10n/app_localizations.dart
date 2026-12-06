@@ -831,6 +831,12 @@ abstract class AppLocalizations {
   /// **'Save this event to your collection'**
   String get activationGateSaveEventTitle;
 
+  /// No description provided for @activationGateSaveInstitutionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this institution to your collection'**
+  String get activationGateSaveInstitutionTitle;
+
   /// No description provided for @activationGateSaveExhibitionTitle.
   ///
   /// In en, this message translates to:
@@ -938,6 +944,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Save this event?'**
   String get activationConfirmSaveEvent;
+
+  /// No description provided for @activationConfirmSaveInstitution.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this institution?'**
+  String get activationConfirmSaveInstitution;
 
   /// No description provided for @activationConfirmSaveExhibition.
   ///
@@ -9423,6 +9435,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'institutions'**
   String get savedItemsInstitutionLabel;
+
+  /// No description provided for @savedItemsInstitutionsSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved institutions'**
+  String get savedItemsInstitutionsSectionTitle;
 
   /// No description provided for @savedItemsGroupLabel.
   ///
