@@ -112,7 +112,7 @@ void main() {
       final hub = _hubFor(api);
       addTearDown(hub.dispose);
 
-      await hub.loadGroups();
+      await hub.loadGroups(loadMore: false);
 
       expect(hub.discoverableGroups.map((g) => g.id), ['g-open']);
       expect(hub.joinedGroups.map((g) => g.id), ['g-joined', 'g-owned']);
@@ -125,7 +125,7 @@ void main() {
       final hub = _hubFor(api);
       addTearDown(hub.dispose);
 
-      await hub.loadGroups();
+      await hub.loadGroups(loadMore: false);
 
       expect(_hasAuthorization(api.requests.single), isTrue);
     });
@@ -148,7 +148,7 @@ void main() {
       });
       final hub = _hubFor(api);
       addTearDown(hub.dispose);
-      await hub.loadGroups();
+      await hub.loadGroups(loadMore: false);
       expect(hub.discoverableGroups.map((g) => g.id), ['g-open']);
 
       await hub.joinGroup('g-open');
@@ -173,7 +173,7 @@ void main() {
       });
       final hub = _hubFor(api);
       addTearDown(hub.dispose);
-      await hub.loadGroups();
+      await hub.loadGroups(loadMore: false);
 
       await hub.joinGroup('g-open');
 
@@ -192,7 +192,7 @@ void main() {
       });
       final hub = _hubFor(api);
       addTearDown(hub.dispose);
-      await hub.loadGroups();
+      await hub.loadGroups(loadMore: false);
 
       await expectLater(hub.joinGroup('g-open'), throwsA(anything));
 
@@ -212,7 +212,7 @@ void main() {
           ]));
       final hub = _hubFor(api);
       addTearDown(hub.dispose);
-      await hub.loadGroups();
+      await hub.loadGroups(loadMore: false);
       expect(hub.groups, hasLength(2));
 
       AccountIdentity.setAccountKey(_accountB);
@@ -229,7 +229,7 @@ void main() {
       final api = _GroupsApi((_) async => _groupList([_groupJson('g-a')]));
       final hub = _hubFor(api);
       addTearDown(hub.dispose);
-      await hub.loadGroups();
+      await hub.loadGroups(loadMore: false);
 
       AccountIdentity.notifyListenersChanged();
 
@@ -247,7 +247,7 @@ void main() {
       final hub = _hubFor(api);
       addTearDown(hub.dispose);
 
-      final pending = hub.loadGroups();
+      final pending = hub.loadGroups(loadMore: false);
       AccountIdentity.setAccountKey(_accountB);
       AccountIdentity.notifyListenersChanged();
       gate.complete();

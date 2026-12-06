@@ -518,7 +518,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     final hub = Provider.of<CommunityHubProvider>(context, listen: false);
     if (!hub.groupsInitialized && !hub.groupsLoading) {
       try {
-        await hub.loadGroups(refresh: true);
+        await hub.loadGroups(refresh: true, loadMore: false);
       } catch (e) {
         debugPrint('Failed to refresh community groups: $e');
       }

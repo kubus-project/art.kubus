@@ -86,22 +86,42 @@ class _CommunityHarness {
       };
 
   Future<void> loadFirst() => switch (kind) {
-        _ListKind.groups => provider.loadGroups(refresh: true),
-        _ListKind.groupPosts =>
-          provider.loadGroupPosts('group-1', refresh: true),
+        _ListKind.groups => provider.loadGroups(
+            refresh: true,
+            loadMore: false,
+          ),
+        _ListKind.groupPosts => provider.loadGroupPosts(
+            'group-1',
+            refresh: true,
+            loadMore: false,
+          ),
         _ListKind.artFeed => provider.loadArtFeed(
             latitude: 46,
             longitude: 14,
             refresh: true,
+            loadMore: false,
+          ),
+      };
+
+  Future<void> ensureLoaded() => switch (kind) {
+        _ListKind.groups => provider.loadGroups(loadMore: false),
+        _ListKind.groupPosts =>
+          provider.loadGroupPosts('group-1', loadMore: false),
+        _ListKind.artFeed => provider.loadArtFeed(
+            latitude: 46,
+            longitude: 14,
+            loadMore: false,
           ),
       };
 
   Future<void> loadMore() => switch (kind) {
-        _ListKind.groups => provider.loadGroups(),
-        _ListKind.groupPosts => provider.loadGroupPosts('group-1'),
+        _ListKind.groups => provider.loadGroups(loadMore: true),
+        _ListKind.groupPosts =>
+          provider.loadGroupPosts('group-1', loadMore: true),
         _ListKind.artFeed => provider.loadArtFeed(
             latitude: 46,
             longitude: 14,
+            loadMore: true,
           ),
       };
 
@@ -275,7 +295,10 @@ void main() {
           await harness.loadFirst();
           await harness.loadMore();
           expect(harness.hasMore, isFalse);
-          await harness.provider.loadGroups(search: 'new search');
+          await harness.provider.loadGroups(
+            search: 'new search',
+            loadMore: false,
+          );
 
           expect(harness.api.requestedPages, <int>[1, 2, 1]);
           expect(harness.api.requestedSearches,
@@ -299,12 +322,38 @@ void main() {
           await harness.provider.loadArtFeed(
             latitude: 47,
             longitude: 14,
+            loadMore: false,
           );
 
           expect(harness.api.requestedPages, <int>[1, 2, 1]);
           expect(harness.hasMore, isTrue);
         });
       }
+
+      test('ensure-loaded call during a first page does not request page two',
+          () async {
+        final firstPage = Completer<Object>();
+        final harness = _harness(kind, <Object>[
+          firstPage.future,
+          _fullPage(kind, 'next'),
+        ]);
+        addTearDown(harness.dispose);
+
+        final firstLoad = harness.loadFirst();
+        await Future<void>.delayed(Duration.zero);
+        final ensureLoadedDuringFirstPage = harness.ensureLoaded();
+        expect(harness.api.requestedPages, <int>[1]);
+
+        firstPage.complete(_fullPage(kind, 'first'));
+        await Future.wait<void>(<Future<void>>[
+          firstLoad,
+          ensureLoadedDuringFirstPage,
+        ]);
+
+        expect(harness.api.requestedPages, <int>[1]);
+        await harness.loadMore();
+        expect(harness.api.requestedPages, <int>[1, 2]);
+      });
 
       test('load more during a first page is remembered for page two',
           () async {
