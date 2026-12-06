@@ -25,7 +25,7 @@ const _unavailable =
     'Sign in to the account that opened this screen to continue.';
 const _cancelLabel = 'Cancel reconstruction';
 const _expiredMessage =
-    'No one checked the blurred areas in time, so this attempt was closed. '
+    'No one checked the covered areas in time, so this attempt was closed. '
     'Choose Retry to start a new attempt.';
 
 http.Response _json(Object data) => http.Response(

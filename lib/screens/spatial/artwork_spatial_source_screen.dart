@@ -294,7 +294,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     }
     // An attempt with a review never refuses a file for a face: its areas are
     // reviewed instead. A face code on such an attempt says the faces could not
-    // be confirmed as blurred, because there is no file to remove or replace.
+    // be confirmed as covered, because there is no file to remove or replace.
     // The remove-or-replace advice is only for an attempt that has no review,
     // whatever this deployment requires. The test is the attempt's own review,
     // not the deployment flag, so the advice and the file marks agree. The
@@ -371,6 +371,11 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
       if (canStart) ...[
         if (attempt != null) const SizedBox(height: KubusSpacing.xs),
         KubusFamilyBrandText(l10n.spatialReconstructionFree),
+        const SizedBox(height: KubusSpacing.xs),
+        KubusFamilyBrandText(
+          l10n.spatialReconstructionFreeDetail,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
       ],
       const SizedBox(height: KubusSpacing.sm),
       Wrap(spacing: KubusSpacing.sm, runSpacing: KubusSpacing.sm, children: [
