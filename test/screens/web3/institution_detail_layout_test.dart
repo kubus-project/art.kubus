@@ -348,14 +348,17 @@ void main() {
     );
     expect(button, findsOneWidget);
     expect(tester.getSize(button), const Size(48, 48));
-    expect(tester.widget<IconButton>(button).tooltip, 'Save');
+    expect(tester.widget<IconButton>(button).tooltip, 'Save institution');
 
     await tester.tap(button);
     await tester.pump();
 
-    expect(savedItems.toggleCalls, 1);
+    expect(savedItems.setCalls, 1);
     expect(savedItems.isInstitutionSaved('inst-layout'), isTrue);
-    expect(tester.widget<IconButton>(button).tooltip, 'Saved');
+    expect(
+      tester.widget<IconButton>(button).tooltip,
+      'Remove institution from saved items',
+    );
     expect(
       tester
           .widget<Icon>(
@@ -630,14 +633,16 @@ void main() {
 
 class _RecordingInstitutionSavedItems extends SavedItemsProvider {
   bool saved = false;
-  int toggleCalls = 0;
+  int setCalls = 0;
 
   @override
   bool isInstitutionSaved(String institutionId) => saved;
 
   @override
-  Future<void> toggleInstitutionSaved(
-    String institutionId, {
+  Future<void> setInstitutionSaved(
+    String institutionId,
+    bool isSaved, {
+    DateTime? timestamp,
     String? title,
     String? subtitle,
     String? imageUrl,
@@ -645,8 +650,8 @@ class _RecordingInstitutionSavedItems extends SavedItemsProvider {
     String? authorName,
     Map<String, dynamic> metadata = const <String, dynamic>{},
   }) async {
-    toggleCalls += 1;
-    saved = !saved;
+    setCalls += 1;
+    saved = isSaved;
     notifyListeners();
   }
 }

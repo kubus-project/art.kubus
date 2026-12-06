@@ -209,6 +209,8 @@ class PendingActionExecutor {
           intent.targetId,
           true,
           title: intent.targetLabel,
+          subtitle: intent.targetSubtitle,
+          imageUrl: intent.targetImageUrl,
         );
         return const PendingActionExecutionResult(
           PendingActionOutcome.completed,

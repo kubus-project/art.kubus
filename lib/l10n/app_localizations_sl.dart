@@ -629,6 +629,13 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonSavedToast => 'Shranjeno';
 
   @override
+  String get institutionSaveActionTooltip => 'Shrani institucijo';
+
+  @override
+  String get institutionRemoveSavedActionTooltip =>
+      'Odstrani institucijo iz shranjenih vsebin';
+
+  @override
   String get supportTicketSubmittedToast => 'Zahteva za podporo je poslana.';
 
   @override
@@ -14224,13 +14231,13 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get savedItemsSummarySubtitleEmpty =>
-      'Dodaj umetnine, dogodke, zbirke, razstave in objave, da ostanejo tukaj.';
+      'Shrani umetnine, institucije in druge vsebine, da jih pozneje najdeš na enem mestu.';
 
   @override
-  String get savedItemsEmptyLibraryTitle => 'Ničesar še niste shranili';
+  String get savedItemsEmptyLibraryTitle => 'Tu še ni shranjenih vsebin';
 
   @override
-  String get savedItemsLibraryNotion => 'Vaša knjižnica';
+  String get savedItemsLibraryNotion => 'Tvoja knjižnica';
 
   @override
   String savedItemsSummarySubtitleLastSaved(Object timestamp) {
@@ -14258,7 +14265,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get savedItemsClearAllDialogMessage =>
-      'To odstrani vse shranjene vsebine iz te naprave. Kasneje jih lahko znova shraniš.';
+      'Te vsebine lahko pozneje znova shraniš.';
 
   @override
   String get savedItemsClearAllDialogAction => 'Počisti vse';
@@ -14298,6 +14305,13 @@ class AppLocalizationsSl extends AppLocalizations {
   String savedItemsEmptySectionDescription(Object itemType) {
     return 'Shrani $itemType, da ostanejo tukaj.';
   }
+
+  @override
+  String get savedItemsEmptyInstitutionsTitle => 'Ni še shranjenih institucij';
+
+  @override
+  String get savedItemsEmptyInstitutionsDescription =>
+      'Shrani institucije, da jih pozneje najdeš na enem mestu.';
 
   @override
   String get savedItemsPlaceholderTitle => 'Shranjen element';
