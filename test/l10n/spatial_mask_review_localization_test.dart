@@ -21,7 +21,7 @@ void main() {
   });
 
   test('the preparation status and covered notice keep their meanings', () {
-    expect(sl.spatialReconstructionPreparing, contains('zamegljujemo obraze'));
+    expect(sl.spatialReconstructionPreparing, contains('zakrivamo obraze'));
     expect(sl.spatialMaskReviewNotice,
         'Obraz ostane zakrit, dokler oseba na posnetku ne dovoli, da ga odkrijemo.');
     expect(sl.spatialMaskReviewTileBlurred(2), '2 zakriti območji');
@@ -41,7 +41,7 @@ void main() {
   test('a source retry with too many photos says to use fewer', () {
     expect(en.spatialMaskReviewTooLarge, contains('Use fewer photos'));
     expect(sl.spatialMaskReviewTooLarge, contains('manj fotografij'));
-    expect(sl.spatialMaskReviewTooLarge, contains('zamegljen'));
+    expect(sl.spatialMaskReviewTooLarge, contains('zakritimi območji'));
   });
 
   test('a submission refused for its variants says to open both again', () {

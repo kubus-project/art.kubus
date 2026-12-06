@@ -583,7 +583,7 @@ void main() {
     await mount(tester);
     expect(
         find.textContaining(
-            'Some blurred areas need checking before processing continues.'),
+            'Some covered areas need checking before processing continues.'),
         findsOneWidget);
     expect(
         find.textContaining('Preparing your photos and clips'), findsNothing);
@@ -651,7 +651,7 @@ void main() {
       await mount(tester);
       expect(
           find.textContaining(
-              'No one checked the blurred areas in time, so this attempt was closed.'),
+              'No one checked the covered areas in time, so this attempt was closed.'),
           findsOneWidget);
       expect(find.text('Check covered areas'), findsNothing);
       expect(find.text('Retry'), findsOneWidget);
@@ -674,7 +674,7 @@ void main() {
     await mount(tester);
     expect(
         find.textContaining(
-            'This kubus Node cannot check blurred areas yet. Update it'),
+            'This kubus Node cannot check covered areas yet. Update it'),
         findsOneWidget);
     expect(find.text('Check covered areas'), findsNothing);
     await unmount(tester);
@@ -695,7 +695,7 @@ void main() {
     await mount(tester);
     expect(
         find.textContaining(
-            'There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.'),
+            'There are too many photos with covered areas to check in one go. Use fewer photos, then try again.'),
         findsOneWidget);
     expect(find.text('Check covered areas'), findsNothing);
     expect(find.text('Retry'), findsOneWidget);
@@ -728,7 +728,7 @@ void main() {
         findsOneWidget);
     expect(find.text('Check covered areas'), findsNothing);
     expect(
-        find.textContaining('Some blurred areas need checking'), findsNothing);
+        find.textContaining('Some covered areas need checking'), findsNothing);
     expect(find.text('Cancel reconstruction'), findsNothing);
     await unmount(tester);
   });
@@ -754,7 +754,7 @@ void main() {
                   })));
         await mount(tester);
         expect(find.text('Check covered areas'), findsNothing);
-        expect(find.textContaining('Some blurred areas need checking'),
+        expect(find.textContaining('Some covered areas need checking'),
             findsNothing);
         await unmount(tester);
       });
@@ -784,7 +784,7 @@ void main() {
     await unmount(tester);
   });
 
-  // With a review, a face code names faces that were not confirmed as blurred.
+  // With a review, a face code names faces that were not confirmed as covered.
   // There is no file to remove, so the remove-or-replace advice must not show.
   // The backend stores a face code as needs_more_views; failed is read too.
   for (final code in const [
@@ -793,7 +793,7 @@ void main() {
   ]) {
     for (final state in const ['needs_more_views', 'failed']) {
       testWidgets(
-          'with a review, a $code $state attempt says the faces could not be confirmed as blurred',
+          'with a review, a $code $state attempt says the faces could not be confirmed as covered',
           (tester) async {
         api.setHttpClient(
             MockClient((request) async => request.url.path.endsWith('/sources')
@@ -808,7 +808,7 @@ void main() {
         await mount(tester);
         expect(
             find.textContaining(
-                'Some faces could not be confirmed as blurred, so processing stopped.'),
+                'Some faces could not be confirmed as covered, so processing stopped.'),
             findsOneWidget);
         expect(find.textContaining("may show a person's face"), findsNothing);
         expect(find.textContaining('Remove or replace'), findsNothing);
@@ -835,7 +835,7 @@ void main() {
         expect(find.textContaining("may show a person's face"), findsOneWidget);
         expect(find.textContaining('Remove or replace'), findsOneWidget);
         expect(
-            find.textContaining('Some faces could not be confirmed as blurred'),
+            find.textContaining('Some faces could not be confirmed as covered'),
             findsNothing);
         await unmount(tester);
       });

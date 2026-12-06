@@ -19542,7 +19542,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialReconstructionPreparing =>
-      'Preparing your photos and clips: masking faces and solving camera positions.';
+      'Preparing your photos and clips: covering faces and solving camera positions.';
 
   @override
   String get spatialReconstructionWaiting =>
@@ -19581,42 +19581,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewAwaiting =>
-      'Some blurred areas need checking before processing continues.';
+      'Some covered areas need checking before processing continues.';
 
   @override
   String get spatialMaskReviewOpen => 'Check covered areas';
 
   @override
   String get spatialMaskReviewExpired =>
-      'No one checked the blurred areas in time, so this attempt was closed. Choose Retry to start a new attempt.';
+      'No one checked the covered areas in time, so this attempt was closed. Choose Retry to start a new attempt.';
 
   @override
   String get spatialMaskReviewUnsupported =>
-      'This kubus Node cannot check blurred areas yet. Update it, then try again.';
+      'This kubus Node cannot check covered areas yet. Update it, then try again.';
 
   @override
   String get spatialMaskReviewFailed =>
-      'Preparing the blurred areas for checking did not finish. Your verified files are kept, so you can retry.';
+      'Preparing the covered areas for checking did not finish. Your verified files are kept, so you can retry.';
 
   @override
   String get spatialMaskReviewIncomplete =>
-      'Some blurred areas had no decision, so processing stopped. Your verified files are kept, so you can retry.';
+      'Some covered areas had no decision, so processing stopped. Your verified files are kept, so you can retry.';
 
   @override
   String get spatialMaskReviewInvalid =>
-      'The decisions on the blurred areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.';
+      'The decisions on the covered areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.';
 
   @override
   String get spatialMaskReviewTooManyRegions =>
-      'One photo has more blurred areas than can be checked. Replace it with a clearer photo, then retry.';
+      'One photo has more covered areas than can be checked. Replace it with a clearer photo, then retry.';
 
   @override
   String get spatialMaskReviewTooLarge =>
-      'There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.';
+      'There are too many photos with covered areas to check in one go. Use fewer photos, then try again.';
 
   @override
   String get spatialFaceMaskingFailed =>
-      'Blurring the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.';
+      'Covering the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.';
 
   @override
   String get spatialMaskReviewTitle => 'Check covered areas';
@@ -19773,7 +19773,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewFaceUnconfirmed =>
-      'Some faces could not be confirmed as blurred, so processing stopped. Your verified files are kept, so you can retry.';
+      'Some faces could not be confirmed as covered, so processing stopped. Your verified files are kept, so you can retry.';
 
   @override
   String spatialSourceUsableViews(int count) {
