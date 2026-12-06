@@ -203,7 +203,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
       case 'groups':
         final communityProvider = context.read<CommunityHubProvider>();
         if (!communityProvider.groupsInitialized) {
-          await communityProvider.loadGroups();
+          await communityProvider.loadGroups(loadMore: false);
         }
         break;
       case 'art':
@@ -228,7 +228,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
         final communityProvider = context.read<CommunityHubProvider>();
         if (!communityProvider.groupsInitialized &&
             !communityProvider.groupsLoading) {
-          unawaited(communityProvider.loadGroups());
+          unawaited(communityProvider.loadGroups(loadMore: false));
         }
         break;
       case 'art':

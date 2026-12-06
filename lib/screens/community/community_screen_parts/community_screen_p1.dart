@@ -9,7 +9,11 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     _groupSearchDebounce = Timer(const Duration(milliseconds: 350), () async {
       try {
         final hub = Provider.of<CommunityHubProvider>(context, listen: false);
-        await hub.loadGroups(refresh: true, search: value.trim());
+        await hub.loadGroups(
+          refresh: true,
+          search: value.trim(),
+          loadMore: false,
+        );
       } catch (e) {
         if (kDebugMode) {
           debugPrint('CommunityScreen: failed to search community groups: $e');
@@ -24,7 +28,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       if (!force && (hub.groupsInitialized || hub.groupsLoading)) {
         return;
       }
-      await hub.loadGroups(refresh: force);
+      await hub.loadGroups(refresh: force, loadMore: false);
     } catch (e) {
       if (kDebugMode) {
         debugPrint('CommunityScreen: failed to load community groups: $e');
@@ -1176,7 +1180,10 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                     notification.metrics.maxScrollExtent - 160 &&
                 hub.hasMoreGroups &&
                 !hub.groupsLoading) {
-              hub.loadGroups(search: hub.currentGroupSearchQuery);
+              hub.loadGroups(
+                search: hub.currentGroupSearchQuery,
+                loadMore: true,
+              );
             }
             return false;
           },
@@ -1184,6 +1191,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             onRefresh: () => hub.loadGroups(
               refresh: true,
               search: hub.currentGroupSearchQuery,
+              loadMore: false,
             ),
             child: listView,
           ),
