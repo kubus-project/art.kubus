@@ -38,6 +38,7 @@ enum PendingActionTargetType {
   event,
   exhibition,
   collection,
+  institution,
   post,
   user,
   marker,
@@ -227,10 +228,7 @@ class PendingActionIntent {
   static Map<String, String> sanitizeReturnArguments(Object? raw) =>
       _sanitizeArguments(raw);
 
-  PendingActionIntent copyWith({
-    String? sessionId,
-    String? capturedByUserId,
-  }) =>
+  PendingActionIntent copyWith({String? sessionId, String? capturedByUserId}) =>
       PendingActionIntent(
         actionType: actionType,
         targetType: targetType,
@@ -283,14 +281,20 @@ class PendingActionIntent {
     final createdAt = DateTime.tryParse((json['created_at'] ?? '').toString());
     if (createdAt == null) return null;
 
-    final label =
-        _clip((json['target_label'] ?? '').toString(), _maxLabelLength);
+    final label = _clip(
+      (json['target_label'] ?? '').toString(),
+      _maxLabelLength,
+    );
     final marker = _clip((json['marker_id'] ?? '').toString(), _maxIdLength);
     final session = _clip((json['session_id'] ?? '').toString(), _maxIdLength);
-    final owner =
-        _clip((json['captured_by_user_id'] ?? '').toString(), _maxIdLength);
-    final sourceScreen =
-        _clip((json['source_screen'] ?? '').toString(), _maxLabelLength);
+    final owner = _clip(
+      (json['captured_by_user_id'] ?? '').toString(),
+      _maxIdLength,
+    );
+    final sourceScreen = _clip(
+      (json['source_screen'] ?? '').toString(),
+      _maxLabelLength,
+    );
 
     return PendingActionIntent(
       actionType: actionType,

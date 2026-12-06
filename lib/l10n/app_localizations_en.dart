@@ -461,6 +461,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Save this event to your collection';
 
   @override
+  String get activationGateSaveInstitutionTitle =>
+      'Save this institution to your collection';
+
+  @override
   String get activationGateSaveExhibitionTitle =>
       'Add this place to your collection';
 
@@ -520,6 +524,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get activationConfirmSaveEvent => 'Save this event?';
+
+  @override
+  String get activationConfirmSaveInstitution => 'Save this institution?';
 
   @override
   String get activationConfirmSaveExhibition => 'Save this place?';
@@ -5334,6 +5341,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get savedItemsInstitutionLabel => 'institutions';
+
+  @override
+  String get savedItemsInstitutionsSectionTitle => 'Saved institutions';
 
   @override
   String get savedItemsGroupLabel => 'groups';
