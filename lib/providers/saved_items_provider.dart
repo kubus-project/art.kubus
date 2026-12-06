@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/saved_item.dart';
 import '../services/account_identity.dart';
 import '../services/saved_items_repository.dart';
+import '../services/user_action_logger.dart';
 import '../utils/page_progress.dart';
 
 class SavedItemsAuthenticationRequired implements Exception {
@@ -57,6 +59,8 @@ class SavedItemsProvider extends ChangeNotifier {
   int _identityGeneration = 0;
   Future<void> _identityCleanup = Future<void>.value();
   Future<void> _persistenceTail = Future<void>.value();
+  final Map<String, _InstitutionMutationQueue> _itemMutations =
+      <String, _InstitutionMutationQueue>{};
 
   bool get isInitialized => _isInitialized;
   bool get isSyncing => _isSyncing;
@@ -486,23 +490,216 @@ class SavedItemsProvider extends ChangeNotifier {
     String? authorId,
     String? authorName,
     Map<String, dynamic> metadata = const <String, dynamic>{},
-  }) async {
-    final generation = _identityGeneration;
+  }) {
     final normalizedId = id.trim();
-    if (normalizedId.isEmpty) return;
+    if (normalizedId.isEmpty) return Future<void>.value();
 
-    if (isSaved) {
-      await saveItem(SavedItemRecord(
-        type: type,
-        id: normalizedId,
-        savedAt: timestamp ?? DateTime.now(),
+    if (type == SavedItemType.institution) {
+      return _requestInstitutionSaved(
+        normalizedId,
+        isSaved,
+        timestamp: timestamp,
         title: title,
         subtitle: subtitle,
         imageUrl: imageUrl,
         authorId: authorId,
         authorName: authorName,
         metadata: metadata,
-      ));
+      ).then((_) {});
+    }
+
+    return _performSetSaved(
+      type,
+      normalizedId,
+      isSaved,
+      rollbackOnFailure: false,
+      timestamp: timestamp,
+      title: title,
+      subtitle: subtitle,
+      imageUrl: imageUrl,
+      authorId: authorId,
+      authorName: authorName,
+      metadata: metadata,
+    );
+  }
+
+  Future<bool> _requestInstitutionSaved(
+    String normalizedId,
+    bool isSaved, {
+    DateTime? timestamp,
+    String? title,
+    String? subtitle,
+    String? imageUrl,
+    String? authorId,
+    String? authorName,
+    Map<String, dynamic> metadata = const <String, dynamic>{},
+  }) {
+    final key = '${SavedItemType.institution.storageKey}:$normalizedId';
+    final pending = _itemMutations[key];
+    if (pending != null) {
+      if (pending.activeDesired == isSaved) {
+        final queued = pending.queued;
+        if (queued != null) {
+          queued.result.complete(false);
+          pending.queued = null;
+        }
+        return pending.activeResult.future;
+      }
+
+      final queued = pending.queued;
+      if (queued != null && queued.desired == isSaved) {
+        return queued.result.future;
+      }
+      queued?.result.complete(false);
+      final result = Completer<bool>();
+      pending.queued = _QueuedInstitutionMutation(
+        desired: isSaved,
+        result: result,
+        run: () => _performSetSaved(
+          SavedItemType.institution,
+          normalizedId,
+          isSaved,
+          rollbackOnFailure: true,
+          timestamp: timestamp,
+          title: title,
+          subtitle: subtitle,
+          imageUrl: imageUrl,
+          authorId: authorId,
+          authorName: authorName,
+          metadata: metadata,
+        ),
+      );
+      return result.future;
+    }
+
+    final result = Completer<bool>();
+    final queue = _InstitutionMutationQueue(
+      identityGeneration: _identityGeneration,
+      activeDesired: isSaved,
+      activeResult: result,
+    );
+    _itemMutations[key] = queue;
+    final wasSaved = isInstitutionSaved(normalizedId);
+    unawaited(
+      _completeInstitutionMutation(
+        key: key,
+        id: normalizedId,
+        queue: queue,
+        operation: () => _performSetSaved(
+          SavedItemType.institution,
+          normalizedId,
+          isSaved,
+          rollbackOnFailure: true,
+          timestamp: timestamp,
+          title: title,
+          subtitle: subtitle,
+          imageUrl: imageUrl,
+          authorId: authorId,
+          authorName: authorName,
+          metadata: metadata,
+        ),
+        changed: wasSaved != isSaved,
+      ),
+    );
+    return result.future;
+  }
+
+  Future<void> _completeInstitutionMutation({
+    required String key,
+    required String id,
+    required _InstitutionMutationQueue queue,
+    required Future<void> Function() operation,
+    required bool changed,
+  }) async {
+    try {
+      await operation();
+      queue.activeResult.complete(changed);
+    } catch (error, stackTrace) {
+      queue.activeResult.completeError(error, stackTrace);
+    }
+
+    while (queue.queued != null) {
+      final queued = queue.queued!;
+      queue.queued = null;
+      if (!_isCurrentIdentity(queue.identityGeneration) ||
+          isInstitutionSaved(id) == queued.desired) {
+        queued.result.complete(false);
+        continue;
+      }
+
+      queue.activeDesired = queued.desired;
+      queue.activeResult = queued.result;
+      try {
+        await queued.run();
+        queued.result.complete(true);
+      } catch (error, stackTrace) {
+        queued.result.completeError(error, stackTrace);
+      }
+    }
+
+    if (identical(_itemMutations[key], queue)) {
+      _itemMutations.remove(key);
+    }
+  }
+
+  Future<void> _performSetSaved(
+    SavedItemType type,
+    String normalizedId,
+    bool isSaved, {
+    required bool rollbackOnFailure,
+    DateTime? timestamp,
+    String? title,
+    String? subtitle,
+    String? imageUrl,
+    String? authorId,
+    String? authorName,
+    Map<String, dynamic> metadata = const <String, dynamic>{},
+  }) async {
+    final generation = _identityGeneration;
+
+    if (isSaved) {
+      final previous = _itemsByType[type]![normalizedId];
+      try {
+        await saveItem(
+          SavedItemRecord(
+            type: type,
+            id: normalizedId,
+            savedAt: timestamp ?? DateTime.now(),
+            title: title,
+            subtitle: subtitle,
+            imageUrl: imageUrl,
+            authorId: authorId,
+            authorName: authorName,
+            metadata: metadata,
+          ),
+        );
+        if (type == SavedItemType.institution &&
+            previous == null &&
+            _isCurrentIdentity(generation)) {
+          await UserActionLogger.logInstitutionSave(
+            institutionId: normalizedId,
+            institutionName:
+                (title ?? '').trim().isEmpty ? normalizedId : title!.trim(),
+            place: subtitle,
+          );
+        }
+      } catch (_) {
+        if (rollbackOnFailure && _isCurrentIdentity(generation)) {
+          final bucket = _itemsByType[type]!;
+          if (previous == null) {
+            bucket.remove(normalizedId);
+          } else {
+            bucket[normalizedId] = previous;
+          }
+          notifyListeners();
+          try {
+            await _persistCurrentItems(generation);
+          } catch (_) {
+            // Preserve the original mutation error after restoring memory.
+          }
+        }
+        rethrow;
+      }
       return;
     }
 
@@ -514,181 +711,276 @@ class SavedItemsProvider extends ChangeNotifier {
       throw const SavedItemsAuthenticationRequired();
     }
 
-    final removed = _itemsByType[type]!.remove(normalizedId);
+    final bucket = _itemsByType[type]!;
+    final removed = bucket.remove(normalizedId);
     notifyListeners();
-    await _persistCurrentItems(generation);
-    if (!_isCurrentIdentity(generation)) return;
-    await _serializePersistence<void>(() async {
-      if (_isCurrentIdentity(generation)) {
-        await _repository.unsave(type, normalizedId);
+    try {
+      await _persistCurrentItems(generation);
+      if (!_isCurrentIdentity(generation)) return;
+      await _serializePersistence<void>(() async {
+        if (_isCurrentIdentity(generation)) {
+          await _repository.unsave(type, normalizedId);
+        }
+      });
+      if (!_isCurrentIdentity(generation)) return;
+      await _saveLegacyCompatKeys(generation);
+      if (removed == null) notifyListeners();
+    } catch (_) {
+      if (rollbackOnFailure &&
+          _isCurrentIdentity(generation) &&
+          removed != null) {
+        bucket[normalizedId] = removed;
+        notifyListeners();
+        try {
+          await _persistCurrentItems(generation);
+        } catch (_) {
+          // Preserve the original mutation error after restoring memory.
+        }
       }
-    });
-    if (!_isCurrentIdentity(generation)) return;
-    await _saveLegacyCompatKeys(generation);
-    if (removed == null) notifyListeners();
+      rethrow;
+    }
   }
 
   Future<void> toggleArtworkSaved(String artworkId) async {
     await setArtworkSaved(artworkId, !isArtworkSaved(artworkId));
   }
 
-  Future<void> setArtworkSaved(String artworkId, bool isSaved,
-      {DateTime? timestamp,
-      String? title,
-      String? subtitle,
-      String? imageUrl,
-      String? authorId,
-      String? authorName,
-      Map<String, dynamic> metadata = const <String, dynamic>{}}) {
-    return _setSaved(SavedItemType.artwork, artworkId, isSaved,
-        timestamp: timestamp,
-        title: title,
-        subtitle: subtitle,
-        imageUrl: imageUrl,
-        authorId: authorId,
-        authorName: authorName,
-        metadata: metadata);
+  Future<void> setArtworkSaved(
+    String artworkId,
+    bool isSaved, {
+    DateTime? timestamp,
+    String? title,
+    String? subtitle,
+    String? imageUrl,
+    String? authorId,
+    String? authorName,
+    Map<String, dynamic> metadata = const <String, dynamic>{},
+  }) {
+    return _setSaved(
+      SavedItemType.artwork,
+      artworkId,
+      isSaved,
+      timestamp: timestamp,
+      title: title,
+      subtitle: subtitle,
+      imageUrl: imageUrl,
+      authorId: authorId,
+      authorName: authorName,
+      metadata: metadata,
+    );
   }
 
   Future<void> toggleEventSaved(String eventId) async {
     await setEventSaved(eventId, !isEventSaved(eventId));
   }
 
-  Future<void> setEventSaved(String eventId, bool isSaved,
-      {DateTime? timestamp}) {
-    return _setSaved(SavedItemType.event, eventId, isSaved,
-        timestamp: timestamp);
+  Future<void> setEventSaved(
+    String eventId,
+    bool isSaved, {
+    DateTime? timestamp,
+  }) {
+    return _setSaved(
+      SavedItemType.event,
+      eventId,
+      isSaved,
+      timestamp: timestamp,
+    );
   }
 
   Future<void> toggleCollectionSaved(String collectionId) async {
     await setCollectionSaved(collectionId, !isCollectionSaved(collectionId));
   }
 
-  Future<void> setCollectionSaved(String collectionId, bool isSaved,
-      {DateTime? timestamp}) {
-    return _setSaved(SavedItemType.collection, collectionId, isSaved,
-        timestamp: timestamp);
+  Future<void> setCollectionSaved(
+    String collectionId,
+    bool isSaved, {
+    DateTime? timestamp,
+  }) {
+    return _setSaved(
+      SavedItemType.collection,
+      collectionId,
+      isSaved,
+      timestamp: timestamp,
+    );
   }
 
   Future<void> toggleExhibitionSaved(String exhibitionId) async {
     await setExhibitionSaved(exhibitionId, !isExhibitionSaved(exhibitionId));
   }
 
-  Future<void> setExhibitionSaved(String exhibitionId, bool isSaved,
-      {DateTime? timestamp}) {
-    return _setSaved(SavedItemType.exhibition, exhibitionId, isSaved,
-        timestamp: timestamp);
+  Future<void> setExhibitionSaved(
+    String exhibitionId,
+    bool isSaved, {
+    DateTime? timestamp,
+  }) {
+    return _setSaved(
+      SavedItemType.exhibition,
+      exhibitionId,
+      isSaved,
+      timestamp: timestamp,
+    );
   }
 
   Future<void> togglePostSaved(String postId) async {
     await setPostSaved(postId, !isPostSaved(postId));
   }
 
-  Future<void> setPostSaved(String postId, bool isSaved,
-      {DateTime? timestamp,
-      String? title,
-      String? subtitle,
-      String? imageUrl,
-      String? authorId,
-      String? authorName,
-      Map<String, dynamic> metadata = const <String, dynamic>{}}) {
-    return _setSaved(SavedItemType.communityPost, postId, isSaved,
-        timestamp: timestamp,
-        title: title,
-        subtitle: subtitle,
-        imageUrl: imageUrl,
-        authorId: authorId,
-        authorName: authorName,
-        metadata: metadata);
+  Future<void> setPostSaved(
+    String postId,
+    bool isSaved, {
+    DateTime? timestamp,
+    String? title,
+    String? subtitle,
+    String? imageUrl,
+    String? authorId,
+    String? authorName,
+    Map<String, dynamic> metadata = const <String, dynamic>{},
+  }) {
+    return _setSaved(
+      SavedItemType.communityPost,
+      postId,
+      isSaved,
+      timestamp: timestamp,
+      title: title,
+      subtitle: subtitle,
+      imageUrl: imageUrl,
+      authorId: authorId,
+      authorName: authorName,
+      metadata: metadata,
+    );
   }
 
   Future<void> toggleArtistSaved(String artistId) async {
     await setArtistSaved(artistId, !isArtistSaved(artistId));
   }
 
-  Future<void> setArtistSaved(String artistId, bool isSaved,
-      {DateTime? timestamp,
-      String? title,
-      String? subtitle,
-      String? imageUrl,
-      String? authorId,
-      String? authorName,
-      Map<String, dynamic> metadata = const <String, dynamic>{}}) {
-    return _setSaved(SavedItemType.artist, artistId, isSaved,
-        timestamp: timestamp,
-        title: title,
-        subtitle: subtitle,
-        imageUrl: imageUrl,
-        authorId: authorId,
-        authorName: authorName,
-        metadata: metadata);
+  Future<void> setArtistSaved(
+    String artistId,
+    bool isSaved, {
+    DateTime? timestamp,
+    String? title,
+    String? subtitle,
+    String? imageUrl,
+    String? authorId,
+    String? authorName,
+    Map<String, dynamic> metadata = const <String, dynamic>{},
+  }) {
+    return _setSaved(
+      SavedItemType.artist,
+      artistId,
+      isSaved,
+      timestamp: timestamp,
+      title: title,
+      subtitle: subtitle,
+      imageUrl: imageUrl,
+      authorId: authorId,
+      authorName: authorName,
+      metadata: metadata,
+    );
   }
 
-  Future<void> toggleInstitutionSaved(String institutionId) async {
+  Future<void> toggleInstitutionSaved(
+    String institutionId, {
+    String? title,
+    String? subtitle,
+    String? imageUrl,
+    String? authorId,
+    String? authorName,
+    Map<String, dynamic> metadata = const <String, dynamic>{},
+  }) async {
     await setInstitutionSaved(
-        institutionId, !isInstitutionSaved(institutionId));
+      institutionId,
+      !isInstitutionSaved(institutionId),
+      title: title,
+      subtitle: subtitle,
+      imageUrl: imageUrl,
+      authorId: authorId,
+      authorName: authorName,
+      metadata: metadata,
+    );
   }
 
-  Future<void> setInstitutionSaved(String institutionId, bool isSaved,
-      {DateTime? timestamp,
-      String? title,
-      String? subtitle,
-      String? imageUrl,
-      String? authorId,
-      String? authorName,
-      Map<String, dynamic> metadata = const <String, dynamic>{}}) {
-    return _setSaved(SavedItemType.institution, institutionId, isSaved,
-        timestamp: timestamp,
-        title: title,
-        subtitle: subtitle,
-        imageUrl: imageUrl,
-        authorId: authorId,
-        authorName: authorName,
-        metadata: metadata);
+  Future<void> setInstitutionSaved(
+    String institutionId,
+    bool isSaved, {
+    DateTime? timestamp,
+    String? title,
+    String? subtitle,
+    String? imageUrl,
+    String? authorId,
+    String? authorName,
+    Map<String, dynamic> metadata = const <String, dynamic>{},
+  }) {
+    return _setSaved(
+      SavedItemType.institution,
+      institutionId,
+      isSaved,
+      timestamp: timestamp,
+      title: title,
+      subtitle: subtitle,
+      imageUrl: imageUrl,
+      authorId: authorId,
+      authorName: authorName,
+      metadata: metadata,
+    );
   }
 
   Future<void> toggleGroupSaved(String groupId) async {
     await setGroupSaved(groupId, !isGroupSaved(groupId));
   }
 
-  Future<void> setGroupSaved(String groupId, bool isSaved,
-      {DateTime? timestamp,
-      String? title,
-      String? subtitle,
-      String? imageUrl,
-      String? authorId,
-      String? authorName,
-      Map<String, dynamic> metadata = const <String, dynamic>{}}) {
-    return _setSaved(SavedItemType.group, groupId, isSaved,
-        timestamp: timestamp,
-        title: title,
-        subtitle: subtitle,
-        imageUrl: imageUrl,
-        authorId: authorId,
-        authorName: authorName,
-        metadata: metadata);
+  Future<void> setGroupSaved(
+    String groupId,
+    bool isSaved, {
+    DateTime? timestamp,
+    String? title,
+    String? subtitle,
+    String? imageUrl,
+    String? authorId,
+    String? authorName,
+    Map<String, dynamic> metadata = const <String, dynamic>{},
+  }) {
+    return _setSaved(
+      SavedItemType.group,
+      groupId,
+      isSaved,
+      timestamp: timestamp,
+      title: title,
+      subtitle: subtitle,
+      imageUrl: imageUrl,
+      authorId: authorId,
+      authorName: authorName,
+      metadata: metadata,
+    );
   }
 
   Future<void> toggleMarkerSaved(String markerId) async {
     await setMarkerSaved(markerId, !isMarkerSaved(markerId));
   }
 
-  Future<void> setMarkerSaved(String markerId, bool isSaved,
-      {DateTime? timestamp,
-      String? title,
-      String? subtitle,
-      String? imageUrl,
-      String? authorId,
-      String? authorName,
-      Map<String, dynamic> metadata = const <String, dynamic>{}}) {
-    return _setSaved(SavedItemType.marker, markerId, isSaved,
-        timestamp: timestamp,
-        title: title,
-        subtitle: subtitle,
-        imageUrl: imageUrl,
-        authorId: authorId,
-        authorName: authorName,
-        metadata: metadata);
+  Future<void> setMarkerSaved(
+    String markerId,
+    bool isSaved, {
+    DateTime? timestamp,
+    String? title,
+    String? subtitle,
+    String? imageUrl,
+    String? authorId,
+    String? authorName,
+    Map<String, dynamic> metadata = const <String, dynamic>{},
+  }) {
+    return _setSaved(
+      SavedItemType.marker,
+      markerId,
+      isSaved,
+      timestamp: timestamp,
+      title: title,
+      subtitle: subtitle,
+      imageUrl: imageUrl,
+      authorId: authorId,
+      authorName: authorName,
+      metadata: metadata,
+    );
   }
 
   bool isArtworkSaved(String artworkId) =>
@@ -704,8 +996,9 @@ class SavedItemsProvider extends ChangeNotifier {
   bool isArtistSaved(String artistId) =>
       _itemsByType[SavedItemType.artist]!.containsKey(artistId.trim());
   bool isInstitutionSaved(String institutionId) =>
-      _itemsByType[SavedItemType.institution]!
-          .containsKey(institutionId.trim());
+      _itemsByType[SavedItemType.institution]!.containsKey(
+        institutionId.trim(),
+      );
   bool isGroupSaved(String groupId) =>
       _itemsByType[SavedItemType.group]!.containsKey(groupId.trim());
   bool isMarkerSaved(String markerId) =>
@@ -758,6 +1051,12 @@ class SavedItemsProvider extends ChangeNotifier {
   Future<void> removeMarker(String markerId) => setMarkerSaved(markerId, false);
   Future<void> removeItem(SavedItemType type, String id) =>
       _setSaved(type, id, false);
+
+  Future<bool> removeInstitutionItemWithResult(String institutionId) {
+    final normalizedId = institutionId.trim();
+    if (normalizedId.isEmpty) return Future<bool>.value(false);
+    return _requestInstitutionSaved(normalizedId, false);
+  }
 
   Future<void> clearAllArtworks() => _clearType(SavedItemType.artwork);
   Future<void> clearAllEvents() => _clearType(SavedItemType.event);
@@ -817,9 +1116,9 @@ class SavedItemsProvider extends ChangeNotifier {
   List<String> getSortedSavedIds({String? type}) {
     final resolvedType = SavedItemTypeX.fromStorageKey(type);
     if (resolvedType != null) {
-      return _sortedItemsForType(resolvedType)
-          .map((item) => item.id)
-          .toList(growable: false);
+      return _sortedItemsForType(
+        resolvedType,
+      ).map((item) => item.id).toList(growable: false);
     }
     return _sortedRecords().map((record) => record.id).toList(growable: false);
   }
@@ -833,10 +1132,9 @@ class SavedItemsProvider extends ChangeNotifier {
 
   Future<void> reconcileVisibleItems(Iterable<SavedItemRecord> items) async {
     final generation = _identityGeneration;
-    final visibleItems =
-        items.where((item) => item.id.trim().isNotEmpty).toList(
-              growable: false,
-            );
+    final visibleItems = items
+        .where((item) => item.id.trim().isNotEmpty)
+        .toList(growable: false);
     if (visibleItems.isEmpty) return;
     // Saved state is per account: a signed-out visitor (e.g. on a public post) has none, and the
     // endpoint would only answer 401.
@@ -909,8 +1207,10 @@ class SavedItemsProvider extends ChangeNotifier {
       if (decoded is! List) return const <SavedItemRecord>[];
       return decoded
           .whereType<Map>()
-          .map((entry) =>
-              SavedItemRecord.fromJson(Map<String, dynamic>.from(entry)))
+          .map(
+            (entry) =>
+                SavedItemRecord.fromJson(Map<String, dynamic>.from(entry)),
+          )
           .where((record) => record.id.isNotEmpty)
           .toList(growable: false);
     } catch (_) {
@@ -1073,4 +1373,29 @@ class SavedItemsProvider extends ChangeNotifier {
     });
     return records;
   }
+}
+
+class _InstitutionMutationQueue {
+  _InstitutionMutationQueue({
+    required this.identityGeneration,
+    required this.activeDesired,
+    required this.activeResult,
+  });
+
+  final int identityGeneration;
+  bool activeDesired;
+  Completer<bool> activeResult;
+  _QueuedInstitutionMutation? queued;
+}
+
+class _QueuedInstitutionMutation {
+  _QueuedInstitutionMutation({
+    required this.desired,
+    required this.result,
+    required this.run,
+  });
+
+  final bool desired;
+  final Completer<bool> result;
+  final Future<void> Function() run;
 }

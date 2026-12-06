@@ -16,15 +16,18 @@ import '../../providers/artwork_provider.dart';
 import '../../providers/collections_provider.dart';
 import '../../providers/events_provider.dart';
 import '../../providers/exhibitions_provider.dart';
+import '../../providers/institution_provider.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_navigation.dart';
+import '../../utils/institution_navigation.dart';
 import '../../providers/main_tab_provider.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/empty_state_card.dart';
+import '../../widgets/institution/institution_logo_mark.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -48,8 +51,9 @@ class SavedItemsScreen extends StatefulWidget {
 }
 
 class _SavedItemsScreenState extends State<SavedItemsScreen> {
-  final Set<SavedItemType> _expandedTypes =
-      Set<SavedItemType>.from(SavedItemType.values);
+  final Set<SavedItemType> _expandedTypes = Set<SavedItemType>.from(
+    SavedItemType.values,
+  );
   final Map<SavedItemType, int> _visibleLimitByType = {
     for (final type in SavedItemType.values) type: 50,
   };
@@ -80,16 +84,16 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
       final eventsProvider = context.read<EventsProvider>();
       final collectionsProvider = context.read<CollectionsProvider>();
       final exhibitionsProvider = context.read<ExhibitionsProvider>();
+      final institutionProvider = context.read<InstitutionProvider>();
 
       final tasks = <Future<void>>[];
 
       for (final record in savedProvider.savedArtworkItems) {
         if (artworkProvider.getArtworkById(record.id) != null) continue;
         tasks.add(
-          artworkProvider.fetchArtworkIfNeeded(record.id).then(
-                (_) {},
-                onError: (_) {},
-              ),
+          artworkProvider
+              .fetchArtworkIfNeeded(record.id)
+              .then((_) {}, onError: (_) {}),
         );
       }
 
@@ -98,33 +102,41 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
           continue;
         }
         tasks.add(
-          eventsProvider.fetchEvent(record.id).then(
-                (_) {},
-                onError: (_) {},
-              ),
+          eventsProvider.fetchEvent(record.id).then((_) {}, onError: (_) {}),
         );
       }
 
       for (final record in savedProvider.savedCollectionItems) {
         if (collectionsProvider.getCollectionById(record.id) != null) continue;
         tasks.add(
-          collectionsProvider.fetchCollection(record.id).then(
-                (_) {},
-                onError: (_) {},
-              ),
+          collectionsProvider
+              .fetchCollection(record.id)
+              .then((_) {}, onError: (_) {}),
         );
       }
 
       for (final record in savedProvider.savedExhibitionItems) {
-        if (exhibitionsProvider.exhibitions
-            .any((exhibition) => exhibition.id == record.id)) {
+        if (exhibitionsProvider.exhibitions.any(
+          (exhibition) => exhibition.id == record.id,
+        )) {
           continue;
         }
         tasks.add(
-          exhibitionsProvider.fetchExhibition(record.id).then(
-                (_) {},
-                onError: (_) {},
-              ),
+          exhibitionsProvider
+              .fetchExhibition(record.id)
+              .then((_) {}, onError: (_) {}),
+        );
+      }
+
+      for (final record in savedProvider.savedInstitutionItems) {
+        if (!InstitutionNavigation.looksLikeInstitutionRecordId(record.id) ||
+            institutionProvider.getInstitutionById(record.id) != null) {
+          continue;
+        }
+        tasks.add(
+          institutionProvider
+              .fetchInstitution(record.id)
+              .then((_) {}, onError: (_) {}),
         );
       }
 
@@ -149,7 +161,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
   int _visibleLimit(SavedItemType type) => _visibleLimitByType[type] ?? 50;
 
   Future<void> _loadMore(
-      SavedItemsProvider savedProvider, SavedItemType type) async {
+    SavedItemsProvider savedProvider,
+    SavedItemType type,
+  ) async {
     await savedProvider.loadMore(type);
     if (!mounted) return;
     setState(() {
@@ -198,6 +212,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     final eventsProvider = context.watch<EventsProvider>();
     final collectionsProvider = context.watch<CollectionsProvider>();
     final exhibitionsProvider = context.watch<ExhibitionsProvider>();
+    final institutionProvider = context.watch<InstitutionProvider>();
 
     final totalCount = savedProvider.totalSavedCount;
     final lastSaved = savedProvider.mostRecentSave;
@@ -378,21 +393,17 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
                 ),
               if (savedProvider.savedInstitutionsCount > 0)
                 _SavedItemsSection(
-                  title: l10n.savedItemsSectionTitle(
-                    _localizedTypeLabel(l10n, SavedItemType.institution),
-                  ),
+                  title: l10n.savedItemsInstitutionsSectionTitle,
                   icon: Icons.apartment_outlined,
                   accent: _accentForType(SavedItemType.institution),
                   expanded: _isExpanded(SavedItemType.institution),
                   onToggle: () => _toggleSection(SavedItemType.institution),
                   count: savedProvider.savedInstitutionsCount,
-                  child: _buildSnapshotSection(
+                  child: _buildInstitutionSection(
                     context: context,
                     l10n: l10n,
                     savedProvider: savedProvider,
-                    type: SavedItemType.institution,
-                    records: savedProvider.savedInstitutionItems,
-                    icon: Icons.apartment_outlined,
+                    institutionProvider: institutionProvider,
                   ),
                 ),
               if (savedProvider.savedGroupsCount > 0)
@@ -482,14 +493,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
             record: record,
             artwork: artworkProvider.getArtworkById(record.id),
             accent: AppColorUtils.tealAccent,
-            onTap: () => openArtwork(
-              context,
-              record.id,
-              source: 'saved_items',
-            ),
-            onRemove: () => _confirmRemoveSavedItem(
-              record: record,
-            ),
+            onTap: () => openArtwork(context, record.id, source: 'saved_items'),
+            onRemove: () => _confirmRemoveSavedItem(record: record),
           ),
       ],
       footer: _buildLoadMoreButton(
@@ -545,9 +550,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
                 ),
               );
             },
-            onRemove: () => _confirmRemoveSavedItem(
-              record: record,
-            ),
+            onRemove: () => _confirmRemoveSavedItem(record: record),
           ),
       ],
       footer: _buildLoadMoreButton(
@@ -591,15 +594,12 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => CollectionDetailScreen(
-                    collectionId: record.id,
-                  ),
+                  builder: (_) =>
+                      CollectionDetailScreen(collectionId: record.id),
                 ),
               );
             },
-            onRemove: () => _confirmRemoveSavedItem(
-              record: record,
-            ),
+            onRemove: () => _confirmRemoveSavedItem(record: record),
           ),
       ],
       footer: _buildLoadMoreButton(
@@ -655,9 +655,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
                 ),
               );
             },
-            onRemove: () => _confirmRemoveSavedItem(
-              record: record,
-            ),
+            onRemove: () => _confirmRemoveSavedItem(record: record),
           ),
       ],
       footer: _buildLoadMoreButton(
@@ -704,9 +702,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
                 ),
               );
             },
-            onRemove: () => _confirmRemoveSavedItem(
-              record: record,
-            ),
+            onRemove: () => _confirmRemoveSavedItem(record: record),
           ),
       ],
       footer: _buildLoadMoreButton(
@@ -733,6 +729,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         context: context,
         l10n: l10n,
         itemTypeLabel: _localizedTypeLabel(l10n, type),
+        type: type,
         icon: icon,
         accent: accent,
       );
@@ -760,6 +757,82 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         totalVisible: visibleRecords.length,
         totalKnown: records.length,
       ),
+    );
+  }
+
+  Widget _buildInstitutionSection({
+    required BuildContext context,
+    required AppLocalizations l10n,
+    required SavedItemsProvider savedProvider,
+    required InstitutionProvider institutionProvider,
+  }) {
+    const type = SavedItemType.institution;
+    final records = savedProvider.savedInstitutionItems;
+    if (records.isEmpty) {
+      return _buildEmptySection(
+        context: context,
+        l10n: l10n,
+        itemTypeLabel: _localizedTypeLabel(l10n, type),
+        type: type,
+        icon: Icons.apartment_outlined,
+        accent: _accentForType(type),
+      );
+    }
+
+    final visibleRecords = records.take(_visibleLimit(type)).toList();
+    return _buildTileGrid(
+      context: context,
+      children: [
+        for (final record in visibleRecords)
+          _buildInstitutionSavedTile(
+            context: context,
+            l10n: l10n,
+            record: record,
+            institutionProvider: institutionProvider,
+          ),
+      ],
+      footer: _buildLoadMoreButton(
+        l10n: l10n,
+        savedProvider: savedProvider,
+        type: type,
+        totalVisible: visibleRecords.length,
+        totalKnown: records.length,
+      ),
+    );
+  }
+
+  Widget _buildInstitutionSavedTile({
+    required BuildContext context,
+    required AppLocalizations l10n,
+    required SavedItemRecord record,
+    required InstitutionProvider institutionProvider,
+  }) {
+    final institution = institutionProvider.getInstitutionById(record.id);
+    final institutionName = institution?.name.trim();
+    final title = institutionName?.isNotEmpty == true
+        ? institutionName!
+        : (record.title ?? '').trim().isNotEmpty
+            ? record.title!.trim()
+            : l10n.savedItemsPlaceholderTitle;
+    final address = institution?.address.trim();
+    final subtitle = address?.isNotEmpty == true
+        ? address!
+        : (record.subtitle ?? '').trim().isNotEmpty
+            ? record.subtitle!.trim()
+            : l10n.commonInstitution;
+    final imageUrl = MediaUrlResolver.resolveDisplayUrl(
+      institution?.thumbnailRef ?? record.imageUrl,
+    );
+
+    return _InstitutionSavedTile(
+      l10n: l10n,
+      title: title,
+      subtitle: subtitle,
+      imageUrl: imageUrl,
+      accent: _accentForType(SavedItemType.institution),
+      savedAt: _formatTimestamp(l10n, record.savedAt),
+      onTap: () => _openInstitutionRecord(record, title),
+      onRemove: () => _confirmRemoveSavedItem(record: record),
     );
   }
 
@@ -823,21 +896,40 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
       Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => PostDetailScreen(postId: record.id)),
       );
+    } else if (record.type == SavedItemType.institution) {
+      _openInstitutionRecord(
+        record,
+        record.title ??
+            AppLocalizations.of(context)!.savedItemsPlaceholderTitle,
+      );
     }
+  }
+
+  Future<void> _openInstitutionRecord(SavedItemRecord record, String title) {
+    return InstitutionNavigation.open(
+      context,
+      institutionId: record.id,
+      title: title,
+    );
   }
 
   Widget _buildEmptySection({
     required BuildContext context,
     required AppLocalizations l10n,
     required String itemTypeLabel,
+    SavedItemType? type,
     required IconData icon,
     required Color accent,
   }) {
     return _GlassEmptyState(
       icon: icon,
       accent: accent,
-      title: l10n.savedItemsEmptySectionTitle(itemTypeLabel),
-      description: l10n.savedItemsEmptySectionDescription(itemTypeLabel),
+      title: type == SavedItemType.institution
+          ? l10n.savedItemsEmptyInstitutionsTitle
+          : l10n.savedItemsEmptySectionTitle(itemTypeLabel),
+      description: type == SavedItemType.institution
+          ? l10n.savedItemsEmptyInstitutionsDescription
+          : l10n.savedItemsEmptySectionDescription(itemTypeLabel),
     );
   }
 
@@ -887,7 +979,15 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     SavedItemRecord record,
   ) async {
     try {
-      await savedProvider.removeItem(record.type, record.id);
+      var removed = true;
+      if (record.type == SavedItemType.institution) {
+        removed = await savedProvider.removeInstitutionItemWithResult(
+          record.id,
+        );
+      } else {
+        await savedProvider.removeItem(record.type, record.id);
+      }
+      if (!removed) return;
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -1204,8 +1304,10 @@ class _SavedItemTile extends StatelessWidget {
                   color: roles.foregroundMuted,
                   onPressed: onRemove,
                   tooltip: l10n.commonRemove,
-                  constraints:
-                      const BoxConstraints(minWidth: 44, minHeight: 44),
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
                 );
               }
 
@@ -1291,8 +1393,9 @@ class _ArtworkSavedTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final resolvedArtwork = artwork;
     final savedAt = record.savedAt;
-    final coverUrl =
-        ArtworkMediaResolver.resolveCover(artwork: resolvedArtwork);
+    final coverUrl = ArtworkMediaResolver.resolveCover(
+      artwork: resolvedArtwork,
+    );
     final artworkTitle = (resolvedArtwork?.title ?? '').trim();
     final title = artworkTitle.isNotEmpty
         ? artworkTitle
@@ -1346,8 +1449,9 @@ class _EventSavedTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resolvedEvent = event;
-    final coverUrl =
-        MediaUrlResolver.resolveDisplayUrl(resolvedEvent?.coverUrl);
+    final coverUrl = MediaUrlResolver.resolveDisplayUrl(
+      resolvedEvent?.coverUrl,
+    );
     final eventTitle = (resolvedEvent?.title ?? '').trim();
     final title =
         eventTitle.isNotEmpty ? eventTitle : l10n.savedItemsPlaceholderTitle;
@@ -1381,14 +1485,16 @@ class _EventSavedTile extends StatelessWidget {
     }
     if (event.startsAt != null) {
       pieces.add(
-        DateFormat.yMMMd(AppLocalizations.of(context)!.localeName)
-            .format(event.startsAt!.toLocal()),
+        DateFormat.yMMMd(
+          AppLocalizations.of(context)!.localeName,
+        ).format(event.startsAt!.toLocal()),
       );
     }
     if (event.endsAt != null) {
       pieces.add(
-        DateFormat.yMMMd(AppLocalizations.of(context)!.localeName)
-            .format(event.endsAt!.toLocal()),
+        DateFormat.yMMMd(
+          AppLocalizations.of(context)!.localeName,
+        ).format(event.endsAt!.toLocal()),
       );
     }
 
@@ -1424,8 +1530,9 @@ class _CollectionSavedTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final coverUrl =
-        MediaUrlResolver.resolveDisplayUrl(collection?.thumbnailUrl);
+    final coverUrl = MediaUrlResolver.resolveDisplayUrl(
+      collection?.thumbnailUrl,
+    );
     final collectionRecord = collection;
     final collectionName = (collectionRecord?.name ?? '').trim();
     final title = collectionName.isNotEmpty
@@ -1514,8 +1621,9 @@ class _ExhibitionSavedTile extends StatelessWidget {
 
     final locale = AppLocalizations.of(context)!.localeName;
     if (exhibition.startsAt != null) {
-      pieces
-          .add(DateFormat.yMMMd(locale).format(exhibition.startsAt!.toLocal()));
+      pieces.add(
+        DateFormat.yMMMd(locale).format(exhibition.startsAt!.toLocal()),
+      );
     }
     if (exhibition.endsAt != null) {
       pieces.add(DateFormat.yMMMd(locale).format(exhibition.endsAt!.toLocal()));
@@ -1655,6 +1763,57 @@ class _SnapshotSavedTile extends StatelessWidget {
   }
 }
 
+class _InstitutionSavedTile extends StatelessWidget {
+  const _InstitutionSavedTile({
+    required this.l10n,
+    required this.title,
+    required this.subtitle,
+    required this.imageUrl,
+    required this.accent,
+    required this.savedAt,
+    required this.onTap,
+    required this.onRemove,
+  });
+
+  final AppLocalizations l10n;
+  final String title;
+  final String subtitle;
+  final String? imageUrl;
+  final Color accent;
+  final String savedAt;
+  final VoidCallback onTap;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return _SavedItemTile(
+      l10n: l10n,
+      title: title,
+      subtitle: subtitle,
+      savedAt: savedAt,
+      accent: accent,
+      onTap: onTap,
+      onRemove: onRemove,
+      leadingBuilder: (size) {
+        final image = imageUrl;
+        if (image == null || image.isEmpty) {
+          return _MediaThumbnail(
+            accent: accent,
+            imageUrl: null,
+            icon: Icons.apartment_outlined,
+            size: size,
+          );
+        }
+        return InstitutionLogoMark(
+          imageUrl: image,
+          size: size,
+          semanticLabel: title,
+        );
+      },
+    );
+  }
+}
+
 class _MediaThumbnail extends StatelessWidget {
   const _MediaThumbnail({
     required this.accent,
@@ -1757,8 +1916,9 @@ class _GlassEmptyState extends StatelessWidget {
                 ),
                 Text(
                   description,
-                  style: textTheme.bodySmall
-                      ?.copyWith(color: roles.foregroundMuted),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: roles.foregroundMuted,
+                  ),
                 ),
               ],
             ),

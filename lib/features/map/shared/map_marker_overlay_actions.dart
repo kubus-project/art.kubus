@@ -14,6 +14,7 @@ import '../../../providers/saved_items_provider.dart';
 import '../../../services/contextual_auth_gate.dart';
 import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart';
+import '../../../utils/institution_saved_action.dart';
 import '../../../utils/map_destination_actions.dart';
 import '../../../widgets/common/kubus_marker_overlay_card.dart';
 import 'map_marker_overlay_presentation.dart';
@@ -38,6 +39,11 @@ bool markerOverlayHasSecondaryActions({
   bool canClaimStreetArt = false,
 }) {
   if (markerOverlayHasDirections(marker)) return true;
+  if (resolveMarkerOverlayLinkedSubjectKind(marker) ==
+          MapMarkerOverlayLinkedSubjectKind.institution &&
+      (marker.subjectId ?? '').trim().isNotEmpty) {
+    return true;
+  }
   if (canClaimStreetArt &&
       AppConfig.isFeatureEnabled('streetArtClaims') &&
       marker.type == ArtMarkerType.streetArt &&
@@ -70,6 +76,8 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
   // public marker route, so a visitor who authenticates mid-action lands back
   // on the overlay they were looking at.
   final markerReturnRoute = '/m/${Uri.encodeComponent(marker.id)}';
+  final isInstitution = resolveMarkerOverlayLinkedSubjectKind(marker) ==
+      MapMarkerOverlayLinkedSubjectKind.institution;
 
   final canShowClaimAction = AppConfig.isFeatureEnabled('streetArtClaims') &&
       marker.type == ArtMarkerType.streetArt &&
@@ -115,6 +123,8 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
         activeColor: baseColor,
         tooltip: l10n.commonGetDirections,
         semanticsLabel: l10n.artDetailNavigateToTitle(title),
+        flex: isInstitution ? 2 : 1,
+        showLabelWhenCompact: isInstitution,
         onTap: () => unawaited(destination.showNavigationOptions(context)),
       ),
     );
@@ -228,6 +238,48 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
         },
       ),
     ]);
+    return actions;
+  }
+
+  if (isInstitution) {
+    final institutionId = (marker.subjectId ?? '').trim();
+    if (institutionId.isEmpty) return actions;
+
+    final isSaved = savedItemsProvider.isInstitutionSaved(institutionId);
+    final institutionTitle = (marker.subjectTitle ?? marker.name).trim();
+    final institutionSubtitle =
+        (marker.subjectSubtitle ?? marker.locationName ?? '').trim();
+    actions.add(
+      MarkerOverlayActionSpec(
+        icon: isSaved ? Icons.bookmark : Icons.bookmark_border,
+        label: isSaved ? l10n.commonSavedToast : l10n.commonSave,
+        isActive: isSaved,
+        activeColor: baseColor,
+        tooltip: isSaved
+            ? l10n.institutionRemoveSavedActionTooltip
+            : l10n.institutionSaveActionTooltip,
+        id: 'marker_institution_save',
+        semanticsLabel: isSaved
+            ? l10n.institutionRemoveSavedActionTooltip
+            : l10n.institutionSaveActionTooltip,
+        semanticsContainer: true,
+        onTap: () {
+          unawaited(() async {
+            final changed = await toggleInstitutionSavedWithAuth(
+              context,
+              institutionId: institutionId,
+              title: institutionTitle,
+              subtitle:
+                  institutionSubtitle.isEmpty ? null : institutionSubtitle,
+              imageUrl: marker.coverImageUrl,
+              returnRoute: markerReturnRoute,
+              sourceScreen: sourceScreen,
+            );
+            if (changed) onEngagementChanged?.call();
+          }());
+        },
+      ),
+    );
     return actions;
   }
 
