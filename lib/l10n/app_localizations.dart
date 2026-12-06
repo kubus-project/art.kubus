@@ -64,7 +64,9 @@ import 'app_localizations_sl.dart';
 abstract class AppLocalizations {
   AppLocalizations(String locale) : localeName = _supportedLocaleName(locale);
 
-  // Keep this guard after `flutter gen-l10n` regenerates this file.
+  // Keep this guard after `flutter gen-l10n`: the generator's default locale
+  // normalization does not trim input or fall back to the app's supported
+  // locales, and this constructor is used directly by non-widget callers.
   static String _supportedLocaleName(String locale) {
     final normalizedLocale = intl.Intl.canonicalizedLocale(locale.trim());
     return switch (normalizedLocale) {
