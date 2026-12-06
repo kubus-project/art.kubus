@@ -19739,7 +19739,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialReconstructionPreparing =>
-      'Pripravljamo tvoje fotografije in posnetke: zamegljujemo obraze in določamo položaje kamere.';
+      'Pripravljamo tvoje fotografije in posnetke: zakrivamo obraze in določamo položaje kamere.';
 
   @override
   String get spatialReconstructionWaiting =>
@@ -19779,42 +19779,42 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewAwaiting =>
-      'Preden se obdelava nadaljuje, je treba preveriti zamegljena območja.';
+      'Preden se obdelava nadaljuje, je treba preveriti zakrita območja.';
 
   @override
   String get spatialMaskReviewOpen => 'Preveri zakrita območja';
 
   @override
   String get spatialMaskReviewExpired =>
-      'Zamegljena območja niso bila pravočasno pregledana, zato se je ta poskus končal. Za nov poskus izberi možnost Poskusi znova.';
+      'Zakrita območja niso bila pravočasno pregledana, zato se je ta poskus končal. Za nov poskus izberi možnost Poskusi znova.';
 
   @override
   String get spatialMaskReviewUnsupported =>
-      'To vozlišče kubus Node še ne podpira pregleda zamegljenih območij. Posodobi ga in poskusi znova.';
+      'To vozlišče kubus Node še ne podpira pregleda zakritih območij. Posodobi ga in poskusi znova.';
 
   @override
   String get spatialMaskReviewFailed =>
-      'Priprava zamegljenih območij za pregled ni uspela. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Priprava zakritih območij za pregled ni uspela. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String get spatialMaskReviewIncomplete =>
-      'Pri nekaterih zamegljenih območjih ni bilo odločitve, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Pri nekaterih zakritih območjih ni bilo odločitve, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String get spatialMaskReviewInvalid =>
-      'Odločitev o zamegljenih območjih ni bilo mogoče upoštevati, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Odločitev o zakritih območjih ni bilo mogoče upoštevati, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String get spatialMaskReviewTooManyRegions =>
-      'Ena fotografija ima več zamegljenih območij, kot jih je mogoče pregledati. Zamenjaj jo z jasnejšo in poskusi znova.';
+      'Ena fotografija ima več zakritih območij, kot jih je mogoče pregledati. Zamenjaj jo z jasnejšo in poskusi znova.';
 
   @override
   String get spatialMaskReviewTooLarge =>
-      'Fotografij z zamegljenimi območji je preveč, da bi jih bilo mogoče pregledati naenkrat. Uporabi manj fotografij in poskusi znova.';
+      'Fotografij z zakritimi območji je preveč, da bi jih bilo mogoče pregledati naenkrat. Uporabi manj fotografij in poskusi znova.';
 
   @override
   String get spatialFaceMaskingFailed =>
-      'Zamegljevanje obrazov na tem zajemu ni uspelo, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Zakrivanje obrazov na tem zajemu ni uspelo, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String get spatialMaskReviewTitle => 'Preveri zakrita območja';
@@ -19974,7 +19974,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewFaceUnconfirmed =>
-      'Pri nekaterih obrazih ni bilo mogoče potrditi, da so zamegljeni, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Pri nekaterih obrazih ni bilo mogoče potrditi, da so zakriti, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String spatialSourceUsableViews(int count) {
