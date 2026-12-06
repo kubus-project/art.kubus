@@ -560,6 +560,7 @@ class ProfilePackageController extends ChangeNotifier {
     final session = _postsSession.start();
     _loadMorePostsRequest = null;
     _postsLoading = true;
+    _loadingMore = false;
     _postsError = null;
     _currentPage = 1;
     _postsProgress = const PageProgress();
@@ -645,7 +646,12 @@ class ProfilePackageController extends ChangeNotifier {
     String? errorMessage,
   }) {
     final currentUser = user;
-    if (currentUser == null || isLastPage) return Future<void>.value();
+    if (currentUser == null ||
+        _postsLoading ||
+        _loadPostsRequest != null ||
+        isLastPage) {
+      return Future<void>.value();
+    }
     final running = _loadMorePostsRequest;
     if (running != null) return running;
     final session = _postsSession.current;

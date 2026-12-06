@@ -225,6 +225,7 @@ void main() {
     stalePage.complete(_posts('stale', 20));
     await staleLoad;
 
+    expect(controller.loadingMore, isFalse);
     expect(controller.posts.map((post) => post.id),
         _posts('refreshed', 20).map((post) => post.id));
     expect(controller.currentPage, 1);
@@ -234,6 +235,34 @@ void main() {
       ...List<String>.generate(20, (index) => 'refreshed-$index'),
       ...List<String>.generate(20, (index) => 'next-$index'),
     ]);
+  });
+
+  test('load more waits until the first profile-post page has landed',
+      () async {
+    final firstPage = Completer<List<CommunityPost>>();
+    final api = _ProfilePostsApi(<Object>[
+      firstPage.future,
+      _posts('next', 20),
+    ]);
+    final controller = ProfilePackageController(
+      walletAddress: 'profile-wallet',
+      backendApiService: api,
+    )..applyCritical(_criticalProfile());
+    addTearDown(controller.dispose);
+
+    final firstLoad = controller.loadPosts();
+    await Future<void>.delayed(Duration.zero);
+    await controller.loadMorePosts();
+    expect(api.requestedPages, <int>[1]);
+
+    firstPage.complete(_posts('first', 20));
+    await firstLoad;
+    expect(controller.currentPage, 1);
+    await controller.loadMorePosts();
+
+    expect(api.requestedPages, <int>[1, 2]);
+    expect(controller.posts, hasLength(40));
+    expect(controller.posts.last.id, 'next-19');
   });
 
   test('overlapping profile-post load more calls share the in-flight page',
