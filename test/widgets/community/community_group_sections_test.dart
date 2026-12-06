@@ -140,7 +140,7 @@ void main() {
     final hub = CommunityHubProvider(
       apiService: BackendApiService()..setHttpClient(client),
     );
-    await hub.loadGroups();
+    await hub.loadGroups(loadMore: false);
     return hub;
   }
 

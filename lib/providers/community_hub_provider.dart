@@ -124,7 +124,12 @@ class CommunityHubProvider extends ChangeNotifier {
       .where((g) => g.isPublic && !g.isMember && !g.isOwner)
       .toList(growable: false);
 
-  Future<void> loadGroups({bool refresh = false, String? search}) {
+  /// Loads a group page; [loadMore] is true only for pagination intent.
+  Future<void> loadGroups({
+    required bool loadMore,
+    bool refresh = false,
+    String? search,
+  }) {
     final normalizedSearch = search?.trim() ?? _groupsRequestedSearch;
     final shouldReset = refresh || normalizedSearch != _groupsRequestedSearch;
     final targetPage = shouldReset ? 1 : _nextGroupsPage;
@@ -132,7 +137,7 @@ class CommunityHubProvider extends ChangeNotifier {
     if (running != null &&
         _groupsRequestPage == targetPage &&
         _groupsRequestedSearch == normalizedSearch) {
-      if (!refresh && targetPage == 1) {
+      if (loadMore && !refresh && targetPage == 1) {
         _groupsSession.markLoadMorePending();
       }
       return running;
@@ -169,7 +174,7 @@ class CommunityHubProvider extends ChangeNotifier {
           _groupsError == null &&
           _groupsProgress.hasMore &&
           _groupsRequestedSearch == normalizedSearch) {
-        await loadGroups(search: normalizedSearch);
+        await loadGroups(search: normalizedSearch, loadMore: true);
       }
     });
     _groupsRequest = request;
@@ -380,11 +385,16 @@ class CommunityHubProvider extends ChangeNotifier {
       _groupPostsProgress[groupId]?.hasMore ?? true;
   String? groupPostsError(String groupId) => _groupPostsError[groupId];
 
-  Future<void> loadGroupPosts(String groupId, {bool refresh = false}) {
+  /// Loads a group's post page; [loadMore] is true only for pagination intent.
+  Future<void> loadGroupPosts(
+    String groupId, {
+    required bool loadMore,
+    bool refresh = false,
+  }) {
     final running = _groupPostsRequests[groupId];
     final targetPage = refresh ? 1 : (_groupPostsPage[groupId] ?? 1);
     if (running != null && _groupPostsRequestPages[groupId] == targetPage) {
-      if (!refresh && targetPage == 1) {
+      if (loadMore && !refresh && targetPage == 1) {
         _groupPostsSessions[groupId]?.markLoadMorePending();
       }
       return running;
@@ -422,7 +432,7 @@ class CommunityHubProvider extends ChangeNotifier {
       if (pending &&
           _groupPostsError[groupId] == null &&
           (_groupPostsProgress[groupId]?.hasMore ?? false)) {
-        await loadGroupPosts(groupId);
+        await loadGroupPosts(groupId, loadMore: true);
       }
     });
     _groupPostsRequests[groupId] = request;
@@ -601,12 +611,14 @@ class CommunityHubProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Loads an art-feed page; [loadMore] is true only for pagination intent.
   Future<void> loadArtFeed({
     required double latitude,
     required double longitude,
     double radiusKm = 3,
     int limit = 20,
     String sort = 'hybrid',
+    required bool loadMore,
     bool refresh = false,
   }) {
     final pageSize = limit > 0 ? limit : _artFeedPageSize;
@@ -622,7 +634,7 @@ class CommunityHubProvider extends ChangeNotifier {
     if (running != null &&
         _artFeedRequestPage == targetPage &&
         !filtersChanged) {
-      if (!refresh && targetPage == 1) {
+      if (loadMore && !refresh && targetPage == 1) {
         _artFeedSession.markLoadMorePending();
       }
       return running;
@@ -668,6 +680,7 @@ class CommunityHubProvider extends ChangeNotifier {
           radiusKm: radiusKm,
           limit: pageSize,
           sort: sort,
+          loadMore: true,
         );
       }
     });
