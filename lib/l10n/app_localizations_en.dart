@@ -461,6 +461,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Save this event to your collection';
 
   @override
+  String get activationGateSaveInstitutionTitle =>
+      'Save this institution to your collection';
+
+  @override
   String get activationGateSaveExhibitionTitle =>
       'Add this place to your collection';
 
@@ -520,6 +524,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get activationConfirmSaveEvent => 'Save this event?';
+
+  @override
+  String get activationConfirmSaveInstitution => 'Save this institution?';
 
   @override
   String get activationConfirmSaveExhibition => 'Save this place?';
@@ -619,6 +626,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonSavedToast => 'Saved';
+
+  @override
+  String get institutionSaveActionTooltip => 'Save institution';
+
+  @override
+  String get institutionRemoveSavedActionTooltip =>
+      'Remove institution from saved items';
 
   @override
   String get supportTicketSubmittedToast => 'Support request sent.';
@@ -5336,6 +5350,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get savedItemsInstitutionLabel => 'institutions';
+
+  @override
+  String get savedItemsInstitutionsSectionTitle => 'Saved institutions';
 
   @override
   String get savedItemsGroupLabel => 'groups';
@@ -14067,7 +14084,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get savedItemsSummarySubtitleEmpty =>
-      'Bookmark artworks, events, collections, exhibitions, and posts to keep them here.';
+      'Save artworks, institutions and other items to find them here later.';
 
   @override
   String get savedItemsEmptyLibraryTitle => 'Nothing saved yet';
@@ -14099,7 +14116,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get savedItemsClearAllDialogMessage =>
-      'This removes every saved item from this device. You can save them again later.';
+      'You can save these items again later.';
 
   @override
   String get savedItemsClearAllDialogAction => 'Clear all';
@@ -14139,6 +14156,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String savedItemsEmptySectionDescription(Object itemType) {
     return 'Bookmark $itemType to keep it here.';
   }
+
+  @override
+  String get savedItemsEmptyInstitutionsTitle => 'No saved institutions yet';
+
+  @override
+  String get savedItemsEmptyInstitutionsDescription =>
+      'Save institutions to find them here later.';
 
   @override
   String get savedItemsPlaceholderTitle => 'Saved item';
