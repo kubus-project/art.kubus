@@ -464,6 +464,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get activationGateSaveEventTitle => 'Shrani ta dogodek v svojo zbirko';
 
   @override
+  String get activationGateSaveInstitutionTitle =>
+      'Shrani to institucijo v svojo zbirko';
+
+  @override
   String get activationGateSaveExhibitionTitle =>
       'Dodaj ta kraj v svojo zbirko';
 
@@ -522,6 +526,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get activationConfirmSaveEvent => 'Želiš shraniti ta dogodek?';
+
+  @override
+  String get activationConfirmSaveInstitution =>
+      'Želiš shraniti to institucijo?';
 
   @override
   String get activationConfirmSaveExhibition => 'Želiš shraniti ta kraj?';
@@ -619,6 +627,13 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get commonSavedToast => 'Shranjeno';
+
+  @override
+  String get institutionSaveActionTooltip => 'Shrani institucijo';
+
+  @override
+  String get institutionRemoveSavedActionTooltip =>
+      'Odstrani institucijo iz shranjenih vsebin';
 
   @override
   String get supportTicketSubmittedToast => 'Zahteva za podporo je poslana.';
@@ -5385,6 +5400,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get savedItemsInstitutionLabel => 'institucije';
+
+  @override
+  String get savedItemsInstitutionsSectionTitle => 'Shranjene institucije';
 
   @override
   String get savedItemsGroupLabel => 'skupine';
@@ -14217,13 +14235,13 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get savedItemsSummarySubtitleEmpty =>
-      'Dodaj umetnine, dogodke, zbirke, razstave in objave, da ostanejo tukaj.';
+      'Shrani umetnine, institucije in druge vsebine, da jih pozneje najdeš na enem mestu.';
 
   @override
-  String get savedItemsEmptyLibraryTitle => 'Ničesar še niste shranili';
+  String get savedItemsEmptyLibraryTitle => 'Tu še ni shranjenih vsebin';
 
   @override
-  String get savedItemsLibraryNotion => 'Vaša knjižnica';
+  String get savedItemsLibraryNotion => 'Tvoja knjižnica';
 
   @override
   String savedItemsSummarySubtitleLastSaved(Object timestamp) {
@@ -14251,7 +14269,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get savedItemsClearAllDialogMessage =>
-      'To odstrani vse shranjene vsebine iz te naprave. Kasneje jih lahko znova shraniš.';
+      'Te vsebine lahko pozneje znova shraniš.';
 
   @override
   String get savedItemsClearAllDialogAction => 'Počisti vse';
@@ -14291,6 +14309,13 @@ class AppLocalizationsSl extends AppLocalizations {
   String savedItemsEmptySectionDescription(Object itemType) {
     return 'Shrani $itemType, da ostanejo tukaj.';
   }
+
+  @override
+  String get savedItemsEmptyInstitutionsTitle => 'Ni še shranjenih institucij';
+
+  @override
+  String get savedItemsEmptyInstitutionsDescription =>
+      'Shrani institucije, da jih pozneje najdeš na enem mestu.';
 
   @override
   String get savedItemsPlaceholderTitle => 'Shranjen element';

@@ -39,22 +39,25 @@ void main() {
         isFalse,
       );
       expect(
-          PendingActionIntent.isSafeInternalRoute('//evil.example'), isFalse);
+        PendingActionIntent.isSafeInternalRoute('//evil.example'),
+        isFalse,
+      );
       expect(
         PendingActionIntent.isSafeInternalRoute('javascript:alert(1)'),
         isFalse,
       );
       expect(
-          PendingActionIntent.isSafeInternalRoute(r'/\evil.example'), isFalse);
-      expect(PendingActionIntent.isSafeInternalRoute('/../../etc/passwd'),
-          isFalse);
+        PendingActionIntent.isSafeInternalRoute(r'/\evil.example'),
+        isFalse,
+      );
+      expect(
+        PendingActionIntent.isSafeInternalRoute('/../../etc/passwd'),
+        isFalse,
+      );
       expect(PendingActionIntent.isSafeInternalRoute('map'), isFalse);
       expect(PendingActionIntent.isSafeInternalRoute(''), isFalse);
       expect(PendingActionIntent.isSafeInternalRoute(null), isFalse);
-      expect(
-        PendingActionIntent.isSafeInternalRoute('/${'x' * 400}'),
-        isFalse,
-      );
+      expect(PendingActionIntent.isSafeInternalRoute('/${'x' * 400}'), isFalse);
     });
 
     test('rejects control characters browsers strip from URLs', () {
@@ -75,14 +78,22 @@ void main() {
     });
 
     test('rejects percent-encoded separators and traversal', () {
-      expect(PendingActionIntent.isSafeInternalRoute('/%2F%2Fevil.example'),
-          isFalse);
-      expect(PendingActionIntent.isSafeInternalRoute('/%5C%5Cevil.example'),
-          isFalse);
       expect(
-          PendingActionIntent.isSafeInternalRoute('/%2e%2e/secret'), isFalse);
+        PendingActionIntent.isSafeInternalRoute('/%2F%2Fevil.example'),
+        isFalse,
+      );
       expect(
-          PendingActionIntent.isSafeInternalRoute('/%2E%2E/secret'), isFalse);
+        PendingActionIntent.isSafeInternalRoute('/%5C%5Cevil.example'),
+        isFalse,
+      );
+      expect(
+        PendingActionIntent.isSafeInternalRoute('/%2e%2e/secret'),
+        isFalse,
+      );
+      expect(
+        PendingActionIntent.isSafeInternalRoute('/%2E%2E/secret'),
+        isFalse,
+      );
     });
 
     test('rejects a colon in the first segment', () {
@@ -147,6 +158,24 @@ void main() {
       expect(decoded.targetType, PendingActionTargetType.collection);
       expect(decoded.targetId, 'collection-1');
       expect(decoded.returnRoute, '/en/collections/collection-1');
+    });
+
+    test('round-trips an institution save action through storage', () {
+      final intent = PendingActionIntent.create(
+        actionType: PendingActionType.save,
+        targetType: PendingActionTargetType.institution,
+        targetId: 'fake-institution-1',
+        targetLabel: 'Synthetic Museum',
+        returnRoute: '/en/institutions/fake-institution-1',
+        sourceScreen: 'institution_detail',
+      )!;
+
+      final decoded = PendingActionIntent.decode(intent.encode())!;
+
+      expect(decoded.targetType, PendingActionTargetType.institution);
+      expect(decoded.targetId, 'fake-institution-1');
+      expect(decoded.targetLabel, 'Synthetic Museum');
+      expect(decoded.returnRoute, '/en/institutions/fake-institution-1');
     });
 
     test('round-trips through storage', () {
@@ -222,15 +251,17 @@ void main() {
       for (final key in json.keys) {
         expect(
           key,
-          isNot(anyOf(
-            contains('password'),
-            contains('token'),
-            contains('secret'),
-            contains('mnemonic'),
-            contains('email'),
-            contains('lat'),
-            contains('lng'),
-          )),
+          isNot(
+            anyOf(
+              contains('password'),
+              contains('token'),
+              contains('secret'),
+              contains('mnemonic'),
+              contains('email'),
+              contains('lat'),
+              contains('lng'),
+            ),
+          ),
         );
       }
     });
@@ -249,7 +280,9 @@ void main() {
       // A guest intent has no account to pin it to, so the TTL is its only
       // bound against a stranger picking the device up later.
       expect(
-          PendingActionIntent.ttl, lessThanOrEqualTo(const Duration(hours: 4)));
+        PendingActionIntent.ttl,
+        lessThanOrEqualTo(const Duration(hours: 4)),
+      );
     });
 
     test('expires after the TTL', () {
