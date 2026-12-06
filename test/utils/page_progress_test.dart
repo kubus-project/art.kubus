@@ -1,0 +1,114 @@
+import 'package:art_kubus/utils/page_progress.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('an empty page ends the list', () {
+    final progress = const PageProgress().afterPage(
+      succeeded: true,
+      returnedCount: 0,
+      newItemCount: 0,
+      pageSize: 20,
+    );
+
+    expect(progress.hasMore, isFalse);
+  });
+
+  test('a page with no new rows ends the list', () {
+    final progress = const PageProgress().afterPage(
+      succeeded: true,
+      returnedCount: 20,
+      newItemCount: 0,
+      pageSize: 20,
+    );
+
+    expect(progress.hasMore, isFalse);
+  });
+
+  test('a short page ends the list', () {
+    final progress = const PageProgress().afterPage(
+      succeeded: true,
+      returnedCount: 7,
+      newItemCount: 7,
+      pageSize: 20,
+    );
+
+    expect(progress.hasMore, isFalse);
+  });
+
+  test('a server no-more answer ends the list', () {
+    final progress = const PageProgress().afterPage(
+      succeeded: true,
+      returnedCount: 20,
+      newItemCount: 20,
+      pageSize: 20,
+      serverHasMore: false,
+    );
+
+    expect(progress.hasMore, isFalse);
+  });
+
+  test('a total larger than returned rows cannot keep an empty page alive', () {
+    final first = const PageProgress().afterPage(
+      succeeded: true,
+      returnedCount: 20,
+      newItemCount: 20,
+      pageSize: 20,
+      total: 40,
+    );
+    final empty = first.afterPage(
+      succeeded: true,
+      returnedCount: 0,
+      newItemCount: 0,
+      pageSize: 20,
+      total: 40,
+    );
+
+    expect(first.hasMore, isTrue);
+    expect(empty.hasMore, isFalse);
+  });
+
+  test('a missing total allows a full page to continue', () {
+    final progress = const PageProgress().afterPage(
+      succeeded: true,
+      returnedCount: 20,
+      newItemCount: 20,
+      pageSize: 20,
+    );
+
+    expect(progress.hasMore, isTrue);
+  });
+
+  test('a reached total can end a full page early', () {
+    final progress = const PageProgress(consumedCount: 20).afterPage(
+      succeeded: true,
+      returnedCount: 20,
+      newItemCount: 20,
+      pageSize: 20,
+      total: 40,
+    );
+
+    expect(progress.hasMore, isFalse);
+    expect(progress.consumedCount, 40);
+  });
+
+  test('a failed request preserves progress for retry', () {
+    final progress = const PageProgress(consumedCount: 20).afterPage(
+      succeeded: false,
+      returnedCount: 0,
+      newItemCount: 0,
+      pageSize: 20,
+    );
+
+    expect(progress.hasMore, isTrue);
+    expect(progress.consumedCount, 20);
+  });
+
+  test('a new session resets progress', () {
+    const progress = PageProgress(hasMore: false, consumedCount: 80);
+    const reset = PageProgress();
+
+    expect(progress.hasMore, isFalse);
+    expect(reset.hasMore, isTrue);
+    expect(reset.consumedCount, 0);
+  });
+}
