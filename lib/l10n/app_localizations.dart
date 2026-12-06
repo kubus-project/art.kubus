@@ -831,6 +831,12 @@ abstract class AppLocalizations {
   /// **'Save this event to your collection'**
   String get activationGateSaveEventTitle;
 
+  /// No description provided for @activationGateSaveInstitutionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this institution to your collection'**
+  String get activationGateSaveInstitutionTitle;
+
   /// No description provided for @activationGateSaveExhibitionTitle.
   ///
   /// In en, this message translates to:
@@ -938,6 +944,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Save this event?'**
   String get activationConfirmSaveEvent;
+
+  /// No description provided for @activationConfirmSaveInstitution.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this institution?'**
+  String get activationConfirmSaveInstitution;
 
   /// No description provided for @activationConfirmSaveExhibition.
   ///
@@ -1124,6 +1136,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saved'**
   String get commonSavedToast;
+
+  /// No description provided for @institutionSaveActionTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Save institution'**
+  String get institutionSaveActionTooltip;
+
+  /// No description provided for @institutionRemoveSavedActionTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove institution from saved items'**
+  String get institutionRemoveSavedActionTooltip;
 
   /// No description provided for @supportTicketSubmittedToast.
   ///
@@ -9423,6 +9447,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'institutions'**
   String get savedItemsInstitutionLabel;
+
+  /// No description provided for @savedItemsInstitutionsSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved institutions'**
+  String get savedItemsInstitutionsSectionTitle;
 
   /// No description provided for @savedItemsGroupLabel.
   ///
@@ -24470,7 +24500,7 @@ abstract class AppLocalizations {
   /// No description provided for @savedItemsSummarySubtitleEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Bookmark artworks, events, collections, exhibitions, and posts to keep them here.'**
+  /// **'Save artworks, institutions and other items to find them here later.'**
   String get savedItemsSummarySubtitleEmpty;
 
   /// No description provided for @savedItemsEmptyLibraryTitle.
@@ -24512,7 +24542,7 @@ abstract class AppLocalizations {
   /// No description provided for @savedItemsClearAllDialogMessage.
   ///
   /// In en, this message translates to:
-  /// **'This removes every saved item from this device. You can save them again later.'**
+  /// **'You can save these items again later.'**
   String get savedItemsClearAllDialogMessage;
 
   /// No description provided for @savedItemsClearAllDialogAction.
@@ -24574,6 +24604,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Bookmark {itemType} to keep it here.'**
   String savedItemsEmptySectionDescription(Object itemType);
+
+  /// No description provided for @savedItemsEmptyInstitutionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved institutions yet'**
+  String get savedItemsEmptyInstitutionsTitle;
+
+  /// No description provided for @savedItemsEmptyInstitutionsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Save institutions to find them here later.'**
+  String get savedItemsEmptyInstitutionsDescription;
 
   /// No description provided for @savedItemsPlaceholderTitle.
   ///
