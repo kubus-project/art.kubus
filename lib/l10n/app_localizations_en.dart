@@ -1143,6 +1143,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Authenticate to unlock wallet access.';
 
   @override
+  String get lockBiometricUnlockReason => 'Use biometrics to unlock the app.';
+
+  @override
   String get lockEnterPinTitle => 'Enter PIN to unlock';
 
   @override
@@ -19492,8 +19495,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'All photos and clips in this private workspace will be deleted.';
 
   @override
-  String get spatialReconstructionFree =>
-      'Free during the pilot. Processing needs only your kubus account: no wallet, no payment.';
+  String get spatialReconstructionFree => 'Free during the pilot';
+
+  @override
+  String get spatialReconstructionFreeDetail =>
+      'Processing needs only your kubus account: no wallet, no payment.';
 
   @override
   String get spatialReconstructionStart => 'Create reconstruction';

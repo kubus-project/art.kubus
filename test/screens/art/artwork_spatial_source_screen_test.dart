@@ -116,7 +116,17 @@ void main() {
       return ok({'remoteProcessingEnabled': true, 'reconstruction': current});
     }));
     await mount(tester);
-    expect(find.textContaining('Free during the pilot'), findsOneWidget);
+    final priceLabel = find.text('Free during the pilot');
+    final priceDetail = find.text(
+        'Processing needs only your kubus account: no wallet, no payment.');
+    expect(priceLabel, findsOneWidget);
+    expect(priceDetail, findsOneWidget);
+    expect(tester.getTopLeft(priceDetail).dy,
+        greaterThan(tester.getBottomLeft(priceLabel).dy));
+    expect(
+      tester.widget<Text>(priceDetail).textSpan!.style,
+      Theme.of(tester.element(priceDetail)).textTheme.bodySmall,
+    );
     await tester.runAsync(() async {
       await tester.tap(find.text('Create reconstruction'));
       await Future<void>.delayed(const Duration(milliseconds: 50));
