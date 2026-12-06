@@ -40,6 +40,11 @@ class SavedItemsProvider extends ChangeNotifier {
   final Map<SavedItemType, PageProgress> _pageProgressByType = {
     for (final type in SavedItemType.values) type: const PageProgress(),
   };
+  final Map<SavedItemType, PageSession> _pageSessions = {
+    for (final type in SavedItemType.values) type: PageSession(),
+  };
+  final Map<SavedItemType, Future<void>> _loadMoreRequests =
+      <SavedItemType, Future<void>>{};
 
   bool _isInitialized = false;
   // The account the held items were loaded for. A same-account identity change
@@ -132,6 +137,10 @@ class SavedItemsProvider extends ChangeNotifier {
   void _resetForIdentityChange() {
     _heldAccountKey = AccountIdentity.accountKey;
     _identityGeneration += 1;
+    for (final session in _pageSessions.values) {
+      session.start();
+    }
+    _loadMoreRequests.clear();
     _replaceAll(const <SavedItemRecord>[]);
     _isInitialized = false;
     _legacyMigrationAttempted = false;
@@ -215,6 +224,16 @@ class SavedItemsProvider extends ChangeNotifier {
     final hasBackendSession = await _repository.hasBackendSession();
     if (!_isCurrentIdentity(generation) || !hasBackendSession) return;
     _isSyncing = true;
+    final sessionIds = <SavedItemType, int>{
+      for (final type in SavedItemType.values)
+        type: _pageSessions[type]!.start(),
+    };
+    _loadMoreRequests.clear();
+    for (final type in SavedItemType.values) {
+      _nextCursorByType[type] = null;
+      _typePageLoaded[type] = false;
+      _pageProgressByType[type] = const PageProgress();
+    }
     notifyListeners();
     try {
       await _serializePersistence<void>(() async {
@@ -228,11 +247,12 @@ class SavedItemsProvider extends ChangeNotifier {
       final pendingDeleteKeys = await _repository.loadPendingDeleteKeys();
       if (!_isCurrentIdentity(generation)) return;
       for (final type in SavedItemType.values) {
-        _nextCursorByType[type] = null;
-        _typePageLoaded[type] = false;
-        _pageProgressByType[type] = const PageProgress();
+        final session = sessionIds[type]!;
         final page = await _repository.loadBackendItems(type: type, limit: 100);
-        if (!_isCurrentIdentity(generation)) return;
+        if (!_isCurrentIdentity(generation) ||
+            !_pageSessions[type]!.isCurrent(session)) {
+          return;
+        }
         final nextCursor = _usableCursor(page.nextCursor);
         _nextCursorByType[type] = nextCursor;
         _typePageLoaded[type] = true;
@@ -243,10 +263,11 @@ class SavedItemsProvider extends ChangeNotifier {
         );
         _pageProgressByType[type] = _pageProgressByType[type]!.afterPage(
           succeeded: true,
-          returnedCount: page.items.length,
+          returnedCount: page.returnedCount,
           newItemCount: newItemCount,
           pageSize: 100,
           serverHasMore: nextCursor != null,
+          shortPageEndsList: false,
         );
         _replaceTypeWithBackendPage(
           type: type,
@@ -268,10 +289,27 @@ class SavedItemsProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> loadMore(SavedItemType type) async {
+  Future<void> loadMore(SavedItemType type) {
+    final running = _loadMoreRequests[type];
+    if (running != null) return running;
+    final session = _pageSessions[type]!.current;
+    late final Future<void> request;
+    request = _loadMorePage(type, session).whenComplete(() {
+      if (identical(_loadMoreRequests[type], request)) {
+        _loadMoreRequests.remove(type);
+      }
+    });
+    _loadMoreRequests[type] = request;
+    return request;
+  }
+
+  Future<void> _loadMorePage(SavedItemType type, int session) async {
     final generation = _identityGeneration;
     await _identityCleanup;
-    if (!_isCurrentIdentity(generation)) return;
+    if (!_isCurrentIdentity(generation) ||
+        !_pageSessions[type]!.isCurrent(session)) {
+      return;
+    }
     final progress = _pageProgressByType[type] ?? const PageProgress();
     if (!progress.hasMore) return;
     final cursor = _nextCursorByType[type];
@@ -290,11 +328,20 @@ class SavedItemsProvider extends ChangeNotifier {
       limit: 50,
       cursor: cursor,
     );
-    if (!_isCurrentIdentity(generation)) return;
+    if (!_isCurrentIdentity(generation) ||
+        !_pageSessions[type]!.isCurrent(session)) {
+      return;
+    }
     final pendingSaves = await _repository.loadPendingSaves();
-    if (!_isCurrentIdentity(generation)) return;
+    if (!_isCurrentIdentity(generation) ||
+        !_pageSessions[type]!.isCurrent(session)) {
+      return;
+    }
     final pendingDeleteKeys = await _repository.loadPendingDeleteKeys();
-    if (!_isCurrentIdentity(generation)) return;
+    if (!_isCurrentIdentity(generation) ||
+        !_pageSessions[type]!.isCurrent(session)) {
+      return;
+    }
     final nextCursor = _usableCursor(page.nextCursor);
     _nextCursorByType[type] = nextCursor;
     _typePageLoaded[type] = true;
@@ -308,10 +355,11 @@ class SavedItemsProvider extends ChangeNotifier {
     );
     _pageProgressByType[type] = progress.afterPage(
       succeeded: true,
-      returnedCount: page.items.length,
+      returnedCount: page.returnedCount,
       newItemCount: newItemCount,
       pageSize: 50,
       serverHasMore: nextCursor != null,
+      shortPageEndsList: false,
     );
     if (cursor == null) {
       _replaceTypeWithBackendPage(
@@ -327,7 +375,10 @@ class SavedItemsProvider extends ChangeNotifier {
       _upsertAll(pendingSaves.where((item) => item.type == type));
     }
     await _persistCurrentItems(generation);
-    if (!_isCurrentIdentity(generation)) return;
+    if (!_isCurrentIdentity(generation) ||
+        !_pageSessions[type]!.isCurrent(session)) {
+      return;
+    }
     notifyListeners();
   }
 
@@ -924,6 +975,8 @@ class SavedItemsProvider extends ChangeNotifier {
 
   void _replaceAll(List<SavedItemRecord> records) {
     for (final type in SavedItemType.values) {
+      _pageSessions[type]!.start();
+      _loadMoreRequests.remove(type);
       _itemsByType[type]!.clear();
       _typePageLoaded[type] = false;
       _pageProgressByType[type] = const PageProgress();

@@ -156,9 +156,13 @@ String? _nullableString(Object? value) {
 class SavedItemsPage {
   final List<SavedItemRecord> items;
   final String? nextCursor;
+  final int? serverRowCount;
+
+  int get returnedCount => serverRowCount ?? items.length;
 
   const SavedItemsPage({
     required this.items,
     this.nextCursor,
+    this.serverRowCount,
   });
 }

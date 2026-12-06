@@ -61,6 +61,8 @@ class _ProfileArtworkScope {
   /// Raw server rows consumed so far: the next page offset.
   int _consumed = 0;
   PageProgress _progress = const PageProgress();
+  final PageSession session = PageSession();
+  Future<void>? loadMoreRequest;
 
   bool loaded = false;
   bool loading = false;
@@ -70,7 +72,10 @@ class _ProfileArtworkScope {
   String? error;
 
   bool get hasMore =>
-      _progress.hasMore && loaded && (honoured || error != null);
+      _progress.hasMore &&
+      loaded &&
+      (honoured || error != null) &&
+      (items.isNotEmpty || honoured);
 
   int get nextOffset => _consumed;
 
@@ -85,6 +90,8 @@ class _ProfileArtworkScope {
       );
 
   void reset() {
+    session.start();
+    loadMoreRequest = null;
     items.clear();
     _ids.clear();
     _consumed = 0;
@@ -138,7 +145,9 @@ class _ProfileArtworkScope {
       returnedCount: page.items.length,
       newItemCount: newItems,
       pageSize: PortfolioProvider.scopePageSize,
+      shortPageEndsList: true,
       total: page.total,
+      nextConsumedCountOverride: _consumed,
     );
   }
 
@@ -431,10 +440,28 @@ class PortfolioProvider extends ChangeNotifier {
         return const <Exhibition>[];
       });
 
-      final authoredFuture =
-          _loadScopePage(_authored, wallet, epoch, replace: true);
-      final documentedFuture =
-          _loadScopePage(_documented, wallet, epoch, replace: true);
+      final authoredSession = _authored.session.start();
+      final documentedSession = _documented.session.start();
+      _authored
+        ..loadMoreRequest = null
+        ..loadingMore = false;
+      _documented
+        ..loadMoreRequest = null
+        ..loadingMore = false;
+      final authoredFuture = _loadScopePage(
+        _authored,
+        wallet,
+        epoch,
+        session: authoredSession,
+        replace: true,
+      );
+      final documentedFuture = _loadScopePage(
+        _documented,
+        wallet,
+        epoch,
+        session: documentedSession,
+        replace: true,
+      );
       final markersFuture = _loadPublicArtMarkers(wallet, epoch);
 
       final results = await Future.wait<dynamic>([
@@ -469,35 +496,45 @@ class PortfolioProvider extends ChangeNotifier {
 
   /// Loads the next page of an artwork section. Markers are not paged: they are
   /// the owner's own contributions and come back whole.
-  Future<void> loadMore(PortfolioStudioSection section) async {
+  Future<void> loadMore(PortfolioStudioSection section) {
     final scope = switch (section) {
       PortfolioStudioSection.authoredArtworks => _authored,
       PortfolioStudioSection.publicArt => _documented,
       PortfolioStudioSection.collectionsAndExhibitions => null,
     };
-    if (scope == null || !scope.hasMore || scope.loadingMore || scope.loading) {
-      return;
-    }
+    if (scope == null || scope.loading) return Future<void>.value();
+    final running = scope.loadMoreRequest;
+    if (running != null) return running;
+    if (!scope.hasMore || scope.loadingMore) return Future<void>.value();
     final wallet = _walletAddress;
-    if (wallet.isEmpty) return;
+    if (wallet.isEmpty) return Future<void>.value();
     final epoch = _epoch;
+    final session = scope.session.current;
 
     scope.loadingMore = true;
     notifyListeners();
-    try {
-      await _loadScopePage(scope, wallet, epoch, replace: false);
-    } finally {
-      if (epoch == _epoch) {
+    final request = _loadScopePage(
+      scope,
+      wallet,
+      epoch,
+      session: session,
+      replace: false,
+    ).whenComplete(() {
+      if (epoch == _epoch && scope.session.isCurrent(session)) {
         scope.loadingMore = false;
+        scope.loadMoreRequest = null;
         notifyListeners();
       }
-    }
+    });
+    scope.loadMoreRequest = request;
+    return request;
   }
 
   Future<void> _loadScopePage(
     _ProfileArtworkScope scope,
     String wallet,
     int epoch, {
+    required int session,
     required bool replace,
   }) async {
     try {
@@ -508,11 +545,11 @@ class PortfolioProvider extends ChangeNotifier {
         offset: replace ? 0 : scope.nextOffset,
         includeAuth: true,
       );
-      if (epoch != _epoch) return;
+      if (epoch != _epoch || !scope.session.isCurrent(session)) return;
       scope.apply(page, replace: replace);
-      if (epoch == _epoch) notifyListeners();
+      notifyListeners();
     } catch (e) {
-      if (epoch != _epoch) return;
+      if (epoch != _epoch || !scope.session.isCurrent(session)) return;
       scope.fail(e, replace: replace);
       notifyListeners();
     }
@@ -584,6 +621,7 @@ class PortfolioProvider extends ChangeNotifier {
         returnedCount: batch.length,
         newItemCount: newItems.length,
         pageSize: pageSize,
+        shortPageEndsList: true,
       );
       if (!progress.hasMore) break;
     }
@@ -615,6 +653,7 @@ class PortfolioProvider extends ChangeNotifier {
         returnedCount: batch.length,
         newItemCount: newItems.length,
         pageSize: pageSize,
+        shortPageEndsList: false,
       );
       if (!progress.hasMore) break;
     }

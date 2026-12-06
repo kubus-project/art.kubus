@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/community_group.dart';
 import 'package:art_kubus/providers/community_hub_provider.dart';
@@ -13,14 +15,18 @@ class _ScriptedCommunityApi implements BackendApiService {
   final _ListKind kind;
   final List<Object> pages;
   final List<int> requestedPages = <int>[];
+  final List<int> requestedLimits = <int>[];
+  final List<String?> requestedSearches = <String?>[];
 
-  T _take<T>(_ListKind requestedKind, int page) {
+  Future<T> _take<T>(_ListKind requestedKind, int page, int limit) async {
     requestedPages.add(page);
+    requestedLimits.add(limit);
     if (requestedKind != kind) {
       throw StateError('Unexpected list request: $requestedKind');
     }
     if (pages.isEmpty) throw StateError('No page fixture remains');
-    final response = pages.removeAt(0);
+    var response = pages.removeAt(0);
+    if (response is Future) response = await response;
     if (response is Error) throw response;
     if (response is Exception) throw response;
     return response as T;
@@ -31,8 +37,10 @@ class _ScriptedCommunityApi implements BackendApiService {
     int page = 1,
     int limit = 20,
     String? search,
-  }) async =>
-      _take<List<CommunityGroupSummary>>(_ListKind.groups, page);
+  }) async {
+    requestedSearches.add(search);
+    return _take<List<CommunityGroupSummary>>(_ListKind.groups, page, limit);
+  }
 
   @override
   Future<List<CommunityPost>> getGroupPosts(
@@ -40,7 +48,7 @@ class _ScriptedCommunityApi implements BackendApiService {
     int page = 1,
     int limit = 50,
   }) async =>
-      _take<List<CommunityPost>>(_ListKind.groupPosts, page);
+      _take<List<CommunityPost>>(_ListKind.groupPosts, page, limit);
 
   @override
   Future<List<CommunityPost>> getCommunityArtFeed({
@@ -52,7 +60,7 @@ class _ScriptedCommunityApi implements BackendApiService {
     String sort = 'hybrid',
     bool includeGeneral = false,
   }) async =>
-      _take<List<CommunityPost>>(_ListKind.artFeed, page);
+      _take<List<CommunityPost>>(_ListKind.artFeed, page, limit);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -160,14 +168,20 @@ void main() {
       });
 
       test('a short page ends paging', () async {
-        final harness = _harness(kind, <Object>[_shortPage(kind)]);
+        final shortCanEnd =
+            kind == _ListKind.groups || kind == _ListKind.groupPosts;
+        final harness = _harness(kind, <Object>[
+          _shortPage(kind),
+          _fullPage(kind, 'next'),
+        ]);
         addTearDown(harness.dispose);
 
         await harness.loadFirst();
-        expect(harness.hasMore, isFalse);
+        expect(harness.hasMore, !shortCanEnd);
         await harness.loadMore();
 
-        expect(harness.api.requestedPages, hasLength(1));
+        expect(
+            harness.api.requestedPages, shortCanEnd ? <int>[1] : <int>[1, 2]);
       });
 
       test('a full page of rows already held ends paging', () async {
@@ -213,6 +227,139 @@ void main() {
 
         expect(harness.api.requestedPages, <int>[1, 2, 2]);
       });
+
+      test('refresh resets an ended page session', () async {
+        final harness = _harness(kind, <Object>[
+          _fullPage(kind, 'first'),
+          _empty(kind),
+          _fullPage(kind, 'refreshed'),
+        ]);
+        addTearDown(harness.dispose);
+
+        await harness.loadFirst();
+        await harness.loadMore();
+        expect(harness.hasMore, isFalse);
+        await harness.loadFirst();
+
+        expect(harness.api.requestedPages, <int>[1, 2, 1]);
+        expect(harness.hasMore, isTrue);
+      });
+
+      test('account changes reset the list session', () async {
+        final harness = _harness(kind, <Object>[
+          _fullPage(kind, 'first'),
+          _empty(kind),
+          _fullPage(kind, 'account-b'),
+        ]);
+        addTearDown(harness.dispose);
+
+        await harness.loadFirst();
+        await harness.loadMore();
+        expect(harness.hasMore, isFalse);
+        AccountIdentity.setAccountKey('account-b');
+        await harness.loadFirst();
+
+        expect(harness.api.requestedPages, <int>[1, 2, 1]);
+        expect(harness.hasMore, isTrue);
+      });
+
+      if (kind == _ListKind.groups) {
+        test('a search change starts a new group session', () async {
+          final harness = _harness(kind, <Object>[
+            _fullPage(kind, 'first'),
+            _empty(kind),
+            _fullPage(kind, 'search'),
+          ]);
+          addTearDown(harness.dispose);
+
+          await harness.loadFirst();
+          await harness.loadMore();
+          expect(harness.hasMore, isFalse);
+          await harness.provider.loadGroups(search: 'new search');
+
+          expect(harness.api.requestedPages, <int>[1, 2, 1]);
+          expect(harness.api.requestedSearches,
+              <String?>[null, null, 'new search']);
+          expect(harness.hasMore, isTrue);
+        });
+      }
+
+      if (kind == _ListKind.artFeed) {
+        test('a location filter change starts a new feed session', () async {
+          final harness = _harness(kind, <Object>[
+            _fullPage(kind, 'first'),
+            _empty(kind),
+            _fullPage(kind, 'new-location'),
+          ]);
+          addTearDown(harness.dispose);
+
+          await harness.loadFirst();
+          await harness.loadMore();
+          expect(harness.hasMore, isFalse);
+          await harness.provider.loadArtFeed(
+            latitude: 47,
+            longitude: 14,
+          );
+
+          expect(harness.api.requestedPages, <int>[1, 2, 1]);
+          expect(harness.hasMore, isTrue);
+        });
+      }
+
+      test('overlapping load-more callers share one page result', () async {
+        final secondPage = Completer<Object>();
+        final harness = _harness(kind, <Object>[
+          _fullPage(kind, 'first'),
+          secondPage.future,
+        ]);
+        addTearDown(harness.dispose);
+        await harness.loadFirst();
+
+        var secondCallFinished = false;
+        final firstCall = harness.loadMore();
+        final overlappingCall = harness.loadMore().then((_) {
+          secondCallFinished = true;
+        });
+        await Future<void>.delayed(Duration.zero);
+
+        expect(secondCallFinished, isFalse);
+        expect(harness.api.requestedPages, <int>[1, 2]);
+        secondPage.complete(_fullPage(kind, 'second'));
+        await Future.wait<void>(<Future<void>>[firstCall, overlappingCall]);
+        expect(secondCallFinished, isTrue);
+        expect(harness.hasMore, isTrue);
+      });
+
+      test('refresh drops a stale load-more response', () async {
+        final stalePage = Completer<Object>();
+        final harness = _harness(kind, <Object>[
+          _fullPage(kind, 'first'),
+          stalePage.future,
+          _fullPage(kind, 'refreshed'),
+          _fullPage(kind, 'next'),
+        ]);
+        addTearDown(harness.dispose);
+        await harness.loadFirst();
+
+        final staleLoad = harness.loadMore();
+        await Future<void>.delayed(Duration.zero);
+        await harness.loadFirst();
+        stalePage.complete(_fullPage(kind, 'stale'));
+        await staleLoad;
+
+        final rows = switch (kind) {
+          _ListKind.groups => harness.provider.groups.map((group) => group.id),
+          _ListKind.groupPosts =>
+            harness.provider.groupPosts('group-1').map((post) => post.id),
+          _ListKind.artFeed =>
+            harness.provider.artFeedPosts.map((post) => post.id),
+        };
+        final prefix = kind == _ListKind.groups ? 'refreshed' : 'refreshed';
+        expect(rows, _expectedIds(kind, prefix));
+        await harness.loadMore();
+        expect(harness.api.requestedPages, <int>[1, 2, 1, 2]);
+        expect(rows, isNot(contains('stale-0')));
+      });
     });
   }
 }
@@ -220,4 +367,11 @@ void main() {
 Object _empty(_ListKind kind) => switch (kind) {
       _ListKind.groups => <CommunityGroupSummary>[],
       _ListKind.groupPosts || _ListKind.artFeed => <CommunityPost>[],
+    };
+
+Iterable<String> _expectedIds(_ListKind kind, String prefix) => switch (kind) {
+      _ListKind.groups =>
+        List<String>.generate(20, (index) => '$prefix-$index'),
+      _ListKind.groupPosts || _ListKind.artFeed => List<String>.generate(
+          kind == _ListKind.groupPosts ? 30 : 20, (index) => '$prefix-$index'),
     };

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
@@ -56,7 +58,8 @@ class _ScriptedSavedItemsRepository extends SavedItemsRepository {
     if (artworkPages.isEmpty) {
       return const SavedItemsPage(items: <SavedItemRecord>[]);
     }
-    final response = artworkPages.removeAt(0);
+    var response = artworkPages.removeAt(0);
+    if (response is Future) response = await response;
     if (response is SavedItemsPage) return response;
     if (response is Error) throw response;
     if (response is Exception) throw response;
@@ -98,17 +101,48 @@ void main() {
     expect(provider.hasMore(SavedItemType.artwork), isFalse);
   });
 
-  test('a short cursor page ends the saved-items list', () async {
+  test('a short cursor page continues while the server returns a cursor',
+      () async {
     final (provider, repository) = await _loadSavedItems(<Object>[
       SavedItemsPage(items: _items('first', 100), nextCursor: 'cursor-1'),
       SavedItemsPage(items: _items('short', 4), nextCursor: 'cursor-2'),
+      SavedItemsPage(items: _items('next', 3), nextCursor: 'cursor-3'),
     ]);
     addTearDown(provider.dispose);
 
     await provider.loadMore(SavedItemType.artwork);
-    expect(provider.hasMore(SavedItemType.artwork), isFalse);
+    expect(provider.hasMore(SavedItemType.artwork), isTrue);
     await provider.loadMore(SavedItemType.artwork);
 
+    expect(repository.artworkCursors, <String?>[null, 'cursor-1', 'cursor-2']);
+    expect(provider.hasMore(SavedItemType.artwork), isTrue);
+  });
+
+  test('overlapping saved-item load more calls share the in-flight page',
+      () async {
+    final nextPage = Completer<SavedItemsPage>();
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: _items('first', 100), nextCursor: 'cursor-1'),
+      nextPage.future,
+    ]);
+    addTearDown(provider.dispose);
+
+    var secondCallFinished = false;
+    final firstCall = provider.loadMore(SavedItemType.artwork);
+    final secondCall = provider.loadMore(SavedItemType.artwork).then((_) {
+      secondCallFinished = true;
+    });
+    await Future<void>.delayed(Duration.zero);
+
+    expect(secondCallFinished, isFalse);
+    expect(repository.artworkCursors, <String?>[null, 'cursor-1']);
+    nextPage.complete(
+      SavedItemsPage(items: _items('next', 4), nextCursor: 'cursor-2'),
+    );
+    await Future.wait<void>(<Future<void>>[firstCall, secondCall]);
+
+    expect(secondCallFinished, isTrue);
+    expect(provider.hasMore(SavedItemType.artwork), isTrue);
     expect(repository.artworkCursors, <String?>[null, 'cursor-1']);
   });
 
@@ -154,6 +188,7 @@ void main() {
       SavedItemsPage(items: _items('first', 100), nextCursor: 'cursor-1'),
       StateError('temporary page failure'),
       SavedItemsPage(items: _items('retry', 3), nextCursor: 'cursor-2'),
+      const SavedItemsPage(items: <SavedItemRecord>[], nextCursor: 'cursor-3'),
     ]);
     addTearDown(provider.dispose);
 
@@ -165,6 +200,73 @@ void main() {
     await provider.loadMore(SavedItemType.artwork);
 
     expect(repository.artworkCursors, <String?>[null, 'cursor-1', 'cursor-1']);
+    expect(provider.hasMore(SavedItemType.artwork), isTrue);
+    await provider.loadMore(SavedItemType.artwork);
+    expect(repository.artworkCursors,
+        <String?>[null, 'cursor-1', 'cursor-1', 'cursor-2']);
     expect(provider.hasMore(SavedItemType.artwork), isFalse);
+  });
+
+  test('an account change resets an ended saved-items cursor session',
+      () async {
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: _items('first', 100), nextCursor: 'cursor-1'),
+      const SavedItemsPage(items: <SavedItemRecord>[], nextCursor: 'cursor-2'),
+      SavedItemsPage(items: _items('account-b', 6), nextCursor: 'cursor-b'),
+    ]);
+    addTearDown(provider.dispose);
+
+    await provider.loadMore(SavedItemType.artwork);
+    expect(provider.hasMore(SavedItemType.artwork), isFalse);
+    AccountIdentity.setAccountKey('account-b');
+    await provider.identityCleanupForTesting;
+    await provider.refreshFromBackend();
+
+    expect(repository.artworkCursors, <String?>[null, 'cursor-1', null]);
+    expect(provider.hasMore(SavedItemType.artwork), isTrue);
+    expect(provider.savedArtworkIds, contains('account-b-0'));
+  });
+
+  test('refresh drops a stale saved-items cursor page', () async {
+    final stalePage = Completer<SavedItemsPage>();
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: _items('first', 100), nextCursor: 'cursor-1'),
+      stalePage.future,
+      SavedItemsPage(items: _items('refreshed', 100), nextCursor: 'refresh-1'),
+      SavedItemsPage(items: _items('next', 4), nextCursor: 'refresh-2'),
+    ]);
+    addTearDown(provider.dispose);
+
+    final staleLoad = provider.loadMore(SavedItemType.artwork);
+    await Future<void>.delayed(Duration.zero);
+    await provider.refreshFromBackend();
+    stalePage.complete(
+      SavedItemsPage(items: _items('stale', 4), nextCursor: 'stale-2'),
+    );
+    await staleLoad;
+
+    expect(provider.savedArtworkIds, contains('refreshed-0'));
+    expect(provider.savedArtworkIds, isNot(contains('stale-0')));
+    await provider.loadMore(SavedItemType.artwork);
+    expect(repository.artworkCursors,
+        <String?>[null, 'cursor-1', null, 'refresh-1']);
+    expect(provider.savedArtworkIds, contains('next-0'));
+  });
+
+  test('refresh restarts a saved-items cursor after an empty page', () async {
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: _items('first', 100), nextCursor: 'cursor-1'),
+      const SavedItemsPage(items: <SavedItemRecord>[], nextCursor: 'cursor-2'),
+      SavedItemsPage(items: _items('refreshed', 100), nextCursor: 'cursor-3'),
+    ]);
+    addTearDown(provider.dispose);
+
+    await provider.loadMore(SavedItemType.artwork);
+    expect(provider.hasMore(SavedItemType.artwork), isFalse);
+    await provider.refreshFromBackend();
+
+    expect(repository.artworkCursors, <String?>[null, 'cursor-1', null]);
+    expect(provider.hasMore(SavedItemType.artwork), isTrue);
+    expect(provider.savedArtworkIds, contains('refreshed-0'));
   });
 }
