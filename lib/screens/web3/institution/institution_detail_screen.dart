@@ -816,8 +816,8 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
           )
         : null;
     final locale = Localizations.localeOf(context).languageCode;
-    final institutionRoute =
-        '/${locale == 'sl' ? 'sl/institucije' : 'en/institutions'}/'
+    final institutionRoute = '/${locale == 'sl' ? 'sl' : 'en'}/'
+        '${locale == 'sl' ? 'institucije' : 'institutions'}/'
         '${Uri.encodeComponent(institution.id)}';
     final accountActions = Wrap(
       spacing: KubusSpacing.sm,
