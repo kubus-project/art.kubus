@@ -176,7 +176,7 @@ class _SecurityLockOverlayState extends State<_SecurityLockOverlay> {
     if (gate.lockReason == SecurityLockReason.tokenExpired) {
       return l10n.authReauthDialogMessage;
     }
-    return l10n.lockAppLockedDescription;
+    return l10n.lockBiometricUnlockReason;
   }
 
   String _biometricErrorMessage(

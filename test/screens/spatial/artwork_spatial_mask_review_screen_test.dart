@@ -40,7 +40,7 @@ const String _digestB =
 /// What the artist reads when the Node replaced the set under the decisions:
 /// the choices are cleared and the review is read again (contract 34).
 const _choicesCleared =
-    'The photos were prepared again, so your choices were cleared. Check the blurred areas once more.';
+    'Photos were prepared again, so your decisions were cleared. Check the covered areas again.';
 
 /// The account the review opens for. The screen is passed it, as the source
 /// screen passes its own account.
@@ -52,9 +52,9 @@ Map<String, dynamic> _region(int index, String kind) => {
       'box': [0.1, 0.2, 0.5, 0.6]
     };
 
-/// The blurred picture and its original as the backend serves them. They differ
+/// The covered picture and its original as the backend serves them. They differ
 /// in pixel size on purpose: the original is at most 320 pixels on its long side.
-final Uint8List _blurredPicture =
+final Uint8List _coveredPicture =
     Uint8List.fromList(img.encodeJpg(img.Image(width: 1024, height: 768)));
 final Uint8List _originalPicture =
     Uint8List.fromList(img.encodeJpg(img.Image(width: 320, height: 240)));
@@ -395,8 +395,9 @@ void main() {
     await mount(tester);
     expect(
         find.text(
-            'Keep all faces blurred unless the person whose face it is has given permission.'),
+            'A face stays covered unless the person shown gives permission to uncover it.'),
         findsOneWidget);
+    expect(find.text('Original'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -414,8 +415,8 @@ void main() {
     expect(flagged.dx < masked.dx || flagged.dy < masked.dy, isTrue);
     expect(masked.dx < plain.dx || masked.dy < plain.dy, isTrue);
     expect(find.text('Needs a decision'), findsOneWidget);
-    expect(find.text('1 blurred area'), findsOneWidget);
-    expect(find.text('No blurred areas'), findsOneWidget);
+    expect(find.text('1 covered area'), findsOneWidget);
+    expect(find.text('No covered areas'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -536,8 +537,8 @@ void main() {
     await tester.tap(find.text('Leave this photo out'));
     await tester.pump();
     // The area's choices are disabled while the photo is left out.
-    final radio = tester.widget<RadioListTile<SpatialMaskAction>>(
-        find.widgetWithText(RadioListTile<SpatialMaskAction>, 'Blur it'));
+    final radio = tester.widget<RadioListTile<SpatialMaskAction>>(find
+        .widgetWithText(RadioListTile<SpatialMaskAction>, 'Cover this area'));
     expect(radio.enabled, isFalse);
     await tester.pageBack();
     await finishRoute(tester);
@@ -628,13 +629,13 @@ void main() {
     await mount(tester);
     await openImage(tester, 'photo_00001');
     expect(find.text('Original'), findsNothing);
-    expect(find.text('No blurred areas in this image.'), findsOneWidget);
+    expect(find.text('No covered areas in this image.'), findsOneWidget);
     await tester.pageBack();
     await finishRoute(tester);
 
     await openImage(tester, 'photo_00000');
     expect(find.text('Original'), findsOneWidget);
-    expect(find.text('Blurred'), findsOneWidget);
+    expect(find.text('Covered'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -646,7 +647,7 @@ void main() {
               width: 1024, height: 768),
         ]),
         imageBytes: (kind) =>
-            kind == 'original' ? _originalPicture : _blurredPicture,
+            kind == 'original' ? _originalPicture : _coveredPicture,
       );
 
   testWidgets(
@@ -662,10 +663,16 @@ void main() {
     await tester.pump();
     await settle(tester);
     expect(find.text(_softLine), findsOneWidget);
+    expect(find.text('Original'), findsOneWidget);
+    expect(
+      find.text(
+          'A face stays covered unless the person shown gives permission to uncover it.'),
+      findsNothing,
+    );
     expect(filterOf(tester, 'photo_00000', original: true).index,
         greaterThanOrEqualTo(FilterQuality.medium.index));
 
-    await tester.tap(find.text('Blurred'));
+    await tester.tap(find.text('Covered'));
     await tester.pump();
     await settle(tester);
     expect(find.text(_softLine), findsNothing);
@@ -677,19 +684,19 @@ void main() {
       (tester) async {
     // The two pictures really do differ in pixel size, so the test proves
     // something: the frame is the manifest's, not the picture's.
-    expect(img.decodeJpg(_blurredPicture)!.width, 1024);
+    expect(img.decodeJpg(_coveredPicture)!.width, 1024);
     expect(img.decodeJpg(_originalPicture)!.width, 320);
 
     await mountLargeImage(tester);
     await openImage(tester, 'photo_00000');
-    final blurred = layoutOf(tester, 'photo_00000', original: false);
+    final covered = layoutOf(tester, 'photo_00000', original: false);
 
     await tester.tap(find.text('Original'));
     await tester.pump();
     await settle(tester);
     final original = layoutOf(tester, 'photo_00000', original: true);
 
-    for (final layout in [blurred, original]) {
+    for (final layout in [covered, original]) {
       // The picture fills the frame, and the outline is the region's fraction
       // of that frame: 0.1 to 0.5 across, 0.2 to 0.6 down.
       expect(layout.picture.left, closeTo(layout.frame.left, 0.5));
@@ -704,14 +711,14 @@ void main() {
       expect(layout.outline.height, closeTo(0.4 * layout.frame.height, 0.5));
     }
     // Both views use one frame, on the same place on screen.
-    expect(original.frame.left, closeTo(blurred.frame.left, 0.5));
-    expect(original.frame.top, closeTo(blurred.frame.top, 0.5));
-    expect(original.frame.width, closeTo(blurred.frame.width, 0.5));
-    expect(original.frame.height, closeTo(blurred.frame.height, 0.5));
-    expect(original.outline.left, closeTo(blurred.outline.left, 0.5));
-    expect(original.outline.top, closeTo(blurred.outline.top, 0.5));
-    expect(original.outline.width, closeTo(blurred.outline.width, 0.5));
-    expect(original.outline.height, closeTo(blurred.outline.height, 0.5));
+    expect(original.frame.left, closeTo(covered.frame.left, 0.5));
+    expect(original.frame.top, closeTo(covered.frame.top, 0.5));
+    expect(original.frame.width, closeTo(covered.frame.width, 0.5));
+    expect(original.frame.height, closeTo(covered.frame.height, 0.5));
+    expect(original.outline.left, closeTo(covered.outline.left, 0.5));
+    expect(original.outline.top, closeTo(covered.outline.top, 0.5));
+    expect(original.outline.width, closeTo(covered.outline.width, 0.5));
+    expect(original.outline.height, closeTo(covered.outline.height, 0.5));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1330,10 +1337,10 @@ void main() {
     await mount(tester, locale: 'sl');
     expect(
         find.text(
-            'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba dovolila, da je njen obraz viden.'),
+            'Obraz ostane zakrit, dokler oseba na posnetku ne dovoli, da ga odkrijemo.'),
         findsOneWidget);
     expect(find.text('Pošlji odločitve'), findsOneWidget);
-    expect(find.text('Preveri zamegljena območja'), findsOneWidget);
+    expect(find.text('Preveri zakrita območja'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
