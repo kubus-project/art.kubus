@@ -10,6 +10,7 @@ import '../providers/artwork_provider.dart';
 import '../providers/app_refresh_provider.dart';
 import '../services/backend_api_service.dart';
 import '../services/profile_package_mutation_tracker.dart';
+import '../utils/page_progress.dart';
 
 /// The studio's sections. Authored artworks and public art come from separate
 /// backend relationship scopes and are never mixed into one list.
@@ -59,6 +60,7 @@ class _ProfileArtworkScope {
 
   /// Raw server rows consumed so far: the next page offset.
   int _consumed = 0;
+  PageProgress _progress = const PageProgress();
 
   bool loaded = false;
   bool loading = false;
@@ -67,7 +69,8 @@ class _ProfileArtworkScope {
   int? total;
   String? error;
 
-  bool get hasMore => honoured && total != null && _consumed < total!;
+  bool get hasMore =>
+      _progress.hasMore && loaded && (honoured || error != null);
 
   int get nextOffset => _consumed;
 
@@ -85,6 +88,7 @@ class _ProfileArtworkScope {
     items.clear();
     _ids.clear();
     _consumed = 0;
+    _progress = const PageProgress();
     loaded = false;
     loading = false;
     loadingMore = false;
@@ -102,6 +106,7 @@ class _ProfileArtworkScope {
       items.clear();
       _ids.clear();
       _consumed = 0;
+      _progress = const PageProgress();
     }
     honoured = page.relationshipHonoured;
     if (!honoured) {
@@ -109,10 +114,15 @@ class _ProfileArtworkScope {
       _ids.clear();
       _consumed = 0;
       total = null;
+      _progress = PageProgress(
+        hasMore: false,
+        consumedCount: page.items.length,
+      );
       return;
     }
     total = page.total;
     _consumed += page.items.length;
+    var newItems = 0;
     for (final json in page.items) {
       final declared = json['relationship']?.toString().trim();
       if (declared != null && declared.isNotEmpty && declared != relationship) {
@@ -121,7 +131,15 @@ class _ProfileArtworkScope {
       final entry = PortfolioEntry.fromProfileArtwork(json);
       if (entry.id.isEmpty || !_ids.add(entry.id)) continue;
       items.add(entry);
+      newItems++;
     }
+    _progress = _progress.afterPage(
+      succeeded: true,
+      returnedCount: page.items.length,
+      newItemCount: newItems,
+      pageSize: PortfolioProvider.scopePageSize,
+      total: page.total,
+    );
   }
 
   /// Records a failed request. A first-page failure clears the rows, so an
@@ -133,6 +151,7 @@ class _ProfileArtworkScope {
       items.clear();
       _ids.clear();
       _consumed = 0;
+      _progress = const PageProgress();
       honoured = false;
       total = null;
     }
@@ -546,6 +565,8 @@ class PortfolioProvider extends ChangeNotifier {
     const pageSize = 50;
     const maxPages = 10;
     final results = <Artwork>[];
+    final ids = <String>{};
+    var progress = const PageProgress();
 
     for (var page = 1; page <= maxPages; page++) {
       final batch = await _api.getArtworks(
@@ -554,8 +575,17 @@ class PortfolioProvider extends ChangeNotifier {
         walletAddress: walletAddress,
         includePrivateForWallet: true,
       );
-      results.addAll(batch);
-      if (batch.length < pageSize) break;
+      final newItems = batch
+          .where((artwork) => artwork.id.isNotEmpty && ids.add(artwork.id))
+          .toList(growable: false);
+      results.addAll(newItems);
+      progress = progress.afterPage(
+        succeeded: true,
+        returnedCount: batch.length,
+        newItemCount: newItems.length,
+        pageSize: pageSize,
+      );
+      if (!progress.hasMore) break;
     }
 
     return results;
@@ -566,6 +596,8 @@ class PortfolioProvider extends ChangeNotifier {
     const pageSize = 50;
     const maxPages = 10;
     final results = <CollectionRecord>[];
+    final ids = <String>{};
+    var progress = const PageProgress();
 
     for (var page = 1; page <= maxPages; page++) {
       final batch = await _api.getCollections(
@@ -573,8 +605,18 @@ class PortfolioProvider extends ChangeNotifier {
         page: page,
         limit: pageSize,
       );
-      results.addAll(batch.map(CollectionRecord.fromMap));
-      if (batch.length < pageSize) break;
+      final records = batch.map(CollectionRecord.fromMap).toList();
+      final newItems = records
+          .where((record) => record.id.isNotEmpty && ids.add(record.id))
+          .toList(growable: false);
+      results.addAll(newItems);
+      progress = progress.afterPage(
+        succeeded: true,
+        returnedCount: batch.length,
+        newItemCount: newItems.length,
+        pageSize: pageSize,
+      );
+      if (!progress.hasMore) break;
     }
 
     return results;

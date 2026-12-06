@@ -81,8 +81,8 @@ void main() {
     expect(page.relationshipHonoured, isFalse);
     expect(page.items.map((item) => item['id']),
         <Object?>['legacy-1', 'legacy-2']);
-    // Without pagination the total falls back to the item count.
-    expect(page.total, 2);
+    // Without pagination the total is unknown; the list length is not a total.
+    expect(page.total, isNull);
   });
 
   test('getProfileArtworks treats a different echoed scope as not honoured',

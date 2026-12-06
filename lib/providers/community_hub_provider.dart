@@ -5,6 +5,7 @@ import '../models/community_group.dart';
 import '../models/community_subject.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../utils/page_progress.dart';
 import '../services/profile_package_mutation_tracker.dart';
 import 'community_subject_provider.dart';
 
@@ -98,7 +99,7 @@ class CommunityHubProvider extends ChangeNotifier {
   final List<CommunityGroupSummary> _groups = [];
   bool _groupsLoading = false;
   bool _groupsInitialized = false;
-  bool _groupsHasMore = true;
+  PageProgress _groupsProgress = const PageProgress();
   int _nextGroupsPage = 1;
   String _currentSearchQuery = '';
   String? _groupsError;
@@ -106,7 +107,7 @@ class CommunityHubProvider extends ChangeNotifier {
   List<CommunityGroupSummary> get groups => List.unmodifiable(_groups);
   bool get groupsLoading => _groupsLoading;
   bool get groupsInitialized => _groupsInitialized;
-  bool get hasMoreGroups => _groupsHasMore;
+  bool get hasMoreGroups => _groupsProgress.hasMore;
   String? get groupsError => _groupsError;
   String get currentGroupSearchQuery => _currentSearchQuery;
 
@@ -123,8 +124,14 @@ class CommunityHubProvider extends ChangeNotifier {
     if (_groupsLoading) return;
     final normalizedSearch = search?.trim() ?? _currentSearchQuery;
     final shouldReset = refresh || normalizedSearch != _currentSearchQuery;
+    if (!shouldReset && !_groupsProgress.hasMore) return;
     final targetPage = shouldReset ? 1 : _nextGroupsPage;
     final epoch = _accountEpoch;
+
+    if (shouldReset) {
+      _groupsProgress = const PageProgress();
+      _nextGroupsPage = 1;
+    }
 
     _heldAccountKey = AccountIdentity.accountKey;
     _groupsLoading = true;
@@ -142,22 +149,36 @@ class CommunityHubProvider extends ChangeNotifier {
         search: normalizedSearch.isEmpty ? null : normalizedSearch,
       );
       if (epoch != _accountEpoch) return;
+      final knownIds = targetPage == 1
+          ? <String>{}
+          : _groups.map((group) => group.id).toSet();
+      final newGroups = <CommunityGroupSummary>[];
+      var newGroupCount = 0;
+      for (final summary in results) {
+        if (!knownIds.add(summary.id)) {
+          if (targetPage != 1) {
+            final index = _groups.indexWhere((group) => group.id == summary.id);
+            if (index != -1) _groups[index] = summary;
+          }
+          continue;
+        }
+        newGroups.add(summary);
+        newGroupCount++;
+      }
       if (targetPage == 1) {
         _groups
           ..clear()
-          ..addAll(results);
+          ..addAll(newGroups);
       } else {
-        for (final summary in results) {
-          final idx = _groups.indexWhere((g) => g.id == summary.id);
-          if (idx != -1) {
-            _groups[idx] = summary;
-          } else {
-            _groups.add(summary);
-          }
-        }
+        _groups.addAll(newGroups);
       }
-      _groupsHasMore = results.length >= _groupsPageSize;
-      _nextGroupsPage = targetPage + 1;
+      _groupsProgress = _groupsProgress.afterPage(
+        succeeded: true,
+        returnedCount: results.length,
+        newItemCount: newGroupCount,
+        pageSize: _groupsPageSize,
+      );
+      _nextGroupsPage = _groupsProgress.hasMore ? targetPage + 1 : targetPage;
       _currentSearchQuery = normalizedSearch;
       _groupsInitialized = true;
     } catch (e) {
@@ -170,7 +191,6 @@ class CommunityHubProvider extends ChangeNotifier {
       // Still mark initialized so the UI can render an empty state instead
       // of blocking forever on a missing backend capability.
       _groupsInitialized = true;
-      _groupsHasMore = false;
     } finally {
       if (epoch == _accountEpoch) {
         _groupsLoading = false;
@@ -257,13 +277,13 @@ class CommunityHubProvider extends ChangeNotifier {
     _groups.clear();
     _groupsLoading = false;
     _groupsInitialized = false;
-    _groupsHasMore = true;
+    _groupsProgress = const PageProgress();
     _nextGroupsPage = 1;
     _currentSearchQuery = '';
     _groupsError = null;
     _groupPosts.clear();
     _groupPostsLoading.clear();
-    _groupPostsHasMore.clear();
+    _groupPostsProgress.clear();
     _groupPostsPage.clear();
     _groupPostsError.clear();
     if (_draft.targetGroup != null) {
@@ -276,7 +296,7 @@ class CommunityHubProvider extends ChangeNotifier {
   static const int _groupPostsPageSize = 30;
   final Map<String, List<CommunityPost>> _groupPosts = {};
   final Map<String, bool> _groupPostsLoading = {};
-  final Map<String, bool> _groupPostsHasMore = {};
+  final Map<String, PageProgress> _groupPostsProgress = {};
   final Map<String, int> _groupPostsPage = {};
   final Map<String, String?> _groupPostsError = {};
 
@@ -284,13 +304,21 @@ class CommunityHubProvider extends ChangeNotifier {
       List.unmodifiable(_groupPosts[groupId] ?? const []);
   bool groupPostsLoading(String groupId) =>
       _groupPostsLoading[groupId] ?? false;
-  bool groupPostsHasMore(String groupId) => _groupPostsHasMore[groupId] ?? true;
+  bool groupPostsHasMore(String groupId) =>
+      _groupPostsProgress[groupId]?.hasMore ?? true;
   String? groupPostsError(String groupId) => _groupPostsError[groupId];
 
   Future<void> loadGroupPosts(String groupId, {bool refresh = false}) async {
     if (_groupPostsLoading[groupId] == true) return;
+    final progress = refresh
+        ? const PageProgress()
+        : (_groupPostsProgress[groupId] ?? const PageProgress());
+    if (!refresh && !progress.hasMore) return;
     final targetPage = refresh ? 1 : (_groupPostsPage[groupId] ?? 1);
     final epoch = _accountEpoch;
+
+    if (refresh) _groupPostsPage[groupId] = 1;
+    _groupPostsProgress[groupId] = progress;
 
     _groupPostsLoading[groupId] = true;
     _groupPostsError[groupId] = null;
@@ -303,15 +331,27 @@ class CommunityHubProvider extends ChangeNotifier {
         limit: _groupPostsPageSize,
       );
       if (epoch != _accountEpoch) return;
-      if (targetPage == 1) {
-        _groupPosts[groupId] = posts;
-      } else {
-        final existing = _groupPosts[groupId] ?? const [];
-        _groupPosts[groupId] = [...existing, ...posts];
+      final existing = targetPage == 1
+          ? <CommunityPost>[]
+          : List<CommunityPost>.from(_groupPosts[groupId] ?? const []);
+      final ids = existing.map((post) => post.id).toSet();
+      var newPostCount = 0;
+      for (final post in posts) {
+        if (post.id.isEmpty || !ids.add(post.id)) continue;
+        existing.add(post);
+        newPostCount++;
       }
+      _groupPosts[groupId] = existing;
       _subjectProvider?.primeFromPosts(_groupPosts[groupId] ?? const []);
-      _groupPostsHasMore[groupId] = posts.length >= _groupPostsPageSize;
-      _groupPostsPage[groupId] = targetPage + 1;
+      final nextProgress = progress.afterPage(
+        succeeded: true,
+        returnedCount: posts.length,
+        newItemCount: newPostCount,
+        pageSize: _groupPostsPageSize,
+      );
+      _groupPostsProgress[groupId] = nextProgress;
+      _groupPostsPage[groupId] =
+          nextProgress.hasMore ? targetPage + 1 : targetPage;
     } catch (e) {
       if (epoch != _accountEpoch) return;
       _groupPostsError[groupId] = e.toString();
@@ -369,7 +409,7 @@ class CommunityHubProvider extends ChangeNotifier {
     _groupPosts[groupId] = [created, ...existing];
     ProfilePackageMutationTracker.postCreated(post: created);
     _subjectProvider?.primeFromPosts([created]);
-    _groupPostsHasMore[groupId] = true;
+    _groupPostsProgress[groupId] = const PageProgress();
     final preview = GroupPostPreview(
       id: created.id,
       content: created.content,
@@ -410,16 +450,17 @@ class CommunityHubProvider extends ChangeNotifier {
   String? _artFeedError;
   CommunityLocation? _artFeedCenter;
   double _artFeedRadiusKm = 3;
-  bool _artFeedHasMore = true;
+  PageProgress _artFeedProgress = const PageProgress();
   int _nextArtFeedPage = 1;
   int _artFeedPageSize = 20;
+  String _artFeedSort = 'hybrid';
 
   List<CommunityPost> get artFeedPosts => _artFeed;
   bool get artFeedLoading => _artFeedLoading;
   String? get artFeedError => _artFeedError;
   CommunityLocation? get artFeedCenter => _artFeedCenter;
   double get artFeedRadiusKm => _artFeedRadiusKm;
-  bool get artFeedHasMore => _artFeedHasMore;
+  bool get artFeedHasMore => _artFeedProgress.hasMore;
   int get artFeedPageSize => _artFeedPageSize;
 
   void removeArtFeedPost(String postId) {
@@ -439,8 +480,20 @@ class CommunityHubProvider extends ChangeNotifier {
     bool refresh = false,
   }) async {
     if (_artFeedLoading) return;
-    final targetPage = refresh ? 1 : _nextArtFeedPage;
     final pageSize = limit > 0 ? limit : _artFeedPageSize;
+    final filtersChanged = _artFeedCenter == null ||
+        _artFeedCenter!.lat != latitude ||
+        _artFeedCenter!.lng != longitude ||
+        _artFeedRadiusKm != radiusKm ||
+        _artFeedPageSize != pageSize ||
+        _artFeedSort != sort;
+    final shouldReset = refresh || filtersChanged;
+    if (!shouldReset && !_artFeedProgress.hasMore) return;
+    final targetPage = shouldReset ? 1 : _nextArtFeedPage;
+    if (shouldReset) {
+      _artFeedProgress = const PageProgress();
+      _nextArtFeedPage = 1;
+    }
     _artFeedLoading = true;
     _artFeedError = null;
     notifyListeners();
@@ -454,26 +507,30 @@ class CommunityHubProvider extends ChangeNotifier {
         sort: sort,
       );
 
-      if (targetPage == 1) {
-        _artFeed = incoming;
-      } else if (incoming.isNotEmpty) {
-        final existingIds = _artFeed.map((p) => p.id).toSet();
-        final merged = <CommunityPost>[..._artFeed];
-        for (final post in incoming) {
-          if (existingIds.add(post.id)) {
-            merged.add(post);
-          }
-        }
-        _artFeed = merged;
+      final merged =
+          targetPage == 1 ? <CommunityPost>[] : <CommunityPost>[..._artFeed];
+      final existingIds = merged.map((post) => post.id).toSet();
+      var newPostCount = 0;
+      for (final post in incoming) {
+        if (post.id.isEmpty || !existingIds.add(post.id)) continue;
+        merged.add(post);
+        newPostCount++;
       }
+      _artFeed = merged;
       _subjectProvider?.primeFromPosts(_artFeed);
 
       _artFeedCenter = CommunityLocation(lat: latitude, lng: longitude);
       _artFeedRadiusKm = radiusKm;
 
-      _artFeedHasMore = incoming.length >= pageSize;
-      _nextArtFeedPage = _artFeedHasMore ? (targetPage + 1) : targetPage;
+      _artFeedProgress = _artFeedProgress.afterPage(
+        succeeded: true,
+        returnedCount: incoming.length,
+        newItemCount: newPostCount,
+        pageSize: pageSize,
+      );
+      _nextArtFeedPage = _artFeedProgress.hasMore ? targetPage + 1 : targetPage;
       _artFeedPageSize = pageSize;
+      _artFeedSort = sort;
     } catch (e) {
       _artFeedError = e.toString();
       if (kDebugMode) {
