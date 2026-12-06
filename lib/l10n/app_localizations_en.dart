@@ -19560,7 +19560,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Some blurred areas need checking before processing continues.';
 
   @override
-  String get spatialMaskReviewOpen => 'Check blurred areas';
+  String get spatialMaskReviewOpen => 'Check covered areas';
 
   @override
   String get spatialMaskReviewExpired =>
@@ -19595,15 +19595,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Blurring the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.';
 
   @override
-  String get spatialMaskReviewTitle => 'Check blurred areas';
+  String get spatialMaskReviewTitle => 'Check covered areas';
 
   @override
   String get spatialMaskReviewIntro =>
-      'Open each photo with blurred areas and decide what happens to each area.';
+      'Open each photo with covered areas and decide what happens to each area.';
 
   @override
   String get spatialMaskReviewNotice =>
-      'Keep all faces blurred unless the person whose face it is has given permission.';
+      'A face stays covered unless the person shown gives permission to uncover it.';
 
   @override
   String get spatialMaskReviewNoticeAccept =>
@@ -19634,7 +19634,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spatialMaskReviewSummaryBlurred(int count) {
-    return 'Areas that stay blurred: $count';
+    return 'Areas that stay covered: $count';
   }
 
   @override
@@ -19658,17 +19658,17 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count blurred areas',
-      one: '$count blurred area',
+      other: '$count covered areas',
+      one: '$count covered area',
     );
     return '$_temp0';
   }
 
   @override
-  String get spatialMaskReviewTileNone => 'No blurred areas';
+  String get spatialMaskReviewTileNone => 'No covered areas';
 
   @override
-  String get spatialMaskReviewViewBlurred => 'Blurred';
+  String get spatialMaskReviewViewBlurred => 'Covered';
 
   @override
   String get spatialMaskReviewViewOriginal => 'Original';
@@ -19689,7 +19689,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get spatialMaskReviewNoRegions => 'No blurred areas in this image.';
+  String get spatialMaskReviewNoRegions => 'No covered areas in this image.';
 
   @override
   String spatialMaskReviewAreaTitle(int number) {
@@ -19702,10 +19702,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get spatialMaskReviewChoiceBlur => 'Keep blurred';
+  String get spatialMaskReviewChoiceBlur => 'Keep covered';
 
   @override
-  String get spatialMaskReviewChoiceBlurFlagged => 'Blur it';
+  String get spatialMaskReviewChoiceBlurFlagged => 'Cover this area';
 
   @override
   String get spatialMaskReviewChoiceNotAFace =>
@@ -19742,7 +19742,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewChoicesCleared =>
-      'The photos were prepared again, so your choices were cleared. Check the blurred areas once more.';
+      'Photos were prepared again, so your decisions were cleared. Check the covered areas again.';
 
   @override
   String get spatialMaskReviewImageFailed => 'This image could not be loaded.';

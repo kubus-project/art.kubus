@@ -64,9 +64,7 @@ import 'app_localizations_sl.dart';
 abstract class AppLocalizations {
   AppLocalizations(String locale) : localeName = _supportedLocaleName(locale);
 
-  // Keep this guard after `flutter gen-l10n`: the generator's default locale
-  // normalization does not trim input or fall back to the app's supported
-  // locales, and this constructor is used directly by non-widget callers.
+  // Keep this guard after `flutter gen-l10n` regenerates this file.
   static String _supportedLocaleName(String locale) {
     final normalizedLocale = intl.Intl.canonicalizedLocale(locale.trim());
     return switch (normalizedLocale) {
@@ -33942,7 +33940,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewOpen.
   ///
   /// In en, this message translates to:
-  /// **'Check blurred areas'**
+  /// **'Check covered areas'**
   String get spatialMaskReviewOpen;
 
   /// No description provided for @spatialMaskReviewExpired.
@@ -33996,19 +33994,19 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewTitle.
   ///
   /// In en, this message translates to:
-  /// **'Check blurred areas'**
+  /// **'Check covered areas'**
   String get spatialMaskReviewTitle;
 
   /// No description provided for @spatialMaskReviewIntro.
   ///
   /// In en, this message translates to:
-  /// **'Open each photo with blurred areas and decide what happens to each area.'**
+  /// **'Open each photo with covered areas and decide what happens to each area.'**
   String get spatialMaskReviewIntro;
 
   /// No description provided for @spatialMaskReviewNotice.
   ///
   /// In en, this message translates to:
-  /// **'Keep all faces blurred unless the person whose face it is has given permission.'**
+  /// **'A face stays covered unless the person shown gives permission to uncover it.'**
   String get spatialMaskReviewNotice;
 
   /// No description provided for @spatialMaskReviewNoticeAccept.
@@ -34056,7 +34054,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewSummaryBlurred.
   ///
   /// In en, this message translates to:
-  /// **'Areas that stay blurred: {count}'**
+  /// **'Areas that stay covered: {count}'**
   String spatialMaskReviewSummaryBlurred(int count);
 
   /// No description provided for @spatialMaskReviewSummaryNotAFace.
@@ -34086,19 +34084,19 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewTileBlurred.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one {{count} blurred area} other {{count} blurred areas}}'**
+  /// **'{count, plural, one {{count} covered area} other {{count} covered areas}}'**
   String spatialMaskReviewTileBlurred(int count);
 
   /// No description provided for @spatialMaskReviewTileNone.
   ///
   /// In en, this message translates to:
-  /// **'No blurred areas'**
+  /// **'No covered areas'**
   String get spatialMaskReviewTileNone;
 
   /// No description provided for @spatialMaskReviewViewBlurred.
   ///
   /// In en, this message translates to:
-  /// **'Blurred'**
+  /// **'Covered'**
   String get spatialMaskReviewViewBlurred;
 
   /// No description provided for @spatialMaskReviewViewOriginal.
@@ -34134,7 +34132,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewNoRegions.
   ///
   /// In en, this message translates to:
-  /// **'No blurred areas in this image.'**
+  /// **'No covered areas in this image.'**
   String get spatialMaskReviewNoRegions;
 
   /// No description provided for @spatialMaskReviewAreaTitle.
@@ -34152,13 +34150,13 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewChoiceBlur.
   ///
   /// In en, this message translates to:
-  /// **'Keep blurred'**
+  /// **'Keep covered'**
   String get spatialMaskReviewChoiceBlur;
 
   /// No description provided for @spatialMaskReviewChoiceBlurFlagged.
   ///
   /// In en, this message translates to:
-  /// **'Blur it'**
+  /// **'Cover this area'**
   String get spatialMaskReviewChoiceBlurFlagged;
 
   /// No description provided for @spatialMaskReviewChoiceNotAFace.
@@ -34218,7 +34216,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewChoicesCleared.
   ///
   /// In en, this message translates to:
-  /// **'The photos were prepared again, so your choices were cleared. Check the blurred areas once more.'**
+  /// **'Photos were prepared again, so your decisions were cleared. Check the covered areas again.'**
   String get spatialMaskReviewChoicesCleared;
 
   /// No description provided for @spatialMaskReviewImageFailed.

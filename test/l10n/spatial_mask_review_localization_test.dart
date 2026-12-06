@@ -9,37 +9,36 @@ void main() {
   test('the owner notice is the agreed English sentence', () {
     expect(
       en.spatialMaskReviewNotice,
-      'Keep all faces blurred unless the person whose face it is has given permission.',
+      'A face stays covered unless the person shown gives permission to uncover it.',
     );
   });
 
   test('the Slovenian notice keeps the imperative of the English notice', () {
     expect(
       sl.spatialMaskReviewNotice,
-      'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba dovolila, da je njen obraz viden.',
+      'Obraz ostane zakrit, dokler oseba na posnetku ne dovoli, da ga odkrijemo.',
     );
   });
 
-  test('Slovenian uses one word for the blur across the attempt and the review',
-      () {
+  test('the preparation status and covered notice keep their meanings', () {
     expect(sl.spatialReconstructionPreparing, contains('zamegljujemo obraze'));
-    expect(sl.spatialMaskReviewNotice, contains('zamegljeni'));
-    expect(sl.spatialMaskReviewTileBlurred(2), contains('zamegljeni'));
+    expect(sl.spatialMaskReviewNotice,
+        'Obraz ostane zakrit, dokler oseba na posnetku ne dovoli, da ga odkrijemo.');
+    expect(sl.spatialMaskReviewTileBlurred(2), '2 zakriti območji');
     expect(sl.spatialMaskReviewSummaryNotAFace(2),
         'Prikazana območja, ki niso obraz: 2');
-    // The summary lines agree with the neuter plural "območja".
     expect(
         sl.spatialMaskReviewSummaryPermission(2), 'Prikazana z dovoljenjem: 2');
   });
 
-  test('the toggle reads Blurred and Original, in the blurred family', () {
-    expect(en.spatialMaskReviewViewBlurred, 'Blurred');
+  test('the toggle reads Covered and Original', () {
+    expect(en.spatialMaskReviewViewBlurred, 'Covered');
     expect(en.spatialMaskReviewViewOriginal, 'Original');
-    expect(sl.spatialMaskReviewViewBlurred, 'Zamegljeno');
+    expect(sl.spatialMaskReviewViewBlurred, 'Zakrito');
     expect(sl.spatialMaskReviewViewOriginal, 'Izvirnik');
   });
 
-  test('a review set that is too large says to use fewer photos', () {
+  test('a source retry with too many photos says to use fewer', () {
     expect(en.spatialMaskReviewTooLarge, contains('Use fewer photos'));
     expect(sl.spatialMaskReviewTooLarge, contains('manj fotografij'));
     expect(sl.spatialMaskReviewTooLarge, contains('zamegljen'));
@@ -78,19 +77,19 @@ void main() {
         'Ohrani vsaj eno fotografijo ali sličico iz videa, da lahko pošlješ odločitve.');
   });
 
-  test('blurred-area counts follow Slovenian plural forms', () {
-    expect(sl.spatialMaskReviewTileBlurred(1), '1 zamegljeno območje');
-    expect(sl.spatialMaskReviewTileBlurred(2), '2 zamegljeni območji');
-    expect(sl.spatialMaskReviewTileBlurred(3), '3 zamegljena območja');
-    expect(sl.spatialMaskReviewTileBlurred(4), '4 zamegljena območja');
-    expect(sl.spatialMaskReviewTileBlurred(5), '5 zamegljenih območij');
-    expect(sl.spatialMaskReviewTileBlurred(0), '0 zamegljenih območij');
+  test('covered-area counts follow Slovenian plural forms', () {
+    expect(sl.spatialMaskReviewTileBlurred(1), '1 zakrito območje');
+    expect(sl.spatialMaskReviewTileBlurred(2), '2 zakriti območji');
+    expect(sl.spatialMaskReviewTileBlurred(3), '3 zakrita območja');
+    expect(sl.spatialMaskReviewTileBlurred(4), '4 zakrita območja');
+    expect(sl.spatialMaskReviewTileBlurred(5), '5 zakritih območij');
+    expect(sl.spatialMaskReviewTileBlurred(0), '0 zakritih območij');
   });
 
-  test('blurred-area counts read naturally in English', () {
-    expect(en.spatialMaskReviewTileBlurred(1), '1 blurred area');
-    expect(en.spatialMaskReviewTileBlurred(0), '0 blurred areas');
-    expect(en.spatialMaskReviewTileBlurred(3), '3 blurred areas');
+  test('covered-area counts read naturally in English', () {
+    expect(en.spatialMaskReviewTileBlurred(1), '1 covered area');
+    expect(en.spatialMaskReviewTileBlurred(0), '0 covered areas');
+    expect(en.spatialMaskReviewTileBlurred(3), '3 covered areas');
   });
 
   test('the new strings are translated, not copied from English', () {
