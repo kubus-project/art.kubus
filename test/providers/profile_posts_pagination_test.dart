@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/achievements.dart' as achievements;
 import 'package:art_kubus/models/achievement_progress.dart';
@@ -38,7 +40,8 @@ class _ProfilePostsApi implements BackendApiService {
   }) async {
     requestedPages.add(page);
     if (responses.isEmpty) return <CommunityPost>[];
-    final response = responses.removeAt(0);
+    var response = responses.removeAt(0);
+    if (response is Future) response = await response;
     if (response is Error) throw response;
     if (response is Exception) throw response;
     return response as List<CommunityPost>;
@@ -48,9 +51,9 @@ class _ProfilePostsApi implements BackendApiService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-ProfileCriticalPackage _criticalProfile() {
+ProfileCriticalPackage _criticalProfile({String wallet = 'profile-wallet'}) {
   final user = User(
-    id: 'profile-wallet',
+    id: wallet,
     name: 'Profile',
     username: 'profile',
     bio: '',
@@ -109,8 +112,9 @@ void main() {
     expect(controller.isLastPage, isTrue);
   });
 
-  test('a short profile-post page ends paging', () async {
-    final api = _ProfilePostsApi(<Object>[_posts('short', 4)]);
+  test('a short profile-post page continues to the empty page', () async {
+    final api =
+        _ProfilePostsApi(<Object>[_posts('short', 4), <CommunityPost>[]]);
     final controller = ProfilePackageController(
       walletAddress: 'profile-wallet',
       backendApiService: api,
@@ -118,10 +122,34 @@ void main() {
     addTearDown(controller.dispose);
 
     await controller.loadPosts();
+    expect(controller.isLastPage, isFalse);
+    await controller.loadMorePosts();
     expect(controller.isLastPage, isTrue);
+
+    expect(api.requestedPages, <int>[1, 2]);
+  });
+
+  test('short full pages continue when the server serves fewer than asked',
+      () async {
+    final api = _ProfilePostsApi(<Object>[
+      _posts('first', 10),
+      _posts('second', 10),
+      <CommunityPost>[],
+    ]);
+    final controller = ProfilePackageController(
+      walletAddress: 'profile-wallet',
+      backendApiService: api,
+    )..applyCritical(_criticalProfile());
+    addTearDown(controller.dispose);
+
+    await controller.loadPosts();
+    expect(controller.isLastPage, isFalse);
+    await controller.loadMorePosts();
+    expect(controller.isLastPage, isFalse);
     await controller.loadMorePosts();
 
-    expect(api.requestedPages, <int>[1]);
+    expect(api.requestedPages, <int>[1, 2, 3]);
+    expect(controller.isLastPage, isTrue);
   });
 
   test('a profile-post page containing only rows already held ends paging',
@@ -173,5 +201,110 @@ void main() {
 
     expect(api.requestedPages, <int>[1, 2, 2]);
     expect(controller.isLastPage, isTrue);
+  });
+
+  test('refresh drops a stale profile-post page and requests page two again',
+      () async {
+    final stalePage = Completer<List<CommunityPost>>();
+    final api = _ProfilePostsApi(<Object>[
+      _posts('first', 20),
+      stalePage.future,
+      _posts('refreshed', 20),
+      _posts('next', 20),
+    ]);
+    final controller = ProfilePackageController(
+      walletAddress: 'profile-wallet',
+      backendApiService: api,
+    )..applyCritical(_criticalProfile());
+    addTearDown(controller.dispose);
+
+    await controller.loadPosts();
+    final staleLoad = controller.loadMorePosts();
+    await Future<void>.delayed(Duration.zero);
+    await controller.loadPosts();
+    stalePage.complete(_posts('stale', 20));
+    await staleLoad;
+
+    expect(controller.posts.map((post) => post.id),
+        _posts('refreshed', 20).map((post) => post.id));
+    expect(controller.currentPage, 1);
+    await controller.loadMorePosts();
+    expect(api.requestedPages, <int>[1, 2, 1, 2]);
+    expect(controller.posts.map((post) => post.id), <String>[
+      ...List<String>.generate(20, (index) => 'refreshed-$index'),
+      ...List<String>.generate(20, (index) => 'next-$index'),
+    ]);
+  });
+
+  test('overlapping profile-post load more calls share the in-flight page',
+      () async {
+    final secondPage = Completer<List<CommunityPost>>();
+    final api =
+        _ProfilePostsApi(<Object>[_posts('first', 20), secondPage.future]);
+    final controller = ProfilePackageController(
+      walletAddress: 'profile-wallet',
+      backendApiService: api,
+    )..applyCritical(_criticalProfile());
+    addTearDown(controller.dispose);
+    await controller.loadPosts();
+
+    var secondCallFinished = false;
+    final firstCall = controller.loadMorePosts();
+    final overlappingCall = controller.loadMorePosts().then((_) {
+      secondCallFinished = true;
+    });
+    await Future<void>.delayed(Duration.zero);
+
+    expect(secondCallFinished, isFalse);
+    expect(api.requestedPages, <int>[1, 2]);
+    secondPage.complete(_posts('second', 20));
+    await Future.wait<void>(<Future<void>>[firstCall, overlappingCall]);
+
+    expect(secondCallFinished, isTrue);
+    expect(controller.posts, hasLength(40));
+  });
+
+  test('refresh restarts profile posts after an empty page', () async {
+    final api = _ProfilePostsApi(<Object>[
+      _posts('first', 20),
+      <CommunityPost>[],
+      _posts('refreshed', 20),
+    ]);
+    final controller = ProfilePackageController(
+      walletAddress: 'profile-wallet',
+      backendApiService: api,
+    )..applyCritical(_criticalProfile());
+    addTearDown(controller.dispose);
+
+    await controller.loadPosts();
+    await controller.loadMorePosts();
+    expect(controller.isLastPage, isTrue);
+    await controller.loadPosts();
+
+    expect(api.requestedPages, <int>[1, 2, 1]);
+    expect(controller.isLastPage, isFalse);
+  });
+
+  test('a profile identity change resets an ended posts session', () async {
+    final api = _ProfilePostsApi(<Object>[
+      _posts('first', 20),
+      <CommunityPost>[],
+      _posts('other-profile', 20),
+    ]);
+    final controller = ProfilePackageController(
+      walletAddress: 'profile-wallet',
+      backendApiService: api,
+    )..applyCritical(_criticalProfile());
+    addTearDown(controller.dispose);
+
+    await controller.loadPosts();
+    await controller.loadMorePosts();
+    expect(controller.isLastPage, isTrue);
+    controller.applyCritical(_criticalProfile(wallet: 'other-profile'));
+    await controller.loadPosts();
+
+    expect(api.requestedPages, <int>[1, 2, 1]);
+    expect(controller.isLastPage, isFalse);
+    expect(controller.posts.first.id, 'other-profile-0');
   });
 }

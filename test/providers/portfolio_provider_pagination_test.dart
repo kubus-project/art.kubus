@@ -81,6 +81,9 @@ class _PortfolioApi implements BackendApiService {
   }
 
   @override
+  Future<bool> deleteArtwork(String artworkId) async => true;
+
+  @override
   Future<List<Exhibition>> listExhibitions({
     String? eventId,
     bool? mine,
@@ -147,6 +150,169 @@ void main() {
     expect(provider.statusFor(section).hasMore, isFalse);
     await provider.loadMore(section);
     expect(api.authoredOffsets, <int>[0]);
+  });
+
+  test('a failed first portfolio page offers retry without load more',
+      () async {
+    final api = _PortfolioApi(<FutureOr<ProfileArtworksPage> Function()>[
+      () => throw StateError('temporary first-page failure'),
+      () =>
+          _page(_artworks('retry', PortfolioProvider.scopePageSize), total: 40),
+    ]);
+    final provider = PortfolioProvider(api: api)
+      ..setWalletAddress('profile-wallet');
+    addTearDown(provider.dispose);
+
+    await provider.refresh(force: true);
+
+    expect(provider.statusFor(section).error, isNotNull);
+    expect(provider.statusFor(section).hasMore, isFalse);
+    await provider.loadMore(section);
+    expect(api.authoredOffsets, <int>[0]);
+
+    await provider.refresh(force: true);
+    expect(provider.statusFor(section).hasMore, isTrue);
+  });
+
+  test('overlapping portfolio load more calls share the in-flight result',
+      () async {
+    final secondPage = Completer<ProfileArtworksPage>();
+    final api = _PortfolioApi(<FutureOr<ProfileArtworksPage> Function()>[
+      () =>
+          _page(_artworks('first', PortfolioProvider.scopePageSize), total: 48),
+      () => secondPage.future,
+    ]);
+    final provider = PortfolioProvider(api: api)
+      ..setWalletAddress('profile-wallet');
+    addTearDown(provider.dispose);
+    await provider.refresh(force: true);
+
+    var secondCallFinished = false;
+    final firstCall = provider.loadMore(section);
+    final secondCall = provider.loadMore(section).then((_) {
+      secondCallFinished = true;
+    });
+    await Future<void>.delayed(Duration.zero);
+
+    expect(secondCallFinished, isFalse);
+    expect(api.authoredOffsets, <int>[0, PortfolioProvider.scopePageSize]);
+    secondPage.complete(
+        _page(_artworks('second', PortfolioProvider.scopePageSize), total: 48));
+    await Future.wait<void>(<Future<void>>[firstCall, secondCall]);
+    expect(provider.entriesFor(section), hasLength(48));
+  });
+
+  test('a refreshed portfolio session drops a stale load-more page', () async {
+    final stalePage = Completer<ProfileArtworksPage>();
+    final api = _PortfolioApi(<FutureOr<ProfileArtworksPage> Function()>[
+      () =>
+          _page(_artworks('first', PortfolioProvider.scopePageSize), total: 72),
+      () => stalePage.future,
+      () => _page(_artworks('refreshed', PortfolioProvider.scopePageSize),
+          total: 72),
+      () =>
+          _page(_artworks('next', PortfolioProvider.scopePageSize), total: 72),
+    ]);
+    final provider = PortfolioProvider(api: api)
+      ..setWalletAddress('profile-wallet');
+    addTearDown(provider.dispose);
+    await provider.refresh(force: true);
+
+    final staleLoad = provider.loadMore(section);
+    await Future<void>.delayed(Duration.zero);
+    await provider.refresh(force: true);
+    stalePage.complete(
+        _page(_artworks('stale', PortfolioProvider.scopePageSize), total: 72));
+    await staleLoad;
+
+    expect(
+        provider.entriesFor(section).map((entry) => entry.id),
+        _artworks('refreshed', PortfolioProvider.scopePageSize)
+            .map((item) => item['id']));
+    await provider.loadMore(section);
+    expect(api.authoredOffsets, <int>[
+      0,
+      PortfolioProvider.scopePageSize,
+      0,
+      PortfolioProvider.scopePageSize
+    ]);
+    expect(provider.entriesFor(section).map((entry) => entry.id), <String>[
+      ...List<String>.generate(24, (index) => 'refreshed-$index'),
+      ...List<String>.generate(24, (index) => 'next-$index')
+    ]);
+  });
+
+  test('a wallet change starts portfolio paging at the first page', () async {
+    final api = _PortfolioApi(<FutureOr<ProfileArtworksPage> Function()>[
+      () =>
+          _page(_artworks('first', PortfolioProvider.scopePageSize), total: 40),
+      () => _page(const [], total: 40),
+      () => _page(_artworks('other-wallet', PortfolioProvider.scopePageSize),
+          total: 40),
+    ]);
+    final provider = PortfolioProvider(api: api)
+      ..setWalletAddress('profile-wallet');
+    addTearDown(provider.dispose);
+    await provider.refresh(force: true);
+    await provider.loadMore(section);
+    expect(provider.statusFor(section).hasMore, isFalse);
+
+    provider.setWalletAddress('other-wallet');
+    await provider.refresh(force: true);
+
+    expect(api.authoredOffsets, <int>[0, PortfolioProvider.scopePageSize, 0]);
+    expect(provider.entriesFor(section).first.id, 'other-wallet-0');
+    expect(provider.statusFor(section).hasMore, isTrue);
+  });
+
+  test('refresh restarts portfolio paging after a reached total', () async {
+    final api = _PortfolioApi(<FutureOr<ProfileArtworksPage> Function()>[
+      () => _page(_artworks('first', PortfolioProvider.scopePageSize),
+          total: PortfolioProvider.scopePageSize),
+      () => _page(_artworks('refreshed', PortfolioProvider.scopePageSize),
+          total: 48),
+    ]);
+    final provider = PortfolioProvider(api: api)
+      ..setWalletAddress('profile-wallet');
+    addTearDown(provider.dispose);
+    await provider.refresh(force: true);
+    expect(provider.statusFor(section).hasMore, isFalse);
+
+    await provider.refresh(force: true);
+
+    expect(api.authoredOffsets, <int>[0, 0]);
+    expect(provider.entriesFor(section).first.id, 'refreshed-0');
+    expect(provider.statusFor(section).hasMore, isTrue);
+  });
+
+  test('deleting a portfolio row keeps the next offset and total in sync',
+      () async {
+    final firstPage = _artworks('first', PortfolioProvider.scopePageSize);
+    final secondPage = <Map<String, dynamic>>[
+      firstPage.last,
+      ..._artworks('middle', PortfolioProvider.scopePageSize - 1),
+    ];
+    final api = _PortfolioApi(<FutureOr<ProfileArtworksPage> Function()>[
+      () => _page(firstPage, total: 49),
+      () => _page(secondPage, total: 48),
+      () => _page(<Map<String, dynamic>>[
+            <String, dynamic>{'id': 'last-row', 'title': 'Work'},
+          ], total: 48),
+    ]);
+    final provider = PortfolioProvider(api: api)
+      ..setWalletAddress('profile-wallet');
+    addTearDown(provider.dispose);
+    await provider.refresh(force: true);
+
+    await provider.deleteArtwork('first-0');
+    await provider.loadMore(section);
+    expect(provider.statusFor(section).hasMore, isTrue);
+    await provider.loadMore(section);
+
+    expect(
+        api.authoredOffsets, <int>[0, PortfolioProvider.scopePageSize - 1, 47]);
+    expect(provider.entriesFor(section).map((entry) => entry.id),
+        contains('last-row'));
   });
 
   test('a page containing only portfolio rows already held ends paging',
@@ -243,5 +409,26 @@ void main() {
     expect(api.collectionPages, <int>[1, 2]);
     expect(provider.artworks, hasLength(50));
     expect(provider.collections, hasLength(50));
+  });
+
+  test('collection snapshots continue after a short server page', () async {
+    final api = _PortfolioApi(
+      <FutureOr<ProfileArtworksPage> Function()>[
+        () => _page(const [], total: 0),
+      ],
+      collectionBatches: <List<Map<String, dynamic>>>[
+        _artworks('collection-first', 10),
+        _artworks('collection-second', 10),
+        const <Map<String, dynamic>>[],
+      ],
+    );
+    final provider = PortfolioProvider(api: api)
+      ..setWalletAddress('profile-wallet');
+    addTearDown(provider.dispose);
+
+    await provider.refresh(force: true);
+
+    expect(api.collectionPages, <int>[1, 2, 3]);
+    expect(provider.collections, hasLength(20));
   });
 }

@@ -24,12 +24,69 @@ void main() {
     expect(progress.hasMore, isFalse);
   });
 
-  test('a short page ends the list', () {
+  test('a reached total can end a list before an empty page', () {
+    final progress = const PageProgress(consumedCount: 20).afterPage(
+      succeeded: true,
+      returnedCount: 4,
+      newItemCount: 4,
+      total: 24,
+    );
+
+    expect(progress.hasMore, isFalse);
+  });
+
+  test('only the current page session accepts a response', () {
+    final session = PageSession();
+    final first = session.start();
+    final second = session.start();
+
+    expect(session.isCurrent(first), isFalse);
+    expect(session.isCurrent(second), isTrue);
+  });
+
+  test('a verified short offset page ends the list', () {
     final progress = const PageProgress().afterPage(
       succeeded: true,
       returnedCount: 7,
       newItemCount: 7,
       pageSize: 20,
+      shortPageEndsList: true,
+    );
+
+    expect(progress.hasMore, isFalse);
+  });
+
+  test('a short page continues when the server page cap is lower than asked',
+      () {
+    final progress = const PageProgress().afterPage(
+      succeeded: true,
+      returnedCount: 10,
+      newItemCount: 10,
+      pageSize: 20,
+    );
+
+    expect(progress.hasMore, isTrue);
+  });
+
+  test('a short cursor page continues while the server returns a cursor', () {
+    final progress = const PageProgress().afterPage(
+      succeeded: true,
+      returnedCount: 4,
+      newItemCount: 4,
+      pageSize: 50,
+      serverHasMore: true,
+    );
+
+    expect(progress.hasMore, isTrue);
+  });
+
+  test('an empty cursor page ends even when the server returns a cursor', () {
+    final progress = const PageProgress().afterPage(
+      succeeded: true,
+      returnedCount: 0,
+      newItemCount: 0,
+      pageSize: 50,
+      serverHasMore: true,
     );
 
     expect(progress.hasMore, isFalse);

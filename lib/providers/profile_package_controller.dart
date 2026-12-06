@@ -99,6 +99,9 @@ class ProfilePackageController extends ChangeNotifier {
   bool _postsLoading = true;
   int _currentPage = 1;
   PageProgress _postsProgress = const PageProgress();
+  final PageSession _postsSession = PageSession();
+  Future<void>? _loadPostsRequest;
+  Future<void>? _loadMorePostsRequest;
   final Set<String> _fetchedPostIds = <String>{};
   bool _loadingMore = false;
   String? _postsError;
@@ -203,6 +206,7 @@ class ProfilePackageController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _postsSession.start();
     super.dispose();
   }
 
@@ -352,12 +356,29 @@ class ProfilePackageController extends ChangeNotifier {
     }
   }
 
+  void _resetPostsForProfileChange() {
+    _postsSession.start();
+    _loadPostsRequest = null;
+    _loadMorePostsRequest = null;
+    _posts = <CommunityPost>[];
+    _postsLoading = false;
+    _currentPage = 1;
+    _postsProgress = const PageProgress();
+    _fetchedPostIds.clear();
+    _loadingMore = false;
+    _postsError = null;
+  }
+
   void applyCritical(ProfileCriticalPackage critical) {
     final current = _package;
+    final previousAuthor = _postsAuthorKey;
     _package = ProfilePackage.fromParts(
       critical: critical,
       extended: current?.extended,
     );
+    if (current != null && previousAuthor != _postsAuthorKey) {
+      _resetPostsForProfileChange();
+    }
     _isLoadingCritical = false;
     _error = null;
     _criticalLoadFailedTransiently = false;
@@ -389,7 +410,9 @@ class ProfilePackageController extends ChangeNotifier {
   }
 
   void applyPackage(ProfilePackage package) {
+    final previousAuthor = _postsAuthorKey;
     _package = package;
+    if (previousAuthor != _postsAuthorKey) _resetPostsForProfileChange();
     _isLoadingCritical = false;
     _error = null;
     _publicStreetArtAddedCount = package.publicStats['publicStreetArtAdded'] ??
@@ -436,6 +459,9 @@ class ProfilePackageController extends ChangeNotifier {
   }
 
   void patchPosts(List<CommunityPost> posts) {
+    _postsSession.start();
+    _loadPostsRequest = null;
+    _loadMorePostsRequest = null;
     _posts = List<CommunityPost>.from(posts);
     _postsLoading = false;
     _postsError = null;
@@ -526,9 +552,13 @@ class ProfilePackageController extends ChangeNotifier {
     SavedItemsProvider? savedItemsProvider,
     CommunityInteractionsProvider? interactionsProvider,
     String? errorMessage,
-  }) async {
+  }) {
     final currentUser = user;
-    if (currentUser == null) return;
+    if (currentUser == null) return Future<void>.value();
+    final running = _loadPostsRequest;
+    if (running != null) return running;
+    final session = _postsSession.start();
+    _loadMorePostsRequest = null;
     _postsLoading = true;
     _postsError = null;
     _currentPage = 1;
@@ -536,6 +566,27 @@ class ProfilePackageController extends ChangeNotifier {
     _fetchedPostIds.clear();
     _notifyListenersSafe();
 
+    late final Future<void> request;
+    request = _fetchPosts(
+      currentUser: currentUser,
+      session: session,
+      savedItemsProvider: savedItemsProvider,
+      interactionsProvider: interactionsProvider,
+      errorMessage: errorMessage,
+    ).whenComplete(() {
+      if (identical(_loadPostsRequest, request)) _loadPostsRequest = null;
+    });
+    _loadPostsRequest = request;
+    return request;
+  }
+
+  Future<void> _fetchPosts({
+    required User currentUser,
+    required int session,
+    SavedItemsProvider? savedItemsProvider,
+    CommunityInteractionsProvider? interactionsProvider,
+    String? errorMessage,
+  }) async {
     try {
       const pageSize = 20;
       final key = _postsAuthorKey;
@@ -549,14 +600,16 @@ class ProfilePackageController extends ChangeNotifier {
               authorWallet: wallet,
               authorUserId: userId,
             );
+      if (!_postsSession.isCurrent(session)) return;
       final posts = _ownPostsOnly(fetched, wallet: wallet, userId: userId);
-      final newFetchedCount = _recordFetchedPosts(fetched);
       final uniquePosts = _uniquePosts(posts);
       await _hydratePostInteractions(
         uniquePosts,
         savedItemsProvider: savedItemsProvider,
         interactionsProvider: interactionsProvider,
       );
+      if (!_postsSession.isCurrent(session)) return;
+      final newFetchedCount = _recordFetchedPosts(fetched);
       _posts = uniquePosts;
       _postsLoading = false;
       _postsProgress = _postsProgress.afterPage(
@@ -564,6 +617,7 @@ class ProfilePackageController extends ChangeNotifier {
         returnedCount: fetched.length,
         newItemCount: newFetchedCount,
         pageSize: pageSize,
+        shortPageEndsList: false,
       );
       _postsError = null;
       // The page length is not the total: counts come from the stats endpoint.
@@ -574,6 +628,7 @@ class ProfilePackageController extends ChangeNotifier {
       );
       _notifyListenersSafe();
     } catch (e) {
+      if (!_postsSession.isCurrent(session)) return;
       if (kDebugMode) {
         debugPrint('ProfilePackageController.loadPosts: $e');
       }
@@ -588,14 +643,42 @@ class ProfilePackageController extends ChangeNotifier {
     SavedItemsProvider? savedItemsProvider,
     CommunityInteractionsProvider? interactionsProvider,
     String? errorMessage,
-  }) async {
+  }) {
     final currentUser = user;
-    if (currentUser == null || isLastPage || _loadingMore) return;
+    if (currentUser == null || isLastPage) return Future<void>.value();
+    final running = _loadMorePostsRequest;
+    if (running != null) return running;
+    final session = _postsSession.current;
+    final targetPage = _currentPage + 1;
     _loadingMore = true;
     _postsError = null;
-    _currentPage += 1;
     _notifyListenersSafe();
 
+    late final Future<void> request;
+    request = _fetchMorePosts(
+      currentUser: currentUser,
+      targetPage: targetPage,
+      session: session,
+      savedItemsProvider: savedItemsProvider,
+      interactionsProvider: interactionsProvider,
+      errorMessage: errorMessage,
+    ).whenComplete(() {
+      if (identical(_loadMorePostsRequest, request)) {
+        _loadMorePostsRequest = null;
+      }
+    });
+    _loadMorePostsRequest = request;
+    return request;
+  }
+
+  Future<void> _fetchMorePosts({
+    required User currentUser,
+    required int targetPage,
+    required int session,
+    SavedItemsProvider? savedItemsProvider,
+    CommunityInteractionsProvider? interactionsProvider,
+    String? errorMessage,
+  }) async {
     try {
       const pageSize = 20;
       final key = _postsAuthorKey;
@@ -604,13 +687,17 @@ class ProfilePackageController extends ChangeNotifier {
       final fetched = (wallet == null && userId == null)
           ? const <CommunityPost>[]
           : await _backendApiService.getCommunityPosts(
-              page: _currentPage,
+              page: targetPage,
               limit: pageSize,
               authorWallet: wallet,
               authorUserId: userId,
             );
+      if (!_postsSession.isCurrent(session)) return;
       final more = _ownPostsOnly(fetched, wallet: wallet, userId: userId);
-      final newFetchedCount = _recordFetchedPosts(fetched);
+      final newFetchedCount = fetched
+          .where((post) =>
+              post.id.trim().isNotEmpty && !_fetchedPostIds.contains(post.id))
+          .length;
       final visibleIds = _posts.map((post) => post.id).toSet();
       final uniqueMore = more
           .where((post) => post.id.isNotEmpty && visibleIds.add(post.id))
@@ -620,15 +707,20 @@ class ProfilePackageController extends ChangeNotifier {
         savedItemsProvider: savedItemsProvider,
         interactionsProvider: interactionsProvider,
       );
+      if (!_postsSession.isCurrent(session)) return;
+      final recordedFetchedCount = _recordFetchedPosts(fetched);
       // A new list: the one in hand may be fixed-length or unmodifiable.
       _posts = <CommunityPost>[..._posts, ...uniqueMore];
+      _currentPage = targetPage;
       _postsProgress = _postsProgress.afterPage(
         succeeded: true,
         returnedCount: fetched.length,
-        newItemCount: newFetchedCount,
+        newItemCount: recordedFetchedCount == newFetchedCount
+            ? newFetchedCount
+            : recordedFetchedCount,
         pageSize: pageSize,
+        shortPageEndsList: false,
       );
-      _loadingMore = false;
       ProfilePackageMutationTracker.postsPatched(
         wallet: currentUser.id,
         posts: _posts,
@@ -636,13 +728,16 @@ class ProfilePackageController extends ChangeNotifier {
       );
       _notifyListenersSafe();
     } catch (e) {
+      if (!_postsSession.isCurrent(session)) return;
       if (kDebugMode) {
         debugPrint('ProfilePackageController.loadMorePosts: $e');
       }
-      _loadingMore = false;
       _postsError = errorMessage ?? e.toString();
-      if (_currentPage > 1) _currentPage -= 1;
-      _notifyListenersSafe();
+    } finally {
+      if (_postsSession.isCurrent(session)) {
+        _loadingMore = false;
+        _notifyListenersSafe();
+      }
     }
   }
 
@@ -771,6 +866,9 @@ class ProfilePackageController extends ChangeNotifier {
     if (extended == null) return;
     final posts = extended.initialPosts;
     if (posts != null) {
+      _postsSession.start();
+      _loadPostsRequest = null;
+      _loadMorePostsRequest = null;
       _posts = List<CommunityPost>.from(posts);
       _postsLoading = false;
       _postsError = null;

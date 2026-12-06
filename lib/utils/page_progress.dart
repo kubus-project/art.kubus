@@ -15,11 +15,17 @@ class PageProgress {
     int? pageSize,
     bool? serverHasMore,
     int? total,
+    bool shortPageEndsList = false,
+    int? nextConsumedCountOverride,
   }) {
     if (!succeeded || !hasMore) return this;
 
-    final nextConsumedCount = consumedCount + returnedCount;
-    final pageWasShort = pageSize != null && returnedCount < pageSize;
+    final nextConsumedCount =
+        nextConsumedCountOverride ?? consumedCount + returnedCount;
+    final pageWasShort = shortPageEndsList &&
+        serverHasMore != true &&
+        pageSize != null &&
+        returnedCount < pageSize;
     final totalReached = total != null && nextConsumedCount >= total;
     final canContinue = returnedCount > 0 &&
         newItemCount > 0 &&
@@ -32,4 +38,18 @@ class PageProgress {
       consumedCount: nextConsumedCount,
     );
   }
+}
+
+/// Identifies the current request session for one paged list.
+///
+/// Refreshes and filter changes start a new session. Responses may update list
+/// state only when their captured generation is still current.
+class PageSession {
+  int _generation = 0;
+
+  int get current => _generation;
+
+  int start() => ++_generation;
+
+  bool isCurrent(int generation) => generation == _generation;
 }

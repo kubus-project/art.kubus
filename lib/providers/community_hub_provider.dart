@@ -100,6 +100,10 @@ class CommunityHubProvider extends ChangeNotifier {
   bool _groupsLoading = false;
   bool _groupsInitialized = false;
   PageProgress _groupsProgress = const PageProgress();
+  final PageSession _groupsSession = PageSession();
+  Future<void>? _groupsRequest;
+  int? _groupsRequestPage;
+  String _groupsRequestedSearch = '';
   int _nextGroupsPage = 1;
   String _currentSearchQuery = '';
   String? _groupsError;
@@ -120,35 +124,65 @@ class CommunityHubProvider extends ChangeNotifier {
       .where((g) => g.isPublic && !g.isMember && !g.isOwner)
       .toList(growable: false);
 
-  Future<void> loadGroups({bool refresh = false, String? search}) async {
-    if (_groupsLoading) return;
-    final normalizedSearch = search?.trim() ?? _currentSearchQuery;
-    final shouldReset = refresh || normalizedSearch != _currentSearchQuery;
-    if (!shouldReset && !_groupsProgress.hasMore) return;
+  Future<void> loadGroups({bool refresh = false, String? search}) {
+    final normalizedSearch = search?.trim() ?? _groupsRequestedSearch;
+    final shouldReset = refresh || normalizedSearch != _groupsRequestedSearch;
     final targetPage = shouldReset ? 1 : _nextGroupsPage;
-    final epoch = _accountEpoch;
-
+    final running = _groupsRequest;
+    if (running != null &&
+        _groupsRequestPage == targetPage &&
+        _groupsRequestedSearch == normalizedSearch) {
+      return running;
+    }
+    if (!shouldReset && !_groupsProgress.hasMore) {
+      return Future<void>.value();
+    }
+    final session =
+        shouldReset ? _groupsSession.start() : _groupsSession.current;
     if (shouldReset) {
       _groupsProgress = const PageProgress();
       _nextGroupsPage = 1;
     }
 
+    _groupsRequestedSearch = normalizedSearch;
     _heldAccountKey = AccountIdentity.accountKey;
     _groupsLoading = true;
     _groupsError = null;
     notifyListeners();
 
+    late final Future<void> request;
+    request = _fetchGroups(
+      targetPage: targetPage,
+      search: normalizedSearch,
+      session: session,
+    ).whenComplete(() {
+      if (identical(_groupsRequest, request)) {
+        _groupsRequest = null;
+        _groupsRequestPage = null;
+      }
+    });
+    _groupsRequest = request;
+    _groupsRequestPage = targetPage;
+    return request;
+  }
+
+  Future<void> _fetchGroups({
+    required int targetPage,
+    required String search,
+    required int session,
+  }) async {
+    final epoch = _accountEpoch;
     try {
       if (kDebugMode) {
         debugPrint(
-            'CommunityHubProvider: groups fetch page=$targetPage refresh=$refresh search=${normalizedSearch.isNotEmpty}');
+            'CommunityHubProvider: groups fetch page=$targetPage search=${search.isNotEmpty}');
       }
       final results = await _apiService.listCommunityGroups(
         page: targetPage,
         limit: _groupsPageSize,
-        search: normalizedSearch.isEmpty ? null : normalizedSearch,
+        search: search.isEmpty ? null : search,
       );
-      if (epoch != _accountEpoch) return;
+      if (epoch != _accountEpoch || !_groupsSession.isCurrent(session)) return;
       final knownIds = targetPage == 1
           ? <String>{}
           : _groups.map((group) => group.id).toSet();
@@ -177,22 +211,20 @@ class CommunityHubProvider extends ChangeNotifier {
         returnedCount: results.length,
         newItemCount: newGroupCount,
         pageSize: _groupsPageSize,
+        shortPageEndsList: true,
       );
       _nextGroupsPage = _groupsProgress.hasMore ? targetPage + 1 : targetPage;
-      _currentSearchQuery = normalizedSearch;
+      _currentSearchQuery = search;
       _groupsInitialized = true;
     } catch (e) {
-      if (epoch != _accountEpoch) return;
+      if (epoch != _accountEpoch || !_groupsSession.isCurrent(session)) return;
       _groupsError = e.toString();
-      // Avoid noisy logs in release; failing to load groups is non-fatal.
       if (kDebugMode) {
         debugPrint('CommunityHubProvider.loadGroups failed: $e');
       }
-      // Still mark initialized so the UI can render an empty state instead
-      // of blocking forever on a missing backend capability.
       _groupsInitialized = true;
     } finally {
-      if (epoch == _accountEpoch) {
+      if (epoch == _accountEpoch && _groupsSession.isCurrent(session)) {
         _groupsLoading = false;
         notifyListeners();
       }
@@ -274,18 +306,44 @@ class CommunityHubProvider extends ChangeNotifier {
   void _clearAccountState() {
     _accountEpoch++;
     _heldAccountKey = AccountIdentity.accountKey;
+    _groupsSession.start();
+    _groupsRequest = null;
+    _groupsRequestPage = null;
     _groups.clear();
     _groupsLoading = false;
     _groupsInitialized = false;
     _groupsProgress = const PageProgress();
     _nextGroupsPage = 1;
     _currentSearchQuery = '';
+    _groupsRequestedSearch = '';
     _groupsError = null;
+    for (final session in _groupPostsSessions.values) {
+      session.start();
+    }
     _groupPosts.clear();
     _groupPostsLoading.clear();
     _groupPostsProgress.clear();
     _groupPostsPage.clear();
     _groupPostsError.clear();
+    _groupPostsRequests.clear();
+    _groupPostsRequestPages.clear();
+    _groupPostsSessions.clear();
+    _artFeedSession.start();
+    _artFeedRequest = null;
+    _artFeedRequestPage = null;
+    _artFeed = const <CommunityPost>[];
+    _artFeedLoading = false;
+    _artFeedError = null;
+    _artFeedCenter = null;
+    _artFeedRadiusKm = 3;
+    _artFeedProgress = const PageProgress();
+    _nextArtFeedPage = 1;
+    _artFeedPageSize = 20;
+    _requestedArtFeedCenter = null;
+    _requestedArtFeedRadiusKm = 3;
+    _requestedArtFeedPageSize = 20;
+    _requestedArtFeedSort = 'hybrid';
+    _hasRequestedArtFeedFilters = false;
     if (_draft.targetGroup != null) {
       _draft = _draft.copyWith(clearGroup: true);
     }
@@ -299,6 +357,9 @@ class CommunityHubProvider extends ChangeNotifier {
   final Map<String, PageProgress> _groupPostsProgress = {};
   final Map<String, int> _groupPostsPage = {};
   final Map<String, String?> _groupPostsError = {};
+  final Map<String, PageSession> _groupPostsSessions = {};
+  final Map<String, Future<void>> _groupPostsRequests = {};
+  final Map<String, int> _groupPostsRequestPages = {};
 
   List<CommunityPost> groupPosts(String groupId) =>
       List.unmodifiable(_groupPosts[groupId] ?? const []);
@@ -308,14 +369,21 @@ class CommunityHubProvider extends ChangeNotifier {
       _groupPostsProgress[groupId]?.hasMore ?? true;
   String? groupPostsError(String groupId) => _groupPostsError[groupId];
 
-  Future<void> loadGroupPosts(String groupId, {bool refresh = false}) async {
-    if (_groupPostsLoading[groupId] == true) return;
+  Future<void> loadGroupPosts(String groupId, {bool refresh = false}) {
+    final running = _groupPostsRequests[groupId];
+    final targetPage = refresh ? 1 : (_groupPostsPage[groupId] ?? 1);
+    if (running != null && _groupPostsRequestPages[groupId] == targetPage) {
+      return running;
+    }
     final progress = refresh
         ? const PageProgress()
         : (_groupPostsProgress[groupId] ?? const PageProgress());
-    if (!refresh && !progress.hasMore) return;
-    final targetPage = refresh ? 1 : (_groupPostsPage[groupId] ?? 1);
-    final epoch = _accountEpoch;
+    if (!refresh && !progress.hasMore) return Future<void>.value();
+    final sessionState = _groupPostsSessions.putIfAbsent(
+      groupId,
+      PageSession.new,
+    );
+    final session = refresh ? sessionState.start() : sessionState.current;
 
     if (refresh) _groupPostsPage[groupId] = 1;
     _groupPostsProgress[groupId] = progress;
@@ -324,13 +392,38 @@ class CommunityHubProvider extends ChangeNotifier {
     _groupPostsError[groupId] = null;
     notifyListeners();
 
+    late final Future<void> request;
+    request = _fetchGroupPosts(
+      groupId: groupId,
+      targetPage: targetPage,
+      progress: progress,
+      session: session,
+    ).whenComplete(() {
+      if (identical(_groupPostsRequests[groupId], request)) {
+        _groupPostsRequests.remove(groupId);
+        _groupPostsRequestPages.remove(groupId);
+      }
+    });
+    _groupPostsRequests[groupId] = request;
+    _groupPostsRequestPages[groupId] = targetPage;
+    return request;
+  }
+
+  Future<void> _fetchGroupPosts({
+    required String groupId,
+    required int targetPage,
+    required PageProgress progress,
+    required int session,
+  }) async {
+    final epoch = _accountEpoch;
+    final sessionState = _groupPostsSessions[groupId]!;
     try {
       final posts = await _apiService.getGroupPosts(
         groupId,
         page: targetPage,
         limit: _groupPostsPageSize,
       );
-      if (epoch != _accountEpoch) return;
+      if (epoch != _accountEpoch || !sessionState.isCurrent(session)) return;
       final existing = targetPage == 1
           ? <CommunityPost>[]
           : List<CommunityPost>.from(_groupPosts[groupId] ?? const []);
@@ -348,16 +441,17 @@ class CommunityHubProvider extends ChangeNotifier {
         returnedCount: posts.length,
         newItemCount: newPostCount,
         pageSize: _groupPostsPageSize,
+        shortPageEndsList: true,
       );
       _groupPostsProgress[groupId] = nextProgress;
       _groupPostsPage[groupId] =
           nextProgress.hasMore ? targetPage + 1 : targetPage;
     } catch (e) {
-      if (epoch != _accountEpoch) return;
+      if (epoch != _accountEpoch || !sessionState.isCurrent(session)) return;
       _groupPostsError[groupId] = e.toString();
       debugPrint('CommunityHubProvider.loadGroupPosts failed: $e');
     } finally {
-      if (epoch == _accountEpoch) {
+      if (epoch == _accountEpoch && sessionState.isCurrent(session)) {
         _groupPostsLoading[groupId] = false;
         notifyListeners();
       }
@@ -409,6 +503,14 @@ class CommunityHubProvider extends ChangeNotifier {
     _groupPosts[groupId] = [created, ...existing];
     ProfilePackageMutationTracker.postCreated(post: created);
     _subjectProvider?.primeFromPosts([created]);
+    final postsSession = _groupPostsSessions.putIfAbsent(
+      groupId,
+      PageSession.new,
+    );
+    postsSession.start();
+    _groupPostsRequests.remove(groupId);
+    _groupPostsRequestPages.remove(groupId);
+    _groupPostsLoading[groupId] = false;
     _groupPostsProgress[groupId] = const PageProgress();
     final preview = GroupPostPreview(
       id: created.id,
@@ -451,9 +553,16 @@ class CommunityHubProvider extends ChangeNotifier {
   CommunityLocation? _artFeedCenter;
   double _artFeedRadiusKm = 3;
   PageProgress _artFeedProgress = const PageProgress();
+  final PageSession _artFeedSession = PageSession();
+  Future<void>? _artFeedRequest;
+  int? _artFeedRequestPage;
+  CommunityLocation? _requestedArtFeedCenter;
+  double _requestedArtFeedRadiusKm = 3;
+  int _requestedArtFeedPageSize = 20;
+  String _requestedArtFeedSort = 'hybrid';
+  bool _hasRequestedArtFeedFilters = false;
   int _nextArtFeedPage = 1;
   int _artFeedPageSize = 20;
-  String _artFeedSort = 'hybrid';
 
   List<CommunityPost> get artFeedPosts => _artFeed;
   bool get artFeedLoading => _artFeedLoading;
@@ -478,25 +587,70 @@ class CommunityHubProvider extends ChangeNotifier {
     int limit = 20,
     String sort = 'hybrid',
     bool refresh = false,
-  }) async {
-    if (_artFeedLoading) return;
+  }) {
     final pageSize = limit > 0 ? limit : _artFeedPageSize;
-    final filtersChanged = _artFeedCenter == null ||
-        _artFeedCenter!.lat != latitude ||
-        _artFeedCenter!.lng != longitude ||
-        _artFeedRadiusKm != radiusKm ||
-        _artFeedPageSize != pageSize ||
-        _artFeedSort != sort;
+    final filtersChanged = !_hasRequestedArtFeedFilters ||
+        _requestedArtFeedCenter?.lat != latitude ||
+        _requestedArtFeedCenter?.lng != longitude ||
+        _requestedArtFeedRadiusKm != radiusKm ||
+        _requestedArtFeedPageSize != pageSize ||
+        _requestedArtFeedSort != sort;
     final shouldReset = refresh || filtersChanged;
-    if (!shouldReset && !_artFeedProgress.hasMore) return;
     final targetPage = shouldReset ? 1 : _nextArtFeedPage;
+    final running = _artFeedRequest;
+    if (running != null &&
+        _artFeedRequestPage == targetPage &&
+        !filtersChanged) {
+      return running;
+    }
+    if (!shouldReset && !_artFeedProgress.hasMore) {
+      return Future<void>.value();
+    }
+    final session =
+        shouldReset ? _artFeedSession.start() : _artFeedSession.current;
     if (shouldReset) {
       _artFeedProgress = const PageProgress();
       _nextArtFeedPage = 1;
     }
+    _requestedArtFeedCenter = CommunityLocation(lat: latitude, lng: longitude);
+    _requestedArtFeedRadiusKm = radiusKm;
+    _requestedArtFeedPageSize = pageSize;
+    _requestedArtFeedSort = sort;
+    _hasRequestedArtFeedFilters = true;
     _artFeedLoading = true;
     _artFeedError = null;
     notifyListeners();
+
+    late final Future<void> request;
+    request = _fetchArtFeed(
+      latitude: latitude,
+      longitude: longitude,
+      radiusKm: radiusKm,
+      pageSize: pageSize,
+      sort: sort,
+      targetPage: targetPage,
+      session: session,
+    ).whenComplete(() {
+      if (identical(_artFeedRequest, request)) {
+        _artFeedRequest = null;
+        _artFeedRequestPage = null;
+      }
+    });
+    _artFeedRequest = request;
+    _artFeedRequestPage = targetPage;
+    return request;
+  }
+
+  Future<void> _fetchArtFeed({
+    required double latitude,
+    required double longitude,
+    required double radiusKm,
+    required int pageSize,
+    required String sort,
+    required int targetPage,
+    required int session,
+  }) async {
+    final epoch = _accountEpoch;
     try {
       final incoming = await _apiService.getCommunityArtFeed(
         latitude: latitude,
@@ -506,6 +660,7 @@ class CommunityHubProvider extends ChangeNotifier {
         page: targetPage,
         sort: sort,
       );
+      if (epoch != _accountEpoch || !_artFeedSession.isCurrent(session)) return;
 
       final merged =
           targetPage == 1 ? <CommunityPost>[] : <CommunityPost>[..._artFeed];
@@ -527,18 +682,21 @@ class CommunityHubProvider extends ChangeNotifier {
         returnedCount: incoming.length,
         newItemCount: newPostCount,
         pageSize: pageSize,
+        shortPageEndsList: false,
       );
       _nextArtFeedPage = _artFeedProgress.hasMore ? targetPage + 1 : targetPage;
       _artFeedPageSize = pageSize;
-      _artFeedSort = sort;
     } catch (e) {
+      if (epoch != _accountEpoch || !_artFeedSession.isCurrent(session)) return;
       _artFeedError = e.toString();
       if (kDebugMode) {
         debugPrint('CommunityHubProvider.loadArtFeed failed: $e');
       }
     } finally {
-      _artFeedLoading = false;
-      notifyListeners();
+      if (epoch == _accountEpoch && _artFeedSession.isCurrent(session)) {
+        _artFeedLoading = false;
+        notifyListeners();
+      }
     }
   }
 
