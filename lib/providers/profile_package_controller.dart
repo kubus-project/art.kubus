@@ -102,6 +102,9 @@ class ProfilePackageController extends ChangeNotifier {
   final PageSession _postsSession = PageSession();
   Future<void>? _loadPostsRequest;
   Future<void>? _loadMorePostsRequest;
+  SavedItemsProvider? _pendingPostsSavedItemsProvider;
+  CommunityInteractionsProvider? _pendingPostsInteractionsProvider;
+  String? _pendingPostsErrorMessage;
   final Set<String> _fetchedPostIds = <String>{};
   bool _loadingMore = false;
   String? _postsError;
@@ -559,6 +562,9 @@ class ProfilePackageController extends ChangeNotifier {
     if (running != null) return running;
     final session = _postsSession.start();
     _loadMorePostsRequest = null;
+    _pendingPostsSavedItemsProvider = null;
+    _pendingPostsInteractionsProvider = null;
+    _pendingPostsErrorMessage = null;
     _postsLoading = true;
     _loadingMore = false;
     _postsError = null;
@@ -574,8 +580,24 @@ class ProfilePackageController extends ChangeNotifier {
       savedItemsProvider: savedItemsProvider,
       interactionsProvider: interactionsProvider,
       errorMessage: errorMessage,
-    ).whenComplete(() {
+    ).then((_) async {
       if (identical(_loadPostsRequest, request)) _loadPostsRequest = null;
+      if (!_postsSession.isCurrent(session)) return;
+      final pendingLoadMore = _postsSession.takePendingLoadMore();
+      final pendingSavedItemsProvider = _pendingPostsSavedItemsProvider;
+      final pendingInteractionsProvider = _pendingPostsInteractionsProvider;
+      final pendingErrorMessage = _pendingPostsErrorMessage;
+      _pendingPostsSavedItemsProvider = null;
+      _pendingPostsInteractionsProvider = null;
+      _pendingPostsErrorMessage = null;
+      if (pendingLoadMore && _postsError == null && !isLastPage) {
+        await loadMorePosts(
+          savedItemsProvider: pendingSavedItemsProvider ?? savedItemsProvider,
+          interactionsProvider:
+              pendingInteractionsProvider ?? interactionsProvider,
+          errorMessage: pendingErrorMessage,
+        );
+      }
     });
     _loadPostsRequest = request;
     return request;
@@ -646,10 +668,14 @@ class ProfilePackageController extends ChangeNotifier {
     String? errorMessage,
   }) {
     final currentUser = user;
-    if (currentUser == null ||
-        _postsLoading ||
-        _loadPostsRequest != null ||
-        isLastPage) {
+    if (currentUser == null || isLastPage) {
+      return Future<void>.value();
+    }
+    if (_postsLoading || _loadPostsRequest != null) {
+      _postsSession.markLoadMorePending();
+      _pendingPostsSavedItemsProvider = savedItemsProvider;
+      _pendingPostsInteractionsProvider = interactionsProvider;
+      _pendingPostsErrorMessage = errorMessage;
       return Future<void>.value();
     }
     final running = _loadMorePostsRequest;

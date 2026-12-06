@@ -162,9 +162,21 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
 
   Future<void> _loadMore(
     SavedItemsProvider savedProvider,
-    SavedItemType type,
-  ) async {
-    await savedProvider.loadMore(type);
+    SavedItemType type, {
+    required int totalVisible,
+    required int totalKnown,
+  }) async {
+    if (savedProvider.isRefreshInFlight) return;
+    if (totalVisible < totalKnown && !savedProvider.hasMore(type)) {
+      _increaseVisibleLimit(type);
+      return;
+    }
+    final started = await savedProvider.loadMore(type);
+    if (!mounted || !started) return;
+    _increaseVisibleLimit(type);
+  }
+
+  void _increaseVisibleLimit(SavedItemType type) {
     if (!mounted) return;
     setState(() {
       _visibleLimitByType[type] = _visibleLimit(type) + 50;
@@ -883,8 +895,14 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
       return null;
     }
     return KubusButton(
-      onPressed:
-          savedProvider.isSyncing ? null : () => _loadMore(savedProvider, type),
+      onPressed: savedProvider.isRefreshInFlight
+          ? null
+          : () => _loadMore(
+                savedProvider,
+                type,
+                totalVisible: totalVisible,
+                totalKnown: totalKnown,
+              ),
       icon: Icons.expand_more,
       label: l10n.savedItemsLoadMoreButton,
       variant: KubusButtonVariant.secondary,

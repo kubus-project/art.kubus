@@ -44,6 +44,21 @@ void main() {
     expect(session.isCurrent(second), isTrue);
   });
 
+  test('a pending load-more is consumed once and reset with a new session', () {
+    final session = PageSession();
+    final first = session.start();
+
+    session.markLoadMorePending();
+    expect(session.takePendingLoadMore(), isTrue);
+    expect(session.takePendingLoadMore(), isFalse);
+
+    session.markLoadMorePending();
+    final second = session.start();
+    expect(session.isCurrent(first), isFalse);
+    expect(session.isCurrent(second), isTrue);
+    expect(session.takePendingLoadMore(), isFalse);
+  });
+
   test('a verified short offset page ends the list', () {
     final progress = const PageProgress().afterPage(
       succeeded: true,

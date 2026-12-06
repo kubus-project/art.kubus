@@ -64,6 +64,7 @@ class SavedItemsProvider extends ChangeNotifier {
 
   bool get isInitialized => _isInitialized;
   bool get isSyncing => _isSyncing;
+  bool get isRefreshInFlight => _refreshInFlight || _isSyncing;
 
   @visibleForTesting
   Future<void> get identityCleanupForTesting => _identityCleanup;
@@ -224,11 +225,13 @@ class SavedItemsProvider extends ChangeNotifier {
     if (_refreshInFlight || _isSyncing) return;
     final generation = _identityGeneration;
     _refreshInFlight = true;
+    notifyListeners();
     final sessionIds = <SavedItemType, int>{
       for (final type in SavedItemType.values)
         type: _pageSessions[type]!.start(),
     };
     _loadMoreRequests.clear();
+    var succeeded = false;
     try {
       await _identityCleanup;
       if (!_isCurrentIdentity(generation)) return;
@@ -282,22 +285,44 @@ class SavedItemsProvider extends ChangeNotifier {
       await _persistCurrentItems(generation);
       if (!_isCurrentIdentity(generation)) return;
       await _saveLegacyCompatKeys(generation);
+      succeeded = true;
     } catch (_) {
       // Cached state remains authoritative for offline display until replay.
     } finally {
+      final pendingLoads = <Future<void>>[];
       if (_isCurrentIdentity(generation)) {
         _isSyncing = false;
         _refreshInFlight = false;
         notifyListeners();
+        for (final type in SavedItemType.values) {
+          final pending = _pageSessions[type]!.takePendingLoadMore();
+          if (succeeded &&
+              pending &&
+              (_typePageLoaded[type] ?? false) &&
+              (_pageProgressByType[type]?.hasMore ?? false)) {
+            pendingLoads.add(loadMore(type).then<void>(
+              (_) {},
+              onError: (_) {},
+            ));
+          }
+        }
       }
+      await Future.wait<void>(pendingLoads);
     }
   }
 
-  Future<void> loadMore(SavedItemType type) {
-    if (_refreshInFlight || _isSyncing) return Future<void>.value();
+  Future<bool> loadMore(SavedItemType type) {
+    final sessionState = _pageSessions[type]!;
+    if (_refreshInFlight || _isSyncing) {
+      sessionState.markLoadMorePending();
+      return Future<bool>.value(false);
+    }
     final running = _loadMoreRequests[type];
-    if (running != null) return running;
-    final session = _pageSessions[type]!.current;
+    if (running != null) return running.then((_) => true);
+    if (!(_pageProgressByType[type]?.hasMore ?? true)) {
+      return Future<bool>.value(false);
+    }
+    final session = sessionState.current;
     late final Future<void> request;
     request = _loadMorePage(type, session).whenComplete(() {
       if (identical(_loadMoreRequests[type], request)) {
@@ -305,7 +330,7 @@ class SavedItemsProvider extends ChangeNotifier {
       }
     });
     _loadMoreRequests[type] = request;
-    return request;
+    return request.then((_) => true);
   }
 
   Future<void> _loadMorePage(SavedItemType type, int session) async {

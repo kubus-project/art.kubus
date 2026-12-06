@@ -46,10 +46,22 @@ class PageProgress {
 /// state only when their captured generation is still current.
 class PageSession {
   int _generation = 0;
+  bool _pendingLoadMore = false;
 
   int get current => _generation;
 
-  int start() => ++_generation;
+  int start() {
+    _pendingLoadMore = false;
+    return ++_generation;
+  }
+
+  void markLoadMorePending() => _pendingLoadMore = true;
+
+  bool takePendingLoadMore() {
+    final pending = _pendingLoadMore;
+    _pendingLoadMore = false;
+    return pending;
+  }
 
   bool isCurrent(int generation) => generation == _generation;
 }
