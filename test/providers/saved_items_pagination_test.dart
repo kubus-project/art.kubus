@@ -28,9 +28,11 @@ class _ScriptedSavedItemsRepository extends SavedItemsRepository {
 
   final List<Object> artworkPages;
   final List<String?> artworkCursors = <String?>[];
+  Completer<bool>? sessionGate;
 
   @override
-  Future<bool> hasBackendSession() async => true;
+  Future<bool> hasBackendSession() async =>
+      sessionGate == null ? true : sessionGate!.future;
 
   @override
   Future<void> replayPendingMutations() async {}
@@ -251,6 +253,97 @@ void main() {
     expect(repository.artworkCursors,
         <String?>[null, 'cursor-1', null, 'refresh-1']);
     expect(provider.savedArtworkIds, contains('next-0'));
+  });
+
+  test('a failed refresh preserves the saved-items cursor and rows', () async {
+    final stalePage = Completer<SavedItemsPage>();
+    final oldPages = <SavedItemRecord>[
+      ..._items('first', 100),
+      ..._items('second', 50),
+      ..._items('third', 10),
+    ];
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: _items('first', 100), nextCursor: 'cursor-1'),
+      SavedItemsPage(items: _items('second', 50), nextCursor: 'cursor-2'),
+      SavedItemsPage(items: _items('third', 10), nextCursor: 'cursor-3'),
+      stalePage.future,
+      StateError('refresh failed'),
+      SavedItemsPage(items: _items('fourth', 4), nextCursor: 'cursor-4'),
+    ]);
+    addTearDown(provider.dispose);
+
+    await provider.loadMore(SavedItemType.artwork);
+    await provider.loadMore(SavedItemType.artwork);
+    final staleLoad = provider.loadMore(SavedItemType.artwork);
+    await Future<void>.delayed(Duration.zero);
+    await provider.refreshFromBackend();
+    stalePage.complete(
+      SavedItemsPage(items: _items('stale-fourth', 4), nextCursor: 'stale-5'),
+    );
+    await staleLoad;
+
+    expect(provider.savedArtworkIds, oldPages.map((item) => item.id).toSet());
+    expect(provider.hasMore(SavedItemType.artwork), isTrue);
+    expect(provider.isSyncing, isFalse);
+
+    await provider.loadMore(SavedItemType.artwork);
+
+    expect(
+      repository.artworkCursors,
+      <String?>[null, 'cursor-1', 'cursor-2', 'cursor-3', null, 'cursor-3'],
+    );
+    expect(provider.savedArtworkIds, <String>{
+      ...oldPages.map((item) => item.id),
+      ..._items('fourth', 4).map((item) => item.id),
+    });
+  });
+
+  test('load more during a saved-items refresh waits for its first page',
+      () async {
+    final refreshedPage = Completer<SavedItemsPage>();
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: _items('first', 100), nextCursor: 'cursor-1'),
+      refreshedPage.future,
+      SavedItemsPage(items: _items('next', 4), nextCursor: 'cursor-2'),
+    ]);
+    addTearDown(provider.dispose);
+
+    final refresh = provider.refreshFromBackend();
+    await Future<void>.delayed(Duration.zero);
+    await provider.loadMore(SavedItemType.artwork);
+    expect(repository.artworkCursors, <String?>[null, null]);
+
+    refreshedPage.complete(
+      SavedItemsPage(items: _items('refreshed', 100), nextCursor: 'refresh-1'),
+    );
+    await refresh;
+    await provider.loadMore(SavedItemType.artwork);
+
+    expect(repository.artworkCursors, <String?>[null, null, 'refresh-1']);
+    expect(provider.savedArtworkIds, contains('next-0'));
+  });
+
+  test('load more waits while saved-item refresh checks its session', () async {
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: _items('first', 100), nextCursor: 'cursor-1'),
+      SavedItemsPage(items: _items('refreshed', 100), nextCursor: 'refresh-1'),
+      SavedItemsPage(items: _items('next', 4), nextCursor: 'refresh-2'),
+    ]);
+    addTearDown(provider.dispose);
+    repository.sessionGate = Completer<bool>();
+
+    final refresh = provider.refreshFromBackend();
+    await Future<void>.delayed(Duration.zero);
+    final loadDuringSessionCheck = provider.loadMore(SavedItemType.artwork);
+    repository.sessionGate!.complete(true);
+    await Future.wait<void>(<Future<void>>[refresh, loadDuringSessionCheck]);
+    await provider.loadMore(SavedItemType.artwork);
+
+    expect(repository.artworkCursors, <String?>[null, null, 'refresh-1']);
+    expect(provider.savedArtworkIds, <String>{
+      ..._items('refreshed', 100).map((item) => item.id),
+      ..._items('next', 4).map((item) => item.id),
+    });
   });
 
   test('refresh restarts a saved-items cursor after an empty page', () async {

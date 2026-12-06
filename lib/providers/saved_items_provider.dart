@@ -52,6 +52,7 @@ class SavedItemsProvider extends ChangeNotifier {
   String _heldAccountKey = AccountIdentity.accountKey;
   bool _legacyMigrationAttempted = false;
   bool _isSyncing = false;
+  bool _refreshInFlight = false;
   SharedPreferences? _prefs;
   int _identityGeneration = 0;
   Future<void> _identityCleanup = Future<void>.value();
@@ -145,6 +146,7 @@ class SavedItemsProvider extends ChangeNotifier {
     _isInitialized = false;
     _legacyMigrationAttempted = false;
     _isSyncing = false;
+    _refreshInFlight = false;
     notifyListeners();
     _identityCleanup = _clearPersistedAccountState();
   }
@@ -215,27 +217,24 @@ class SavedItemsProvider extends ChangeNotifier {
   }
 
   Future<void> refreshFromBackend() async {
+    if (_refreshInFlight || _isSyncing) return;
     final generation = _identityGeneration;
-    await _identityCleanup;
-    if (!_isCurrentIdentity(generation)) return;
-    if (_isSyncing) return;
-    // Saved items are account-scoped; without a session every per-type page
-    // request would just 401. Guests keep whatever is cached locally.
-    final hasBackendSession = await _repository.hasBackendSession();
-    if (!_isCurrentIdentity(generation) || !hasBackendSession) return;
-    _isSyncing = true;
+    _refreshInFlight = true;
     final sessionIds = <SavedItemType, int>{
       for (final type in SavedItemType.values)
         type: _pageSessions[type]!.start(),
     };
     _loadMoreRequests.clear();
-    for (final type in SavedItemType.values) {
-      _nextCursorByType[type] = null;
-      _typePageLoaded[type] = false;
-      _pageProgressByType[type] = const PageProgress();
-    }
-    notifyListeners();
     try {
+      await _identityCleanup;
+      if (!_isCurrentIdentity(generation)) return;
+      // Saved items are account-scoped; without a session every per-type page
+      // request would just 401. Guests keep whatever is cached locally.
+      final hasBackendSession = await _repository.hasBackendSession();
+      if (!_isCurrentIdentity(generation) || !hasBackendSession) return;
+      _isSyncing = true;
+      notifyListeners();
+
       await _serializePersistence<void>(() async {
         if (_isCurrentIdentity(generation)) {
           await _repository.replayPendingMutations();
@@ -254,21 +253,21 @@ class SavedItemsProvider extends ChangeNotifier {
           return;
         }
         final nextCursor = _usableCursor(page.nextCursor);
-        _nextCursorByType[type] = nextCursor;
-        _typePageLoaded[type] = true;
-        final newItemCount = _countNewServerItems(
-          type,
-          page.items,
-          pendingDeleteKeys: pendingDeleteKeys,
-        );
-        _pageProgressByType[type] = _pageProgressByType[type]!.afterPage(
+        final firstPageProgress = const PageProgress().afterPage(
           succeeded: true,
           returnedCount: page.returnedCount,
-          newItemCount: newItemCount,
+          newItemCount: _countNewServerItems(
+            type,
+            page.items,
+            pendingDeleteKeys: pendingDeleteKeys,
+          ),
           pageSize: 100,
           serverHasMore: nextCursor != null,
           shortPageEndsList: false,
         );
+        _nextCursorByType[type] = nextCursor;
+        _typePageLoaded[type] = true;
+        _pageProgressByType[type] = firstPageProgress;
         _replaceTypeWithBackendPage(
           type: type,
           serverItems: page.items,
@@ -284,12 +283,14 @@ class SavedItemsProvider extends ChangeNotifier {
     } finally {
       if (_isCurrentIdentity(generation)) {
         _isSyncing = false;
+        _refreshInFlight = false;
         notifyListeners();
       }
     }
   }
 
   Future<void> loadMore(SavedItemType type) {
+    if (_refreshInFlight || _isSyncing) return Future<void>.value();
     final running = _loadMoreRequests[type];
     if (running != null) return running;
     final session = _pageSessions[type]!.current;

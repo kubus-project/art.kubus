@@ -306,6 +306,30 @@ void main() {
         });
       }
 
+      test('load more during a first page does not skip page two', () async {
+        final firstPage = Completer<Object>();
+        final harness = _harness(kind, <Object>[
+          firstPage.future,
+          _fullPage(kind, 'next'),
+        ]);
+        addTearDown(harness.dispose);
+
+        final firstLoad = harness.loadFirst();
+        await Future<void>.delayed(Duration.zero);
+        final loadMoreDuringFirstPage = harness.loadMore();
+        expect(harness.api.requestedPages, <int>[1]);
+
+        firstPage.complete(_fullPage(kind, 'first'));
+        await Future.wait<void>(<Future<void>>[
+          firstLoad,
+          loadMoreDuringFirstPage,
+        ]);
+        await harness.loadMore();
+
+        expect(harness.api.requestedPages, <int>[1, 2]);
+        expect(harness.hasMore, isTrue);
+      });
+
       test('overlapping load-more callers share one page result', () async {
         final secondPage = Completer<Object>();
         final harness = _harness(kind, <Object>[

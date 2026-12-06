@@ -202,6 +202,34 @@ void main() {
     expect(provider.entriesFor(section), hasLength(48));
   });
 
+  test('load more waits until the first portfolio page has landed', () async {
+    final firstPage = Completer<ProfileArtworksPage>();
+    final api = _PortfolioApi(<FutureOr<ProfileArtworksPage> Function()>[
+      () => firstPage.future,
+      () => _page(_artworks('next', PortfolioProvider.scopePageSize),
+          total: PortfolioProvider.scopePageSize * 2),
+    ]);
+    final provider = PortfolioProvider(api: api)
+      ..setWalletAddress('profile-wallet');
+    addTearDown(provider.dispose);
+
+    final firstLoad = provider.refresh(force: true);
+    await Future<void>.delayed(Duration.zero);
+    await provider.loadMore(section);
+    expect(api.authoredOffsets, <int>[0]);
+
+    firstPage.complete(
+      _page(_artworks('first', PortfolioProvider.scopePageSize),
+          total: PortfolioProvider.scopePageSize * 2),
+    );
+    await firstLoad;
+    await provider.loadMore(section);
+
+    expect(api.authoredOffsets, <int>[0, PortfolioProvider.scopePageSize]);
+    expect(provider.entriesFor(section), hasLength(48));
+    expect(provider.entriesFor(section).last.id, 'next-23');
+  });
+
   test('a refreshed portfolio session drops a stale load-more page', () async {
     final stalePage = Completer<ProfileArtworksPage>();
     final api = _PortfolioApi(<FutureOr<ProfileArtworksPage> Function()>[
