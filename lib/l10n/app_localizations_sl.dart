@@ -19757,7 +19757,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Preden se obdelava nadaljuje, je treba preveriti zamegljena območja.';
 
   @override
-  String get spatialMaskReviewOpen => 'Preveri zamegljena območja';
+  String get spatialMaskReviewOpen => 'Preveri zakrita območja';
 
   @override
   String get spatialMaskReviewExpired =>
@@ -19792,15 +19792,15 @@ class AppLocalizationsSl extends AppLocalizations {
       'Zamegljevanje obrazov na tem zajemu ni uspelo, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
-  String get spatialMaskReviewTitle => 'Preveri zamegljena območja';
+  String get spatialMaskReviewTitle => 'Preveri zakrita območja';
 
   @override
   String get spatialMaskReviewIntro =>
-      'Odpri vsako fotografijo z zamegljenimi območji in za vsako območje odloči, kaj naj se z njim zgodi.';
+      'Odpri vsako fotografijo z zakritimi območji in se odloči, kaj naj se zgodi z vsakim od njih.';
 
   @override
   String get spatialMaskReviewNotice =>
-      'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba dovolila, da je njen obraz viden.';
+      'Obraz ostane zakrit, dokler oseba na posnetku ne dovoli, da ga odkrijemo.';
 
   @override
   String get spatialMaskReviewNoticeAccept =>
@@ -19831,7 +19831,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String spatialMaskReviewSummaryBlurred(int count) {
-    return 'Območja, ki ostanejo zamegljena: $count';
+    return 'Območja, ki ostanejo zakrita: $count';
   }
 
   @override
@@ -19855,19 +19855,19 @@ class AppLocalizationsSl extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count zamegljenih območij',
-      few: '$count zamegljena območja',
-      two: '$count zamegljeni območji',
-      one: '$count zamegljeno območje',
+      other: '$count zakritih območij',
+      few: '$count zakrita območja',
+      two: '$count zakriti območji',
+      one: '$count zakrito območje',
     );
     return '$_temp0';
   }
 
   @override
-  String get spatialMaskReviewTileNone => 'Brez zamegljenih območij';
+  String get spatialMaskReviewTileNone => 'Brez zakritih območij';
 
   @override
-  String get spatialMaskReviewViewBlurred => 'Zamegljeno';
+  String get spatialMaskReviewViewBlurred => 'Zakrito';
 
   @override
   String get spatialMaskReviewViewOriginal => 'Izvirnik';
@@ -19888,8 +19888,7 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get spatialMaskReviewNoRegions =>
-      'Na tej sliki ni zamegljenih območij.';
+  String get spatialMaskReviewNoRegions => 'Na tej sliki ni zakritih območij.';
 
   @override
   String spatialMaskReviewAreaTitle(int number) {
@@ -19902,10 +19901,10 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get spatialMaskReviewChoiceBlur => 'Ohrani zamegljeno';
+  String get spatialMaskReviewChoiceBlur => 'Ohrani zakrito';
 
   @override
-  String get spatialMaskReviewChoiceBlurFlagged => 'Zamegli to območje';
+  String get spatialMaskReviewChoiceBlurFlagged => 'Zakrij to območje';
 
   @override
   String get spatialMaskReviewChoiceNotAFace => 'Ni obraz: del umetnine';
@@ -19942,7 +19941,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewChoicesCleared =>
-      'Fotografije so bile znova pripravljene, zato so se tvoje odločitve izbrisale. Zamegljena območja preveri še enkrat.';
+      'Fotografije so bile znova pripravljene, zato so se tvoje odločitve izbrisale. Zakrita območja preveri še enkrat.';
 
   @override
   String get spatialMaskReviewImageFailed =>

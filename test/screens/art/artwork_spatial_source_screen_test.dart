@@ -587,11 +587,11 @@ void main() {
         findsOneWidget);
     expect(
         find.textContaining('Preparing your photos and clips'), findsNothing);
-    expect(find.text('Check blurred areas'), findsOneWidget);
+    expect(find.text('Check covered areas'), findsOneWidget);
     expect(find.text('Cancel reconstruction'), findsOneWidget);
     expect(find.byType(InlineLoading), findsNothing);
     await tester.runAsync(() async {
-      await tester.tap(find.text('Check blurred areas'));
+      await tester.tap(find.text('Check covered areas'));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await settle(tester);
@@ -653,7 +653,7 @@ void main() {
           find.textContaining(
               'No one checked the blurred areas in time, so this attempt was closed.'),
           findsOneWidget);
-      expect(find.text('Check blurred areas'), findsNothing);
+      expect(find.text('Check covered areas'), findsNothing);
       expect(find.text('Retry'), findsOneWidget);
       await unmount(tester);
     });
@@ -676,7 +676,7 @@ void main() {
         find.textContaining(
             'This kubus Node cannot check blurred areas yet. Update it'),
         findsOneWidget);
-    expect(find.text('Check blurred areas'), findsNothing);
+    expect(find.text('Check covered areas'), findsNothing);
     await unmount(tester);
   });
 
@@ -697,7 +697,7 @@ void main() {
         find.textContaining(
             'There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.'),
         findsOneWidget);
-    expect(find.text('Check blurred areas'), findsNothing);
+    expect(find.text('Check covered areas'), findsNothing);
     expect(find.text('Retry'), findsOneWidget);
     await unmount(tester);
   });
@@ -726,7 +726,7 @@ void main() {
     expect(
         find.textContaining('Cancelling. The kubus Node is stopping the job.'),
         findsOneWidget);
-    expect(find.text('Check blurred areas'), findsNothing);
+    expect(find.text('Check covered areas'), findsNothing);
     expect(
         find.textContaining('Some blurred areas need checking'), findsNothing);
     expect(find.text('Cancel reconstruction'), findsNothing);
@@ -753,7 +753,7 @@ void main() {
                     }),
                   })));
         await mount(tester);
-        expect(find.text('Check blurred areas'), findsNothing);
+        expect(find.text('Check covered areas'), findsNothing);
         expect(find.textContaining('Some blurred areas need checking'),
             findsNothing);
         await unmount(tester);
@@ -780,7 +780,7 @@ void main() {
     await mount(tester);
     expect(
         find.textContaining('Preparing your photos and clips'), findsOneWidget);
-    expect(find.text('Check blurred areas'), findsNothing);
+    expect(find.text('Check covered areas'), findsNothing);
     await unmount(tester);
   });
 
@@ -931,7 +931,7 @@ void main() {
     }));
     await mount(tester);
     expect(find.textContaining('Cancelling'), findsOneWidget);
-    expect(find.text('Check blurred areas'), findsNothing);
+    expect(find.text('Check covered areas'), findsNothing);
     await unmount(tester);
   });
 }
