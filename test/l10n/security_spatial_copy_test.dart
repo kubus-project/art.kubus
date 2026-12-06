@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,30 @@ void main() {
     expect(en.lockBiometricUnlockReason, 'Use biometrics to unlock the app.');
     expect(sl.lockBiometricUnlockReason,
         'Za odklepanje aplikacije uporabi biometrično preverjanje.');
+  });
+
+  test('the English lock description is exact and wallet-free', () {
+    expect(en.lockAppLockedDescription, "Confirm it's you to continue.");
+    expect(
+        en.lockAppLockedDescription.toLowerCase(), isNot(contains('wallet')));
+    expect(en.lockAppLockedTitle, isNot(en.lockAppLockedDescription));
+  });
+
+  test('the Slovenian lock description is exact and wallet-free', () {
+    expect(sl.lockAppLockedDescription, 'Za nadaljevanje potrdi, da si to ti.');
+    expect(
+        sl.lockAppLockedDescription.toLowerCase(), isNot(contains('denarn')));
+    expect(sl.lockAppLockedTitle, isNot(sl.lockAppLockedDescription));
+  });
+
+  test('the iOS Face ID usage description is exact', () {
+    final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    expect(
+      plist,
+      contains(
+        "Use Face ID to unlock the app and confirm it's you when changing security settings or using recovery options.",
+      ),
+    );
   });
 
   test('the pilot price label is exact in English', () {

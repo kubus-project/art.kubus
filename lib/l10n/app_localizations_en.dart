@@ -1139,8 +1139,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lockAppLockedTitle => 'App locked';
 
   @override
-  String get lockAppLockedDescription =>
-      'Authenticate to unlock wallet access.';
+  String get lockAppLockedDescription => 'Confirm it\'s you to continue.';
 
   @override
   String get lockBiometricUnlockReason => 'Use biometrics to unlock the app.';

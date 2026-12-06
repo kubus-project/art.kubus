@@ -1139,7 +1139,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get lockAppLockedTitle => 'Aplikacija je zaklenjena';
 
   @override
-  String get lockAppLockedDescription => 'Overi se za dostop do denarnice.';
+  String get lockAppLockedDescription => 'Za nadaljevanje potrdi, da si to ti.';
 
   @override
   String get lockBiometricUnlockReason =>
