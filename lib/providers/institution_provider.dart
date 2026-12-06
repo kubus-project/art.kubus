@@ -13,6 +13,8 @@ class InstitutionProvider extends ChangeNotifier {
   List<Event> _events = [];
   Institution? _selectedInstitution;
   Event? _selectedEvent;
+  final Map<String, Future<Institution?>> _institutionLoads =
+      <String, Future<Institution?>>{};
   bool _isLoading = false;
   bool _initialized = false;
 
@@ -76,6 +78,47 @@ class InstitutionProvider extends ChangeNotifier {
     } catch (_) {
       return null;
     }
+  }
+
+  Future<Institution?> fetchInstitution(String id) {
+    final normalizedId = id.trim();
+    if (normalizedId.isEmpty) return Future<Institution?>.value();
+    final existing = getInstitutionById(normalizedId);
+    if (existing != null) return Future<Institution?>.value(existing);
+
+    final pending = _institutionLoads[normalizedId];
+    if (pending != null) return pending;
+
+    late final Future<Institution?> request;
+    request = _fetchInstitution(normalizedId).whenComplete(() {
+      if (identical(_institutionLoads[normalizedId], request)) {
+        _institutionLoads.remove(normalizedId);
+      }
+    });
+    _institutionLoads[normalizedId] = request;
+    return request;
+  }
+
+  Future<Institution?> _fetchInstitution(String id) async {
+    final epoch = _accountEpoch;
+    final data = await BackendApiService().getInstitution(id);
+    if (data == null || epoch != _accountEpoch) return null;
+
+    final institution = Institution.fromJson(data);
+    if (institution.id.trim().isEmpty || epoch != _accountEpoch) return null;
+
+    final existingIndex = _institutions.indexWhere(
+      (existing) => existing.id == institution.id,
+    );
+    if (existingIndex < 0) {
+      _institutions.add(institution);
+    } else {
+      _institutions[existingIndex] = institution;
+    }
+    await _persist();
+    if (epoch != _accountEpoch) return null;
+    notifyListeners();
+    return institution;
   }
 
   // Institution methods
