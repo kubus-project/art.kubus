@@ -3772,6 +3772,7 @@ class BackendApiService
     return SavedItemsPage(
       items: items,
       nextCursor: decoded is Map ? decoded['nextCursor']?.toString() : null,
+      serverRowCount: rawItems is List ? rawItems.length : 0,
     );
   }
 

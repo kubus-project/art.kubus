@@ -44,10 +44,11 @@ class _InstitutionRecordsProvider extends SavedItemsProvider {
   bool hasMore(SavedItemType type) => type == SavedItemType.institution && more;
 
   @override
-  Future<void> loadMore(SavedItemType type) async {
+  Future<bool> loadMore(SavedItemType type) async {
     loadMoreCalls += 1;
     more = false;
     notifyListeners();
+    return true;
   }
 
   @override
