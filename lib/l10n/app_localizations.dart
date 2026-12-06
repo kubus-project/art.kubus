@@ -2088,7 +2088,7 @@ abstract class AppLocalizations {
   /// No description provided for @lockAppLockedDescription.
   ///
   /// In en, this message translates to:
-  /// **'Authenticate to unlock wallet access.'**
+  /// **'Confirm it\'s you to continue.'**
   String get lockAppLockedDescription;
 
   /// No description provided for @lockBiometricUnlockReason.

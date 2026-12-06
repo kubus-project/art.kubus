@@ -501,7 +501,7 @@
   "exhibitionCreatorCollaborationLockedSubtitle": "Save once to unlock collaboration.",
   "exhibitionCreatorCollaborationLockedMessage": "Once saved, collaborators can be invited here so curation stays in context.",
   "lockAppLockedTitle": "App locked",
-  "lockAppLockedDescription": "Authenticate to unlock wallet access.",
+  "lockAppLockedDescription": "Confirm it's you to continue.",
   "lockBiometricUnlockReason": "Use biometrics to unlock the app.",
   "lockEnterPinTitle": "Enter PIN to unlock",
   "lockAppUnlockedToast": "App unlocked",

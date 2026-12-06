@@ -498,7 +498,7 @@
   "exhibitionCreatorCollaborationLockedSubtitle": "Za odklep sodelovanja najprej shrani.",
   "exhibitionCreatorCollaborationLockedMessage": "Po shranjevanju lahko tukaj povabiš sodelavce, da kuriranje ostane v kontekstu.",
   "lockAppLockedTitle": "Aplikacija je zaklenjena",
-  "lockAppLockedDescription": "Overi se za dostop do denarnice.",
+  "lockAppLockedDescription": "Za nadaljevanje potrdi, da si to ti.",
   "lockBiometricUnlockReason": "Za odklepanje aplikacije uporabi biometrično preverjanje.",
   "lockEnterPinTitle": "Vnesi PIN za odklep",
   "lockAppUnlockedToast": "Aplikacija odklenjena",
