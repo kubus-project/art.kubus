@@ -141,7 +141,10 @@ void main() {
     nextPage.complete(
       SavedItemsPage(items: _items('next', 4), nextCursor: 'cursor-2'),
     );
-    await Future.wait<void>(<Future<void>>[firstCall, secondCall]);
+    await Future.wait<void>(<Future<void>>[
+      firstCall.then<void>((_) {}),
+      secondCall,
+    ]);
 
     expect(secondCallFinished, isTrue);
     expect(provider.hasMore(SavedItemType.artwork), isTrue);
@@ -298,7 +301,7 @@ void main() {
     });
   });
 
-  test('load more during a saved-items refresh waits for its first page',
+  test('load more during saved-items refresh runs after page one lands',
       () async {
     final refreshedPage = Completer<SavedItemsPage>();
     final (provider, repository) = await _loadSavedItems(<Object>[
@@ -317,13 +320,13 @@ void main() {
       SavedItemsPage(items: _items('refreshed', 100), nextCursor: 'refresh-1'),
     );
     await refresh;
-    await provider.loadMore(SavedItemType.artwork);
 
     expect(repository.artworkCursors, <String?>[null, null, 'refresh-1']);
     expect(provider.savedArtworkIds, contains('next-0'));
   });
 
-  test('load more waits while saved-item refresh checks its session', () async {
+  test('load more during saved-item session check runs after page one lands',
+      () async {
     final (provider, repository) = await _loadSavedItems(<Object>[
       SavedItemsPage(items: _items('first', 100), nextCursor: 'cursor-1'),
       SavedItemsPage(items: _items('refreshed', 100), nextCursor: 'refresh-1'),
@@ -336,14 +339,36 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     final loadDuringSessionCheck = provider.loadMore(SavedItemType.artwork);
     repository.sessionGate!.complete(true);
-    await Future.wait<void>(<Future<void>>[refresh, loadDuringSessionCheck]);
-    await provider.loadMore(SavedItemType.artwork);
+    await refresh;
+    await loadDuringSessionCheck;
 
     expect(repository.artworkCursors, <String?>[null, null, 'refresh-1']);
     expect(provider.savedArtworkIds, <String>{
       ..._items('refreshed', 100).map((item) => item.id),
       ..._items('next', 4).map((item) => item.id),
     });
+  });
+
+  test('a pending saved-item load is dropped when refreshed page one is empty',
+      () async {
+    final refreshedPage = Completer<SavedItemsPage>();
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: _items('first', 100), nextCursor: 'cursor-1'),
+      refreshedPage.future,
+      SavedItemsPage(items: _items('must-not-load', 4), nextCursor: 'cursor-2'),
+    ]);
+    addTearDown(provider.dispose);
+
+    final refresh = provider.refreshFromBackend();
+    await Future<void>.delayed(Duration.zero);
+    await provider.loadMore(SavedItemType.artwork);
+    refreshedPage.complete(
+      const SavedItemsPage(items: <SavedItemRecord>[], nextCursor: 'empty-2'),
+    );
+    await refresh;
+
+    expect(repository.artworkCursors, <String?>[null, null]);
+    expect(provider.hasMore(SavedItemType.artwork), isFalse);
   });
 
   test('refresh restarts a saved-items cursor after an empty page', () async {

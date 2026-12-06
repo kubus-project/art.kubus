@@ -237,7 +237,7 @@ void main() {
     ]);
   });
 
-  test('load more waits until the first profile-post page has landed',
+  test('load more during a first profile-post page runs when it lands',
       () async {
     final firstPage = Completer<List<CommunityPost>>();
     final api = _ProfilePostsApi(<Object>[
@@ -257,12 +257,64 @@ void main() {
 
     firstPage.complete(_posts('first', 20));
     await firstLoad;
-    expect(controller.currentPage, 1);
-    await controller.loadMorePosts();
+    expect(controller.currentPage, 2);
 
     expect(api.requestedPages, <int>[1, 2]);
     expect(controller.posts, hasLength(40));
     expect(controller.posts.last.id, 'next-19');
+  });
+
+  test('load more during a profile-post refresh runs after refreshed page one',
+      () async {
+    final refreshedPage = Completer<List<CommunityPost>>();
+    final api = _ProfilePostsApi(<Object>[
+      _posts('first', 20),
+      refreshedPage.future,
+      _posts('next', 20),
+    ]);
+    final controller = ProfilePackageController(
+      walletAddress: 'profile-wallet',
+      backendApiService: api,
+    )..applyCritical(_criticalProfile());
+    addTearDown(controller.dispose);
+    await controller.loadPosts();
+
+    final refresh = controller.loadPosts();
+    await Future<void>.delayed(Duration.zero);
+    final loadDuringRefresh = controller.loadMorePosts();
+    expect(api.requestedPages, <int>[1, 1]);
+
+    refreshedPage.complete(_posts('refreshed', 20));
+    await Future.wait<void>(<Future<void>>[refresh, loadDuringRefresh]);
+
+    expect(api.requestedPages, <int>[1, 1, 2]);
+    expect(controller.posts, hasLength(40));
+    expect(controller.posts.first.id, 'refreshed-0');
+    expect(controller.posts.last.id, 'next-19');
+    expect(controller.loadingMore, isFalse);
+  });
+
+  test('a pending profile-post load is dropped when page one is empty',
+      () async {
+    final firstPage = Completer<List<CommunityPost>>();
+    final api = _ProfilePostsApi(<Object>[
+      firstPage.future,
+      _posts('must-not-load', 20),
+    ]);
+    final controller = ProfilePackageController(
+      walletAddress: 'profile-wallet',
+      backendApiService: api,
+    )..applyCritical(_criticalProfile());
+    addTearDown(controller.dispose);
+
+    final firstLoad = controller.loadPosts();
+    await Future<void>.delayed(Duration.zero);
+    await controller.loadMorePosts();
+    firstPage.complete(<CommunityPost>[]);
+    await firstLoad;
+
+    expect(api.requestedPages, <int>[1]);
+    expect(controller.isLastPage, isTrue);
   });
 
   test('overlapping profile-post load more calls share the in-flight page',

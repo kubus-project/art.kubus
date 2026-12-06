@@ -132,6 +132,9 @@ class CommunityHubProvider extends ChangeNotifier {
     if (running != null &&
         _groupsRequestPage == targetPage &&
         _groupsRequestedSearch == normalizedSearch) {
+      if (!refresh && targetPage == 1) {
+        _groupsSession.markLoadMorePending();
+      }
       return running;
     }
     if (!shouldReset && !_groupsProgress.hasMore) {
@@ -155,10 +158,18 @@ class CommunityHubProvider extends ChangeNotifier {
       targetPage: targetPage,
       search: normalizedSearch,
       session: session,
-    ).whenComplete(() {
+    ).then((_) async {
       if (identical(_groupsRequest, request)) {
         _groupsRequest = null;
         _groupsRequestPage = null;
+      }
+      if (!_groupsSession.isCurrent(session) || targetPage != 1) return;
+      final pending = _groupsSession.takePendingLoadMore();
+      if (pending &&
+          _groupsError == null &&
+          _groupsProgress.hasMore &&
+          _groupsRequestedSearch == normalizedSearch) {
+        await loadGroups(search: normalizedSearch);
       }
     });
     _groupsRequest = request;
@@ -373,6 +384,9 @@ class CommunityHubProvider extends ChangeNotifier {
     final running = _groupPostsRequests[groupId];
     final targetPage = refresh ? 1 : (_groupPostsPage[groupId] ?? 1);
     if (running != null && _groupPostsRequestPages[groupId] == targetPage) {
+      if (!refresh && targetPage == 1) {
+        _groupPostsSessions[groupId]?.markLoadMorePending();
+      }
       return running;
     }
     final progress = refresh
@@ -398,10 +412,17 @@ class CommunityHubProvider extends ChangeNotifier {
       targetPage: targetPage,
       progress: progress,
       session: session,
-    ).whenComplete(() {
+    ).then((_) async {
       if (identical(_groupPostsRequests[groupId], request)) {
         _groupPostsRequests.remove(groupId);
         _groupPostsRequestPages.remove(groupId);
+      }
+      if (!sessionState.isCurrent(session) || targetPage != 1) return;
+      final pending = sessionState.takePendingLoadMore();
+      if (pending &&
+          _groupPostsError[groupId] == null &&
+          (_groupPostsProgress[groupId]?.hasMore ?? false)) {
+        await loadGroupPosts(groupId);
       }
     });
     _groupPostsRequests[groupId] = request;
@@ -601,6 +622,9 @@ class CommunityHubProvider extends ChangeNotifier {
     if (running != null &&
         _artFeedRequestPage == targetPage &&
         !filtersChanged) {
+      if (!refresh && targetPage == 1) {
+        _artFeedSession.markLoadMorePending();
+      }
       return running;
     }
     if (!shouldReset && !_artFeedProgress.hasMore) {
@@ -630,10 +654,21 @@ class CommunityHubProvider extends ChangeNotifier {
       sort: sort,
       targetPage: targetPage,
       session: session,
-    ).whenComplete(() {
+    ).then((_) async {
       if (identical(_artFeedRequest, request)) {
         _artFeedRequest = null;
         _artFeedRequestPage = null;
+      }
+      if (!_artFeedSession.isCurrent(session) || targetPage != 1) return;
+      final pending = _artFeedSession.takePendingLoadMore();
+      if (pending && _artFeedError == null && _artFeedProgress.hasMore) {
+        await loadArtFeed(
+          latitude: latitude,
+          longitude: longitude,
+          radiusKm: radiusKm,
+          limit: pageSize,
+          sort: sort,
+        );
       }
     });
     _artFeedRequest = request;

@@ -492,6 +492,20 @@ class PortfolioProvider extends ChangeNotifier {
         notifyListeners();
       }
     }
+
+    if (epoch != _epoch) return;
+    final pendingLoads = <Future<void>>[];
+    for (final (section, scope)
+        in <(PortfolioStudioSection, _ProfileArtworkScope)>[
+      (PortfolioStudioSection.authoredArtworks, _authored),
+      (PortfolioStudioSection.publicArt, _documented),
+    ]) {
+      final pending = scope.session.takePendingLoadMore();
+      if (pending && scope.error == null && scope.hasMore) {
+        pendingLoads.add(loadMore(section));
+      }
+    }
+    await Future.wait<void>(pendingLoads);
   }
 
   /// Loads the next page of an artwork section. Markers are not paged: they are
@@ -502,7 +516,11 @@ class PortfolioProvider extends ChangeNotifier {
       PortfolioStudioSection.publicArt => _documented,
       PortfolioStudioSection.collectionsAndExhibitions => null,
     };
-    if (scope == null || scope.loading) return Future<void>.value();
+    if (scope == null) return Future<void>.value();
+    if (scope.loading) {
+      scope.session.markLoadMorePending();
+      return Future<void>.value();
+    }
     final running = scope.loadMoreRequest;
     if (running != null) return running;
     if (!scope.hasMore || scope.loadingMore) return Future<void>.value();

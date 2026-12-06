@@ -306,7 +306,8 @@ void main() {
         });
       }
 
-      test('load more during a first page does not skip page two', () async {
+      test('load more during a first page is remembered for page two',
+          () async {
         final firstPage = Completer<Object>();
         final harness = _harness(kind, <Object>[
           firstPage.future,
@@ -324,10 +325,31 @@ void main() {
           firstLoad,
           loadMoreDuringFirstPage,
         ]);
-        await harness.loadMore();
 
         expect(harness.api.requestedPages, <int>[1, 2]);
         expect(harness.hasMore, isTrue);
+      });
+
+      test('a pending load-more is dropped when the first page is empty',
+          () async {
+        final firstPage = Completer<Object>();
+        final harness = _harness(kind, <Object>[
+          firstPage.future,
+          _fullPage(kind, 'must-not-load'),
+        ]);
+        addTearDown(harness.dispose);
+
+        final firstLoad = harness.loadFirst();
+        await Future<void>.delayed(Duration.zero);
+        final loadMoreDuringFirstPage = harness.loadMore();
+        firstPage.complete(_empty(kind));
+        await Future.wait<void>(<Future<void>>[
+          firstLoad,
+          loadMoreDuringFirstPage,
+        ]);
+
+        expect(harness.api.requestedPages, <int>[1]);
+        expect(harness.hasMore, isFalse);
       });
 
       test('overlapping load-more callers share one page result', () async {
