@@ -2091,6 +2091,12 @@ abstract class AppLocalizations {
   /// **'Authenticate to unlock wallet access.'**
   String get lockAppLockedDescription;
 
+  /// No description provided for @lockBiometricUnlockReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Use biometrics to unlock the app.'**
+  String get lockBiometricUnlockReason;
+
   /// No description provided for @lockEnterPinTitle.
   ///
   /// In en, this message translates to:
@@ -33828,8 +33834,14 @@ abstract class AppLocalizations {
   /// No description provided for @spatialReconstructionFree.
   ///
   /// In en, this message translates to:
-  /// **'Free during the pilot. Processing needs only your kubus account: no wallet, no payment.'**
+  /// **'Free during the pilot'**
   String get spatialReconstructionFree;
+
+  /// No description provided for @spatialReconstructionFreeDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing needs only your kubus account: no wallet, no payment.'**
+  String get spatialReconstructionFreeDetail;
 
   /// No description provided for @spatialReconstructionStart.
   ///

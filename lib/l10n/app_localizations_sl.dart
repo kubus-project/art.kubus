@@ -1142,6 +1142,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get lockAppLockedDescription => 'Overi se za dostop do denarnice.';
 
   @override
+  String get lockBiometricUnlockReason =>
+      'Za odklepanje aplikacije uporabi biometrično preverjanje.';
+
+  @override
   String get lockEnterPinTitle => 'Vnesi PIN za odklep';
 
   @override
@@ -19685,8 +19689,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'Vse fotografije in posnetki iz tega zasebnega delovnega prostora bodo izbrisani.';
 
   @override
-  String get spatialReconstructionFree =>
-      'Med pilotom brezplačno. Za obdelavo potrebuješ le račun kubus: brez denarnice in brez plačila.';
+  String get spatialReconstructionFree => 'Med pilotnim preizkusom brezplačno';
+
+  @override
+  String get spatialReconstructionFreeDetail =>
+      'Za obdelavo potrebuješ le račun kubus: brez denarnice in brez plačila.';
 
   @override
   String get spatialReconstructionStart => 'Ustvari rekonstrukcijo';

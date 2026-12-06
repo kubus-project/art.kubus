@@ -371,6 +371,11 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
       if (canStart) ...[
         if (attempt != null) const SizedBox(height: KubusSpacing.xs),
         KubusFamilyBrandText(l10n.spatialReconstructionFree),
+        const SizedBox(height: KubusSpacing.xs),
+        KubusFamilyBrandText(
+          l10n.spatialReconstructionFreeDetail,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
       ],
       const SizedBox(height: KubusSpacing.sm),
       Wrap(spacing: KubusSpacing.sm, runSpacing: KubusSpacing.sm, children: [
