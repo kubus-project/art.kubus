@@ -319,6 +319,8 @@
   "commonNext": "Naprej",
   "commonSave": "Shrani",
   "commonSavedToast": "Shranjeno",
+  "institutionSaveActionTooltip": "Shrani institucijo",
+  "institutionRemoveSavedActionTooltip": "Odstrani institucijo iz shranjenih vsebin",
   "supportTicketSubmittedToast": "Zahteva za podporo je poslana.",
   "supportTicketReceiptEmailToast": "Zahteva za podporo je poslana. Potrdilo bomo poslali na vneseni e-poštni naslov.",
   "commonActionFailedToast": "Nekaj je šlo narobe. Poskusi znova.",
@@ -6060,9 +6062,9 @@
   "savedItemsGroupLabel": "skupine",
   "savedItemsMarkerLabel": "označevalci",
   "savedItemsLoadMoreButton": "Naloži več",
-  "savedItemsSummarySubtitleEmpty": "Dodaj umetnine, dogodke, zbirke, razstave in objave, da ostanejo tukaj.",
-  "savedItemsEmptyLibraryTitle": "Ničesar še niste shranili",
-  "savedItemsLibraryNotion": "Vaša knjižnica",
+  "savedItemsSummarySubtitleEmpty": "Shrani umetnine, institucije in druge vsebine, da jih pozneje najdeš na enem mestu.",
+  "savedItemsEmptyLibraryTitle": "Tu še ni shranjenih vsebin",
+  "savedItemsLibraryNotion": "Tvoja knjižnica",
   "savedItemsSummarySubtitleLastSaved": "Zadnje shranjeno {timestamp}",
   "@savedItemsSummarySubtitleLastSaved": {
     "placeholders": {
@@ -6077,7 +6079,7 @@
   },
   "savedItemsClearAllTooltip": "Počisti shranjene vsebine",
   "savedItemsClearAllDialogTitle": "Počistim vse shranjene vsebine?",
-  "savedItemsClearAllDialogMessage": "To odstrani vse shranjene vsebine iz te naprave. Kasneje jih lahko znova shraniš.",
+  "savedItemsClearAllDialogMessage": "Te vsebine lahko pozneje znova shraniš.",
   "savedItemsClearAllDialogAction": "Počisti vse",
   "savedItemsClearedToast": "Vse shranjene vsebine so počiščene",
   "savedItemsRemoveDialogTitle": "Odstranim shranjeni element?",
@@ -6108,6 +6110,8 @@
       "itemType": {}
     }
   },
+  "savedItemsEmptyInstitutionsTitle": "Ni še shranjenih institucij",
+  "savedItemsEmptyInstitutionsDescription": "Shrani institucije, da jih pozneje najdeš na enem mestu.",
   "savedItemsPlaceholderTitle": "Shranjen element",
   "savedItemsPlaceholderDescription": "Nalaganje podrobnosti...",
   "commonEvent": "Dogodek",

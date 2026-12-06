@@ -58,7 +58,9 @@ class _InstitutionSaveButtonState extends State<InstitutionSaveButton> {
     final l10n = AppLocalizations.of(context)!;
     final savedItems = context.watch<SavedItemsProvider>();
     final isSaved = savedItems.isInstitutionSaved(widget.institutionId);
-    final label = isSaved ? l10n.commonSavedToast : l10n.commonSave;
+    final label = isSaved
+        ? l10n.institutionRemoveSavedActionTooltip
+        : l10n.institutionSaveActionTooltip;
     final scheme = Theme.of(context).colorScheme;
     final VoidCallback? onPressed = _isBusy ? null : () => unawaited(_toggle());
 

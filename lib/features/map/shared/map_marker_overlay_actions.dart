@@ -255,9 +255,13 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
         label: isSaved ? l10n.commonSavedToast : l10n.commonSave,
         isActive: isSaved,
         activeColor: baseColor,
-        tooltip: isSaved ? l10n.commonSavedToast : l10n.commonSave,
+        tooltip: isSaved
+            ? l10n.institutionRemoveSavedActionTooltip
+            : l10n.institutionSaveActionTooltip,
         id: 'marker_institution_save',
-        semanticsLabel: isSaved ? l10n.commonSavedToast : l10n.commonSave,
+        semanticsLabel: isSaved
+            ? l10n.institutionRemoveSavedActionTooltip
+            : l10n.institutionSaveActionTooltip,
         semanticsContainer: true,
         onTap: () {
           unawaited(() async {

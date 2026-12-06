@@ -84,6 +84,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
       final eventsProvider = context.read<EventsProvider>();
       final collectionsProvider = context.read<CollectionsProvider>();
       final exhibitionsProvider = context.read<ExhibitionsProvider>();
+      final institutionProvider = context.read<InstitutionProvider>();
 
       final tasks = <Future<void>>[];
 
@@ -123,6 +124,18 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         tasks.add(
           exhibitionsProvider
               .fetchExhibition(record.id)
+              .then((_) {}, onError: (_) {}),
+        );
+      }
+
+      for (final record in savedProvider.savedInstitutionItems) {
+        if (!InstitutionNavigation.looksLikeInstitutionRecordId(record.id) ||
+            institutionProvider.getInstitutionById(record.id) != null) {
+          continue;
+        }
+        tasks.add(
+          institutionProvider
+              .fetchInstitution(record.id)
               .then((_) {}, onError: (_) {}),
         );
       }
@@ -716,6 +729,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         context: context,
         l10n: l10n,
         itemTypeLabel: _localizedTypeLabel(l10n, type),
+        type: type,
         icon: icon,
         accent: accent,
       );
@@ -759,6 +773,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         context: context,
         l10n: l10n,
         itemTypeLabel: _localizedTypeLabel(l10n, type),
+        type: type,
         icon: Icons.apartment_outlined,
         accent: _accentForType(type),
       );
@@ -804,7 +819,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         ? address!
         : (record.subtitle ?? '').trim().isNotEmpty
             ? record.subtitle!.trim()
-            : l10n.savedItemsInstitutionLabel;
+            : l10n.commonInstitution;
     final imageUrl = MediaUrlResolver.resolveDisplayUrl(
       institution?.thumbnailRef ?? record.imageUrl,
     );
@@ -895,7 +910,6 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
       context,
       institutionId: record.id,
       title: title,
-      recordOnly: true,
     );
   }
 
@@ -903,14 +917,19 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     required BuildContext context,
     required AppLocalizations l10n,
     required String itemTypeLabel,
+    SavedItemType? type,
     required IconData icon,
     required Color accent,
   }) {
     return _GlassEmptyState(
       icon: icon,
       accent: accent,
-      title: l10n.savedItemsEmptySectionTitle(itemTypeLabel),
-      description: l10n.savedItemsEmptySectionDescription(itemTypeLabel),
+      title: type == SavedItemType.institution
+          ? l10n.savedItemsEmptyInstitutionsTitle
+          : l10n.savedItemsEmptySectionTitle(itemTypeLabel),
+      description: type == SavedItemType.institution
+          ? l10n.savedItemsEmptyInstitutionsDescription
+          : l10n.savedItemsEmptySectionDescription(itemTypeLabel),
     );
   }
 
@@ -960,7 +979,15 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     SavedItemRecord record,
   ) async {
     try {
-      await savedProvider.removeItem(record.type, record.id);
+      var removed = true;
+      if (record.type == SavedItemType.institution) {
+        removed = await savedProvider.removeInstitutionItemWithResult(
+          record.id,
+        );
+      } else {
+        await savedProvider.removeItem(record.type, record.id);
+      }
+      if (!removed) return;
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(

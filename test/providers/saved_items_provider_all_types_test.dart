@@ -169,6 +169,61 @@ class _FailingSavedMutationRepository extends _FakeSavedItemsRepository {
   }
 }
 
+class _ControlledInstitutionMutationRepository
+    extends _FakeSavedItemsRepository {
+  _ControlledInstitutionMutationRepository({
+    super.cachedItems = const <SavedItemRecord>[],
+    this.holdFirstSave = false,
+    this.holdFirstUnsave = false,
+  });
+
+  final bool holdFirstSave;
+  final bool holdFirstUnsave;
+  final Completer<void> saveStarted = Completer<void>();
+  final Completer<SavedItemRecord> saveResult = Completer<SavedItemRecord>();
+  final Completer<void> unsaveStarted = Completer<void>();
+  final Completer<void> unsaveResult = Completer<void>();
+  int saveCalls = 0;
+  int unsaveCalls = 0;
+
+  void releaseSave(SavedItemRecord item) => saveResult.complete(item);
+
+  void failSave(Object error) => saveResult.completeError(error);
+
+  void releaseUnsave() => unsaveResult.complete();
+
+  @override
+  Future<SavedItemRecord> save(SavedItemRecord item) {
+    saveCalls += 1;
+    if (holdFirstSave && saveCalls == 1) {
+      saveStarted.complete();
+      return saveResult.future;
+    }
+    return Future<SavedItemRecord>.value(item);
+  }
+
+  @override
+  Future<void> unsave(SavedItemType type, String id) {
+    unsaveCalls += 1;
+    if (holdFirstUnsave && unsaveCalls == 1) {
+      unsaveStarted.complete();
+      return unsaveResult.future;
+    }
+    return Future<void>.value();
+  }
+}
+
+class _FailingInstitutionUnsaveRepository extends _FakeSavedItemsRepository {
+  _FailingInstitutionUnsaveRepository({
+    required super.cachedItems,
+  });
+
+  @override
+  Future<void> unsave(SavedItemType type, String id) async {
+    throw StateError('synthetic unsave failure');
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -304,6 +359,48 @@ void main() {
   });
 
   test(
+    'institution save continuation restores title, place, and picture after restart',
+    () async {
+      final repository = _FakeSavedItemsRepository();
+      final firstSession = SavedItemsProvider(repository: repository);
+      final intent = PendingActionIntent.fromJson(<String, Object?>{
+        'action_type': 'save',
+        'target_type': 'institution',
+        'target_id': 'fake-institution-continuation',
+        'target_label': 'Synthetic Museum',
+        'target_subtitle': 'Synthetic Street 1',
+        'target_image_url': 'https://fake.invalid/synthetic-museum.png',
+        'return_route': '/en/institutions/fake-institution-continuation',
+        'source_screen': 'map_marker',
+        'created_at': '2026-12-06T12:00:00Z',
+      })!;
+
+      final result = await const PendingActionExecutor().execute(
+        intent: intent,
+        artworkProvider: ArtworkProvider(),
+        savedItemsProvider: firstSession,
+      );
+      firstSession.dispose();
+
+      final restartedSession = SavedItemsProvider(repository: repository);
+      addTearDown(restartedSession.dispose);
+      await restartedSession.initialize(syncBackend: false);
+
+      expect(result.outcome, PendingActionOutcome.completed);
+      expect(restartedSession.savedInstitutionItems.single.title,
+          'Synthetic Museum');
+      expect(
+        restartedSession.savedInstitutionItems.single.subtitle,
+        'Synthetic Street 1',
+      );
+      expect(
+        restartedSession.savedInstitutionItems.single.imageUrl,
+        'https://fake.invalid/synthetic-museum.png',
+      );
+    },
+  );
+
+  test(
     'concurrent institution saves coalesce and record the typed activity',
     () async {
       final repository = _GatedSavedMutationRepository();
@@ -345,6 +442,84 @@ void main() {
     },
   );
 
+  test('an opposite remove follows an in-flight institution save', () async {
+    final repository = _ControlledInstitutionMutationRepository(
+      holdFirstSave: true,
+    );
+    final provider = SavedItemsProvider(repository: repository);
+    addTearDown(provider.dispose);
+    const id = 'fake-institution-save-then-remove';
+    final record = SavedItemRecord(
+      type: SavedItemType.institution,
+      id: id,
+      savedAt: DateTime(2026, 12, 6),
+      title: 'Synthetic Museum',
+    );
+
+    final save = provider.setInstitutionSaved(id, true, title: record.title);
+    await repository.saveStarted.future;
+    final remove = provider.removeItem(SavedItemType.institution, id);
+    repository.releaseSave(record);
+
+    await save;
+    await remove;
+
+    expect(provider.isInstitutionSaved(id), isFalse);
+    expect(repository.saveCalls, 1);
+    expect(repository.unsaveCalls, 1);
+  });
+
+  test('an institution save follows an in-flight remove', () async {
+    const id = 'fake-institution-remove-then-save';
+    final record = SavedItemRecord(
+      type: SavedItemType.institution,
+      id: id,
+      savedAt: DateTime(2026, 12, 6),
+      title: 'Synthetic Gallery',
+    );
+    final repository = _ControlledInstitutionMutationRepository(
+      cachedItems: <SavedItemRecord>[record],
+      holdFirstUnsave: true,
+    );
+    final provider = SavedItemsProvider(repository: repository);
+    addTearDown(provider.dispose);
+    await provider.initialize(syncBackend: false);
+
+    final remove = provider.removeItem(SavedItemType.institution, id);
+    await repository.unsaveStarted.future;
+    final save = provider.setInstitutionSaved(id, true, title: record.title);
+    repository.releaseUnsave();
+
+    await remove;
+    await save;
+
+    expect(provider.isInstitutionSaved(id), isTrue);
+    expect(repository.unsaveCalls, 1);
+    expect(repository.saveCalls, 1);
+  });
+
+  test('a queued institution remove sees the rolled-back failed save state',
+      () async {
+    final repository = _ControlledInstitutionMutationRepository(
+      holdFirstSave: true,
+    );
+    final provider = SavedItemsProvider(repository: repository);
+    addTearDown(provider.dispose);
+    const id = 'fake-institution-failed-save-then-remove';
+
+    final save =
+        provider.setInstitutionSaved(id, true, title: 'Synthetic Hall');
+    await repository.saveStarted.future;
+    final remove = provider.removeItem(SavedItemType.institution, id);
+    repository.failSave(StateError('synthetic save failure'));
+
+    await expectLater(save, throwsA(isA<StateError>()));
+    await expectLater(remove, completes);
+
+    expect(provider.isInstitutionSaved(id), isFalse);
+    expect(repository.unsaveCalls, 0);
+  });
+
   test('a failed institution save restores the previous saved state', () async {
     final provider = SavedItemsProvider(
       repository: _FailingSavedMutationRepository(),
@@ -362,6 +537,33 @@ void main() {
 
     expect(provider.isInstitutionSaved('fake-institution-failure'), isFalse);
     expect(provider.savedInstitutionsCount, 0);
+  });
+
+  test('a failed institution remove restores and notifies the saved record',
+      () async {
+    final record = SavedItemRecord(
+      type: SavedItemType.institution,
+      id: 'fake-institution-unsave-failure',
+      savedAt: DateTime(2026, 12, 6),
+      title: 'Synthetic Archive',
+    );
+    final provider = SavedItemsProvider(
+      repository: _FailingInstitutionUnsaveRepository(
+        cachedItems: <SavedItemRecord>[record],
+      ),
+    );
+    addTearDown(provider.dispose);
+    await provider.initialize(syncBackend: false);
+    var notifications = 0;
+    provider.addListener(() => notifications += 1);
+
+    await expectLater(
+      provider.removeItem(SavedItemType.institution, record.id),
+      throwsA(isA<StateError>()),
+    );
+
+    expect(provider.savedInstitutionItems.single.id, record.id);
+    expect(notifications, greaterThanOrEqualTo(2));
   });
 
   test('group saved state can be toggled', () async {

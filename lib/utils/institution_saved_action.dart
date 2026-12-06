@@ -21,6 +21,8 @@ Future<bool> toggleInstitutionSavedWithAuth(
   required String sourceScreen,
 }) async {
   final l10n = AppLocalizations.of(context)!;
+  final shouldSave =
+      !context.read<SavedItemsProvider>().isInstitutionSaved(institutionId);
   final authenticated = await const ContextualAuthGate().ensureAuthenticated(
     context,
     actionLabel: l10n.commonSave.toLowerCase(),
@@ -29,13 +31,16 @@ Future<bool> toggleInstitutionSavedWithAuth(
     targetType: PendingActionTargetType.institution,
     targetId: institutionId,
     targetLabel: title,
+    targetSubtitle: subtitle,
+    targetImageUrl: imageUrl,
     sourceScreen: sourceScreen,
   );
   if (!authenticated || !context.mounted) return false;
 
   try {
-    await context.read<SavedItemsProvider>().toggleInstitutionSaved(
+    await context.read<SavedItemsProvider>().setInstitutionSaved(
           institutionId,
+          shouldSave,
           title: title,
           subtitle: subtitle,
           imageUrl: imageUrl,

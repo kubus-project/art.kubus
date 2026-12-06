@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -51,7 +52,8 @@ class SavedItemsProvider extends ChangeNotifier {
   int _identityGeneration = 0;
   Future<void> _identityCleanup = Future<void>.value();
   Future<void> _persistenceTail = Future<void>.value();
-  final Map<String, Future<void>> _itemMutations = <String, Future<void>>{};
+  final Map<String, _InstitutionMutationQueue> _itemMutations =
+      <String, _InstitutionMutationQueue>{};
 
   bool get isInitialized => _isInitialized;
   bool get isSyncing => _isSyncing;
@@ -401,16 +403,25 @@ class SavedItemsProvider extends ChangeNotifier {
     final normalizedId = id.trim();
     if (normalizedId.isEmpty) return Future<void>.value();
 
-    final key = '${type.storageKey}:$normalizedId';
-    final pending =
-        type == SavedItemType.institution ? _itemMutations[key] : null;
-    if (pending != null) return pending;
+    if (type == SavedItemType.institution) {
+      return _requestInstitutionSaved(
+        normalizedId,
+        isSaved,
+        timestamp: timestamp,
+        title: title,
+        subtitle: subtitle,
+        imageUrl: imageUrl,
+        authorId: authorId,
+        authorName: authorName,
+        metadata: metadata,
+      ).then((_) {});
+    }
 
-    final mutation = _performSetSaved(
+    return _performSetSaved(
       type,
       normalizedId,
       isSaved,
-      rollbackOnFailure: type == SavedItemType.institution,
+      rollbackOnFailure: false,
       timestamp: timestamp,
       title: title,
       subtitle: subtitle,
@@ -419,14 +430,125 @@ class SavedItemsProvider extends ChangeNotifier {
       authorName: authorName,
       metadata: metadata,
     );
-    if (type != SavedItemType.institution) return mutation;
+  }
 
-    _itemMutations[key] = mutation;
-    return mutation.whenComplete(() {
-      if (identical(_itemMutations[key], mutation)) {
-        _itemMutations.remove(key);
+  Future<bool> _requestInstitutionSaved(
+    String normalizedId,
+    bool isSaved, {
+    DateTime? timestamp,
+    String? title,
+    String? subtitle,
+    String? imageUrl,
+    String? authorId,
+    String? authorName,
+    Map<String, dynamic> metadata = const <String, dynamic>{},
+  }) {
+    final key = '${SavedItemType.institution.storageKey}:$normalizedId';
+    final pending = _itemMutations[key];
+    if (pending != null) {
+      if (pending.activeDesired == isSaved) {
+        final queued = pending.queued;
+        if (queued != null) {
+          queued.result.complete(false);
+          pending.queued = null;
+        }
+        return pending.activeResult.future;
       }
-    });
+
+      final queued = pending.queued;
+      if (queued != null && queued.desired == isSaved) {
+        return queued.result.future;
+      }
+      queued?.result.complete(false);
+      final result = Completer<bool>();
+      pending.queued = _QueuedInstitutionMutation(
+        desired: isSaved,
+        result: result,
+        run: () => _performSetSaved(
+          SavedItemType.institution,
+          normalizedId,
+          isSaved,
+          rollbackOnFailure: true,
+          timestamp: timestamp,
+          title: title,
+          subtitle: subtitle,
+          imageUrl: imageUrl,
+          authorId: authorId,
+          authorName: authorName,
+          metadata: metadata,
+        ),
+      );
+      return result.future;
+    }
+
+    final result = Completer<bool>();
+    final queue = _InstitutionMutationQueue(
+      identityGeneration: _identityGeneration,
+      activeDesired: isSaved,
+      activeResult: result,
+    );
+    _itemMutations[key] = queue;
+    final wasSaved = isInstitutionSaved(normalizedId);
+    unawaited(
+      _completeInstitutionMutation(
+        key: key,
+        id: normalizedId,
+        queue: queue,
+        operation: () => _performSetSaved(
+          SavedItemType.institution,
+          normalizedId,
+          isSaved,
+          rollbackOnFailure: true,
+          timestamp: timestamp,
+          title: title,
+          subtitle: subtitle,
+          imageUrl: imageUrl,
+          authorId: authorId,
+          authorName: authorName,
+          metadata: metadata,
+        ),
+        changed: wasSaved != isSaved,
+      ),
+    );
+    return result.future;
+  }
+
+  Future<void> _completeInstitutionMutation({
+    required String key,
+    required String id,
+    required _InstitutionMutationQueue queue,
+    required Future<void> Function() operation,
+    required bool changed,
+  }) async {
+    try {
+      await operation();
+      queue.activeResult.complete(changed);
+    } catch (error, stackTrace) {
+      queue.activeResult.completeError(error, stackTrace);
+    }
+
+    while (queue.queued != null) {
+      final queued = queue.queued!;
+      queue.queued = null;
+      if (!_isCurrentIdentity(queue.identityGeneration) ||
+          isInstitutionSaved(id) == queued.desired) {
+        queued.result.complete(false);
+        continue;
+      }
+
+      queue.activeDesired = queued.desired;
+      queue.activeResult = queued.result;
+      try {
+        await queued.run();
+        queued.result.complete(true);
+      } catch (error, stackTrace) {
+        queued.result.completeError(error, stackTrace);
+      }
+    }
+
+    if (identical(_itemMutations[key], queue)) {
+      _itemMutations.remove(key);
+    }
   }
 
   Future<void> _performSetSaved(
@@ -839,6 +961,12 @@ class SavedItemsProvider extends ChangeNotifier {
   Future<void> removeItem(SavedItemType type, String id) =>
       _setSaved(type, id, false);
 
+  Future<bool> removeInstitutionItemWithResult(String institutionId) {
+    final normalizedId = institutionId.trim();
+    if (normalizedId.isEmpty) return Future<bool>.value(false);
+    return _requestInstitutionSaved(normalizedId, false);
+  }
+
   Future<void> clearAllArtworks() => _clearType(SavedItemType.artwork);
   Future<void> clearAllEvents() => _clearType(SavedItemType.event);
   Future<void> clearAllCollections() => _clearType(SavedItemType.collection);
@@ -1128,4 +1256,29 @@ class SavedItemsProvider extends ChangeNotifier {
     });
     return records;
   }
+}
+
+class _InstitutionMutationQueue {
+  _InstitutionMutationQueue({
+    required this.identityGeneration,
+    required this.activeDesired,
+    required this.activeResult,
+  });
+
+  final int identityGeneration;
+  bool activeDesired;
+  Completer<bool> activeResult;
+  _QueuedInstitutionMutation? queued;
+}
+
+class _QueuedInstitutionMutation {
+  _QueuedInstitutionMutation({
+    required this.desired,
+    required this.result,
+    required this.run,
+  });
+
+  final bool desired;
+  final Completer<bool> result;
+  final Future<void> Function() run;
 }

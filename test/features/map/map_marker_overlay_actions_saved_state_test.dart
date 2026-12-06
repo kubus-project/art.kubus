@@ -5,6 +5,7 @@ import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/saved_items_repository.dart';
@@ -22,6 +23,7 @@ class _LocalSavedItemsRepository extends SavedItemsRepository {
   _LocalSavedItemsRepository() : super(api: BackendApiService());
 
   int saveCalls = 0;
+  int unsaveCalls = 0;
   bool failSave = false;
 
   @override
@@ -42,18 +44,22 @@ class _LocalSavedItemsRepository extends SavedItemsRepository {
   }
 
   @override
-  Future<void> unsave(SavedItemType type, String id) async {}
+  Future<void> unsave(SavedItemType type, String id) async {
+    unsaveCalls += 1;
+  }
 }
 
 class _CountingSavedItemsProvider extends SavedItemsProvider {
   _CountingSavedItemsProvider(_LocalSavedItemsRepository repository)
       : super(repository: repository);
 
-  int institutionToggleCalls = 0;
+  int institutionSetCalls = 0;
 
   @override
-  Future<void> toggleInstitutionSaved(
-    String institutionId, {
+  Future<void> setInstitutionSaved(
+    String institutionId,
+    bool isSaved, {
+    DateTime? timestamp,
     String? title,
     String? subtitle,
     String? imageUrl,
@@ -61,9 +67,11 @@ class _CountingSavedItemsProvider extends SavedItemsProvider {
     String? authorName,
     Map<String, dynamic> metadata = const <String, dynamic>{},
   }) {
-    institutionToggleCalls += 1;
-    return super.toggleInstitutionSaved(
+    institutionSetCalls += 1;
+    return super.setInstitutionSaved(
       institutionId,
+      isSaved,
+      timestamp: timestamp,
       title: title,
       subtitle: subtitle,
       imageUrl: imageUrl,
@@ -78,6 +86,9 @@ ArtMarker _linkedMarker({
   required String subjectType,
   required String id,
   ArtMarkerType markerType = ArtMarkerType.artwork,
+  String? subjectTitle,
+  String? subjectSubtitle,
+  String? coverImageUrl,
 }) {
   return ArtMarker(
     id: 'marker-1',
@@ -87,7 +98,13 @@ ArtMarker _linkedMarker({
     type: markerType,
     createdAt: DateTime(2024),
     createdBy: 'tester',
-    metadata: <String, dynamic>{'subjectType': subjectType, 'subjectId': id},
+    metadata: <String, dynamic>{
+      'subjectType': subjectType,
+      'subjectId': id,
+      if (subjectTitle != null) 'subjectTitle': subjectTitle,
+      if (subjectSubtitle != null) 'subjectSubtitle': subjectSubtitle,
+      if (coverImageUrl != null) 'coverImageUrl': coverImageUrl,
+    },
   );
 }
 
@@ -130,18 +147,32 @@ class _ActionsHost extends StatelessWidget {
 }
 
 class _InstitutionCardHost extends StatelessWidget {
-  const _InstitutionCardHost({required this.width, this.includeClaim = false});
+  const _InstitutionCardHost({
+    required this.width,
+    this.includeClaim = false,
+    this.institutionId = 'fake-inst-1',
+    this.institutionTitle,
+    this.institutionSubtitle,
+    this.imageUrl,
+  });
 
   final double width;
   final bool includeClaim;
+  final String institutionId;
+  final String? institutionTitle;
+  final String? institutionSubtitle;
+  final String? imageUrl;
 
   @override
   Widget build(BuildContext context) {
     final marker = _linkedMarker(
       subjectType: 'institution',
-      id: 'fake-inst-1',
+      id: institutionId,
       markerType:
           includeClaim ? ArtMarkerType.streetArt : ArtMarkerType.artwork,
+      subjectTitle: institutionTitle,
+      subjectSubtitle: institutionSubtitle,
+      coverImageUrl: imageUrl,
     );
     final actions = buildMarkerOverlayActions(
       context: context,
@@ -177,6 +208,7 @@ Future<void> _pumpHost(
   WidgetTester tester,
   SavedItemsProvider saved, {
   required Widget host,
+  PendingActionProvider? pendingActions,
 }) {
   return tester.pumpWidget(
     MultiProvider(
@@ -185,6 +217,10 @@ Future<void> _pumpHost(
           create: (_) => ArtworkProvider(),
         ),
         ChangeNotifierProvider<SavedItemsProvider>.value(value: saved),
+        if (pendingActions != null)
+          ChangeNotifierProvider<PendingActionProvider>.value(
+            value: pendingActions,
+          ),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -313,11 +349,11 @@ void main() {
         );
 
         final navigation = find.byTooltip('Get directions');
-        final save = find.byTooltip('Save');
+        final save = find.byTooltip('Save institution');
         expect(navigation, findsOneWidget, reason: '${width.toInt()}px');
         expect(save, findsOneWidget, reason: '${width.toInt()}px');
         expect(find.byIcon(Icons.bookmark_border), findsOneWidget);
-        expect(find.bySemanticsLabel('Save'), findsOneWidget);
+        expect(find.bySemanticsLabel('Save institution'), findsOneWidget);
         final navigationRect = tester.getRect(navigation);
         final saveRect = tester.getRect(save);
         expect(navigationRect.height, greaterThanOrEqualTo(48));
@@ -345,14 +381,18 @@ void main() {
           title: 'Synthetic Museum',
         );
         await tester.pump();
-        final savedAction = find.byTooltip('Saved');
+        final savedAction =
+            find.byTooltip('Remove institution from saved items');
         expect(savedAction, findsOneWidget, reason: '${width.toInt()}px');
         expect(find.byIcon(Icons.bookmark), findsOneWidget);
-        expect(find.bySemanticsLabel('Saved'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Remove institution from saved items'),
+          findsOneWidget,
+        );
 
         await saved.removeItem(SavedItemType.institution, 'fake-inst-1');
         await tester.pump();
-        expect(find.byTooltip('Save'), findsOneWidget);
+        expect(find.byTooltip('Save institution'), findsOneWidget);
         expect(find.byIcon(Icons.bookmark_border), findsOneWidget);
       }
 
@@ -383,7 +423,7 @@ void main() {
 
         final claim = find.byTooltip('Claim');
         final navigation = find.byTooltip('Get directions');
-        final save = find.byTooltip('Save');
+        final save = find.byTooltip('Save institution');
         expect(claim, findsOneWidget, reason: '${width.toInt()}px');
         expect(navigation, findsOneWidget, reason: '${width.toInt()}px');
         expect(save, findsOneWidget, reason: '${width.toInt()}px');
@@ -441,16 +481,16 @@ void main() {
       host: Center(child: _InstitutionCardHost(width: 390)),
     );
 
-    final save = find.byTooltip('Save');
+    final save = find.byTooltip('Save institution');
     await tester.tap(save);
     await tester.pumpAndSettle();
 
     expect(saved.isInstitutionSaved('fake-inst-1'), isTrue);
-    expect(saved.institutionToggleCalls, 1);
+    expect(saved.institutionSetCalls, 1);
     expect(repository.saveCalls, 1);
   });
 
-  testWidgets('double tapping institution map save sends one request', (
+  testWidgets('a second institution map tap applies the opposite state', (
     tester,
   ) async {
     final repository = _LocalSavedItemsRepository();
@@ -463,14 +503,15 @@ void main() {
       host: Center(child: _InstitutionCardHost(width: 390)),
     );
 
-    final save = find.byTooltip('Save');
+    final save = find.byTooltip('Save institution');
     await tester.tap(save);
     await tester.tap(save);
     await tester.pumpAndSettle();
 
-    expect(saved.isInstitutionSaved('fake-inst-1'), isTrue);
-    expect(saved.institutionToggleCalls, 2);
+    expect(saved.isInstitutionSaved('fake-inst-1'), isFalse);
+    expect(saved.institutionSetCalls, 2);
     expect(repository.saveCalls, 1);
+    expect(repository.unsaveCalls, 1);
   });
 
   testWidgets('guest institution map save opens the existing sign-in gate', (
@@ -478,22 +519,39 @@ void main() {
   ) async {
     final repository = _LocalSavedItemsRepository();
     final saved = SavedItemsProvider(repository: repository);
+    final pendingActions = PendingActionProvider();
     addTearDown(saved.dispose);
+    addTearDown(pendingActions.dispose);
     await _pumpHost(
       tester,
       saved,
-      host: Center(child: _InstitutionCardHost(width: 390)),
+      pendingActions: pendingActions,
+      host: Center(
+        child: _InstitutionCardHost(
+          width: 390,
+          institutionId: 'fake-profile-wallet',
+          institutionTitle: 'Synthetic Profile Museum',
+          institutionSubtitle: 'Synthetic Place Road',
+          imageUrl: 'https://fake.invalid/synthetic-profile.png',
+        ),
+      ),
     );
 
-    await tester.tap(find.byTooltip('Save'));
+    await tester.tap(find.byTooltip('Save institution'));
     await tester.pumpAndSettle();
 
     expect(
       find.text('Save this institution to your collection'),
       findsOneWidget,
     );
-    expect(saved.isInstitutionSaved('fake-inst-1'), isFalse);
+    expect(saved.isInstitutionSaved('fake-profile-wallet'), isFalse);
     expect(repository.saveCalls, 0);
+    expect(pendingActions.pending?.targetLabel, 'Synthetic Profile Museum');
+    expect(pendingActions.pending?.targetSubtitle, 'Synthetic Place Road');
+    expect(
+      pendingActions.pending?.targetImageUrl,
+      'https://fake.invalid/synthetic-profile.png',
+    );
   });
 
   testWidgets(
@@ -509,7 +567,7 @@ void main() {
         host: Center(child: _InstitutionCardHost(width: 390)),
       );
 
-      await tester.tap(find.byTooltip('Save'));
+      await tester.tap(find.byTooltip('Save institution'));
       await tester.pumpAndSettle();
 
       expect(saved.isInstitutionSaved('fake-inst-1'), isFalse);
@@ -517,7 +575,35 @@ void main() {
         find.text('Something went wrong. Please try again.'),
         findsOneWidget,
       );
-      expect(find.byTooltip('Save'), findsOneWidget);
+      expect(find.byTooltip('Save institution'), findsOneWidget);
     },
   );
+
+  testWidgets(
+      'a profile-backed institution marker can be saved by its subject id', (
+    tester,
+  ) async {
+    const institutionId = 'fake-profile-wallet';
+    final repository = _LocalSavedItemsRepository();
+    final saved = _CountingSavedItemsProvider(repository);
+    addTearDown(saved.dispose);
+    BackendApiService().setAuthTokenForTesting('fake.session.token');
+    await _pumpHost(
+      tester,
+      saved,
+      host: Center(
+        child: _InstitutionCardHost(
+          width: 320,
+          institutionId: institutionId,
+        ),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Save institution'));
+    await tester.pumpAndSettle();
+
+    expect(saved.isInstitutionSaved(institutionId), isTrue);
+    expect(repository.saveCalls, 1);
+    expect(saved.savedInstitutionItems.single.id, institutionId);
+  });
 }

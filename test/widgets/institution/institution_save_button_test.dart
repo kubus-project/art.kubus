@@ -40,6 +40,7 @@ class _MemorySavedItemsRepository extends SavedItemsRepository {
 Widget _app({
   required SavedItemsProvider savedItems,
   Brightness brightness = Brightness.light,
+  Locale locale = const Locale('en'),
 }) {
   return ChangeNotifierProvider<SavedItemsProvider>.value(
     value: savedItems,
@@ -48,6 +49,7 @@ Widget _app({
       darkTheme: ThemeData.dark(),
       themeMode:
           brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
+      locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: const Scaffold(
@@ -95,7 +97,7 @@ void main() {
         tester.getSize(button),
         Size(KubusSizes.iconActionSize, KubusSizes.iconActionSize),
       );
-      expect(tester.widget<IconButton>(button).tooltip, 'Save');
+      expect(tester.widget<IconButton>(button).tooltip, 'Save institution');
       expect(
         tester.widget<IconButton>(button).color,
         ThemeData.light().colorScheme.onSurfaceVariant,
@@ -108,14 +110,17 @@ void main() {
             .icon,
         Icons.bookmark_border,
       );
-      expect(find.bySemanticsLabel('Save'), findsOneWidget);
+      expect(find.bySemanticsLabel('Save institution'), findsOneWidget);
 
       await tester.tap(button);
       await tester.pump();
 
       expect(repository.saveCalls, 1);
       expect(savedItems.isInstitutionSaved('fake-institution-1'), isTrue);
-      expect(tester.widget<IconButton>(button).tooltip, 'Saved');
+      expect(
+        tester.widget<IconButton>(button).tooltip,
+        'Remove institution from saved items',
+      );
       expect(
         tester.widget<IconButton>(button).color,
         ThemeData.light().colorScheme.primary,
@@ -147,6 +152,29 @@ void main() {
 
     expect(repository.saveCalls, 1);
     expect(savedItems.isInstitutionSaved('fake-institution-1'), isTrue);
+  });
+
+  testWidgets('institution action tooltip is localized in both save states', (
+    tester,
+  ) async {
+    final savedItems = SavedItemsProvider(
+      repository: _MemorySavedItemsRepository(),
+    );
+    addTearDown(savedItems.dispose);
+    await tester.pumpWidget(
+      _app(savedItems: savedItems, locale: const Locale('sl')),
+    );
+    final button = find.byKey(const ValueKey('institution_save_action_button'));
+
+    expect(tester.widget<IconButton>(button).tooltip, 'Shrani institucijo');
+
+    await savedItems.setInstitutionSaved('fake-institution-1', true);
+    await tester.pump();
+
+    expect(
+      tester.widget<IconButton>(button).tooltip,
+      'Odstrani institucijo iz shranjenih vsebin',
+    );
   });
 
   testWidgets('a save failure rolls back and shows the shared error', (
@@ -195,6 +223,7 @@ void main() {
       find.byKey(const ValueKey('institution_save_action_button')),
     );
     expect(button.color, ThemeData.dark().colorScheme.primary);
-    expect(find.byTooltip('Saved'), findsOneWidget);
+    expect(
+        find.byTooltip('Remove institution from saved items'), findsOneWidget);
   });
 }
