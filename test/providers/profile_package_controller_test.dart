@@ -469,8 +469,8 @@ void main() {
       }
       expect(controller.posts, hasLength(23));
       expect(controller.posts.last.id, 'page-2-c');
-      // Fewer than pageSize returned on page two: the list is complete.
-      expect(controller.isLastPage, isTrue);
+      // The posts route filters after paging, so a short page alone does not end it.
+      expect(controller.isLastPage, isFalse);
       expect(controller.postsError, isNull);
 
       controller.dispose();

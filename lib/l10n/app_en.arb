@@ -261,6 +261,7 @@
   "commonContinue": "Continue",
   "activationGateSaveArtworkTitle": "Save this artwork to your collection",
   "activationGateSaveEventTitle": "Save this event to your collection",
+  "activationGateSaveInstitutionTitle": "Save this institution to your collection",
   "activationGateSaveExhibitionTitle": "Add this place to your collection",
   "activationGateSaveCollectionTitle": "Save this collection for later",
   "activationGateSavePostTitle": "Save this post to your collection",
@@ -286,6 +287,7 @@
   "activationConfirmHeading": "You're all set",
   "activationConfirmSaveArtwork": "Save this artwork?",
   "activationConfirmSaveEvent": "Save this event?",
+  "activationConfirmSaveInstitution": "Save this institution?",
   "activationConfirmSaveExhibition": "Save this place?",
   "activationConfirmSaveCollection": "Save this collection?",
   "activationConfirmSavePost": "Save this post?",
@@ -320,6 +322,8 @@
   "commonNext": "Next",
   "commonSave": "Save",
   "commonSavedToast": "Saved",
+  "institutionSaveActionTooltip": "Save institution",
+  "institutionRemoveSavedActionTooltip": "Remove institution from saved items",
   "supportTicketSubmittedToast": "Support request sent.",
   "supportTicketReceiptEmailToast": "Support request sent. We'll email a receipt to the address you provided.",
   "commonActionFailedToast": "Something went wrong. Please try again.",
@@ -501,7 +505,8 @@
   "exhibitionCreatorCollaborationLockedSubtitle": "Save once to unlock collaboration.",
   "exhibitionCreatorCollaborationLockedMessage": "Once saved, collaborators can be invited here so curation stays in context.",
   "lockAppLockedTitle": "App locked",
-  "lockAppLockedDescription": "Authenticate to unlock wallet access.",
+  "lockAppLockedDescription": "Confirm it's you to continue.",
+  "lockBiometricUnlockReason": "Use biometrics to unlock the app.",
   "lockEnterPinTitle": "Enter PIN to unlock",
   "lockAppUnlockedToast": "App unlocked",
   "lockAuthenticationFailedToast": "Authentication failed",
@@ -2144,6 +2149,7 @@
   "savedItemsPostLabel": "posts",
   "savedItemsArtistLabel": "artists",
   "savedItemsInstitutionLabel": "institutions",
+  "savedItemsInstitutionsSectionTitle": "Saved institutions",
   "savedItemsGroupLabel": "groups",
   "savedItemsMarkerLabel": "markers",
   "savedItemsLoadMoreButton": "Load more",
@@ -3274,7 +3280,14 @@
   "artDetailNavigationInApp": "In-app walking navigation",
   "artDetailNavigationInDevelopment": "In development",
   "walkingNavigationBeta": "Beta",
-  "walkingNavigationPreviewNotice": "On-device walking preview. Routes may be incomplete; stay aware of your surroundings.",
+  "walkingNavigationPreviewNotice": "Walking directions cover destinations up to {km} km away in a straight line. Routes may be incomplete. Stay aware of your surroundings.",
+  "@walkingNavigationPreviewNotice": {
+    "placeholders": {
+      "km": {
+        "type": "int"
+      }
+    }
+  },
   "walkingNavigationWaitingForLocation": "Finding your location…",
   "walkingNavigationRequestingPermission": "Requesting location access…",
   "walkingNavigationCalculating": "Calculating a pedestrian route on this device…",
@@ -3287,17 +3300,25 @@
   "walkingNavigationLocationUnavailable": "A live location fix is not available yet.",
   "walkingNavigationLocationTimedOut": "Finding your live location took too long.",
   "walkingNavigationNoRoute": "No connected pedestrian route was found.",
-  "walkingNavigationRouteTooLong": "This destination is outside the supported walking-navigation distance.",
+  "walkingNavigationRouteTooLong": "This destination is more than {km} km away in a straight line. For directions, open it in another maps app.",
+  "@walkingNavigationRouteTooLong": {
+    "placeholders": {
+      "km": {
+        "type": "int"
+      }
+    }
+  },
   "walkingNavigationRouteSourceTimeout": "The walking route source timed out.",
   "walkingNavigationRouteNetworkFailure": "The walking route source could not be reached.",
   "walkingNavigationRouteMalformed": "The walking route source returned an invalid response.",
+  "walkingNavigationOutOfCoverage": "Walking directions aren't available in this area yet.",
   "walkingNavigationRetry": "Retry",
   "walkingNavigationResume": "Resume",
   "walkingNavigationEnd": "End",
   "walkingNavigationAllowLocation": "Allow location",
   "walkingNavigationOpenAppSettings": "Open app settings",
   "walkingNavigationOpenLocationSettings": "Open location settings",
-  "walkingNavigationUseExternalMaps": "Use external maps",
+  "walkingNavigationOpenInMapsApp": "Open the destination in another maps app",
   "walkingNavigationViewDestination": "View destination",
   "walkingNavigationContinue": "Continue on the route",
   "walkingNavigationTurnLeft": "Turn left",
@@ -3314,7 +3335,8 @@
       }
     }
   },
-  "walkingNavigationRouteAttribution": "Route data © OpenStreetMap contributors",
+  "walkingNavigationRouteAttribution": "Route data © OpenStreetMap contributors, ODbL",
+  "walkingNavigationRouteAttributionHint": "Opens the OpenStreetMap copyright page in your browser",
   "artDetailNavigationGoogleMaps": "Google Maps",
   "artDetailShowOnMap": "Show on map",
   "artDetailNavigationAppleMaps": "Apple Maps",
@@ -3353,8 +3375,8 @@
   "artworkDetailLiked": "Liked",
   "artworkDetailHideComments": "Hide comments",
   "artworkDetailMintNft": "Create digital edition",
-  "eventCreatorNoInstitutionAvailableMessage": "No institution is available for this event yet.",
-  "eventCreatorInstitutionLabel": "Institution",
+  "eventCreatorNoInstitutionAvailableMessage": "There are no institutions to choose from for this event.",
+  "eventCreatorInstitutionLabel": "Event location on the map",
   "eventCreatorSelectDateLabel": "Select date",
   "eventCreatorSelectTimeLabel": "Select time",
   "eventCreatorNotSelectedLabel": "Not selected",
@@ -3414,8 +3436,8 @@
   "eventCreatorReviewRegistrationLabel": "Registration",
   "eventCreatorSelectStartEndDatesToast": "Please select start and end dates",
   "eventCreatorEnterCapacityToast": "Please enter event capacity",
-  "eventCreatorNoInstitutionAvailableToast": "No institution available for this event",
-  "eventCreatorSelectedInstitutionNotFoundToast": "Selected institution not found",
+  "eventCreatorNoInstitutionAvailableToast": "No institutions to choose from",
+  "eventCreatorSelectedInstitutionNotFoundToast": "That institution is no longer available",
   "eventCreatorEndTimeAfterStartToast": "End time must be after start time",
   "eventCreatorEventUpdatedTitle": "Event updated",
   "eventCreatorEventCreatedTitle": "Event created",
@@ -3436,14 +3458,14 @@
     }
   },
   "eventCreatorHelpTooltip": "Help",
-  "eventCreatorReadyInstitutionLabel": "Institution selected",
-  "eventCreatorReadyInstitutionComplete": "The event will belong to {institutionName}.",
+  "eventCreatorReadyInstitutionLabel": "Event location on the map",
+  "eventCreatorReadyInstitutionComplete": "We'll use {institutionName} only to place your event on the map. The event will be saved to your account.",
   "@eventCreatorReadyInstitutionComplete": {
     "placeholders": {
       "institutionName": {}
     }
   },
-  "eventCreatorReadyInstitutionPending": "Choose the institution first.",
+  "eventCreatorReadyInstitutionPending": "Choose an institution to place your event on the map.",
   "eventCreatorReadyBasicsLabel": "Basics complete",
   "eventCreatorReadyBasicsDescription": "Title, description, and event type are in place.",
   "eventCreatorReadyDatesLabel": "Dates selected",
@@ -3672,7 +3694,7 @@
   "desktopInstitutionPromoteProfileSubtitle": "Boost institution visibility with priority placement",
   "desktopInstitutionCreatorWorkspaceSubtitle": "Launch institution creator workspaces as dedicated desktop flows.",
   "desktopInstitutionCreateEventTitle": "Create Event",
-  "desktopInstitutionCreateEventSubtitle": "Schedule and publish institution events",
+  "desktopInstitutionCreateEventSubtitle": "Save a draft or publish an event",
   "desktopInstitutionCreateExhibitionSubtitle": "Create a curated exhibition experience",
   "desktopInstitutionManageEventsTitle": "Manage Events",
   "desktopInstitutionManageEventsSubtitle": "Edit upcoming events and attendance details",
@@ -3691,7 +3713,7 @@
   "commonNow": "Now",
   "commonNotAvailableShort": "N/A",
   "eventManagerTitle": "Event Manager",
-  "eventManagerSubtitle": "Manage your institution's events",
+  "eventManagerSubtitle": "Browse public events. Edit or delete the ones you can manage.",
   "eventManagerStatTotalEvents": "Total events",
   "eventManagerStatActiveNow": "Active now",
   "eventManagerStatRegistrations": "Registrations",
@@ -5909,7 +5931,7 @@
   "profilePerformanceFollowersFollowingTitle": "Followers / following",
   "profilePerformancePublicStreetArtAddedTitle": "Public art documented",
   "profileMenuSavedItemsTitle": "Saved items",
-  "savedItemsSummarySubtitleEmpty": "Bookmark artworks, events, collections, exhibitions, and posts to keep them here.",
+  "savedItemsSummarySubtitleEmpty": "Save artworks, institutions and other items to find them here later.",
   "savedItemsEmptyLibraryTitle": "Nothing saved yet",
   "savedItemsLibraryNotion": "Your library",
   "savedItemsSummarySubtitleLastSaved": "Last saved {timestamp}",
@@ -5926,7 +5948,7 @@
   },
   "savedItemsClearAllTooltip": "Clear saved items",
   "savedItemsClearAllDialogTitle": "Clear all saved items?",
-  "savedItemsClearAllDialogMessage": "This removes every saved item from this device. You can save them again later.",
+  "savedItemsClearAllDialogMessage": "You can save these items again later.",
   "savedItemsClearAllDialogAction": "Clear all",
   "savedItemsClearedToast": "All saved items cleared",
   "savedItemsRemoveDialogTitle": "Remove saved item?",
@@ -5957,6 +5979,8 @@
       "itemType": {}
     }
   },
+  "savedItemsEmptyInstitutionsTitle": "No saved institutions yet",
+  "savedItemsEmptyInstitutionsDescription": "Save institutions to find them here later.",
   "savedItemsPlaceholderTitle": "Saved item",
   "savedItemsPlaceholderDescription": "Loading details...",
   "profileMenuViewHistoryTitle": "View history",
@@ -7966,6 +7990,18 @@
     }
   },
   "institutionDetailSourceLinkSemantics": "Photo source, opens in browser",
+  "institutionDetailDataSourcesTitle": "Data sources",
+  "institutionDetailDataSourceOsm": "Data © OpenStreetMap contributors (ODbL)",
+  "institutionDetailDataSourceLicenceLink": "ODbL 1.0 licence",
+  "institutionDetailDataSourceCopyrightLink": "OpenStreetMap copyright",
+  "institutionDetailDataSourceObjectLink": "OpenStreetMap object",
+  "institutionDetailDataSourceExportLink": "Download OpenStreetMap-derived data (ODbL)",
+  "institutionDetailDataSourceLinkSemantics": "{label}, opens in browser",
+  "@institutionDetailDataSourceLinkSemantics": {
+    "placeholders": {
+      "label": {}
+    }
+  },
   "institutionDetailVisitTitle": "Visit",
   "institutionDetailOpeningHours": "Opening hours",
   "institutionDetailAdmission": "Admission",
@@ -7975,12 +8011,8 @@
   "institutionDetailAccessibility": "Accessibility",
   "institutionDetailBookingLink": "Book a visit",
   "institutionDetailVisitorSourceLink": "Official visitor information",
-  "institutionDetailStatActiveEvents": "Active events",
   "institutionDetailStatArtworkViews": "Artwork views",
   "institutionDetailStatVisitors": "Visitors",
-  "institutionDetailEventsTitle": "Events",
-  "institutionDetailNoEventsTitle": "No events yet",
-  "institutionDetailNoEventsDescription": "This institution does not have public events scheduled right now.",
   "institutionDetailFallbackTitle": "Institution",
   "institutionDetailNotFoundTitle": "Institution not found",
   "institutionDetailNotFoundDescription": "We could not find this institution.",
@@ -8273,13 +8305,14 @@
   "spatialSourceDelete": "Delete source files now",
   "spatialSourceDeleteFile": "Delete this source file",
   "spatialSourceDeleteConfirmation": "All photos and clips in this private workspace will be deleted.",
-  "spatialReconstructionFree": "Free during the pilot. Processing needs only your kubus account: no wallet, no payment.",
+  "spatialReconstructionFree": "Free during the pilot",
+  "spatialReconstructionFreeDetail": "Processing needs only your kubus account: no wallet, no payment.",
   "spatialReconstructionStart": "Create reconstruction",
   "spatialReconstructionAddViews": "Add more views and retry",
   "spatialReconstructionCancel": "Cancel reconstruction",
   "spatialReconstructionCancelling": "Cancelling. The kubus Node is stopping the job.",
   "spatialReconstructionQueued": "Queued for processing.",
-  "spatialReconstructionPreparing": "Preparing your photos and clips: masking faces and solving camera positions.",
+  "spatialReconstructionPreparing": "Preparing your photos and clips: covering faces and solving camera positions.",
   "spatialReconstructionWaiting": "Waiting for a node. No eligible kubus Node has capacity right now. Your files stay verified.",
   "spatialReconstructionProcessing": "Processing on a kubus Node.",
   "spatialReconstructionImporting": "Importing the verified result as a private candidate.",
@@ -8299,19 +8332,19 @@
   "spatialReconstructionNeedsViewsGeneric": "The files could not be turned into a 3D model. Add more photos or clips with good overlap, taken from different angles, then retry.",
   "spatialReconstructionFailed": "Processing failed. Your verified files are kept, so you can retry.",
   "spatialReconstructionCancelled": "Reconstruction cancelled. Your verified files are kept.",
-  "spatialMaskReviewAwaiting": "Some blurred areas need checking before processing continues.",
-  "spatialMaskReviewOpen": "Check blurred areas",
-  "spatialMaskReviewExpired": "No one checked the blurred areas in time, so this attempt was closed. Choose Retry to start a new attempt.",
-  "spatialMaskReviewUnsupported": "This kubus Node cannot check blurred areas yet. Update it, then try again.",
-  "spatialMaskReviewFailed": "Preparing the blurred areas for checking did not finish. Your verified files are kept, so you can retry.",
-  "spatialMaskReviewIncomplete": "Some blurred areas had no decision, so processing stopped. Your verified files are kept, so you can retry.",
-  "spatialMaskReviewInvalid": "The decisions on the blurred areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.",
-  "spatialMaskReviewTooManyRegions": "One photo has more blurred areas than can be checked. Replace it with a clearer photo, then retry.",
-  "spatialMaskReviewTooLarge": "There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.",
-  "spatialFaceMaskingFailed": "Blurring the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.",
-  "spatialMaskReviewTitle": "Check blurred areas",
-  "spatialMaskReviewIntro": "Open each photo with blurred areas and decide what happens to each area.",
-  "spatialMaskReviewNotice": "Keep all faces blurred unless the person whose face it is has given permission.",
+  "spatialMaskReviewAwaiting": "Some covered areas need checking before processing continues.",
+  "spatialMaskReviewOpen": "Check covered areas",
+  "spatialMaskReviewExpired": "No one checked the covered areas in time, so this attempt was closed. Choose Retry to start a new attempt.",
+  "spatialMaskReviewUnsupported": "This kubus Node cannot check covered areas yet. Update it, then try again.",
+  "spatialMaskReviewFailed": "Preparing the covered areas for checking did not finish. Your verified files are kept, so you can retry.",
+  "spatialMaskReviewIncomplete": "Some covered areas had no decision, so processing stopped. Your verified files are kept, so you can retry.",
+  "spatialMaskReviewInvalid": "The decisions on the covered areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.",
+  "spatialMaskReviewTooManyRegions": "One photo has more covered areas than can be checked. Replace it with a clearer photo, then retry.",
+  "spatialMaskReviewTooLarge": "There are too many photos with covered areas to check in one go. Use fewer photos, then try again.",
+  "spatialFaceMaskingFailed": "Covering the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.",
+  "spatialMaskReviewTitle": "Check covered areas",
+  "spatialMaskReviewIntro": "Open each photo with covered areas and decide what happens to each area.",
+  "spatialMaskReviewNotice": "A face stays covered unless the person shown gives permission to uncover it.",
   "spatialMaskReviewNoticeAccept": "I have read the notice, and my decisions follow it.",
   "spatialMaskReviewUnfinished": "To send, decide every area that needs a decision and tick the notice.",
   "spatialMaskReviewKeepOne": "Keep at least one photo or video frame in, so the decisions can be sent.",
@@ -8326,7 +8359,7 @@
       }
     }
   },
-  "spatialMaskReviewSummaryBlurred": "Areas that stay blurred: {count}",
+  "spatialMaskReviewSummaryBlurred": "Areas that stay covered: {count}",
   "@spatialMaskReviewSummaryBlurred": {
     "placeholders": {
       "count": {
@@ -8352,7 +8385,7 @@
   },
   "spatialMaskReviewTileLeftOut": "Left out",
   "spatialMaskReviewTileNeedsDecision": "Needs a decision",
-  "spatialMaskReviewTileBlurred": "{count, plural, one {{count} blurred area} other {{count} blurred areas}}",
+  "spatialMaskReviewTileBlurred": "{count, plural, one {{count} covered area} other {{count} covered areas}}",
   "@spatialMaskReviewTileBlurred": {
     "placeholders": {
       "count": {
@@ -8360,8 +8393,8 @@
       }
     }
   },
-  "spatialMaskReviewTileNone": "No blurred areas",
-  "spatialMaskReviewViewBlurred": "Blurred",
+  "spatialMaskReviewTileNone": "No covered areas",
+  "spatialMaskReviewViewBlurred": "Covered",
   "spatialMaskReviewViewOriginal": "Original",
   "spatialMaskReviewOriginalLowResolution": "The original is shown at low resolution on purpose.",
   "spatialMaskReviewLeaveOut": "Leave this photo out",
@@ -8374,7 +8407,7 @@
       }
     }
   },
-  "spatialMaskReviewNoRegions": "No blurred areas in this image.",
+  "spatialMaskReviewNoRegions": "No covered areas in this image.",
   "spatialMaskReviewAreaTitle": "Area {number}",
   "@spatialMaskReviewAreaTitle": {
     "placeholders": {
@@ -8394,8 +8427,8 @@
       }
     }
   },
-  "spatialMaskReviewChoiceBlur": "Keep blurred",
-  "spatialMaskReviewChoiceBlurFlagged": "Blur it",
+  "spatialMaskReviewChoiceBlur": "Keep covered",
+  "spatialMaskReviewChoiceBlurFlagged": "Cover this area",
   "spatialMaskReviewChoiceNotAFace": "Not a face: part of the artwork",
   "spatialMaskReviewChoicePermission": "This person gave permission",
   "spatialMaskReviewAttest": "I confirm that the person whose face it is gave permission.",
@@ -8405,9 +8438,9 @@
   "spatialMaskReviewClosed": "This review is no longer open for decisions.",
   "spatialMaskReviewNoticeChanged": "This review uses a notice that this version of the app does not show. Update the app to decide.",
   "spatialMaskReviewSubmitFailed": "The decisions could not be sent. Try sending them again.",
-  "spatialMaskReviewChoicesCleared": "The photos were prepared again, so your choices were cleared. Check the blurred areas once more.",
+  "spatialMaskReviewChoicesCleared": "Photos were prepared again, so your decisions were cleared. Check the covered areas again.",
   "spatialMaskReviewImageFailed": "This image could not be loaded.",
-  "spatialMaskReviewFaceUnconfirmed": "Some faces could not be confirmed as blurred, so processing stopped. Your verified files are kept, so you can retry.",
+  "spatialMaskReviewFaceUnconfirmed": "Some faces could not be confirmed as covered, so processing stopped. Your verified files are kept, so you can retry.",
   "spatialSourceUsableViews": "Usable views: {count}",
   "@spatialSourceUsableViews": {
     "placeholders": {

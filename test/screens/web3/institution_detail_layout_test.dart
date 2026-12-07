@@ -1,6 +1,9 @@
 import 'dart:convert';
 
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
+import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/models/institution.dart';
+import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
@@ -11,7 +14,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import '../../support/product_surface_harness.dart';
 
@@ -24,6 +30,7 @@ const _validAuthToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
 const _coverKey = ValueKey('profile-identity-hero-cover');
 const _avatarKey = ValueKey('institution-profile-image');
 const _mapKey = ValueKey('institution-open-on-map');
+final List<String> _requestedPaths = <String>[];
 
 Map<String, Object?> _payload({
   String type = 'museum',
@@ -38,7 +45,10 @@ Map<String, Object?> _payload({
   Map<String, Object?>? coverAttribution,
   Map<String, Object?>? logoAttribution,
   Map<String, Object?>? visitorAccess,
+  List<Map<String, Object?>>? dataSources,
   int activeEvents = 0,
+  int artworkViews = 0,
+  int totalVisitors = 0,
 }) {
   return {
     'id': 'inst-layout',
@@ -64,10 +74,11 @@ Map<String, Object?> _payload({
     if (coverAttribution != null) 'coverAttribution': coverAttribution,
     if (logoAttribution != null) 'logoAttribution': logoAttribution,
     if (visitorAccess != null) 'visitorAccess': visitorAccess,
+    if (dataSources != null) 'dataSources': dataSources,
     'stats': {
-      'totalVisitors': 0,
+      'totalVisitors': totalVisitors,
       'activeEvents': activeEvents,
-      'artworkViews': 0,
+      'artworkViews': artworkViews,
       'revenue': 0,
       'visitorGrowth': 0,
       'revenueGrowth': 0,
@@ -77,20 +88,40 @@ Map<String, Object?> _payload({
   };
 }
 
-void _serve(Map<String, Object?> institution) {
-  BackendApiService().setHttpClient(MockClient((request) async {
-    final data = request.url.path == '/api/institutions'
-        ? {
-            'success': true,
-            'institutions': [institution],
-          }
-        : {
-            'success': true,
-            'data': {'events': <Object>[]},
-          };
-    return http.Response(jsonEncode(data), 200,
-        headers: const {'content-type': 'application/json'});
-  }));
+const _osmDataSource = <String, Object?>{
+  'id': 'osm',
+  'attribution': '© OpenStreetMap contributors',
+  'attributionLine': 'Data © OpenStreetMap contributors (ODbL)',
+  'license': 'ODbL-1.0',
+  'licenseUrl': 'https://opendatacommons.org/licenses/odbl/1-0/',
+  'copyrightUrl': 'https://www.openstreetmap.org/copyright',
+  'exportUrl': '/api/open-data/institutions-odbl.geojson',
+  'sourceUrls': ['https://www.openstreetmap.org/node/1'],
+  'fields': ['name', 'coordinates'],
+};
+
+void _serve(Map<String, Object?> institution, {List<Uri>? requestedUrls}) {
+  _requestedPaths.clear();
+  BackendApiService().setHttpClient(
+    MockClient((request) async {
+      _requestedPaths.add(request.url.path);
+      requestedUrls?.add(request.url);
+      final data = request.url.path == '/api/institutions'
+          ? {
+              'success': true,
+              'institutions': [institution],
+            }
+          : {
+              'success': true,
+              'data': {'events': <Object>[]},
+            };
+      return http.Response(
+        jsonEncode(data),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }),
+  );
 }
 
 Future<List<String>> _pump(
@@ -98,13 +129,18 @@ Future<List<String>> _pump(
   required Map<String, Object?> institution,
   Size size = const Size(390, 844),
   Locale locale = const Locale('en'),
+  List<Uri>? requestedUrls,
+  SavedItemsProvider? savedItems,
 }) async {
-  _serve(institution);
+  _serve(institution, requestedUrls: requestedUrls);
   final prior = FlutterError.onError;
   final errors = await pumpProductSurface(
     tester,
     size: size,
     locale: locale,
+    extraProviders: savedItems == null
+        ? const []
+        : [ChangeNotifierProvider<SavedItemsProvider>.value(value: savedItems)],
     child: const InstitutionDetailScreen(institutionId: 'inst-layout'),
   );
   FlutterError.onError = prior;
@@ -125,8 +161,9 @@ void main() {
     BackendApiService().setHttpClient(createPlatformHttpClient());
   });
 
-  testWidgets('kind chip shows a localized English label, not the raw code',
-      (tester) async {
+  testWidgets('kind chip shows a localized English label, not the raw code', (
+    tester,
+  ) async {
     final errors = await _pump(tester, institution: _payload());
     expect(errors, isEmpty);
     expect(find.text('Museum'), findsOneWidget);
@@ -161,8 +198,9 @@ void main() {
     }
   });
 
-  testWidgets('payloads without kind fall back to the legacy type guess',
-      (tester) async {
+  testWidgets('payloads without kind fall back to the legacy type guess', (
+    tester,
+  ) async {
     final errors = await _pump(
       tester,
       institution: _payload(type: 'gallery', kind: null),
@@ -171,8 +209,9 @@ void main() {
     expect(find.text('Gallery'), findsOneWidget);
   });
 
-  testWidgets('credit line names author, licence and source as links',
-      (tester) async {
+  testWidgets('credit line names author, licence and source as links', (
+    tester,
+  ) async {
     final handle = tester.ensureSemantics();
     final errors = await _pump(
       tester,
@@ -197,31 +236,36 @@ void main() {
       find.bySemanticsLabel('Photo source, opens in browser'),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('institution-image-credits')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('institution-image-credits')),
+      findsOneWidget,
+    );
     handle.dispose();
   });
 
-  testWidgets('credit without a known licence URL still offers a licence link',
-      (tester) async {
-    final errors = await _pump(
-      tester,
-      institution: _payload(
-        coverImageUrl: 'https://example.test/cover.jpg',
-        coverAttribution: {
-          'credit': 'Archive',
-          'licenseUrl': 'https://example.test/license',
-        },
-      ),
-    );
-    expect(errors, isEmpty);
-    expect(find.text('Cover photo: Archive'), findsOneWidget);
-    expect(find.text('Licence'), findsOneWidget);
-    expect(find.text('Source'), findsNothing);
-  });
+  testWidgets(
+    'credit without a known licence URL still offers a licence link',
+    (tester) async {
+      final errors = await _pump(
+        tester,
+        institution: _payload(
+          coverImageUrl: 'https://example.test/cover.jpg',
+          coverAttribution: {
+            'credit': 'Archive',
+            'licenseUrl': 'https://example.test/license',
+          },
+        ),
+      );
+      expect(errors, isEmpty);
+      expect(find.text('Cover photo: Archive'), findsOneWidget);
+      expect(find.text('Licence'), findsOneWidget);
+      expect(find.text('Source'), findsNothing);
+    },
+  );
 
-  testWidgets('profile image is a 88 dp avatar that overlaps the cover edge',
-      (tester) async {
+  testWidgets('profile image is a 88 dp avatar that overlaps the cover edge', (
+    tester,
+  ) async {
     final errors = await _pump(
       tester,
       institution: _payload(
@@ -244,15 +288,18 @@ void main() {
     );
     expect(avatar.top, lessThan(cover.bottom));
     // The logo keeps its proportions: contained on a neutral surface, never cropped.
-    final image = tester.widget<KubusCachedImage>(find.descendant(
-      of: find.byKey(_avatarKey),
-      matching: find.byType(KubusCachedImage),
-    ));
+    final image = tester.widget<KubusCachedImage>(
+      find.descendant(
+        of: find.byKey(_avatarKey),
+        matching: find.byType(KubusCachedImage),
+      ),
+    );
     expect(image.fit, BoxFit.contain);
   });
 
-  testWidgets('a logo identical to the cover is not repeated as an avatar',
-      (tester) async {
+  testWidgets('a logo identical to the cover is not repeated as an avatar', (
+    tester,
+  ) async {
     final errors = await _pump(
       tester,
       institution: _payload(
@@ -267,8 +314,9 @@ void main() {
     expect(avatar.avatarUrl, isNull);
   });
 
-  testWidgets('without images the hero falls back without a broken icon',
-      (tester) async {
+  testWidgets('without images the hero falls back without a broken icon', (
+    tester,
+  ) async {
     final errors = await _pump(tester, institution: _payload());
     expect(errors, isEmpty);
     expect(find.byKey(_coverKey), findsOneWidget);
@@ -279,46 +327,97 @@ void main() {
     // icon, so the cover is a designed surface rather than a broken image.
     expect(find.byType(ProfileCoverField), findsOneWidget);
     expect(
-        find.byKey(const ValueKey('institution-image-credits')), findsNothing);
+      find.byKey(const ValueKey('institution-image-credits')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('institution detail header exposes the shared save control', (
+    tester,
+  ) async {
+    final savedItems = _RecordingInstitutionSavedItems();
+    final errors = await _pump(
+      tester,
+      institution: _payload(),
+      savedItems: savedItems,
+    );
+    expect(errors, isEmpty);
+
+    final button = find.byKey(
+      const ValueKey<String>('institution_save_action_button'),
+    );
+    expect(button, findsOneWidget);
+    expect(tester.getSize(button), const Size(48, 48));
+    expect(tester.widget<IconButton>(button).tooltip, 'Save institution');
+
+    await tester.tap(button);
+    await tester.pump();
+
+    expect(savedItems.setCalls, 1);
+    expect(savedItems.isInstitutionSaved('inst-layout'), isTrue);
+    expect(
+      tester.widget<IconButton>(button).tooltip,
+      'Remove institution from saved items',
+    );
+    expect(
+      tester
+          .widget<Icon>(
+            find.descendant(of: button, matching: find.byType(Icon)),
+          )
+          .icon,
+      Icons.bookmark,
+    );
   });
 
   testWidgets(
-      'approved visitor information renders hours, admission and booking',
-      (tester) async {
-    final errors = await _pump(
-      tester,
-      institution: _payload(visitorAccess: {
-        'status': 'approved',
-        'sourceUrl': 'https://example.test/visit',
-        'verifiedAt': '2026-11-02T12:00:00.000Z',
-        'visitorInfo': {
-          'openingHoursText': 'Tue-Sun 10:00-18:00',
-          'admission': 'mixed',
-          'accessibilityNote': 'Step-free entrance.',
-        },
-        'bookingUrl': 'https://example.test/book',
-      }),
-    );
-    expect(errors, isEmpty);
-    expect(find.byKey(const ValueKey('institution-visit-section')),
-        findsOneWidget);
-    expect(find.text('Visit'), findsOneWidget);
-    expect(find.text('Opening hours'), findsOneWidget);
-    expect(find.text('Tue-Sun 10:00-18:00'), findsOneWidget);
-    expect(find.text('Free and paid'), findsOneWidget);
-    expect(find.text('Step-free entrance.'), findsOneWidget);
-    expect(
-        find.byKey(const ValueKey('institution-booking-link')), findsOneWidget);
-    expect(find.byKey(const ValueKey('institution-visitor-source-link')),
-        findsOneWidget);
-  });
+    'approved visitor information renders hours, admission and booking',
+    (tester) async {
+      final errors = await _pump(
+        tester,
+        institution: _payload(
+          visitorAccess: {
+            'status': 'approved',
+            'sourceUrl': 'https://example.test/visit',
+            'verifiedAt': '2026-11-02T12:00:00.000Z',
+            'visitorInfo': {
+              'openingHoursText': 'Tue-Sun 10:00-18:00',
+              'admission': 'mixed',
+              'accessibilityNote': 'Step-free entrance.',
+            },
+            'bookingUrl': 'https://example.test/book',
+          },
+        ),
+      );
+      expect(errors, isEmpty);
+      expect(
+        find.byKey(const ValueKey('institution-visit-section')),
+        findsOneWidget,
+      );
+      expect(find.text('Visit'), findsOneWidget);
+      expect(find.text('Opening hours'), findsOneWidget);
+      expect(find.text('Tue-Sun 10:00-18:00'), findsOneWidget);
+      expect(find.text('Free and paid'), findsOneWidget);
+      expect(find.text('Step-free entrance.'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('institution-booking-link')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('institution-visitor-source-link')),
+        findsOneWidget,
+      );
+    },
+  );
 
-  testWidgets('no approved visitor information hides the visit section',
-      (tester) async {
+  testWidgets('no approved visitor information hides the visit section', (
+    tester,
+  ) async {
     final errors = await _pump(tester, institution: _payload());
     expect(errors, isEmpty);
     expect(
-        find.byKey(const ValueKey('institution-visit-section')), findsNothing);
+      find.byKey(const ValueKey('institution-visit-section')),
+      findsNothing,
+    );
     expect(find.text('Opening hours'), findsNothing);
   });
 
@@ -342,16 +441,59 @@ void main() {
     expect(find.text('Painting'), findsOneWidget);
   });
 
-  testWidgets('stats appear only when at least one value is non-zero',
-      (tester) async {
+  testWidgets('stats show artwork views and visitors only when non-zero', (
+    tester,
+  ) async {
     var errors = await _pump(tester, institution: _payload());
     expect(errors, isEmpty);
+    expect(find.text('Artwork views'), findsNothing);
+    expect(find.text('Visitors'), findsNothing);
     expect(find.text('Active events'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     errors = await _pump(tester, institution: _payload(activeEvents: 2));
     expect(errors, isEmpty);
-    expect(find.text('Active events'), findsOneWidget);
+    expect(find.text('Artwork views'), findsNothing);
+    expect(find.text('Visitors'), findsNothing);
+    expect(
+      find.text('Active events'),
+      findsNothing,
+      reason: 'activeEvents is an unsupported placeholder on the API',
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    errors = await _pump(tester, institution: _payload(artworkViews: 5));
+    expect(errors, isEmpty);
+    expect(find.text('Artwork views'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
+    expect(find.text('Active events'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    errors = await _pump(tester, institution: _payload(totalVisitors: 3));
+    expect(errors, isEmpty);
+    expect(find.text('Visitors'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+  });
+
+  testWidgets('institution page omits events until it can show its events', (
+    tester,
+  ) async {
+    final errors = await _pump(tester, institution: _payload());
+    expect(errors, isEmpty);
+    expect(find.text('Events'), findsNothing);
+    expect(
+      _requestedPaths,
+      isNot(contains('/api/institutions/inst-layout/events')),
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final slErrors = await _pump(
+      tester,
+      institution: _payload(),
+      locale: const Locale('sl'),
+    );
+    expect(slErrors, isEmpty);
+    expect(find.text('Dogodki'), findsNothing);
   });
 
   testWidgets('a long description wraps without overflow', (tester) async {
@@ -363,4 +505,167 @@ void main() {
     expect(errors, isEmpty);
     expect(find.textContaining('reading column honest'), findsOneWidget);
   });
+  testWidgets(
+    'OpenStreetMap-derived data is credited with licence and download',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final launcher = _RecordingUrlLauncher();
+      final originalLauncher = UrlLauncherPlatform.instance;
+      UrlLauncherPlatform.instance = launcher;
+      addTearDown(() => UrlLauncherPlatform.instance = originalLauncher);
+      final requestedUrls = <Uri>[];
+      final errors = await _pump(
+        tester,
+        institution: _payload(
+          dataSources: [
+            {..._osmDataSource, 'licenseUrl': null, 'exportUrl': null},
+          ],
+        ),
+        requestedUrls: requestedUrls,
+      );
+      expect(errors, isEmpty);
+      expect(
+        find.byKey(const ValueKey('institution-data-sources')),
+        findsOneWidget,
+      );
+      expect(find.text('Data sources'), findsOneWidget);
+      expect(
+        find.text('Data © OpenStreetMap contributors (ODbL)'),
+        findsOneWidget,
+      );
+      expect(find.text('ODbL 1.0 licence'), findsOneWidget);
+      expect(find.text('OpenStreetMap copyright'), findsOneWidget);
+      expect(
+        find.text('Download OpenStreetMap-derived data (ODbL)'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(
+          'Download OpenStreetMap-derived data (ODbL), opens in browser',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('ODbL 1.0 licence, opens in browser'),
+        findsOneWidget,
+      );
+      expect(launcher.launches, isEmpty);
+      expect(
+        requestedUrls.any(
+          (uri) => uri.path == InstitutionDataSource.openStreetMapExportPath,
+        ),
+        isFalse,
+      );
+
+      final licenceButton = find.ancestor(
+        of: find.text('ODbL 1.0 licence'),
+        matching: find.byType(TextButton),
+      );
+      await tester.ensureVisible(licenceButton);
+      await tester.tap(licenceButton);
+      await tester.pump();
+
+      expect(launcher.launches, [
+        (
+          'https://opendatacommons.org/licenses/odbl/1-0/',
+          PreferredLaunchMode.externalApplication,
+        ),
+      ]);
+
+      final exportButton = find.ancestor(
+        of: find.text('Download OpenStreetMap-derived data (ODbL)'),
+        matching: find.byType(TextButton),
+      );
+      await tester.ensureVisible(exportButton);
+      await tester.tap(exportButton);
+      await tester.pump();
+      final apiBase = Uri.parse(AppConfig.baseApiUrl);
+      final expectedExportUrl = Uri(
+        scheme: 'https',
+        host: apiBase.host,
+        port: apiBase.hasPort ? apiBase.port : null,
+        path: InstitutionDataSource.openStreetMapExportPath,
+      );
+      expect(launcher.launches, [
+        (
+          'https://opendatacommons.org/licenses/odbl/1-0/',
+          PreferredLaunchMode.externalApplication,
+        ),
+        (expectedExportUrl.toString(), PreferredLaunchMode.externalApplication),
+      ]);
+      handle.dispose();
+    },
+  );
+
+  testWidgets('the OpenStreetMap credit is shown in Slovene too', (
+    tester,
+  ) async {
+    final errors = await _pump(
+      tester,
+      institution: _payload(dataSources: const [_osmDataSource]),
+      locale: const Locale('sl'),
+    );
+    expect(errors, isEmpty);
+    expect(find.text('Viri podatkov'), findsOneWidget);
+    expect(
+      find.text('Podatki © OpenStreetMap contributors (ODbL)'),
+      findsOneWidget,
+    );
+    expect(find.text('Licenca ODbL 1.0'), findsOneWidget);
+    expect(
+      find.text('Prenesi podatke, izpeljane iz OpenStreetMap (ODbL)'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('no credit appears when no shown fact came from OpenStreetMap', (
+    tester,
+  ) async {
+    final errors = await _pump(tester, institution: _payload());
+    expect(errors, isEmpty);
+    expect(
+      find.byKey(const ValueKey('institution-data-sources')),
+      findsNothing,
+    );
+    expect(find.textContaining('OpenStreetMap'), findsNothing);
+  });
+}
+
+class _RecordingInstitutionSavedItems extends SavedItemsProvider {
+  bool saved = false;
+  int setCalls = 0;
+
+  @override
+  bool isInstitutionSaved(String institutionId) => saved;
+
+  @override
+  Future<void> setInstitutionSaved(
+    String institutionId,
+    bool isSaved, {
+    DateTime? timestamp,
+    String? title,
+    String? subtitle,
+    String? imageUrl,
+    String? authorId,
+    String? authorName,
+    Map<String, dynamic> metadata = const <String, dynamic>{},
+  }) async {
+    setCalls += 1;
+    saved = isSaved;
+    notifyListeners();
+  }
+}
+
+class _RecordingUrlLauncher extends UrlLauncherPlatform {
+  final List<(String, PreferredLaunchMode)> launches =
+      <(String, PreferredLaunchMode)>[];
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    launches.add((url, options.mode));
+    return true;
+  }
 }

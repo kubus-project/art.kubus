@@ -461,6 +461,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Save this event to your collection';
 
   @override
+  String get activationGateSaveInstitutionTitle =>
+      'Save this institution to your collection';
+
+  @override
   String get activationGateSaveExhibitionTitle =>
       'Add this place to your collection';
 
@@ -520,6 +524,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get activationConfirmSaveEvent => 'Save this event?';
+
+  @override
+  String get activationConfirmSaveInstitution => 'Save this institution?';
 
   @override
   String get activationConfirmSaveExhibition => 'Save this place?';
@@ -619,6 +626,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonSavedToast => 'Saved';
+
+  @override
+  String get institutionSaveActionTooltip => 'Save institution';
+
+  @override
+  String get institutionRemoveSavedActionTooltip =>
+      'Remove institution from saved items';
 
   @override
   String get supportTicketSubmittedToast => 'Support request sent.';
@@ -1139,8 +1153,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lockAppLockedTitle => 'App locked';
 
   @override
-  String get lockAppLockedDescription =>
-      'Authenticate to unlock wallet access.';
+  String get lockAppLockedDescription => 'Confirm it\'s you to continue.';
+
+  @override
+  String get lockBiometricUnlockReason => 'Use biometrics to unlock the app.';
 
   @override
   String get lockEnterPinTitle => 'Enter PIN to unlock';
@@ -5336,6 +5352,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get savedItemsInstitutionLabel => 'institutions';
 
   @override
+  String get savedItemsInstitutionsSectionTitle => 'Saved institutions';
+
+  @override
   String get savedItemsGroupLabel => 'groups';
 
   @override
@@ -7970,8 +7989,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walkingNavigationBeta => 'Beta';
 
   @override
-  String get walkingNavigationPreviewNotice =>
-      'On-device walking preview. Routes may be incomplete; stay aware of your surroundings.';
+  String walkingNavigationPreviewNotice(int km) {
+    return 'Walking directions cover destinations up to $km km away in a straight line. Routes may be incomplete. Stay aware of your surroundings.';
+  }
 
   @override
   String get walkingNavigationWaitingForLocation => 'Finding your location…';
@@ -8019,8 +8039,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'No connected pedestrian route was found.';
 
   @override
-  String get walkingNavigationRouteTooLong =>
-      'This destination is outside the supported walking-navigation distance.';
+  String walkingNavigationRouteTooLong(int km) {
+    return 'This destination is more than $km km away in a straight line. For directions, open it in another maps app.';
+  }
 
   @override
   String get walkingNavigationRouteSourceTimeout =>
@@ -8033,6 +8054,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get walkingNavigationRouteMalformed =>
       'The walking route source returned an invalid response.';
+
+  @override
+  String get walkingNavigationOutOfCoverage =>
+      'Walking directions aren\'t available in this area yet.';
 
   @override
   String get walkingNavigationRetry => 'Retry';
@@ -8053,7 +8078,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walkingNavigationOpenLocationSettings => 'Open location settings';
 
   @override
-  String get walkingNavigationUseExternalMaps => 'Use external maps';
+  String get walkingNavigationOpenInMapsApp =>
+      'Open the destination in another maps app';
 
   @override
   String get walkingNavigationViewDestination => 'View destination';
@@ -8077,7 +8103,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walkingNavigationRouteAttribution =>
-      'Route data © OpenStreetMap contributors';
+      'Route data © OpenStreetMap contributors, ODbL';
+
+  @override
+  String get walkingNavigationRouteAttributionHint =>
+      'Opens the OpenStreetMap copyright page in your browser';
 
   @override
   String get artDetailNavigationGoogleMaps => 'Google Maps';
@@ -8147,10 +8177,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventCreatorNoInstitutionAvailableMessage =>
-      'No institution is available for this event yet.';
+      'There are no institutions to choose from for this event.';
 
   @override
-  String get eventCreatorInstitutionLabel => 'Institution';
+  String get eventCreatorInstitutionLabel => 'Event location on the map';
 
   @override
   String get eventCreatorSelectDateLabel => 'Select date';
@@ -8338,11 +8368,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventCreatorNoInstitutionAvailableToast =>
-      'No institution available for this event';
+      'No institutions to choose from';
 
   @override
   String get eventCreatorSelectedInstitutionNotFoundToast =>
-      'Selected institution not found';
+      'That institution is no longer available';
 
   @override
   String get eventCreatorEndTimeAfterStartToast =>
@@ -8392,16 +8422,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventCreatorHelpTooltip => 'Help';
 
   @override
-  String get eventCreatorReadyInstitutionLabel => 'Institution selected';
+  String get eventCreatorReadyInstitutionLabel => 'Event location on the map';
 
   @override
   String eventCreatorReadyInstitutionComplete(Object institutionName) {
-    return 'The event will belong to $institutionName.';
+    return 'We\'ll use $institutionName only to place your event on the map. The event will be saved to your account.';
   }
 
   @override
   String get eventCreatorReadyInstitutionPending =>
-      'Choose the institution first.';
+      'Choose an institution to place your event on the map.';
 
   @override
   String get eventCreatorReadyBasicsLabel => 'Basics complete';
@@ -8981,7 +9011,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopInstitutionCreateEventSubtitle =>
-      'Schedule and publish institution events';
+      'Save a draft or publish an event';
 
   @override
   String get desktopInstitutionCreateExhibitionSubtitle =>
@@ -9045,7 +9075,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventManagerTitle => 'Event Manager';
 
   @override
-  String get eventManagerSubtitle => 'Manage your institution\'s events';
+  String get eventManagerSubtitle =>
+      'Browse public events. Edit or delete the ones you can manage.';
 
   @override
   String get eventManagerStatTotalEvents => 'Total events';
@@ -14053,7 +14084,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get savedItemsSummarySubtitleEmpty =>
-      'Bookmark artworks, events, collections, exhibitions, and posts to keep them here.';
+      'Save artworks, institutions and other items to find them here later.';
 
   @override
   String get savedItemsEmptyLibraryTitle => 'Nothing saved yet';
@@ -14085,7 +14116,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get savedItemsClearAllDialogMessage =>
-      'This removes every saved item from this device. You can save them again later.';
+      'You can save these items again later.';
 
   @override
   String get savedItemsClearAllDialogAction => 'Clear all';
@@ -14125,6 +14156,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String savedItemsEmptySectionDescription(Object itemType) {
     return 'Bookmark $itemType to keep it here.';
   }
+
+  @override
+  String get savedItemsEmptyInstitutionsTitle => 'No saved institutions yet';
+
+  @override
+  String get savedItemsEmptyInstitutionsDescription =>
+      'Save institutions to find them here later.';
 
   @override
   String get savedItemsPlaceholderTitle => 'Saved item';
@@ -18545,6 +18583,32 @@ class AppLocalizationsEn extends AppLocalizations {
       'Photo source, opens in browser';
 
   @override
+  String get institutionDetailDataSourcesTitle => 'Data sources';
+
+  @override
+  String get institutionDetailDataSourceOsm =>
+      'Data © OpenStreetMap contributors (ODbL)';
+
+  @override
+  String get institutionDetailDataSourceLicenceLink => 'ODbL 1.0 licence';
+
+  @override
+  String get institutionDetailDataSourceCopyrightLink =>
+      'OpenStreetMap copyright';
+
+  @override
+  String get institutionDetailDataSourceObjectLink => 'OpenStreetMap object';
+
+  @override
+  String get institutionDetailDataSourceExportLink =>
+      'Download OpenStreetMap-derived data (ODbL)';
+
+  @override
+  String institutionDetailDataSourceLinkSemantics(Object label) {
+    return '$label, opens in browser';
+  }
+
+  @override
   String get institutionDetailVisitTitle => 'Visit';
 
   @override
@@ -18573,23 +18637,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Official visitor information';
 
   @override
-  String get institutionDetailStatActiveEvents => 'Active events';
-
-  @override
   String get institutionDetailStatArtworkViews => 'Artwork views';
 
   @override
   String get institutionDetailStatVisitors => 'Visitors';
-
-  @override
-  String get institutionDetailEventsTitle => 'Events';
-
-  @override
-  String get institutionDetailNoEventsTitle => 'No events yet';
-
-  @override
-  String get institutionDetailNoEventsDescription =>
-      'This institution does not have public events scheduled right now.';
 
   @override
   String get institutionDetailFallbackTitle => 'Institution';
@@ -19467,8 +19518,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'All photos and clips in this private workspace will be deleted.';
 
   @override
-  String get spatialReconstructionFree =>
-      'Free during the pilot. Processing needs only your kubus account: no wallet, no payment.';
+  String get spatialReconstructionFree => 'Free during the pilot';
+
+  @override
+  String get spatialReconstructionFreeDetail =>
+      'Processing needs only your kubus account: no wallet, no payment.';
 
   @override
   String get spatialReconstructionStart => 'Create reconstruction';
@@ -19488,7 +19542,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialReconstructionPreparing =>
-      'Preparing your photos and clips: masking faces and solving camera positions.';
+      'Preparing your photos and clips: covering faces and solving camera positions.';
 
   @override
   String get spatialReconstructionWaiting =>
@@ -19527,53 +19581,53 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewAwaiting =>
-      'Some blurred areas need checking before processing continues.';
+      'Some covered areas need checking before processing continues.';
 
   @override
-  String get spatialMaskReviewOpen => 'Check blurred areas';
+  String get spatialMaskReviewOpen => 'Check covered areas';
 
   @override
   String get spatialMaskReviewExpired =>
-      'No one checked the blurred areas in time, so this attempt was closed. Choose Retry to start a new attempt.';
+      'No one checked the covered areas in time, so this attempt was closed. Choose Retry to start a new attempt.';
 
   @override
   String get spatialMaskReviewUnsupported =>
-      'This kubus Node cannot check blurred areas yet. Update it, then try again.';
+      'This kubus Node cannot check covered areas yet. Update it, then try again.';
 
   @override
   String get spatialMaskReviewFailed =>
-      'Preparing the blurred areas for checking did not finish. Your verified files are kept, so you can retry.';
+      'Preparing the covered areas for checking did not finish. Your verified files are kept, so you can retry.';
 
   @override
   String get spatialMaskReviewIncomplete =>
-      'Some blurred areas had no decision, so processing stopped. Your verified files are kept, so you can retry.';
+      'Some covered areas had no decision, so processing stopped. Your verified files are kept, so you can retry.';
 
   @override
   String get spatialMaskReviewInvalid =>
-      'The decisions on the blurred areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.';
+      'The decisions on the covered areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.';
 
   @override
   String get spatialMaskReviewTooManyRegions =>
-      'One photo has more blurred areas than can be checked. Replace it with a clearer photo, then retry.';
+      'One photo has more covered areas than can be checked. Replace it with a clearer photo, then retry.';
 
   @override
   String get spatialMaskReviewTooLarge =>
-      'There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.';
+      'There are too many photos with covered areas to check in one go. Use fewer photos, then try again.';
 
   @override
   String get spatialFaceMaskingFailed =>
-      'Blurring the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.';
+      'Covering the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.';
 
   @override
-  String get spatialMaskReviewTitle => 'Check blurred areas';
+  String get spatialMaskReviewTitle => 'Check covered areas';
 
   @override
   String get spatialMaskReviewIntro =>
-      'Open each photo with blurred areas and decide what happens to each area.';
+      'Open each photo with covered areas and decide what happens to each area.';
 
   @override
   String get spatialMaskReviewNotice =>
-      'Keep all faces blurred unless the person whose face it is has given permission.';
+      'A face stays covered unless the person shown gives permission to uncover it.';
 
   @override
   String get spatialMaskReviewNoticeAccept =>
@@ -19604,7 +19658,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spatialMaskReviewSummaryBlurred(int count) {
-    return 'Areas that stay blurred: $count';
+    return 'Areas that stay covered: $count';
   }
 
   @override
@@ -19628,17 +19682,17 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count blurred areas',
-      one: '$count blurred area',
+      other: '$count covered areas',
+      one: '$count covered area',
     );
     return '$_temp0';
   }
 
   @override
-  String get spatialMaskReviewTileNone => 'No blurred areas';
+  String get spatialMaskReviewTileNone => 'No covered areas';
 
   @override
-  String get spatialMaskReviewViewBlurred => 'Blurred';
+  String get spatialMaskReviewViewBlurred => 'Covered';
 
   @override
   String get spatialMaskReviewViewOriginal => 'Original';
@@ -19659,7 +19713,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get spatialMaskReviewNoRegions => 'No blurred areas in this image.';
+  String get spatialMaskReviewNoRegions => 'No covered areas in this image.';
 
   @override
   String spatialMaskReviewAreaTitle(int number) {
@@ -19672,10 +19726,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get spatialMaskReviewChoiceBlur => 'Keep blurred';
+  String get spatialMaskReviewChoiceBlur => 'Keep covered';
 
   @override
-  String get spatialMaskReviewChoiceBlurFlagged => 'Blur it';
+  String get spatialMaskReviewChoiceBlurFlagged => 'Cover this area';
 
   @override
   String get spatialMaskReviewChoiceNotAFace =>
@@ -19712,14 +19766,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewChoicesCleared =>
-      'The photos were prepared again, so your choices were cleared. Check the blurred areas once more.';
+      'Photos were prepared again, so your decisions were cleared. Check the covered areas again.';
 
   @override
   String get spatialMaskReviewImageFailed => 'This image could not be loaded.';
 
   @override
   String get spatialMaskReviewFaceUnconfirmed =>
-      'Some faces could not be confirmed as blurred, so processing stopped. Your verified files are kept, so you can retry.';
+      'Some faces could not be confirmed as covered, so processing stopped. Your verified files are kept, so you can retry.';
 
   @override
   String spatialSourceUsableViews(int count) {

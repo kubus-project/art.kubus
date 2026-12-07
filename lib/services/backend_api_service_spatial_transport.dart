@@ -94,7 +94,6 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
         'sizeBytes': sizeBytes,
         'sha256': sha256,
       }),
-      allowImplicitBackendFailover: false,
     );
     return _spatialDraftResponse(response, uri) ??
         (throw const FormatException('Missing spatial draft upload'));
@@ -114,7 +113,6 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
       headers: {..._getHeaders(), 'Content-Type': 'application/octet-stream'},
       body: bytes,
       timeout: const Duration(seconds: 90),
-      allowImplicitBackendFailover: false,
     );
     final updated = _spatialDraftResponse(response, uri);
     if (updated == null ||
@@ -141,8 +139,7 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
   Future<void> submitSpatialDraft(
       SpatialUploadDraft draft, Map<String, dynamic> input) async {
     final uri = _spatialDraftAction(draft, 'submission');
-    final response = await _post(uri,
-        body: jsonEncode(input), allowImplicitBackendFailover: false);
+    final response = await _post(uri, body: jsonEncode(input));
     _spatialReviewResponse(response, uri);
   }
 
@@ -162,8 +159,7 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
         body: jsonEncode({
           'expectedSubmissionId': submissionId,
           'expectedRevision': revision,
-        }),
-        allowImplicitBackendFailover: false);
+        }));
     if (!_isSuccessStatus(response.statusCode)) {
       throw BackendApiRequestException(
           statusCode: response.statusCode, path: uri.path, body: response.body);
@@ -207,8 +203,7 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
   Future<String> startSpatialSourceWorkspace(String artworkId) async {
     final uri = _spatialSourceUri(artworkId);
     final response = await _post(uri,
-        body: jsonEncode({'providerDisclosureConfirmed': true}),
-        allowImplicitBackendFailover: false);
+        body: jsonEncode({'providerDisclosureConfirmed': true}));
     return _spatialReviewResponse(response, uri)['id'] as String;
   }
 
@@ -226,8 +221,7 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
           'format': format,
           'sizeBytes': size,
           'sha256': sha256,
-        }),
-        allowImplicitBackendFailover: false);
+        }));
     return SpatialSourceFile.fromJson(_spatialReviewResponse(response, uri));
   }
 
@@ -238,8 +232,7 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
     final response = await _request('PUT', uri,
         headers: {..._getHeaders(), 'Content-Type': 'application/octet-stream'},
         body: bytes,
-        timeout: const Duration(minutes: 2),
-        allowImplicitBackendFailover: false);
+        timeout: const Duration(minutes: 2));
     final update =
         SpatialSourceFile.fromJson(_spatialReviewResponse(response, uri));
     if (update.id != file.id ||
@@ -260,8 +253,7 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
         fileId == null
             ? workspace
             : '$workspace/files/${Uri.encodeComponent(fileId)}');
-    final response =
-        await _request('DELETE', uri, allowImplicitBackendFailover: false);
+    final response = await _request('DELETE', uri);
     if (!_isSuccessStatus(response.statusCode)) {
       throw BackendApiRequestException(
           statusCode: response.statusCode, path: uri.path, body: response.body);
@@ -286,8 +278,7 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
     final uri = _spatialReconstructionUri(artworkId);
     final response = await _post(uri,
         body: jsonEncode(
-            {'workspaceId': workspaceId, 'expectedRevision': revision}),
-        allowImplicitBackendFailover: false);
+            {'workspaceId': workspaceId, 'expectedRevision': revision}));
     return SpatialReconstruction.fromJson(
         _spatialReviewResponse(response, uri));
   }
@@ -296,9 +287,8 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
       String artworkId, String reconstructionId) async {
     final uri = _spatialReconstructionUri(
         artworkId, '/${Uri.encodeComponent(reconstructionId)}/cancel');
-    final response = await _post(uri,
-        body: jsonEncode(const <String, Object>{}),
-        allowImplicitBackendFailover: false);
+    final response =
+        await _post(uri, body: jsonEncode(const <String, Object>{}));
     return SpatialReconstruction.fromJson(
         _spatialReviewResponse(response, uri));
   }
@@ -328,7 +318,6 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
       'GET',
       uri,
       isIdempotent: true,
-      allowImplicitBackendFailover: false,
     );
     return SpatialMaskReviewSet.fromJson(_spatialReviewResponse(response, uri));
   }
@@ -408,8 +397,6 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
       includeAuth: true,
       isIdempotent: true,
       timeout: const Duration(seconds: 30),
-      allowWritableRedirect: false,
-      allowImplicitBackendFailover: false,
       boundedBody: _BoundedBodyRequest(
         maxBytes: 1024 * 1024,
         isCurrent: isCurrent,
@@ -461,8 +448,7 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
       throw ArgumentError.value(digest, 'manifestSha256');
     }
     final uri = _spatialMaskReviewUri(reconstructionId, '/decisions');
-    final response = await _post(uri,
-        body: jsonEncode(decisions), allowImplicitBackendFailover: false);
+    final response = await _post(uri, body: jsonEncode(decisions));
     final data = _spatialReviewResponse(response, uri);
     // A first response lost on the way and an identical second send are the
     // same decision, so 'applied' must not read as a failed send.
@@ -475,8 +461,7 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
   Future<void> deleteSpatialUploadDraft(SpatialUploadDraft draft) async {
     final uri =
         _spatialDraftUri(draft.artworkId, '/${Uri.encodeComponent(draft.id)}');
-    final response =
-        await _request('DELETE', uri, allowImplicitBackendFailover: false);
+    final response = await _request('DELETE', uri);
     if (!_isSuccessStatus(response.statusCode)) {
       throw BackendApiRequestException(
         statusCode: response.statusCode,

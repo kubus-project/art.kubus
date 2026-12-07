@@ -55,10 +55,12 @@ Widget _host({
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<PendingActionProvider>.value(
-          value: pendingActions),
+        value: pendingActions,
+      ),
       ChangeNotifierProvider<ArtworkProvider>.value(value: artworkProvider),
       ChangeNotifierProvider<SavedItemsProvider>.value(
-          value: savedItemsProvider),
+        value: savedItemsProvider,
+      ),
     ],
     child: MaterialApp(
       locale: locale,
@@ -100,13 +102,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('offers the original action back after authentication',
-      (tester) async {
-    await tester.pumpWidget(_host(
-      pendingActions: pendingActions,
-      artworkProvider: artworkProvider,
-      savedItemsProvider: savedItemsProvider,
-    ));
+  testWidgets('offers the original action back after authentication', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        pendingActions: pendingActions,
+        artworkProvider: artworkProvider,
+        savedItemsProvider: savedItemsProvider,
+      ),
+    );
 
     await pendingActions.capture(_intent(label: 'Blue Wall'));
     await pendingActions.restore();
@@ -121,12 +126,64 @@ void main() {
     expect(executor.calls, 0);
   });
 
+  testWidgets('institution save continuation uses institution wording', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        pendingActions: pendingActions,
+        artworkProvider: artworkProvider,
+        savedItemsProvider: savedItemsProvider,
+      ),
+    );
+
+    await pendingActions.capture(
+      _intent(
+        target: PendingActionTargetType.institution,
+        label: 'Synthetic Museum',
+      ),
+    );
+    await pendingActions.restore();
+    await pumpAndSettleConfirmation(tester);
+
+    expect(find.text('Save this institution?'), findsOneWidget);
+    expect(find.text('Synthetic Museum'), findsOneWidget);
+    expect(executor.calls, 0);
+  });
+
+  testWidgets('institution save confirmation is localized in Slovene', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        pendingActions: pendingActions,
+        artworkProvider: artworkProvider,
+        savedItemsProvider: savedItemsProvider,
+        locale: const Locale('sl'),
+      ),
+    );
+
+    await pendingActions.capture(
+      _intent(
+        target: PendingActionTargetType.institution,
+        label: 'Synthetic Museum',
+      ),
+    );
+    await pendingActions.restore();
+    await pumpAndSettleConfirmation(tester);
+
+    expect(find.text('Želiš shraniti to institucijo?'), findsOneWidget);
+    expect(find.text('Synthetic Museum'), findsOneWidget);
+  });
+
   testWidgets('confirming applies the action exactly once', (tester) async {
-    await tester.pumpWidget(_host(
-      pendingActions: pendingActions,
-      artworkProvider: artworkProvider,
-      savedItemsProvider: savedItemsProvider,
-    ));
+    await tester.pumpWidget(
+      _host(
+        pendingActions: pendingActions,
+        artworkProvider: artworkProvider,
+        savedItemsProvider: savedItemsProvider,
+      ),
+    );
 
     await pendingActions.capture(_intent());
     await pendingActions.restore();
@@ -140,13 +197,16 @@ void main() {
     expect(pendingActions.pending, isNull);
   });
 
-  testWidgets('cancelling the confirmation does not apply the action',
-      (tester) async {
-    await tester.pumpWidget(_host(
-      pendingActions: pendingActions,
-      artworkProvider: artworkProvider,
-      savedItemsProvider: savedItemsProvider,
-    ));
+  testWidgets('cancelling the confirmation does not apply the action', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        pendingActions: pendingActions,
+        artworkProvider: artworkProvider,
+        savedItemsProvider: savedItemsProvider,
+      ),
+    );
 
     await pendingActions.capture(_intent());
     await pendingActions.restore();
@@ -161,94 +221,109 @@ void main() {
   });
 
   testWidgets(
-      'a route swap under the sheet keeps the action and offers it again',
-      (tester) async {
-    final navigatorKey = GlobalKey<NavigatorState>();
-    await tester.pumpWidget(_host(
-      pendingActions: pendingActions,
-      artworkProvider: artworkProvider,
-      savedItemsProvider: savedItemsProvider,
-      navigatorKey: navigatorKey,
-    ));
+    'a route swap under the sheet keeps the action and offers it again',
+    (tester) async {
+      final navigatorKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        _host(
+          pendingActions: pendingActions,
+          artworkProvider: artworkProvider,
+          savedItemsProvider: savedItemsProvider,
+          navigatorKey: navigatorKey,
+        ),
+      );
 
-    await pendingActions.capture(_intent(label: 'Blue Wall'));
-    await pendingActions.restore();
-    await pumpAndSettleConfirmation(tester);
-    expect(find.text('Save this artwork?'), findsOneWidget);
+      await pendingActions.capture(_intent(label: 'Blue Wall'));
+      await pendingActions.restore();
+      await pumpAndSettleConfirmation(tester);
+      expect(find.text('Save this artwork?'), findsOneWidget);
 
-    // Post-authentication navigation finishing late replaces the screen the
-    // sheet was opened over. The visitor did not decide anything.
-    navigatorKey.currentState!.pushReplacement(MaterialPageRoute<void>(
-      builder: (_) =>
-          const Scaffold(body: Center(child: Text('final artwork'))),
-    ));
-    await tester.pumpAndSettle();
-
-    expect(pendingActions.pending, isNotNull);
-    expect(executor.calls, 0);
-
-    await tester.pump(PendingActionContinuationHost.settleDelay);
-    await tester.pumpAndSettle();
-
-    expect(find.text('final artwork'), findsOneWidget);
-    expect(find.text('Save this artwork?'), findsOneWidget);
-    expect(find.text('Blue Wall'), findsOneWidget);
-
-    // The re-offered sheet still works exactly once.
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-    await tester.pumpAndSettle();
-    expect(executor.calls, 1);
-    expect(pendingActions.pending, isNull);
-  });
-
-  testWidgets(
-      'repeated interruptions stop re-offering but never drop the action',
-      (tester) async {
-    final navigatorKey = GlobalKey<NavigatorState>();
-    await tester.pumpWidget(_host(
-      pendingActions: pendingActions,
-      artworkProvider: artworkProvider,
-      savedItemsProvider: savedItemsProvider,
-      navigatorKey: navigatorKey,
-    ));
-
-    await pendingActions.capture(_intent());
-    await pendingActions.restore();
-    await pumpAndSettleConfirmation(tester);
-
-    var swaps = 0;
-    while (
-        find.text('Save this artwork?').evaluate().isNotEmpty && swaps < 10) {
-      navigatorKey.currentState!.pushReplacement(MaterialPageRoute<void>(
-        builder: (_) => Scaffold(body: Center(child: Text('swap $swaps'))),
-      ));
-      swaps += 1;
+      // Post-authentication navigation finishing late replaces the screen the
+      // sheet was opened over. The visitor did not decide anything.
+      navigatorKey.currentState!.pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              const Scaffold(body: Center(child: Text('final artwork'))),
+        ),
+      );
       await tester.pumpAndSettle();
+
+      expect(pendingActions.pending, isNotNull);
+      expect(executor.calls, 0);
+
       await tester.pump(PendingActionContinuationHost.settleDelay);
       await tester.pumpAndSettle();
-    }
 
-    // The cap is finite: the sheet stops reappearing well before ten swaps...
-    expect(swaps, lessThan(10));
-    expect(find.text('Save this artwork?'), findsNothing);
+      expect(find.text('final artwork'), findsOneWidget);
+      expect(find.text('Save this artwork?'), findsOneWidget);
+      expect(find.text('Blue Wall'), findsOneWidget);
 
-    // ...and an unrelated rebuild of the host must not start a fresh round.
-    tester.element(find.byType(PendingActionContinuationHost)).markNeedsBuild();
-    await tester.pump(PendingActionContinuationHost.settleDelay);
-    await tester.pumpAndSettle();
-    expect(find.text('Save this artwork?'), findsNothing);
-    // ...and the visitor's action is neither executed nor discarded.
-    expect(pendingActions.pending, isNotNull);
-    expect(executor.calls, 0);
-  });
+      // The re-offered sheet still works exactly once.
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(executor.calls, 1);
+      expect(pendingActions.pending, isNull);
+    },
+  );
 
-  testWidgets('tapping outside the sheet is a decision to decline',
-      (tester) async {
-    await tester.pumpWidget(_host(
-      pendingActions: pendingActions,
-      artworkProvider: artworkProvider,
-      savedItemsProvider: savedItemsProvider,
-    ));
+  testWidgets(
+    'repeated interruptions stop re-offering but never drop the action',
+    (tester) async {
+      final navigatorKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        _host(
+          pendingActions: pendingActions,
+          artworkProvider: artworkProvider,
+          savedItemsProvider: savedItemsProvider,
+          navigatorKey: navigatorKey,
+        ),
+      );
+
+      await pendingActions.capture(_intent());
+      await pendingActions.restore();
+      await pumpAndSettleConfirmation(tester);
+
+      var swaps = 0;
+      while (
+          find.text('Save this artwork?').evaluate().isNotEmpty && swaps < 10) {
+        navigatorKey.currentState!.pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => Scaffold(body: Center(child: Text('swap $swaps'))),
+          ),
+        );
+        swaps += 1;
+        await tester.pumpAndSettle();
+        await tester.pump(PendingActionContinuationHost.settleDelay);
+        await tester.pumpAndSettle();
+      }
+
+      // The cap is finite: the sheet stops reappearing well before ten swaps...
+      expect(swaps, lessThan(10));
+      expect(find.text('Save this artwork?'), findsNothing);
+
+      // ...and an unrelated rebuild of the host must not start a fresh round.
+      tester
+          .element(find.byType(PendingActionContinuationHost))
+          .markNeedsBuild();
+      await tester.pump(PendingActionContinuationHost.settleDelay);
+      await tester.pumpAndSettle();
+      expect(find.text('Save this artwork?'), findsNothing);
+      // ...and the visitor's action is neither executed nor discarded.
+      expect(pendingActions.pending, isNotNull);
+      expect(executor.calls, 0);
+    },
+  );
+
+  testWidgets('tapping outside the sheet is a decision to decline', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        pendingActions: pendingActions,
+        artworkProvider: artworkProvider,
+        savedItemsProvider: savedItemsProvider,
+      ),
+    );
 
     await pendingActions.capture(_intent());
     await pendingActions.restore();
@@ -262,54 +337,62 @@ void main() {
     expect(pendingActions.pending, isNull);
   });
 
-  testWidgets('a gone target explains what changed instead of failing silently',
-      (tester) async {
-    executor.outcome = PendingActionOutcome.targetUnavailable;
-    await tester.pumpWidget(_host(
-      pendingActions: pendingActions,
-      artworkProvider: artworkProvider,
-      savedItemsProvider: savedItemsProvider,
-    ));
+  testWidgets(
+    'a gone target explains what changed instead of failing silently',
+    (tester) async {
+      executor.outcome = PendingActionOutcome.targetUnavailable;
+      await tester.pumpWidget(
+        _host(
+          pendingActions: pendingActions,
+          artworkProvider: artworkProvider,
+          savedItemsProvider: savedItemsProvider,
+        ),
+      );
 
-    await pendingActions.capture(_intent());
-    await pendingActions.restore();
-    await pumpAndSettleConfirmation(tester);
+      await pendingActions.capture(_intent());
+      await pendingActions.restore();
+      await pumpAndSettleConfirmation(tester);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('no longer available'),
-      findsOneWidget,
-    );
-  });
+      expect(find.textContaining('no longer available'), findsOneWidget);
+    },
+  );
 
   testWidgets('the follow confirmation names the right action', (tester) async {
-    await tester.pumpWidget(_host(
-      pendingActions: pendingActions,
-      artworkProvider: artworkProvider,
-      savedItemsProvider: savedItemsProvider,
-    ));
+    await tester.pumpWidget(
+      _host(
+        pendingActions: pendingActions,
+        artworkProvider: artworkProvider,
+        savedItemsProvider: savedItemsProvider,
+      ),
+    );
 
-    await pendingActions.capture(_intent(
-      action: PendingActionType.follow,
-      target: PendingActionTargetType.user,
-    ));
+    await pendingActions.capture(
+      _intent(
+        action: PendingActionType.follow,
+        target: PendingActionTargetType.user,
+      ),
+    );
     await pendingActions.restore();
     await pumpAndSettleConfirmation(tester);
 
     expect(find.text('Follow this artist?'), findsOneWidget);
   });
 
-  testWidgets('renders in Slovenian without overflowing a narrow phone',
-      (tester) async {
-    await tester.pumpWidget(_host(
-      pendingActions: pendingActions,
-      artworkProvider: artworkProvider,
-      savedItemsProvider: savedItemsProvider,
-      locale: const Locale('sl'),
-      size: const Size(360, 740),
-    ));
+  testWidgets('renders in Slovenian without overflowing a narrow phone', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        pendingActions: pendingActions,
+        artworkProvider: artworkProvider,
+        savedItemsProvider: savedItemsProvider,
+        locale: const Locale('sl'),
+        size: const Size(360, 740),
+      ),
+    );
 
     await pendingActions.capture(_intent(label: 'Modra stena'));
     await pendingActions.restore();
@@ -321,12 +404,14 @@ void main() {
   });
 
   testWidgets('renders on a desktop viewport', (tester) async {
-    await tester.pumpWidget(_host(
-      pendingActions: pendingActions,
-      artworkProvider: artworkProvider,
-      savedItemsProvider: savedItemsProvider,
-      size: const Size(1440, 900),
-    ));
+    await tester.pumpWidget(
+      _host(
+        pendingActions: pendingActions,
+        artworkProvider: artworkProvider,
+        savedItemsProvider: savedItemsProvider,
+        size: const Size(1440, 900),
+      ),
+    );
 
     await pendingActions.capture(_intent());
     await pendingActions.restore();
@@ -337,11 +422,13 @@ void main() {
   });
 
   testWidgets('shows nothing when there is no pending action', (tester) async {
-    await tester.pumpWidget(_host(
-      pendingActions: pendingActions,
-      artworkProvider: artworkProvider,
-      savedItemsProvider: savedItemsProvider,
-    ));
+    await tester.pumpWidget(
+      _host(
+        pendingActions: pendingActions,
+        artworkProvider: artworkProvider,
+        savedItemsProvider: savedItemsProvider,
+      ),
+    );
 
     await pumpAndSettleConfirmation(tester);
 

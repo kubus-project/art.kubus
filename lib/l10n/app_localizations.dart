@@ -831,6 +831,12 @@ abstract class AppLocalizations {
   /// **'Save this event to your collection'**
   String get activationGateSaveEventTitle;
 
+  /// No description provided for @activationGateSaveInstitutionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this institution to your collection'**
+  String get activationGateSaveInstitutionTitle;
+
   /// No description provided for @activationGateSaveExhibitionTitle.
   ///
   /// In en, this message translates to:
@@ -938,6 +944,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Save this event?'**
   String get activationConfirmSaveEvent;
+
+  /// No description provided for @activationConfirmSaveInstitution.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this institution?'**
+  String get activationConfirmSaveInstitution;
 
   /// No description provided for @activationConfirmSaveExhibition.
   ///
@@ -1124,6 +1136,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saved'**
   String get commonSavedToast;
+
+  /// No description provided for @institutionSaveActionTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Save institution'**
+  String get institutionSaveActionTooltip;
+
+  /// No description provided for @institutionRemoveSavedActionTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove institution from saved items'**
+  String get institutionRemoveSavedActionTooltip;
 
   /// No description provided for @supportTicketSubmittedToast.
   ///
@@ -2088,8 +2112,14 @@ abstract class AppLocalizations {
   /// No description provided for @lockAppLockedDescription.
   ///
   /// In en, this message translates to:
-  /// **'Authenticate to unlock wallet access.'**
+  /// **'Confirm it\'s you to continue.'**
   String get lockAppLockedDescription;
+
+  /// No description provided for @lockBiometricUnlockReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Use biometrics to unlock the app.'**
+  String get lockBiometricUnlockReason;
 
   /// No description provided for @lockEnterPinTitle.
   ///
@@ -9424,6 +9454,12 @@ abstract class AppLocalizations {
   /// **'institutions'**
   String get savedItemsInstitutionLabel;
 
+  /// No description provided for @savedItemsInstitutionsSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved institutions'**
+  String get savedItemsInstitutionsSectionTitle;
+
   /// No description provided for @savedItemsGroupLabel.
   ///
   /// In en, this message translates to:
@@ -13930,8 +13966,8 @@ abstract class AppLocalizations {
   /// No description provided for @walkingNavigationPreviewNotice.
   ///
   /// In en, this message translates to:
-  /// **'On-device walking preview. Routes may be incomplete; stay aware of your surroundings.'**
-  String get walkingNavigationPreviewNotice;
+  /// **'Walking directions cover destinations up to {km} km away in a straight line. Routes may be incomplete. Stay aware of your surroundings.'**
+  String walkingNavigationPreviewNotice(int km);
 
   /// No description provided for @walkingNavigationWaitingForLocation.
   ///
@@ -14008,8 +14044,8 @@ abstract class AppLocalizations {
   /// No description provided for @walkingNavigationRouteTooLong.
   ///
   /// In en, this message translates to:
-  /// **'This destination is outside the supported walking-navigation distance.'**
-  String get walkingNavigationRouteTooLong;
+  /// **'This destination is more than {km} km away in a straight line. For directions, open it in another maps app.'**
+  String walkingNavigationRouteTooLong(int km);
 
   /// No description provided for @walkingNavigationRouteSourceTimeout.
   ///
@@ -14028,6 +14064,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The walking route source returned an invalid response.'**
   String get walkingNavigationRouteMalformed;
+
+  /// No description provided for @walkingNavigationOutOfCoverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Walking directions aren\'t available in this area yet.'**
+  String get walkingNavigationOutOfCoverage;
 
   /// No description provided for @walkingNavigationRetry.
   ///
@@ -14065,11 +14107,11 @@ abstract class AppLocalizations {
   /// **'Open location settings'**
   String get walkingNavigationOpenLocationSettings;
 
-  /// No description provided for @walkingNavigationUseExternalMaps.
+  /// No description provided for @walkingNavigationOpenInMapsApp.
   ///
   /// In en, this message translates to:
-  /// **'Use external maps'**
-  String get walkingNavigationUseExternalMaps;
+  /// **'Open the destination in another maps app'**
+  String get walkingNavigationOpenInMapsApp;
 
   /// No description provided for @walkingNavigationViewDestination.
   ///
@@ -14110,8 +14152,14 @@ abstract class AppLocalizations {
   /// No description provided for @walkingNavigationRouteAttribution.
   ///
   /// In en, this message translates to:
-  /// **'Route data © OpenStreetMap contributors'**
+  /// **'Route data © OpenStreetMap contributors, ODbL'**
   String get walkingNavigationRouteAttribution;
+
+  /// No description provided for @walkingNavigationRouteAttributionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the OpenStreetMap copyright page in your browser'**
+  String get walkingNavigationRouteAttributionHint;
 
   /// No description provided for @artDetailNavigationGoogleMaps.
   ///
@@ -14224,13 +14272,13 @@ abstract class AppLocalizations {
   /// No description provided for @eventCreatorNoInstitutionAvailableMessage.
   ///
   /// In en, this message translates to:
-  /// **'No institution is available for this event yet.'**
+  /// **'There are no institutions to choose from for this event.'**
   String get eventCreatorNoInstitutionAvailableMessage;
 
   /// No description provided for @eventCreatorInstitutionLabel.
   ///
   /// In en, this message translates to:
-  /// **'Institution'**
+  /// **'Event location on the map'**
   String get eventCreatorInstitutionLabel;
 
   /// No description provided for @eventCreatorSelectDateLabel.
@@ -14590,13 +14638,13 @@ abstract class AppLocalizations {
   /// No description provided for @eventCreatorNoInstitutionAvailableToast.
   ///
   /// In en, this message translates to:
-  /// **'No institution available for this event'**
+  /// **'No institutions to choose from'**
   String get eventCreatorNoInstitutionAvailableToast;
 
   /// No description provided for @eventCreatorSelectedInstitutionNotFoundToast.
   ///
   /// In en, this message translates to:
-  /// **'Selected institution not found'**
+  /// **'That institution is no longer available'**
   String get eventCreatorSelectedInstitutionNotFoundToast;
 
   /// No description provided for @eventCreatorEndTimeAfterStartToast.
@@ -14680,19 +14728,19 @@ abstract class AppLocalizations {
   /// No description provided for @eventCreatorReadyInstitutionLabel.
   ///
   /// In en, this message translates to:
-  /// **'Institution selected'**
+  /// **'Event location on the map'**
   String get eventCreatorReadyInstitutionLabel;
 
   /// No description provided for @eventCreatorReadyInstitutionComplete.
   ///
   /// In en, this message translates to:
-  /// **'The event will belong to {institutionName}.'**
+  /// **'We\'ll use {institutionName} only to place your event on the map. The event will be saved to your account.'**
   String eventCreatorReadyInstitutionComplete(Object institutionName);
 
   /// No description provided for @eventCreatorReadyInstitutionPending.
   ///
   /// In en, this message translates to:
-  /// **'Choose the institution first.'**
+  /// **'Choose an institution to place your event on the map.'**
   String get eventCreatorReadyInstitutionPending;
 
   /// No description provided for @eventCreatorReadyBasicsLabel.
@@ -15664,7 +15712,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopInstitutionCreateEventSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Schedule and publish institution events'**
+  /// **'Save a draft or publish an event'**
   String get desktopInstitutionCreateEventSubtitle;
 
   /// No description provided for @desktopInstitutionCreateExhibitionSubtitle.
@@ -15778,7 +15826,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventManagerSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Manage your institution\'s events'**
+  /// **'Browse public events. Edit or delete the ones you can manage.'**
   String get eventManagerSubtitle;
 
   /// No description provided for @eventManagerStatTotalEvents.
@@ -24458,7 +24506,7 @@ abstract class AppLocalizations {
   /// No description provided for @savedItemsSummarySubtitleEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Bookmark artworks, events, collections, exhibitions, and posts to keep them here.'**
+  /// **'Save artworks, institutions and other items to find them here later.'**
   String get savedItemsSummarySubtitleEmpty;
 
   /// No description provided for @savedItemsEmptyLibraryTitle.
@@ -24500,7 +24548,7 @@ abstract class AppLocalizations {
   /// No description provided for @savedItemsClearAllDialogMessage.
   ///
   /// In en, this message translates to:
-  /// **'This removes every saved item from this device. You can save them again later.'**
+  /// **'You can save these items again later.'**
   String get savedItemsClearAllDialogMessage;
 
   /// No description provided for @savedItemsClearAllDialogAction.
@@ -24562,6 +24610,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Bookmark {itemType} to keep it here.'**
   String savedItemsEmptySectionDescription(Object itemType);
+
+  /// No description provided for @savedItemsEmptyInstitutionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved institutions yet'**
+  String get savedItemsEmptyInstitutionsTitle;
+
+  /// No description provided for @savedItemsEmptyInstitutionsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Save institutions to find them here later.'**
+  String get savedItemsEmptyInstitutionsDescription;
 
   /// No description provided for @savedItemsPlaceholderTitle.
   ///
@@ -32133,6 +32193,48 @@ abstract class AppLocalizations {
   /// **'Photo source, opens in browser'**
   String get institutionDetailSourceLinkSemantics;
 
+  /// No description provided for @institutionDetailDataSourcesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Data sources'**
+  String get institutionDetailDataSourcesTitle;
+
+  /// No description provided for @institutionDetailDataSourceOsm.
+  ///
+  /// In en, this message translates to:
+  /// **'Data © OpenStreetMap contributors (ODbL)'**
+  String get institutionDetailDataSourceOsm;
+
+  /// No description provided for @institutionDetailDataSourceLicenceLink.
+  ///
+  /// In en, this message translates to:
+  /// **'ODbL 1.0 licence'**
+  String get institutionDetailDataSourceLicenceLink;
+
+  /// No description provided for @institutionDetailDataSourceCopyrightLink.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenStreetMap copyright'**
+  String get institutionDetailDataSourceCopyrightLink;
+
+  /// No description provided for @institutionDetailDataSourceObjectLink.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenStreetMap object'**
+  String get institutionDetailDataSourceObjectLink;
+
+  /// No description provided for @institutionDetailDataSourceExportLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Download OpenStreetMap-derived data (ODbL)'**
+  String get institutionDetailDataSourceExportLink;
+
+  /// No description provided for @institutionDetailDataSourceLinkSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}, opens in browser'**
+  String institutionDetailDataSourceLinkSemantics(Object label);
+
   /// No description provided for @institutionDetailVisitTitle.
   ///
   /// In en, this message translates to:
@@ -32187,12 +32289,6 @@ abstract class AppLocalizations {
   /// **'Official visitor information'**
   String get institutionDetailVisitorSourceLink;
 
-  /// No description provided for @institutionDetailStatActiveEvents.
-  ///
-  /// In en, this message translates to:
-  /// **'Active events'**
-  String get institutionDetailStatActiveEvents;
-
   /// No description provided for @institutionDetailStatArtworkViews.
   ///
   /// In en, this message translates to:
@@ -32204,24 +32300,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Visitors'**
   String get institutionDetailStatVisitors;
-
-  /// No description provided for @institutionDetailEventsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Events'**
-  String get institutionDetailEventsTitle;
-
-  /// No description provided for @institutionDetailNoEventsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No events yet'**
-  String get institutionDetailNoEventsTitle;
-
-  /// No description provided for @institutionDetailNoEventsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'This institution does not have public events scheduled right now.'**
-  String get institutionDetailNoEventsDescription;
 
   /// No description provided for @institutionDetailFallbackTitle.
   ///
@@ -33798,8 +33876,14 @@ abstract class AppLocalizations {
   /// No description provided for @spatialReconstructionFree.
   ///
   /// In en, this message translates to:
-  /// **'Free during the pilot. Processing needs only your kubus account: no wallet, no payment.'**
+  /// **'Free during the pilot'**
   String get spatialReconstructionFree;
+
+  /// No description provided for @spatialReconstructionFreeDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing needs only your kubus account: no wallet, no payment.'**
+  String get spatialReconstructionFreeDetail;
 
   /// No description provided for @spatialReconstructionStart.
   ///
@@ -33834,7 +33918,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialReconstructionPreparing.
   ///
   /// In en, this message translates to:
-  /// **'Preparing your photos and clips: masking faces and solving camera positions.'**
+  /// **'Preparing your photos and clips: covering faces and solving camera positions.'**
   String get spatialReconstructionPreparing;
 
   /// No description provided for @spatialReconstructionWaiting.
@@ -33894,79 +33978,79 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewAwaiting.
   ///
   /// In en, this message translates to:
-  /// **'Some blurred areas need checking before processing continues.'**
+  /// **'Some covered areas need checking before processing continues.'**
   String get spatialMaskReviewAwaiting;
 
   /// No description provided for @spatialMaskReviewOpen.
   ///
   /// In en, this message translates to:
-  /// **'Check blurred areas'**
+  /// **'Check covered areas'**
   String get spatialMaskReviewOpen;
 
   /// No description provided for @spatialMaskReviewExpired.
   ///
   /// In en, this message translates to:
-  /// **'No one checked the blurred areas in time, so this attempt was closed. Choose Retry to start a new attempt.'**
+  /// **'No one checked the covered areas in time, so this attempt was closed. Choose Retry to start a new attempt.'**
   String get spatialMaskReviewExpired;
 
   /// No description provided for @spatialMaskReviewUnsupported.
   ///
   /// In en, this message translates to:
-  /// **'This kubus Node cannot check blurred areas yet. Update it, then try again.'**
+  /// **'This kubus Node cannot check covered areas yet. Update it, then try again.'**
   String get spatialMaskReviewUnsupported;
 
   /// No description provided for @spatialMaskReviewFailed.
   ///
   /// In en, this message translates to:
-  /// **'Preparing the blurred areas for checking did not finish. Your verified files are kept, so you can retry.'**
+  /// **'Preparing the covered areas for checking did not finish. Your verified files are kept, so you can retry.'**
   String get spatialMaskReviewFailed;
 
   /// No description provided for @spatialMaskReviewIncomplete.
   ///
   /// In en, this message translates to:
-  /// **'Some blurred areas had no decision, so processing stopped. Your verified files are kept, so you can retry.'**
+  /// **'Some covered areas had no decision, so processing stopped. Your verified files are kept, so you can retry.'**
   String get spatialMaskReviewIncomplete;
 
   /// No description provided for @spatialMaskReviewInvalid.
   ///
   /// In en, this message translates to:
-  /// **'The decisions on the blurred areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.'**
+  /// **'The decisions on the covered areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.'**
   String get spatialMaskReviewInvalid;
 
   /// No description provided for @spatialMaskReviewTooManyRegions.
   ///
   /// In en, this message translates to:
-  /// **'One photo has more blurred areas than can be checked. Replace it with a clearer photo, then retry.'**
+  /// **'One photo has more covered areas than can be checked. Replace it with a clearer photo, then retry.'**
   String get spatialMaskReviewTooManyRegions;
 
   /// No description provided for @spatialMaskReviewTooLarge.
   ///
   /// In en, this message translates to:
-  /// **'There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.'**
+  /// **'There are too many photos with covered areas to check in one go. Use fewer photos, then try again.'**
   String get spatialMaskReviewTooLarge;
 
   /// No description provided for @spatialFaceMaskingFailed.
   ///
   /// In en, this message translates to:
-  /// **'Blurring the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.'**
+  /// **'Covering the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.'**
   String get spatialFaceMaskingFailed;
 
   /// No description provided for @spatialMaskReviewTitle.
   ///
   /// In en, this message translates to:
-  /// **'Check blurred areas'**
+  /// **'Check covered areas'**
   String get spatialMaskReviewTitle;
 
   /// No description provided for @spatialMaskReviewIntro.
   ///
   /// In en, this message translates to:
-  /// **'Open each photo with blurred areas and decide what happens to each area.'**
+  /// **'Open each photo with covered areas and decide what happens to each area.'**
   String get spatialMaskReviewIntro;
 
   /// No description provided for @spatialMaskReviewNotice.
   ///
   /// In en, this message translates to:
-  /// **'Keep all faces blurred unless the person whose face it is has given permission.'**
+  /// **'A face stays covered unless the person shown gives permission to uncover it.'**
   String get spatialMaskReviewNotice;
 
   /// No description provided for @spatialMaskReviewNoticeAccept.
@@ -34014,7 +34098,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewSummaryBlurred.
   ///
   /// In en, this message translates to:
-  /// **'Areas that stay blurred: {count}'**
+  /// **'Areas that stay covered: {count}'**
   String spatialMaskReviewSummaryBlurred(int count);
 
   /// No description provided for @spatialMaskReviewSummaryNotAFace.
@@ -34044,19 +34128,19 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewTileBlurred.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one {{count} blurred area} other {{count} blurred areas}}'**
+  /// **'{count, plural, one {{count} covered area} other {{count} covered areas}}'**
   String spatialMaskReviewTileBlurred(int count);
 
   /// No description provided for @spatialMaskReviewTileNone.
   ///
   /// In en, this message translates to:
-  /// **'No blurred areas'**
+  /// **'No covered areas'**
   String get spatialMaskReviewTileNone;
 
   /// No description provided for @spatialMaskReviewViewBlurred.
   ///
   /// In en, this message translates to:
-  /// **'Blurred'**
+  /// **'Covered'**
   String get spatialMaskReviewViewBlurred;
 
   /// No description provided for @spatialMaskReviewViewOriginal.
@@ -34092,7 +34176,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewNoRegions.
   ///
   /// In en, this message translates to:
-  /// **'No blurred areas in this image.'**
+  /// **'No covered areas in this image.'**
   String get spatialMaskReviewNoRegions;
 
   /// No description provided for @spatialMaskReviewAreaTitle.
@@ -34110,13 +34194,13 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewChoiceBlur.
   ///
   /// In en, this message translates to:
-  /// **'Keep blurred'**
+  /// **'Keep covered'**
   String get spatialMaskReviewChoiceBlur;
 
   /// No description provided for @spatialMaskReviewChoiceBlurFlagged.
   ///
   /// In en, this message translates to:
-  /// **'Blur it'**
+  /// **'Cover this area'**
   String get spatialMaskReviewChoiceBlurFlagged;
 
   /// No description provided for @spatialMaskReviewChoiceNotAFace.
@@ -34176,7 +34260,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewChoicesCleared.
   ///
   /// In en, this message translates to:
-  /// **'The photos were prepared again, so your choices were cleared. Check the blurred areas once more.'**
+  /// **'Photos were prepared again, so your decisions were cleared. Check the covered areas again.'**
   String get spatialMaskReviewChoicesCleared;
 
   /// No description provided for @spatialMaskReviewImageFailed.
@@ -34188,7 +34272,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewFaceUnconfirmed.
   ///
   /// In en, this message translates to:
-  /// **'Some faces could not be confirmed as blurred, so processing stopped. Your verified files are kept, so you can retry.'**
+  /// **'Some faces could not be confirmed as covered, so processing stopped. Your verified files are kept, so you can retry.'**
   String get spatialMaskReviewFaceUnconfirmed;
 
   /// No description provided for @spatialSourceUsableViews.

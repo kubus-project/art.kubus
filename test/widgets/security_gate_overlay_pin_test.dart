@@ -34,6 +34,7 @@ class _Wallet extends WalletProvider {
 Future<void> _pumpLockedOverlay(
   WidgetTester tester, {
   required _Wallet wallet,
+  Locale locale = const Locale('en'),
 }) async {
   final gate = SecurityGateProvider(promptCooldown: Duration.zero);
   gate.bindDependencies(
@@ -53,7 +54,7 @@ Future<void> _pumpLockedOverlay(
         ChangeNotifierProvider<SecurityGateProvider>.value(value: gate),
       ],
       child: MaterialApp(
-        locale: const Locale('en'),
+        locale: locale,
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: const SecurityGateOverlay(child: SizedBox.shrink()),
@@ -103,6 +104,31 @@ void main() {
       wallet: _Wallet(pinStoreThrows: false),
     );
 
+    expect(find.byType(TextField), findsOneWidget);
+  });
+
+  testWidgets('the English lock description also fits the PIN path',
+      (tester) async {
+    await _pumpLockedOverlay(
+      tester,
+      wallet: _Wallet(pinStoreThrows: false),
+    );
+
+    expect(find.text('App locked'), findsOneWidget);
+    expect(find.text("Confirm it's you to continue."), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+  });
+
+  testWidgets('the Slovenian lock description also fits the PIN path',
+      (tester) async {
+    await _pumpLockedOverlay(
+      tester,
+      wallet: _Wallet(pinStoreThrows: false),
+      locale: const Locale('sl'),
+    );
+
+    expect(find.text('Aplikacija je zaklenjena'), findsOneWidget);
+    expect(find.text('Za nadaljevanje potrdi, da si to ti.'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
   });
 }

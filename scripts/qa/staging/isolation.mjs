@@ -1,23 +1,21 @@
 // Local staging isolation: the rules every local staging build, launch and browser run
 // shares, so a QA rig can never send a request to the production API.
 //
-// The Flutter client reads its API origin from BACKEND_BASE_URL and fails over to
-// BACKEND_STANDBY_BASE_URL (lib/config/config.dart); both default to production.
-// KUBUS_BACKEND_URL alone does not move the client. A staging build must therefore pin
-// all three, and a staging origin must be a loopback address.
+// The Flutter client reads its API origin from BACKEND_BASE_URL
+// (lib/config/config.dart); both KUBUS_BACKEND_URL and BACKEND_BASE_URL must be
+// pinned, and a staging origin must be a loopback address.
 //
 // Pure functions only (plus one TCP probe); the CLIs live next to this file.
 import net from 'node:net';
 import os from 'node:os';
 
 /** Production API hosts. A local staging rig must never reach them. */
-export const PRODUCTION_API_HOSTS = Object.freeze(['api.kubus.site', 'bapi.kubus.site']);
+export const PRODUCTION_API_HOSTS = Object.freeze(['api.kubus.site']);
 
 /** Every compile-time key that selects an API origin for the web client. */
 export const BACKEND_DEFINE_KEYS = Object.freeze([
   'KUBUS_BACKEND_URL',
   'BACKEND_BASE_URL',
-  'BACKEND_STANDBY_BASE_URL',
 ]);
 
 /**
@@ -105,7 +103,6 @@ export function verifyStagingDefines(defines, origin) {
 }
 
 function hostPattern(host) {
-  // "api.kubus.site" must not match inside "bapi.kubus.site".
   return new RegExp(`(?<![a-z0-9-])${host.replaceAll('.', '\\.')}`, 'i');
 }
 

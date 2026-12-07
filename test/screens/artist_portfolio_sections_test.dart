@@ -79,13 +79,18 @@ class _Account {
 
 /// A fake backend that answers the studio's reads per account.
 class _Backend {
-  _Backend({this.accounts = const <String, _Account>{}, this.honour = true});
+  _Backend({
+    this.accounts = const <String, _Account>{},
+    this.honour = true,
+    this.failAuthoredOnce = false,
+  });
 
   final Map<String, _Account> accounts;
 
   /// When false the backend ignores `relationship` and answers with the legacy
   /// mixed list, as an older deployment does.
   final bool honour;
+  bool failAuthoredOnce;
 
   /// The signed-in account, which `/api/art-markers/mine` answers for.
   String signedIn = 'wallet-1';
@@ -120,6 +125,11 @@ class _Backend {
           final gate = gates[wallet];
           if (gate != null) await gate.future;
           final account = _account(wallet);
+          final relationship = query['relationship'];
+          if (relationship == 'authored' && failAuthoredOnce) {
+            failAuthoredOnce = false;
+            return http.Response('temporary failure', 503);
+          }
           if (!honour) {
             return _json(<String, Object?>{
               'success': true,
@@ -134,7 +144,6 @@ class _Backend {
               },
             });
           }
-          final relationship = query['relationship'];
           final rows = relationship == 'authored'
               ? account.authored
               : relationship == 'documented'
@@ -330,6 +339,22 @@ void main() {
   });
 
   group('counts and pagination', () {
+    testWidgets('a failed first page shows retry without load more',
+        (tester) async {
+      final previousOnError = FlutterError.onError;
+      try {
+        final backend = _Backend(failAuthoredOnce: true);
+        await _pump(tester, backend: backend);
+        FlutterError.onError = previousOnError;
+        final l10n = _l10n(tester);
+
+        expect(find.text(l10n.commonRetry), findsOneWidget);
+        expect(find.text(l10n.artistPortfolioLoadMore), findsNothing);
+      } finally {
+        FlutterError.onError = previousOnError;
+      }
+    });
+
     testWidgets('chips show backend totals and load more appends the next page',
         (tester) async {
       final authored = <Map<String, Object?>>[

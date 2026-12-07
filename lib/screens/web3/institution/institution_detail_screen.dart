@@ -9,9 +9,11 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/conversation_navigator.dart';
+import '../../../config/config.dart';
 import '../../../models/institution.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../providers/profile_provider.dart';
+import '../../../providers/public_entity_takeover_provider.dart';
 import '../../../providers/institution_provider.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../services/contextual_auth_gate.dart';
@@ -26,6 +28,7 @@ import '../../../utils/map_navigation.dart';
 import '../../../utils/user_profile_navigation.dart';
 import '../../../widgets/avatar_widget.dart';
 import '../../../widgets/institution/institution_logo_mark.dart';
+import '../../../widgets/institution/institution_save_button.dart';
 import '../../../widgets/dashboard/kubus_dashboard_chrome.dart';
 import '../../../widgets/detail/profile_relationship_actions.dart';
 import '../../../widgets/detail/public_link_blocks.dart';
@@ -35,7 +38,6 @@ import '../../../widgets/empty_state_card.dart';
 import '../../../widgets/glass_components.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../../widgets/public_entity_takeover_ready.dart';
-import '../../events/event_detail_screen.dart';
 import 'institution_claim_sheet.dart';
 import '../../../providers/activation_prompt_provider.dart';
 
@@ -64,7 +66,6 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
   final BackendApiService _api = BackendApiService();
 
   Institution? _institution;
-  List<Event> _events = const <Event>[];
   bool _loading = true;
   String? _error;
 
@@ -120,13 +121,15 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     final targetContext = _creditsFooterKey.currentContext;
     if (targetContext == null) return;
     final reduceMotion = MediaQuery.disableAnimationsOf(targetContext);
-    unawaited(Scrollable.ensureVisible(
-      targetContext,
-      alignment: 1.0,
-      duration:
-          reduceMotion ? Duration.zero : const Duration(milliseconds: 350),
-      curve: Curves.easeOutCubic,
-    ));
+    unawaited(
+      Scrollable.ensureVisible(
+        targetContext,
+        alignment: 1.0,
+        duration:
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      ),
+    );
   }
 
   @override
@@ -135,7 +138,8 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadInstitution();
       unawaited(
-          TelemetryService().trackInstitutionViewed(widget.institutionId));
+        TelemetryService().trackInstitutionViewed(widget.institutionId),
+      );
       if (!mounted) return;
       ActivationPromptProvider.recordEntityViewFor(context);
     });
@@ -151,17 +155,13 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
 
     try {
       final provider = context.read<InstitutionProvider>();
-      Institution? institution =
-          provider.getInstitutionById(widget.institutionId);
-      var events = provider.getEventsByInstitution(widget.institutionId);
-
-      if (institution == null || events.isEmpty) {
+      Institution? institution = provider.getInstitutionById(
+        widget.institutionId,
+      );
+      if (institution == null) {
         await provider.refreshData();
         if (!mounted) return;
         institution ??= provider.getInstitutionById(widget.institutionId);
-        if (events.isEmpty) {
-          events = provider.getEventsByInstitution(widget.institutionId);
-        }
       }
 
       if (institution == null) {
@@ -175,22 +175,9 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
         }
       }
 
-      if (events.isEmpty) {
-        final rawEvents = await _api.listEvents(
-          institutionId: widget.institutionId,
-          limit: 20,
-          offset: 0,
-        );
-        if (!mounted) return;
-        events = rawEvents.map(_tryParseEvent).whereType<Event>().toList();
-      }
-
-      events.sort((a, b) => a.startDate.compareTo(b.startDate));
-
       if (!mounted) return;
       setState(() {
         _institution = institution;
-        _events = List<Event>.unmodifiable(events);
         _loading = false;
       });
       final linkedUserId = institution?.verifiedAccountProfile?.userId;
@@ -248,8 +235,9 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
         return;
       }
       final id = institution.id.toLowerCase();
-      final open =
-          claims.any((claim) => claim.isOpen && claim.institutionId == id);
+      final open = claims.any(
+        (claim) => claim.isOpen && claim.institutionId == id,
+      );
       if (open != _claimOpen) setState(() => _claimOpen = open);
     } catch (_) {
       // The claim action stays available; the backend refuses a duplicate.
@@ -268,8 +256,10 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     );
     if (!authenticated || !mounted) return;
 
-    final result =
-        await showInstitutionClaimSheet(context, institution: institution);
+    final result = await showInstitutionClaimSheet(
+      context,
+      institution: institution,
+    );
     if (!mounted || result == null) return;
     setState(() {
       _claimEpoch++;
@@ -277,9 +267,11 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     });
     messenger.showKubusSnackBar(
       SnackBar(
-        content: Text(result == InstitutionClaimSheetResult.submitted
-            ? l10n.institutionClaimSubmittedToast
-            : l10n.institutionClaimAlreadyOpenToast),
+        content: Text(
+          result == InstitutionClaimSheetResult.submitted
+              ? l10n.institutionClaimSubmittedToast
+              : l10n.institutionClaimAlreadyOpenToast,
+        ),
         duration: const Duration(seconds: 4),
         behavior: SnackBarBehavior.floating,
       ),
@@ -312,33 +304,9 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     );
   }
 
-  Event? _tryParseEvent(Map<String, dynamic> json) {
-    try {
-      return Event.fromJson(json);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  String _formatDateRange(BuildContext context, Event event) {
-    final localizations = MaterialLocalizations.of(context);
-    final start = localizations.formatShortDate(event.startDate);
-    final end = localizations.formatShortDate(event.endDate);
-    if (start == end) return start;
-    return '$start - $end';
-  }
-
   /// Website, booking, licence and source links only (not directions).
   void _openExternal(Uri uri) {
     unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
-  }
-
-  Future<void> _openEvent(Event event) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => EventDetailScreen(eventId: event.id),
-      ),
-    );
   }
 
   void _openInstitutionOnMap(Institution institution) {
@@ -355,8 +323,9 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
   }
 
   Future<void> _refreshAccountFollowState(String accountUserId) async {
-    final following =
-        await UserService.fetchAuthoritativeFollowStateByUserId(accountUserId);
+    final following = await UserService.fetchAuthoritativeFollowStateByUserId(
+      accountUserId,
+    );
     if (!mounted || following == null) return;
     setState(() => _accountIsFollowing = following);
   }
@@ -395,12 +364,14 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
       );
       confirmed = mutation.pending
           ? await UserService.fetchAuthoritativeFollowStateByUserId(
-              accountUserId)
+              accountUserId,
+            )
           : mutation.isFollowing;
     } catch (error) {
       debugPrint('InstitutionDetailScreen: account follow failed: $error');
       confirmed = await UserService.fetchAuthoritativeFollowStateByUserId(
-          accountUserId);
+        accountUserId,
+      );
     }
     if (!mounted) return;
     setState(() {
@@ -410,9 +381,11 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     if (confirmed == requestedIsFollowing) {
       messenger.showKubusSnackBar(
         SnackBar(
-          content: Text(requestedIsFollowing
-              ? l10n.userProfileNowFollowingToast(accountName)
-              : l10n.userProfileUnfollowedToast(accountName)),
+          content: Text(
+            requestedIsFollowing
+                ? l10n.userProfileNowFollowingToast(accountName)
+                : l10n.userProfileUnfollowedToast(accountName),
+          ),
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
         ),
@@ -447,17 +420,21 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     if (!authenticated || !mounted) return;
     final chatProvider = Provider.of<ChatProvider>(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
-    final chatAuth =
-        Provider.of<ProfileProvider>(context, listen: false).isSignedIn;
+    final chatAuth = Provider.of<ProfileProvider>(
+      context,
+      listen: false,
+    ).isSignedIn;
     try {
       final conv = await chatProvider.createConversation('', false, [wallet]);
       if (!mounted) return;
       if (conv == null) {
         messenger.showKubusSnackBar(
           SnackBar(
-            content: Text(chatAuth
-                ? l10n.userProfileConversationOpenFailedToast
-                : l10n.userProfileMessageLoginRequiredToast),
+            content: Text(
+              chatAuth
+                  ? l10n.userProfileConversationOpenFailedToast
+                  : l10n.userProfileMessageLoginRequiredToast,
+            ),
           ),
         );
         return;
@@ -569,16 +546,17 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(
-          switch ((cover, credit)) {
-            (true, null) => l10n.institutionDetailCoverPhotoLabel,
-            (false, null) => l10n.institutionDetailProfilePhotoLabel,
-            (true, final String author) =>
-              l10n.institutionDetailCoverPhotoCredit(author),
-            (false, final String author) =>
-              l10n.institutionDetailProfilePhotoCredit(author),
-          },
-          style: textStyle,
-        ),
+            switch ((cover, credit)) {
+              (true, null) => l10n.institutionDetailCoverPhotoLabel,
+              (false, null) => l10n.institutionDetailProfilePhotoLabel,
+              (true, final String author) =>
+                l10n.institutionDetailCoverPhotoCredit(
+                  author,
+                ),
+              (false, final String author) =>
+                l10n.institutionDetailProfilePhotoCredit(author),
+            },
+            style: textStyle),
         if (licenceUrl != null && licenceLabel != null) ...[
           Text(' · ', style: textStyle),
           _CreditLink(
@@ -649,8 +627,11 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
             for (final credit in credits)
               Padding(
                 padding: const EdgeInsets.only(bottom: KubusSpacing.xxs),
-                child: _buildImageCredit(context, credit.attribution,
-                    cover: credit.cover),
+                child: _buildImageCredit(
+                  context,
+                  credit.attribution,
+                  cover: credit.cover,
+                ),
               ),
           ],
         ),
@@ -658,10 +639,111 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     );
   }
 
-  Widget _buildHeaderCard(
+  /// Credit and open-data offer for facts taken from OpenStreetMap (ODbL):
+  /// `Data © OpenStreetMap contributors (ODbL)`, the licence, the OSM copyright
+  /// page and the download of the OSM-derived institution data.
+  Widget _buildDataSourcesFooter(
     BuildContext context,
-    Institution institution,
+    InstitutionDataSource source,
   ) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final textStyle = KubusTypography.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+    final licenceUrl = source.effectiveLicenseUrl;
+    final copyrightUrl = source.copyrightUrl;
+    final exportUri = source.exportUri(AppConfig.baseApiUrl);
+    if (source.isOpenStreetMap && (licenceUrl == null || exportUri == null)) {
+      return const SizedBox.shrink();
+    }
+    final objectUrl =
+        source.sourceUrls.isEmpty ? null : source.sourceUrls.first;
+    final links = <({String label, String semantics, Uri uri})>[
+      if (licenceUrl != null)
+        (
+          label: l10n.institutionDetailDataSourceLicenceLink,
+          semantics: l10n.institutionDetailDataSourceLinkSemantics(
+            l10n.institutionDetailDataSourceLicenceLink,
+          ),
+          uri: Uri.parse(licenceUrl),
+        ),
+      if (copyrightUrl != null)
+        (
+          label: l10n.institutionDetailDataSourceCopyrightLink,
+          semantics: l10n.institutionDetailDataSourceLinkSemantics(
+            l10n.institutionDetailDataSourceCopyrightLink,
+          ),
+          uri: Uri.parse(copyrightUrl),
+        ),
+      if (objectUrl != null)
+        (
+          label: l10n.institutionDetailDataSourceObjectLink,
+          semantics: l10n.institutionDetailDataSourceLinkSemantics(
+            l10n.institutionDetailDataSourceObjectLink,
+          ),
+          uri: Uri.parse(objectUrl),
+        ),
+      if (exportUri != null)
+        (
+          label: l10n.institutionDetailDataSourceExportLink,
+          semantics: l10n.institutionDetailDataSourceLinkSemantics(
+            l10n.institutionDetailDataSourceExportLink,
+          ),
+          uri: exportUri,
+        ),
+    ];
+    return Container(
+      key: const ValueKey('institution-data-sources'),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(
+        KubusSpacing.lg,
+        KubusSpacing.md,
+        KubusSpacing.lg,
+        KubusSpacing.lg,
+      ),
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: scheme.outline.withValues(alpha: 0.18)),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.institutionDetailDataSourcesTitle,
+            style: KubusTextStyles.navMetaLabel.copyWith(
+              color: scheme.onSurface.withValues(alpha: 0.64),
+            ),
+          ),
+          const SizedBox(height: KubusSpacing.xs),
+          Text(
+            source.isOpenStreetMap
+                ? l10n.institutionDetailDataSourceOsm
+                : source.attributionLine,
+            key: const ValueKey('institution-data-source-line'),
+            style: textStyle,
+          ),
+          if (links.isNotEmpty)
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (var i = 0; i < links.length; i++) ...[
+                  if (i > 0) Text(' · ', style: textStyle),
+                  _CreditLink(
+                    label: links[i].label,
+                    semanticsLabel: links[i].semantics,
+                    onPressed: () => _openExternal(links[i].uri),
+                  ),
+                ],
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeaderCard(BuildContext context, Institution institution) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(
@@ -706,22 +788,26 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
             ? null
             : account.walletAddress;
     final accountName = account?.displayName ?? name;
-    final accountActions = followUserId != null || messageWallet != null
+    final relationshipActions = followUserId != null || messageWallet != null
         ? ProfileRelationshipActions(
             isFollowing: _accountIsFollowing ?? false,
             isFollowLoading: _accountFollowInFlight,
             onFollow: followUserId == null
                 ? () {}
-                : () => unawaited(_toggleAccountFollow(
-                      accountUserId: followUserId,
-                      accountName: accountName,
-                    )),
+                : () => unawaited(
+                      _toggleAccountFollow(
+                        accountUserId: followUserId,
+                        accountName: accountName,
+                      ),
+                    ),
             onMessage: messageWallet == null
                 ? () {}
-                : () => unawaited(_messageAccount(
-                      wallet: messageWallet,
-                      accountName: accountName,
-                    )),
+                : () => unawaited(
+                      _messageAccount(
+                        wallet: messageWallet,
+                        accountName: accountName,
+                      ),
+                    ),
             followLabel: l10n.userProfileFollowButton,
             followingLabel: l10n.userProfileFollowingButton,
             messageLabel: l10n.userProfileMessageButtonLabel,
@@ -729,9 +815,36 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
             showMessage: messageWallet != null,
           )
         : null;
-    final hasStats = stats.activeEvents > 0 ||
-        stats.artworkViews > 0 ||
-        stats.totalVisitors > 0;
+    final locale = Localizations.localeOf(context).languageCode;
+    final institutionRoute = '/${locale == 'sl' ? 'sl' : 'en'}/'
+        '${locale == 'sl' ? 'institucije' : 'institutions'}/'
+        '${Uri.encodeComponent(institution.id)}';
+    final accountActions = Wrap(
+      spacing: KubusSpacing.sm,
+      runSpacing: KubusSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (relationshipActions != null)
+          SizedBox(
+            width: ProfileIdentityHero.actionsColumnWidth,
+            child: relationshipActions,
+          ),
+        InstitutionSaveButton(
+          institutionId: institution.id,
+          title: name,
+          subtitle: address,
+          imageUrl: institution.thumbnailRef,
+          returnRoute: PublicEntityTakeoverProvider.returnRouteOr(
+            context,
+            ShareEntityType.institution,
+            institution.id,
+            institutionRoute,
+          ),
+          sourceScreen: 'institution_detail',
+        ),
+      ],
+    );
+    final hasStats = stats.artworkViews > 0 || stats.totalVisitors > 0;
 
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -761,10 +874,9 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
             child: TextButton.icon(
               key: const ValueKey('institution-linked-account-profile'),
               // The profile route resolves a public profile id directly.
-              onPressed: () => unawaited(UserProfileNavigation.open(
-                context,
-                userId: account.profileId,
-              )),
+              onPressed: () => unawaited(
+                UserProfileNavigation.open(context, userId: account.profileId),
+              ),
               icon: const Icon(Icons.account_circle_outlined),
               label: Text(l10n.institutionDetailAccountProfileAction),
             ),
@@ -824,10 +936,6 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
             runSpacing: KubusSpacing.md,
             children: [
               _StatTile(
-                label: l10n.institutionDetailStatActiveEvents,
-                value: stats.activeEvents.toString(),
-              ),
-              _StatTile(
                 label: l10n.institutionDetailStatArtworkViews,
                 value: stats.artworkViews.toString(),
               ),
@@ -886,7 +994,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
               Positioned(
                 key: const ValueKey('institution-cover-credit-button'),
                 right: KubusSpacing.sm,
-                top: accountActions == null
+                top: relationshipActions == null
                     ? ProfileIdentityHero.coverHeightWithImage -
                         _creditButtonSize -
                         KubusSpacing.sm
@@ -912,6 +1020,11 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
                 ),
               ),
               if (credits.isNotEmpty) _buildCreditsFooter(context, credits),
+              if (institution.openStreetMapSource != null)
+                _buildDataSourcesFooter(
+                  context,
+                  institution.openStreetMapSource!,
+                ),
             ],
           ),
         ),
@@ -979,71 +1092,6 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     );
   }
 
-  Widget _buildEventsSection(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    if (_events.isEmpty) {
-      return EmptyStateCard(
-        icon: Icons.event_busy_outlined,
-        title: l10n.institutionDetailNoEventsTitle,
-        description: l10n.institutionDetailNoEventsDescription,
-      );
-    }
-
-    final visibleEvents = _events.take(6).toList(growable: false);
-
-    return LiquidGlassCard(
-      padding: const EdgeInsets.all(KubusSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l10n.institutionDetailEventsTitle,
-            style: KubusTextStyles.sectionTitle.copyWith(
-              color: scheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.md),
-          ...visibleEvents.map(
-            (event) => Padding(
-              padding: EdgeInsets.only(
-                bottom:
-                    identical(event, visibleEvents.last) ? 0 : KubusSpacing.sm,
-              ),
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: KubusSpacing.sm,
-                  vertical: KubusSpacing.xs,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(KubusRadius.md),
-                ),
-                tileColor:
-                    scheme.surfaceContainerHighest.withValues(alpha: 0.24),
-                leading: Icon(
-                  Icons.event_outlined,
-                  color: scheme.primary,
-                ),
-                title: Text(
-                  event.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  '${_formatDateRange(context, event)}\n${event.location}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _openEvent(event),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) => GalleryHostScope(
         type: GalleryHostType.institution,
@@ -1055,7 +1103,8 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
   /// public page and never signal.
   Widget _takeoverOutcome(Widget child, PublicEntityOutcome outcome) {
     if (!InstitutionNavigation.looksLikeInstitutionRecordId(
-        widget.institutionId)) {
+      widget.institutionId,
+    )) {
       return child;
     }
     return PublicEntityTakeoverOutcome(
@@ -1078,9 +1127,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
 
     // The takeover's link blocks for this record (contract 3.2 and 7.7). Empty for an account-backed institution.
     final publicLinkSections =
-        InstitutionNavigation.looksLikeInstitutionRecordId(
-      widget.institutionId,
-    )
+        InstitutionNavigation.looksLikeInstitutionRecordId(widget.institutionId)
             ? publicInstitutionLinkSections(
                 links: publicLinksForEntity(
                   context,
@@ -1148,21 +1195,16 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
                     ],
                     const SizedBox(height: KubusSpacing.lg),
                   ],
-                  _buildHeaderCard(
-                    context,
-                    institution,
-                  ),
+                  _buildHeaderCard(context, institution),
                   const SizedBox(height: KubusSpacing.lg),
                   for (final section in orderedGallerySections(context, {
                     if (institution.visitorAccess != null)
                       'visit': _buildVisitSection(
-                          context, institution.visitorAccess!),
-                    'events': _buildEventsSection(context),
+                        context,
+                        institution.visitorAccess!,
+                      ),
                     'artworks': const GalleryPanel(fallback: SizedBox.shrink()),
-                  })) ...[
-                    section,
-                    const SizedBox(height: KubusSpacing.lg),
-                  ],
+                  })) ...[section, const SizedBox(height: KubusSpacing.lg)],
                   if (publicLinkSections.isNotEmpty) ...[
                     PublicLinkBlocks(
                       sections: publicLinkSections,
@@ -1254,10 +1296,7 @@ class _CreditLink extends StatelessWidget {
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({
-    required this.label,
-    required this.value,
-  });
+  const _InfoRow({required this.label, required this.value});
 
   final String label;
   final String value;
@@ -1279,9 +1318,7 @@ class _InfoRow extends StatelessWidget {
           const SizedBox(height: KubusSpacing.xxs),
           Text(
             value,
-            style: KubusTextStyles.detailBody.copyWith(
-              color: scheme.onSurface,
-            ),
+            style: KubusTextStyles.detailBody.copyWith(color: scheme.onSurface),
           ),
         ],
       ),
@@ -1290,10 +1327,7 @@ class _InfoRow extends StatelessWidget {
 }
 
 class _DetailChip extends StatelessWidget {
-  const _DetailChip({
-    required this.label,
-    this.icon,
-  });
+  const _DetailChip({required this.label, this.icon});
 
   final String label;
   final IconData? icon;
@@ -1325,10 +1359,7 @@ class _DetailChip extends StatelessWidget {
 }
 
 class _StatTile extends StatelessWidget {
-  const _StatTile({
-    required this.label,
-    required this.value,
-  });
+  const _StatTile({required this.label, required this.value});
 
   final String label;
   final String value;

@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { buildStableApiStub } from './web_runtime_contract.mjs';
 import { sourceDigest } from './shell_source_digest.mjs';
 import {
-  classifyBrowserFailures,
   isExpectedGuestRestore,
   isGuestRestoreConsoleError,
   parseTakeoverEventDetail,
@@ -121,66 +120,6 @@ test('takeover smoke accepts only the verified guest restore failure', () => {
   assert.equal(isGuestRestoreConsoleError({ ...consoleError, text: 'Application error' }, 1), false);
 });
 
-test('takeover smoke separates an explicitly configured standby probe failure', () => {
-  const result = classifyBrowserFailures({
-    consoleErrors: [
-      "Access to fetch at 'https://bapi.kubus.site/health/writable' was blocked by CORS policy",
-      'Failed to load resource: net::ERR_FAILED',
-    ],
-    failedRequests: [
-      { url: 'https://bapi.kubus.site/health/writable', error: 'net::ERR_FAILED' },
-    ],
-    optionalStandbyProbeUrl: 'https://bapi.kubus.site',
-  });
-
-  assert.deepEqual(result.criticalConsoleErrors, []);
-  assert.deepEqual(result.criticalFailedRequests, []);
-  assert.equal(result.optionalStandbyFailures.length, 1);
-  assert.equal(result.optionalStandbyConsoleErrors.length, 2);
-});
-
-test('takeover smoke tolerates best-effort analytics beacons on the standby origin', () => {
-  const result = classifyBrowserFailures({
-    consoleErrors: [],
-    failedRequests: [
-      // Firefox rejects the proxied fire-and-forget beacon; not user-facing.
-      { url: 'https://bapi.kubus.site/api/analytics/app', error: 'NS_ERROR_DOM_BAD_URI' },
-      { url: 'https://bapi.kubus.site/api/analytics/entity/view', error: 'net::ERR_FAILED' },
-    ],
-    optionalStandbyProbeUrl: 'https://bapi.kubus.site',
-  });
-
-  assert.deepEqual(result.criticalFailedRequests, []);
-  assert.equal(result.optionalStandbyFailures.length, 2);
-});
-
-test('takeover smoke keeps non-analytics standby backend failures fatal', () => {
-  // A real data endpoint on the standby origin must still fail the smoke; only
-  // the writable probe and analytics beacons are tolerated.
-  const result = classifyBrowserFailures({
-    consoleErrors: [],
-    failedRequests: [
-      { url: 'https://bapi.kubus.site/api/artworks/art-1', error: 'net::ERR_FAILED' },
-    ],
-    optionalStandbyProbeUrl: 'https://bapi.kubus.site',
-  });
-
-  assert.equal(result.criticalFailedRequests.length, 1);
-});
-
-test('takeover smoke keeps unrelated browser failures fatal', () => {
-  const result = classifyBrowserFailures({
-    consoleErrors: ['Application exploded'],
-    failedRequests: [
-      { url: 'https://api.kubus.site/api/artworks/art-1', error: 'net::ERR_FAILED' },
-    ],
-    optionalStandbyProbeUrl: 'https://bapi.kubus.site',
-  });
-
-  assert.deepEqual(result.criticalConsoleErrors, ['Application exploded']);
-  assert.equal(result.criticalFailedRequests.length, 1);
-});
-
 function jsonBody(response) {
   return JSON.parse(response.body);
 }
@@ -188,7 +127,7 @@ function jsonBody(response) {
 test('health stubs preserve ready and writable contracts', () => {
   const ready = jsonBody(buildStableApiStub('https://api.kubus.site/health/ready'));
   const writable = jsonBody(
-    buildStableApiStub('https://bapi.kubus.site/health/writable'),
+    buildStableApiStub('https://api.kubus.site/health/writable'),
   );
 
   assert.deepEqual(ready, { status: 'ok', ready: true });
@@ -799,13 +738,11 @@ test('production deployment enforces and can roll back the canonical takeover sm
   assert.match(deploy, /EXPECT_PUBLIC_FLUTTER_TAKEOVER: \$\{\{ inputs\.expect_public_flutter_takeover/);
   assert.match(deploy, /PUBLIC_TAKEOVER_URL: \$\{\{ inputs\.public_takeover_url \}\}/);
   assert.match(deploy, /PUBLIC_TAKEOVER_MISSING_URL: \$\{\{ inputs\.public_takeover_missing_url \}\}/);
-  assert.match(deploy, /PUBLIC_TAKEOVER_OPTIONAL_STANDBY_URL: \$\{\{ inputs\.public_takeover_optional_standby_url \}\}/);
 
   // The environment-bound production caller forwards those variables from `vars`.
   assert.match(release, /expect_public_flutter_takeover: \$\{\{ vars\.EXPECT_PUBLIC_FLUTTER_TAKEOVER \}\}/);
   assert.match(release, /public_takeover_url: \$\{\{ vars\.PUBLIC_TAKEOVER_URL \}\}/);
   assert.match(release, /public_takeover_missing_url: \$\{\{ vars\.PUBLIC_TAKEOVER_MISSING_URL \}\}/);
-  assert.match(release, /public_takeover_optional_standby_url: \$\{\{ vars\.PUBLIC_TAKEOVER_OPTIONAL_STANDBY_URL \}\}/);
 
   assert.match(smoke, /npx playwright install --with-deps chromium firefox/);
   assert.match(smoke, /npm --prefix scripts\/qa run qa:public-takeover/);

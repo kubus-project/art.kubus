@@ -38,6 +38,7 @@ enum PendingActionTargetType {
   event,
   exhibition,
   collection,
+  institution,
   post,
   user,
   marker,
@@ -57,10 +58,11 @@ enum PendingActionTargetType {
 /// Serialisable record of "what the visitor was trying to do" when the app
 /// asked them to create an account.
 ///
-/// Deliberately minimal: identifiers and an in-app return route only. It never
-/// stores credentials, tokens, wallet material, precise location history or
-/// executable callbacks, and it can never widen server-side authorization —
-/// the backend re-checks the target and the caller on replay.
+/// Deliberately minimal: identifiers, an in-app return route, and short public
+/// institution display details. It never stores credentials, tokens, wallet
+/// material, precise location history or executable callbacks, and it can
+/// never widen server-side authorization — the backend re-checks the target
+/// and the caller on replay.
 @immutable
 class PendingActionIntent {
   const PendingActionIntent({
@@ -71,6 +73,8 @@ class PendingActionIntent {
     required this.sourceScreen,
     required this.createdAtUtc,
     this.targetLabel,
+    this.targetSubtitle,
+    this.targetImageUrl,
     this.markerId,
     this.sessionId,
     this.capturedByUserId,
@@ -90,6 +94,7 @@ class PendingActionIntent {
   static const int _maxLabelLength = 120;
   static const int _maxRouteLength = 160;
   static const int _maxArgumentEntries = 6;
+  static const int _maxImageUrlLength = 512;
 
   final PendingActionType actionType;
   final PendingActionTargetType targetType;
@@ -99,6 +104,13 @@ class PendingActionIntent {
 
   /// Human-readable target name, used only to render confirmation copy.
   final String? targetLabel;
+
+  /// Optional public place line retained for an institution save continuation.
+  final String? targetSubtitle;
+
+  /// Optional public image reference retained for an institution save
+  /// continuation. Query strings and fragments are stripped before storage.
+  final String? targetImageUrl;
 
   /// Canonical in-app route to return to. Always a local absolute path.
   final String returnRoute;
@@ -227,15 +239,14 @@ class PendingActionIntent {
   static Map<String, String> sanitizeReturnArguments(Object? raw) =>
       _sanitizeArguments(raw);
 
-  PendingActionIntent copyWith({
-    String? sessionId,
-    String? capturedByUserId,
-  }) =>
+  PendingActionIntent copyWith({String? sessionId, String? capturedByUserId}) =>
       PendingActionIntent(
         actionType: actionType,
         targetType: targetType,
         targetId: targetId,
         targetLabel: targetLabel,
+        targetSubtitle: targetSubtitle,
+        targetImageUrl: targetImageUrl,
         returnRoute: returnRoute,
         returnArguments: returnArguments,
         sourceScreen: sourceScreen,
@@ -251,6 +262,10 @@ class PendingActionIntent {
         'target_id': targetId,
         if (targetLabel != null && targetLabel!.isNotEmpty)
           'target_label': targetLabel,
+        if (targetSubtitle != null && targetSubtitle!.isNotEmpty)
+          'target_subtitle': targetSubtitle,
+        if (targetImageUrl != null && targetImageUrl!.isNotEmpty)
+          'target_image_url': targetImageUrl,
         'return_route': returnRoute,
         if (returnArguments.isNotEmpty) 'return_arguments': returnArguments,
         'source_screen': sourceScreen,
@@ -283,20 +298,35 @@ class PendingActionIntent {
     final createdAt = DateTime.tryParse((json['created_at'] ?? '').toString());
     if (createdAt == null) return null;
 
-    final label =
-        _clip((json['target_label'] ?? '').toString(), _maxLabelLength);
+    final label = _clip(
+      (json['target_label'] ?? '').toString(),
+      _maxLabelLength,
+    );
+    final subtitle = _clip(
+      (json['target_subtitle'] ?? '').toString(),
+      _maxLabelLength,
+    );
+    final imageUrl = _sanitizePublicImageReference(
+      json['target_image_url']?.toString(),
+    );
     final marker = _clip((json['marker_id'] ?? '').toString(), _maxIdLength);
     final session = _clip((json['session_id'] ?? '').toString(), _maxIdLength);
-    final owner =
-        _clip((json['captured_by_user_id'] ?? '').toString(), _maxIdLength);
-    final sourceScreen =
-        _clip((json['source_screen'] ?? '').toString(), _maxLabelLength);
+    final owner = _clip(
+      (json['captured_by_user_id'] ?? '').toString(),
+      _maxIdLength,
+    );
+    final sourceScreen = _clip(
+      (json['source_screen'] ?? '').toString(),
+      _maxLabelLength,
+    );
 
     return PendingActionIntent(
       actionType: actionType,
       targetType: targetType,
       targetId: targetId,
       targetLabel: label.isEmpty ? null : label,
+      targetSubtitle: subtitle.isEmpty ? null : subtitle,
+      targetImageUrl: imageUrl,
       returnRoute: returnRoute,
       returnArguments: _sanitizeArguments(json['return_arguments']),
       sourceScreen: sourceScreen.isEmpty ? 'unknown' : sourceScreen,
@@ -328,6 +358,8 @@ class PendingActionIntent {
     required String returnRoute,
     required String sourceScreen,
     String? targetLabel,
+    String? targetSubtitle,
+    String? targetImageUrl,
     String? markerId,
     String? sessionId,
     Map<String, String> returnArguments = const <String, String>{},
@@ -343,6 +375,8 @@ class PendingActionIntent {
     if (!isSafeInternalRoute(route)) return null;
 
     final label = _clip(targetLabel ?? '', _maxLabelLength);
+    final subtitle = _clip(targetSubtitle ?? '', _maxLabelLength);
+    final imageUrl = _sanitizePublicImageReference(targetImageUrl);
     final marker = _clip(markerId ?? '', _maxIdLength);
     final session = _clip(sessionId ?? '', _maxIdLength);
 
@@ -351,6 +385,8 @@ class PendingActionIntent {
       targetType: targetType,
       targetId: id,
       targetLabel: label.isEmpty ? null : label,
+      targetSubtitle: subtitle.isEmpty ? null : subtitle,
+      targetImageUrl: imageUrl,
       returnRoute: route,
       returnArguments: _sanitizeArguments(returnArguments),
       sourceScreen: _clip(sourceScreen, _maxLabelLength).isEmpty
@@ -360,6 +396,26 @@ class PendingActionIntent {
       sessionId: session.isEmpty ? null : session,
       createdAtUtc: (nowUtc ?? DateTime.now()).toUtc(),
     );
+  }
+
+  static String? _sanitizePublicImageReference(String? value) {
+    final clipped = _clip(value ?? '', _maxImageUrlLength);
+    if (clipped.isEmpty) return null;
+    final parsed = Uri.tryParse(clipped);
+    if (parsed == null ||
+        parsed.userInfo.isNotEmpty ||
+        (parsed.hasScheme &&
+            parsed.scheme != 'http' &&
+            parsed.scheme != 'https')) {
+      return null;
+    }
+    var end = clipped.length;
+    for (final delimiter in <String>['?', '#']) {
+      final index = clipped.indexOf(delimiter);
+      if (index >= 0 && index < end) end = index;
+    }
+    final sanitized = clipped.substring(0, end).trim();
+    return sanitized.isEmpty ? null : sanitized;
   }
 
   @override
