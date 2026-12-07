@@ -88,7 +88,7 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
   }
 
   Future<void> _load() async {
-    await _controller.load();
+    await _controller.load(includeExtended: false);
     if (!mounted) return;
     await _loadPosts();
   }

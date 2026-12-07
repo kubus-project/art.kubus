@@ -1,0 +1,78 @@
+// CI init script: resolves the Android release classpaths and the ARCore plugin's
+// unit-test classpaths before the real build, so that a transient repository fault
+// can be retried by scripts/ci/gradle_transient_retry.mjs.
+//
+// An init script runs for every build of the invocation. Flutter's included Gradle
+// build has no ':app' project: it is skipped. In the root build a missing project or
+// a missing classpath is an error, never a silent pass.
+gradle.projectsEvaluated { evaluatedGradle ->
+    def root = evaluatedGradle.rootProject
+    def app = root.findProject(':app')
+
+    if (app == null) {
+        if (evaluatedGradle.parent != null) {
+            println("Android dependency preflight: skipping included build '${root.name}' (it has no project ':app').")
+            return
+        }
+        throw new GradleException("Android dependency preflight could not find project ':app'.")
+    }
+
+    def arcorePlugin = root.findProject(':arcore_flutter_plugin')
+    if (arcorePlugin == null) {
+        throw new GradleException("Android dependency preflight could not find project ':arcore_flutter_plugin'.")
+    }
+
+    // Each project resolves its own classpaths in its own task. The variant
+    // classpaths exist by now: this hook runs after every project is evaluated.
+    def registerResolver = { target, taskName, names ->
+        target.tasks.register(taskName) {
+            group = 'verification'
+            description = "Resolves ${names.join(' and ')} of ${target.path} for CI."
+
+            doLast {
+                names.each { name ->
+                    def configuration = target.configurations.findByName(name)
+                    if (configuration == null) {
+                        throw new GradleException("Android dependency preflight could not find ${target.path}:${name}.")
+                    }
+                    if (!configuration.canBeResolved) {
+                        throw new GradleException("Android dependency preflight configuration ${target.path}:${name} is not resolvable.")
+                    }
+                    // Only artifacts that come from a repository are fetched. A plain
+                    // resolve() of an Android classpath is ambiguous for project
+                    // dependencies (they offer many artifact types), and those have
+                    // nothing to download. Strict view: an unresolved artifact fails
+                    // the task with the request address and the fault in the message.
+                    def view = configuration.incoming.artifactView { artifactView ->
+                        artifactView.lenient = false
+                        artifactView.componentFilter { id ->
+                            id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier
+                        }
+                    }
+                    def files = view.artifacts.artifactFiles.files
+                    if (files.isEmpty()) {
+                        throw new GradleException("Android dependency preflight resolved no files for ${target.path}:${name}.")
+                    }
+                    println("Android dependency preflight: ${target.path}:${name} resolved ${files.size()} files.")
+                }
+            }
+        }
+    }
+
+    def pluginResolver = registerResolver(
+        arcorePlugin,
+        'resolveCiUnitTestDependencies',
+        ['debugUnitTestRuntimeClasspath', 'debugUnitTestCompileClasspath'],
+    )
+    def appResolver = registerResolver(
+        app,
+        'resolveCiReleaseAndTestDependencies',
+        ['releaseRuntimeClasspath', 'releaseCompileClasspath'],
+    )
+    appResolver.configure {
+        dependsOn(pluginResolver)
+        doLast {
+            println('Android dependency preflight completed successfully.')
+        }
+    }
+}

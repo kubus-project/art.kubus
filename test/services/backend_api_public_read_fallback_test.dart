@@ -14,20 +14,19 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The public-read failure matrix for a mirror-enabled read (`getArtwork`):
-/// which failures may reach the Orbit mirror, the secondary backend and the
-/// public snapshot, and what the caller sees when everything is down.
+/// which failures may reach the Orbit mirror and public snapshot, and what the
+/// caller sees when the configured API is down.
 ///
 /// The defect these cover: when the primary API and its Orbit mirror both
 /// answered with an outage status, the error text (`Orbit fallback failed:
-/// 502`) was not recognised as an outage, so the secondary backend and the
-/// snapshot were skipped and a raw exception reached the page.
+/// 502`) was not recognised as an outage, so the snapshot was skipped and a
+/// raw exception reached the page.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   var sequence = 0;
   late String id;
   final primaryHost = Uri.parse(AppConfig.baseApiUrl).host;
-  final standbyHost = Uri.parse(AppConfig.standbyApiUrl).host;
 
   late List<http.Request> requests;
 
@@ -91,8 +90,7 @@ void main() {
   }
 
   List<String> trace() => requests
-      .map((r) =>
-          '${r.url.host == primaryHost ? 'primary' : r.url.host == standbyHost ? 'standby' : r.url.host}'
+      .map((r) => '${r.url.host == primaryHost ? 'primary' : r.url.host}'
           '${isOrbit(r) ? '+orbit' : ''}')
       .toList();
 
@@ -158,7 +156,7 @@ void main() {
     });
   });
 
-  group('outage statuses reach the mirror, then the secondary backend', () {
+  group('outage statuses reach only the primary API and its Orbit mirror', () {
     for (final code in <int>[502, 503, 504]) {
       test('$code: the mirror answers', () async {
         backend((host, orbit) => orbit ? ok() : status(code));
@@ -167,15 +165,11 @@ void main() {
         expect(trace(), ['primary', 'primary+orbit']);
       });
 
-      test(
-          '$code on the primary AND its mirror: the secondary backend answers '
-          '(was: a raw "Orbit fallback failed" exception)', () async {
-        backend((host, orbit) =>
-            host == standbyHost && !orbit ? ok() : status(code));
+      test('$code on the primary and mirror surfaces the outage', () async {
+        backend((host, orbit) => status(code));
         final result = await read();
-        expect(result, isNot(isA<Exception>()),
-            reason: 'both primary routes are down; the standby is up');
-        expect(trace(), ['primary', 'primary+orbit', 'standby']);
+        expect(result, isA<Exception>());
+        expect(trace(), ['primary', 'primary+orbit']);
       });
     }
 
@@ -185,15 +179,7 @@ void main() {
       final result = await read();
       expect(result, isA<Exception>());
       expect(result.toString(), contains('Request failed: 503'));
-      expect(
-          trace(),
-          [
-            'primary',
-            'primary+orbit',
-            'standby',
-            'standby+orbit',
-          ],
-          reason: 'no retry loop');
+      expect(trace(), ['primary', 'primary+orbit'], reason: 'no retry loop');
     });
 
     test('a timeout reaches the mirror', () async {
@@ -205,31 +191,20 @@ void main() {
       expect(trace(), ['primary', 'primary+orbit']);
     });
 
-    test('offline: transport errors move on to the secondary backend',
-        () async {
-      backend((host, orbit) {
-        if (host == standbyHost && !orbit) return ok();
-        throw const SocketException('Failed host lookup');
-      });
-      expect(await read(), isNot(isA<Exception>()));
-      expect(trace(), ['primary', 'primary+orbit', 'standby']);
-    });
-
     test('offline everywhere: an exception, never an uncaught error', () async {
       backend((host, orbit) => throw const SocketException('offline'));
       final result = await read();
       expect(result, isA<Exception>());
-      expect(requests.length, 4);
+      expect(trace(), ['primary', 'primary+orbit']);
     });
 
     test('a 200 that is not JSON (a gateway page) is an outage, not a crash',
         () async {
-      backend((host, orbit) =>
-          host == standbyHost && !orbit ? ok() : http.Response('<html>', 200));
+      backend((host, orbit) => http.Response('<html>', 200));
       final result = await read();
       expect(result, isNot(isA<FormatException>()));
-      expect(result, isNot(isA<Exception>()));
-      expect(trace(), ['primary', 'primary+orbit', 'standby']);
+      expect(result, isA<Exception>());
+      expect(trace(), ['primary', 'primary+orbit']);
     });
 
     test('an invalid mirror body is reported with the primary failure',
@@ -241,9 +216,9 @@ void main() {
     });
   });
 
-  group('answers are never overruled by the mirror or another backend', () {
+  group('answers are never overruled by the mirror or another host', () {
     for (final code in <int>[400, 401, 403, 404, 422]) {
-      test('$code: no mirror, no secondary backend', () async {
+      test('$code: no mirror, no other host', () async {
         backend((host, orbit) => status(code));
         final result = await read();
         expect(result.toString(), contains('Request failed: $code'));
@@ -251,7 +226,7 @@ void main() {
       });
     }
 
-    test('429: rate limit surfaces, no mirror, no secondary backend', () async {
+    test('429: rate limit surfaces, no mirror, no other host', () async {
       backend((host, orbit) =>
           http.Response('{}', 429, headers: const {'retry-after': '1'}));
       final result = await read();

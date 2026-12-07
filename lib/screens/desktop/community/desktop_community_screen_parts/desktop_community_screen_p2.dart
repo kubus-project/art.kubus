@@ -805,7 +805,10 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
 
         if (error != null && !hasGroups) {
           return _buildErrorState(themeProvider, error, () async {
-            await communityProvider.loadGroups(refresh: true);
+            await communityProvider.loadGroups(
+              refresh: true,
+              loadMore: false,
+            );
           });
         }
 
@@ -814,7 +817,10 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         return RefreshIndicator(
           onRefresh: () async {
             await communityProvider.loadGroups(
-                refresh: true, search: _groupSearchController.text);
+              refresh: true,
+              search: _groupSearchController.text,
+              loadMore: false,
+            );
           },
           color: themeProvider.accentColor,
           child: ListView.builder(
@@ -837,6 +843,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                               communityProvider.loadGroups(
                                 refresh: true,
                                 search: value.trim(),
+                                loadMore: false,
                               );
                             });
                           },
@@ -845,6 +852,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                             communityProvider.loadGroups(
                               refresh: true,
                               search: value.trim(),
+                              loadMore: false,
                             );
                           },
                         ),

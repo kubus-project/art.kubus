@@ -10,6 +10,7 @@ import '../providers/artwork_provider.dart';
 import '../providers/app_refresh_provider.dart';
 import '../services/backend_api_service.dart';
 import '../services/profile_package_mutation_tracker.dart';
+import '../utils/page_progress.dart';
 
 /// The studio's sections. Authored artworks and public art come from separate
 /// backend relationship scopes and are never mixed into one list.
@@ -59,6 +60,9 @@ class _ProfileArtworkScope {
 
   /// Raw server rows consumed so far: the next page offset.
   int _consumed = 0;
+  PageProgress _progress = const PageProgress();
+  final PageSession session = PageSession();
+  Future<void>? loadMoreRequest;
 
   bool loaded = false;
   bool loading = false;
@@ -67,7 +71,11 @@ class _ProfileArtworkScope {
   int? total;
   String? error;
 
-  bool get hasMore => honoured && total != null && _consumed < total!;
+  bool get hasMore =>
+      _progress.hasMore &&
+      loaded &&
+      (honoured || error != null) &&
+      (items.isNotEmpty || honoured);
 
   int get nextOffset => _consumed;
 
@@ -82,9 +90,12 @@ class _ProfileArtworkScope {
       );
 
   void reset() {
+    session.start();
+    loadMoreRequest = null;
     items.clear();
     _ids.clear();
     _consumed = 0;
+    _progress = const PageProgress();
     loaded = false;
     loading = false;
     loadingMore = false;
@@ -102,6 +113,7 @@ class _ProfileArtworkScope {
       items.clear();
       _ids.clear();
       _consumed = 0;
+      _progress = const PageProgress();
     }
     honoured = page.relationshipHonoured;
     if (!honoured) {
@@ -109,10 +121,15 @@ class _ProfileArtworkScope {
       _ids.clear();
       _consumed = 0;
       total = null;
+      _progress = PageProgress(
+        hasMore: false,
+        consumedCount: page.items.length,
+      );
       return;
     }
     total = page.total;
     _consumed += page.items.length;
+    var newItems = 0;
     for (final json in page.items) {
       final declared = json['relationship']?.toString().trim();
       if (declared != null && declared.isNotEmpty && declared != relationship) {
@@ -121,7 +138,17 @@ class _ProfileArtworkScope {
       final entry = PortfolioEntry.fromProfileArtwork(json);
       if (entry.id.isEmpty || !_ids.add(entry.id)) continue;
       items.add(entry);
+      newItems++;
     }
+    _progress = _progress.afterPage(
+      succeeded: true,
+      returnedCount: page.items.length,
+      newItemCount: newItems,
+      pageSize: PortfolioProvider.scopePageSize,
+      shortPageEndsList: true,
+      total: page.total,
+      nextConsumedCountOverride: _consumed,
+    );
   }
 
   /// Records a failed request. A first-page failure clears the rows, so an
@@ -133,6 +160,7 @@ class _ProfileArtworkScope {
       items.clear();
       _ids.clear();
       _consumed = 0;
+      _progress = const PageProgress();
       honoured = false;
       total = null;
     }
@@ -412,10 +440,28 @@ class PortfolioProvider extends ChangeNotifier {
         return const <Exhibition>[];
       });
 
-      final authoredFuture =
-          _loadScopePage(_authored, wallet, epoch, replace: true);
-      final documentedFuture =
-          _loadScopePage(_documented, wallet, epoch, replace: true);
+      final authoredSession = _authored.session.start();
+      final documentedSession = _documented.session.start();
+      _authored
+        ..loadMoreRequest = null
+        ..loadingMore = false;
+      _documented
+        ..loadMoreRequest = null
+        ..loadingMore = false;
+      final authoredFuture = _loadScopePage(
+        _authored,
+        wallet,
+        epoch,
+        session: authoredSession,
+        replace: true,
+      );
+      final documentedFuture = _loadScopePage(
+        _documented,
+        wallet,
+        epoch,
+        session: documentedSession,
+        replace: true,
+      );
       final markersFuture = _loadPublicArtMarkers(wallet, epoch);
 
       final results = await Future.wait<dynamic>([
@@ -446,39 +492,67 @@ class PortfolioProvider extends ChangeNotifier {
         notifyListeners();
       }
     }
+
+    if (epoch != _epoch) return;
+    final pendingLoads = <Future<void>>[];
+    for (final (section, scope)
+        in <(PortfolioStudioSection, _ProfileArtworkScope)>[
+      (PortfolioStudioSection.authoredArtworks, _authored),
+      (PortfolioStudioSection.publicArt, _documented),
+    ]) {
+      final pending = scope.session.takePendingLoadMore();
+      if (pending && scope.error == null && scope.hasMore) {
+        pendingLoads.add(loadMore(section));
+      }
+    }
+    await Future.wait<void>(pendingLoads);
   }
 
   /// Loads the next page of an artwork section. Markers are not paged: they are
   /// the owner's own contributions and come back whole.
-  Future<void> loadMore(PortfolioStudioSection section) async {
+  Future<void> loadMore(PortfolioStudioSection section) {
     final scope = switch (section) {
       PortfolioStudioSection.authoredArtworks => _authored,
       PortfolioStudioSection.publicArt => _documented,
       PortfolioStudioSection.collectionsAndExhibitions => null,
     };
-    if (scope == null || !scope.hasMore || scope.loadingMore || scope.loading) {
-      return;
+    if (scope == null) return Future<void>.value();
+    if (scope.loading) {
+      scope.session.markLoadMorePending();
+      return Future<void>.value();
     }
+    final running = scope.loadMoreRequest;
+    if (running != null) return running;
+    if (!scope.hasMore || scope.loadingMore) return Future<void>.value();
     final wallet = _walletAddress;
-    if (wallet.isEmpty) return;
+    if (wallet.isEmpty) return Future<void>.value();
     final epoch = _epoch;
+    final session = scope.session.current;
 
     scope.loadingMore = true;
     notifyListeners();
-    try {
-      await _loadScopePage(scope, wallet, epoch, replace: false);
-    } finally {
-      if (epoch == _epoch) {
+    final request = _loadScopePage(
+      scope,
+      wallet,
+      epoch,
+      session: session,
+      replace: false,
+    ).whenComplete(() {
+      if (epoch == _epoch && scope.session.isCurrent(session)) {
         scope.loadingMore = false;
+        scope.loadMoreRequest = null;
         notifyListeners();
       }
-    }
+    });
+    scope.loadMoreRequest = request;
+    return request;
   }
 
   Future<void> _loadScopePage(
     _ProfileArtworkScope scope,
     String wallet,
     int epoch, {
+    required int session,
     required bool replace,
   }) async {
     try {
@@ -489,11 +563,11 @@ class PortfolioProvider extends ChangeNotifier {
         offset: replace ? 0 : scope.nextOffset,
         includeAuth: true,
       );
-      if (epoch != _epoch) return;
+      if (epoch != _epoch || !scope.session.isCurrent(session)) return;
       scope.apply(page, replace: replace);
-      if (epoch == _epoch) notifyListeners();
+      notifyListeners();
     } catch (e) {
-      if (epoch != _epoch) return;
+      if (epoch != _epoch || !scope.session.isCurrent(session)) return;
       scope.fail(e, replace: replace);
       notifyListeners();
     }
@@ -546,6 +620,8 @@ class PortfolioProvider extends ChangeNotifier {
     const pageSize = 50;
     const maxPages = 10;
     final results = <Artwork>[];
+    final ids = <String>{};
+    var progress = const PageProgress();
 
     for (var page = 1; page <= maxPages; page++) {
       final batch = await _api.getArtworks(
@@ -554,8 +630,18 @@ class PortfolioProvider extends ChangeNotifier {
         walletAddress: walletAddress,
         includePrivateForWallet: true,
       );
-      results.addAll(batch);
-      if (batch.length < pageSize) break;
+      final newItems = batch
+          .where((artwork) => artwork.id.isNotEmpty && ids.add(artwork.id))
+          .toList(growable: false);
+      results.addAll(newItems);
+      progress = progress.afterPage(
+        succeeded: true,
+        returnedCount: batch.length,
+        newItemCount: newItems.length,
+        pageSize: pageSize,
+        shortPageEndsList: true,
+      );
+      if (!progress.hasMore) break;
     }
 
     return results;
@@ -566,6 +652,8 @@ class PortfolioProvider extends ChangeNotifier {
     const pageSize = 50;
     const maxPages = 10;
     final results = <CollectionRecord>[];
+    final ids = <String>{};
+    var progress = const PageProgress();
 
     for (var page = 1; page <= maxPages; page++) {
       final batch = await _api.getCollections(
@@ -573,8 +661,19 @@ class PortfolioProvider extends ChangeNotifier {
         page: page,
         limit: pageSize,
       );
-      results.addAll(batch.map(CollectionRecord.fromMap));
-      if (batch.length < pageSize) break;
+      final records = batch.map(CollectionRecord.fromMap).toList();
+      final newItems = records
+          .where((record) => record.id.isNotEmpty && ids.add(record.id))
+          .toList(growable: false);
+      results.addAll(newItems);
+      progress = progress.afterPage(
+        succeeded: true,
+        returnedCount: batch.length,
+        newItemCount: newItems.length,
+        pageSize: pageSize,
+        shortPageEndsList: false,
+      );
+      if (!progress.hasMore) break;
     }
 
     return results;

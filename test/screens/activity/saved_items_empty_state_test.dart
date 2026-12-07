@@ -1,6 +1,10 @@
+import 'dart:async';
+
+import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
 import 'package:art_kubus/widgets/empty_state_card.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -59,6 +63,74 @@ void main() {
       expect(find.textContaining(other), findsNothing, reason: other);
     }
   });
+
+  testWidgets('saved-item load more stays disabled during refresh',
+      (tester) async {
+    final provider = _ManyPostsSaved();
+    final previousOnError = FlutterError.onError;
+    final errors = await pumpProductSurface(
+      tester,
+      child: const SavedItemsScreen(),
+      size: const Size(390, 1600),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
+      ],
+    );
+    FlutterError.onError = previousOnError;
+    expect(errors, isEmpty);
+    expect(_savedItemTileFinder, findsNWidgets(50));
+
+    final refreshIndicator =
+        tester.widget<RefreshIndicator>(find.byType(RefreshIndicator));
+    final refresh = refreshIndicator.onRefresh();
+    await tester.pump();
+    expect(provider.refreshing, isTrue);
+
+    final buttonFinder = find.text('Load more');
+    final button = tester.widget<KubusButton>(
+      find.ancestor(of: buttonFinder, matching: find.byType(KubusButton)),
+    );
+    expect(button.onPressed, isNull);
+    await tester.ensureVisible(buttonFinder);
+    await tester.pump();
+    await tester.tap(buttonFinder);
+    await tester.pump();
+
+    expect(provider.loadMoreCalls, 0);
+    expect(_savedItemTileFinder, findsNWidgets(50));
+
+    provider.refreshGate.complete();
+    await refresh;
+    await tester.pump();
+    provider.dispose();
+  });
+
+  testWidgets('the saved-item limit grows only when load more starts',
+      (tester) async {
+    final provider = _ManyPostsSaved();
+    final previousOnError = FlutterError.onError;
+    final errors = await pumpProductSurface(
+      tester,
+      child: const SavedItemsScreen(),
+      size: const Size(390, 1600),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
+      ],
+    );
+    FlutterError.onError = previousOnError;
+    expect(errors, isEmpty);
+    expect(_savedItemTileFinder, findsNWidgets(50));
+
+    final buttonFinder = find.text('Load more');
+    await tester.ensureVisible(buttonFinder);
+    await tester.pump();
+    await tester.tap(buttonFinder);
+    await tester.pump();
+
+    expect(provider.loadMoreCalls, 1);
+    expect(_savedItemTileFinder, findsNWidgets(50));
+    provider.dispose();
+  });
 }
 
 /// A library holding a single saved artwork and nothing else.
@@ -69,3 +141,52 @@ class _OneArtworkSaved extends SavedItemsProvider {
   @override
   int get totalSavedCount => 1;
 }
+
+class _ManyPostsSaved extends SavedItemsProvider {
+  final List<SavedItemRecord> _records = List<SavedItemRecord>.generate(
+    60,
+    (index) => SavedItemRecord(
+      type: SavedItemType.communityPost,
+      id: 'post-$index',
+      savedAt: DateTime.utc(2026, 12, 1),
+      title: 'Saved post $index',
+    ),
+  );
+  final Completer<void> refreshGate = Completer<void>();
+  bool refreshing = false;
+  int loadMoreCalls = 0;
+
+  @override
+  List<SavedItemRecord> get savedPostItems => _records;
+
+  @override
+  int get savedPostsCount => _records.length;
+
+  @override
+  int get totalSavedCount => _records.length;
+
+  @override
+  bool get isRefreshInFlight => refreshing;
+
+  @override
+  bool hasMore(SavedItemType type) => true;
+
+  @override
+  Future<void> reloadFromDisk() async {
+    refreshing = true;
+    notifyListeners();
+    await refreshGate.future;
+    refreshing = false;
+    notifyListeners();
+  }
+
+  @override
+  Future<bool> loadMore(SavedItemType type) async {
+    loadMoreCalls++;
+    return false;
+  }
+}
+
+Finder get _savedItemTileFinder => find.byWidgetPredicate(
+      (widget) => widget.runtimeType.toString() == '_SavedItemTile',
+    );

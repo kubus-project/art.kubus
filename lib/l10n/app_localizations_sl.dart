@@ -464,6 +464,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get activationGateSaveEventTitle => 'Shrani ta dogodek v svojo zbirko';
 
   @override
+  String get activationGateSaveInstitutionTitle =>
+      'Shrani to institucijo v svojo zbirko';
+
+  @override
   String get activationGateSaveExhibitionTitle =>
       'Dodaj ta kraj v svojo zbirko';
 
@@ -522,6 +526,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get activationConfirmSaveEvent => 'Želiš shraniti ta dogodek?';
+
+  @override
+  String get activationConfirmSaveInstitution =>
+      'Želiš shraniti to institucijo?';
 
   @override
   String get activationConfirmSaveExhibition => 'Želiš shraniti ta kraj?';
@@ -619,6 +627,13 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get commonSavedToast => 'Shranjeno';
+
+  @override
+  String get institutionSaveActionTooltip => 'Shrani institucijo';
+
+  @override
+  String get institutionRemoveSavedActionTooltip =>
+      'Odstrani institucijo iz shranjenih vsebin';
 
   @override
   String get supportTicketSubmittedToast => 'Zahteva za podporo je poslana.';
@@ -1139,7 +1154,11 @@ class AppLocalizationsSl extends AppLocalizations {
   String get lockAppLockedTitle => 'Aplikacija je zaklenjena';
 
   @override
-  String get lockAppLockedDescription => 'Overi se za dostop do denarnice.';
+  String get lockAppLockedDescription => 'Za nadaljevanje potrdi, da si to ti.';
+
+  @override
+  String get lockBiometricUnlockReason =>
+      'Za odklepanje aplikacije uporabi biometrično preverjanje.';
 
   @override
   String get lockEnterPinTitle => 'Vnesi PIN za odklep';
@@ -5383,6 +5402,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get savedItemsInstitutionLabel => 'institucije';
 
   @override
+  String get savedItemsInstitutionsSectionTitle => 'Shranjene institucije';
+
+  @override
   String get savedItemsGroupLabel => 'skupine';
 
   @override
@@ -8029,8 +8051,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get walkingNavigationBeta => 'Beta';
 
   @override
-  String get walkingNavigationPreviewNotice =>
-      'Predogled hoje v napravi. Poti so lahko nepopolne; spremljajte okolico.';
+  String walkingNavigationPreviewNotice(int km) {
+    return 'Navodila za hojo so na voljo za cilje, oddaljene do $km km po zračni črti. Poti so lahko nepopolne. Bodite pozorni na okolico.';
+  }
 
   @override
   String get walkingNavigationWaitingForLocation =>
@@ -8079,8 +8102,9 @@ class AppLocalizationsSl extends AppLocalizations {
       'Povezana pot za pešce ni bila najdena.';
 
   @override
-  String get walkingNavigationRouteTooLong =>
-      'Cilj je zunaj podprte razdalje navigacije za pešce.';
+  String walkingNavigationRouteTooLong(int km) {
+    return 'Cilj je po zračni črti oddaljen več kot $km km. Za navodila ga odprite v drugi aplikaciji za zemljevide.';
+  }
 
   @override
   String get walkingNavigationRouteSourceTimeout =>
@@ -8093,6 +8117,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get walkingNavigationRouteMalformed =>
       'Vir poti za pešce je vrnil neveljaven odgovor.';
+
+  @override
+  String get walkingNavigationOutOfCoverage =>
+      'Navodila za hojo na tem območju še niso na voljo.';
 
   @override
   String get walkingNavigationRetry => 'Poskusi znova';
@@ -8114,7 +8142,8 @@ class AppLocalizationsSl extends AppLocalizations {
       'Odpri nastavitve lokacije';
 
   @override
-  String get walkingNavigationUseExternalMaps => 'Uporabi zunanje zemljevide';
+  String get walkingNavigationOpenInMapsApp =>
+      'Odpri cilj v drugi aplikaciji za zemljevide';
 
   @override
   String get walkingNavigationViewDestination => 'Prikaži cilj';
@@ -8138,7 +8167,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walkingNavigationRouteAttribution =>
-      'Podatki poti © sodelavci OpenStreetMap';
+      'Podatki poti © sodelavci OpenStreetMap, ODbL';
+
+  @override
+  String get walkingNavigationRouteAttributionHint =>
+      'Odpre stran z avtorskimi pravicami OpenStreetMap v brskalniku';
 
   @override
   String get artDetailNavigationGoogleMaps => 'Google Zemljevidi';
@@ -8208,10 +8241,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get eventCreatorNoInstitutionAvailableMessage =>
-      'Za ta dogodek še ni na voljo institucije.';
+      'Za ta dogodek ni na voljo nobene institucije.';
 
   @override
-  String get eventCreatorInstitutionLabel => 'Institucija';
+  String get eventCreatorInstitutionLabel => 'Lokacija dogodka na zemljevidu';
 
   @override
   String get eventCreatorSelectDateLabel => 'Izberi datum';
@@ -8399,11 +8432,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get eventCreatorNoInstitutionAvailableToast =>
-      'Za ta dogodek ni na voljo institucije';
+      'Nobene institucije ni na voljo';
 
   @override
   String get eventCreatorSelectedInstitutionNotFoundToast =>
-      'Izbrana institucija ni najdena';
+      'Ta institucija ni več na voljo';
 
   @override
   String get eventCreatorEndTimeAfterStartToast =>
@@ -8453,16 +8486,17 @@ class AppLocalizationsSl extends AppLocalizations {
   String get eventCreatorHelpTooltip => 'Pomoč';
 
   @override
-  String get eventCreatorReadyInstitutionLabel => 'Institucija izbrana';
+  String get eventCreatorReadyInstitutionLabel =>
+      'Lokacija dogodka na zemljevidu';
 
   @override
   String eventCreatorReadyInstitutionComplete(Object institutionName) {
-    return 'Dogodek bo pripadal instituciji $institutionName.';
+    return 'Za dogodek uporabimo le lokacijo izbrane institucije ($institutionName). Dogodek bo shranjen v tvojem računu.';
   }
 
   @override
   String get eventCreatorReadyInstitutionPending =>
-      'Najprej izberi institucijo.';
+      'Izberi institucijo, da določiš, kje bo dogodek na zemljevidu.';
 
   @override
   String get eventCreatorReadyBasicsLabel => 'Osnove zaključene';
@@ -9051,7 +9085,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get desktopInstitutionCreateEventSubtitle =>
-      'Načrtuj in objavi dogodke institucije';
+      'Shrani osnutek ali objavi dogodek';
 
   @override
   String get desktopInstitutionCreateExhibitionSubtitle =>
@@ -9116,7 +9150,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get eventManagerTitle => 'Upravitelj dogodkov';
 
   @override
-  String get eventManagerSubtitle => 'Upravljaj dogodke svoje institucije';
+  String get eventManagerSubtitle =>
+      'Oglej si javne dogodke. Uredi ali izbriši le tiste, za katere imaš dovoljenje.';
 
   @override
   String get eventManagerStatTotalEvents => 'Skupaj dogodkov';
@@ -14200,13 +14235,13 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get savedItemsSummarySubtitleEmpty =>
-      'Dodaj umetnine, dogodke, zbirke, razstave in objave, da ostanejo tukaj.';
+      'Shrani umetnine, institucije in druge vsebine, da jih pozneje najdeš na enem mestu.';
 
   @override
-  String get savedItemsEmptyLibraryTitle => 'Ničesar še niste shranili';
+  String get savedItemsEmptyLibraryTitle => 'Tu še ni shranjenih vsebin';
 
   @override
-  String get savedItemsLibraryNotion => 'Vaša knjižnica';
+  String get savedItemsLibraryNotion => 'Tvoja knjižnica';
 
   @override
   String savedItemsSummarySubtitleLastSaved(Object timestamp) {
@@ -14234,7 +14269,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get savedItemsClearAllDialogMessage =>
-      'To odstrani vse shranjene vsebine iz te naprave. Kasneje jih lahko znova shraniš.';
+      'Te vsebine lahko pozneje znova shraniš.';
 
   @override
   String get savedItemsClearAllDialogAction => 'Počisti vse';
@@ -14274,6 +14309,13 @@ class AppLocalizationsSl extends AppLocalizations {
   String savedItemsEmptySectionDescription(Object itemType) {
     return 'Shrani $itemType, da ostanejo tukaj.';
   }
+
+  @override
+  String get savedItemsEmptyInstitutionsTitle => 'Ni še shranjenih institucij';
+
+  @override
+  String get savedItemsEmptyInstitutionsDescription =>
+      'Shrani institucije, da jih pozneje najdeš na enem mestu.';
 
   @override
   String get savedItemsPlaceholderTitle => 'Shranjen element';
@@ -18732,6 +18774,32 @@ class AppLocalizationsSl extends AppLocalizations {
       'Vir slike, odpre se v brskalniku';
 
   @override
+  String get institutionDetailDataSourcesTitle => 'Viri podatkov';
+
+  @override
+  String get institutionDetailDataSourceOsm =>
+      'Podatki © OpenStreetMap contributors (ODbL)';
+
+  @override
+  String get institutionDetailDataSourceLicenceLink => 'Licenca ODbL 1.0';
+
+  @override
+  String get institutionDetailDataSourceCopyrightLink =>
+      'Avtorske pravice OpenStreetMap';
+
+  @override
+  String get institutionDetailDataSourceObjectLink => 'Objekt OpenStreetMap';
+
+  @override
+  String get institutionDetailDataSourceExportLink =>
+      'Prenesi podatke, izpeljane iz OpenStreetMap (ODbL)';
+
+  @override
+  String institutionDetailDataSourceLinkSemantics(Object label) {
+    return '$label, odpre se v brskalniku';
+  }
+
+  @override
   String get institutionDetailVisitTitle => 'Obisk';
 
   @override
@@ -18760,53 +18828,42 @@ class AppLocalizationsSl extends AppLocalizations {
       'Uradne informacije za obiskovalce';
 
   @override
-  String get institutionDetailStatActiveEvents => 'Aktivni dogodki';
-
-  @override
   String get institutionDetailStatArtworkViews => 'Ogledi umetnin';
 
   @override
   String get institutionDetailStatVisitors => 'Obiskovalci';
 
   @override
-  String get institutionDetailEventsTitle => 'Dogodki';
+  String get institutionDetailFallbackTitle => 'Institucija';
 
   @override
-  String get institutionDetailNoEventsTitle => 'Dogodkov še ni';
-
-  @override
-  String get institutionDetailNoEventsDescription =>
-      'Ta ustanova trenutno nima javno napovedanih dogodkov.';
-
-  @override
-  String get institutionDetailFallbackTitle => 'Ustanova';
-
-  @override
-  String get institutionDetailNotFoundTitle => 'Ustanove ni mogoče najti';
+  String get institutionDetailNotFoundTitle => 'Institucije ni mogoče najti';
 
   @override
   String get institutionDetailNotFoundDescription =>
-      'Te ustanove ni bilo mogoče najti.';
+      'Te institucije ni bilo mogoče najti.';
 
   @override
-  String get institutionDetailLoadErrorTitle => 'Ustanove ni mogoče naložiti';
+  String get institutionDetailLoadErrorTitle =>
+      'Institucije ni mogoče naložiti';
 
   @override
   String get institutionDetailLoadErrorDescription =>
-      'Ustanove trenutno ni mogoče naložiti.';
+      'Institucije trenutno ni mogoče naložiti.';
 
   @override
   String get institutionImportedNoticeTitle => 'Ni uradni profil';
 
   @override
   String get institutionImportedNoticeMessage =>
-      'Ta profil je bil sestavljen iz javnih virov na internetu (OpenStreetMap, Wikidata) in ni uraden. Ustanova ga ni preverila.';
+      'Ta profil je bil sestavljen iz javnih virov na internetu (OpenStreetMap, Wikidata) in ni uraden. Institucija ga ni preverila.';
 
   @override
   String get institutionClaimButton => 'Prevzemi ta profil';
 
   @override
-  String get institutionClaimButtonSemantics => 'Prevzemi profil te ustanove';
+  String get institutionClaimButtonSemantics =>
+      'Prevzemi profil te institucije';
 
   @override
   String get institutionClaimAuthAction => 'prevzeli ta profil';
@@ -18826,10 +18883,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get institutionClaimSheetIntro =>
-      'Povejte nam, kako ste povezani s to ustanovo. Skrbnik pregleda vsak zahtevek, preden se profil kakor koli spremeni.';
+      'Povejte nam, kako ste povezani s to institucijo. Skrbnik pregleda vsak zahtevek, preden se profil kakor koli spremeni.';
 
   @override
-  String get institutionClaimTitleLabel => 'Vaša vloga v ustanovi (neobvezno)';
+  String get institutionClaimTitleLabel =>
+      'Vaša vloga v instituciji (neobvezno)';
 
   @override
   String get institutionClaimMessageLabel => 'Sporočilo pregledovalcu *';
@@ -19656,8 +19714,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'Vse fotografije in posnetki iz tega zasebnega delovnega prostora bodo izbrisani.';
 
   @override
-  String get spatialReconstructionFree =>
-      'Med pilotom brezplačno. Za obdelavo potrebuješ le račun kubus: brez denarnice in brez plačila.';
+  String get spatialReconstructionFree => 'Med pilotnim preizkusom brezplačno';
+
+  @override
+  String get spatialReconstructionFreeDetail =>
+      'Za obdelavo potrebuješ le račun kubus: brez denarnice in brez plačila.';
 
   @override
   String get spatialReconstructionStart => 'Ustvari rekonstrukcijo';
@@ -19678,7 +19739,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialReconstructionPreparing =>
-      'Pripravljamo tvoje fotografije in posnetke: zamegljujemo obraze in določamo položaje kamere.';
+      'Pripravljamo tvoje fotografije in posnetke: zakrivamo obraze in določamo položaje kamere.';
 
   @override
   String get spatialReconstructionWaiting =>
@@ -19718,53 +19779,53 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewAwaiting =>
-      'Preden se obdelava nadaljuje, je treba preveriti zamegljena območja.';
+      'Preden se obdelava nadaljuje, je treba preveriti zakrita območja.';
 
   @override
-  String get spatialMaskReviewOpen => 'Preveri zamegljena območja';
+  String get spatialMaskReviewOpen => 'Preveri zakrita območja';
 
   @override
   String get spatialMaskReviewExpired =>
-      'Zamegljena območja niso bila pravočasno pregledana, zato se je ta poskus končal. Za nov poskus izberi možnost Poskusi znova.';
+      'Zakrita območja niso bila pravočasno pregledana, zato se je ta poskus končal. Za nov poskus izberi možnost Poskusi znova.';
 
   @override
   String get spatialMaskReviewUnsupported =>
-      'To vozlišče kubus Node še ne podpira pregleda zamegljenih območij. Posodobi ga in poskusi znova.';
+      'To vozlišče kubus Node še ne podpira pregleda zakritih območij. Posodobi ga in poskusi znova.';
 
   @override
   String get spatialMaskReviewFailed =>
-      'Priprava zamegljenih območij za pregled ni uspela. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Priprava zakritih območij za pregled ni uspela. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String get spatialMaskReviewIncomplete =>
-      'Pri nekaterih zamegljenih območjih ni bilo odločitve, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Pri nekaterih zakritih območjih ni bilo odločitve, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String get spatialMaskReviewInvalid =>
-      'Odločitev o zamegljenih območjih ni bilo mogoče upoštevati, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Odločitev o zakritih območjih ni bilo mogoče upoštevati, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String get spatialMaskReviewTooManyRegions =>
-      'Ena fotografija ima več zamegljenih območij, kot jih je mogoče pregledati. Zamenjaj jo z jasnejšo in poskusi znova.';
+      'Ena fotografija ima več zakritih območij, kot jih je mogoče pregledati. Zamenjaj jo z jasnejšo in poskusi znova.';
 
   @override
   String get spatialMaskReviewTooLarge =>
-      'Fotografij z zamegljenimi območji je preveč, da bi jih bilo mogoče pregledati naenkrat. Uporabi manj fotografij in poskusi znova.';
+      'Fotografij z zakritimi območji je preveč, da bi jih bilo mogoče pregledati naenkrat. Uporabi manj fotografij in poskusi znova.';
 
   @override
   String get spatialFaceMaskingFailed =>
-      'Zamegljevanje obrazov na tem zajemu ni uspelo, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Zakrivanje obrazov na tem zajemu ni uspelo, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
-  String get spatialMaskReviewTitle => 'Preveri zamegljena območja';
+  String get spatialMaskReviewTitle => 'Preveri zakrita območja';
 
   @override
   String get spatialMaskReviewIntro =>
-      'Odpri vsako fotografijo z zamegljenimi območji in za vsako območje odloči, kaj naj se z njim zgodi.';
+      'Odpri vsako fotografijo z zakritimi območji in se odloči, kaj naj se zgodi z vsakim od njih.';
 
   @override
   String get spatialMaskReviewNotice =>
-      'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba dovolila, da je njen obraz viden.';
+      'Obraz ostane zakrit, dokler oseba na posnetku ne dovoli, da ga odkrijemo.';
 
   @override
   String get spatialMaskReviewNoticeAccept =>
@@ -19795,7 +19856,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String spatialMaskReviewSummaryBlurred(int count) {
-    return 'Območja, ki ostanejo zamegljena: $count';
+    return 'Območja, ki ostanejo zakrita: $count';
   }
 
   @override
@@ -19819,19 +19880,19 @@ class AppLocalizationsSl extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count zamegljenih območij',
-      few: '$count zamegljena območja',
-      two: '$count zamegljeni območji',
-      one: '$count zamegljeno območje',
+      other: '$count zakritih območij',
+      few: '$count zakrita območja',
+      two: '$count zakriti območji',
+      one: '$count zakrito območje',
     );
     return '$_temp0';
   }
 
   @override
-  String get spatialMaskReviewTileNone => 'Brez zamegljenih območij';
+  String get spatialMaskReviewTileNone => 'Brez zakritih območij';
 
   @override
-  String get spatialMaskReviewViewBlurred => 'Zamegljeno';
+  String get spatialMaskReviewViewBlurred => 'Zakrito';
 
   @override
   String get spatialMaskReviewViewOriginal => 'Izvirnik';
@@ -19852,8 +19913,7 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get spatialMaskReviewNoRegions =>
-      'Na tej sliki ni zamegljenih območij.';
+  String get spatialMaskReviewNoRegions => 'Na tej sliki ni zakritih območij.';
 
   @override
   String spatialMaskReviewAreaTitle(int number) {
@@ -19866,10 +19926,10 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get spatialMaskReviewChoiceBlur => 'Ohrani zamegljeno';
+  String get spatialMaskReviewChoiceBlur => 'Ohrani zakrito';
 
   @override
-  String get spatialMaskReviewChoiceBlurFlagged => 'Zamegli to območje';
+  String get spatialMaskReviewChoiceBlurFlagged => 'Zakrij to območje';
 
   @override
   String get spatialMaskReviewChoiceNotAFace => 'Ni obraz: del umetnine';
@@ -19906,7 +19966,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewChoicesCleared =>
-      'Fotografije so bile znova pripravljene, zato so se tvoje odločitve izbrisale. Zamegljena območja preveri še enkrat.';
+      'Fotografije so bile znova pripravljene, zato so se tvoje odločitve izbrisale. Zakrita območja preveri še enkrat.';
 
   @override
   String get spatialMaskReviewImageFailed =>
@@ -19914,7 +19974,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewFaceUnconfirmed =>
-      'Pri nekaterih obrazih ni bilo mogoče potrditi, da so zamegljeni, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Pri nekaterih obrazih ni bilo mogoče potrditi, da so zakriti, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String spatialSourceUsableViews(int count) {

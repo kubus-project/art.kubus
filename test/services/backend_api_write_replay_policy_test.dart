@@ -22,7 +22,6 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   final primaryHost = Uri.parse(AppConfig.baseApiUrl).host;
-  final standbyHost = Uri.parse(AppConfig.standbyApiUrl).host;
 
   setUpAll(() {
     BackendApiService.disableHttpFailureDiagnosticsForTesting = true;
@@ -37,112 +36,15 @@ void main() {
     BackendApiService().setAuthTokenForTesting(_validAuthToken);
   });
 
-  group('mayRepeatOnAnotherBackend', () {
-    bool may(String method,
-            {bool replaySafe = false, int? status, Object? error}) =>
-        BackendApiService.mayRepeatOnAnotherBackend(
-          method: method,
-          replaySafe: replaySafe,
-          statusCode: status,
-          error: error,
-        );
-
-    test('reads may always be repeated elsewhere', () {
-      for (final method in ['GET', 'get', 'HEAD', 'OPTIONS']) {
-        expect(may(method, status: 504), isTrue);
-        expect(may(method, error: TimeoutException('t')), isTrue);
-      }
-    });
-
-    test('a write that may already have committed is never repeated', () {
-      for (final method in ['POST', 'PUT', 'PATCH', 'DELETE']) {
-        for (final status in [500, 502, 503, 504, 522, 523, 524, 530]) {
-          expect(may(method, status: status), isFalse,
-              reason: '$method after $status');
-        }
-        expect(may(method, error: TimeoutException('t')), isFalse);
-        expect(may(method, error: http.ClientException('Connection closed')),
-            isFalse);
-        expect(
-            may(method, error: http.ClientException('XMLHttpRequest error.')),
-            isFalse);
-        expect(
-          may(method,
-              error: const BackendApiRequestException(
-                  statusCode: 504, path: '/api/x')),
-          isFalse,
-        );
-        expect(may(method), isFalse);
-      }
-    });
-
-    test('a write moves only when the failure proves it was not applied', () {
-      for (final status in [503, 522, 523, 530]) {
-        expect(may('POST', status: status), isFalse, reason: '$status');
-      }
-      expect(
-        may('POST',
-            error: const BackendApiRequestException(
-              statusCode: 503,
-              path: '/api/x',
-              body: '{"code":"NODE_NOT_WRITABLE"}',
-            )),
-        isTrue,
-      );
-      expect(
-          may('POST',
-              error: http.ClientException(
-                  'SocketException: Connection refused (OS Error: Connection refused, errno = 111)')),
-          isFalse);
-      expect(
-          may('POST',
-              error:
-                  http.ClientException("Failed host lookup: 'api.kubus.site'")),
-          isFalse);
-    });
-
-    test(
-        'error text containing a rejection code is not an authoritative rejection',
-        () {
-      expect(
-          may('POST',
-              error: const BackendApiRequestException(
-                statusCode: 503,
-                path: '/api/x',
-                body: '{"error":"upstream NODE_NOT_WRITABLE after commit"}',
-              )),
-          isFalse);
-    });
-
-    test('authorization and conflict answers never count as availability', () {
-      for (final status in [400, 401, 403, 404, 409, 422, 429]) {
-        expect(may('POST', status: status), isFalse, reason: '$status');
-      }
-    });
-
-    test('a replay-safe write may move after any failure', () {
-      expect(may('POST', replaySafe: true, status: 504), isTrue);
-      expect(
-          may('POST', replaySafe: true, error: TimeoutException('t')), isTrue);
-    });
-  });
-
-  group('writes against two backends', () {
+  group('writes stay on the configured API', () {
     late List<String> hosts;
 
-    void twoBackends({
-      required FutureOr<http.Response> Function(http.Request) primary,
-      FutureOr<http.Response> Function(http.Request)? standby,
-    }) {
+    void oneApi(
+        {required FutureOr<http.Response> Function(http.Request) send}) {
       hosts = <String>[];
       BackendApiService().setHttpClient(MockClient((request) async {
         hosts.add(request.url.host);
-        if (request.url.host == primaryHost) return primary(request);
-        if (request.url.host == standbyHost) {
-          if (standby != null) return standby(request);
-          return _json(<String, Object?>{'success': true, 'data': {}}, 201);
-        }
-        return http.Response('unexpected host', 500);
+        return send(request);
       }));
     }
 
@@ -173,52 +75,56 @@ void main() {
       for (final status in [500, 502, 503, 504, 522, 523, 530]) {
         test('a ${entry.key} the primary answers $status for is not resent',
             () async {
-          twoBackends(primary: (_) => _json(<String, Object?>{}, status));
+          oneApi(send: (_) => _json(<String, Object?>{}, status));
           await attempt(entry.value);
           expect(hosts, <String>[primaryHost]);
         });
       }
 
       test('a ${entry.key} whose connection drops is not resent', () async {
-        twoBackends(
-            primary: (_) => throw http.ClientException('Connection closed'));
+        oneApi(send: (_) => throw http.ClientException('Connection closed'));
         await attempt(entry.value);
         expect(hosts, <String>[primaryHost]);
       });
 
       test('a ${entry.key} whose primary times out is not resent', () async {
-        twoBackends(primary: (_) => throw TimeoutException('no answer'));
+        oneApi(send: (_) => throw TimeoutException('no answer'));
         await attempt(entry.value);
         expect(hosts, <String>[primaryHost]);
       });
 
-      test('a ${entry.key} explicitly rejected before mutation moves once',
-          () async {
-        twoBackends(
-            primary: (_) => _json(<String, Object?>{
-                  'code': 'NODE_NOT_WRITABLE',
-                  'preferredWriteBaseUrl': AppConfig.standbyApiUrl,
-                }, 503));
-        await attempt(entry.value);
-        expect(hosts, <String>[primaryHost, standbyHost]);
-      });
-
       for (final status in [401, 403, 409]) {
-        test('a ${entry.key} answered $status never reaches the standby',
+        test('a ${entry.key} answered $status stays on the configured API',
             () async {
-          twoBackends(
-              primary: (_) => _json(
+          oneApi(
+              send: (_) => _json(
                   <String, Object?>{'success': false, 'error': 'no'}, status));
           await attempt(entry.value);
-          expect(hosts.where((h) => h == standbyHost), isEmpty);
+          expect(hosts, <String>[primaryHost]);
         });
       }
     }
 
+    test('an email login 503 surfaces after one request to the configured API',
+        () async {
+      BackendApiService().setAuthTokenForTesting(null);
+      oneApi(send: (_) => _json(<String, Object?>{'success': false}, 503));
+
+      await expectLater(
+        BackendApiService().loginWithEmail(
+          email: 'person@example.com',
+          password: 'Password123',
+        ),
+        throwsA(isA<BackendApiRequestException>()
+            .having((error) => error.statusCode, 'statusCode', 503)),
+      );
+      expect(hosts, <String>[primaryHost]);
+    });
+
     for (final status in [503, 504]) {
       test('a message attachment upload is not resent after a primary $status',
           () async {
-        twoBackends(primary: (_) => _json(<String, Object?>{}, status));
+        oneApi(send: (_) => _json(<String, Object?>{}, status));
         await attempt(() => BackendApiService().uploadMessageAttachment(
               'conversation-1',
               <int>[1, 2, 3, 4],
@@ -236,7 +142,7 @@ void main() {
       http.ClientException('connection reset')
     ]) {
       test('file upload never retries an ambiguous $failure', () async {
-        twoBackends(primary: (_) {
+        oneApi(send: (_) {
           if (failure is int) return _json(<String, Object?>{}, failure);
           throw failure;
         });
@@ -250,38 +156,10 @@ void main() {
       });
     }
 
-    test('an email login (replay-safe) moves to the standby after a 504',
-        () async {
-      BackendApiService().setAuthTokenForTesting(null);
-      twoBackends(
-        primary: (_) => _json(<String, Object?>{'success': false}, 504),
-        standby: (_) => _json(<String, Object?>{
-          'success': true,
-          'data': <String, Object?>{
-            'token': 'standby-token',
-            'user': <String, Object?>{
-              'id': 'user-1',
-              'email': 'person@example.com'
-            },
-          },
-        }, 200),
-      );
-      final result = await BackendApiService()
-          .loginWithEmail(email: 'person@example.com', password: 'Password123');
-      expect(result['success'], isTrue);
-      expect(hosts, <String>[primaryHost, standbyHost]);
-    });
-
     test('a wallet login cannot replay a consumed challenge after a 504',
         () async {
       BackendApiService().setAuthTokenForTesting(null);
-      twoBackends(
-        primary: (_) => _json(<String, Object?>{'success': false}, 504),
-        standby: (_) => _json(<String, Object?>{
-          'success': true,
-          'data': <String, Object?>{'token': 'standby-token'},
-        }, 200),
-      );
+      oneApi(send: (_) => _json(<String, Object?>{'success': false}, 504));
       await attempt(() => BackendApiService().loginWithWallet(
             walletAddress: 'WalletTest111111111111111111111111111111111',
             signature: 'sig',
@@ -294,17 +172,23 @@ void main() {
         'Google authorization-code exchange is never replayed after a lost response',
         () async {
       BackendApiService().setAuthTokenForTesting(null);
-      twoBackends(
-          primary: (_) => _json(<String, Object?>{'success': false}, 504));
+      oneApi(send: (_) => _json(<String, Object?>{'success': false}, 504));
       await attempt(() => BackendApiService()
           .loginWithGoogle(code: 'one-time-code', origin: 'web'));
       expect(hosts, <String>[primaryHost]);
     });
 
-    test('reads still move to the standby after a primary 504', () async {
-      twoBackends(primary: (_) => _json(<String, Object?>{}, 504));
-      await attempt(() => BackendApiService().getArtwork('artwork-1'));
-      expect(hosts, contains(standbyHost));
+    test('a read 504 stays on the primary and surfaces the outage', () async {
+      oneApi(send: (_) => _json(<String, Object?>{}, 504));
+      Object? result;
+      try {
+        result = await BackendApiService().getArtwork('artwork-1');
+      } catch (error) {
+        result = error;
+      }
+      expect(result, isA<Exception>());
+      expect(result.toString(), contains('Request failed: 504'));
+      expect(hosts, <String>[primaryHost, primaryHost]);
     });
   });
 }
