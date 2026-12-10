@@ -75,6 +75,7 @@ dependencies:
 
   # Notifications
   flutter_local_notifications: ^20.0.0
+  timezone: ^0.10.1
 
   # Web interop (replaces dart:html on web)
   web: ^1.1.1

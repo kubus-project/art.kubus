@@ -34633,14 +34633,62 @@ abstract class AppLocalizations {
   /// No description provided for @homeFollowingEventsEmptyTitle.
   ///
   /// In en, this message translates to:
-  /// **'No upcoming events'**
+  /// **'No events in this period'**
   String get homeFollowingEventsEmptyTitle;
 
   /// No description provided for @homeFollowingEventsEmptyDescription.
   ///
   /// In en, this message translates to:
-  /// **'Events from institutions you follow will appear here.'**
+  /// **'Events from institutions you follow will appear here when available.'**
   String get homeFollowingEventsEmptyDescription;
+
+  /// No description provided for @homeFollowingPeriodAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All events'**
+  String get homeFollowingPeriodAll;
+
+  /// No description provided for @homeFollowingPeriodThisWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'This week'**
+  String get homeFollowingPeriodThisWeek;
+
+  /// No description provided for @homeFollowingPeriodOpening.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening'**
+  String get homeFollowingPeriodOpening;
+
+  /// No description provided for @homeFollowingPeriodClosing.
+  ///
+  /// In en, this message translates to:
+  /// **'Closing'**
+  String get homeFollowingPeriodClosing;
+
+  /// No description provided for @homeFollowingPeriodOnNow.
+  ///
+  /// In en, this message translates to:
+  /// **'On now'**
+  String get homeFollowingPeriodOnNow;
+
+  /// No description provided for @homeFollowingPeriodToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get homeFollowingPeriodToday;
+
+  /// No description provided for @homeFollowingPeriodUpcoming.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get homeFollowingPeriodUpcoming;
+
+  /// No description provided for @homeFollowingPeriodPast.
+  ///
+  /// In en, this message translates to:
+  /// **'Past'**
+  String get homeFollowingPeriodPast;
 
   /// No description provided for @homeFollowingUnavailableTitle.
   ///
