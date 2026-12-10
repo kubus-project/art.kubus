@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:art_kubus/community/community_composer_media.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
+import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/screens/community/community_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -14,6 +15,8 @@ import 'package:art_kubus/services/socket_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 // ignore: depend_on_referenced_packages
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -123,13 +126,81 @@ void main() {
             'exp': 4102444800
           })}.sig',
     );
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/community/posts') {
+        return http.Response(
+            jsonEncode(<String, Object?>{
+              'success': true,
+              'data': <Map<String, Object?>>[
+                <String, Object?>{
+                  'id': 'qa-post-1',
+                  'timestamp': '2026-12-09T10:00:00.000Z',
+                  'content':
+                      'The light finally reached the far wall at six. Worth the wait. SAMPLE',
+                  'mediaUrls': <String>[
+                    'https://api.kubus.site/fixtures/community-field-of-light.png',
+                  ],
+                  'artwork': <String, Object?>{
+                    'id': 'qa-artwork-1',
+                    'title': 'Field of Light, Maja Novak',
+                  },
+                  'author': <String, Object?>{
+                    'walletAddress':
+                        '0x0000000000000000000000000000000000000002',
+                    'name': 'Ana Kos',
+                    'username': 'ana',
+                  },
+                  'stats': <String, Object?>{
+                    'likes': 48,
+                    'comments': 6,
+                    'shares': 3,
+                  },
+                },
+                <String, Object?>{
+                  'id': 'qa-repost-2',
+                  'postType': 'repost',
+                  'timestamp': '2026-12-09T06:00:00.000Z',
+                  'content': 'Worth the wait. SAMPLE',
+                  'mediaUrls': <String>[],
+                  'author': <String, Object?>{
+                    'walletAddress': wallet,
+                    'name': 'Luka Zupan',
+                    'username': 'luka',
+                  },
+                  'stats': <String, Object?>{'likes': 8, 'comments': 2},
+                  'originalPost': <String, Object?>{
+                    'id': 'qa-original-2',
+                    'timestamp': '2026-12-09T05:00:00.000Z',
+                    'content': 'A quiet morning at the studio.',
+                    'mediaUrls': <String>[],
+                    'author': <String, Object?>{
+                      'walletAddress':
+                          '0x0000000000000000000000000000000000000003',
+                      'name': 'Ana Kos',
+                      'username': 'ana',
+                    },
+                  },
+                },
+              ],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'});
+      }
+      return http.Response(
+          jsonEncode(<String, Object?>{
+            'success': true,
+            'data': <Object?>[],
+          }),
+          200,
+          headers: <String, String>{'content-type': 'application/json'});
+    }));
   });
   tearDown(() => BackendApiService().setAuthTokenForTesting(null));
 
   for (final scene in const [
     (
       name: 'desktop-1440-light-en',
-      size: Size(1440, 1000),
+      size: Size(1440, 1030),
       dark: false,
       lang: 'en',
       scale: 1.0
@@ -143,7 +214,7 @@ void main() {
     ),
     (
       name: 'mobile-390-light-en',
-      size: Size(390, 844),
+      size: Size(390, 1720),
       dark: false,
       lang: 'en',
       scale: 1.0
@@ -156,7 +227,7 @@ void main() {
       scale: 1.0
     ),
     (
-      name: 'mobile-390-light-en-x15',
+      name: 'mobile-390-textscale-15-light-en',
       size: Size(390, 844),
       dark: false,
       lang: 'en',
@@ -184,6 +255,32 @@ void main() {
         textScale: scene.scale,
         signedInProfile: qaOwner(),
       );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(seconds: 1)),
+      );
+      await tester.pump();
+      final loading = find.byWidgetPredicate(
+        (widget) => widget.runtimeType.toString() == 'AppLoading',
+      );
+      for (var i = 0; i < 10 && loading.evaluate().isNotEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 300)),
+        );
+        await tester.pump();
+      }
+      final mediaItems = find.byType(CommunityPostMediaCarousel);
+      final caption = find.textContaining('The light finally reached').first;
+      if (mediaItems.evaluate().isNotEmpty && caption.evaluate().isNotEmpty) {
+        expect(
+          tester.getTopLeft(mediaItems.first).dy,
+          lessThan(tester.getTopLeft(caption).dy),
+          reason: 'feed media precedes the post caption on phone and desktop',
+        );
+      }
+      // ignore: avoid_print
+      // ignore: avoid_print
+      print(
+          'Community fixture: loading=${loading.evaluate().isNotEmpty}, post=${find.textContaining('Worth the wait').evaluate().length}');
       await _shot(tester, '${scene.name}-01-feed');
 
       await tester.tap(find.byType(FloatingActionButton).first);
