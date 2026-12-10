@@ -1,0 +1,89 @@
+/// Read-only public map projection for one institution venue.
+class PublicVenueProjection {
+  const PublicVenueProjection({
+    required this.markerId,
+    required this.institutionId,
+    required this.name,
+    required this.latitude,
+    required this.longitude,
+    required this.items,
+  });
+
+  final String markerId;
+  final String institutionId;
+  final String name;
+  final double latitude;
+  final double longitude;
+  final List<PublicVenueItemProjection> items;
+
+  static PublicVenueProjection? fromJson(
+    Object? raw, {
+    required String expectedInstitutionId,
+  }) {
+    if (raw is! Map) return null;
+    final markerId = _text(raw['markerId']);
+    final institutionId = _text(raw['institutionId']);
+    final name = _text(raw['name']);
+    final lat = _coordinate(raw['lat'], min: -90, max: 90);
+    final lng = _coordinate(raw['lng'], min: -180, max: 180);
+    final roster = raw['items'];
+    if (markerId == null ||
+        !_isUuid(markerId) ||
+        institutionId != expectedInstitutionId ||
+        name == null ||
+        lat == null ||
+        lng == null ||
+        roster is! List) {
+      return null;
+    }
+    final items = <PublicVenueItemProjection>[];
+    for (final item in roster) {
+      final parsed = PublicVenueItemProjection.fromJson(item);
+      if (parsed == null) return null;
+      items.add(parsed);
+    }
+    return PublicVenueProjection(
+      markerId: markerId,
+      institutionId: institutionId!,
+      name: name,
+      latitude: lat,
+      longitude: lng,
+      items: List.unmodifiable(items),
+    );
+  }
+}
+
+class PublicVenueItemProjection {
+  const PublicVenueItemProjection({
+    required this.id,
+    required this.type,
+    required this.title,
+  });
+
+  final String id;
+  final String type;
+  final String title;
+
+  static PublicVenueItemProjection? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = _text(raw['id']);
+    final type = _text(raw['type']);
+    final title = _text(raw['title']);
+    if (id == null || type == null || title == null) return null;
+    return PublicVenueItemProjection(id: id, type: type, title: title);
+  }
+}
+
+String? _text(Object? value) =>
+    value is String && value.trim().isNotEmpty ? value.trim() : null;
+
+double? _coordinate(Object? value, {required double min, required double max}) {
+  final parsed = value is num ? value.toDouble() : null;
+  return parsed != null && parsed.isFinite && parsed >= min && parsed <= max
+      ? parsed
+      : null;
+}
+
+bool _isUuid(String value) => RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+    ).hasMatch(value);

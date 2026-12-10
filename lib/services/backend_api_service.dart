@@ -22,6 +22,7 @@ import '../models/kubus_node_models.dart';
 import '../models/community_group.dart';
 import '../models/event.dart';
 import '../models/exhibition.dart';
+import '../models/public_venue_projection.dart';
 import '../models/account_verification.dart';
 import '../models/artist_application.dart';
 import '../models/institution_claim.dart';
@@ -10347,6 +10348,37 @@ class BackendApiService
       AppConfig.debugPrint('BackendApiService.getExhibition failed: $e');
       rethrow;
     }
+  }
+
+  /// Reads the public map projection for an exact institution record.
+  /// The response is accepted only when the returned venue repeats that ID.
+  Future<PublicVenueProjection?> getPublicVenueProjection(
+    String institutionId,
+  ) async {
+    final id = institutionId.trim();
+    if (id.isEmpty) return null;
+    final uri = Uri.parse('$baseUrl/api/public-map/venues').replace(
+      queryParameters: <String, String>{'institutionId': id},
+    );
+    final response = await _get(
+      uri,
+      includeAuth: false,
+      headers: _getHeaders(includeAuth: false),
+    );
+    if (response.statusCode != 200) return null;
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) return null;
+    final data = decoded['data'];
+    if (data is! Map || data['venues'] is! List) return null;
+    final venues = (data['venues'] as List)
+        .whereType<Map>()
+        .map((venue) => PublicVenueProjection.fromJson(
+              venue,
+              expectedInstitutionId: id,
+            ))
+        .whereType<PublicVenueProjection>()
+        .toList(growable: false);
+    return venues.length == 1 ? venues.single : null;
   }
 
   /// Create exhibition
