@@ -232,6 +232,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
         radiusKm: radiusKm ?? provider.artFeedRadiusKm,
         limit: limit ?? 20,
         refresh: true,
+        loadMore: false,
       ));
     });
   }
@@ -417,7 +418,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
 
     if (!communityProvider.groupsInitialized &&
         !communityProvider.groupsLoading) {
-      await communityProvider.loadGroups();
+      await communityProvider.loadGroups(loadMore: false);
     }
 
     if (!mounted) return;
@@ -432,6 +433,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
         radiusKm: 50,
         limit: 24,
         refresh: true,
+        loadMore: false,
       );
     }
   }
@@ -476,7 +478,9 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
 
   void _refreshPlatformStats() {
     final communityProvider = context.read<CommunityHubProvider>();
-    unawaited(communityProvider.loadGroups(refresh: true));
+    unawaited(
+      communityProvider.loadGroups(refresh: true, loadMore: false),
+    );
 
     final statsProvider = context.read<StatsProvider>();
     unawaited(statsProvider.ensureSnapshot(

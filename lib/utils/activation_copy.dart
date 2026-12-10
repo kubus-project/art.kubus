@@ -26,6 +26,8 @@ class ActivationCopy {
             return l10n.activationGateSaveExhibitionTitle;
           case PendingActionTargetType.collection:
             return l10n.activationGateSaveCollectionTitle;
+          case PendingActionTargetType.institution:
+            return l10n.activationGateSaveInstitutionTitle;
           case PendingActionTargetType.post:
             return l10n.activationGateSavePostTitle;
           case PendingActionTargetType.artwork:
@@ -70,6 +72,8 @@ class ActivationCopy {
             return l10n.activationConfirmSaveExhibition;
           case PendingActionTargetType.collection:
             return l10n.activationConfirmSaveCollection;
+          case PendingActionTargetType.institution:
+            return l10n.activationConfirmSaveInstitution;
           case PendingActionTargetType.post:
             return l10n.activationConfirmSavePost;
           case PendingActionTargetType.artwork:

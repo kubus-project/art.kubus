@@ -80,9 +80,9 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     _group = widget.group;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final hub = Provider.of<CommunityHubProvider>(context, listen: false);
-      hub.loadGroupPosts(_group.id, refresh: true);
+      hub.loadGroupPosts(_group.id, refresh: true, loadMore: false);
       if (!hub.groupsInitialized) {
-        hub.loadGroups();
+        hub.loadGroups(loadMore: false);
       }
     });
   }
@@ -150,7 +150,11 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
           }
 
           return RefreshIndicator(
-            onRefresh: () => hub.loadGroupPosts(summary.id, refresh: true),
+            onRefresh: () => hub.loadGroupPosts(
+              summary.id,
+              refresh: true,
+              loadMore: false,
+            ),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(KubusSpacing.lg),
@@ -184,8 +188,11 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                           ),
                         ),
                         TextButton(
-                          onPressed: () => hub.loadGroupPosts(summary.id,
-                              refresh: posts.isEmpty),
+                          onPressed: () => hub.loadGroupPosts(
+                            summary.id,
+                            refresh: posts.isEmpty,
+                            loadMore: false,
+                          ),
                           child: Text(l10n.commonRetry),
                         ),
                       ],

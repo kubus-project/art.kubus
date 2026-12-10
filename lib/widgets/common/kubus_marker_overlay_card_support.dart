@@ -1,10 +1,7 @@
 part of 'kubus_marker_overlay_card.dart';
 
 class _CardTapArea extends StatelessWidget {
-  const _CardTapArea({
-    required this.child,
-    required this.onTap,
-  });
+  const _CardTapArea({required this.child, required this.onTap});
 
   final Widget child;
   final VoidCallback? onTap;
@@ -47,9 +44,7 @@ class _OverlayIconButton extends StatelessWidget {
       borderRadius: radius,
       tintBase: scheme.surface,
       padding: EdgeInsets.zero,
-      border: Border.all(
-        color: scheme.outlineVariant.withValues(alpha: 0.35),
-      ),
+      border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.35)),
       boxShadow: [
         BoxShadow(
           color: scheme.shadow.withValues(alpha: 0.12),
@@ -60,9 +55,7 @@ class _OverlayIconButton extends StatelessWidget {
       child: SizedBox(
         width: 34,
         height: 34,
-        child: Center(
-          child: Icon(icon, size: 16, color: scheme.onSurface),
-        ),
+        child: Center(child: Icon(icon, size: 16, color: scheme.onSurface)),
       ),
     );
 
@@ -208,16 +201,39 @@ class _OverlayActionButton extends StatelessWidget {
       return content;
     }
 
+    if (spec.semanticsContainer) {
+      final label = (spec.semanticsLabel ?? '').isNotEmpty
+          ? spec.semanticsLabel!
+          : spec.label;
+      return Semantics(
+        container: true,
+        label: label,
+        button: true,
+        enabled: spec.onTap != null,
+        onTap: spec.onTap,
+        child: Tooltip(
+          message: spec.tooltip ?? '',
+          excludeFromSemantics: true,
+          child: ExcludeSemantics(child: content),
+        ),
+      );
+    }
+
     Widget wrapped = content;
     if ((spec.semanticsLabel ?? '').isNotEmpty) {
       wrapped = Semantics(
+        container: spec.semanticsContainer,
         label: spec.semanticsLabel,
         button: true,
         child: wrapped,
       );
     }
     if ((spec.tooltip ?? '').isNotEmpty) {
-      wrapped = Tooltip(message: spec.tooltip!, child: wrapped);
+      wrapped = Tooltip(
+        message: spec.tooltip!,
+        excludeFromSemantics: spec.semanticsContainer,
+        child: wrapped,
+      );
     }
     return wrapped;
   }
@@ -297,47 +313,44 @@ class _OverlayPager extends StatelessWidget {
           onTap: onPrevious,
           color: effectiveArrowColor,
         ),
-        ...List.generate(
-          count,
-          (dotIndex) {
-            final isActive = index == dotIndex;
-            final dot = AnimatedContainer(
-              duration: animationTheme.short,
-              curve: animationTheme.defaultCurve,
-              width: isActive ? 11 : 5,
-              height: 5,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(3),
-                color: isActive
-                    ? accent.withValues(alpha: 0.92)
-                    : inactiveColor.withValues(alpha: 0.8),
-              ),
-            );
+        ...List.generate(count, (dotIndex) {
+          final isActive = index == dotIndex;
+          final dot = AnimatedContainer(
+            duration: animationTheme.short,
+            curve: animationTheme.defaultCurve,
+            width: isActive ? 11 : 5,
+            height: 5,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(3),
+              color: isActive
+                  ? accent.withValues(alpha: 0.92)
+                  : inactiveColor.withValues(alpha: 0.8),
+            ),
+          );
 
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xxs),
-              child: onSelectIndex == null
-                  ? dot
-                  : Semantics(
-                      label: '${dotIndex + 1}/$count',
-                      button: true,
-                      selected: isActive,
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        child: InkWell(
-                          onTap: () => onSelectIndex!(dotIndex),
-                          borderRadius: BorderRadius.circular(KubusRadius.sm),
-                          child: SizedBox(
-                            width: 18,
-                            height: MarkerOverlayCardMetrics.touchTargetHeight,
-                            child: Center(child: dot),
-                          ),
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xxs),
+            child: onSelectIndex == null
+                ? dot
+                : Semantics(
+                    label: '${dotIndex + 1}/$count',
+                    button: true,
+                    selected: isActive,
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: InkWell(
+                        onTap: () => onSelectIndex!(dotIndex),
+                        borderRadius: BorderRadius.circular(KubusRadius.sm),
+                        child: SizedBox(
+                          width: 18,
+                          height: MarkerOverlayCardMetrics.touchTargetHeight,
+                          child: Center(child: dot),
                         ),
                       ),
                     ),
-            );
-          },
-        ),
+                  ),
+          );
+        }),
         _buildArrow(
           context,
           icon: Icons.chevron_right,

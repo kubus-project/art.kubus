@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/providers/community_subject_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
@@ -57,12 +59,19 @@ Map<String, Object?> _postPayload(int index, {bool withVideo = false}) =>
 void _mockHistory(
     {bool failSecondPage = false,
     bool withVideo = false,
-    List<int>? pagesAsked}) {
+    int secondPageCount = 1,
+    List<int>? pagesAsked,
+    Completer<void>? refreshedPageGate}) {
+  var pageOneRequestCount = 0;
   BackendApiService().setHttpClient(MockClient((request) async {
     if (request.url.path == '/api/community/posts') {
       final page = int.parse(request.url.queryParameters['page'] ?? '1');
       pagesAsked?.add(page);
       if (page == 1) {
+        pageOneRequestCount++;
+        if (pageOneRequestCount > 1 && refreshedPageGate != null) {
+          await refreshedPageGate.future;
+        }
         return _json(<String, Object?>{
           'data': List<Object?>.generate(
               20, (i) => _postPayload(i + 1, withVideo: withVideo && i == 0)),
@@ -70,7 +79,10 @@ void _mockHistory(
       }
       if (failSecondPage) return http.Response('boom', 500);
       return _json(<String, Object?>{
-        'data': <Object?>[_postPayload(21)],
+        'data': List<Object?>.generate(
+          secondPageCount,
+          (index) => _postPayload(21 + index),
+        ),
       });
     }
     return http.Response('{}', 400);
@@ -96,7 +108,7 @@ Future<void> _pumpPostsScreen(
       providers: [
         ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
         ChangeNotifierProvider<SavedItemsProvider>(
-            create: (_) => SavedItemsProvider()),
+            create: (_) => _ScreenSavedItemsProvider()),
         ChangeNotifierProvider<CommunityInteractionsProvider>(
             create: (_) => CommunityInteractionsProvider()),
         ChangeNotifierProvider<CommunitySubjectProvider>(
@@ -164,6 +176,51 @@ void main() {
   });
 
   testWidgets(
+      'scrolling to the end during refresh loads page two without another scroll',
+      (tester) async {
+    final refreshedPageGate = Completer<void>();
+    final pages = <int>[];
+    addTearDown(SocketService().disconnect);
+    _mockHistory(
+      pagesAsked: pages,
+      refreshedPageGate: refreshedPageGate,
+      secondPageCount: 20,
+    );
+    await _pumpPostsScreen(
+      tester,
+      embedded: false,
+      size: const Size(390, 680),
+    );
+    expect(pages, <int>[1]);
+
+    final refreshIndicator =
+        tester.widget<RefreshIndicator>(find.byType(RefreshIndicator));
+    final refresh = refreshIndicator.onRefresh();
+    var refreshCompleted = false;
+    unawaited(refresh.then((_) => refreshCompleted = true));
+    await tester.pump();
+    expect(pages, <int>[1, 1]);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -20000));
+    await tester.pump();
+    expect(pages, <int>[1, 1]);
+
+    refreshedPageGate.complete();
+    for (var attempt = 0; attempt < 30 && !refreshCompleted; attempt++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(refreshCompleted, isTrue);
+    expect(pages.take(3), <int>[1, 1, 2]);
+    expect(find.textContaining('History post number 21'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 7));
+    SocketService().disconnect();
+    await tester.pump(const Duration(seconds: 21));
+  });
+
+  testWidgets(
       'View all posts in the desktop shell: one title, one Back, shell pop',
       (tester) async {
     _mockHistory();
@@ -226,4 +283,9 @@ void main() {
     expect(frameSize.height, lessThanOrEqualTo(usableHeight));
     expect(tester.takeException(), isNull);
   });
+}
+
+class _ScreenSavedItemsProvider extends SavedItemsProvider {
+  @override
+  Future<void> reconcileVisibleItems(Iterable<SavedItemRecord> items) async {}
 }
