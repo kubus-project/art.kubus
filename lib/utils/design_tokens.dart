@@ -42,6 +42,8 @@ class KubusProductPalette {
   static const Color successDark = Color(0xFF70C58B);
   static const Color warningLight = Color(0xFF805700);
   static const Color warningDark = Color(0xFFFFC45B);
+  static const Color appMemberLight = Color(0xFF92278F);
+  static const Color appMemberDark = Color(0xFFC77DD0);
   static const Color focusLight = activeLight;
   static const Color focusDark = activeDark;
 }

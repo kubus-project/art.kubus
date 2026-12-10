@@ -3009,6 +3009,9 @@ abstract class AppLocalizations {
   /// **'Following'**
   String get commonFollowing;
 
+  /// Stops following an institution from Home.
+  String get homeInstitutionUnfollow;
+
   /// No description provided for @onboardingFlowTitle.
   ///
   /// In en, this message translates to:
@@ -34587,6 +34590,28 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove this model and any uploaded parts from the private draft?'**
   String get spatialDraftUploadRemoveBody;
+
+  String get homeFollowingPostsSectionTitle;
+
+  String get homeFollowingTitle;
+
+  String get homeFollowingEventsSectionTitle;
+
+  String get homeFollowingGuestDescription;
+
+  String get homeFollowingPostsEmptyTitle;
+
+  String get homeFollowingPostsEmptyDescription;
+
+  String get homeFollowingEventsEmptyTitle;
+
+  String get homeFollowingEventsEmptyDescription;
+
+  String get homeFollowingUnavailableTitle;
+
+  String get homeFollowingUnavailableDescription;
+
+  String get homeFollowingHiddenEventsDescription;
 }
 
 class _AppLocalizationsDelegate

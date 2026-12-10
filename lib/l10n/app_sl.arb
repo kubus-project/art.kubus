@@ -669,6 +669,7 @@
   "commonEnable": "Omogoči",
   "commonFollow": "Sledi",
   "commonFollowing": "Slediš",
+  "homeInstitutionUnfollow": "Prenehaj slediti",
   "onboardingFlowTitle": "Hitra nastavitev",
   "onboardingFlowWelcomeTitle": "art.kubus je odprta umetniška platforma.",
   "onboardingFlowWelcomeBody": "Začni z umetnostjo, kraji in skupnostjo. Nastavitev računa in orodja denarnice lahko počakajo.",
@@ -8361,5 +8362,16 @@
   "spatialDraftUploadChoose": "Izberi datoteko in jo naloži",
   "spatialDraftUploadResume": "Izberi isto datoteko",
   "spatialDraftUploadRemoveTitle": "Odstrani zasebni osnutek",
-  "spatialDraftUploadRemoveBody": "Želiš iz zasebnega osnutka odstraniti model in vse že naložene dele?"
+  "spatialDraftUploadRemoveBody": "Želiš iz zasebnega osnutka odstraniti model in vse že naložene dele?",
+  "homeFollowingPostsSectionTitle": "Novo od oseb, ki jim slediš",
+  "homeFollowingTitle": "Sledim",
+  "homeFollowingEventsSectionTitle": "Dogodki ustanov, ki jim slediš",
+  "homeFollowingGuestDescription": "Prijavi se za ogled objav in dogodkov oseb ter ustanov, ki jim slediš.",
+  "homeFollowingPostsEmptyTitle": "Ni objav ustvarjalcev, ki jim slediš",
+  "homeFollowingPostsEmptyDescription": "Sledi umetnikom in ustvarjalcem, da se njihove objave prikažejo tukaj.",
+  "homeFollowingEventsEmptyTitle": "Ni prihajajočih dogodkov",
+  "homeFollowingEventsEmptyDescription": "Tukaj bodo prikazani dogodki ustanov, ki jim slediš.",
+  "homeFollowingUnavailableTitle": "Spremljam ni bilo mogoče naložiti",
+  "homeFollowingUnavailableDescription": "Preveri povezavo in poskusi znova.",
+  "homeFollowingHiddenEventsDescription": "Dogodki ustanov trenutno niso na voljo."
 }

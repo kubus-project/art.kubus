@@ -565,15 +565,25 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
 
     if (posts.isEmpty) {
       final hasQuery = _communitySearchController.state.query.trim().isNotEmpty;
+      if (!hasQuery) {
+        return ListView(
+          padding: const EdgeInsets.all(KubusSpacing.lg),
+          children: [
+            const FollowedInstitutionEventsFeed(),
+            _buildEmptyState(
+              themeProvider,
+              Icons.people_outline,
+              l10n.desktopCommunityEmptyFollowingTitle,
+              l10n.desktopCommunityEmptyFollowingBody,
+            ),
+          ],
+        );
+      }
       return _buildEmptyState(
         themeProvider,
         Icons.people_outline,
-        !hasQuery
-            ? l10n.desktopCommunityEmptyFollowingTitle
-            : l10n.desktopCommunityEmptySearchTitle,
-        !hasQuery
-            ? l10n.desktopCommunityEmptyFollowingBody
-            : l10n.desktopCommunityEmptySearchBody,
+        l10n.desktopCommunityEmptySearchTitle,
+        l10n.desktopCommunityEmptySearchBody,
       );
     }
 
@@ -582,9 +592,12 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       color: themeProvider.accentColor,
       child: ListView.builder(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        itemCount: posts.length,
-        itemBuilder: (context, index) =>
-            _buildPostCard(posts[index], themeProvider),
+        itemCount: posts.length + 1,
+        itemBuilder: (context, index) => index == 0
+            ? (_communitySearchController.state.query.trim().isEmpty
+                ? const FollowedInstitutionEventsFeed()
+                : const SizedBox.shrink())
+            : _buildPostCard(posts[index - 1], themeProvider),
       ),
     );
   }

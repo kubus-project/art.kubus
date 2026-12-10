@@ -1682,6 +1682,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonFollowing => 'Slediš';
 
   @override
+  String get homeInstitutionUnfollow => 'Prenehaj slediti';
+
+  @override
   String get onboardingFlowTitle => 'Hitra nastavitev';
 
   @override
@@ -20164,4 +20167,45 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get spatialDraftUploadRemoveBody =>
       'Želiš iz zasebnega osnutka odstraniti model in vse že naložene dele?';
+
+  @override
+  String get homeFollowingPostsSectionTitle => 'Novo od oseb, ki jim slediš';
+
+  @override
+  String get homeFollowingTitle => 'Sledim';
+
+  @override
+  String get homeFollowingEventsSectionTitle =>
+      'Dogodki ustanov, ki jim slediš';
+
+  @override
+  String get homeFollowingGuestDescription =>
+      'Prijavi se za ogled objav in dogodkov oseb ter ustanov, ki jim slediš.';
+
+  @override
+  String get homeFollowingPostsEmptyTitle =>
+      'Ni objav ustvarjalcev, ki jim slediš';
+
+  @override
+  String get homeFollowingPostsEmptyDescription =>
+      'Sledi umetnikom in ustvarjalcem, da se njihove objave prikažejo tukaj.';
+
+  @override
+  String get homeFollowingEventsEmptyTitle => 'Ni prihajajočih dogodkov';
+
+  @override
+  String get homeFollowingEventsEmptyDescription =>
+      'Tukaj bodo prikazani dogodki ustanov, ki jim slediš.';
+
+  @override
+  String get homeFollowingUnavailableTitle =>
+      'Spremljam ni bilo mogoče naložiti';
+
+  @override
+  String get homeFollowingUnavailableDescription =>
+      'Preveri povezavo in poskusi znova.';
+
+  @override
+  String get homeFollowingHiddenEventsDescription =>
+      'Dogodki ustanov trenutno niso na voljo.';
 }

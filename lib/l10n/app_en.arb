@@ -672,6 +672,7 @@
   "commonEnable": "Enable",
   "commonFollow": "Follow",
   "commonFollowing": "Following",
+  "homeInstitutionUnfollow": "Unfollow",
   "onboardingFlowTitle": "Your quick setup",
   "onboardingFlowWelcomeTitle": "art.kubus is an open art platform.",
   "onboardingFlowWelcomeBody": "Start with art, places, and community. Account setup and wallet tools can wait.",
@@ -8530,5 +8531,16 @@
   "spatialDraftUploadChoose": "Choose and upload",
   "spatialDraftUploadResume": "Choose the same file",
   "spatialDraftUploadRemoveTitle": "Remove private draft",
-  "spatialDraftUploadRemoveBody": "Remove this model and any uploaded parts from the private draft?"
+  "spatialDraftUploadRemoveBody": "Remove this model and any uploaded parts from the private draft?",
+  "homeFollowingPostsSectionTitle": "New from people you follow",
+  "homeFollowingTitle": "Follow",
+  "homeFollowingEventsSectionTitle": "Events from institutions you follow",
+  "homeFollowingGuestDescription": "Sign in to see posts and events from people and institutions you follow.",
+  "homeFollowingPostsEmptyTitle": "No posts from followed creators",
+  "homeFollowingPostsEmptyDescription": "Follow artists and creators to see their updates here.",
+  "homeFollowingEventsEmptyTitle": "No upcoming events",
+  "homeFollowingEventsEmptyDescription": "Events from institutions you follow will appear here.",
+  "homeFollowingUnavailableTitle": "Following could not load",
+  "homeFollowingUnavailableDescription": "Check your connection and try again.",
+  "homeFollowingHiddenEventsDescription": "Institution events are not available right now."
 }
