@@ -2180,10 +2180,11 @@ class _ProgramEventCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     String? dateLabel;
-    if (event.startsAt != null) {
+    final date = event.startSchedule?.forDisplay(event.scheduleLocation);
+    if (date != null) {
       dateLabel = MaterialLocalizations.of(
         context,
-      ).formatMediumDate(event.startsAt!.toLocal());
+      ).formatMediumDate(date);
     }
     final location = (event.locationName ?? '').trim();
     final statusLabel = (event.status ?? '').trim().toLowerCase() == 'published'

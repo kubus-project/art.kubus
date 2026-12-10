@@ -626,6 +626,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonSave => 'Shrani';
 
   @override
+  String get eventAddToCalendar => 'Dodaj v koledar';
+
+  @override
   String get commonSavedToast => 'Shranjeno';
 
   @override
@@ -8441,6 +8444,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get eventCreatorEndTimeAfterStartToast =>
       'Končni čas mora biti po začetnem času';
+
+  @override
+  String get eventCreatorUnresolvedVenueTime =>
+      'Izberi drug čas. Takrat se na prizorišču prestavi ura.';
 
   @override
   String get eventCreatorEventUpdatedTitle => 'Dogodek posodobljen';
