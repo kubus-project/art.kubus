@@ -33,8 +33,10 @@ import '../../services/share/share_types.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/map_navigation.dart';
+import '../../utils/institution_navigation.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/programme_cover_fallback.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../widgets/collaboration_panel.dart';
@@ -790,6 +792,14 @@ class _EventDetailsCard extends StatelessWidget {
           _fmtDate(schedule.forDisplay(scheduleZone)),
     ].join(' • ');
     final venue = event.venue;
+    final venueInstitutionId = event.hasVerifiedVenue
+        ? event.locationProvenance?.institutionId ?? venue?.id
+        : venue?.id;
+    final institutionId = venueInstitutionId != null &&
+            InstitutionNavigation.looksLikeInstitutionRecordId(
+                venueInstitutionId)
+        ? venueInstitutionId
+        : null;
     final location = [
       venue?.name ?? event.locationName?.trim(),
       venue?.city ?? event.city?.trim(),
@@ -845,7 +855,13 @@ class _EventDetailsCard extends StatelessWidget {
               ),
             ),
           )
-        : null;
+        : ClipRRect(
+            key: const ValueKey<String>('public-event-cover'),
+            child: AspectRatio(
+              aspectRatio: publicDesktopLayout ? 0.6 : 0.93,
+              child: const ProgrammeCoverFallback(),
+            ),
+          );
 
     // Identity reads as open typography on the page; only the practical
     // metadata sits in a calm card below it.
@@ -960,6 +976,7 @@ class _EventDetailsCard extends StatelessWidget {
             address: placeAddress,
             verified: event.hasVerifiedVenue,
             mapAction: mapAction,
+            institutionId: institutionId,
           ),
         ],
       ],
@@ -1047,7 +1064,7 @@ class _EventDetailsCard extends StatelessWidget {
       ],
     );
 
-    if (publicDesktopLayout && coverBlock != null) {
+    if (publicDesktopLayout) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1061,10 +1078,8 @@ class _EventDetailsCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (coverBlock != null) ...[
-          coverBlock,
-          const SizedBox(height: DetailSpacing.heroGap),
-        ],
+        coverBlock,
+        const SizedBox(height: DetailSpacing.heroGap),
         buildIdentityBlock(),
         const SizedBox(height: DetailSpacing.heroGap),
         overviewCard,
@@ -1219,12 +1234,14 @@ class _PublicEventPlaceRow extends StatelessWidget {
     required this.name,
     required this.address,
     required this.verified,
+    this.institutionId,
     this.mapAction,
   });
 
   final String name;
   final String address;
   final bool verified;
+  final String? institutionId;
   final DetailSecondaryAction? mapAction;
 
   @override
@@ -1256,6 +1273,23 @@ class _PublicEventPlaceRow extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
+                ),
+              if (institutionId != null)
+                TextButton.icon(
+                  key: const ValueKey<String>('event-open-institution'),
+                  onPressed: () => InstitutionNavigation.open(
+                    context,
+                    institutionId: institutionId!,
+                    title: name,
+                    recordOnly: true,
+                  ),
+                  icon: const Icon(Icons.account_balance_outlined, size: 18),
+                  label: Text(AppLocalizations.of(context)!.commonInstitution),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    alignment: Alignment.centerLeft,
+                    minimumSize: const Size(44, 44),
+                  ),
                 ),
             ],
           ),

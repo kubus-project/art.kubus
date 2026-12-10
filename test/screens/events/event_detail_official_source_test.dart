@@ -14,6 +14,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
+import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
 import 'package:flutter/material.dart';
@@ -484,8 +485,7 @@ void main() {
         findsOneWidget);
     expect(find.byKey(const ValueKey<String>('public-event-time-range')),
         findsOneWidget);
-    expect(
-        find.byKey(const ValueKey<String>('public-event-cover')), findsNothing);
+    expect(find.byType(ProgrammeCoverFallback), findsOneWidget);
     expect(
       tester
           .widget<Text>(
@@ -541,7 +541,7 @@ void main() {
     expect(detailScroll, findsWidgets);
     await tester.drag(
       find.byKey(const ValueKey<String>('public-event-title')),
-      const Offset(0, -320),
+      const Offset(0, -700),
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(source);
@@ -701,7 +701,11 @@ void main() {
     expect(find.text(_credit), findsNothing);
     final navigator = Navigator.of(context);
     final previousPushCount = observer.pushed.length;
-    await tester.ensureVisible(map);
+    await tester.drag(
+      find.byKey(const ValueKey<String>('public-event-title')),
+      const Offset(0, -440),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(map);
     expect(observer.pushed, hasLength(previousPushCount + 1));
     final route = observer.pushed.last;
