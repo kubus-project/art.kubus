@@ -102,6 +102,7 @@ http.Response _jsonResponse(Map<String, Object?> body, [int status = 200]) =>
 List<Uri> _installProgrammeFixture(
   Map<String, Object?> event, {
   Future<http.Response>? detailResponse,
+  Future<http.Response>? otherDetailResponse,
   List<Map<String, Object?>> linkedExhibitions = const [],
   List<Map<String, Object?>> ownExhibitions = const [],
 }) {
@@ -111,6 +112,10 @@ List<Uri> _installProgrammeFixture(
     requests.add(request.url);
     if (request.url.path == '/api/events/event-1' && detailResponse != null) {
       return detailResponse;
+    }
+    if (request.url.path == '/api/events/other' &&
+        otherDetailResponse != null) {
+      return otherDetailResponse;
     }
     if (request.url.path == '/api/exhibitions' &&
         request.url.queryParameters['mine'] == 'true' &&
@@ -246,6 +251,18 @@ void main() {
     expect(midnightRoundTrip.startsAtHasTime, isTrue);
     expect(midnightRoundTrip.startsAt, DateTime.utc(2026, 12, 17));
     expect(KubusEvent.fromJson(event.toJson()).endsAtHasTime, isFalse);
+    final renamed = KubusEvent.fromJson({
+      'id': event.id,
+      'title': 'Updated programme',
+    }).mergePublicSummary(event);
+    expect(renamed.startsAtHasTime, isFalse);
+    expect(renamed.endsAtHasTime, isFalse);
+    final newTime = KubusEvent.fromJson({
+      'id': event.id,
+      'starts_at': '2026-12-17T00:00:00Z',
+    }).mergePublicSummary(renamed);
+    expect(newTime.startsAtHasTime, isTrue);
+    expect(newTime.endsAtHasTime, isFalse);
   });
 
   test('verified venue credit does not imply a missing licence', () {
@@ -271,6 +288,35 @@ void main() {
     expect(source.licenseUrl, isNull);
   });
 
+  test(
+      'a sparse public revision preserves omitted detail and clears supplied nulls',
+      () {
+    final old = KubusEvent.fromJson({
+      ..._event,
+      'description': 'Detail-only notes',
+      'myRole': 'editor',
+      'host': {'id': 'host-1', 'displayName': 'Curator'},
+    });
+    final changed = KubusEvent.fromJson({
+      'id': old.id,
+      'title': 'A different date',
+      'starts_at': null,
+      'scheduleStatus': 'postponed',
+      'venue': null,
+      'locationProvenance': null,
+      'my_role': null,
+    }).mergePublicSummary(old);
+    expect(changed.title, 'A different date');
+    expect(changed.scheduleStatus, 'postponed');
+    expect(changed.startsAt, isNull);
+    expect(changed.venue, isNull);
+    expect(changed.locationProvenance, isNull);
+    expect(changed.sourceAttribution?.sourceUrl, Uri.parse(_sourceUrl));
+    expect(changed.description, 'Detail-only notes');
+    expect(changed.myRole, 'editor');
+    expect(changed.host?.displayName, 'Curator');
+  });
+
   testWidgets('programme opens the singleton and links to the official source',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
@@ -287,7 +333,9 @@ void main() {
         '/api/institutions/venue-1/events' => {
             'success': true,
             'institution': _venue,
-            'events': [_event],
+            'events': [
+              {..._event, 'scheduleStatus': 'postponed'}
+            ],
             'pagination': {'hasMore': false},
           },
         '/api/events/event-1' => {
@@ -295,6 +343,7 @@ void main() {
             'data': {
               'event': {
                 ..._event,
+                'scheduleStatus': 'cancelled',
                 'sourceAttribution': {
                   'label': 'Museum programme',
                   'sourceUrl': _sourceUrl,
@@ -346,6 +395,7 @@ void main() {
       final date = DateFormat.MMMd('sl').format(DateTime(2026, 12, 18));
       expect(find.text(date), findsOneWidget);
       expect(find.text('Test Museum'), findsOneWidget);
+      expect(find.text('Prestavljen'), findsOneWidget);
       await tester.tap(find.text(_title));
       await tester.pump();
 
@@ -434,6 +484,8 @@ void main() {
     );
     expect(find.text(l10n.eventDetailScheduleTimeZone('Europe/Ljubljana')),
         findsOneWidget);
+    expect(find.text('Odpovedan'), findsOneWidget);
+    expect(find.text(l10n.commonPublished), findsNothing);
     expect(find.text('Preverjeno prizorišče · Test Museum'), findsOneWidget);
     expect(find.text(_credit), findsOneWidget);
     expect(find.text('ODbL-1.0'), findsOneWidget);
@@ -459,6 +511,8 @@ void main() {
     }
     expect(find.byType(EventDetailScreen), findsNothing);
     expect(find.byType(InstitutionProgramme), findsOneWidget);
+    expect(find.text('Odpovedan'), findsOneWidget);
+    expect(find.text('Prestavljen'), findsNothing);
   });
 
   testWidgets(
@@ -621,7 +675,12 @@ void main() {
   ]) {
     testWidgets('programme detail distinguishes $label on the same local day',
         (tester) async {
-      _installProgrammeFixture({..._event, 'startsAt': startsAt});
+      _installProgrammeFixture({
+        ..._event,
+        'startsAt': startsAt,
+        if (!hasTime) 'scheduleStatus': null,
+        if (!hasTime) 'sourceAttribution': {'label': 'Museum archive'},
+      });
       await _mountProgrammeOnPhone(tester);
       await _openProgrammeDetail(tester);
 
@@ -636,6 +695,20 @@ void main() {
       expect(time, hasTime ? findsOneWidget : findsNothing);
       expect(zone, hasTime ? findsOneWidget : findsNothing);
       if (hasTime) expect(tester.widget<Text>(time).data, '00:00');
+      if (!hasTime) {
+        expect(find.text(l10n.eventScheduleStatus('scheduled')), findsNothing);
+        final label =
+            find.text(l10n.eventDetailOfficialSource('Museum archive'));
+        expect(label, findsOneWidget);
+        expect(
+            find.ancestor(
+                of: label,
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Semantics && widget.properties.link == true,
+                )),
+            findsNothing);
+      }
     });
   }
 
@@ -711,8 +784,10 @@ void main() {
   testWidgets('public singleton 404 removes the passed programme preview',
       (tester) async {
     final response = Completer<http.Response>();
-    final requests =
-        _installProgrammeFixture(_event, detailResponse: response.future);
+    final otherResponse = Completer<http.Response>();
+    final requests = _installProgrammeFixture(_event,
+        detailResponse: response.future,
+        otherDetailResponse: otherResponse.future);
     await _mountProgrammeOnPhone(tester);
     await _openProgrammeDetail(tester, requireHydration: false);
 
@@ -725,6 +800,9 @@ void main() {
     expect(requests.where((uri) => uri.path == '/api/events/event-1'),
         hasLength(1));
 
+    // A read for another ID must not keep this confirmed missing event visible.
+    final events = tester.element(_detail).read<EventsProvider>();
+    final otherLoad = events.fetchEvent('other', force: true);
     response
         .complete(_jsonResponse({'success': false, 'error': 'Not found'}, 404));
     await _pumpUntil(tester, () => unavailable.evaluate().length == 1,
@@ -734,6 +812,19 @@ void main() {
     expect(title, findsNothing);
     expect(find.text('Official source · museum.example'), findsNothing);
     expect(find.byKey(const ValueKey<String>('event-open-map')), findsNothing);
+    expect(events.isDetailLoading, isTrue);
+    otherResponse.complete(_jsonResponse({
+      'success': true,
+      'data': {
+        'event': {
+          'id': 'other',
+          'title': 'Another event',
+          'status': 'published'
+        }
+      }
+    }));
+    await otherLoad;
+    await tester.pump();
   });
 
   testWidgets('desktop hosted detail reads the singleton and keeps actions',
@@ -791,6 +882,8 @@ void main() {
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(detail),
     );
     final l10n = AppLocalizations.of(detail)!;
+    expect(find.text(l10n.eventScheduleStatus('scheduled')), findsOneWidget);
+    expect(find.text(l10n.commonPublished), findsOneWidget);
     expect(find.text('$date · $time'), findsOneWidget);
     expect(find.text('Official source · museum.example'), findsOneWidget);
     expect(find.text('Verified venue · Test Museum'), findsOneWidget);
