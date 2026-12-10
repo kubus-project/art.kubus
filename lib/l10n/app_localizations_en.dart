@@ -625,6 +625,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonSave => 'Save';
 
   @override
+  String get eventAddToCalendar => 'Add to calendar';
+
+  @override
   String get commonSavedToast => 'Saved';
 
   @override
@@ -8377,6 +8380,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get eventCreatorEndTimeAfterStartToast =>
       'End time must be after start time';
+
+  @override
+  String get eventCreatorUnresolvedVenueTime =>
+      'Choose a different time. The venue’s clocks change around this time.';
 
   @override
   String get eventCreatorEventUpdatedTitle => 'Event updated';

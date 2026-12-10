@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:timezone/timezone.dart' as tz;
 
 import '../../../l10n/app_localizations.dart';
 import '../../../models/event.dart';
@@ -90,6 +89,7 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
                       builder: (_) => EventDetailScreen(
                         eventId: event.id,
                         initialEvent: event,
+                        programmePresentation: true,
                       ),
                     ),
                   ),
@@ -102,7 +102,8 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
                       children: [
                         SizedBox(
                           width: 68,
-                          child: switch (_programmeDate(event)) {
+                          child: switch (event.startSchedule
+                              ?.forDisplay(event.scheduleLocation)) {
                             final date? => Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -196,13 +197,5 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
         ],
       ),
     );
-  }
-
-  DateTime? _programmeDate(KubusEvent event) {
-    final start = event.startsAt;
-    if (start == null) return null;
-    final zone = event.scheduleLocation;
-    if (zone != null && start.isUtc) return tz.TZDateTime.from(start, zone);
-    return start.toLocal();
   }
 }

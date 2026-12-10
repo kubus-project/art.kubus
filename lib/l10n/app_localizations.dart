@@ -1131,6 +1131,12 @@ abstract class AppLocalizations {
   /// **'Save'**
   String get commonSave;
 
+  /// No description provided for @eventAddToCalendar.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to calendar'**
+  String get eventAddToCalendar;
+
   /// No description provided for @commonSavedToast.
   ///
   /// In en, this message translates to:
@@ -14652,6 +14658,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'End time must be after start time'**
   String get eventCreatorEndTimeAfterStartToast;
+
+  /// No description provided for @eventCreatorUnresolvedVenueTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a different time. The venue’s clocks change around this time.'**
+  String get eventCreatorUnresolvedVenueTime;
 
   /// No description provided for @eventCreatorEventUpdatedTitle.
   ///

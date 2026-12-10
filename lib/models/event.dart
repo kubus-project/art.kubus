@@ -50,6 +50,82 @@ DateTime? _parseDateTime(dynamic value) {
   return DateTime.tryParse(str);
 }
 
+bool _dateValueHasTime(dynamic value) =>
+    value is DateTime ||
+    value is String && RegExp(r'[Tt ]\d{2}').hasMatch(value);
+
+/// A civil date or clock time stays independent of the device zone. UTC is
+/// used to store its components; only an explicit source offset is an instant.
+class EventScheduleTime {
+  const EventScheduleTime._(this.value, this.isInstant);
+
+  EventScheduleTime.civil(DateTime day,
+      {required int hour, required int minute})
+      : this._(DateTime.utc(day.year, day.month, day.day, hour, minute), false);
+
+  final DateTime value;
+  final bool isInstant;
+
+  static final _civil = RegExp(
+    r'^([+-]?\d{4,6})-?(\d{2})-?(\d{2})(?:[Tt ](\d{2})(?::?(\d{2}))?(?::?(\d{2})(?:[.,]\d+)?)?)?$',
+  );
+
+  static EventScheduleTime? _from(DateTime? parsed, String? raw, bool hasTime) {
+    final match = raw == null ? null : _civil.firstMatch(raw);
+    if (match != null) {
+      final civil = DateTime.tryParse(hasTime ? '${raw}Z' : '${raw}T00:00Z');
+      if (civil == null ||
+          civil.year != int.parse(match[1]!) ||
+          civil.month != int.parse(match[2]!) ||
+          civil.day != int.parse(match[3]!) ||
+          civil.hour != int.parse(match[4] ?? '0') ||
+          civil.minute != int.parse(match[5] ?? '0') ||
+          civil.second != int.parse(match[6] ?? '0')) {
+        return null;
+      }
+      return EventScheduleTime._(civil, false);
+    }
+    if (parsed == null) return null;
+    if (hasTime && parsed.isUtc) return EventScheduleTime._(parsed, true);
+    if (raw != null) return null;
+    return EventScheduleTime._(
+        DateTime.utc(
+            parsed.year,
+            parsed.month,
+            parsed.day,
+            parsed.hour,
+            parsed.minute,
+            parsed.second,
+            parsed.millisecond,
+            parsed.microsecond),
+        false);
+  }
+
+  DateTime forDisplay(tz.Location? zone) {
+    if (!isInstant) return value;
+    return zone == null ? value.toLocal() : tz.TZDateTime.from(value, zone);
+  }
+
+  /// UTC when a zone or offset was supplied, otherwise the floating clock.
+  /// A gap has no matching offset; a fold has more than one.
+  DateTime? resolve(tz.Location? zone) {
+    if (isInstant || zone == null) return value;
+    final wall = value.microsecondsSinceEpoch;
+    DateTime? match;
+    for (final offset in zone.zones.map((item) => item.offset).toSet()) {
+      final candidate = DateTime.fromMicrosecondsSinceEpoch(
+          wall - offset * Duration.microsecondsPerMillisecond,
+          isUtc: true);
+      if (zone.timeZone(candidate.millisecondsSinceEpoch).offset != offset) {
+        continue;
+      }
+      if (match != null) return null;
+      match = candidate;
+    }
+    return match;
+  }
+}
+
 num? _toNum(dynamic value) {
   if (value == null) return null;
   if (value is num) return value;
@@ -168,6 +244,10 @@ class KubusEvent {
   final String? description;
   final DateTime? startsAt;
   final DateTime? endsAt;
+  final String? startsAtRaw;
+  final String? endsAtRaw;
+  final bool startsAtHasTime;
+  final bool endsAtHasTime;
   final String? locationName;
   final String? city;
   final String? country;
@@ -197,6 +277,10 @@ class KubusEvent {
     this.description,
     this.startsAt,
     this.endsAt,
+    this.startsAtRaw,
+    this.endsAtRaw,
+    this.startsAtHasTime = true,
+    this.endsAtHasTime = true,
     this.locationName,
     this.city,
     this.country,
@@ -220,6 +304,28 @@ class KubusEvent {
 
   bool get isPublished => (status ?? '').toLowerCase() == 'published';
 
+  EventScheduleTime? get startSchedule =>
+      EventScheduleTime._from(startsAt, startsAtRaw, startsAtHasTime);
+  EventScheduleTime? get endSchedule =>
+      EventScheduleTime._from(endsAt, endsAtRaw, endsAtHasTime);
+
+  DateTime? get startInstant => _knownInstant(startSchedule, startsAtHasTime);
+  DateTime? get endInstant => _knownInstant(endSchedule, endsAtHasTime);
+
+  DateTime? _knownInstant(EventScheduleTime? schedule, bool hasTime) {
+    if (!hasTime || schedule == null) return null;
+    if (schedule.isInstant) return schedule.value;
+    final zone = scheduleLocation;
+    return zone == null ? null : schedule.resolve(zone);
+  }
+
+  static String? _scheduleJson(DateTime? parsed, String? raw, bool hasTime) {
+    if (raw != null) return raw;
+    if (parsed == null) return null;
+    final iso = parsed.toIso8601String();
+    return hasTime ? iso : iso.split('T').first;
+  }
+
   tz.Location? get scheduleLocation {
     final name = timeZone;
     if (name == null) return null;
@@ -235,19 +341,30 @@ class KubusEvent {
 
   factory KubusEvent.fromJson(Map<String, dynamic> json) {
     final hostRaw = json['host'];
+    final startsAtRaw = json['startsAt'] ??
+        json['starts_at'] ??
+        json['startDate'] ??
+        json['start_date'];
+    final endsAtRaw = json['endsAt'] ??
+        json['ends_at'] ??
+        json['endDate'] ??
+        json['end_date'];
+    final zoneName = _optionalText(json['timeZone']);
     return KubusEvent(
       responseFields: json.keys.map(_canonicalField).toSet(),
       id: (json['id'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
       description: json['description']?.toString(),
-      startsAt: _parseDateTime(json['startsAt'] ??
-          json['starts_at'] ??
-          json['startDate'] ??
-          json['start_date']),
-      endsAt: _parseDateTime(json['endsAt'] ??
-          json['ends_at'] ??
-          json['endDate'] ??
-          json['end_date']),
+      startsAt: _parseDateTime(startsAtRaw),
+      endsAt: _parseDateTime(endsAtRaw),
+      startsAtRaw: startsAtRaw is DateTime
+          ? startsAtRaw.toIso8601String()
+          : startsAtRaw?.toString(),
+      endsAtRaw: endsAtRaw is DateTime
+          ? endsAtRaw.toIso8601String()
+          : endsAtRaw?.toString(),
+      startsAtHasTime: _dateValueHasTime(startsAtRaw),
+      endsAtHasTime: _dateValueHasTime(endsAtRaw),
       locationName:
           (json['locationName'] ?? json['location_name'] ?? json['location'])
               ?.toString(),
@@ -266,7 +383,7 @@ class KubusEvent {
       sourceAttribution: EventSourceAttribution.fromJson(
         json['sourceAttribution'],
       ),
-      timeZone: _optionalText(json['timeZone']),
+      timeZone: zoneName,
       scheduleStatus: _optionalText(json['scheduleStatus']),
       venue: EventVenue.fromJson(json['venue']),
       locationProvenance: EventLocationProvenance.fromJson(
@@ -335,8 +452,8 @@ class KubusEvent {
       'id': id,
       'title': title,
       'description': description,
-      'startsAt': startsAt?.toIso8601String(),
-      'endsAt': endsAt?.toIso8601String(),
+      'startsAt': _scheduleJson(startsAt, startsAtRaw, startsAtHasTime),
+      'endsAt': _scheduleJson(endsAt, endsAtRaw, endsAtHasTime),
       'locationName': locationName,
       'city': city,
       'country': country,
@@ -386,6 +503,10 @@ class KubusEvent {
       description: description ?? this.description,
       startsAt: startsAt ?? this.startsAt,
       endsAt: endsAt ?? this.endsAt,
+      startsAtRaw: startsAt == null ? startsAtRaw : startsAt.toIso8601String(),
+      endsAtRaw: endsAt == null ? endsAtRaw : endsAt.toIso8601String(),
+      startsAtHasTime: startsAt == null ? startsAtHasTime : true,
+      endsAtHasTime: endsAt == null ? endsAtHasTime : true,
       locationName: locationName ?? this.locationName,
       city: city ?? this.city,
       country: country ?? this.country,
