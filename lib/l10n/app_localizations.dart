@@ -16033,16 +16033,46 @@ abstract class AppLocalizations {
   /// **'This feature is currently disabled.'**
   String get exhibitionListDisabledSubtitle;
 
+  /// No description provided for @exhibitionListTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows'**
+  String get exhibitionListTitle;
+
+  /// No description provided for @exhibitionListMoreActions.
+  ///
+  /// In en, this message translates to:
+  /// **'More: {actions}.'**
+  String exhibitionListMoreActions(String actions);
+
+  /// No description provided for @exhibitionListCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'{mine} yours · {others} with others'**
+  String exhibitionListCounts(int mine, int others);
+
+  /// No description provided for @exhibitionListOnNow.
+  ///
+  /// In en, this message translates to:
+  /// **'on now'**
+  String get exhibitionListOnNow;
+
+  /// No description provided for @exhibitionListEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended {date}'**
+  String exhibitionListEnded(String date);
+
   /// No description provided for @exhibitionListMyExhibitionsTab.
   ///
   /// In en, this message translates to:
-  /// **'My Exhibitions'**
+  /// **'Mine'**
   String get exhibitionListMyExhibitionsTab;
 
   /// No description provided for @exhibitionListCollaboratingTab.
   ///
   /// In en, this message translates to:
-  /// **'Collaborating'**
+  /// **'With others'**
   String get exhibitionListCollaboratingTab;
 
   /// No description provided for @exhibitionListCreateTitle.

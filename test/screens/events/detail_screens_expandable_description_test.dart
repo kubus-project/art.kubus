@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/collab_invite.dart';
 import 'package:art_kubus/models/collab_member.dart';
@@ -20,7 +23,10 @@ import 'package:art_kubus/widgets/detail/expandable_detail_text.dart';
 import 'package:art_kubus/widgets/detail/detail_shell_primitives.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../../support/qa_font_loader.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -64,6 +70,31 @@ class _FakeCollabApi implements CollabApi {
   Future<void> removeCollaborator(
       String entityType, String entityId, String memberUserId) {
     throw UnimplementedError();
+  }
+}
+
+class _ShowsProvider extends ExhibitionsProvider {
+  _ShowsProvider(this.myExhibitions);
+  @override
+  final List<Exhibition> myExhibitions;
+  int loads = 0;
+  bool requestedMine = false;
+
+  @override
+  Future<void> loadExhibitions({
+    bool refresh = false,
+    bool mine = false,
+    String? eventId,
+    String? from,
+    String? to,
+    double? lat,
+    double? lng,
+    double? radiusKm,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    loads++;
+    requestedMine = mine;
   }
 }
 
@@ -410,21 +441,144 @@ void main() {
         lessThanOrEqualTo(tester.getTopLeft(title).dy));
   });
 
-  testWidgets('ExhibitionListScreen create header uses a LiquidGlass surface',
+  testWidgets('Shows uses one role-filtered list and the board 025 phone grid',
       (tester) async {
-    await tester.binding.setSurfaceSize(const Size(420, 900));
+    await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    await tester.pumpWidget(
-      _wrap(
-        extraProviders: [
-          ChangeNotifierProvider(create: (_) => ThemeProvider()),
-        ],
-        child: const ExhibitionListScreen(embedded: true, canCreate: true),
-      ),
-    );
-    await _settleNetwork(tester);
-
-    expect(find.byType(LiquidGlassCard), findsWidgets);
+    final shows = _ShowsProvider(const [
+      Exhibition(id: 'a', title: 'Water studies', status: 'draft'),
+      Exhibition(id: 'b', title: 'Rooms for listening', myRole: 'owner'),
+      Exhibition(id: 'c', title: 'With the studio', myRole: 'viewer'),
+      Exhibition(id: 'd', title: 'Unrecognized role', myRole: 'unsupported'),
+    ]);
+    String? selected;
+    int creates = 0;
+    await tester.pumpWidget(_wrap(
+      extraProviders: [
+        ChangeNotifierProvider<ExhibitionsProvider>.value(value: shows)
+      ],
+      child: Scaffold(
+          body: ExhibitionListScreen(
+        embedded: true,
+        onCreateExhibition: () => creates++,
+        onOpenExhibition: (show) => selected = show.id,
+      )),
+    ));
+    await tester.pumpAndSettle();
+    expect(shows.requestedMine, isTrue);
+    expect(find.text('2 yours · 1 with others'), findsOneWidget);
+    expect(find.byType(TabBar), findsOneWidget);
+    expect(find.byType(LiquidGlassCard), findsNothing);
+    final first = find.byKey(const ValueKey('show-cover-a'));
+    final second = find.byKey(const ValueKey('show-cover-b'));
+    expect(tester.getRect(first), const Rect.fromLTWH(21, 354, 77, 77));
+    expect(tester.getTopLeft(second).dy - tester.getTopLeft(first).dy, 98);
+    expect(tester.getTopLeft(find.text('Water studies')).dx, 111);
+    await tester.tap(find.text('Water studies'));
+    expect(selected, 'a');
+    await tester.tap(find.byTooltip('Create Exhibition'));
+    expect(creates, 1);
+    await tester.tap(find.text('With others'));
+    await tester.pumpAndSettle();
+    expect(find.text('Water studies'), findsNothing);
+    await tester.tap(find.text('With the studio'));
+    expect(selected, 'c');
+    expect(find.text('More: View details, Share.'), findsOneWidget);
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Share'), findsOneWidget);
+    expect(find.text('Delete'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
+  for (final (width, locale, dark) in [
+    (390.0, 'en', false),
+    (390.0, 'en', true),
+    (320.0, 'sl', true),
+    (1440.0, 'sl', false),
+  ]) {
+    testWidgets(
+        'Shows renders and navigates at ${width}px, $locale, dark=$dark',
+        (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.runAsync(QaFontLoader.ensureLoaded);
+      final themes = ThemeProvider();
+      final shows = _ShowsProvider([
+        Exhibition(
+            id: 'a',
+            title: 'Rooms for listening',
+            myRole: 'owner',
+            status: 'published',
+            locationName: 'Cukrarna',
+            startsAt: DateTime(2020),
+            endsAt: DateTime(2099)),
+        const Exhibition(id: 'b', title: 'Water studies', status: 'draft'),
+        Exhibition(
+            id: 'c',
+            title: 'Night walks',
+            myRole: 'host',
+            status: 'published',
+            endsAt: DateTime(2020, 11, 30)),
+        const Exhibition(
+            id: 'd', title: 'Fixture collaboration', myRole: 'viewer'),
+      ]);
+      bool popped = false;
+      await tester.pumpWidget(ChangeNotifierProvider<ExhibitionsProvider>.value(
+        value: shows,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: Locale(locale),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: (dark ? themes.darkTheme : themes.lightTheme)
+              .copyWith(splashFactory: InkSplash.splashFactory),
+          home: DesktopShellScope(
+            pushScreen: (_) {},
+            popScreen: () => popped = true,
+            navigateToRoute: (_) {},
+            openNotifications: () {},
+            openFunctionsPanel: (_, {content}) {},
+            setFunctionsPanelContent: (_) {},
+            closeFunctionsPanel: () {},
+            canPop: true,
+            child: Scaffold(
+                body: MediaQuery.withClampedTextScaling(
+              minScaleFactor: width == 320 ? 1.5 : 1,
+              maxScaleFactor: width == 320 ? 1.5 : 1,
+              child: const ExhibitionListScreen(embedded: true),
+            )),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final screen = tester.element(find.byType(ExhibitionListScreen));
+      final l10n = AppLocalizations.of(screen)!;
+      expect(find.text(l10n.exhibitionListCounts(3, 1)), findsOneWidget);
+      final a = tester.getRect(find.byKey(const ValueKey('show-cover-a')));
+      final b = tester.getRect(find.byKey(const ValueKey('show-cover-b')));
+      if (width == 390) {
+        expect(a, const Rect.fromLTWH(21, 354, 77, 77));
+        expect(b.top - a.top, 98);
+      } else if (width == 1440) {
+        expect(b.top, a.top);
+        expect(b.left, greaterThan(a.right));
+      }
+      const capture = String.fromEnvironment('SHOWS_CAPTURE_DIR');
+      if (capture.isNotEmpty) {
+        final root = tester.binding.rootElement!.renderObject!;
+        final layer = root.debugLayer! as OffsetLayer;
+        await tester.runAsync(() async {
+          final image = await layer.toImage(root.paintBounds);
+          final data = await image.toByteData(format: ui.ImageByteFormat.png);
+          image.dispose();
+          final dir = Directory(capture)..createSync(recursive: true);
+          File('${dir.path}/shows-${width.toInt()}-$locale-${dark ? 'dark' : 'light'}.png')
+              .writeAsBytesSync(data!.buffer.asUint8List());
+        });
+      }
+      await tester.tap(find.byTooltip(l10n.commonBack));
+      expect(popped, isTrue);
+      expect(tester.takeException(), isNull);
+    }, skip: kIsWeb);
+  }
 }

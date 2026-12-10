@@ -4,6 +4,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
+import 'exhibition_workspace_role.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import 'package:latlong2/latlong.dart';
@@ -183,27 +185,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     return null;
   }
 
-  bool _canManageExhibition(String? myRole) {
-    final role = (myRole ?? '').trim().toLowerCase();
-    if (role.isEmpty) return false;
-    // Keep in sync with backend `canEditEntity` (curator+) while preserving legacy `host`.
-    return role == 'owner' ||
-        role == 'admin' ||
-        role == 'publisher' ||
-        role == 'editor' ||
-        role == 'curator' ||
-        role == 'host';
-  }
-
-  bool _canPublishExhibition(String? myRole) {
-    final role = (myRole ?? '').trim().toLowerCase();
-    if (role.isEmpty) return false;
-    // Keep in sync with backend `canPublishEntity` (publisher+).
-    return role == 'owner' || role == 'admin' || role == 'publisher';
-  }
-
   bool _canPromoteExhibition(Exhibition exhibition) {
-    return _canPublishExhibition(exhibition.myRole) &&
+    return exhibition.canPublish &&
         exhibition.isPublished &&
         exhibition.id.trim().isNotEmpty;
   }
@@ -1244,8 +1227,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
 
     final poap = provider.poapStatusFor(widget.exhibitionId);
 
-    final canManage = _canManageExhibition(ex.myRole);
-    final canPublish = _canPublishExhibition(ex.myRole);
+    final canManage = ex.canManage;
+    final canPublish = ex.canPublish;
     final canPromote = _canPromoteExhibition(ex);
     final headerActions = _buildHeaderActions(l10n, ex);
 
