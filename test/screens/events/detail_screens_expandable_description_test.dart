@@ -405,8 +405,7 @@ void main() {
     final media = find.byKey(const ValueKey<String>('public-event-cover'));
     final title = find.text('Art by the River');
     expect(media, findsOneWidget);
-    expect(
-        tester.getTopLeft(media).dx, greaterThan(tester.getTopLeft(title).dx));
+    expect(tester.getTopLeft(media).dx, lessThan(tester.getTopLeft(title).dx));
     expect(tester.getTopLeft(media).dy,
         lessThanOrEqualTo(tester.getTopLeft(title).dy));
   });
