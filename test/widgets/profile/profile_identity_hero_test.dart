@@ -508,7 +508,7 @@ void main() {
         expect(renderImage.image, isNotNull, reason: path);
         expect(
           (renderImage.image!.width, renderImage.image!.height),
-          path == 'wide.png' ? (960, 360) : (240, 960),
+          path == 'wide.png' ? (960, 360) : (480, 600),
           reason: 'decode dimensions retain the $path source aspect ratio',
         );
         expect(

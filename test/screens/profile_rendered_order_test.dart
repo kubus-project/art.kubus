@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
 import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
 import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
@@ -160,9 +163,8 @@ void main() {
       ]);
     });
 
-    testWidgets(
-        'desktop artist, in-app, two columns @ 1440: recognition sits beside '
-        'the narrative follows the statistics', (tester) async {
+    testWidgets('desktop artist, in-app @ 1440 reads in the left pane',
+        (tester) async {
       final user = artist();
       await pumpProfileSurface(
         tester,
@@ -173,18 +175,17 @@ void main() {
         size: const Size(1440, 9000),
       );
       final l10n = l10nOf(tester);
-      final bio = at(tester, user.bio);
-      final work = at(tester, l10n.userProfileArtistPortfolioTitle);
-      final posts = at(tester, l10n.userProfilePostsTitle);
-      final recognition = at(tester, ProfileFixtures.achievementTitle);
-      final stats = at(tester, l10n.userProfileFollowersStatLabel);
-
-      expect(work.dy, greaterThan(bio.dy));
-      expect(posts.dy, greaterThan(work.dy));
-      // The trailing side column, not a band between the posts and the numbers.
-      expect(recognition.dx, greaterThan(posts.dx + 200));
-      expect(stats.dy, lessThan(posts.dy));
-      expect(stats.dy, lessThan(recognition.dy));
+      final sections = [
+        ('identity', user.bio),
+        ('statistics', l10n.userProfileFollowersStatLabel),
+        ('work', l10n.userProfileArtistPortfolioTitle),
+        ('activity', l10n.userProfilePostsTitle),
+        ('recognition', ProfileFixtures.achievementTitle),
+      ];
+      expectOrder(tester, sections);
+      for (final (label, text) in sections) {
+        expect(at(tester, text).dx, inInclusiveRange(20, 370), reason: label);
+      }
     });
 
     testWidgets(
@@ -253,6 +254,26 @@ void main() {
 
     testWidgets('desktop artist, two columns @ 1440', (tester) async {
       final user = artist();
+      final api = BackendApiService();
+      api.setHttpClient(legacyProfileClient((request) async {
+        if (request.url.path != '/api/profiles/${user.id}/artworks') {
+          return http.Response('', 400);
+        }
+        final relationship = request.url.queryParameters['relationship'];
+        final works = [
+          if (relationship == 'authored')
+            for (var index = 1; index <= 5; index++)
+              {'id': 'work-$index', 'title': 'Board artwork $index'},
+        ];
+        return http.Response(
+            jsonEncode({
+              'data': works,
+              'relationship': relationship,
+              'pagination': {'total': works.length},
+            }),
+            200);
+      }));
+      addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
       await pumpProfileSurface(
         tester,
         surface: ProfileSurface.desktopOwner,
@@ -262,14 +283,28 @@ void main() {
       );
       final l10n = l10nOf(tester);
       final bio = at(tester, user.bio);
-      final work = at(tester, 'Portfolio');
-      final posts = at(tester, 'Your posts');
+      Finder artwork(int index) => find.byWidgetPredicate((widget) =>
+          widget is KubusEntityCard && widget.title == 'Board artwork $index');
+      final work = tester.getTopLeft(artwork(1));
+      final posts = at(tester, l10n.desktopProfileYourPostsTitle);
       final recognition = at(tester, l10n.userProfileAchievementsTitle);
-      final stats = at(tester, l10n.userProfileFollowersStatLabel);
+      final stats = tester.getTopLeft(find.descendant(
+        of: find.byType(ProfileIdentityStatsSummary),
+        matching: find.textContaining(l10n.userProfileFollowersStatLabel,
+            findRichText: true),
+      ));
       final tools = at(tester, l10n.settingsGroupAccount);
 
       expect(work.dy, greaterThan(bio.dy));
-      expect(posts.dy, greaterThan(work.dy));
+      var previousWork = work;
+      for (var index = 2; index <= 4; index++) {
+        final nextWork = tester.getTopLeft(artwork(index));
+        expect(nextWork.dx, greaterThan(previousWork.dx));
+        expect(nextWork.dy, greaterThan(previousWork.dy));
+        previousWork = nextWork;
+      }
+      expect(artwork(5), findsNothing);
+      expect(posts.dy, greaterThan(previousWork.dy));
       expect(recognition.dx, greaterThan(posts.dx + 200));
       expect(stats.dy, lessThan(posts.dy));
       expect(stats.dy, lessThan(recognition.dy));
