@@ -236,7 +236,9 @@ void main() {
             provider.posts.status == HomeFollowingStatus.ready &&
             provider.events.status == HomeFollowingStatus.ready);
     oldPostsPage.complete(_page('data', [_post('late-a')]));
-    oldEventsPage.complete(_page('events', [_event('late-a')]));
+    oldEventsPage.complete(_json(
+        {'success': false, 'errorCode': 'ACCOUNT_INACTIVE'},
+        status: 403));
     await Future.wait([loadPosts, loadEvents]);
     expect(provider.posts.items.single.id, 'b');
     expect(provider.events.items.single.id, 'b');
@@ -260,6 +262,117 @@ void main() {
     expect(provider.events.status, HomeFollowingStatus.guest);
     expect(provider.posts.items, isEmpty);
     expect(provider.events.items, isEmpty);
+  });
+
+  for (final (deniedPath, status, errorCode) in [
+    (_postsPath, 401, 'AUTH_REQUIRED'),
+    (_eventsPath, 403, 'ACCOUNT_INACTIVE'),
+  ]) {
+    test('$errorCode clears both collections and ignores the other late page',
+        () async {
+      final otherStarted = Completer<void>();
+      final otherPage = Completer<http.Response>();
+      final firstPageReads = <String>[];
+      api.setHttpClient(MockClient((request) async {
+        final path = request.url.path;
+        final cursor = request.url.queryParameters['cursor'];
+        final isPost = path == _postsPath;
+        if (cursor == null) {
+          firstPageReads.add(path);
+          return isPost
+              ? _page('data', [_post('post-a')], next: 'posts-a')
+              : _page('events', [_event('event-a')], next: 'events-a');
+        }
+        expect(cursor, isPost ? 'posts-a' : 'events-a');
+        if (path == deniedPath) {
+          return _json({'success': false, 'errorCode': errorCode},
+              status: status);
+        }
+        otherStarted.complete();
+        return otherPage.future;
+      }));
+
+      api.setAuthTokenForTesting(_walletlessJwt(_accountA));
+      await _when(
+          provider,
+          () =>
+              provider.posts.status == HomeFollowingStatus.ready &&
+              provider.events.status == HomeFollowingStatus.ready);
+
+      final deniesPosts = deniedPath == _postsPath;
+      final otherLoad =
+          deniesPosts ? provider.loadMoreEvents() : provider.loadMorePosts();
+      await otherStarted.future;
+      await (deniesPosts
+          ? provider.loadMorePosts()
+          : provider.loadMoreEvents());
+
+      void expectCleared() {
+        expect(provider.posts.status, HomeFollowingStatus.failure);
+        expect(provider.events.status, HomeFollowingStatus.failure);
+        expect(provider.posts.statusCode, status);
+        expect(provider.events.statusCode, status);
+        expect(provider.posts.items, isEmpty);
+        expect(provider.events.items, isEmpty);
+        expect(provider.posts.nextCursor, isNull);
+        expect(provider.events.nextCursor, isNull);
+      }
+
+      expectCleared();
+      otherPage.complete(deniesPosts
+          ? _page('events', [_event('late-event')], next: 'late-cursor')
+          : _page('data', [_post('late-post')], next: 'late-cursor'));
+      await otherLoad;
+      expectCleared();
+
+      await provider.refresh();
+      expect(firstPageReads.where((path) => path == _postsPath), hasLength(2));
+      expect(firstPageReads.where((path) => path == _eventsPath), hasLength(2));
+      expect(provider.posts.items.single.id, 'post-a');
+      expect(provider.events.items.single.id, 'event-a');
+    });
+  }
+
+  test('resource-specific 403 clears only the denied collection', () async {
+    final eventsPage = Completer<http.Response>();
+    final eventsStarted = Completer<void>();
+    api.setHttpClient(MockClient((request) async {
+      final path = request.url.path;
+      final cursor = request.url.queryParameters['cursor'];
+      if (path == _postsPath) {
+        return cursor == null
+            ? _page('data', [_post('post-a')], next: 'posts-a')
+            : _json({'success': false, 'error': 'Forbidden'}, status: 403);
+      }
+      if (cursor == null) {
+        return _page('events', [_event('event-a')], next: 'events-a');
+      }
+      eventsStarted.complete();
+      return eventsPage.future;
+    }));
+
+    api.setAuthTokenForTesting(_walletlessJwt(_accountA));
+    await _when(
+        provider,
+        () =>
+            provider.posts.status == HomeFollowingStatus.ready &&
+            provider.events.status == HomeFollowingStatus.ready);
+    final eventsLoad = provider.loadMoreEvents();
+    await eventsStarted.future;
+    await provider.loadMorePosts();
+    expect(provider.posts.status, HomeFollowingStatus.failure);
+    expect(provider.posts.statusCode, 403);
+    expect(provider.posts.items, isEmpty);
+    expect(provider.posts.nextCursor, isNull);
+    expect(provider.events.items.single.id, 'event-a');
+    expect(provider.events.nextCursor, 'events-a');
+
+    eventsPage.complete(_page('events', [_event('event-b')], next: 'events-b'));
+    await eventsLoad;
+    expect(provider.events.status, HomeFollowingStatus.ready);
+    expect(provider.events.items.map((row) => row.id), ['event-a', 'event-b']);
+    expect(provider.events.nextCursor, 'events-b');
+    expect(api.isSessionOfAccount(_accountA), isTrue);
   });
 
   test('institution Follow uses the private edge and refreshes both streams',

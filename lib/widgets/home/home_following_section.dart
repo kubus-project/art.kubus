@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../community/community_interactions.dart';
@@ -423,8 +424,7 @@ class _FollowedEventRow extends StatelessWidget {
                   children: [
                     if (starts != null)
                       Text(
-                        MaterialLocalizations.of(context)
-                            .formatShortWeekday(starts),
+                        DateFormat.E(l10n.localeName).format(starts),
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     Text(
@@ -454,7 +454,7 @@ class _FollowedEventRow extends StatelessWidget {
                           style: Theme.of(context)
                               .textTheme
                               .bodyMedium
-                              ?.copyWith(color: roles.mutedForeground)),
+                              ?.copyWith(color: roles.foregroundMuted)),
                     ],
                     const SizedBox(height: KubusSpacing.xs),
                     Text(l10n.exhibitionDetailProgramOpenEvent,
