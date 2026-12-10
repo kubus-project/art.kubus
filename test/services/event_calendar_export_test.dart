@@ -79,4 +79,70 @@ void main() {
       contains('DTSTART:20261212T153000Z\r\n'),
     );
   });
+
+  test('suppresses nonexistent and ambiguous zoned wall times', () {
+    KubusEvent eventAt(String id, String startsAt) => KubusEvent.fromJson({
+          'id': id,
+          'title': 'DST transition',
+          'startsAt': startsAt,
+          'timeZone': 'Europe/Rome',
+        });
+
+    expect(
+      EventCalendarExport.build(
+        eventAt('spring-gap', '2027-03-28T02:30:00'),
+      ),
+      isNull,
+    );
+    expect(
+      EventCalendarExport.build(
+        eventAt('autumn-fold', '2027-10-31T02:30:00'),
+      ),
+      isNull,
+    );
+    expect(
+      EventCalendarExport.build(
+        eventAt('unique-wall-time', '2027-10-31T03:30:00'),
+      ),
+      contains('DTSTART:20271031T023000Z\r\n'),
+    );
+  });
+
+  test('preserves explicit UTC offsets and non-hour timezone offsets', () {
+    final explicitOffset = KubusEvent.fromJson({
+      'id': 'offset-time',
+      'title': 'Explicit offset',
+      'startsAt': '2027-03-28T02:30:00+02:00',
+      'timeZone': 'Europe/Rome',
+    });
+    expect(
+      EventCalendarExport.build(explicitOffset),
+      contains('DTSTART:20270328T003000Z\r\n'),
+    );
+
+    final quarterHour = KubusEvent.fromJson({
+      'id': 'quarter-hour',
+      'title': 'Kathmandu',
+      'startsAt': '2027-01-15T12:00:00',
+      'timeZone': 'Asia/Kathmandu',
+    });
+    expect(
+      EventCalendarExport.build(quarterHour),
+      contains('DTSTART:20270115T061500Z\r\n'),
+    );
+  });
+
+  test('strips invalid control characters while escaping real newlines', () {
+    final event = KubusEvent.fromJson({
+      'id': 'controls',
+      'title': 'Keep\u0000this\u001b\u007f\u0085\ntitle',
+      'startsAt': '2027-01-15T12:00:00Z',
+    });
+    final content = EventCalendarExport.build(event)!;
+    expect(content, contains(r'SUMMARY:Keepthis\ntitle'));
+    expect(content, isNot(contains('\u0000')));
+    expect(content, isNot(contains('\u001b')));
+    expect(content, isNot(contains('\u007f')));
+    expect(content, isNot(contains('\u0085')));
+  });
 }

@@ -32,8 +32,20 @@ class EventCalendarExport {
             RegExp(r'^[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*$').hasMatch(zoneName)
         ? zoneName
         : null;
-    final comparableStart = _utcValue(start, zone) ?? start;
-    final comparableEnd = end == null ? null : (_utcValue(end, zone) ?? end);
+    final resolvedStart = _utcValue(start, zone);
+    final resolvedEnd = end == null ? null : _utcValue(end, zone);
+    if (zone != null &&
+        (!_rawWallTimeMatches(event.startsAtRaw, start) ||
+            end != null && !_rawWallTimeMatches(event.endsAtRaw, end))) {
+      return null;
+    }
+    if (zone != null &&
+        (!start.isUtc && resolvedStart == null ||
+            end != null && !end.isUtc && resolvedEnd == null)) {
+      return null;
+    }
+    final comparableStart = resolvedStart ?? start;
+    final comparableEnd = end == null ? null : (resolvedEnd ?? end);
     if (end != null &&
         ((zone == null && start.isUtc != end.isUtc) ||
             !comparableEnd!.isAfter(comparableStart))) {
@@ -81,15 +93,55 @@ class EventCalendarExport {
   static DateTime? _utcValue(DateTime value, tz.Location? zone) {
     if (value.isUtc) return value;
     if (zone == null) return null;
-    return tz.TZDateTime(
-      zone,
+    // Enumerate the zone's actual offsets, then accept only UTC instants whose
+    // offset and local wall-clock roundtrip match. This detects both gaps and
+    // folds without assuming offsets are whole hours (or even quarter hours).
+    final wallClock = DateTime.utc(
       value.year,
       value.month,
       value.day,
       value.hour,
       value.minute,
       value.second,
-    ).toUtc();
+    );
+    final matches = <int>{};
+    for (final offset in zone.zones.map((item) => item.offset).toSet()) {
+      final candidate = wallClock.millisecondsSinceEpoch - offset;
+      if (zone.timeZone(candidate).offset != offset) continue;
+      final local = DateTime.fromMillisecondsSinceEpoch(
+        zone.translate(candidate),
+        isUtc: true,
+      );
+      if (local.year == value.year &&
+          local.month == value.month &&
+          local.day == value.day &&
+          local.hour == value.hour &&
+          local.minute == value.minute &&
+          local.second == value.second) {
+        matches.add(candidate);
+      }
+    }
+    return matches.length == 1
+        ? DateTime.fromMillisecondsSinceEpoch(matches.single, isUtc: true)
+        : null;
+  }
+
+  static bool _rawWallTimeMatches(String? raw, DateTime parsed) {
+    if (raw == null ||
+        RegExp(r'(?:Z|[+-]\d{2}:?\d{2})$', caseSensitive: false)
+            .hasMatch(raw)) {
+      return true;
+    }
+    final match = RegExp(
+      r'^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2}))?',
+    ).firstMatch(raw);
+    if (match == null) return true;
+    return parsed.year == int.parse(match[1]!) &&
+        parsed.month == int.parse(match[2]!) &&
+        parsed.day == int.parse(match[3]!) &&
+        parsed.hour == int.parse(match[4]!) &&
+        parsed.minute == int.parse(match[5]!) &&
+        parsed.second == int.parse(match[6] ?? '0');
   }
 
   static String _location(KubusEvent event) => [
@@ -114,9 +166,10 @@ class EventCalendarExport {
 
   static String _escapeText(String value) => value
       .replaceAll('\\', '\\\\')
-      .replaceAll('\r\n', '\\n')
-      .replaceAll('\r', '\\n')
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n')
       .replaceAll('\n', '\\n')
+      .replaceAll(RegExp(r'[\u0000-\u0009\u000B-\u001F\u007F-\u009F]'), '')
       .replaceAll(',', '\\,')
       .replaceAll(';', '\\;');
 
