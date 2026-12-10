@@ -25,6 +25,7 @@ import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../support/qa_font_loader.dart';
 import 'package:provider/provider.dart';
@@ -103,6 +104,21 @@ final String _longDescription = List.generate(
   (i) => 'Paragraph $i of a long curatorial description outlining the themes, '
       'artists, and program of this presentation in considerable depth.',
 ).join('\n');
+
+Future<void> _captureShows(WidgetTester tester, String filename) async {
+  const capture = String.fromEnvironment('SHOWS_CAPTURE_DIR');
+  if (capture.isEmpty) return;
+  final root = tester.binding.rootElement!.renderObject!;
+  final layer = root.debugLayer! as OffsetLayer;
+  await tester.runAsync(() async {
+    final image = await layer.toImage(root.paintBounds);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    final dir = Directory(capture)..createSync(recursive: true);
+    File('${dir.path}/$filename.png')
+        .writeAsBytesSync(data!.buffer.asUint8List());
+  });
+}
 
 Widget _wrap({
   required Widget child,
@@ -490,6 +506,115 @@ void main() {
     expect(find.text('Delete'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (width, columns) in [(900.0, 2), (1320.0, 3)]) {
+    for (final locale in ['en', 'sl']) {
+      for (final scale in [1.0, 1.2]) {
+        testWidgets(
+            'Shows fits wrapped rows at ${width}px, $locale, scale $scale',
+            (tester) async {
+          await tester.binding.setSurfaceSize(Size(width, 844));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await tester.runAsync(QaFontLoader.ensureLoaded);
+          final themes = ThemeProvider();
+          final (title, location) = locale == 'sl'
+              ? (
+                  'Kjer se reka razcepi: zbirka risb, posnetkov in spominov o mestu',
+                  'Center za sodobno umetnost in raziskovanje prostora pri starem mestnem parku',
+                )
+              : (
+                  'Where the River Divides: Drawings, Recordings and Memories of a City',
+                  'Centre for Contemporary Art and Spatial Research beside the old city park',
+                );
+          final shows = _ShowsProvider([
+            Exhibition(
+              id: 'wrapped',
+              title: title,
+              locationName: location,
+              status: 'published',
+            ),
+            for (var index = 1; index <= columns * 2; index++)
+              Exhibition(id: '$index', title: 'Water $index', status: 'draft'),
+          ]);
+          String? selected;
+          await tester
+              .pumpWidget(ChangeNotifierProvider<ExhibitionsProvider>.value(
+            value: shows,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              locale: Locale(locale),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: themes.lightTheme
+                  .copyWith(splashFactory: InkSplash.splashFactory),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  disableAnimations: true,
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: child!,
+              ),
+              home: ExhibitionListScreen(
+                onOpenExhibition: (show) => selected = show.id,
+              ),
+            ),
+          ));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          Finder coverFor(String id) => find.byKey(ValueKey('show-cover-$id'));
+          Rect cover(String id) => tester.getRect(coverFor(id));
+          Finder cellFor(String id) => find
+              .ancestor(
+                of: coverFor(id),
+                matching: find.byType(IndexedSemantics),
+              )
+              .first;
+          final heading = tester.getRect(find.text(title));
+          final caption = tester.getRect(find.textContaining(location));
+          final wrapped = cover('wrapped');
+          final nextRow = cover('$columns');
+          final lastRow = cover('${columns * 2}');
+          expect(heading.bottom - caption.top, greaterThan(77));
+          expect(wrapped.size, const Size.square(77));
+          expect(cover('1').left, greaterThan(wrapped.right));
+          expect(cover('${columns - 1}').top, wrapped.top);
+          expect(nextRow.left, wrapped.left);
+          expect(nextRow.top - heading.bottom, closeTo(21, 0.01));
+          expect(lastRow.left, nextRow.left);
+          expect(lastRow.top - nextRow.top, 98);
+          expect(tester.getSize(cellFor('${columns * 2}')).width,
+              tester.getSize(cellFor('$columns')).width);
+
+          for (final (index, show) in shows.myExhibitions.indexed) {
+            expect(
+                tester.widget<IndexedSemantics>(cellFor(show.id)).index, index);
+          }
+          await _captureShows(
+              tester, 'shows-wrap-${width.toInt()}-$locale-$scale');
+
+          FocusNode focusOf(Finder finder) => Focus.of(tester.element(finder));
+          final firstTitle = focusOf(find.text(title));
+          final firstMore = focusOf(find.byIcon(Icons.more_horiz).first);
+          final secondTitle = focusOf(find.text('Water 1'));
+          firstTitle.requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(firstMore.hasPrimaryFocus, isTrue);
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(secondTitle.hasPrimaryFocus, isTrue);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          expect(selected, '1');
+          await tester.tap(find.text('Water ${columns * 2}'));
+          expect(selected, '${columns * 2}');
+          expect(tester.takeException(), isNull);
+        }, skip: kIsWeb);
+      }
+    }
+  }
+
   for (final (width, locale, dark) in [
     (390.0, 'en', false),
     (390.0, 'en', true),
@@ -563,19 +688,8 @@ void main() {
         expect(b.top, a.top);
         expect(b.left, greaterThan(a.right));
       }
-      const capture = String.fromEnvironment('SHOWS_CAPTURE_DIR');
-      if (capture.isNotEmpty) {
-        final root = tester.binding.rootElement!.renderObject!;
-        final layer = root.debugLayer! as OffsetLayer;
-        await tester.runAsync(() async {
-          final image = await layer.toImage(root.paintBounds);
-          final data = await image.toByteData(format: ui.ImageByteFormat.png);
-          image.dispose();
-          final dir = Directory(capture)..createSync(recursive: true);
-          File('${dir.path}/shows-${width.toInt()}-$locale-${dark ? 'dark' : 'light'}.png')
-              .writeAsBytesSync(data!.buffer.asUint8List());
-        });
-      }
+      await _captureShows(
+          tester, 'shows-${width.toInt()}-$locale-${dark ? 'dark' : 'light'}');
       await tester.tap(find.byTooltip(l10n.commonBack));
       expect(popped, isTrue);
       expect(tester.takeException(), isNull);
