@@ -317,24 +317,7 @@ void main() {
       await tester.ensureVisible(selector);
       await tester.tap(selector);
       await tester.pumpAndSettle();
-      await tester.runAsync(() async {
-        final ready = Completer<void>();
-        void whenReady() {
-          if (!ready.isCompleted &&
-              provider.eventPeriod == HomeFollowingEventPeriod.closing &&
-              provider.events.status == HomeFollowingStatus.ready) {
-            ready.complete();
-          }
-        }
-
-        provider.addListener(whenReady);
-        try {
-          await tester.tap(find.text('Closing').last);
-          await ready.future.timeout(const Duration(seconds: 3));
-        } finally {
-          provider.removeListener(whenReady);
-        }
-      });
+      await tester.tap(find.text('Closing').last);
       await tester.pumpAndSettle();
       expect(reads, ['thisWeek', 'closing']);
       expect(find.text('Weekly event'), findsNothing);
