@@ -94,8 +94,9 @@ class PendingActionExecutor {
   Future<PostLikeSnapshot?> _readPostLiked(String postId) async {
     final override = _loadPostLiked;
     if (override != null) return override(postId);
-    final batch = await BackendApiService()
-        .getCommunityInteractionStates(postIds: <String>[postId]);
+    final batch = await BackendApiService().getCommunityInteractionStates(
+      postIds: <String>[postId],
+    );
     final state = batch.posts[postId];
     if (state == null) return null;
     return (isLiked: state.isLiked, likeCount: state.likeCount);
@@ -153,8 +154,9 @@ class PendingActionExecutor {
   }) async {
     switch (intent.targetType) {
       case PendingActionTargetType.artwork:
-        final artwork =
-            await artworkProvider.fetchArtworkIfNeeded(intent.targetId);
+        final artwork = await artworkProvider.fetchArtworkIfNeeded(
+          intent.targetId,
+        );
         if (artwork == null) {
           return const PendingActionExecutionResult(
             PendingActionOutcome.targetUnavailable,
@@ -194,6 +196,22 @@ class PendingActionExecutor {
           );
         }
         await savedItemsProvider.setCollectionSaved(intent.targetId, true);
+        return const PendingActionExecutionResult(
+          PendingActionOutcome.completed,
+        );
+      case PendingActionTargetType.institution:
+        if (savedItemsProvider.isInstitutionSaved(intent.targetId)) {
+          return const PendingActionExecutionResult(
+            PendingActionOutcome.completed,
+          );
+        }
+        await savedItemsProvider.setInstitutionSaved(
+          intent.targetId,
+          true,
+          title: intent.targetLabel,
+          subtitle: intent.targetSubtitle,
+          imageUrl: intent.targetImageUrl,
+        );
         return const PendingActionExecutionResult(
           PendingActionOutcome.completed,
         );

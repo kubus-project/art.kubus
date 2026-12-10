@@ -77,7 +77,7 @@
 		<key>UIStatusBarHidden</key>
 		<false/>
 		<key>NSFaceIDUsageDescription</key>
-		<string>Use Face ID to unlock the app and reveal your recovery phrase securely.</string>
+		<string>Use Face ID to unlock the app and confirm it's you when changing security settings or using recovery options.</string>
 		<key>NSCameraUsageDescription</key>
 		<string>Use the camera to discover, place and capture art with spatial tracking.</string>
 		<key>NSLocalNetworkUsageDescription</key>

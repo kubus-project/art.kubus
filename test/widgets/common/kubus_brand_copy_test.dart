@@ -16,6 +16,7 @@ import '../../support/profile_screen_harness.dart';
 void main() {
   final pilotStrings = <String, String Function(AppLocalizations)>{
     'spatialReconstructionFree': (l) => l.spatialReconstructionFree,
+    'spatialReconstructionFreeDetail': (l) => l.spatialReconstructionFreeDetail,
     'spatialReconstructionCancelling': (l) => l.spatialReconstructionCancelling,
     'spatialReconstructionWaiting': (l) => l.spatialReconstructionWaiting,
     'spatialReconstructionProcessing': (l) => l.spatialReconstructionProcessing,
@@ -158,7 +159,8 @@ void main() {
       r'\bText\(\s*(?:_?l10n|AppLocalizations\.of\(context\)!?)\.'
       r'(spatialProgressLeaveHint|spatialPilotNodeExplanation|'
       r'kubusNodeOfferGpu|kubusNodeOfferGpuBody|kubusNodeDownloadAction|'
-      r'spatialReconstructionFree|spatialReconstructionCancelling|'
+      r'spatialReconstructionFree|spatialReconstructionFreeDetail|'
+      r'spatialReconstructionCancelling|'
       r'spatialReconstructionWaiting|spatialReconstructionProcessing|'
       r'spatialSourceProviderDisclosure|spatialProgressRemoteBody|'
       r'spatialProcessNetworkTitle|spatialRemotePrivacyTitle|'

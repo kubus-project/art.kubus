@@ -464,6 +464,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get activationGateSaveEventTitle => 'Shrani ta dogodek v svojo zbirko';
 
   @override
+  String get activationGateSaveInstitutionTitle =>
+      'Shrani to institucijo v svojo zbirko';
+
+  @override
   String get activationGateSaveExhibitionTitle =>
       'Dodaj ta kraj v svojo zbirko';
 
@@ -522,6 +526,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get activationConfirmSaveEvent => 'Želiš shraniti ta dogodek?';
+
+  @override
+  String get activationConfirmSaveInstitution =>
+      'Želiš shraniti to institucijo?';
 
   @override
   String get activationConfirmSaveExhibition => 'Želiš shraniti ta kraj?';
@@ -619,6 +627,13 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get commonSavedToast => 'Shranjeno';
+
+  @override
+  String get institutionSaveActionTooltip => 'Shrani institucijo';
+
+  @override
+  String get institutionRemoveSavedActionTooltip =>
+      'Odstrani institucijo iz shranjenih vsebin';
 
   @override
   String get supportTicketSubmittedToast => 'Zahteva za podporo je poslana.';
@@ -1139,7 +1154,11 @@ class AppLocalizationsSl extends AppLocalizations {
   String get lockAppLockedTitle => 'Aplikacija je zaklenjena';
 
   @override
-  String get lockAppLockedDescription => 'Overi se za dostop do denarnice.';
+  String get lockAppLockedDescription => 'Za nadaljevanje potrdi, da si to ti.';
+
+  @override
+  String get lockBiometricUnlockReason =>
+      'Za odklepanje aplikacije uporabi biometrično preverjanje.';
 
   @override
   String get lockEnterPinTitle => 'Vnesi PIN za odklep';
@@ -5403,6 +5422,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get savedItemsInstitutionLabel => 'institucije';
+
+  @override
+  String get savedItemsInstitutionsSectionTitle => 'Shranjene institucije';
 
   @override
   String get savedItemsGroupLabel => 'skupine';
@@ -14235,13 +14257,13 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get savedItemsSummarySubtitleEmpty =>
-      'Dodaj umetnine, dogodke, zbirke, razstave in objave, da ostanejo tukaj.';
+      'Shrani umetnine, institucije in druge vsebine, da jih pozneje najdeš na enem mestu.';
 
   @override
-  String get savedItemsEmptyLibraryTitle => 'Ničesar še niste shranili';
+  String get savedItemsEmptyLibraryTitle => 'Tu še ni shranjenih vsebin';
 
   @override
-  String get savedItemsLibraryNotion => 'Vaša knjižnica';
+  String get savedItemsLibraryNotion => 'Tvoja knjižnica';
 
   @override
   String savedItemsSummarySubtitleLastSaved(Object timestamp) {
@@ -14269,7 +14291,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get savedItemsClearAllDialogMessage =>
-      'To odstrani vse shranjene vsebine iz te naprave. Kasneje jih lahko znova shraniš.';
+      'Te vsebine lahko pozneje znova shraniš.';
 
   @override
   String get savedItemsClearAllDialogAction => 'Počisti vse';
@@ -14309,6 +14331,13 @@ class AppLocalizationsSl extends AppLocalizations {
   String savedItemsEmptySectionDescription(Object itemType) {
     return 'Shrani $itemType, da ostanejo tukaj.';
   }
+
+  @override
+  String get savedItemsEmptyInstitutionsTitle => 'Ni še shranjenih institucij';
+
+  @override
+  String get savedItemsEmptyInstitutionsDescription =>
+      'Shrani institucije, da jih pozneje najdeš na enem mestu.';
 
   @override
   String get savedItemsPlaceholderTitle => 'Shranjen element';
@@ -19707,8 +19736,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'Vse fotografije in posnetki iz tega zasebnega delovnega prostora bodo izbrisani.';
 
   @override
-  String get spatialReconstructionFree =>
-      'Med pilotom brezplačno. Za obdelavo potrebuješ le račun kubus: brez denarnice in brez plačila.';
+  String get spatialReconstructionFree => 'Med pilotnim preizkusom brezplačno';
+
+  @override
+  String get spatialReconstructionFreeDetail =>
+      'Za obdelavo potrebuješ le račun kubus: brez denarnice in brez plačila.';
 
   @override
   String get spatialReconstructionStart => 'Ustvari rekonstrukcijo';
@@ -19729,7 +19761,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialReconstructionPreparing =>
-      'Pripravljamo tvoje fotografije in posnetke: zamegljujemo obraze in določamo položaje kamere.';
+      'Pripravljamo tvoje fotografije in posnetke: zakrivamo obraze in določamo položaje kamere.';
 
   @override
   String get spatialReconstructionWaiting =>
@@ -19769,53 +19801,53 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewAwaiting =>
-      'Preden se obdelava nadaljuje, je treba preveriti zamegljena območja.';
+      'Preden se obdelava nadaljuje, je treba preveriti zakrita območja.';
 
   @override
-  String get spatialMaskReviewOpen => 'Preveri zamegljena območja';
+  String get spatialMaskReviewOpen => 'Preveri zakrita območja';
 
   @override
   String get spatialMaskReviewExpired =>
-      'Zamegljena območja niso bila pravočasno pregledana, zato se je ta poskus končal. Za nov poskus izberi možnost Poskusi znova.';
+      'Zakrita območja niso bila pravočasno pregledana, zato se je ta poskus končal. Za nov poskus izberi možnost Poskusi znova.';
 
   @override
   String get spatialMaskReviewUnsupported =>
-      'To vozlišče kubus Node še ne podpira pregleda zamegljenih območij. Posodobi ga in poskusi znova.';
+      'To vozlišče kubus Node še ne podpira pregleda zakritih območij. Posodobi ga in poskusi znova.';
 
   @override
   String get spatialMaskReviewFailed =>
-      'Priprava zamegljenih območij za pregled ni uspela. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Priprava zakritih območij za pregled ni uspela. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String get spatialMaskReviewIncomplete =>
-      'Pri nekaterih zamegljenih območjih ni bilo odločitve, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Pri nekaterih zakritih območjih ni bilo odločitve, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String get spatialMaskReviewInvalid =>
-      'Odločitev o zamegljenih območjih ni bilo mogoče upoštevati, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Odločitev o zakritih območjih ni bilo mogoče upoštevati, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String get spatialMaskReviewTooManyRegions =>
-      'Ena fotografija ima več zamegljenih območij, kot jih je mogoče pregledati. Zamenjaj jo z jasnejšo in poskusi znova.';
+      'Ena fotografija ima več zakritih območij, kot jih je mogoče pregledati. Zamenjaj jo z jasnejšo in poskusi znova.';
 
   @override
   String get spatialMaskReviewTooLarge =>
-      'Fotografij z zamegljenimi območji je preveč, da bi jih bilo mogoče pregledati naenkrat. Uporabi manj fotografij in poskusi znova.';
+      'Fotografij z zakritimi območji je preveč, da bi jih bilo mogoče pregledati naenkrat. Uporabi manj fotografij in poskusi znova.';
 
   @override
   String get spatialFaceMaskingFailed =>
-      'Zamegljevanje obrazov na tem zajemu ni uspelo, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Zakrivanje obrazov na tem zajemu ni uspelo, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
-  String get spatialMaskReviewTitle => 'Preveri zamegljena območja';
+  String get spatialMaskReviewTitle => 'Preveri zakrita območja';
 
   @override
   String get spatialMaskReviewIntro =>
-      'Odpri vsako fotografijo z zamegljenimi območji in za vsako območje odloči, kaj naj se z njim zgodi.';
+      'Odpri vsako fotografijo z zakritimi območji in se odloči, kaj naj se zgodi z vsakim od njih.';
 
   @override
   String get spatialMaskReviewNotice =>
-      'Vsi obrazi naj ostanejo zamegljeni, razen če je oseba dovolila, da je njen obraz viden.';
+      'Obraz ostane zakrit, dokler oseba na posnetku ne dovoli, da ga odkrijemo.';
 
   @override
   String get spatialMaskReviewNoticeAccept =>
@@ -19846,7 +19878,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String spatialMaskReviewSummaryBlurred(int count) {
-    return 'Območja, ki ostanejo zamegljena: $count';
+    return 'Območja, ki ostanejo zakrita: $count';
   }
 
   @override
@@ -19870,19 +19902,19 @@ class AppLocalizationsSl extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count zamegljenih območij',
-      few: '$count zamegljena območja',
-      two: '$count zamegljeni območji',
-      one: '$count zamegljeno območje',
+      other: '$count zakritih območij',
+      few: '$count zakrita območja',
+      two: '$count zakriti območji',
+      one: '$count zakrito območje',
     );
     return '$_temp0';
   }
 
   @override
-  String get spatialMaskReviewTileNone => 'Brez zamegljenih območij';
+  String get spatialMaskReviewTileNone => 'Brez zakritih območij';
 
   @override
-  String get spatialMaskReviewViewBlurred => 'Zamegljeno';
+  String get spatialMaskReviewViewBlurred => 'Zakrito';
 
   @override
   String get spatialMaskReviewViewOriginal => 'Izvirnik';
@@ -19903,8 +19935,7 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get spatialMaskReviewNoRegions =>
-      'Na tej sliki ni zamegljenih območij.';
+  String get spatialMaskReviewNoRegions => 'Na tej sliki ni zakritih območij.';
 
   @override
   String spatialMaskReviewAreaTitle(int number) {
@@ -19917,10 +19948,10 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get spatialMaskReviewChoiceBlur => 'Ohrani zamegljeno';
+  String get spatialMaskReviewChoiceBlur => 'Ohrani zakrito';
 
   @override
-  String get spatialMaskReviewChoiceBlurFlagged => 'Zamegli to območje';
+  String get spatialMaskReviewChoiceBlurFlagged => 'Zakrij to območje';
 
   @override
   String get spatialMaskReviewChoiceNotAFace => 'Ni obraz: del umetnine';
@@ -19957,7 +19988,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewChoicesCleared =>
-      'Fotografije so bile znova pripravljene, zato so se tvoje odločitve izbrisale. Zamegljena območja preveri še enkrat.';
+      'Fotografije so bile znova pripravljene, zato so se tvoje odločitve izbrisale. Zakrita območja preveri še enkrat.';
 
   @override
   String get spatialMaskReviewImageFailed =>
@@ -19965,7 +19996,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewFaceUnconfirmed =>
-      'Pri nekaterih obrazih ni bilo mogoče potrditi, da so zamegljeni, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
+      'Pri nekaterih obrazih ni bilo mogoče potrditi, da so zakriti, zato se je obdelava ustavila. Tvoje preverjene datoteke ostanejo shranjene, zato lahko poskusiš znova.';
 
   @override
   String spatialSourceUsableViews(int count) {

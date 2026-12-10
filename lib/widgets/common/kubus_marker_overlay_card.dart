@@ -37,6 +37,10 @@ class MarkerOverlayActionSpec {
     this.onTap,
     this.tooltip,
     this.semanticsLabel,
+    this.flex = 1,
+    this.iconOnly = false,
+    this.showLabelWhenCompact = false,
+    this.semanticsContainer = false,
   });
 
   /// Stable identifier for tests and analytics. Never read aloud: the spoken
@@ -49,6 +53,10 @@ class MarkerOverlayActionSpec {
   final VoidCallback? onTap;
   final String? tooltip;
   final String? semanticsLabel;
+  final int flex;
+  final bool iconOnly;
+  final bool showLabelWhenCompact;
+  final bool semanticsContainer;
 }
 
 /// Shared map marker overlay card used by both mobile and desktop map screens.
@@ -320,10 +328,7 @@ class KubusMarkerOverlayCard extends StatelessWidget {
             ),
         ],
         if (composition.showAttribution)
-          MarkerAttributionSection.fromMarkerAndArtwork(
-            marker,
-            artwork,
-          ),
+          MarkerAttributionSection.fromMarkerAndArtwork(marker, artwork),
       ];
 
       final previewContent = _CardTapArea(
@@ -412,8 +417,9 @@ class KubusMarkerOverlayCard extends StatelessWidget {
             (constraints.maxWidth.isFinite ? constraints.maxWidth : null);
         final double? resolvedMaxHeight = maxHeight ??
             (constraints.maxHeight.isFinite ? constraints.maxHeight : null);
-        final isCompactWidth =
-            MarkerOverlayCardMetrics.isCompactCard(resolvedMaxWidth);
+        final isCompactWidth = MarkerOverlayCardMetrics.isCompactCard(
+          resolvedMaxWidth,
+        );
         // One spec, one composition: the rendered content and the reserved
         // height are derived from the same model at the same width.
         final spec = contentSpec(isCompactWidth: isCompactWidth);

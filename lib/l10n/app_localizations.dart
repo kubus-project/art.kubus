@@ -831,6 +831,12 @@ abstract class AppLocalizations {
   /// **'Save this event to your collection'**
   String get activationGateSaveEventTitle;
 
+  /// No description provided for @activationGateSaveInstitutionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this institution to your collection'**
+  String get activationGateSaveInstitutionTitle;
+
   /// No description provided for @activationGateSaveExhibitionTitle.
   ///
   /// In en, this message translates to:
@@ -938,6 +944,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Save this event?'**
   String get activationConfirmSaveEvent;
+
+  /// No description provided for @activationConfirmSaveInstitution.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this institution?'**
+  String get activationConfirmSaveInstitution;
 
   /// No description provided for @activationConfirmSaveExhibition.
   ///
@@ -1124,6 +1136,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saved'**
   String get commonSavedToast;
+
+  /// No description provided for @institutionSaveActionTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Save institution'**
+  String get institutionSaveActionTooltip;
+
+  /// No description provided for @institutionRemoveSavedActionTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove institution from saved items'**
+  String get institutionRemoveSavedActionTooltip;
 
   /// No description provided for @supportTicketSubmittedToast.
   ///
@@ -2088,8 +2112,14 @@ abstract class AppLocalizations {
   /// No description provided for @lockAppLockedDescription.
   ///
   /// In en, this message translates to:
-  /// **'Authenticate to unlock wallet access.'**
+  /// **'Confirm it\'s you to continue.'**
   String get lockAppLockedDescription;
+
+  /// No description provided for @lockBiometricUnlockReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Use biometrics to unlock the app.'**
+  String get lockBiometricUnlockReason;
 
   /// No description provided for @lockEnterPinTitle.
   ///
@@ -9459,6 +9489,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'institutions'**
   String get savedItemsInstitutionLabel;
+
+  /// No description provided for @savedItemsInstitutionsSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved institutions'**
+  String get savedItemsInstitutionsSectionTitle;
 
   /// No description provided for @savedItemsGroupLabel.
   ///
@@ -24506,7 +24542,7 @@ abstract class AppLocalizations {
   /// No description provided for @savedItemsSummarySubtitleEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Bookmark artworks, events, collections, exhibitions, and posts to keep them here.'**
+  /// **'Save artworks, institutions and other items to find them here later.'**
   String get savedItemsSummarySubtitleEmpty;
 
   /// No description provided for @savedItemsEmptyLibraryTitle.
@@ -24548,7 +24584,7 @@ abstract class AppLocalizations {
   /// No description provided for @savedItemsClearAllDialogMessage.
   ///
   /// In en, this message translates to:
-  /// **'This removes every saved item from this device. You can save them again later.'**
+  /// **'You can save these items again later.'**
   String get savedItemsClearAllDialogMessage;
 
   /// No description provided for @savedItemsClearAllDialogAction.
@@ -24610,6 +24646,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Bookmark {itemType} to keep it here.'**
   String savedItemsEmptySectionDescription(Object itemType);
+
+  /// No description provided for @savedItemsEmptyInstitutionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved institutions yet'**
+  String get savedItemsEmptyInstitutionsTitle;
+
+  /// No description provided for @savedItemsEmptyInstitutionsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Save institutions to find them here later.'**
+  String get savedItemsEmptyInstitutionsDescription;
 
   /// No description provided for @savedItemsPlaceholderTitle.
   ///
@@ -33864,8 +33912,14 @@ abstract class AppLocalizations {
   /// No description provided for @spatialReconstructionFree.
   ///
   /// In en, this message translates to:
-  /// **'Free during the pilot. Processing needs only your kubus account: no wallet, no payment.'**
+  /// **'Free during the pilot'**
   String get spatialReconstructionFree;
+
+  /// No description provided for @spatialReconstructionFreeDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing needs only your kubus account: no wallet, no payment.'**
+  String get spatialReconstructionFreeDetail;
 
   /// No description provided for @spatialReconstructionStart.
   ///
@@ -33900,7 +33954,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialReconstructionPreparing.
   ///
   /// In en, this message translates to:
-  /// **'Preparing your photos and clips: masking faces and solving camera positions.'**
+  /// **'Preparing your photos and clips: covering faces and solving camera positions.'**
   String get spatialReconstructionPreparing;
 
   /// No description provided for @spatialReconstructionWaiting.
@@ -33960,79 +34014,79 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewAwaiting.
   ///
   /// In en, this message translates to:
-  /// **'Some blurred areas need checking before processing continues.'**
+  /// **'Some covered areas need checking before processing continues.'**
   String get spatialMaskReviewAwaiting;
 
   /// No description provided for @spatialMaskReviewOpen.
   ///
   /// In en, this message translates to:
-  /// **'Check blurred areas'**
+  /// **'Check covered areas'**
   String get spatialMaskReviewOpen;
 
   /// No description provided for @spatialMaskReviewExpired.
   ///
   /// In en, this message translates to:
-  /// **'No one checked the blurred areas in time, so this attempt was closed. Choose Retry to start a new attempt.'**
+  /// **'No one checked the covered areas in time, so this attempt was closed. Choose Retry to start a new attempt.'**
   String get spatialMaskReviewExpired;
 
   /// No description provided for @spatialMaskReviewUnsupported.
   ///
   /// In en, this message translates to:
-  /// **'This kubus Node cannot check blurred areas yet. Update it, then try again.'**
+  /// **'This kubus Node cannot check covered areas yet. Update it, then try again.'**
   String get spatialMaskReviewUnsupported;
 
   /// No description provided for @spatialMaskReviewFailed.
   ///
   /// In en, this message translates to:
-  /// **'Preparing the blurred areas for checking did not finish. Your verified files are kept, so you can retry.'**
+  /// **'Preparing the covered areas for checking did not finish. Your verified files are kept, so you can retry.'**
   String get spatialMaskReviewFailed;
 
   /// No description provided for @spatialMaskReviewIncomplete.
   ///
   /// In en, this message translates to:
-  /// **'Some blurred areas had no decision, so processing stopped. Your verified files are kept, so you can retry.'**
+  /// **'Some covered areas had no decision, so processing stopped. Your verified files are kept, so you can retry.'**
   String get spatialMaskReviewIncomplete;
 
   /// No description provided for @spatialMaskReviewInvalid.
   ///
   /// In en, this message translates to:
-  /// **'The decisions on the blurred areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.'**
+  /// **'The decisions on the covered areas could not be applied, so processing stopped. Your verified files are kept, so you can retry.'**
   String get spatialMaskReviewInvalid;
 
   /// No description provided for @spatialMaskReviewTooManyRegions.
   ///
   /// In en, this message translates to:
-  /// **'One photo has more blurred areas than can be checked. Replace it with a clearer photo, then retry.'**
+  /// **'One photo has more covered areas than can be checked. Replace it with a clearer photo, then retry.'**
   String get spatialMaskReviewTooManyRegions;
 
   /// No description provided for @spatialMaskReviewTooLarge.
   ///
   /// In en, this message translates to:
-  /// **'There are too many photos with blurred areas to check in one go. Use fewer photos, then try again.'**
+  /// **'There are too many photos with covered areas to check in one go. Use fewer photos, then try again.'**
   String get spatialMaskReviewTooLarge;
 
   /// No description provided for @spatialFaceMaskingFailed.
   ///
   /// In en, this message translates to:
-  /// **'Blurring the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.'**
+  /// **'Covering the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.'**
   String get spatialFaceMaskingFailed;
 
   /// No description provided for @spatialMaskReviewTitle.
   ///
   /// In en, this message translates to:
-  /// **'Check blurred areas'**
+  /// **'Check covered areas'**
   String get spatialMaskReviewTitle;
 
   /// No description provided for @spatialMaskReviewIntro.
   ///
   /// In en, this message translates to:
-  /// **'Open each photo with blurred areas and decide what happens to each area.'**
+  /// **'Open each photo with covered areas and decide what happens to each area.'**
   String get spatialMaskReviewIntro;
 
   /// No description provided for @spatialMaskReviewNotice.
   ///
   /// In en, this message translates to:
-  /// **'Keep all faces blurred unless the person whose face it is has given permission.'**
+  /// **'A face stays covered unless the person shown gives permission to uncover it.'**
   String get spatialMaskReviewNotice;
 
   /// No description provided for @spatialMaskReviewNoticeAccept.
@@ -34080,7 +34134,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewSummaryBlurred.
   ///
   /// In en, this message translates to:
-  /// **'Areas that stay blurred: {count}'**
+  /// **'Areas that stay covered: {count}'**
   String spatialMaskReviewSummaryBlurred(int count);
 
   /// No description provided for @spatialMaskReviewSummaryNotAFace.
@@ -34110,19 +34164,19 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewTileBlurred.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one {{count} blurred area} other {{count} blurred areas}}'**
+  /// **'{count, plural, one {{count} covered area} other {{count} covered areas}}'**
   String spatialMaskReviewTileBlurred(int count);
 
   /// No description provided for @spatialMaskReviewTileNone.
   ///
   /// In en, this message translates to:
-  /// **'No blurred areas'**
+  /// **'No covered areas'**
   String get spatialMaskReviewTileNone;
 
   /// No description provided for @spatialMaskReviewViewBlurred.
   ///
   /// In en, this message translates to:
-  /// **'Blurred'**
+  /// **'Covered'**
   String get spatialMaskReviewViewBlurred;
 
   /// No description provided for @spatialMaskReviewViewOriginal.
@@ -34158,7 +34212,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewNoRegions.
   ///
   /// In en, this message translates to:
-  /// **'No blurred areas in this image.'**
+  /// **'No covered areas in this image.'**
   String get spatialMaskReviewNoRegions;
 
   /// No description provided for @spatialMaskReviewAreaTitle.
@@ -34176,13 +34230,13 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewChoiceBlur.
   ///
   /// In en, this message translates to:
-  /// **'Keep blurred'**
+  /// **'Keep covered'**
   String get spatialMaskReviewChoiceBlur;
 
   /// No description provided for @spatialMaskReviewChoiceBlurFlagged.
   ///
   /// In en, this message translates to:
-  /// **'Blur it'**
+  /// **'Cover this area'**
   String get spatialMaskReviewChoiceBlurFlagged;
 
   /// No description provided for @spatialMaskReviewChoiceNotAFace.
@@ -34242,7 +34296,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewChoicesCleared.
   ///
   /// In en, this message translates to:
-  /// **'The photos were prepared again, so your choices were cleared. Check the blurred areas once more.'**
+  /// **'Photos were prepared again, so your decisions were cleared. Check the covered areas again.'**
   String get spatialMaskReviewChoicesCleared;
 
   /// No description provided for @spatialMaskReviewImageFailed.
@@ -34254,7 +34308,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewFaceUnconfirmed.
   ///
   /// In en, this message translates to:
-  /// **'Some faces could not be confirmed as blurred, so processing stopped. Your verified files are kept, so you can retry.'**
+  /// **'Some faces could not be confirmed as covered, so processing stopped. Your verified files are kept, so you can retry.'**
   String get spatialMaskReviewFaceUnconfirmed;
 
   /// No description provided for @spatialSourceUsableViews.

@@ -12,7 +12,7 @@ class ProfileArtworksPage {
   });
 
   final List<Map<String, dynamic>> items;
-  final int total;
+  final int? total;
   final bool relationshipHonoured;
 
   /// Builds a page from a `/api/profiles/:wallet/artworks` response body.
@@ -31,7 +31,7 @@ class ProfileArtworksPage {
             .toList(growable: false)
         : const <Map<String, dynamic>>[];
 
-    var total = items.length;
+    int? total;
     final pagination = json['pagination'];
     if (pagination is Map && pagination['total'] is num) {
       total = (pagination['total'] as num).toInt();

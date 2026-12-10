@@ -218,7 +218,7 @@ void main() {
       final width = image['width'] as int;
       final height = image['height'] as int;
       // The original is served as the worker writes it (ruling 26): at most
-      // 320 px on its long side. The blurred picture keeps the manifest size.
+      // 320 px on its long side. The covered picture keeps the manifest size.
       final scale = 320 / (width > height ? width : height);
       _originals[name] = _picture(
         (width * scale).round(),
@@ -355,8 +355,8 @@ void main() {
           artworkId: 'artwork-1', accountKey: api.authAccountKey),
       _phone,
     );
-    if (find.text('Check blurred areas').evaluate().isNotEmpty) {
-      await tester.ensureVisible(find.text('Check blurred areas'));
+    if (find.text('Check covered areas').evaluate().isNotEmpty) {
+      await tester.ensureVisible(find.text('Check covered areas'));
     }
     await shot(tester, 'attempt-card-phone-en');
     await tester.pumpWidget(const SizedBox.shrink());
@@ -440,7 +440,7 @@ void main() {
   });
 
   // The Original view: the small original drawn up in the same frame as the
-  // blurred view, with the one line that says why it looks soft.
+  // covered view, with the one line that says why the original looks soft.
   testWidgets('one image in its original view at phone width', (tester) async {
     await mount(
       tester,
@@ -514,7 +514,7 @@ void main() {
     // The video frame's flagged area needs a decision too, or sending stays off.
     await openTile(tester, 'video_00000');
     await settle(tester);
-    await tester.tap(find.text('Blur it'));
+    await tester.tap(find.text('Cover this area'));
     await settle(tester);
     await tester.pageBack();
     await settle(tester);
