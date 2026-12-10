@@ -663,8 +663,8 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
   /// width, so a wide window gets more columns at a consistent rhythm instead
   /// of one narrow list stranded in the middle of it, and cards never stretch
   /// to fill the screen. Below [_galleryGridMinWidth] it stays a one-column
-  /// list of banner cards, so a phone gets an image-led list rather than a
-  /// grid of postage stamps.
+  /// list for a standalone gallery. Studio uses the board's two columns on
+  /// phone and adapts to two through four columns on desktop.
   Widget _buildGallery(
     BuildContext context,
     List<PortfolioEntry> entries,
@@ -699,6 +699,17 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         final showNewWork =
             widget.phoneStudioComposition || widget.showNewWorkTile;
         final galleryCount = entries.length + (showNewWork ? 1 : 0);
+        final tallestOffset = widget.desktopGalleryComposition
+            ? (columns - 1) * 34.0
+            : widget.phoneStudioComposition || showNewWork
+                ? 55.0
+                : gap;
+        const newWorkHeight = 200.0;
+        final cardHeight =
+            cardWidth * (_galleryMaxMediaHeight / _boardCardWidth) +
+                KubusEntityCard.galleryCaptionExtent(
+                  MediaQuery.textScalerOf(context),
+                );
 
         return SliverPadding(
           padding: EdgeInsets.fromLTRB(
@@ -712,77 +723,42 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
               crossAxisCount: columns,
               mainAxisSpacing: gap,
               crossAxisSpacing: gap,
-              // One column is a wide banner card; several are portrait-ish
-              // previews. The media stays the subject either way.
-              mainAxisExtent: columns == 1
-                  ? math.max(
-                      _galleryListCardHeight,
-                      showNewWork ? 255 : _galleryListCardHeight,
-                    )
-                  : cardWidth *
-                          (widget.phoneStudioComposition
-                              ? (1 / 0.76)
-                              : _galleryCardAspect) +
-                      (widget.phoneStudioComposition ? 55 : 0) +
-                      (widget.desktopGalleryComposition ? 102 : 0),
+              mainAxisExtent:
+                  math.max(cardHeight, showNewWork ? newWorkHeight : 0.0) +
+                      tallestOffset,
             ),
             itemCount: galleryCount,
             itemBuilder: (context, index) {
-              if (showNewWork && index == 0) {
-                return Align(
-                  alignment: Alignment.topCenter,
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      top: widget.desktopGalleryComposition ? 102 : 55,
-                    ),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 200,
-                      child: _buildNewWorkTile(l10n),
-                    ),
-                  ),
-                );
-              }
+              final isNewWork = showNewWork && index == 0;
+              final offset = widget.desktopGalleryComposition
+                  ? (columns - index % columns - 1) * 34.0
+                  : isNewWork || (widget.phoneStudioComposition && index.isEven)
+                      ? 55.0
+                      : index.isEven
+                          ? gap
+                          : 0.0;
               final entryIndex = index - (showNewWork ? 1 : 0);
-              final card = _buildEntryCard(
-                context,
-                entries[entryIndex],
-                provider,
-                section,
-                l10n,
-              );
-              if (widget.desktopGalleryComposition) {
-                final column = index % columns;
-                return Align(
-                  alignment: Alignment.topCenter,
-                  child: Padding(
-                    padding: EdgeInsets.only(top: (columns - column - 1) * 34),
-                    child: SizedBox(
-                      height: cardWidth * (1 / 0.76),
-                      child: card,
-                    ),
-                  ),
-                );
-              }
-              if (index.isEven) {
-                return Align(
-                  alignment: Alignment.topCenter,
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      top: widget.phoneStudioComposition ? 55 : gap,
-                    ),
-                    child: SizedBox(
-                      height: cardWidth * (1 / 0.76),
-                      child: card,
-                    ),
-                  ),
-                );
-              }
               return Align(
                 alignment: Alignment.topCenter,
-                child: SizedBox(
-                  height: cardWidth * (1 / 0.76),
-                  child: card,
+                child: Padding(
+                  padding: EdgeInsets.only(top: offset),
+                  child: isNewWork
+                      ? SizedBox(
+                          width: double.infinity,
+                          height: newWorkHeight,
+                          child: _buildNewWorkTile(l10n),
+                        )
+                      : _buildEntryCard(
+                          context,
+                          entries[entryIndex],
+                          provider,
+                          section,
+                          l10n,
+                          mediaAspectRatio: _galleryMediaAspectRatio(
+                            row: index ~/ columns,
+                            column: index % columns,
+                          ),
+                        ),
                 ),
               );
             },
@@ -792,18 +768,26 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     );
   }
 
-  /// Below this the gallery is a one-column list of banner cards.
+  /// Below this the standalone gallery uses one column.
   static const double _galleryGridMinWidth = 560;
 
   /// Target card width the column count is derived from.
   static const double _galleryTargetCardWidth = 300;
   static const double _studioGalleryTargetCardWidth = 210;
 
-  /// Height of a single-column banner card.
-  static const double _galleryListCardHeight = 148;
+  // The covers published to Studio carry no dimensions. Repeat the two rows
+  // from boards 138 and 148, using the available lanes at narrower widths.
+  static const double _boardCardWidth = 209;
+  static const double _galleryMaxMediaHeight = 232;
+  static const _galleryMediaHeights = [
+    [200.0, _galleryMaxMediaHeight, 184.0, 167.0],
+    [200.0, 167.0, _galleryMaxMediaHeight, 184.0],
+  ];
 
-  /// Grid card height as a ratio of its width.
-  static const double _galleryCardAspect = 1.12;
+  double _galleryMediaAspectRatio({required int row, required int column}) =>
+      _boardCardWidth /
+      _galleryMediaHeights[row % _galleryMediaHeights.length]
+          [column % _galleryMediaHeights.first.length];
 
   Widget _buildNewWorkTile(AppLocalizations l10n) {
     final roles = KubusColorRoles.of(context);
@@ -855,8 +839,9 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     PortfolioEntry entry,
     PortfolioProvider provider,
     PortfolioStudioSection section,
-    AppLocalizations l10n,
-  ) {
+    AppLocalizations l10n, {
+    required double mediaAspectRatio,
+  }) {
     final roles = KubusColorRoles.of(context);
     final artwork = entry.type == PortfolioEntryType.artwork
         ? provider.artworkById(entry.id)
@@ -914,6 +899,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     final privateArtwork = artwork != null && !artwork.isPublic;
     return KubusEntityCard(
       variant: KubusEntityCardVariant.media,
+      galleryMediaAspectRatio: mediaAspectRatio,
       kind: kind,
       imageUrl: privateArtwork ? null : coverUrl,
       mediaChild: privateArtwork

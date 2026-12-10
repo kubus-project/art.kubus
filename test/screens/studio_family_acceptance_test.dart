@@ -47,6 +47,8 @@ import '../support/account_session_fixture.dart';
 import '../support/qa_font_loader.dart';
 
 final GlobalKey _studioEvidenceKey = GlobalKey();
+const _longArtworkTitle =
+    'River notes from an archive of weather, water and places that keep changing';
 
 class _TestSolanaWalletService extends SolanaWalletService {
   @override
@@ -79,7 +81,10 @@ UserProfile _buildUser({
   );
 }
 
-void _configureBackendApi({bool populatedPortfolio = false}) {
+void _configureBackendApi({
+  bool populatedPortfolio = false,
+  bool longCaption = false,
+}) {
   final api = BackendApiService();
   api.setAuthTokenForTesting(
     AccountSessionFixture.jwt(accountId: 'user-1', wallet: 'wallet-1'),
@@ -101,9 +106,10 @@ void _configureBackendApi({bool populatedPortfolio = false}) {
             ? <Object?>[
                 <String, Object?>{
                   'id': 'studio-river-notes',
-                  'title': 'River notes',
+                  'title': longCaption ? _longArtworkTitle : 'River notes',
                   'imageUrl': 'https://fixture.invalid/wide.png',
-                  'artistName': 'Ana',
+                  'artistName': longCaption ? 'Ana Ekaterina Novak' : 'Ana',
+                  if (longCaption) 'category': 'Installation',
                   'createdAt': '2026-03-17T10:00:00.000Z',
                 },
                 <String, Object?>{
@@ -177,13 +183,17 @@ Future<void> _pumpArtistStudio(
   Locale locale = const Locale('en'),
   ThemeMode themeMode = ThemeMode.system,
   bool populatedPortfolio = false,
+  bool longCaption = false,
   bool desktopEntry = false,
   bool outerShell = false,
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{
     'Artist Studio_onboarding_completed': true,
   });
-  _configureBackendApi(populatedPortfolio: populatedPortfolio);
+  _configureBackendApi(
+    populatedPortfolio: populatedPortfolio,
+    longCaption: longCaption,
+  );
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -246,6 +256,7 @@ Future<void> _pumpArtistStudio(
             data: MediaQuery.of(context).copyWith(
               size: size,
               disableAnimations: true,
+              textScaler: longCaption ? const TextScaler.linear(1.6) : null,
             ),
             child: child!,
           ),
@@ -273,6 +284,8 @@ Future<void> _pumpArtistStudio(
 }
 
 Future<void> capture(WidgetTester tester, String name) async {
+  final directory = Platform.environment['STUDIO_EVIDENCE_DIR'];
+  if (directory == null) return;
   final frame = tester
       .renderObject<RenderRepaintBoundary>(find.byKey(_studioEvidenceKey));
   final bytes = await tester.runAsync(() async {
@@ -281,7 +294,7 @@ Future<void> capture(WidgetTester tester, String name) async {
     image.dispose();
     return data!.buffer.asUint8List();
   });
-  File('../$name.png').writeAsBytesSync(bytes!);
+  File('$directory/$name.png').writeAsBytesSync(bytes!);
 }
 
 void main() {
@@ -293,10 +306,12 @@ void main() {
     ('phone', const Size(390, 844), false, false),
     ('desktop', const Size(1440, 1000), true, false),
     ('medium-desktop', const Size(800, 980), true, false),
+    ('tablet-long-caption', const Size(800, 1140), true, false),
     ('desktop-shell', const Size(1440, 1000), true, true),
   ]) {
     for (final locale in [const Locale('en'), const Locale('sl')]) {
       testWidgets('$label ${locale.languageCode} Studio route', (tester) async {
+        final longCaption = label == 'tablet-long-caption';
         await tester.runAsync(QaFontLoader.ensureLoaded);
         final fixture = ProfileImageHttpFixture();
         await tester.runAsync(fixture.prepare);
@@ -319,6 +334,7 @@ void main() {
           verification:
               await readyVerificationProvider(verificationState(artist: true)),
           populatedPortfolio: true,
+          longCaption: longCaption,
         );
 
         final studio = find.byType(ArtistStudio);
@@ -361,6 +377,30 @@ void main() {
             2);
         expect(fixture.requests, greaterThanOrEqualTo(2));
         final cards = find.byType(KubusEntityCard);
+        for (final (card, title, boardHeight) in [
+          (cards.first, longCaption ? _longArtworkTitle : 'River notes', 232),
+          (cards.last, 'Breath', columns == 4 ? 184 : 200),
+        ]) {
+          final cover = find.descendant(
+            of: card,
+            matching: find.byType(KubusCachedImage),
+          );
+          final media = tester.getRect(cover);
+          final caption = tester.getRect(find.text(title));
+          expect(caption.top - media.bottom, closeTo(8, 1));
+          expect(caption.left, closeTo(media.left, 1));
+          expect(media.height, closeTo(media.width * boardHeight / 209, 1));
+          expect(media.top, closeTo(tester.getTopLeft(card).dy, 1));
+          expect(find.descendant(of: card, matching: find.byType(ClipRRect)),
+              findsNothing);
+        }
+        if (longCaption) {
+          expect(find.text('Installation'), findsOneWidget);
+          expect(
+            tester.getBottomLeft(find.text('Installation')).dy,
+            lessThan(tester.getTopLeft(cards.last).dy),
+          );
+        }
         debugPrint(
             'STUDIO_MEASURE $label ${locale.languageCode} columns=$columns studio=$studioBounds tile=$tile artworks=${cards.evaluate().map((entry) => tester.getRect(find.byWidget(entry.widget))).toList()} paintedCovers=2 imageRequests=${fixture.requests}');
         await capture(tester, '$label-${locale.languageCode}');
