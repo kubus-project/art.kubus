@@ -298,8 +298,8 @@ jobs:
           set -euo pipefail
           build_args=(
             --release
-            "--build-name=${{ needs.source.outputs.version }}"
-            "--build-number=${{ needs.source.outputs.build_number }}"
+            --build-name="${{ needs.source.outputs.version }}"
+            --build-number="${{ needs.source.outputs.build_number }}"
             "--export-options-plist=$IOS_EXPORT_OPTIONS"
             --dart-define-from-file=.dart_tool/public-build-defines.json
           )
