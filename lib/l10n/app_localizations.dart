@@ -1728,31 +1728,91 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionCreatorDescriptionLabel.
   ///
   /// In en, this message translates to:
-  /// **'Description (optional)'**
+  /// **'About (optional)'**
   String get exhibitionCreatorDescriptionLabel;
 
   /// No description provided for @exhibitionCreatorLocationLabel.
   ///
   /// In en, this message translates to:
-  /// **'Location name (optional)'**
+  /// **'Place name (optional)'**
   String get exhibitionCreatorLocationLabel;
+
+  /// No description provided for @exhibitionCreatorWorksStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Works'**
+  String get exhibitionCreatorWorksStep;
+
+  /// No description provided for @exhibitionCreatorAttendanceBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Attendance badge'**
+  String get exhibitionCreatorAttendanceBadge;
+
+  /// No description provided for @exhibitionCreatorAttendanceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Visitors confirm on site.'**
+  String get exhibitionCreatorAttendanceHint;
+
+  /// No description provided for @exhibitionCreatorBasicsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Title, about, place name'**
+  String get exhibitionCreatorBasicsHint;
+
+  /// No description provided for @exhibitionCreatorWhenHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens, closes, program'**
+  String get exhibitionCreatorWhenHint;
+
+  /// No description provided for @exhibitionCreatorWorksHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Link artworks'**
+  String get exhibitionCreatorWorksHint;
+
+  /// No description provided for @exhibitionCreatorPublishHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft or visible, cover, badge'**
+  String get exhibitionCreatorPublishHint;
+
+  /// No description provided for @exhibitionCreatorProgramKinds.
+  ///
+  /// In en, this message translates to:
+  /// **'Openings, talks, tours'**
+  String get exhibitionCreatorProgramKinds;
+
+  /// No description provided for @exhibitionCreatorStepCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{current} of {total} · {step}'**
+  String exhibitionCreatorStepCount(int current, int total, String step);
+
+  /// No description provided for @exhibitionCreatorNextStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: {step}'**
+  String exhibitionCreatorNextStep(String step);
 
   /// No description provided for @exhibitionCreatorScheduleTitle.
   ///
   /// In en, this message translates to:
-  /// **'Schedule'**
+  /// **'When'**
   String get exhibitionCreatorScheduleTitle;
 
   /// No description provided for @exhibitionCreatorStartsLabel.
   ///
   /// In en, this message translates to:
-  /// **'Starts'**
+  /// **'Opens'**
   String get exhibitionCreatorStartsLabel;
 
   /// No description provided for @exhibitionCreatorEndsLabel.
   ///
   /// In en, this message translates to:
-  /// **'Ends'**
+  /// **'Closes'**
   String get exhibitionCreatorEndsLabel;
 
   /// No description provided for @exhibitionCreatorNotSetLabel.
@@ -26920,7 +26980,7 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionCreatorProgramTitle.
   ///
   /// In en, this message translates to:
-  /// **'Program / linked events'**
+  /// **'Program'**
   String get exhibitionCreatorProgramTitle;
 
   /// No description provided for @exhibitionCreatorProgramSubtitle.
@@ -26938,13 +26998,13 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionCreatorAttachEvent.
   ///
   /// In en, this message translates to:
-  /// **'Link event'**
+  /// **'Link an event'**
   String get exhibitionCreatorAttachEvent;
 
   /// No description provided for @exhibitionCreatorCreateEventForExhibition.
   ///
   /// In en, this message translates to:
-  /// **'Create event'**
+  /// **'Create an event'**
   String get exhibitionCreatorCreateEventForExhibition;
 
   /// No description provided for @exhibitionCreatorNoEventsToLink.
