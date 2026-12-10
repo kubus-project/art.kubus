@@ -24,6 +24,7 @@ import 'package:http/testing.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
@@ -78,6 +79,16 @@ class _RecordingLauncher extends UrlLauncherPlatform {
   Future<bool> launchUrl(String url, LaunchOptions options) async {
     launches.add((url, options.mode));
     return true;
+  }
+}
+
+class _RecordingCalendarShare extends SharePlatform {
+  final calls = <ShareParams>[];
+
+  @override
+  Future<ShareResult> share(ShareParams params) async {
+    calls.add(params);
+    return const ShareResult('calendar', ShareResultStatus.success);
   }
 }
 
@@ -218,7 +229,15 @@ Future<void> _openProgrammeDetail(
 }
 
 void main() {
+  late SharePlatform originalSharePlatform;
+  final calendarShare = _RecordingCalendarShare();
+  setUpAll(() {
+    originalSharePlatform = SharePlatform.instance;
+    SharePlatform.instance = calendarShare;
+  });
+  tearDownAll(() => SharePlatform.instance = originalSharePlatform);
   setUp(() {
+    calendarShare.calls.clear();
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
     BackendApiService()
@@ -864,7 +883,97 @@ void main() {
       final headingData = heading.getSemanticsData();
       expect(headingData.label, _title);
       expect(headingData.flagsCollection.isHeader, isTrue);
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pump();
+      expect(calendarShare.calls, hasLength(1));
+      expect(calendarShare.calls.single.sharePositionOrigin?.isEmpty, isFalse);
     });
+
+    testWidgets('phone $label in More exports the calendar file',
+        (tester) async {
+      _installProgrammeFixture(_event);
+      await _mountProgrammeOnPhone(tester, locale: locale);
+      await _openProgrammeDetail(tester);
+      final l10n = AppLocalizations.of(tester.element(_detail))!;
+      final more = find.descendant(
+          of: _detail, matching: find.byTooltip(l10n.commonMore));
+      expect(find.byTooltip(label), findsNothing);
+      await tester.scrollUntilVisible(more, 180,
+          scrollable: find
+              .descendant(of: _detail, matching: find.byType(Scrollable))
+              .first);
+      expect(
+          tester
+              .getSemantics(more)
+              .getSemanticsData()
+              .hasAction(SemanticsAction.tap),
+          isTrue);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      final item = find.widgetWithText(PopupMenuItem<int>, label);
+      expect(item, findsOneWidget);
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+
+      final params = calendarShare.calls.single;
+      expect(params.fileNameOverrides, ['event.ics']);
+      expect(params.downloadFallbackEnabled, isTrue);
+      expect(params.sharePositionOrigin?.isEmpty, isFalse);
+      final file = params.files!.single;
+      expect(file.mimeType, 'text/calendar; charset=utf-8');
+      expect(utf8.decode(await file.readAsBytes()),
+          contains('DTSTART:20261217T233000Z\r\n'));
+    });
+
+    for (final (name, width, crossYear, showYear) in [
+      ('phone cross-year', 390.0, true, true),
+      ('wide cross-year', 1440.0, true, true),
+      ('phone non-current', 390.0, false, true),
+      ('wide non-current', 1440.0, false, true),
+      ('phone current-year', 390.0, false, false),
+    ]) {
+      testWidgets(
+          '${locale.languageCode} $name schedule shows the necessary years',
+          (tester) async {
+        final year = DateTime.now().year;
+        final start = crossYear
+            ? DateTime.utc(year, 12, 31, 20)
+            : DateTime.utc(showYear ? year + 2 : year, 6, 12);
+        final end = crossYear ? DateTime.utc(year + 1, 1, 1) : null;
+        _installProgrammeFixture({
+          ..._event,
+          'timeZone': crossYear ? 'Europe/Ljubljana' : null,
+          'startsAt': crossYear
+              ? start.toIso8601String()
+              : DateFormat('yyyy-MM-dd').format(start),
+          // Both instants fall on 31 December UTC, but the end is 1 January
+          // when shown in the venue's time zone.
+          'endsAt': crossYear
+              ? DateTime.utc(year, 12, 31, 23, 30).toIso8601String()
+              : null,
+        });
+        await _mountProgrammeOnPhone(tester,
+            size: Size(width, 900), locale: locale);
+        await _openProgrammeDetail(tester);
+        final schedule =
+            find.byKey(const ValueKey<String>('public-event-schedule'));
+        expect(
+            find.descendant(
+                of: schedule,
+                matching:
+                    find.text(DateFormat.y(locale.languageCode).format(start))),
+            showYear ? findsOneWidget : findsNothing);
+        if (end != null) {
+          expect(
+              find.descendant(
+                  of: schedule,
+                  matching: find
+                      .text(DateFormat.yMMMd(locale.languageCode).format(end))),
+              findsOneWidget);
+        }
+      });
+    }
   }
 
   testWidgets('public singleton 404 removes the passed programme preview',
