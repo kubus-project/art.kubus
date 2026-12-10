@@ -16,6 +16,21 @@ class PublicVenueProjection {
   final double longitude;
   final List<PublicVenueItemProjection> items;
 
+  static List<PublicVenueProjection> listFromJson(Object? raw) {
+    if (raw is! List) return const [];
+    final result = <PublicVenueProjection>[];
+    final seen = <String>{};
+    for (final venue in raw) {
+      if (venue is! Map) continue;
+      final institutionId = _text(venue['institutionId']);
+      if (institutionId == null) continue;
+      final parsed = fromJson(venue, expectedInstitutionId: institutionId);
+      if (parsed == null || !seen.add(parsed.markerId)) continue;
+      result.add(parsed);
+    }
+    return List.unmodifiable(result);
+  }
+
   PublicVenueItemProjection? itemForTarget(String id, String type) {
     final matches = items
         .where((item) => item.id == id && item.type == type.toLowerCase())
