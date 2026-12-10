@@ -76,7 +76,8 @@ class KubusSquareTitle extends StatelessWidget {
     }
 
     final text = textFor(baseStyle);
-    final drop = math.max(0.0, (painter.width - 42) * math.sqrt(1 / 3));
+    const angle = math.pi / 6;
+    final drop = math.max(0.0, (painter.width - 42) * math.tan(angle));
     final lineHeight = painter.height;
     return Semantics(
       header: true,
@@ -94,7 +95,7 @@ class KubusSquareTitle extends StatelessWidget {
                 top: drop,
                 child: Transform(
                   alignment: Alignment.topLeft,
-                  transform: Matrix4.skewY(-math.sqrt(1 / 3)),
+                  transform: Matrix4.skewY(-angle),
                   child: Text.rich(
                     text,
                     maxLines: 1,
