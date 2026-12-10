@@ -417,6 +417,7 @@ class _ShowsList extends StatelessWidget {
       onRefresh: onRefresh,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
+        semanticChildCount: shows.length,
         slivers: [
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(21, 34, 21, 0),
@@ -437,33 +438,45 @@ class _ShowsList extends StatelessWidget {
                                 if (!failed) Text(emptyBody),
                               ]))
                 : SliverLayoutBuilder(builder: (context, constraints) {
-                    Widget row(BuildContext context, int index) {
+                    Widget cell(int index) {
                       final show = shows[index];
-                      return _ShowRow(
+                      return IndexedSemantics(
+                        index: index,
+                        child: _ShowRow(
                           exhibition: show,
                           onOpen: () => onOpen(show),
-                          onOptions: () => onOptions(show));
+                          onOptions: () => onOptions(show),
+                        ),
+                      );
                     }
 
                     final width = constraints.crossAxisExtent;
-                    if (width >= 858 &&
-                        MediaQuery.textScalerOf(context).scale(17) <= 21) {
-                      return SliverGrid.builder(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: width >= 1278 ? 3 : 2,
-                          mainAxisExtent: 77,
-                          mainAxisSpacing: 21,
-                          crossAxisSpacing: 34,
-                        ),
-                        itemCount: shows.length,
-                        itemBuilder: row,
-                      );
-                    }
+                    final useColumns = width >= 858 &&
+                        MediaQuery.textScalerOf(context).scale(17) <= 21;
+                    final columns = useColumns ? (width >= 1278 ? 3 : 2) : 1;
                     return SliverList.separated(
-                        itemCount: shows.length,
-                        itemBuilder: row,
-                        separatorBuilder: (context, index) =>
-                            const SizedBox(height: 21));
+                      // Each exhibition keeps its own index, even in a shared row.
+                      addSemanticIndexes: false,
+                      itemCount: (shows.length + columns - 1) ~/ columns,
+                      itemBuilder: (context, rowIndex) {
+                        final first = rowIndex * columns;
+                        if (columns == 1) return cell(first);
+                        return Row(children: [
+                          for (var index = first;
+                              index < first + columns;
+                              index++) ...[
+                            if (index != first) const SizedBox(width: 34),
+                            Expanded(
+                              child: index < shows.length
+                                  ? cell(index)
+                                  : const SizedBox.shrink(),
+                            ),
+                          ],
+                        ]);
+                      },
+                      separatorBuilder: (context, index) =>
+                          const SizedBox(height: 21),
+                    );
                   }),
           ),
           if (!loading)
