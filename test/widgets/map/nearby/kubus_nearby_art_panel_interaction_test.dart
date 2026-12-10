@@ -3,6 +3,7 @@ import 'package:art_kubus/features/map/nearby/nearby_art_controller.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/models/public_venue_projection.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_states.dart';
@@ -28,6 +29,113 @@ void main() {
 
     expect(bounds.minExtent, 0.85);
     expect(bounds.snapSizes, <double>[0.85]);
+  });
+
+  testWidgets(
+    'nearby programme rows show exhibitions first and focus canonical marker',
+    (tester) async {
+      final mapDelegate = _FakeNearbyMapDelegate();
+      final controller = NearbyArtController(map: mapDelegate);
+      const markerId = 'a8de5833-288e-4d5a-8d0a-328b54aa218d';
+      const institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+      const exhibitionId = 'a6efce55-ed20-494a-a40f-67cbe051c8c8';
+      final venue = PublicVenueProjection.fromJson({
+        'markerId': markerId,
+        'institutionId': institutionId,
+        'name': 'Venue',
+        'lat': 46.05,
+        'lng': 14.5,
+        'items': [
+          {
+            'id': 'b6efce55-ed20-494a-a40f-67cbe051c8c8',
+            'type': 'event',
+            'title': 'Event',
+            'sourceAttribution': {
+              'label': 'Linz open data',
+              'datasetUrl': 'https://data.example/dataset',
+              'license': 'CC BY 4.0',
+              'licenseUrl': 'https://data.example/terms',
+              'adaptation': 'Adapted to event facts',
+            },
+          },
+          {'id': exhibitionId, 'type': 'exhibition', 'title': 'Exhibition'},
+        ],
+      }, expectedInstitutionId: institutionId)!;
+      await tester.pumpWidget(_buildApp(SizedBox(
+        width: 420,
+        height: 640,
+        child: KubusNearbyArtPanel(
+          controller: controller,
+          layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+          artworks: const <Artwork>[],
+          markers: <ArtMarker>[_venueMarker(markerId)],
+          programmeVenues: <PublicVenueProjection>[venue],
+          basePosition: const LatLng(46.05, 14.5),
+          isLoading: false,
+          viewportScope: true,
+          radiusKm: 2,
+        ),
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('Exhibitions'), findsOneWidget);
+      expect(find.text('Exhibition'), findsOneWidget);
+      expect(find.text('Event'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Linz open data'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'CC BY 4.0'), findsOneWidget);
+      expect(find.text('Adapted to event facts.'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Exhibitions')).dy,
+          lessThan(tester.getTopLeft(find.text('Events')).dy));
+      await tester.tap(find.text('Exhibition'));
+      await tester.pumpAndSettle();
+      expect(mapDelegate.selectedMarker?.id, markerId);
+      expect(mapDelegate.lastAnimatedTarget, const LatLng(46.05, 14.5));
+    },
+  );
+
+  testWidgets('programme tap uses exact by-ID fallback when marker is absent',
+      (tester) async {
+    const markerId = 'a8de5833-288e-4d5a-8d0a-328b54aa218d';
+    const institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+    const itemId = 'a6efce55-ed20-494a-a40f-67cbe051c8c8';
+    final venue = PublicVenueProjection.fromJson({
+      'markerId': markerId,
+      'institutionId': institutionId,
+      'name': 'Venue',
+      'lat': 46.05,
+      'lng': 14.5,
+      'items': [
+        {'id': itemId, 'type': 'exhibition', 'title': 'Remote pin show'},
+      ],
+    }, expectedInstitutionId: institutionId)!;
+    String? requestedMarker;
+    String? requestedSubject;
+    final controller = NearbyArtController(
+      map: _FakeNearbyMapDelegate(),
+      onMissingProgrammeMarker: (venue, item) async {
+        requestedMarker = venue.markerId;
+        requestedSubject = item.id;
+      },
+    );
+    await tester.pumpWidget(_buildApp(SizedBox(
+      width: 420,
+      height: 640,
+      child: KubusNearbyArtPanel(
+        controller: controller,
+        layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+        artworks: const <Artwork>[],
+        markers: const <ArtMarker>[],
+        programmeVenues: <PublicVenueProjection>[venue],
+        basePosition: const LatLng(46.05, 14.5),
+        isLoading: false,
+        viewportScope: true,
+        radiusKm: 2,
+      ),
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remote pin show'));
+    await tester.pumpAndSettle();
+    expect(requestedMarker, markerId);
+    expect(requestedSubject, itemId);
   });
 
   testWidgets(
@@ -523,6 +631,17 @@ ArtMarker _marker({required String artworkId}) {
     createdBy: 'tester',
   );
 }
+
+ArtMarker _venueMarker(String id) => ArtMarker(
+      id: id,
+      name: 'Venue',
+      description: 'Public venue',
+      position: const LatLng(46.05, 14.5),
+      artworkId: '',
+      type: ArtMarkerType.institution,
+      createdAt: DateTime(2024),
+      createdBy: 'test',
+    );
 
 class _FakeNearbyMapDelegate implements NearbyArtMapDelegate {
   @override

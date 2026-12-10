@@ -26,6 +26,8 @@ import '../features/map/shared/map_marker_chrome_occlusion_plan.dart';
 import '../features/map/shared/map_marker_overlay_presentation.dart';
 import '../features/map/shared/map_marker_selection_resolver.dart';
 import '../features/map/shared/map_overlay_sizing.dart';
+import '../features/map/shared/map_marker_overlay_viewport_planner.dart';
+import '../features/map/shared/marker_overlay_card_metrics.dart';
 import '../features/map/shared/map_passive_chrome_visibility.dart';
 import '../features/map/shared/map_recenter_controller.dart';
 import '../features/map/shared/map_recenter_feedback.dart';
@@ -46,6 +48,7 @@ import '../providers/marker_management_provider.dart';
 import '../providers/attendance_provider.dart';
 import '../providers/presence_provider.dart';
 import '../models/artwork.dart';
+import '../models/public_venue_projection.dart';
 import '../models/task.dart';
 import '../models/map_marker_subject.dart';
 import '../services/ar_integration_service.dart';
@@ -111,6 +114,7 @@ import '../features/map/session/kubus_map_session_memory.dart';
 import '../features/map/shared/map_marker_lod.dart';
 import '../features/map/shared/map_marker_regroup_gate.dart';
 import '../features/map/nearby/nearby_art_controller.dart';
+import '../features/map/nearby/public_programme_viewport_loader.dart';
 import '../features/map/tutorial/map_tutorial_coordinator.dart';
 import 'events/event_detail_screen.dart';
 import 'events/exhibition_detail_screen.dart';
@@ -238,6 +242,8 @@ class _MapScreenState extends State<MapScreen>
   late final MapCameraController _mapCameraController;
   late final MarkerVisualSyncCoordinator _markerVisualSyncCoordinator;
   late final NearbyArtController _nearbyArtController;
+  List<PublicVenueProjection> _programmeVenues = const [];
+  late final PublicProgrammeViewportLoader _programmeViewportLoader;
   late final MapMarkerLinkedSubjectCoordinator _linkedSubjectCoordinator;
   late final MapUiStateCoordinator _mapUiStateCoordinator;
   late final MapMarkerRenderCoordinator _renderCoordinator;
@@ -681,6 +687,14 @@ class _MapScreenState extends State<MapScreen>
   @override
   void initState() {
     super.initState();
+    _programmeViewportLoader = PublicProgrammeViewportLoader(
+      fetch: BackendApiService().getPublicVenueProjectionsInBounds,
+      onLoading: () => _safeSetState(() => _programmeVenues = const []),
+      onLoaded: (venues) => _safeSetState(() => _programmeVenues = venues),
+      onFailure: (error) => AppConfig.debugPrint(
+        'MapScreen: nearby programme read failed: $error',
+      ),
+    );
     final fallbackService = PublicFallbackService();
     _lastObservedIpfsFallbackMode = fallbackService.isIpfsFallbackMode;
     fallbackService.addListener(_handlePublicFallbackModeChanged);
@@ -956,6 +970,15 @@ class _MapScreenState extends State<MapScreen>
     _nearbyArtController = NearbyArtController(
       map: KubusNearbyArtMapDelegate(_kubusMapController),
       distance: _distanceCalculator,
+      onMissingProgrammeMarker: (venue, item) async {
+        await _mapTargetCoordinator.submit(MapTargetIntent(
+          exactMarkerId: venue.markerId,
+          subjectId: item.id,
+          subjectType: item.type,
+          preferredPosition: LatLng(venue.latitude, venue.longitude),
+          preferredLabel: item.title,
+        ));
+      },
     );
 
     _linkedSubjectCoordinator = MapMarkerLinkedSubjectCoordinator(
@@ -3257,6 +3280,7 @@ class _MapScreenState extends State<MapScreen>
         MapContextSurface.nearby,
         intent: MapSurfaceTransitionIntent.suspendCurrent,
       );
+      unawaited(_loadProgrammeVenuesForViewport());
     } else if (!blocking && activeSurface == MapContextSurface.nearby) {
       _closeTemporarySurface(MapContextSurface.nearby);
     }
@@ -4016,8 +4040,7 @@ class _MapScreenState extends State<MapScreen>
       cardSize.height,
     );
     final viewportRect = Offset.zero & viewportSize;
-    final cardIsAnchoredAboveMarker =
-        cardRect.bottom <= anchor.dy - resolvedLayout.markerOffset + 1.0;
+    final anchorLayout = resolvedLayout.anchorLayout;
     if (!cardRect.left.isFinite ||
         !cardRect.top.isFinite ||
         !cardRect.right.isFinite ||
@@ -4025,8 +4048,20 @@ class _MapScreenState extends State<MapScreen>
         !viewportRect.overlaps(cardRect)) {
       return;
     }
-    final cardIsFullyVisible = kubusCardIsFullyVisible(cardRect, viewportRect);
-    final finalLayoutIsValid = cardIsAnchoredAboveMarker && cardIsFullyVisible;
+    final usesFamilyGeometry = resolvedLayout.anchorPreference !=
+        MapMarkerOverlayAnchorPreference.above;
+    final paintedCardRect = usesFamilyGeometry
+        ? Rect.fromLTRB(
+            cardRect.left,
+            cardRect.top - MarkerOverlayCardMetrics.coverLift,
+            cardRect.right,
+            cardRect.bottom,
+          )
+        : cardRect;
+    final cardIsFullyVisible =
+        kubusCardIsFullyVisible(paintedCardRect, viewportRect);
+    final finalLayoutIsValid =
+        (anchorLayout?.separatedFromMarker ?? false) && cardIsFullyVisible;
 
     final signature = <Object>[
       selection.selectionToken,
@@ -4037,8 +4072,9 @@ class _MapScreenState extends State<MapScreen>
       // orientation changes as a new one-shot composition revision.
       (cardSize.height / 24).round(),
       resolvedLayout.mediaQuery.orientation.name,
+      resolvedLayout.anchorPreference.name,
     ].join(':');
-    _publishMarkerChromeOcclusion(cardRect);
+    _publishMarkerChromeOcclusion(paintedCardRect);
     final media = resolvedLayout.mediaQuery;
     final cameraMotion = KubusMapMotion.fromMediaQuery(
       animationTheme: context.animationTheme,
@@ -4063,8 +4099,9 @@ class _MapScreenState extends State<MapScreen>
         bottomChromePx: resolvedLayout.bottomPadding,
         finalLayoutIsValid: finalLayoutIsValid,
         cardIsFullyVisible: cardIsFullyVisible,
-        cameraReserved: _isWalkingFocusedMode,
+        cameraReserved: _isWalkingFocusedMode || _autoFollow,
         cameraDuration: cameraMotion.duration,
+        anchorPreference: resolvedLayout.anchorPreference,
       ),
     );
   }
@@ -4704,6 +4741,10 @@ class _MapScreenState extends State<MapScreen>
     _cameraIsMoving = _kubusMapController.cameraIsMoving;
 
     _queueMarkerRefresh(fromGesture: !wasProgrammatic);
+    if (_mapUiStateCoordinator.value.contextSurface ==
+        MapContextSurface.nearby) {
+      unawaited(_loadProgrammeVenuesForViewport());
+    }
     if (_styleInitialized) {
       _queueMarkerVisualRefreshForZoom(_lastZoom);
       // Close-level covers are chosen from what the settled viewport holds,
@@ -4728,6 +4769,12 @@ class _MapScreenState extends State<MapScreen>
       _requestMarkerVisualSync();
     }
     _safeSetState(() {});
+  }
+
+  Future<void> _loadProgrammeVenuesForViewport() async {
+    final bounds = await _getVisibleGeoBounds();
+    if (!mounted || bounds == null) return;
+    await _programmeViewportLoader.load(bounds);
   }
 
   int _clusterGridLevelForZoom(double zoom) =>
@@ -5143,6 +5190,7 @@ class _MapScreenState extends State<MapScreen>
       dismissOnBackdropTap: false,
       placementStrategy:
           overlay_wrapper.KubusMarkerOverlayPlacementStrategy.anchored,
+      anchorPreference: MapMarkerOverlayAnchorPreference.phone,
       widthResolver: (constraints, mediaQuery) {
         return MapOverlaySizing.resolveMarkerOverlayCardLayout(
           constraints: constraints,
@@ -6720,6 +6768,7 @@ class _MapScreenState extends State<MapScreen>
                   layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
                   artworks: artworks,
                   markers: _artMarkers,
+                  programmeVenues: _programmeVenues,
                   basePosition: base,
                   isLoading: isLoading,
                   viewportScope:

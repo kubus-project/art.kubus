@@ -995,6 +995,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   }) {
     final filteredPosts = _filterPostsForQuery(_communityPosts);
     final hasQuery = _communitySearchQuery.isNotEmpty;
+    final horizontalInset = MediaQuery.sizeOf(context).width * 0.054;
 
     if (_isLoading) {
       return const AppLoading();
@@ -1042,10 +1043,10 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
         children: [
           ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
+              horizontalInset,
               KubusSpacing.lg,
-              KubusSpacing.lg,
-              KubusSpacing.lg,
+              horizontalInset,
               KubusSpacing.lg + KubusLayout.mainBottomNavBarHeight,
             ),
             itemCount: filteredPosts.length + 1,

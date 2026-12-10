@@ -144,13 +144,32 @@ class _InstitutionHubState extends State<InstitutionHub> {
     final canSelfServeInstitutionPromotion =
         membership != null && membership.canAdminister;
 
+    final header = Column(
+      children: [
+        _buildInstitutionHeader(
+          canSelfServeInstitutionPromotion: canSelfServeInstitutionPromotion,
+        ),
+        if (hasInstitutionAccess) const InstitutionSelector(),
+        if (widget.showVerificationCard && !hasInstitutionAccess)
+          InstitutionVerificationPanel(
+            onRequestSent: () => verification.refresh(),
+          ),
+        _buildNavigationTabs(hasInstitutionAccess),
+      ],
+    );
     final pages = <Widget>[
       const EventManager(),
       if (AppConfig.isFeatureEnabled('exhibitions'))
-        const ExhibitionListScreen(embedded: true, canCreate: true),
+        ExhibitionListScreen(embedded: true, leadingHeader: header),
       const EventCreator(),
       const InstitutionAnalytics(),
     ];
+    final page = hasInstitutionAccess
+        ? pages[_selectedIndex]
+        : _buildLockedContent(
+            reviewPending: verification.hasOpenInstitutionRequest,
+            unavailable: verification.isUnavailable,
+          );
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -230,34 +249,14 @@ class _InstitutionHubState extends State<InstitutionHub> {
                 ),
               ],
             ),
-      body: NestedScrollView(
-        headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
-          return [
-            SliverToBoxAdapter(
-              child: Column(
-                children: [
-                  _buildInstitutionHeader(
-                    canSelfServeInstitutionPromotion:
-                        canSelfServeInstitutionPromotion,
-                  ),
-                  if (hasInstitutionAccess) const InstitutionSelector(),
-                  if (widget.showVerificationCard && !hasInstitutionAccess)
-                    InstitutionVerificationPanel(
-                      onRequestSent: () => verification.refresh(),
-                    ),
-                  _buildNavigationTabs(hasInstitutionAccess),
-                ],
-              ),
+      body: page is ExhibitionListScreen
+          ? page
+          : NestedScrollView(
+              headerSliverBuilder: (_, __) => [
+                SliverToBoxAdapter(child: header),
+              ],
+              body: page,
             ),
-          ];
-        },
-        body: hasInstitutionAccess
-            ? pages[_selectedIndex]
-            : _buildLockedContent(
-                reviewPending: verification.hasOpenInstitutionRequest,
-                unavailable: verification.isUnavailable,
-              ),
-      ),
     );
   }
 

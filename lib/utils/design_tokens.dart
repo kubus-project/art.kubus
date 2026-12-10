@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 class KubusProductPalette {
   KubusProductPalette._();
 
+  static const Color offsetBlockLight = Color(0xFFC9CEC7);
+  static const Color offsetBlockDark = Color(0xFF3A4447);
+
   static const Color groundLight = Color(0xFFEAECE7);
   static const Color groundDark = Color(0xFF090C0E);
   static const Color surfaceLight = Color(0xFFF4F5F2);
@@ -23,6 +26,10 @@ class KubusProductPalette {
   static const Color ruleDark = Color(0xFF344147);
   static const Color ruleStrongLight = Color(0xFF899597);
   static const Color ruleStrongDark = Color(0xFF536168);
+  static const Color appMemberLight = Color(0xFF92278F);
+  static const Color appMemberDark = Color(0xFFC77DD0);
+  static const Color mediaPlaceholderLight = Color(0xFF9AA69E);
+  static const Color mediaPlaceholderDark = Color(0xFF4F5A55);
 
   /// Family primary: kubus teal/turquoise. Light is one step deeper than
   /// [KubusColors.accentTealLight] so it clears 4.5:1 on ground, surface and
@@ -42,8 +49,6 @@ class KubusProductPalette {
   static const Color successDark = Color(0xFF70C58B);
   static const Color warningLight = Color(0xFF805700);
   static const Color warningDark = Color(0xFFFFC45B);
-  static const Color appMemberLight = Color(0xFF92278F);
-  static const Color appMemberDark = Color(0xFFC77DD0);
   static const Color focusLight = activeLight;
   static const Color focusDark = activeDark;
 }

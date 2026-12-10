@@ -19,12 +19,15 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 test('SSR family assets are byte-pinned and served with usable MIME, CSP, and revalidation rules', () => {
   const hashes = {
+    // Files from the canonical @kubus/family-motion 1.0.2 distribution.
+    'k-cursor.js': '9e15da28b7b5a13e5f893a26f9dca93ebfd7c90cb6d1df2fd172b73100ac0ec5',
+    'k-native-cursor.css': '0019d73db76b3d25324cd12485bb31cb6f3527c3fc77388ba44c3ac9bcf4adcf',
     'kubus-squares.css': '931a669fc4e78755d9a150f538dfe3d2b9b399c5d492d697781a1176ed94c40e',
     'kubus-squares.js': '6880b2cdc1fd45b552920b579a7edd6158267074eb8df2a6d7a3b77a720be5de',
     'kubus-squares-seed.js': '4a85bdc7488b925a99b2d178a4a69bb7b6118f61edd5e62e8119f7599927474c',
     'kubus-squares-data.json': 'fbf07d40c61979d7fe21e70f9370d0dca4bd204f2dccb23de3b98cf80ecf96fb',
-    'kubus-squares.woff2': 'e5973f3291753471dc3f1f40de097f50fa89e7544b67db51a0cda6cf61a5c3ae',
-    'kubus-squares.otf': '0763b930e2ff3be4b8a9a4979293b64ae9c4a93bc93899de0fc0d5e83ae120fa',
+    'kubus-squares.woff2': 'ab01c220abb4f920603685c7d2f395c891e6c760678e5a33ebf470e639a34885',
+    'kubus-squares.otf': '5a1997064fdc41d38a49674ffa8f2d58d5544ebbad175f8dc3021212e9dafddf',
   };
   for (const [name, expected] of Object.entries(hashes)) {
     const bytes = readFileSync(resolve(repoRoot, 'web', 'family', name));
@@ -37,6 +40,7 @@ test('SSR family assets are byte-pinned and served with usable MIME, CSP, and re
   assert.ok(readFileSync(resolve(repoRoot, 'web', 'family', 'tokens-member-colours.css'), 'utf8').includes('--k-member-app: #92278f'));
 
   const init = readFileSync(resolve(repoRoot, 'web', 'family', 'ssr-family-init.js'), 'utf8');
+  assert.match(init, /import '\.\/app-cursor\.js'/);
   assert.match(init, /import \{ attach, attachHeader \} from '\.\/kubus-squares\.js'/);
   assert.match(init, /for \(const header of document\.querySelectorAll\('\[data-kubus-header\]'\)\) attachHeader\(header\)/);
   assert.match(init, /handle\.gather\(\)/);
