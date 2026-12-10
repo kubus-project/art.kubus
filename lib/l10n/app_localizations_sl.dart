@@ -935,19 +935,54 @@ class AppLocalizationsSl extends AppLocalizations {
   String get exhibitionCreatorTitleValidation => 'Vnesi naslov.';
 
   @override
-  String get exhibitionCreatorDescriptionLabel => 'Opis (neobvezno)';
+  String get exhibitionCreatorDescriptionLabel => 'O razstavi (neobvezno)';
 
   @override
-  String get exhibitionCreatorLocationLabel => 'Ime lokacije (neobvezno)';
+  String get exhibitionCreatorLocationLabel => 'Prizorišče (neobvezno)';
+
+  @override
+  String get exhibitionCreatorWorksStep => 'Dela';
+
+  @override
+  String get exhibitionCreatorAttendanceBadge => 'Značka obiska';
+
+  @override
+  String get exhibitionCreatorAttendanceHint =>
+      'Neobvezno. Obiskovalci obisk potrdijo na prizorišču.';
+
+  @override
+  String get exhibitionCreatorBasicsHint => 'Naslov, opis in prizorišče';
+
+  @override
+  String get exhibitionCreatorWhenHint => 'Odprtje, zaključek in program';
+
+  @override
+  String get exhibitionCreatorWorksHint => 'Poveži umetniška dela';
+
+  @override
+  String get exhibitionCreatorPublishHint => 'Vidnost, naslovnica in značka';
+
+  @override
+  String get exhibitionCreatorProgramKinds => 'Odprtja, pogovori, vodstva';
+
+  @override
+  String exhibitionCreatorStepCount(int current, int total, String step) {
+    return '$current od $total · $step';
+  }
+
+  @override
+  String exhibitionCreatorNextStep(String step) {
+    return 'Naprej: $step';
+  }
 
   @override
   String get exhibitionCreatorScheduleTitle => 'Termin';
 
   @override
-  String get exhibitionCreatorStartsLabel => 'Začetek';
+  String get exhibitionCreatorStartsLabel => 'Odprtje';
 
   @override
-  String get exhibitionCreatorEndsLabel => 'Konec';
+  String get exhibitionCreatorEndsLabel => 'Zaključek';
 
   @override
   String get exhibitionCreatorNotSetLabel => 'Ni nastavljeno';
@@ -15677,7 +15712,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ne upravljaš še nobene razstave.';
 
   @override
-  String get exhibitionCreatorProgramTitle => 'Program / povezani dogodki';
+  String get exhibitionCreatorProgramTitle => 'Program';
 
   @override
   String get exhibitionCreatorProgramSubtitle =>
