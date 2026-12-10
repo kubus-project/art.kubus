@@ -30,6 +30,11 @@ class ExhibitionListScreen extends StatefulWidget {
   /// If true, permits opening the exhibition creator.
   final bool canCreate;
 
+  /// Header shared with the host's other tabs, when opened inside a dashboard.
+  ///
+  /// The header and Shows share one vertical scroll coordinator.
+  final Widget? leadingHeader;
+
   /// Optional override to open exhibition details (desktop shell, etc.).
   final ValueChanged<Exhibition>? onOpenExhibition;
 
@@ -40,6 +45,7 @@ class ExhibitionListScreen extends StatefulWidget {
     super.key,
     this.embedded = false,
     this.canCreate = true,
+    this.leadingHeader,
     this.onOpenExhibition,
     this.onCreateExhibition,
   });
@@ -259,23 +265,30 @@ class _ExhibitionListScreenState extends State<ExhibitionListScreen> {
     final mine = all.where((e) => e.isHostedByMe).toList(growable: false);
     final others =
         all.where((e) => e.isMyCollaboration).toList(growable: false);
-    final content = Material(
-      color: Theme.of(context).colorScheme.surface,
-      child: DefaultTabController(
-        length: 2,
-        child: NestedScrollView(
-          headerSliverBuilder: (context, innerBoxIsScrolled) => [
-            SliverToBoxAdapter(
-                child: _ShowsHeading(
-              counts: provider.isMyExhibitionsLoading && all.isEmpty ||
-                      provider.error != null && all.isEmpty
-                  ? null
-                  : l10n.exhibitionListCounts(mine.length, others.length),
-              onCreate: widget.canCreate ? _createExhibition : null,
-              onRefresh: _refresh,
-            )),
-          ],
-          body: TabBarView(children: [
+    final surface = Theme.of(context).colorScheme.surface;
+    final leadingHeader = widget.leadingHeader;
+    final content = DefaultTabController(
+      length: 2,
+      child: NestedScrollView(
+        headerSliverBuilder: (context, innerBoxIsScrolled) => [
+          if (leadingHeader != null) SliverToBoxAdapter(child: leadingHeader),
+          SliverToBoxAdapter(
+            child: Material(
+              color: surface,
+              child: _ShowsHeading(
+                counts: provider.isMyExhibitionsLoading && all.isEmpty ||
+                        provider.error != null && all.isEmpty
+                    ? null
+                    : l10n.exhibitionListCounts(mine.length, others.length),
+                onCreate: widget.canCreate ? _createExhibition : null,
+                onRefresh: _refresh,
+              ),
+            ),
+          ),
+        ],
+        body: Material(
+          color: surface,
+          child: TabBarView(children: [
             for (final hosted in [true, false])
               _ShowsList(
                 key: PageStorageKey(hosted),
