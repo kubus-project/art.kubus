@@ -1093,6 +1093,13 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     final coverImageUrl = MediaUrlResolver.resolveDisplayUrl(
       user!.coverImageUrl,
     );
+    final artworksCount = _authoredArtworksUnavailable
+        ? l10n.commonNotAvailable
+        : _formatCount(
+            _authoredArtworksTotal ??
+                _authoredArtworksCounter ??
+                _artistArtworks.length,
+          );
     const avatarRadius = 44.0;
 
     return Column(
@@ -1113,6 +1120,28 @@ class _UserProfileScreenState extends State<UserProfileScreen>
           ),
           density: ProfileIdentityDensity.spacious,
           avatarRadius: avatarRadius,
+          boardLayout: true,
+          details: _buildPracticeBlock(l10n),
+          summary: ProfileIdentityStatsSummary(
+            items: [
+              (
+                value: artworksCount,
+                label: l10n.userProfileArtworksTitle,
+              ),
+              (
+                value: _formatCount(user!.postsCount),
+                label: l10n.userProfilePostsStatLabel,
+              ),
+              (
+                value: _formatCount(user!.followersCount),
+                label: l10n.userProfileFollowersStatLabel,
+              ),
+              (
+                value: _formatCount(user!.followingCount),
+                label: l10n.userProfileFollowingStatLabel,
+              ),
+            ],
+          ),
           avatar: AvatarWidget(
             wallet: user!.id,
             displayName: user!.name,
@@ -1136,8 +1165,11 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                   showMessage: user!.supportsMessaging,
                 ),
         ),
-        const SizedBox(height: KubusSpacing.lg),
-        _buildPracticeBlock(l10n),
+        const SizedBox(height: KubusSpacing.md),
+        ProfileCoverMedia(
+          imageUrl: coverImageUrl,
+          semanticLabel: user!.name,
+        ),
       ],
     );
   }

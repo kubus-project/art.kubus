@@ -269,7 +269,19 @@ class _ProfileScreenState extends State<ProfileScreen>
                         _buildProfileCard(themeProvider, profileProvider,
                             isArtist, isInstitution),
                         const SizedBox(height: DetailSpacing.xl),
-                        if (GalleryHostScope.maybeOf(context)
+                        if (isLarge &&
+                            GalleryHostScope.maybeOf(context)
+                                    ?.published
+                                    ?.automatic ==
+                                false) ...[
+                          _buildBoardSections(
+                            themeProvider: themeProvider,
+                            isArtist: isArtist,
+                            isInstitution: isInstitution,
+                          ),
+                          ..._ownerTools(themeProvider,
+                              isArtist: isArtist, isInstitution: isInstitution),
+                        ] else if (GalleryHostScope.maybeOf(context)
                                 ?.published
                                 ?.automatic ==
                             false) ...[
@@ -294,14 +306,15 @@ class _ProfileScreenState extends State<ProfileScreen>
                           ),
                           ..._ownerTools(themeProvider,
                               isArtist: isArtist, isInstitution: isInstitution),
-                        ] else if (isLarge)
-                          _buildTwoColumnLayout(
+                        ] else if (isLarge) ...[
+                          _buildBoardSections(
                             themeProvider: themeProvider,
-                            profileProvider: profileProvider,
                             isArtist: isArtist,
                             isInstitution: isInstitution,
-                          )
-                        else
+                          ),
+                          ..._ownerTools(themeProvider,
+                              isArtist: isArtist, isInstitution: isInstitution),
+                        ] else
                           _buildSingleColumnContent(
                             themeProvider: themeProvider,
                             profileProvider: profileProvider,
@@ -425,54 +438,6 @@ class _ProfileScreenState extends State<ProfileScreen>
       .where((section) =>
           section != ProfileSection.identity && section != ProfileSection.stats)
       .toList(growable: false);
-
-  /// "My profile" follows the public profile's hierarchy (see
-  /// [ownerProfileSections]): identity (the card above), stats, work, activity,
-  /// recognition, then the owner's tools as their own block.
-  ///
-  /// Two-column from 1200 px: the wide main column carries work and posts; the
-  /// narrow side column carries recognition (badges, achievements). The stats
-  /// lead full width after the identity; the owner's tools follow the content.
-  Widget _buildTwoColumnLayout({
-    required ThemeProvider themeProvider,
-    required ProfileProvider profileProvider,
-    required bool isArtist,
-    required bool isInstitution,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildStatsCards(themeProvider, profileProvider, true),
-        const SizedBox(height: DetailSpacing.xl),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: _contentColumn(
-                _narrativeSections
-                    .where((section) => section != ProfileSection.recognition),
-                themeProvider,
-                isArtist: isArtist,
-                isInstitution: isInstitution,
-              ),
-            ),
-            const SizedBox(width: DetailSpacing.xl),
-            SizedBox(
-              width: 360,
-              child: _contentColumn(
-                const <ProfileSection>[ProfileSection.recognition],
-                themeProvider,
-                isArtist: isArtist,
-                isInstitution: isInstitution,
-              ),
-            ),
-          ],
-        ),
-        ..._ownerTools(themeProvider,
-            isArtist: isArtist, isInstitution: isInstitution),
-      ],
-    );
-  }
 
   /// Single column for narrower screens (<1200px), same order.
   Widget _buildSingleColumnContent({
@@ -838,7 +803,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     final roles = KubusColorRoles.of(context);
     final coverImageUrl = MediaUrlResolver.resolveDisplayUrl(user?.coverImage);
     final wallet = user?.walletAddress ?? '';
-    const avatarRadius = 44.0;
+    const avatarRadius = 104.5;
     final displayName = user?.displayName ?? user?.username ?? 'Art Enthusiast';
 
     return Column(
@@ -858,6 +823,68 @@ class _ProfileScreenState extends State<ProfileScreen>
           avatarEditLabel: l10n.profileEditAvatarClickToChange,
           onAvatarEdit: _editProfile,
           avatarRadius: avatarRadius,
+          boardLayout: true,
+          desktopIdentityGap: 171,
+          actionsUnderAvatar: true,
+          details: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ProfileOwnerPracticeBlock(
+                bio: user?.bio ?? '',
+                fieldOfWork: user?.artistInfo?.specialty ?? const <String>[],
+                yearsActive: user?.artistInfo?.yearsActive ?? 0,
+                emptyBioTitle: l10n.profileNoBioYetTitle,
+                editLabel: l10n.settingsEditProfileTileTitle,
+                onEdit: _editProfile,
+                socialLinks: user?.social.isNotEmpty == true
+                    ? _buildSocialLinks(user!.social, themeProvider)
+                    : null,
+                status: [
+                  const EmailVerificationStatusBadge(
+                    dense: true,
+                    alignment: Alignment.centerLeft,
+                    topSpacing: 0,
+                  ),
+                  UserActivityStatusLine(
+                    walletAddress: wallet,
+                    textAlign: TextAlign.start,
+                    textStyle: KubusTextStyles.detailCaption.copyWith(
+                      color: roles.foregroundSubtle,
+                    ),
+                  ),
+                  if (web3Provider.hasWalletIdentity)
+                    Text(
+                      web3Provider.formatAddress(web3Provider.walletAddress),
+                      style: KubusTextStyles.detailCaption.copyWith(
+                        fontFamily: 'RobotoMono',
+                        color: roles.foregroundSubtle,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: DetailSpacing.md),
+              ProfileIdentityStatsSummary(
+                items: [
+                  (
+                    value: profileProvider.formattedPostsCount,
+                    label: l10n.userProfilePostsStatLabel
+                  ),
+                  (
+                    value: profileProvider.formattedFollowersCount,
+                    label: l10n.userProfileFollowersStatLabel
+                  ),
+                  (
+                    value: profileProvider.formattedFollowingCount,
+                    label: l10n.userProfileFollowingStatLabel
+                  ),
+                  (
+                    value: profileProvider.formattedArtworksCount,
+                    label: l10n.userProfileArtworksTitle
+                  ),
+                ],
+              ),
+            ],
+          ),
           avatar: AvatarWidget(
             wallet: wallet,
             displayName: user?.displayName,
@@ -873,41 +900,46 @@ class _ProfileScreenState extends State<ProfileScreen>
             onEdit: _editProfile,
           ),
         ),
-        const SizedBox(height: KubusSpacing.lg),
-        ProfileOwnerPracticeBlock(
-          bio: user?.bio ?? '',
-          fieldOfWork: user?.artistInfo?.specialty ?? const <String>[],
-          yearsActive: user?.artistInfo?.yearsActive ?? 0,
-          emptyBioTitle: l10n.profileNoBioYetTitle,
-          editLabel: l10n.settingsEditProfileTileTitle,
-          onEdit: _editProfile,
-          socialLinks: user?.social.isNotEmpty == true
-              ? _buildSocialLinks(user!.social, themeProvider)
-              : null,
-          status: [
-            const EmailVerificationStatusBadge(
-              dense: true,
-              alignment: Alignment.centerLeft,
-              topSpacing: 0,
-            ),
-            UserActivityStatusLine(
-              walletAddress: wallet,
-              textAlign: TextAlign.start,
-              textStyle: KubusTextStyles.detailCaption.copyWith(
-                color: roles.foregroundSubtle,
-              ),
-            ),
-            // A wallet is optional: an account without one shows nothing here
-            // instead of a prompt to connect one.
-            if (web3Provider.hasWalletIdentity)
-              Text(
-                web3Provider.formatAddress(web3Provider.walletAddress),
-                style: KubusTextStyles.detailCaption.copyWith(
-                  fontFamily: 'RobotoMono',
-                  color: roles.foregroundSubtle,
-                ),
-              ),
-          ],
+        const SizedBox(height: DetailSpacing.md),
+        ProfileCoverMedia(
+          imageUrl: coverImageUrl,
+          semanticLabel: displayName,
+        ),
+      ],
+    );
+  }
+
+  /// Desktop boards keep the owner portrait at the left edge and put the
+  /// portfolio and public contributions in a separate reading column. Counts
+  /// already sit with the identity above, so full-width dashboard cards would
+  /// duplicate them and push the work grid below the board's first row.
+  Widget _buildBoardSections({
+    required ThemeProvider themeProvider,
+    required bool isArtist,
+    required bool isInstitution,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(width: 380),
+        Expanded(
+          child: _contentColumn(
+            _narrativeSections
+                .where((section) => section != ProfileSection.recognition),
+            themeProvider,
+            isArtist: isArtist,
+            isInstitution: isInstitution,
+          ),
+        ),
+        const SizedBox(width: DetailSpacing.xl),
+        SizedBox(
+          width: 360,
+          child: _contentColumn(
+            const <ProfileSection>[ProfileSection.recognition],
+            themeProvider,
+            isArtist: isArtist,
+            isInstitution: isInstitution,
+          ),
         ),
       ],
     );

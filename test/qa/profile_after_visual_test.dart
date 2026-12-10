@@ -47,6 +47,7 @@ void main() {
       ProfileSurface surface,
       Size size,
       double textScale,
+      bool cover,
     })>[
       (
         locale: 'en',
@@ -54,6 +55,7 @@ void main() {
         surface: ProfileSurface.mobilePublic,
         size: Size(390, 852),
         textScale: 1,
+        cover: true,
       ),
       (
         locale: 'en',
@@ -61,6 +63,7 @@ void main() {
         surface: ProfileSurface.mobileOwner,
         size: Size(390, 852),
         textScale: 1,
+        cover: true,
       ),
       (
         locale: 'sl',
@@ -68,6 +71,7 @@ void main() {
         surface: ProfileSurface.mobileOwner,
         size: Size(390, 852),
         textScale: 2,
+        cover: true,
       ),
       (
         locale: 'sl',
@@ -75,6 +79,7 @@ void main() {
         surface: ProfileSurface.mobilePublic,
         size: Size(390, 852),
         textScale: 2,
+        cover: true,
       ),
       (
         locale: 'en',
@@ -82,6 +87,7 @@ void main() {
         surface: ProfileSurface.desktopPublic,
         size: Size(1440, 1000),
         textScale: 1,
+        cover: true,
       ),
       (
         locale: 'en',
@@ -89,6 +95,15 @@ void main() {
         surface: ProfileSurface.desktopOwner,
         size: Size(1440, 1000),
         textScale: 1,
+        cover: false,
+      ),
+      (
+        locale: 'sl',
+        brightness: ui.Brightness.light,
+        surface: ProfileSurface.mobilePublic,
+        size: Size(320, 844),
+        textScale: 1,
+        cover: false,
       ),
     ];
 
@@ -105,7 +120,14 @@ void main() {
         await pumpProfileSurface(
           tester,
           surface: scene.surface,
-          user: user,
+          user: scene.cover
+              ? user
+              : ProfileFixtures.user(
+                  name: 'Ana Kovač Institute for Contemporary Muralism',
+                  username: ProfileFixtures.maxLengthUsername,
+                  isArtist: true,
+                  isVerified: true,
+                ),
           size: scene.size,
           locale: Locale(scene.locale),
           brightness: scene.brightness == ui.Brightness.dark
@@ -114,17 +136,19 @@ void main() {
           textScale: scene.textScale,
           paintGround: true,
         );
-        final cover = find.byType(Image).first;
-        final coverWidget = tester.widget<Image>(cover);
-        await tester.runAsync(
-          () => precacheImage(coverWidget.image, tester.element(cover)),
-        );
-        await tester.pump();
-        final paintedCover = tester.renderObject<RenderImage>(
-          find.descendant(of: cover, matching: find.byType(RawImage)),
-        );
-        expect(paintedCover.image, isNotNull);
-        expect(fixture.requests, 1);
+        if (scene.cover) {
+          final cover = find.byType(Image).first;
+          final coverWidget = tester.widget<Image>(cover);
+          await tester.runAsync(
+            () => precacheImage(coverWidget.image, tester.element(cover)),
+          );
+          await tester.pump();
+          final paintedCover = tester.renderObject<RenderImage>(
+            find.descendant(of: cover, matching: find.byType(RawImage)),
+          );
+          expect(paintedCover.image, isNotNull);
+        }
+        expect(fixture.requests, scene.cover ? 1 : 0);
         final data = await tester.runAsync(() async {
           final root = tester.binding.rootElement!.renderObject!;
           final layer = root.debugLayer! as OffsetLayer;
