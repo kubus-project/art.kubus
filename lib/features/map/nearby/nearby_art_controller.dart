@@ -96,11 +96,16 @@ class KubusNearbyArtMapDelegate implements NearbyArtMapDelegate {
 class NearbyArtController {
   NearbyArtController({
     required NearbyArtMapDelegate map,
+    this.onMissingProgrammeMarker,
     Distance? distance,
   })  : _map = map,
         _distance = distance ?? const Distance();
 
   final NearbyArtMapDelegate _map;
+  final Future<void> Function(
+    PublicVenueProjection venue,
+    PublicVenueItemProjection item,
+  )? onMissingProgrammeMarker;
   final Distance _distance;
 
   /// Finds the most relevant marker for [artwork] from the current in-memory
@@ -202,6 +207,11 @@ class NearbyArtController {
       }
     }
     if (marker == null) {
+      final resolveById = onMissingProgrammeMarker;
+      if (resolveById != null) {
+        await resolveById(venue, item);
+        return;
+      }
       _map.selectMarkerWhenLoaded((loaded) {
         for (final candidate in loaded) {
           if (candidate.id == venue.markerId) return candidate;
