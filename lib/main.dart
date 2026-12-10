@@ -972,6 +972,10 @@ bool isAppForegroundState(AppLifecycleState state) =>
 class ArtKubus extends StatefulWidget {
   const ArtKubus({super.key});
 
+  @visibleForTesting
+  static Route<dynamic> buildRouteForTesting(RouteSettings settings) =>
+      _ArtKubusState._buildAppRoute(settings);
+
   @override
   State<ArtKubus> createState() => _ArtKubusState();
 }
@@ -1082,7 +1086,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     navigator.pushAndRemoveUntil(route, (_) => false);
   }
 
-  Map<String, WidgetBuilder> get _namedRoutes => {
+  static Map<String, WidgetBuilder> get _namedRoutes => {
         ...ShellRoutes.builders,
         '/ar': (context) => const ARScreen(),
         // A localSpatialId argument opens straight to that capture, so the
@@ -1235,19 +1239,21 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
             final savedRequirements = ProtectedActionRequirements.fromStorage(
               args['requirements']?.toString(),
             );
+            final requiresWalletSetup = args['requiresWalletSetup'] == true;
+            if (!Web3EntryGate.canResumeAuth(
+              requestedRedirect,
+              requiresWallet: requiresWalletSetup ||
+                  savedRequirements?.requiresWallet == true,
+            )) {
+              return SignInScreen(initialEmail: email);
+            }
             return SignInScreen(
-              redirectRoute: Web3EntryGate.canOpenRoute(
-                requestedRedirect ?? '',
-              )
-                  ? requestedRedirect
-                  : null,
+              redirectRoute: requestedRedirect,
               redirectArguments: redirectArguments,
               initialEmail: email,
-              requiresWalletSetup:
-                  AppConfig.web3Enabled && args['requiresWalletSetup'] == true,
-              requirements: AppConfig.web3Enabled
-                  ? savedRequirements ?? ProtectedActionRequirements.accountOnly
-                  : ProtectedActionRequirements.accountOnly,
+              requiresWalletSetup: requiresWalletSetup,
+              requirements:
+                  savedRequirements ?? ProtectedActionRequirements.accountOnly,
             );
           }
           return const SignInScreen();
@@ -1269,30 +1275,40 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         '/onboarding': (context) {
           final args = ModalRoute.of(context)?.settings.arguments;
           if (args is Map) {
+            final requestedCompletion = args['completionRoute']?.toString();
+            final requirements = ProtectedActionRequirements.fromStorage(
+                  args['requirements']?.toString(),
+                ) ??
+                (AppConfig.web3Enabled
+                    ? null
+                    : ProtectedActionRequirements.accountOnly);
+            final requiresWalletSetup = args['requiresWalletSetup'] == true;
+            final preferredAuthMethod = PreferredAuthMethod.fromStorage(
+              args['preferredAuthMethod']?.toString(),
+            );
+            if (!Web3EntryGate.canResumeAuth(
+              requestedCompletion,
+              requiresWallet: requiresWalletSetup ||
+                  requirements?.requiresWallet == true ||
+                  preferredAuthMethod == PreferredAuthMethod.wallet,
+            )) {
+              return const AppInitializer(
+                  preferredShellRoute: ShellRoutes.main);
+            }
             return OnboardingFlowScreen(
               forceDesktop: DesktopBreakpoints.isDesktop(context),
               initialStepId: args['initialStepId']?.toString(),
               completionRoute: PendingActionIntent.isSafeInternalRoute(
-                        args['completionRoute']?.toString(),
-                      ) &&
-                      Web3EntryGate.canOpenRoute(
-                        args['completionRoute']?.toString() ?? '',
-                      )
-                  ? args['completionRoute']!.toString()
+                requestedCompletion,
+              )
+                  ? requestedCompletion
                   : null,
               completionArguments: PendingActionIntent.sanitizeReturnArguments(
                 args['completionArguments'],
               ),
-              requiresWalletSetup:
-                  AppConfig.web3Enabled && args['requiresWalletSetup'] == true,
-              requirements: AppConfig.web3Enabled
-                  ? ProtectedActionRequirements.fromStorage(
-                      args['requirements']?.toString(),
-                    )
-                  : ProtectedActionRequirements.accountOnly,
-              preferredAuthMethod: PreferredAuthMethod.fromStorage(
-                args['preferredAuthMethod']?.toString(),
-              ),
+              requiresWalletSetup: requiresWalletSetup,
+              requirements: requirements,
+              preferredAuthMethod: preferredAuthMethod,
               completionNavigation: OnboardingCompletionNavigation.fromStorage(
                 args['completionNavigation']?.toString(),
               ),
@@ -1364,7 +1380,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         },
       };
 
-  Route<dynamic> _buildAppRoute(RouteSettings settings) {
+  static Route<dynamic> _buildAppRoute(RouteSettings settings) {
     final name = (settings.name ?? '').trim();
     if (name.isEmpty) {
       return MaterialPageRoute(

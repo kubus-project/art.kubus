@@ -34,6 +34,17 @@ import {
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const workflow = (name) => readFileSync(resolve(repositoryRoot, '.github/workflows', name), 'utf8');
 
+test('named auth routes and sign-in handoff keep wallet-free capability scopes in store builds', () => {
+  const main = readFileSync(resolve(repositoryRoot, 'lib/main.dart'), 'utf8');
+  const signInRoute = main.slice(main.indexOf("'/sign-in': (context)"), main.indexOf("'/register': (context)"));
+  const onboardingRoute = main.slice(main.indexOf("'/onboarding': (context)"), main.indexOf("'/secure-account': (context)"));
+  const signIn = readFileSync(resolve(repositoryRoot, 'lib/screens/auth/sign_in_screen.dart'), 'utf8');
+  const postAuth = signIn.slice(signIn.indexOf('Widget _buildPostAuthLoading()'), signIn.indexOf('Widget _buildAuthForm('));
+  assert.match(signInRoute, /requirements:\s+savedRequirements \?\? ProtectedActionRequirements\.accountOnly/);
+  assert.match(onboardingRoute, /requirements: requirements,/);
+  assert.match(postAuth, /requirements: widget\.requirements,/);
+});
+
 function extractStoreBuildArgs(content, platform, defineFile) {
   const command = platform === 'android' ? 'flutter build apk' : 'flutter build ipa';
   const commandIndex = content.indexOf(`${command} "${'${build_args[@]}'}"`);
@@ -582,6 +593,32 @@ test('every release tag builds Android and iOS, and iOS is never skipped', () =>
   assert.match(jobBlock(mobile, 'ios-unsigned'), /if: \$\{\{ needs\.source\.outputs\.ios_mode == 'unsigned' \}\}/);
   // Publishing from a partial manual run is refused before anything builds.
   assert.match(source, /targets=both, so a published release never lacks a platform/);
+});
+
+test('signed iOS uses the verified store artifact for App Store Connect', () => {
+  const ios = jobBlock(workflow('mobile-release.yml'), 'ios');
+  assert.match(ios, /validate\|upload\) profile=store ;;[\s\S]*\*\) profile=web ;;/);
+  assert.match(ios, /run: flutter pub get\s+if: \$\{\{ steps\.profile\.outputs\.profile == 'web' \}\}/);
+  for (const command of [
+    'cp pubspec.store.yaml pubspec.yaml',
+    'cp pubspec.store.lock pubspec.lock',
+    'flutter pub get --enforce-lockfile',
+    'cmp --silent pubspec.store.lock pubspec.lock',
+    'node scripts/assert_store_lock.mjs pubspec.lock',
+    'node scripts/prepare_store_native.mjs --apply',
+    'node scripts/prepare_store_native.mjs --check',
+    'KUBUS_WEB3_ENABLED=false node scripts/assert_store_build_define.mjs "${build_args[@]}"',
+    'node scripts/scan_store_artifact.mjs "$ipa"',
+  ]) {
+    assert.ok(ios.includes(command), command);
+    assert.ok(ios.indexOf(command) < ios.indexOf('xcrun altool --validate-app'), command);
+  }
+  assert.match(ios, /KUBUS_WALLETCONNECT_PROJECT_ID: \$\{\{ steps\.profile\.outputs\.profile == 'web' && vars\.KUBUS_WALLETCONNECT_PROJECT_ID \|\| '' \}\}/);
+  assert.match(ios, /build_args\+=\(--dart-define=KUBUS_WEB3_ENABLED=false\)/);
+  const asc = ios.slice(ios.indexOf('- name: Validate or upload with App Store Connect'));
+  assert.match(asc, /\[ "\$KUBUS_BUILD_PROFILE" = store \] \|\|/);
+  assert.match(asc, /shasum -a 256 -c SHA256SUMS[\s\S]*xcrun altool --validate-app/);
+  assert.match(asc, /build_profile !== "store"[\s\S]*xcrun altool --validate-app/);
 });
 
 test('the unsigned release IPA job holds no secrets and no signing environment', () => {

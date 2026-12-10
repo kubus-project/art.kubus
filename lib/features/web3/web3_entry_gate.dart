@@ -72,6 +72,9 @@ class Web3EntryGate {
   static String? failClosedDestination(String route) =>
       canOpenRoute(route) ? null : storeFallbackDestination;
 
+  static bool canResumeAuth(String? route, {required bool requiresWallet}) =>
+      (enabled || !requiresWallet) && (route == null || canOpenRoute(route));
+
   static bool canOpenRoute(String route) {
     if (enabled) return true;
     final parsed = Uri.tryParse(route.trim());

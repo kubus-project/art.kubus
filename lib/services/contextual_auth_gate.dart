@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../features/web3/web3_entry_gate.dart';
 import '../models/onboarding_completion_navigation.dart';
 import '../models/pending_action_intent.dart';
 import '../models/preferred_auth_method.dart';
@@ -86,6 +87,12 @@ class ContextualAuthGate {
         ProtectedActionRequirements.accountOnly,
     VoidCallback? onAuthJourneyStarted,
   }) async {
+    if (!Web3EntryGate.canResumeAuth(
+      returnRoute,
+      requiresWallet: requirements.requiresWallet,
+    )) {
+      return false;
+    }
     final missingStep = _missingCapabilityStep(context, requirements);
     if (missingStep == null) return true;
 

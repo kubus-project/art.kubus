@@ -126,6 +126,7 @@ jobs:
 
       - name: Prepare public build configuration
         env:
+          KUBUS_BUILD_PROFILE: web
           KUBUS_COMMUNITY_MULTI_MEDIA_ENABLED: ${{ inputs.community_multi_media_enabled }}
           KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED }}

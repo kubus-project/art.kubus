@@ -46,6 +46,39 @@ function read(root, relativePath) {
   return readFileSync(join(root, relativePath), 'utf8');
 }
 
+test('signed iOS store preparation materializes the locked profile and checks native inputs', () => {
+  const root = fixture();
+  try {
+    for (const file of ['pubspec.yaml', 'pubspec.lock', 'pubspec.store.yaml', 'pubspec.store.lock',
+      'scripts/prepare_store_pubspec.mjs', 'scripts/assert_store_lock.mjs', 'scripts/store_profile_contract.mjs']) {
+      copyFileSync(new URL(`../${file}`, import.meta.url), join(root, file));
+    }
+    const workflow = readFileSync(new URL('../.github/workflows/mobile-release.yml', import.meta.url), 'utf8');
+    const preparation = workflow.match(/- name: Prepare the locked store dependency profile and native inputs\r?\n[\s\S]*?^[ ]{8}run: \|\r?\n((?:^[ ]{10}[^\r\n]*\r?\n)+)/m)?.[1];
+    assert.ok(preparation);
+    const gitBash = join(process.env.ProgramFiles || 'C:/Program Files', 'Git/bin/bash.exe');
+    const bash = process.env.BASH_BIN || (process.platform === 'win32' && existsSync(gitBash) ? gitBash : 'bash');
+    const noBuild = 'flutter() { [ "$*" = "pub get --enforce-lockfile" ] && cmp pubspec.store.yaml pubspec.yaml && cmp pubspec.store.lock pubspec.lock; }';
+    const runPreparation = (method) => spawnSync(bash, ['--noprofile', '--norc', '-c', `${noBuild}\n${preparation.replaceAll('\r\n', '\n')}`], {
+      cwd: root,
+      env: { ...process.env, IOS_EXPORT_METHOD_RESOLVED: method },
+      encoding: 'utf8',
+    });
+    const refused = runPreparation('ad-hoc');
+    assert.equal(refused.status, 1, refused.error?.message || refused.stderr);
+    assert.match(refused.stdout, /requires an App Store export method/);
+    assert.notEqual(read(root, 'pubspec.lock'), read(root, 'pubspec.store.lock'));
+
+    const prepared = runPreparation('app-store-connect');
+    assert.equal(prepared.status, 0, prepared.error?.message || prepared.stderr);
+    assert.equal(read(root, 'pubspec.yaml'), read(root, 'pubspec.store.yaml'));
+    assert.equal(read(root, 'pubspec.lock'), read(root, 'pubspec.store.lock'));
+    assert.doesNotMatch(read(root, 'ios/Runner/Info.plist'), /LSApplicationQueriesSchemes/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('apply removes five web3 native entries and preserves required entries', () => {
   const root = fixture();
   try {
