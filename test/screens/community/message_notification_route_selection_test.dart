@@ -128,10 +128,18 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    chat.conversations.add(
-      Conversation(id: 'desktop-conversation', title: 'Studio group'),
-    );
-
+    chat.conversations.addAll(<Conversation>[
+      Conversation(
+        id: 'desktop-conversation',
+        title: 'Studio group',
+        lastMessageAt: DateTime.utc(2026, 12, 11),
+      ),
+      Conversation(
+        id: 'desktop-exchange',
+        title: 'Thread with exchange',
+        lastMessageAt: DateTime.utc(2026, 12, 8),
+      ),
+    ]);
     await tester.pumpWidget(app(const MessagesScreen(), reduceMotion: true));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
@@ -147,6 +155,50 @@ void main() {
     );
     expect(thread.conversation.id, 'desktop-conversation');
     expect(thread.presentation, ConversationPresentation.embedded);
+
+    chat.handleIncomingMessageForTesting(<String, dynamic>{
+      'id': 'desktop-exchange-sent',
+      'conversation_id': 'desktop-exchange',
+      'sender_wallet': 'desktop-review-account',
+      'sender_user_id': 'desktop-review-account',
+      'sender_display_name': 'You',
+      'message': 'Synthetic sent exchange message',
+      'created_at': '2026-12-10T10:10:00Z',
+    });
+    chat.handleIncomingMessageForTesting(<String, dynamic>{
+      'id': 'desktop-exchange-received',
+      'conversation_id': 'desktop-exchange',
+      'sender_wallet': 'synthetic-contact-wallet',
+      'sender_user_id': 'synthetic-contact-account',
+      'sender_display_name': 'Synthetic contact',
+      'message': 'Synthetic received exchange message',
+      'created_at': '2026-12-10T10:24:00Z',
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final populatedThread = tester.widget<ConversationScreen>(
+      find.byKey(const ValueKey<String>('desktop-thread-desktop-exchange')),
+    );
+    expect(populatedThread.conversation.id, 'desktop-exchange');
+    expect(populatedThread.presentation, ConversationPresentation.embedded);
+    final threadPane = find.byKey(
+      const ValueKey<String>('desktop-thread-desktop-exchange'),
+    );
+    expect(
+      find.descendant(
+        of: threadPane,
+        matching: find.text('Synthetic sent exchange message'),
+      ),
+      findsWidgets,
+    );
+    expect(
+      find.descendant(
+        of: threadPane,
+        matching: find.text('Synthetic received exchange message'),
+      ),
+      findsWidgets,
+    );
   });
 
   for (final language in ['en', 'sl']) {

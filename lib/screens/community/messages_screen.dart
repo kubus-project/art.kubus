@@ -460,7 +460,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       (total, count) => total + count,
     );
     return SizedBox(
-      height: 300,
+      height: 290,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
