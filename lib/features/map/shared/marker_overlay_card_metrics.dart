@@ -156,6 +156,15 @@ class MarkerOverlayCardMetrics {
   static const double pagerStart = 5;
   static const double boardPagerWidth = 123;
 
+  static bool fitsBoardGeometry({
+    required double? cardWidth,
+    required double availableHeight,
+    required double textScale,
+  }) =>
+      (cardWidth ?? 0) >= boardWidth &&
+      _safeTextScale(textScale) <= 1.05 &&
+      availableHeight >= boardHeight;
+
   /// Card widths below this render the compact composition (fewer badges per
   /// row, a slightly tighter description budget).
   ///
@@ -472,9 +481,11 @@ class MarkerOverlayCardMetrics {
     // At the approved width the portrait cover hangs over the card and the
     // footer fits on two rails. Smaller viewports and enlarged text use the
     // vertical flow so titles, credits and controls have room to reflow.
-    if ((cardWidth ?? 0) >= boardWidth &&
-        scale <= 1.05 &&
-        availableHeight >= boardHeight) {
+    if (fitsBoardGeometry(
+      cardWidth: cardWidth,
+      availableHeight: availableHeight,
+      textScale: scale,
+    )) {
       final header = boardInset +
           kindHeight +
           kindGap +

@@ -26,6 +26,8 @@ import '../features/map/shared/map_marker_chrome_occlusion_plan.dart';
 import '../features/map/shared/map_marker_overlay_presentation.dart';
 import '../features/map/shared/map_marker_selection_resolver.dart';
 import '../features/map/shared/map_overlay_sizing.dart';
+import '../features/map/shared/map_marker_overlay_viewport_planner.dart';
+import '../features/map/shared/marker_overlay_card_metrics.dart';
 import '../features/map/shared/map_passive_chrome_visibility.dart';
 import '../features/map/shared/map_recenter_controller.dart';
 import '../features/map/shared/map_recenter_feedback.dart';
@@ -4016,8 +4018,7 @@ class _MapScreenState extends State<MapScreen>
       cardSize.height,
     );
     final viewportRect = Offset.zero & viewportSize;
-    final cardIsAnchoredAboveMarker =
-        cardRect.bottom <= anchor.dy - resolvedLayout.markerOffset + 1.0;
+    final anchorLayout = resolvedLayout.anchorLayout;
     if (!cardRect.left.isFinite ||
         !cardRect.top.isFinite ||
         !cardRect.right.isFinite ||
@@ -4025,8 +4026,20 @@ class _MapScreenState extends State<MapScreen>
         !viewportRect.overlaps(cardRect)) {
       return;
     }
-    final cardIsFullyVisible = kubusCardIsFullyVisible(cardRect, viewportRect);
-    final finalLayoutIsValid = cardIsAnchoredAboveMarker && cardIsFullyVisible;
+    final usesFamilyGeometry = resolvedLayout.anchorPreference !=
+        MapMarkerOverlayAnchorPreference.above;
+    final paintedCardRect = usesFamilyGeometry
+        ? Rect.fromLTRB(
+            cardRect.left,
+            cardRect.top - MarkerOverlayCardMetrics.coverLift,
+            cardRect.right,
+            cardRect.bottom,
+          )
+        : cardRect;
+    final cardIsFullyVisible =
+        kubusCardIsFullyVisible(paintedCardRect, viewportRect);
+    final finalLayoutIsValid =
+        (anchorLayout?.separatedFromMarker ?? false) && cardIsFullyVisible;
 
     final signature = <Object>[
       selection.selectionToken,
@@ -4037,8 +4050,9 @@ class _MapScreenState extends State<MapScreen>
       // orientation changes as a new one-shot composition revision.
       (cardSize.height / 24).round(),
       resolvedLayout.mediaQuery.orientation.name,
+      resolvedLayout.anchorPreference.name,
     ].join(':');
-    _publishMarkerChromeOcclusion(cardRect);
+    _publishMarkerChromeOcclusion(paintedCardRect);
     final media = resolvedLayout.mediaQuery;
     final cameraMotion = KubusMapMotion.fromMediaQuery(
       animationTheme: context.animationTheme,
@@ -4063,8 +4077,9 @@ class _MapScreenState extends State<MapScreen>
         bottomChromePx: resolvedLayout.bottomPadding,
         finalLayoutIsValid: finalLayoutIsValid,
         cardIsFullyVisible: cardIsFullyVisible,
-        cameraReserved: _isWalkingFocusedMode,
+        cameraReserved: _isWalkingFocusedMode || _autoFollow,
         cameraDuration: cameraMotion.duration,
+        anchorPreference: resolvedLayout.anchorPreference,
       ),
     );
   }
@@ -5143,6 +5158,7 @@ class _MapScreenState extends State<MapScreen>
       dismissOnBackdropTap: false,
       placementStrategy:
           overlay_wrapper.KubusMarkerOverlayPlacementStrategy.anchored,
+      anchorPreference: MapMarkerOverlayAnchorPreference.phone,
       widthResolver: (constraints, mediaQuery) {
         return MapOverlaySizing.resolveMarkerOverlayCardLayout(
           constraints: constraints,

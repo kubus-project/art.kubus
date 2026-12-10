@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   late String source;
   late String controllerSource;
+  late String desktopSource;
 
   setUpAll(() {
     source = File('lib/screens/map_screen.dart')
@@ -14,6 +15,21 @@ void main() {
         File('lib/features/map/controller/kubus_map_controller.dart')
             .readAsStringSync()
             .replaceAll('\r\n', '\n');
+    desktopSource = File('lib/screens/desktop/desktop_map_screen.dart')
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n');
+  });
+
+  test('desktop marker preview chooses side placement on its live anchor', () {
+    final overlay = desktopSource.substring(
+      desktopSource.indexOf('Widget _buildMarkerOverlayLayer('),
+      desktopSource.indexOf('Widget _buildMarkerOverlayPositionedCard('),
+    );
+    expect(overlay,
+        contains('anchorPreference: MapMarkerOverlayAnchorPreference.desktop'));
+    expect(
+        overlay, contains('anchorListenable: _selectedMarkerAnchorNotifier'));
+    expect(overlay, contains('KubusMarkerOverlayPlacementStrategy.centered'));
   });
 
   group('mobile map dominant-surface integration', () {
@@ -87,9 +103,12 @@ void main() {
       expect(overlaySource, isNot(contains('compactMobile')));
       expect(overlaySource, contains('_selectedMarkerAnchorNotifier'));
       expect(overlaySource, contains('estimateCardHeight'));
+      expect(overlaySource,
+          contains('anchorPreference: MapMarkerOverlayAnchorPreference.phone'));
     });
 
-    test('composition is one-shot, lower-third, and walking isolated', () {
+    test('composition is one-shot and walking and follow retain the camera',
+        () {
       expect(
         controllerSource,
         contains(
@@ -102,7 +121,10 @@ void main() {
         contains('_lastCorrectedMarkerOverlayLayoutRevision'),
       );
       expect(controllerSource, contains('_markerCompositionInFlightToken'));
-      expect(source, contains('cameraReserved: _isWalkingFocusedMode'));
+      expect(source,
+          contains('cameraReserved: _isWalkingFocusedMode || _autoFollow'));
+      expect(controllerSource,
+          contains('anchorPreference: request.anchorPreference'));
       expect(
         controllerSource,
         contains('queueOverlayAnchorRefresh(force: true)'),
