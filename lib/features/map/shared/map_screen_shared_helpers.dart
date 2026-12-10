@@ -1059,6 +1059,7 @@ class KubusMarkerOverlayHelpers {
     VoidCallback? onPreviousStacked,
     GestureDragEndCallback? onHorizontalDragEnd,
     required double maxCardHeight,
+    double offsetBlockExtent = 6,
     FocusNode? fallbackFocusNode,
     bool escapeCloses = false,
   }) {
@@ -1106,6 +1107,7 @@ class KubusMarkerOverlayHelpers {
       onSelectStackIndex: onSelectStackIndex,
       onHorizontalDragEnd: onHorizontalDragEnd,
       maxHeight: maxCardHeight,
+      offsetBlockExtent: offsetBlockExtent,
       fallbackFocusNode: fallbackFocusNode,
       onEscape: escapeCloses ? onClose : null,
     );

@@ -6009,6 +6009,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         onSelectStackIndex: onSelectStackIndex,
         onHorizontalDragEnd: onHorizontalDragEnd,
         maxCardHeight: maxCardHeight,
+        offsetBlockExtent: 8,
         fallbackFocusNode: _mapSearchFocusNode,
       ),
     );

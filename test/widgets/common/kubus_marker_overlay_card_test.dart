@@ -6,6 +6,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/services/storage_config.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/media_failure_registry.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
@@ -186,6 +187,44 @@ void main() {
       expect(primary.height, greaterThanOrEqualTo(44));
     },
   );
+
+  testWidgets('marker card uses the approved square offset block',
+      (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        SizedBox(
+          width: 320,
+          child: KubusMarkerOverlayCard(
+            marker: _marker(),
+            baseColor: Colors.teal,
+            displayTitle: 'Open studio: city light',
+            canPresentExhibition: false,
+            linkedSubjectTypeLabel: 'Event',
+            linkedSubjectSubtitle: '12 December · 18:00–21:00',
+            placeText: 'Kino Šiška · Ljubljana',
+            description: 'A public evening exhibition in the main hall.',
+            onClose: () {},
+            onPrimaryAction: () {},
+            primaryActionIcon: Icons.arrow_forward,
+            primaryActionLabel: 'View details',
+            offsetBlockExtent: 8,
+            maxWidth: 320,
+            maxHeight: 460,
+          ),
+        ),
+      ),
+    );
+
+    final block = tester.widget<ColoredBox>(
+      find.byKey(const ValueKey<String>('marker_overlay_offset_block')),
+    );
+    expect(block.color, KubusProductPalette.offsetBlockLight);
+    expect(find.text('Open studio: city light'), findsOneWidget);
+    expect(find.text('Kino Šiška · Ljubljana'), findsOneWidget);
+    expect(find.text('12 December · 18:00–21:00'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
+    expect(find.text('View details'), findsOneWidget);
+  });
 
   testWidgets('full mobile card supports large accessibility text',
       (tester) async {
