@@ -603,7 +603,7 @@ test('signed iOS uses the verified store artifact for App Store Connect', () => 
     'cp pubspec.store.yaml pubspec.yaml',
     'cp pubspec.store.lock pubspec.lock',
     'flutter pub get --enforce-lockfile',
-    'cmp --silent pubspec.store.lock pubspec.lock',
+    'cmp -s pubspec.store.lock pubspec.lock',
     'node scripts/assert_store_lock.mjs pubspec.lock',
     'node scripts/prepare_store_native.mjs --apply',
     'node scripts/prepare_store_native.mjs --check',

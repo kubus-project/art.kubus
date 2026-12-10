@@ -257,7 +257,7 @@ jobs:
           cp pubspec.store.yaml pubspec.yaml
           cp pubspec.store.lock pubspec.lock
           flutter pub get --enforce-lockfile
-          cmp --silent pubspec.store.lock pubspec.lock || { echo 'Store lock changed during enforced resolution.' >&2; exit 1; }
+          cmp -s pubspec.store.lock pubspec.lock || { echo 'Store lock changed during enforced resolution.' >&2; exit 1; }
           node scripts/assert_store_lock.mjs pubspec.lock
           node scripts/prepare_store_native.mjs --apply
           node scripts/prepare_store_native.mjs --check
