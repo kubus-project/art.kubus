@@ -8,7 +8,6 @@ import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
-import 'package:art_kubus/screens/map_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
@@ -90,15 +89,6 @@ class _RecordingCalendarShare extends SharePlatform {
   Future<ShareResult> share(ShareParams params) async {
     calls.add(params);
     return const ShareResult('calendar', ShareResultStatus.success);
-  }
-}
-
-class _PushRecorder extends NavigatorObserver {
-  final pushed = <Route<dynamic>>[];
-
-  @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    pushed.add(route);
   }
 }
 
