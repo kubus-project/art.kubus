@@ -1,6 +1,13 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/main.dart';
 import 'package:art_kubus/models/protected_action_requirements.dart';
+import 'package:art_kubus/providers/cache_provider.dart';
+import 'package:art_kubus/providers/chat_provider.dart';
+import 'package:art_kubus/providers/locale_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/saved_items_provider.dart';
+import 'package:art_kubus/providers/security_gate_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/services/auth_onboarding_service.dart';
@@ -20,8 +27,17 @@ Future<void> _openSignIn(
   SharedPreferences.setMockInitialValues({});
   final navigator = GlobalKey<NavigatorState>();
   await tester.pumpWidget(
-    ChangeNotifierProvider(
-      create: (_) => WalletProvider(deferInit: true),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => LocaleProvider()),
+        ChangeNotifierProvider(create: (_) => WalletProvider(deferInit: true)),
+        ChangeNotifierProvider(create: (_) => ProfileProvider()),
+        ChangeNotifierProvider(create: (_) => SecurityGateProvider()),
+        ChangeNotifierProvider(create: (_) => SavedItemsProvider()),
+        ChangeNotifierProvider(create: (_) => CacheProvider()),
+        ChangeNotifierProvider(create: (_) => ChatProvider()),
+      ],
       child: MaterialApp(
         navigatorKey: navigator,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
