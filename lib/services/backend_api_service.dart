@@ -23,6 +23,7 @@ import '../models/community_group.dart';
 import '../models/event.dart';
 import '../models/exhibition.dart';
 import '../models/public_venue_projection.dart';
+import '../utils/geo_bounds.dart';
 import '../models/account_verification.dart';
 import '../models/artist_application.dart';
 import '../models/institution_claim.dart';
@@ -10379,6 +10380,48 @@ class BackendApiService
         .whereType<PublicVenueProjection>()
         .toList(growable: false);
     return venues.length == 1 ? venues.single : null;
+  }
+
+  /// Reads at most 200 public programme venues inside one settled viewport.
+  /// World scale views are deliberately rejected to prevent a global scan.
+  Future<List<PublicVenueProjection>> getPublicVenueProjectionsInBounds(
+    GeoBounds bounds,
+  ) async {
+    final longitudeSpan = bounds.crossesDateline
+        ? 360 - bounds.west + bounds.east
+        : bounds.east - bounds.west;
+    if (!bounds.south.isFinite ||
+        !bounds.north.isFinite ||
+        !bounds.west.isFinite ||
+        !bounds.east.isFinite ||
+        bounds.south < -90 ||
+        bounds.north > 90 ||
+        bounds.south >= bounds.north ||
+        bounds.west < -180 ||
+        bounds.west > 180 ||
+        bounds.east < -180 ||
+        bounds.east > 180 ||
+        longitudeSpan <= 0 ||
+        bounds.north - bounds.south > 20 ||
+        longitudeSpan > 30) {
+      return const [];
+    }
+    final uri = Uri.parse('$baseUrl/api/public-map/venues').replace(
+      queryParameters: <String, String>{
+        'minLat': '${bounds.south}',
+        'maxLat': '${bounds.north}',
+        'minLng': '${bounds.west}',
+        'maxLng': '${bounds.east}',
+        'limit': '200',
+        'offset': '0',
+      },
+    );
+    final response = await _get(uri,
+        includeAuth: false, headers: _getHeaders(includeAuth: false));
+    if (response.statusCode != 200) return const [];
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map || decoded['data'] is! Map) return const [];
+    return PublicVenueProjection.listFromJson(decoded['data']['venues']);
   }
 
   /// Create exhibition
