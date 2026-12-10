@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:art_kubus/community/community_composer_media.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
@@ -24,6 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/product_surface_harness.dart';
 import '../support/product_v5_qa_fixtures.dart';
+import '../support/profile_image_http_fixture.dart';
 import '../support/qa_font_loader.dart';
 
 /// Opt-in screenshot QA of the real mobile Community composer.
@@ -106,6 +108,9 @@ Future<void> _shot(WidgetTester tester, String name) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  final imageFixture = ProfileImageHttpFixture();
+  var imageFixturePrepared = false;
+  var mediaFixtureName = 'tall.png';
   if (Platform.environment['KUBUS_RUN_VISUAL_QA'] != '1') {
     test('composer visual QA is opt-in', () {},
         skip: 'Set KUBUS_RUN_VISUAL_QA=1 to generate screenshots.');
@@ -139,7 +144,7 @@ void main() {
                   'content':
                       'The light finally reached the far wall at six. Worth the wait. SAMPLE',
                   'mediaUrls': <String>[
-                    'https://api.kubus.site/fixtures/community-field-of-light.png',
+                    'https://api.kubus.site/$mediaFixtureName',
                   ],
                   'artwork': <String, Object?>{
                     'id': 'qa-artwork-1',
@@ -236,6 +241,17 @@ void main() {
     ),
   ]) {
     testWidgets('composer ${scene.name}', (tester) async {
+      if (!imageFixturePrepared) {
+        await tester.runAsync(imageFixture.prepare);
+        imageFixturePrepared = true;
+      }
+      final previousImageClient = debugNetworkImageHttpClientProvider;
+      debugNetworkImageHttpClientProvider =
+          () => imageFixture.createHttpClient(null);
+      addTearDown(() {
+        debugNetworkImageHttpClientProvider = previousImageClient;
+      });
+      mediaFixtureName = scene.size.width > 600 ? 'wide.png' : 'tall.png';
       final colors = List<int>.generate(11, (i) => i);
       final files = <XFile>[];
       for (var i = 0; i < colors.length; i++) {
@@ -245,17 +261,28 @@ void main() {
       final picker = _FakePicker(files);
       ImagePickerPlatform.instance = picker;
 
+      final previousFlutterErrorHandler = FlutterError.onError;
+      final communitySurface = scene.size.width > 1000
+          ? const DesktopCommunityScreen()
+          : const CommunityScreen();
       final errors = await pumpProductSurface(
         tester,
-        child: scene.size.width > 1000
-            ? const DesktopCommunityScreen()
-            : const CommunityScreen(),
+        child: Builder(
+          builder: (context) => ColoredBox(
+            color: KubusColorRoles.of(context).ground,
+            child: communitySurface,
+          ),
+        ),
         size: scene.size,
         brightness: scene.dark ? Brightness.dark : Brightness.light,
         locale: Locale(scene.lang),
         textScale: scene.scale,
         signedInProfile: qaOwner(),
       );
+      // The product-surface harness collects first-frame layout errors. Restore
+      // the test binding before later assertions and async image decode work;
+      // Flutter's test binding requires its handler to receive uncaught errors.
+      FlutterError.onError = previousFlutterErrorHandler;
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(seconds: 1)),
       );
@@ -292,6 +319,18 @@ void main() {
           'Community geometry ${scene.name}: card=${tester.getTopLeft(card)}+${tester.getSize(card)}, media=${tester.getTopLeft(mediaItems.first)}+${tester.getSize(mediaItems.first)}, caption=${tester.getTopLeft(caption)}+${tester.getSize(caption)}, firstAction=${tester.getTopLeft(firstAction)}',
         );
       }
+      if (mediaItems.evaluate().isNotEmpty) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 300)),
+        );
+        await tester.pump();
+        final decodedMedia = find.descendant(
+          of: mediaItems.first,
+          matching: find.byType(RawImage),
+        );
+        expect(decodedMedia, findsWidgets,
+            reason: 'the synthetic media fixture must decode in the feed');
+      }
       // ignore: avoid_print
       // ignore: avoid_print
       print(
@@ -319,6 +358,10 @@ void main() {
       expect(errors, isEmpty, reason: 'no hidden layout/image errors');
       // ignore: avoid_print
       print('${scene.name}: render errors = ${errors.toSet().toList()}');
+      // Flutter checks debug painting globals before test tear-down callbacks.
+      // Restore this global here as well as in tear-down so the binding sees
+      // its original provider when the test body completes.
+      debugNetworkImageHttpClientProvider = previousImageClient;
       for (var round = 0; round < 3; round++) {
         SocketService().disconnect();
         for (var i = 0; i < 30; i++) {
