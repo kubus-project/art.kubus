@@ -145,4 +145,104 @@ void main() {
     expect(content, isNot(contains('\u007f')));
     expect(content, isNot(contains('\u0085')));
   });
+
+  test(
+      'an unresolved source clock remains unresolved after unrelated edits and JSON reload',
+      () {
+    final previous = KubusEvent.fromJson({
+      'id': 'gap',
+      'title': 'Rome',
+      'starts_at': '2027-03-28T02:30:00',
+      'ends_at': '2027-03-28T03:30:00',
+      'timeZone': 'Europe/Rome',
+    });
+    final edited = KubusEvent.fromJson({'id': 'gap', 'description': 'Edited'})
+        .mergePublicSummary(previous);
+    for (final event in [
+      previous,
+      edited,
+      KubusEvent.fromJson(edited.toJson())
+    ]) {
+      expect(event.toJson()['startsAt'], '2027-03-28T02:30:00');
+      expect(event.toJson()['endsAt'], '2027-03-28T03:30:00');
+      expect(event.startsAt, isNull);
+      expect(event.startSchedule!.forDisplay(event.scheduleLocation).hour, 2);
+      expect(EventCalendarExport.build(event), isNull);
+    }
+    final corrected = KubusEvent.fromJson(
+            {'id': 'gap', 'startDate': '2027-03-28T01:30:00+01:00'})
+        .mergePublicSummary(edited);
+    expect(EventCalendarExport.build(corrected),
+        contains('DTSTART:20270328T003000Z'));
+    expect(EventCalendarExport.build(corrected),
+        contains('DTEND:20270328T013000Z'));
+    final cleared = KubusEvent.fromJson({'id': 'gap', 'endsAt': null})
+        .mergePublicSummary(corrected);
+    expect(EventCalendarExport.build(cleared), isNot(contains('DTEND')));
+  });
+
+  test('venue and floating civil clocks bypass the device spring gap', () {
+    for (final zone in ['Asia/Kathmandu', null]) {
+      final event = KubusEvent.fromJson({
+        'id': 'gap-on-device',
+        'title': 'Programme',
+        'startsAt': '2027-03-28T02:30:00',
+        'endsAt': '2027-03-28T02:45:00',
+        'timeZone': zone,
+      });
+      final local = event.startSchedule!.forDisplay(event.scheduleLocation);
+      if (zone != null) {
+        expect(event.startsAt, DateTime.utc(2027, 3, 27, 20, 45));
+        expect(event.endsAt, DateTime.utc(2027, 3, 27, 21));
+      }
+      expect([local.year, local.month, local.day, local.hour, local.minute],
+          [2027, 3, 28, 2, 30]);
+      final content = EventCalendarExport.build(event);
+      expect(
+          content,
+          contains(zone == null
+              ? 'DTSTART:20270328T023000\r\n'
+              : 'DTSTART:20270327T204500Z\r\n'));
+      expect(
+          content,
+          contains(zone == null
+              ? 'DTEND:20270328T024500\r\n'
+              : 'DTEND:20270327T210000Z\r\n'));
+    }
+  });
+
+  test(
+      'date-only Santiago calendar entry survives midnight transition and a partial summary',
+      () {
+    final event = KubusEvent.fromJson({
+      'id': 'santiago',
+      'title': 'Exhibition',
+      'startsAt': '2027-09-05',
+      'timeZone': 'America/Santiago'
+    });
+    final merged =
+        KubusEvent.fromJson({'id': 'santiago', 'title': 'Updated exhibition'})
+            .mergePublicSummary(event);
+    final local = merged.startSchedule!.forDisplay(merged.scheduleLocation);
+    expect([local.year, local.month, local.day], [2027, 9, 5]);
+    expect(merged.toJson()['startsAt'], '2027-09-05');
+    final content = EventCalendarExport.build(merged);
+    expect(content, contains('DTSTART;VALUE=DATE:20270905\r\n'));
+    expect(content, isNot(contains('DTEND')));
+  });
+
+  test('preserves unrepresentable source precision through a model round trip',
+      () {
+    for (final suffix in ['', '+01:00']) {
+      final event = KubusEvent.fromJson({
+        'id': 'fraction',
+        'title': 'Precise start',
+        'timeZone': 'Europe/Rome',
+        'startsAt': '2027-01-15T12:00:00.0000001$suffix',
+      });
+      final roundTrip = KubusEvent.fromJson(event.toJson());
+      expect(roundTrip.startsAtRaw, event.startsAtRaw);
+      expect(EventCalendarExport.build(roundTrip), isNull);
+    }
+  });
 }
