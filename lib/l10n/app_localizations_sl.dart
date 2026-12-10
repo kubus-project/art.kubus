@@ -9272,10 +9272,31 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ta funkcionalnost je trenutno onemogočena.';
 
   @override
-  String get exhibitionListMyExhibitionsTab => 'Moje razstave';
+  String get exhibitionListTitle => 'Razstave';
 
   @override
-  String get exhibitionListCollaboratingTab => 'Sodelujem';
+  String exhibitionListMoreActions(String actions) {
+    return 'Več: $actions.';
+  }
+
+  @override
+  String exhibitionListCounts(int mine, int others) {
+    return 'Moje: $mine · Z drugimi: $others';
+  }
+
+  @override
+  String get exhibitionListOnNow => 'na ogled';
+
+  @override
+  String exhibitionListEnded(String date) {
+    return 'Zaključek: $date';
+  }
+
+  @override
+  String get exhibitionListMyExhibitionsTab => 'Moje';
+
+  @override
+  String get exhibitionListCollaboratingTab => 'Z drugimi';
 
   @override
   String get exhibitionListCreateTitle => 'Ustvari razstavo';
