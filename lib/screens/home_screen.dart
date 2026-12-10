@@ -562,8 +562,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       ),
     );
     sections.add(SizedBox(height: spacing));
-    // Home follows the same discovery-first order for every account. Role
-    // permissions remain attached to their own actions and destinations.
+    // The cultural sections come first for every account. The working controls
+    // below still give artists and institutions their account stats first.
     sections.add(animated(_buildHomeRails()));
     sections.add(SizedBox(height: spacing));
     sections.add(
@@ -608,11 +608,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ),
       );
     } else {
-      sections.add(animated(_buildQuickActions()));
-      sections.add(SizedBox(height: spacing));
-      sections.add(animated(_buildRecentActivity()));
-      sections.add(SizedBox(height: spacing));
-      sections.add(animated(_buildStatsCards()));
+      final user = context.watch<ProfileProvider>().currentUser;
+      final prioritizesStats =
+          user?.isArtist == true || user?.isInstitution == true;
+      final accountSections = [
+        if (!prioritizesStats) _buildQuickActions,
+        _buildRecentActivity,
+        _buildStatsCards,
+        if (prioritizesStats) _buildQuickActions,
+      ];
+      for (final (index, buildSection) in accountSections.indexed) {
+        if (index > 0) sections.add(SizedBox(height: spacing));
+        sections.add(animated(buildSection()));
+      }
     }
     // Wallet, marketplace and governance are infrastructure: offered after
     // the cultural content, never as the landing experience.

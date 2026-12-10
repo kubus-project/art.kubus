@@ -474,6 +474,37 @@ void main() {
     expect(provider.events.status, HomeFollowingStatus.empty);
   });
 
+  test('an event feature gate clears the loaded events and leaves posts ready',
+      () async {
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == _postsPath) {
+        return _page('data', [_post('post-a')], next: 'posts-a');
+      }
+      if (request.url.queryParameters.containsKey('cursor')) {
+        return _json(
+          {'success': false, 'feature': 'enableInstitutionEvents'},
+          status: 503,
+        );
+      }
+      return _page('events', [_event('event-a')], next: 'events-a');
+    }));
+
+    api.setAuthTokenForTesting(_walletlessJwt(_accountA));
+    await _when(
+        provider,
+        () =>
+            provider.posts.status == HomeFollowingStatus.ready &&
+            provider.events.status == HomeFollowingStatus.ready);
+    await provider.loadMoreEvents();
+
+    expect(provider.events.status, HomeFollowingStatus.hidden);
+    expect(provider.events.items, isEmpty);
+    expect(provider.events.nextCursor, isNull);
+    expect(provider.posts.status, HomeFollowingStatus.ready);
+    expect(provider.posts.items.single.id, 'post-a');
+    expect(provider.posts.nextCursor, 'posts-a');
+  });
+
   test('confirmed profile follow restarts both collections at page one',
       () async {
     final reads = <(String, String?)>[];

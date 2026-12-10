@@ -320,7 +320,6 @@ class _EventsColumn extends StatelessWidget {
           onAction: onOpenCommunity,
         ),
       HomeFollowingStatus.hidden => _EmptyFollowing(
-          title: l10n.homeRailEventsTitle,
           description: l10n.homeFollowingHiddenEventsDescription,
         ),
       HomeFollowingStatus.failure => _EmptyFollowing(
@@ -354,11 +353,8 @@ class _EventsColumn extends StatelessWidget {
 
 class _EmptyFollowing extends StatelessWidget {
   const _EmptyFollowing(
-      {required this.title,
-      required this.description,
-      this.action,
-      this.onAction});
-  final String title;
+      {this.title, required this.description, this.action, this.onAction});
+  final String? title;
   final String description;
   final String? action;
   final VoidCallback? onAction;
@@ -369,8 +365,10 @@ class _EmptyFollowing extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: KubusSpacing.xs),
+            if (title case final heading?) ...[
+              Text(heading, style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: KubusSpacing.xs),
+            ],
             Text(description, style: Theme.of(context).textTheme.bodyMedium),
             if (action != null) ...[
               const SizedBox(height: KubusSpacing.sm),

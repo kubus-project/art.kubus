@@ -220,13 +220,19 @@ void main() {
     );
     FlutterError.onError = previousOnError;
 
-    final cards = find.byType(KubusStatCard);
+    final cards = find.byWidgetPredicate(
+      (widget) => widget is KubusStatCard && widget.onTap != null,
+    );
     for (var i = 0; i < 12 && cards.evaluate().isEmpty; i++) {
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -650));
       await tester.pumpAndSettle();
     }
     expect(cards, findsWidgets);
-    await tester.tap(cards.first);
+    final card = cards.first;
+    await tester.ensureVisible(card);
+    await tester.pumpAndSettle();
+    expect(card.hitTestable(), findsOneWidget);
+    await tester.tap(card);
     await tester.pumpAndSettle();
     await tester.tap(find.text('View details'));
     await tester.pumpAndSettle();
