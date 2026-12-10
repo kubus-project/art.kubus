@@ -167,6 +167,13 @@ their established precedence. Both layouts preserve the selected marker through
 zoom/pan topology changes and style reloads. Background taps, explicit dismissal,
 and removal of the actual record still clear selection; camera motion alone does not.
 
+The standard selected-marker card uses the approved anchor layout. It opens below
+the marker on mobile and beside it on desktop, with a square-ended line to the
+live projection. The shared viewport planner falls back to safe above-marker
+placement when space or enlarged text calls for it. The mobile camera may make
+one composition correction after selection. Following and active walking keep
+their camera control.
+
 Nearby sheet extent and scroll position belong to its existing controller lifecycle.
 Marker overlays must not recreate it on unrelated updates. Floating controls follow
 the sheet's measured edge within safe viewport bounds; use extent notifications and
