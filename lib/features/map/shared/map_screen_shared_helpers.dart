@@ -883,6 +883,7 @@ class KubusMarkerOverlayHelpers {
       availableHeight: maxCardHeight,
       isCompactWidth: isCompactWidth,
       textScale: textScale,
+      cardWidth: cardWidth,
     );
 
     // The composition already fits inside [maxCardHeight] whenever that is

@@ -345,6 +345,7 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
       activeColor: scheme.error,
       tooltip: l10n.commonLikes,
       id: 'marker_like',
+      showLabelWhenCompact: true,
       semanticsLabel: '${l10n.commonLikes} ${artwork.likesCount}',
       onTap: () {
         unawaited(() async {
