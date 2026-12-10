@@ -168,7 +168,18 @@ class HomeFollowingProvider extends ChangeNotifier {
       if (!isCurrent()) return;
       final code =
           error is BackendApiRequestException ? error.statusCode : null;
-      final denied = code == 401 || code == 403;
+      if (code == 401 || error is HomeFollowingSessionRejectedException) {
+        _posts.reset(HomeFollowingStatus.failure, statusCode: code);
+        _events.reset(
+          _eventsEnabled
+              ? HomeFollowingStatus.failure
+              : HomeFollowingStatus.hidden,
+          statusCode: _eventsEnabled ? code : null,
+        );
+        notifyListeners();
+        return;
+      }
+      final denied = code == 403;
       collection.state = HomeFollowingState(
         HomeFollowingStatus.failure,
         items: denied ? const <Never>[] : previous.items,
@@ -200,9 +211,9 @@ class _FollowingCollection<T> {
   int generation = 0;
   bool pending = false;
 
-  void reset(HomeFollowingStatus status) {
+  void reset(HomeFollowingStatus status, {int? statusCode}) {
     generation++;
     pending = false;
-    state = HomeFollowingState(status);
+    state = HomeFollowingState(status, statusCode: statusCode);
   }
 }

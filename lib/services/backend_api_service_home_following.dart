@@ -44,6 +44,14 @@ class HomeFollowingFeatureHiddenException extends BackendApiRequestException {
       : super(statusCode: 503);
 }
 
+/// The private feed endpoints share the same strict account authentication.
+class HomeFollowingSessionRejectedException extends BackendApiRequestException {
+  const HomeFollowingSessionRejectedException({
+    required super.statusCode,
+    required super.path,
+  });
+}
+
 extension HomeFollowingTransport on BackendApiService {
   Future<bool> readInstitutionFollowing(String institutionId) =>
       _institutionFollowing('GET', institutionId);
@@ -136,7 +144,7 @@ extension HomeFollowingTransport on BackendApiService {
   }) async {
     final account = authAccountKey;
     if (account.isEmpty || hasPendingAccountSwitch) {
-      throw BackendApiRequestException(statusCode: 401, path: path);
+      throw HomeFollowingSessionRejectedException(statusCode: 401, path: path);
     }
 
     final uri = Uri.parse('$baseUrl$path').replace(queryParameters: {
@@ -163,6 +171,16 @@ extension HomeFollowingTransport on BackendApiService {
 
       final body = _backendApiDecodeJsonMap(response.body);
       if (response.statusCode != 200) {
+        if (response.statusCode == 401 ||
+            AccountInactiveSignal.isRestResponse(
+              statusCode: response.statusCode,
+              body: response.body,
+            )) {
+          throw HomeFollowingSessionRejectedException(
+            statusCode: response.statusCode,
+            path: path,
+          );
+        }
         if (response.statusCode == 503 &&
             const {
               'enableInstitutionEvents',
