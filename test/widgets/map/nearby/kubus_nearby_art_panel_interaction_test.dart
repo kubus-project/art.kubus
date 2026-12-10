@@ -82,6 +82,52 @@ void main() {
     },
   );
 
+  testWidgets('programme tap uses exact by-ID fallback when marker is absent',
+      (tester) async {
+    const markerId = 'a8de5833-288e-4d5a-8d0a-328b54aa218d';
+    const institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+    const itemId = 'a6efce55-ed20-494a-a40f-67cbe051c8c8';
+    final venue = PublicVenueProjection.fromJson({
+      'markerId': markerId,
+      'institutionId': institutionId,
+      'name': 'Venue',
+      'lat': 46.05,
+      'lng': 14.5,
+      'items': [
+        {'id': itemId, 'type': 'exhibition', 'title': 'Remote pin show'},
+      ],
+    }, expectedInstitutionId: institutionId)!;
+    String? requestedMarker;
+    String? requestedSubject;
+    final controller = NearbyArtController(
+      map: _FakeNearbyMapDelegate(),
+      onMissingProgrammeMarker: (venue, item) async {
+        requestedMarker = venue.markerId;
+        requestedSubject = item.id;
+      },
+    );
+    await tester.pumpWidget(_buildApp(SizedBox(
+      width: 420,
+      height: 640,
+      child: KubusNearbyArtPanel(
+        controller: controller,
+        layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+        artworks: const <Artwork>[],
+        markers: const <ArtMarker>[],
+        programmeVenues: <PublicVenueProjection>[venue],
+        basePosition: const LatLng(46.05, 14.5),
+        isLoading: false,
+        viewportScope: true,
+        radiusKm: 2,
+      ),
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remote pin show'));
+    await tester.pumpAndSettle();
+    expect(requestedMarker, markerId);
+    expect(requestedSubject, itemId);
+  });
+
   testWidgets(
     'nearby panel radius button and artwork list item callbacks fire',
     (tester) async {
