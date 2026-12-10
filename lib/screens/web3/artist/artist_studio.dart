@@ -150,6 +150,16 @@ class _ArtistStudioState extends State<ArtistStudio> {
     // Build pages list - Exhibitions tab is optional based on feature flag
     final exhibitionsEnabled = AppConfig.isFeatureEnabled('exhibitions');
     final walletAddress = _resolveWalletAddress(listen: true);
+    final header = Column(
+      children: [
+        _buildStudioHeader(
+          canSelfServeArtistPromotion: canSelfServeArtistPromotion,
+        ),
+        if (widget.showVerificationCard && !isApprovedArtist)
+          const ArtistVerificationPanel(),
+        _buildNavigationTabs(isApprovedArtist),
+      ],
+    );
     final pages = <Widget>[
       ArtistPortfolioScreen(
         walletAddress: walletAddress,
@@ -163,9 +173,16 @@ class _ArtistStudioState extends State<ArtistStudio> {
         onOpenExhibitionCreator: widget.onOpenExhibitionCreator,
       ),
       if (exhibitionsEnabled)
-        const ExhibitionListScreen(embedded: true, canCreate: true),
+        ExhibitionListScreen(embedded: true, leadingHeader: header),
       const ArtistAnalytics(),
     ];
+    final page = isApprovedArtist
+        ? pages[_selectedIndex]
+        : _buildLockedContent(
+            reviewPending:
+                verification.artistStatus == ArtistVerificationStatus.pending,
+            unavailable: verification.isUnavailable,
+          );
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -230,31 +247,14 @@ class _ArtistStudioState extends State<ArtistStudio> {
                 ),
               ],
             ),
-      body: NestedScrollView(
-        headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
-          return [
-            SliverToBoxAdapter(
-              child: Column(
-                children: [
-                  _buildStudioHeader(
-                    canSelfServeArtistPromotion: canSelfServeArtistPromotion,
-                  ),
-                  if (widget.showVerificationCard && !isApprovedArtist)
-                    const ArtistVerificationPanel(),
-                  _buildNavigationTabs(isApprovedArtist),
-                ],
-              ),
+      body: page is ExhibitionListScreen
+          ? page
+          : NestedScrollView(
+              headerSliverBuilder: (_, __) => [
+                SliverToBoxAdapter(child: header),
+              ],
+              body: page,
             ),
-          ];
-        },
-        body: isApprovedArtist
-            ? pages[_selectedIndex]
-            : _buildLockedContent(
-                reviewPending: verification.artistStatus ==
-                    ArtistVerificationStatus.pending,
-                unavailable: verification.isUnavailable,
-              ),
-      ),
     );
   }
 

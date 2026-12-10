@@ -95,12 +95,15 @@ class CreatorPoapSection extends StatelessWidget {
   final VoidCallback onPickIcon;
   final bool enabled;
   final Color? accentColor;
+  final String? inlineTitle, inlineSubtitle;
 
   const CreatorPoapSection({
     super.key,
     required this.config,
     required this.onChanged,
     required this.onPickIcon,
+    this.inlineTitle,
+    this.inlineSubtitle,
     this.enabled = true,
     this.accentColor,
   });
@@ -109,132 +112,145 @@ class CreatorPoapSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    return CreatorSection(
-      title: l10n.creatorPoapSectionTitle,
-      children: [
+    void toggle(bool value) {
+      config.enabled = value;
+      onChanged();
+    }
+
+    final fields = <Widget>[
+      if (inlineTitle != null)
+        CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(inlineTitle!,
+                style: KubusTypography.content(
+                    fontSize: 17, fontWeight: FontWeight.w800)),
+            subtitle: inlineSubtitle == null
+                ? null
+                : Text(inlineSubtitle!,
+                    style: KubusTypography.content(fontSize: 15)),
+            value: config.enabled,
+            onChanged: enabled ? (value) => toggle(value ?? false) : null)
+      else
         CreatorSwitchTile(
-          title: l10n.creatorPoapEnableTitle,
-          subtitle: l10n.creatorPoapEnableSubtitle,
-          value: config.enabled,
-          onChanged: enabled
-              ? (v) {
-                  config.enabled = v;
-                  onChanged();
-                }
-              : null,
-          activeColor: accentColor,
+            title: l10n.creatorPoapEnableTitle,
+            subtitle: l10n.creatorPoapEnableSubtitle,
+            value: config.enabled,
+            onChanged: enabled ? toggle : null,
+            activeColor: accentColor),
+      if (config.enabled) ...[
+        const CreatorFieldSpacing(),
+        CreatorTextField(
+          controller: config.titleController,
+          label: l10n.creatorPoapTitleLabel,
+          enabled: enabled,
+          accentColor: accentColor,
+          onChanged: (_) => onChanged(),
+          validator: (v) {
+            if (config.enabled && (v ?? '').trim().isEmpty) {
+              return l10n.creatorPoapTitleRequired;
+            }
+            return null;
+          },
         ),
-        if (config.enabled) ...[
-          const CreatorFieldSpacing(),
-          CreatorTextField(
-            controller: config.titleController,
-            label: l10n.creatorPoapTitleLabel,
-            enabled: enabled,
-            accentColor: accentColor,
-            onChanged: (_) => onChanged(),
-            validator: (v) {
-              if (config.enabled && (v ?? '').trim().isEmpty) {
-                return l10n.creatorPoapTitleRequired;
-              }
-              return null;
-            },
+        const CreatorFieldSpacing(),
+        CreatorDescriptionTextField(
+          controller: config.descriptionController,
+          label: l10n.creatorPoapDescriptionLabel,
+          enabled: enabled,
+          accentColor: accentColor,
+          onChanged: (_) => onChanged(),
+        ),
+        const CreatorFieldSpacing(),
+        _CreatorDropdownField<String>(
+          label: l10n.creatorPoapRarityLabel,
+          value: config.rarity,
+          items: kPoapRarities,
+          itemLabelBuilder: (code) => localizedPoapRarityLabel(l10n, code),
+          enabled: enabled,
+          onChanged: (value) {
+            if (value == null) return;
+            config.rarity = value;
+            onChanged();
+          },
+        ),
+        const CreatorFieldSpacing(),
+        CreatorTextField(
+          controller: config.rewardController,
+          label: l10n.creatorPoapRewardLabel,
+          keyboardType: TextInputType.number,
+          enabled: enabled,
+          accentColor: accentColor,
+          onChanged: (_) => onChanged(),
+        ),
+        const CreatorFieldSpacing(),
+        _CreatorDropdownField<String>(
+          label: l10n.creatorPoapProofTypeLabel,
+          value: config.proofType,
+          items: const <String>['marker_attendance', 'scan_proof'],
+          itemLabelBuilder: (code) => code == 'scan_proof'
+              ? l10n.creatorPoapProofScan
+              : l10n.creatorPoapProofMarkerAttendance,
+          enabled: enabled,
+          onChanged: (value) {
+            if (value == null) return;
+            config.proofType = value;
+            onChanged();
+          },
+        ),
+        const CreatorFieldSpacing(),
+        Text(
+          l10n.creatorPoapIconLabel,
+          style: KubusTextStyles.detailLabel.copyWith(
+            color: Theme.of(context).colorScheme.onSurface,
           ),
-          const CreatorFieldSpacing(),
-          CreatorDescriptionTextField(
-            controller: config.descriptionController,
-            label: l10n.creatorPoapDescriptionLabel,
-            enabled: enabled,
-            accentColor: accentColor,
-            onChanged: (_) => onChanged(),
+        ),
+        const SizedBox(height: KubusSpacing.xs),
+        CreatorCoverImagePicker(
+          imageBytes: config.iconBytes,
+          imageUrl: config.iconUrl,
+          uploadLabel: l10n.commonUpload,
+          changeLabel: l10n.commonChangeCover,
+          removeTooltip: l10n.commonRemove,
+          onPick: onPickIcon,
+          onRemove: () {
+            config.iconBytes = null;
+            config.iconFileName = null;
+            config.iconUrl = null;
+            onChanged();
+          },
+          enabled: enabled,
+        ),
+        const CreatorFieldSpacing(),
+        Text(
+          l10n.creatorPoapPreviewLabel,
+          style: KubusTextStyles.detailLabel.copyWith(
+            color: Theme.of(context).colorScheme.onSurface,
           ),
-          const CreatorFieldSpacing(),
-          _CreatorDropdownField<String>(
-            label: l10n.creatorPoapRarityLabel,
-            value: config.rarity,
-            items: kPoapRarities,
-            itemLabelBuilder: (code) => localizedPoapRarityLabel(l10n, code),
-            enabled: enabled,
-            onChanged: (value) {
-              if (value == null) return;
-              config.rarity = value;
-              onChanged();
-            },
-          ),
-          const CreatorFieldSpacing(),
-          CreatorTextField(
-            controller: config.rewardController,
-            label: l10n.creatorPoapRewardLabel,
-            keyboardType: TextInputType.number,
-            enabled: enabled,
-            accentColor: accentColor,
-            onChanged: (_) => onChanged(),
-          ),
-          const CreatorFieldSpacing(),
-          _CreatorDropdownField<String>(
-            label: l10n.creatorPoapProofTypeLabel,
-            value: config.proofType,
-            items: const <String>['marker_attendance', 'scan_proof'],
-            itemLabelBuilder: (code) => code == 'scan_proof'
-                ? l10n.creatorPoapProofScan
-                : l10n.creatorPoapProofMarkerAttendance,
-            enabled: enabled,
-            onChanged: (value) {
-              if (value == null) return;
-              config.proofType = value;
-              onChanged();
-            },
-          ),
-          const CreatorFieldSpacing(),
-          Text(
-            l10n.creatorPoapIconLabel,
-            style: KubusTextStyles.detailLabel.copyWith(
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          CreatorCoverImagePicker(
-            imageBytes: config.iconBytes,
-            imageUrl: config.iconUrl,
-            uploadLabel: l10n.commonUpload,
-            changeLabel: l10n.commonChangeCover,
-            removeTooltip: l10n.commonRemove,
-            onPick: onPickIcon,
-            onRemove: () {
-              config.iconBytes = null;
-              config.iconFileName = null;
-              config.iconUrl = null;
-              onChanged();
-            },
-            enabled: enabled,
-          ),
-          const CreatorFieldSpacing(),
-          Text(
-            l10n.creatorPoapPreviewLabel,
-            style: KubusTextStyles.detailLabel.copyWith(
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          PoapDetailCard(
-            title: config.titleController.text.trim().isNotEmpty
-                ? config.titleController.text.trim()
-                : l10n.creatorPoapSectionTitle,
-            description: config.descriptionController.text.trim().isNotEmpty
-                ? config.descriptionController.text.trim()
-                : l10n.creatorPoapSectionSubtitle,
-            iconUrl: config.iconUrl,
-            rarityLabel: localizedPoapRarityLabel(l10n, config.rarity),
-            rewardLabel:
-                config.rewardKub8 > 0 ? '+${config.rewardKub8} KUB8' : null,
-            eligibilityLabel: config.proofType == 'scan_proof'
-                ? l10n.creatorPoapProofScan
-                : l10n.creatorPoapProofMarkerAttendance,
-            claimActionLabel: l10n.exhibitionDetailPoapClaimAction,
-            claimingActionLabel: l10n.exhibitionDetailPoapClaimingAction,
-          ),
-        ],
+        ),
+        const SizedBox(height: KubusSpacing.xs),
+        PoapDetailCard(
+          title: config.titleController.text.trim().isNotEmpty
+              ? config.titleController.text.trim()
+              : l10n.creatorPoapSectionTitle,
+          description: config.descriptionController.text.trim().isNotEmpty
+              ? config.descriptionController.text.trim()
+              : l10n.creatorPoapSectionSubtitle,
+          iconUrl: config.iconUrl,
+          rarityLabel: localizedPoapRarityLabel(l10n, config.rarity),
+          rewardLabel:
+              config.rewardKub8 > 0 ? '+${config.rewardKub8} KUB8' : null,
+          eligibilityLabel: config.proofType == 'scan_proof'
+              ? l10n.creatorPoapProofScan
+              : l10n.creatorPoapProofMarkerAttendance,
+          claimActionLabel: l10n.exhibitionDetailPoapClaimAction,
+          claimingActionLabel: l10n.exhibitionDetailPoapClaimingAction,
+        ),
       ],
-    );
+    ];
+    return inlineTitle != null
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch, children: fields)
+        : CreatorSection(title: l10n.creatorPoapSectionTitle, children: fields);
   }
 }
 
