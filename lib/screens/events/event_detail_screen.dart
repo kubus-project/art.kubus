@@ -406,7 +406,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             : null;
     final exactEvent = loadedEvent ?? initialEvent;
     if (confirmedAbsent ||
-        _unavailableReason == UnavailableEntityReason.notFound ||
+        (_unavailableReason == UnavailableEntityReason.notFound &&
+            loadedEvent == null) ||
         (_unavailableReason != null &&
             exactEvent == null &&
             !events.isDetailLoading)) {
@@ -414,7 +415,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         type: ShareEntityType.event,
         entityId: widget.eventId,
         outcome: confirmedAbsent ||
-                _unavailableReason == UnavailableEntityReason.notFound
+                (_unavailableReason == UnavailableEntityReason.notFound &&
+                    loadedEvent == null)
             ? PublicEntityOutcome.notFound
             : PublicEntityOutcome.failed,
         child: UnavailableEntityScaffold(
