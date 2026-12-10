@@ -17,6 +17,8 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
     required bool canPresentExhibition,
     required bool isPromoted,
     required String? distanceText,
+    required bool coverOverhang,
+    required bool compact,
   }) {
     final l10n = AppLocalizations.of(context)!;
     final badges = <Widget>[];
@@ -25,7 +27,6 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
       badges.add(
         _OverlayMetaBadge(
           label: distanceText.trim(),
-          icon: Icons.near_me,
           accent: baseColor,
         ),
       );
@@ -35,18 +36,16 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
       badges.add(
         _OverlayMetaBadge(
           label: l10n.markerBadgePromoted,
-          icon: Icons.star,
           accent: KubusColorRoles.of(context).achievementGold,
         ),
       );
     }
 
     final category = (artwork?.category ?? '').trim();
-    if (category.isNotEmpty && category != 'General') {
+    if (!coverOverhang && category.isNotEmpty && category != 'General') {
       badges.add(
         _OverlayMetaBadge(
           label: category,
-          icon: Icons.palette_outlined,
           accent: baseColor,
         ),
       );
@@ -59,7 +58,6 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
       badges.add(
         _OverlayMetaBadge(
           label: subjectCategory,
-          icon: Icons.category_outlined,
           accent: scheme.onSurfaceVariant,
         ),
       );
@@ -69,7 +67,6 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
       badges.add(
         _OverlayMetaBadge(
           label: l10n.markerBadgeAttendanceRecord,
-          icon: Icons.verified_outlined,
           accent: baseColor,
         ),
       );
@@ -77,11 +74,21 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
 
     if (badges.isEmpty) return const SizedBox.shrink();
 
-    return Wrap(
-      spacing: KubusSpacing.xs,
-      runSpacing: MarkerOverlayCardMetrics.badgeRunSpacing,
-      children: badges,
-    );
+    return LayoutBuilder(builder: (context, constraints) {
+      final perRow = compact
+          ? MarkerOverlayCardMetrics.badgesPerRowCompact
+          : MarkerOverlayCardMetrics.badgesPerRowRegular;
+      final width =
+          (constraints.maxWidth - KubusSpacing.xs * (perRow - 1)) / perRow;
+      return Wrap(
+        spacing: KubusSpacing.xs,
+        runSpacing: MarkerOverlayCardMetrics.badgeRunSpacing,
+        children: [
+          for (final badge in badges)
+            if (coverOverhang) badge else SizedBox(width: width, child: badge),
+        ],
+      );
+    });
   }
 
   Widget _buildBody({
