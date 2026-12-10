@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:art_kubus/community/community_composer_media.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
+import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/screens/community/community_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
@@ -271,10 +272,24 @@ void main() {
       final mediaItems = find.byType(CommunityPostMediaCarousel);
       final caption = find.textContaining('The light finally reached').first;
       if (mediaItems.evaluate().isNotEmpty && caption.evaluate().isNotEmpty) {
+        final card = find.byType(CommunityPostCard).first;
+        final firstAction = find.descendant(
+          of: card,
+          matching: find.byIcon(Icons.favorite_border),
+        );
         expect(
           tester.getTopLeft(mediaItems.first).dy,
+          lessThan(tester.getTopLeft(firstAction).dy),
+          reason: 'feed media precedes its interaction row',
+        );
+        expect(
+          tester.getTopLeft(firstAction).dy,
           lessThan(tester.getTopLeft(caption).dy),
-          reason: 'feed media precedes the post caption on phone and desktop',
+          reason: 'feed interactions precede the post caption',
+        );
+        // ignore: avoid_print
+        print(
+          'Community geometry ${scene.name}: card=${tester.getTopLeft(card)}+${tester.getSize(card)}, media=${tester.getTopLeft(mediaItems.first)}+${tester.getSize(mediaItems.first)}, caption=${tester.getTopLeft(caption)}+${tester.getSize(caption)}, firstAction=${tester.getTopLeft(firstAction)}',
         );
       }
       // ignore: avoid_print

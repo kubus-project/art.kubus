@@ -89,6 +89,8 @@ class CommunityPostCard extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isSmallScreen = constraints.maxWidth < 375;
+        final desktopFeed = mediaBeforeCaption && constraints.maxWidth > 600;
+        final feedCardWidth = desktopFeed ? 554.0 : constraints.maxWidth;
         final theme = Theme.of(context);
         final scheme = theme.colorScheme;
         final roles = KubusColorRoles.of(context);
@@ -97,285 +99,313 @@ class CommunityPostCard extends StatelessWidget {
             ? (onOpenAuthorProfile ??
                 () => openProfileIdentity(context, post.authorIdentityData))
             : () => onOpenProfileIdentity!(post.authorIdentityData);
-
-        return Container(
-          margin: const EdgeInsets.only(bottom: KubusChromeMetrics.cardPadding),
-          child: Container(
-            // Flat reading surface: posts are content, not glass overlays.
-            padding: const EdgeInsets.all(KubusChromeMetrics.cardPadding),
-            decoration: BoxDecoration(
-              color: roles.surface,
-              borderRadius: radius,
-              border: Border.all(color: roles.rule, width: KubusSizes.hairline),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        Widget postStats() => _PostStatsLine(
+              post: post,
+              onShowLikes: onShowLikes,
+              onShowReposts: onShowReposts,
+            );
+        Widget postActions() => Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: ProfileIdentitySummary(
-                        identity: post.authorIdentityData,
-                        layout: ProfileIdentityLayout.row,
-                        avatarRadius: 20,
-                        allowFabricatedFallback: true,
-                        fetchMissingAvatar: false,
-                        onTap: openAuthorProfile,
-                        titleStyle: KubusTextStyles.sectionTitle.copyWith(
-                          fontSize: isSmallScreen
-                              ? KubusChromeMetrics.navLabel
-                              : KubusHeaderMetrics.sectionTitle,
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
-                        ),
-                        subtitleStyle: KubusTextStyles.sectionSubtitle.copyWith(
-                          fontSize: isSmallScreen
-                              ? KubusChromeMetrics.navMetaLabel
-                              : KubusHeaderMetrics.screenSubtitle,
-                          color: scheme.onSurface.withValues(alpha: 0.6),
-                        ),
-                      ),
-                    ),
-                    Text(
-                      _timeAgo(context, post.timestamp, l10n),
-                      style: KubusTextStyles.navMetaLabel.copyWith(
-                        fontSize: isSmallScreen
-                            ? KubusChromeMetrics.navBadgeLabel
-                            : KubusChromeMetrics.navMetaLabel,
-                        color: scheme.onSurface.withValues(alpha: 0.5),
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (onMoreOptions != null) ...[
-                      const SizedBox(width: 6),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        onPressed: onMoreOptions,
-                        icon: Icon(
-                          Icons.more_vert,
-                          size: 18,
-                          color: scheme.onSurface.withValues(alpha: 0.6),
-                        ),
-                      ),
-                    ],
-                  ],
+                Expanded(
+                  child: _InteractionButton(
+                    icon: post.isLiked ? Icons.favorite : Icons.favorite_border,
+                    semanticLabel: _actionLabel([
+                      l10n?.communityPostActionLike,
+                      l10n?.communityPostLikesCount(post.likeCount),
+                      post.isLiked
+                          ? l10n?.communityPostStateLiked
+                          : l10n?.communityPostStateNotLiked,
+                    ]),
+                    toggled: post.isLiked,
+                    focusReturnKey: 'like:${post.id}',
+                    onTap: onToggleLike,
+                    isActive: post.isLiked,
+                    color:
+                        post.isLiked ? roles.likeAction : roles.foregroundMuted,
+                    accentColor: accentColor,
+                  ),
                 ),
-                if (post.feedPin.isPinned || post.promotion.isPromoted) ...[
-                  const SizedBox(height: KubusSpacing.sm + KubusSpacing.xxs),
-                  Wrap(
-                    spacing: KubusSpacing.sm,
-                    runSpacing: KubusSpacing.sm,
-                    children: [
-                      if (post.feedPin.isPinned)
-                        _buildMetaBadge(
-                          context,
-                          icon: Icons.push_pin_outlined,
-                          label: post.feedPin.surface == null
-                              ? 'Pinned'
-                              : 'Pinned ${post.feedPin.surface}',
-                          color: scheme.tertiary,
-                        ),
-                      if (post.promotion.isPromoted)
-                        _buildMetaBadge(
-                          context,
-                          icon: Icons.auto_awesome,
-                          label: 'Promoted',
-                          color: accentColor,
-                        ),
-                    ],
+                Expanded(
+                  child: _InteractionButton(
+                    icon: Icons.comment_outlined,
+                    semanticLabel: _actionLabel([
+                      l10n?.communityPostActionComment,
+                      l10n?.commonCommentsCount(post.commentCount),
+                    ]),
+                    onTap: onOpenComments,
+                    isActive: commentsExpanded,
+                    accentColor: accentColor,
                   ),
-                ],
-                const SizedBox(height: KubusSpacing.md),
-                if (mediaBeforeCaption &&
-                    post.postType != 'repost' &&
-                    communityPostMediaUrls(post).isNotEmpty) ...[
-                  const SizedBox(height: KubusSpacing.md),
-                  CommunityPostMediaCarousel(
-                    key: ValueKey<String>('media-${post.id}'),
-                    mediaUrls: communityPostMediaUrls(post),
-                    onOpenMedia: () => onOpenPostDetail(post),
+                ),
+                Expanded(
+                  child: _InteractionButton(
+                    icon: Icons.repeat,
+                    semanticLabel: l10n?.communityRepostButtonLabel ?? '',
+                    onTap: onRepost,
+                    accentColor: accentColor,
                   ),
-                ],
-                if (post.postType == 'repost' && post.content.isNotEmpty) ...[
-                  const SizedBox(height: KubusSpacing.xs + KubusSpacing.xxs),
-                  _OpenPostSurface(
-                    onTap: () => onOpenPostDetail(post),
-                    child: CommunityPostCaption(
-                      text: post.content,
-                      initiallyExpanded: expandCaption,
-                      style: KubusTextStyles.detailBody.copyWith(
-                        fontSize: isSmallScreen ? 13 : 15,
-                        height: 1.5,
-                        color: scheme.onSurface,
-                      ),
-                    ),
+                ),
+                Expanded(
+                  child: _InteractionButton(
+                    icon: Icons.share_outlined,
+                    semanticLabel: l10n?.commonShare ?? '',
+                    onTap: onShare,
+                    accentColor: accentColor,
                   ),
-                  const SizedBox(height: KubusSpacing.sm),
-                  Divider(color: scheme.outline.withValues(alpha: 0.5)),
-                  const SizedBox(height: KubusSpacing.sm),
-                ],
-                if (post.category.isNotEmpty && post.category != 'post') ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: KubusSpacing.sm + KubusSpacing.xxs,
-                      vertical: KubusSpacing.xs,
-                    ),
-                    margin: const EdgeInsets.only(bottom: KubusSpacing.sm),
-                    decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(KubusRadius.sm),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                ),
+                Expanded(
+                  child: _InteractionButton(
+                    icon: post.isBookmarked
+                        ? Icons.bookmark
+                        : Icons.bookmark_border,
+                    semanticLabel: _actionLabel([
+                      l10n?.commonSave,
+                      post.isBookmarked
+                          ? l10n?.communityPostStateSaved
+                          : l10n?.communityPostStateNotSaved,
+                    ]),
+                    toggled: post.isBookmarked,
+                    onTap: onToggleBookmark,
+                    isActive: post.isBookmarked,
+                    color: post.isBookmarked
+                        ? roles.active
+                        : roles.foregroundMuted,
+                    accentColor: accentColor,
+                  ),
+                ),
+              ],
+            );
+
+        return Align(
+          alignment: desktopFeed ? Alignment.centerRight : Alignment.centerLeft,
+          child: SizedBox(
+            width: feedCardWidth,
+            child: Container(
+              margin: const EdgeInsets.only(
+                bottom: KubusChromeMetrics.cardPadding,
+              ),
+              child: Container(
+                // Flat reading surface: posts are content, not glass overlays.
+                padding: mediaBeforeCaption
+                    ? const EdgeInsets.symmetric(
+                        vertical: KubusChromeMetrics.cardPadding,
+                      )
+                    : const EdgeInsets.all(KubusChromeMetrics.cardPadding),
+                decoration: BoxDecoration(
+                  color: roles.surface,
+                  borderRadius: radius,
+                  border:
+                      Border.all(color: roles.rule, width: KubusSizes.hairline),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Icon(
-                          _getCategoryIcon(post.category),
-                          size: 14,
-                          color: accentColor,
-                        ),
-                        const SizedBox(
-                            width: KubusSpacing.xs + KubusSpacing.xxs),
-                        Text(
-                          _formatCategoryLabel(post.category),
-                          style: KubusTextStyles.navMetaLabel.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: accentColor,
+                        Expanded(
+                          child: ProfileIdentitySummary(
+                            identity: post.authorIdentityData,
+                            layout: ProfileIdentityLayout.row,
+                            avatarRadius: 20,
+                            allowFabricatedFallback: true,
+                            fetchMissingAvatar: false,
+                            onTap: openAuthorProfile,
+                            titleStyle: KubusTextStyles.sectionTitle.copyWith(
+                              fontSize: isSmallScreen
+                                  ? KubusChromeMetrics.navLabel
+                                  : KubusHeaderMetrics.sectionTitle,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.onSurface,
+                            ),
+                            subtitleStyle:
+                                KubusTextStyles.sectionSubtitle.copyWith(
+                              fontSize: isSmallScreen
+                                  ? KubusChromeMetrics.navMetaLabel
+                                  : KubusHeaderMetrics.screenSubtitle,
+                              color: scheme.onSurface.withValues(alpha: 0.6),
+                            ),
                           ),
                         ),
+                        Text(
+                          _timeAgo(context, post.timestamp, l10n),
+                          style: KubusTextStyles.navMetaLabel.copyWith(
+                            fontSize: isSmallScreen
+                                ? KubusChromeMetrics.navBadgeLabel
+                                : KubusChromeMetrics.navMetaLabel,
+                            color: scheme.onSurface.withValues(alpha: 0.5),
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (onMoreOptions != null) ...[
+                          const SizedBox(width: 6),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            onPressed: onMoreOptions,
+                            icon: Icon(
+                              Icons.more_vert,
+                              size: 18,
+                              color: scheme.onSurface.withValues(alpha: 0.6),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
-                  ),
-                ],
-                if (post.postType == 'repost' && post.originalPost != null) ...[
-                  _RepostInnerCard(
-                    post: post.originalPost!,
-                    accentColor: accentColor,
-                    onOpenPostDetail: onOpenPostDetail,
-                    onOpenProfileIdentity: onOpenProfileIdentity,
-                  ),
-                ] else ...[
-                  _OpenPostSurface(
-                    onTap: () => onOpenPostDetail(post),
-                    child: CommunityPostCaption(
-                      text: post.content,
-                      hasMedia: communityPostMediaUrls(post).isNotEmpty,
-                      initiallyExpanded: expandCaption,
-                      style: KubusTextStyles.detailBody.copyWith(
-                        fontSize: isSmallScreen ? 13 : 15,
-                        height: 1.5,
-                        color: scheme.onSurface,
+                    if (post.feedPin.isPinned || post.promotion.isPromoted) ...[
+                      const SizedBox(
+                          height: KubusSpacing.sm + KubusSpacing.xxs),
+                      Wrap(
+                        spacing: KubusSpacing.sm,
+                        runSpacing: KubusSpacing.sm,
+                        children: [
+                          if (post.feedPin.isPinned)
+                            _buildMetaBadge(
+                              context,
+                              icon: Icons.push_pin_outlined,
+                              label: post.feedPin.surface == null
+                                  ? 'Pinned'
+                                  : 'Pinned ${post.feedPin.surface}',
+                              color: scheme.tertiary,
+                            ),
+                          if (post.promotion.isPromoted)
+                            _buildMetaBadge(
+                              context,
+                              icon: Icons.auto_awesome,
+                              label: 'Promoted',
+                              color: accentColor,
+                            ),
+                        ],
                       ),
-                    ),
-                  ),
-                ],
-                if (post.postType != 'repost' &&
-                    !mediaBeforeCaption &&
-                    communityPostMediaUrls(post).isNotEmpty) ...[
-                  const SizedBox(height: KubusSpacing.md),
-                  CommunityPostMediaCarousel(
-                    key: ValueKey<String>('media-${post.id}'),
-                    mediaUrls: communityPostMediaUrls(post),
-                    onOpenMedia: () => onOpenPostDetail(post),
-                  ),
-                ],
-                if (post.postType != 'repost') ...[
-                  _PostMetadataSection(
-                    post: post,
-                    accentColor: accentColor,
-                    onTagTap: onTagTap,
-                    onMentionTap: onMentionTap,
-                    onOpenLocation: onOpenLocation,
-                    onOpenGroup: onOpenGroup,
-                    onOpenSubject: onOpenSubject,
-                  ),
-                ],
-                const SizedBox(height: KubusSpacing.sm),
-                _PostStatsLine(
-                  post: post,
-                  onShowLikes: onShowLikes,
-                  onShowReposts: onShowReposts,
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _InteractionButton(
-                        icon: post.isLiked
-                            ? Icons.favorite
-                            : Icons.favorite_border,
-                        semanticLabel: _actionLabel([
-                          l10n?.communityPostActionLike,
-                          l10n?.communityPostLikesCount(post.likeCount),
-                          post.isLiked
-                              ? l10n?.communityPostStateLiked
-                              : l10n?.communityPostStateNotLiked,
-                        ]),
-                        toggled: post.isLiked,
-                        focusReturnKey: 'like:${post.id}',
-                        onTap: onToggleLike,
-                        isActive: post.isLiked,
-                        color: post.isLiked
-                            ? roles.likeAction
-                            : roles.foregroundMuted,
+                    ],
+                    const SizedBox(height: KubusSpacing.md),
+                    if (mediaBeforeCaption &&
+                        post.postType != 'repost' &&
+                        communityPostMediaUrls(post).isNotEmpty) ...[
+                      CommunityPostMediaCarousel(
+                        key: ValueKey<String>('media-${post.id}'),
+                        mediaUrls: communityPostMediaUrls(post),
+                        stageAspectRatio: desktopFeed ? 554 / 380 : 4 / 5,
+                        onOpenMedia: () => onOpenPostDetail(post),
+                      ),
+                    ],
+                    if (mediaBeforeCaption && post.postType != 'repost') ...[
+                      const SizedBox(height: KubusSpacing.sm),
+                      postActions(),
+                    ],
+                    if (post.postType == 'repost' &&
+                        post.content.isNotEmpty) ...[
+                      const SizedBox(
+                          height: KubusSpacing.xs + KubusSpacing.xxs),
+                      _OpenPostSurface(
+                        onTap: () => onOpenPostDetail(post),
+                        child: CommunityPostCaption(
+                          text: post.content,
+                          initiallyExpanded: expandCaption,
+                          style: KubusTextStyles.detailBody.copyWith(
+                            fontSize: isSmallScreen ? 13 : 15,
+                            height: 1.5,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: KubusSpacing.sm),
+                      Divider(color: scheme.outline.withValues(alpha: 0.5)),
+                      const SizedBox(height: KubusSpacing.sm),
+                    ],
+                    if (post.category.isNotEmpty &&
+                        post.category != 'post') ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: KubusSpacing.sm + KubusSpacing.xxs,
+                          vertical: KubusSpacing.xs,
+                        ),
+                        margin: const EdgeInsets.only(bottom: KubusSpacing.sm),
+                        decoration: BoxDecoration(
+                          color: accentColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(KubusRadius.sm),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _getCategoryIcon(post.category),
+                              size: 14,
+                              color: accentColor,
+                            ),
+                            const SizedBox(
+                                width: KubusSpacing.xs + KubusSpacing.xxs),
+                            Text(
+                              _formatCategoryLabel(post.category),
+                              style: KubusTextStyles.navMetaLabel.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: accentColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (post.postType == 'repost' &&
+                        post.originalPost != null) ...[
+                      _RepostInnerCard(
+                        post: post.originalPost!,
                         accentColor: accentColor,
+                        onOpenPostDetail: onOpenPostDetail,
+                        onOpenProfileIdentity: onOpenProfileIdentity,
                       ),
-                    ),
-                    Expanded(
-                      child: _InteractionButton(
-                        icon: Icons.comment_outlined,
-                        semanticLabel: _actionLabel([
-                          l10n?.communityPostActionComment,
-                          l10n?.commonCommentsCount(post.commentCount),
-                        ]),
-                        onTap: onOpenComments,
-                        isActive: commentsExpanded,
+                    ] else ...[
+                      _OpenPostSurface(
+                        onTap: () => onOpenPostDetail(post),
+                        child: CommunityPostCaption(
+                          text: post.content,
+                          hasMedia: communityPostMediaUrls(post).isNotEmpty,
+                          initiallyExpanded: expandCaption,
+                          style: KubusTextStyles.detailBody.copyWith(
+                            fontSize: isSmallScreen ? 13 : 15,
+                            height: 1.5,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (post.postType != 'repost' &&
+                        !mediaBeforeCaption &&
+                        communityPostMediaUrls(post).isNotEmpty) ...[
+                      const SizedBox(height: KubusSpacing.md),
+                      CommunityPostMediaCarousel(
+                        key: ValueKey<String>('media-${post.id}'),
+                        mediaUrls: communityPostMediaUrls(post),
+                        onOpenMedia: () => onOpenPostDetail(post),
+                      ),
+                    ],
+                    if (post.postType != 'repost') ...[
+                      _PostMetadataSection(
+                        post: post,
                         accentColor: accentColor,
+                        onTagTap: onTagTap,
+                        onMentionTap: onMentionTap,
+                        onOpenLocation: onOpenLocation,
+                        onOpenGroup: onOpenGroup,
+                        onOpenSubject: onOpenSubject,
                       ),
-                    ),
-                    Expanded(
-                      child: _InteractionButton(
-                        icon: Icons.repeat,
-                        semanticLabel: l10n?.communityRepostButtonLabel ?? '',
-                        onTap: onRepost,
-                        accentColor: accentColor,
-                      ),
-                    ),
-                    Expanded(
-                      child: _InteractionButton(
-                        icon: Icons.share_outlined,
-                        semanticLabel: l10n?.commonShare ?? '',
-                        onTap: onShare,
-                        accentColor: accentColor,
-                      ),
-                    ),
-                    Expanded(
-                      child: _InteractionButton(
-                        icon: post.isBookmarked
-                            ? Icons.bookmark
-                            : Icons.bookmark_border,
-                        semanticLabel: _actionLabel([
-                          l10n?.commonSave,
-                          post.isBookmarked
-                              ? l10n?.communityPostStateSaved
-                              : l10n?.communityPostStateNotSaved,
-                        ]),
-                        toggled: post.isBookmarked,
-                        onTap: onToggleBookmark,
-                        isActive: post.isBookmarked,
-                        color: post.isBookmarked
-                            ? roles.active
-                            : roles.foregroundMuted,
-                        accentColor: accentColor,
-                      ),
-                    ),
+                    ],
+                    if (mediaBeforeCaption && post.postType != 'repost') ...[
+                      const SizedBox(height: KubusSpacing.sm),
+                      postStats(),
+                    ],
+                    if (!mediaBeforeCaption || post.postType == 'repost') ...[
+                      const SizedBox(height: KubusSpacing.sm),
+                      postStats(),
+                      postActions(),
+                    ],
+                    if (inlineComments != null) ...[
+                      const SizedBox(height: KubusSpacing.sm),
+                      inlineComments!,
+                    ],
                   ],
                 ),
-                if (inlineComments != null) ...[
-                  const SizedBox(height: KubusSpacing.sm),
-                  inlineComments!,
-                ],
-              ],
+              ),
             ),
           ),
         );
