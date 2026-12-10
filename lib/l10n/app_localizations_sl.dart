@@ -20203,7 +20203,7 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get spatialDraftUploadRemoveBody =>
       'Želiš iz zasebnega osnutka odstraniti model in vse že naložene dele?';
+
   @override
   String get artistStudioNewWorkLabel => 'Novo delo';
-
 }

@@ -8556,7 +8556,7 @@
   "spatialDraftUploadChoose": "Choose and upload",
   "spatialDraftUploadResume": "Choose the same file",
   "spatialDraftUploadRemoveTitle": "Remove private draft",
-  "spatialDraftUploadRemoveBody": "Remove this model and any uploaded parts from the private draft?"
+  "spatialDraftUploadRemoveBody": "Remove this model and any uploaded parts from the private draft?",
   "artistStudioNewWorkLabel": "New work",
   "@artistStudioNewWorkLabel": {
     "description": "New work action shown as the first tile in the studio gallery."
