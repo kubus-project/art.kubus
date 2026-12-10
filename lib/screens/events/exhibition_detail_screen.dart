@@ -635,7 +635,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
 
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
     final artworks = await pickExhibitionArtworks(context,
-      exhibitionId: exhibition.id, excluded: exhibition.artworkIds.toSet());
+        exhibitionId: exhibition.id, excluded: exhibition.artworkIds.toSet());
     if (!mounted || artworks.isEmpty) return;
     final selectedIds = artworks.map((art) => art.id);
 
@@ -691,7 +691,10 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
     final events = await pickExhibitionEvents(context,
-      excluded: exhibitionsProvider.programEventsFor(exhibition.id).map((e) => e.id).toSet());
+        excluded: exhibitionsProvider
+            .programEventsFor(exhibition.id)
+            .map((e) => e.id)
+            .toSet());
     if (!mounted || events.isEmpty) return;
     final selectedIds = events.map((e) => e.id);
 
