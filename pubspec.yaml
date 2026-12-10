@@ -276,6 +276,9 @@ flutter:
           weight: 400
         - asset: assets/fonts/product-v5/space-mono/SpaceMono-Bold.ttf
           weight: 700
+    - family: kubus squares
+      fonts:
+        - asset: assets/fonts/family/kubus-squares.ttf
     - family: Material Symbols Outlined
       fonts:
         - asset: assets/fonts/MaterialSymbolsOutlined-subset.ttf

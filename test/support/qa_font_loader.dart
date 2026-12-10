@@ -39,6 +39,12 @@ class QaFontLoader {
       loadedFamilies.add('Space Mono');
     }
 
+    final squares = File('assets/fonts/family/kubus-squares.ttf');
+    if (squares.existsSync()) {
+      await (FontLoader('kubus squares')..addFont(_bytes(squares))).load();
+      loadedFamilies.add('kubus squares');
+    }
+
     final robotoRegular = _sdkFont('roboto-regular.ttf');
     final robotoMedium = _sdkFont('roboto-medium.ttf');
     final robotoBold = _sdkFont('roboto-bold.ttf');
@@ -74,12 +80,12 @@ class QaFontLoader {
       loadedFamilies.add('Roboto');
     }
 
-    final materialIcons = _sdkFont('materialicons-regular.otf');
-    if (materialIcons != null) {
-      await (FontLoader('MaterialIcons')..addFont(_bytes(materialIcons)))
-          .load();
-      loadedFamilies.add('MaterialIcons');
-    }
+    // Load the face shipped by uses-material-design. SDK cache paths and
+    // filename case vary between the workstation and the hosted Linux runner.
+    await (FontLoader('MaterialIcons')
+          ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
+        .load();
+    loadedFamilies.add('MaterialIcons');
 
     const symbolsAsset = 'assets/fonts/MaterialSymbolsOutlined-subset.ttf';
     if (File(symbolsAsset).existsSync()) {
