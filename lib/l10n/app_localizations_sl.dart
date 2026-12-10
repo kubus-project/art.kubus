@@ -626,6 +626,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonSave => 'Shrani';
 
   @override
+  String get eventAddToCalendar => 'Dodaj v koledar';
+
+  @override
   String get commonSavedToast => 'Shranjeno';
 
   @override

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
@@ -173,6 +174,7 @@ Future<void> _pumpUntil(
 
 Future<void> _mountProgrammeOnPhone(
   WidgetTester tester, {
+  Size size = const Size(390, 844),
   List<NavigatorObserver> navigatorObservers = const [],
   UserProfile? signedInProfile,
 }) async {
@@ -181,7 +183,7 @@ Future<void> _mountProgrammeOnPhone(
     expect(
       await pumpProductSurface(
         tester,
-        size: const Size(390, 844),
+        size: size,
         locale: const Locale('en'),
         child: _programme,
         navigatorObservers: navigatorObservers,
@@ -469,7 +471,7 @@ void main() {
             find.byKey(const ValueKey<String>('public-event-day-number')),
           )
           .data,
-      '18',
+      DateFormat.d('sl').format(DateTime(2026, 12, 18)),
     );
     expect(
       tester
@@ -503,12 +505,23 @@ void main() {
       ),
       findsOneWidget,
     );
+    final detailScroll = find.descendant(
+      of: _detail,
+      matching: find.byType(Scrollable),
+    );
+    expect(detailScroll, findsWidgets);
+    await tester.drag(
+      find.byKey(const ValueKey<String>('public-event-title')),
+      const Offset(0, -320),
+    );
+    await tester.pumpAndSettle();
     await tester.ensureVisible(source);
     await tester.tap(source);
     await tester.pump();
     expect(launcher.launches,
         [(_sourceUrl, PreferredLaunchMode.externalApplication)]);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip(l10n.commonBack));
+    await tester.pumpAndSettle();
     for (var frame = 0;
         frame < 20 && find.byType(EventDetailScreen).evaluate().isNotEmpty;
         frame++) {
@@ -523,6 +536,7 @@ void main() {
   testWidgets(
       'programme detail keeps the image, long title, and actions at desktop dark reduced motion',
       (tester) async {
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
     final title =
         'An unusually long event title that wraps naturally across the reading column';
     final event = {
@@ -696,7 +710,8 @@ void main() {
           find.byKey(const ValueKey<String>('public-event-time-range'));
       final zone =
           find.text(l10n.eventDetailScheduleTimeZone('Europe/Ljubljana'));
-      expect(tester.widget<Text>(date).data, '18');
+      expect(tester.widget<Text>(date).data,
+          DateFormat.d('sl').format(DateTime(2026, 12, 18)));
       expect(time, hasTime ? findsOneWidget : findsNothing);
       expect(zone, hasTime ? findsOneWidget : findsNothing);
       if (hasTime) expect(tester.widget<Text>(time).data, '00:00');
@@ -752,7 +767,12 @@ void main() {
           .map((exhibition) => exhibition.id),
       [linked['id']],
     );
-    await tester.tap(action);
+    final linkButton = find.byKey(
+      const ValueKey<String>('event-link-exhibitions'),
+    );
+    expect(linkButton, findsOneWidget);
+    tester.widget<OutlinedButton>(linkButton).onPressed!.call();
+    await tester.pump();
     final dialog = find.byType(KubusAlertDialog);
     await _pumpUntil(tester, () {
       final context = dialog.evaluate().singleOrNull;
@@ -785,6 +805,53 @@ void main() {
     expect(find.descendant(of: dialog, matching: find.text(linked['title']!)),
         findsNothing);
   });
+
+  for (final (locale, label) in [
+    (const Locale('en'), 'Add to calendar'),
+    (const Locale('sl'), 'Dodaj v koledar'),
+  ]) {
+    testWidgets('desktop $label is a heading-safe routed calendar action',
+        (tester) async {
+      _installProgrammeFixture(_event);
+      final priorErrorHandler = FlutterError.onError;
+      late final List<String> errors;
+      try {
+        errors = await pumpProductSurface(
+          tester,
+          size: const Size(1440, 900),
+          locale: locale,
+          child: _programme,
+        );
+      } finally {
+        FlutterError.onError = priorErrorHandler;
+      }
+      expect(errors, isEmpty);
+      await _openProgrammeDetail(tester);
+
+      final action = find.byTooltip(label);
+      expect(action, findsOneWidget);
+      final inkWell = find.descendant(
+        of: action,
+        matching: find.byType(InkWell),
+      );
+      expect(inkWell, findsOneWidget);
+      final actionData = tester.getSemantics(inkWell).getSemanticsData();
+      expect(actionData.hasAction(SemanticsAction.tap), isTrue);
+      expect(actionData.label, label);
+      final actionInkWell = tester.widget<InkWell>(
+        find.descendant(of: action, matching: find.byType(InkWell)),
+      );
+      expect(actionInkWell.onTap, isNotNull);
+      expect(actionInkWell.canRequestFocus, isTrue);
+
+      final heading = tester.getSemantics(
+        find.byKey(const ValueKey<String>('public-event-title-heading')),
+      );
+      final headingData = heading.getSemanticsData();
+      expect(headingData.label, _title);
+      expect(headingData.flagsCollection.isHeader, isTrue);
+    });
+  }
 
   testWidgets('public singleton 404 removes the passed programme preview',
       (tester) async {

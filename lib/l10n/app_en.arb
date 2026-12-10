@@ -321,6 +321,7 @@
   "commonBack": "Back",
   "commonNext": "Next",
   "commonSave": "Save",
+  "eventAddToCalendar": "Add to calendar",
   "commonSavedToast": "Saved",
   "institutionSaveActionTooltip": "Save institution",
   "institutionRemoveSavedActionTooltip": "Remove institution from saved items",

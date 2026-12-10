@@ -318,6 +318,7 @@
   "commonBack": "Nazaj",
   "commonNext": "Naprej",
   "commonSave": "Shrani",
+  "eventAddToCalendar": "Dodaj v koledar",
   "commonSavedToast": "Shranjeno",
   "institutionSaveActionTooltip": "Shrani institucijo",
   "institutionRemoveSavedActionTooltip": "Odstrani institucijo iz shranjenih vsebin",

@@ -625,6 +625,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonSave => 'Save';
 
   @override
+  String get eventAddToCalendar => 'Add to calendar';
+
+  @override
   String get commonSavedToast => 'Saved';
 
   @override

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -8,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../config/config.dart';
 import '../../models/exhibition.dart';
@@ -26,6 +28,7 @@ import '../../screens/collab/invites_inbox_screen.dart';
 import '../../services/backend_api_service.dart'
     show BackendApiRequestException;
 import '../../services/share/share_service.dart';
+import '../../services/event_calendar_export.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/creator_shell_navigation.dart';
@@ -169,6 +172,37 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     );
     if (!authenticated || !mounted) return;
     await context.read<SavedItemsProvider>().toggleEventSaved(event.id);
+  }
+
+  Future<void> _addEventToCalendar(KubusEvent event) async {
+    final content = EventCalendarExport.build(event);
+    if (content == null) return;
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          title: AppLocalizations.of(context)!.eventAddToCalendar,
+          files: [
+            XFile.fromData(
+              utf8.encode(content),
+              mimeType: 'text/calendar; charset=utf-8',
+              name: 'event.ics',
+            ),
+          ],
+          fileNameOverrides: const ['event.ics'],
+          downloadFallbackEnabled: true,
+        ),
+      );
+    } catch (error) {
+      debugPrint('EventDetailScreen: calendar export failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(
+            content:
+                Text(AppLocalizations.of(context)!.commonActionFailedToast),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _claimEventPoap() async {
@@ -529,6 +563,15 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 final secondaryActions = DetailSecondaryActionCluster(
                   maxVisible: 5,
                   actions: [
+                    if (isPublicEditorialEntry &&
+                        isWide &&
+                        EventCalendarExport.build(event) != null)
+                      DetailSecondaryAction(
+                        icon: Icons.calendar_month_outlined,
+                        label: l10n.eventAddToCalendar,
+                        tooltip: l10n.eventAddToCalendar,
+                        onTap: () => unawaited(_addEventToCalendar(event)),
+                      ),
                     if (mapAction != null && !isPublicEditorialEntry) mapAction,
                     if (canPromote)
                       DetailSecondaryAction(
@@ -824,11 +867,19 @@ class _EventDetailsCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (!shellShowsEventTitle)
-              Text(
-                event.title,
-                key: const ValueKey<String>('public-event-title'),
-                softWrap: true,
-                style: titleStyle,
+              Semantics(
+                key: const ValueKey<String>('public-event-title-heading'),
+                container: true,
+                header: true,
+                label: event.title,
+                child: ExcludeSemantics(
+                  child: Text(
+                    event.title,
+                    key: const ValueKey<String>('public-event-title'),
+                    softWrap: true,
+                    style: titleStyle,
+                  ),
+                ),
               ),
             if (hostLabel != null && hostLabel.trim().isNotEmpty) ...[
               const SizedBox(height: DetailSpacing.sm),
@@ -1510,6 +1561,7 @@ class _LinkedExhibitionsSection extends StatelessWidget {
               runSpacing: DetailSpacing.xs,
               children: [
                 OutlinedButton.icon(
+                  key: const ValueKey<String>('event-link-exhibitions'),
                   onPressed: onLink,
                   icon: const Icon(Icons.link_outlined, size: 18),
                   label: Text(l10n.eventDetailLinkExhibition),
