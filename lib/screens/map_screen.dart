@@ -48,6 +48,7 @@ import '../providers/marker_management_provider.dart';
 import '../providers/attendance_provider.dart';
 import '../providers/presence_provider.dart';
 import '../models/artwork.dart';
+import '../models/public_venue_projection.dart';
 import '../models/task.dart';
 import '../models/map_marker_subject.dart';
 import '../services/ar_integration_service.dart';
@@ -240,6 +241,9 @@ class _MapScreenState extends State<MapScreen>
   late final MapCameraController _mapCameraController;
   late final MarkerVisualSyncCoordinator _markerVisualSyncCoordinator;
   late final NearbyArtController _nearbyArtController;
+  List<PublicVenueProjection> _programmeVenues = const [];
+  GeoBounds? _programmeVenueBounds;
+  int _programmeVenueRequest = 0;
   late final MapMarkerLinkedSubjectCoordinator _linkedSubjectCoordinator;
   late final MapUiStateCoordinator _mapUiStateCoordinator;
   late final MapMarkerRenderCoordinator _renderCoordinator;
@@ -3259,6 +3263,7 @@ class _MapScreenState extends State<MapScreen>
         MapContextSurface.nearby,
         intent: MapSurfaceTransitionIntent.suspendCurrent,
       );
+      unawaited(_loadProgrammeVenuesForViewport());
     } else if (!blocking && activeSurface == MapContextSurface.nearby) {
       _closeTemporarySurface(MapContextSurface.nearby);
     }
@@ -4719,6 +4724,10 @@ class _MapScreenState extends State<MapScreen>
     _cameraIsMoving = _kubusMapController.cameraIsMoving;
 
     _queueMarkerRefresh(fromGesture: !wasProgrammatic);
+    if (_mapUiStateCoordinator.value.contextSurface ==
+        MapContextSurface.nearby) {
+      unawaited(_loadProgrammeVenuesForViewport());
+    }
     if (_styleInitialized) {
       _queueMarkerVisualRefreshForZoom(_lastZoom);
       // Close-level covers are chosen from what the settled viewport holds,
@@ -4743,6 +4752,17 @@ class _MapScreenState extends State<MapScreen>
       _requestMarkerVisualSync();
     }
     _safeSetState(() {});
+  }
+
+  Future<void> _loadProgrammeVenuesForViewport() async {
+    final bounds = await _getVisibleGeoBounds();
+    if (!mounted || bounds == null || bounds == _programmeVenueBounds) return;
+    final request = ++_programmeVenueRequest;
+    _programmeVenueBounds = bounds;
+    final venues =
+        await BackendApiService().getPublicVenueProjectionsInBounds(bounds);
+    if (!mounted || request != _programmeVenueRequest) return;
+    _safeSetState(() => _programmeVenues = venues);
   }
 
   int _clusterGridLevelForZoom(double zoom) =>
@@ -6736,6 +6756,7 @@ class _MapScreenState extends State<MapScreen>
                   layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
                   artworks: artworks,
                   markers: _artMarkers,
+                  programmeVenues: _programmeVenues,
                   basePosition: base,
                   isLoading: isLoading,
                   viewportScope:

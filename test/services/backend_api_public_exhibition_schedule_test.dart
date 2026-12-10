@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/utils/geo_bounds.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -104,5 +105,28 @@ void main() {
     expect(projection?.markerId, 'a8de5833-288e-4d5a-8d0a-328b54aa218d');
     expect(projection?.items.single.id, _id);
     expect(projection?.items.single.type, 'exhibition');
+  });
+
+  test('viewport venue read is bounded and anonymous; world view is skipped',
+      () async {
+    late http.Request observed;
+    BackendApiService().setHttpClient(MockClient((request) async {
+      observed = request;
+      return http.Response(
+          jsonEncode({
+            'data': {'venues': []}
+          }),
+          200);
+    }));
+    final result = await BackendApiService().getPublicVenueProjectionsInBounds(
+      const GeoBounds(south: 45.9, west: 14.3, north: 46.2, east: 14.7),
+    );
+    expect(result, isEmpty);
+    expect(observed.url.queryParameters['minLat'], '45.9');
+    expect(observed.url.queryParameters['limit'], '200');
+    expect(observed.headers['authorization'], isNull);
+    await BackendApiService()
+        .getPublicVenueProjectionsInBounds(GeoBounds.world);
+    expect(observed.url.queryParameters['limit'], '200');
   });
 }

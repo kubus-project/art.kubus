@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../features/map/nearby/nearby_art_controller.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
+import '../../../models/public_venue_projection.dart';
 import '../../../providers/themeprovider.dart';
 import '../../../utils/design_tokens.dart';
 import '../../map_overlay_blocker.dart';
@@ -40,6 +41,7 @@ class KubusNearbyArtPanel extends StatefulWidget {
     this.onExpand,
     this.scrollController,
     this.onInteractingChanged,
+    this.programmeVenues = const <PublicVenueProjection>[],
   });
 
   final NearbyArtController controller;
@@ -58,6 +60,7 @@ class KubusNearbyArtPanel extends StatefulWidget {
   final VoidCallback? onExpand;
   final ScrollController? scrollController;
   final ValueChanged<bool>? onInteractingChanged;
+  final List<PublicVenueProjection> programmeVenues;
 
   @override
   State<KubusNearbyArtPanel> createState() => _KubusNearbyArtPanelState();
@@ -119,6 +122,7 @@ class _KubusNearbyArtPanelState extends State<KubusNearbyArtPanel> {
       scrollController: _effectiveScrollController,
       onSortChanged: (value) => setState(() => _sort = value),
       onToggleGrid: () => setState(() => _useGrid = !_useGrid),
+      programmeVenues: widget.programmeVenues,
     );
 
     content = buildKubusMapGlassSurface(
