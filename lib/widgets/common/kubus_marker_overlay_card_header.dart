@@ -214,6 +214,10 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
             ],
           ),
         ),
+        if (marker.type == ArtMarkerType.institution &&
+            marker.subjectId != null)
+          VenueProgrammeMenu(
+              institutionId: marker.subjectId!, markerId: marker.id),
         if (!coverOverhang) ...[
           const SizedBox(width: KubusSpacing.sm),
           _buildClose(l10n),
