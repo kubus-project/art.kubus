@@ -85,6 +85,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
   Future<List<CommunityPost>>? _postsFuture;
+  String _postsAccountId = '';
   bool _didScheduleDataFetch = false;
   bool _artistDataRequested = false;
   bool _artistDataLoading = false;
@@ -156,6 +157,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     _handleAccountIdentityChanged();
     if (!_didScheduleDataFetch) {
       _didScheduleDataFetch = true;
+      if (!AppConfig.web3Enabled) _postsAccountId = _currentPostsAccountId;
       _postsFuture = _loadUserPosts();
       // Trigger a background refresh of aggregated stats (followers/following/posts)
       // so the counts on the profile header update shortly after open.
@@ -200,6 +202,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   void _handleAccountIdentityChanged() {
+    _reloadStorePostsIfAccountChanged();
     final identity = AccountIdentity.accountKey;
     if (identity == _artistDataIdentity) return;
     _artistDataIdentity = identity;
@@ -719,6 +722,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   void _handleProfilePreferencesChanged() {
     if (!mounted) return;
+    _reloadStorePostsIfAccountChanged();
     final profileProvider = Provider.of<ProfileProvider>(
       context,
       listen: false,
@@ -761,30 +765,53 @@ class _ProfileScreenState extends State<ProfileScreen>
     return StoredWalletAddress.read(prefs);
   }
 
-  Future<List<CommunityPost>> _loadUserPosts({String? walletOverride}) async {
-    final wallet = walletOverride ?? await _resolveCurrentWallet();
-    if (!mounted) return [];
-    if (wallet == null || wallet.isEmpty) {
+  String get _currentPostsAccountId =>
+      _listenedProfileProvider?.currentUser?.accountId?.trim() ?? '';
+
+  void _reloadStorePostsIfAccountChanged() {
+    if (AppConfig.web3Enabled || !mounted || !_didScheduleDataFetch) return;
+    final accountId = _currentPostsAccountId;
+    if (_postsAccountId == accountId) return;
+    setState(() {
+      _postsAccountId = accountId;
+      _postsFuture = _loadUserPosts();
+    });
+  }
+
+  Future<List<CommunityPost>> _loadUserPosts() async {
+    final api = BackendApiService();
+    final accountId = AppConfig.web3Enabled ? '' : _currentPostsAccountId;
+    final epoch = api.authSessionEpoch;
+    final wallet = AppConfig.web3Enabled ? await _resolveCurrentWallet() : null;
+    bool isCurrentAccount() =>
+        AppConfig.web3Enabled ||
+        (epoch == api.authSessionEpoch && _currentPostsAccountId == accountId);
+    if (!mounted ||
+        !isCurrentAccount() ||
+        (AppConfig.web3Enabled
+            ? (wallet == null || wallet.isEmpty)
+            : accountId.isEmpty)) {
       return [];
     }
     try {
       final savedItemsProvider = context.read<SavedItemsProvider>();
-      final posts = await BackendApiService().getCommunityPosts(
-        page: 1,
-        limit: 50,
-        authorWallet: wallet,
-      );
+      final posts = AppConfig.web3Enabled
+          ? await api.getCommunityPosts(
+              page: 1, limit: 50, authorWallet: wallet)
+          : await CommunityService.loadAccountPosts(accountId);
+      if (!mounted || !isCurrentAccount()) return [];
       await CommunityService.loadSavedInteractions(
         posts,
         savedItemsProvider: savedItemsProvider,
+        isCurrentAccount: AppConfig.web3Enabled ? null : isCurrentAccount,
       );
-      if (mounted) {
-        context.read<CommunityInteractionsProvider>().hydratePostsFromServer(
-              posts,
-            );
-      }
+      if (!mounted || !isCurrentAccount()) return [];
+      context
+          .read<CommunityInteractionsProvider>()
+          .hydratePostsFromServer(posts);
       return posts;
     } catch (e) {
+      if (!mounted || !isCurrentAccount()) return [];
       debugPrint('Error loading user posts: $e');
       rethrow;
     }

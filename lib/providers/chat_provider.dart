@@ -1289,16 +1289,14 @@ class ChatProvider extends ChangeNotifier {
     }
     // Determine wallet early so we can try to issue a token for the wallet before socket connect
     try {
-      if (initialWallet != null &&
-          initialWallet.isNotEmpty &&
+      if (normalizedInitialWallet.isNotEmpty &&
           initGeneration == _sessionGeneration) {
-        _currentWallet = initialWallet;
+        _currentWallet = normalizedInitialWallet;
         debugPrint(
           'ChatProvider.initialize: initialWallet provided: $_currentWallet',
         );
       }
       final meResp = await _api.getMyProfile();
-      debugPrint('ChatProvider.initialize: getMyProfile response: $meResp');
       if (meResp['success'] == true && meResp['data'] != null) {
         final me = meResp['data'] as Map<String, dynamic>;
         final resolvedWallet = walletFromProfilePayload(me);
