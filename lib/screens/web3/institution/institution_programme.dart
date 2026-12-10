@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../../l10n/app_localizations.dart';
 import '../../../models/event.dart';
-import '../../../services/backend_api_service.dart';
+import '../../../providers/events_provider.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../events/event_detail_screen.dart';
@@ -19,57 +20,48 @@ class InstitutionProgramme extends StatefulWidget {
 }
 
 class _InstitutionProgrammeState extends State<InstitutionProgramme> {
-  final _events = <String, KubusEvent>{};
-  bool _available = true;
-  bool _loading = true;
-  bool _failed = false;
-  int? _nextOffset;
-
   @override
   void initState() {
     super.initState();
-    _load(0);
+    _refresh();
   }
 
-  Future<void> _load(int offset) async {
-    try {
-      final page = await BackendApiService().listInstitutionProgramme(
-        widget.institutionId,
-        offset: offset,
-      );
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        if (page == null) {
-          _available = false;
-          _events.clear();
-          return;
-        }
-        for (final event in page.events) {
-          _events[event.id] = event;
-        }
-        _nextOffset = page.nextOffset;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _failed = true;
-        _loading = false;
-      });
-    }
+  @override
+  void didUpdateWidget(InstitutionProgramme oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.institutionId != oldWidget.institutionId) _refresh();
   }
 
-  void _requestNext() {
-    setState(() {
-      _loading = true;
-      _failed = false;
+  void _refresh() {
+    final id = widget.institutionId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.institutionId == id) {
+        context.read<EventsProvider>().loadInstitutionProgramme(id);
+      }
     });
-    _load(_nextOffset ?? 0);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_available) return const SizedBox.shrink();
+    final institutionId = widget.institutionId;
+    final provider = context.watch<EventsProvider>();
+    final programme = provider.institutionProgramme(institutionId);
+    if (programme == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            widget.institutionId == institutionId &&
+            identical(context.read<EventsProvider>(), provider) &&
+            provider.institutionProgramme(institutionId) == null) {
+          provider.loadInstitutionProgramme(institutionId);
+        }
+      });
+    }
+    if (programme?.state == ProgrammeLoadState.unavailable) {
+      return const SizedBox.shrink();
+    }
+    final events = programme?.events ?? const <KubusEvent>[];
+    void requestNext() => provider.loadInstitutionProgramme(institutionId,
+        offset: programme?.nextOffset ?? 0);
     final l10n = AppLocalizations.of(context)!;
     final localeName = Localizations.localeOf(context).toString();
     final weekday = DateFormat.E(localeName);
@@ -85,7 +77,7 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: KubusSpacing.sm),
-          for (final event in _events.values)
+          for (final event in events)
             Padding(
               padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
               child: Semantics(
@@ -163,13 +155,15 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
                                         ),
                                   ),
                                 ),
-                              if ((event.status ?? '').trim().isNotEmpty)
+                              if (l10n.eventScheduleStatus(
+                                      event.scheduleStatus ?? '')
+                                  case final label when label.isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.only(
                                     top: KubusSpacing.xs,
                                   ),
                                   child: Text(
-                                    _statusLabel(l10n, event.status),
+                                    label,
                                     style: Theme.of(context)
                                         .textTheme
                                         .labelMedium
@@ -188,16 +182,17 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
                 ),
               ),
             ),
-          if (_loading)
+          if (programme == null ||
+              programme.state == ProgrammeLoadState.loading)
             const InlineLoading(expand: false)
-          else if (_failed)
-            TextButton(onPressed: _requestNext, child: Text(l10n.commonRetry))
-          else if (_nextOffset != null)
+          else if (programme.state == ProgrammeLoadState.failed)
+            TextButton(onPressed: requestNext, child: Text(l10n.commonRetry))
+          else if (programme.nextOffset != null)
             TextButton(
-              onPressed: _requestNext,
+              onPressed: requestNext,
               child: Text(l10n.savedItemsLoadMoreButton),
             )
-          else if (_events.isEmpty)
+          else if (events.isEmpty)
             Text(l10n.desktopInstitutionNoUpcomingEventsLabel),
         ],
       ),
@@ -210,16 +205,5 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
     final zone = event.scheduleLocation;
     if (zone != null && start.isUtc) return tz.TZDateTime.from(start, zone);
     return start.toLocal();
-  }
-
-  String _statusLabel(AppLocalizations l10n, String? status) {
-    switch ((status ?? '').trim().toLowerCase()) {
-      case 'published':
-        return l10n.commonPublished;
-      case 'draft':
-        return l10n.commonDraft;
-      default:
-        return status!.trim();
-    }
   }
 }

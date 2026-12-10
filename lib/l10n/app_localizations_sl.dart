@@ -15250,6 +15250,20 @@ class AppLocalizationsSl extends AppLocalizations {
   String get eventDetailLinkedExhibitionsLabel => 'Povezane razstave';
 
   @override
+  String eventScheduleStatus(String status) {
+    String _temp0 = intl.Intl.selectLogic(
+      status,
+      {
+        'scheduled': 'Načrtovan',
+        'postponed': 'Prestavljen',
+        'cancelled': 'Odpovedan',
+        'other': '',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
   String eventDetailOfficialSource(String source) {
     return 'Uradni vir · $source';
   }

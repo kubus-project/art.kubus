@@ -398,20 +398,14 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
     final savedItems = context.watch<SavedItemsProvider>();
 
-    KubusEvent? loadedEvent;
-    for (final candidate in events.events) {
-      if (candidate.id == widget.eventId) {
-        loadedEvent = candidate;
-        break;
-      }
-    }
+    final loadedEvent = events.eventById(widget.eventId);
     final initialEvent =
         widget.initialEvent?.id == widget.eventId ? widget.initialEvent : null;
     final exactEvent = loadedEvent ?? initialEvent;
-    if (_unavailableReason != null &&
-        (_unavailableReason == UnavailableEntityReason.notFound ||
-            exactEvent == null) &&
-        !events.isDetailLoading) {
+    if (_unavailableReason == UnavailableEntityReason.notFound ||
+        (_unavailableReason != null &&
+            exactEvent == null &&
+            !events.isDetailLoading)) {
       return PublicEntityTakeoverOutcome(
         type: ShareEntityType.event,
         entityId: widget.eventId,
@@ -573,6 +567,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 final details = _EventDetailsCard(
                   event: event,
                   exhibitionsCount: exhibitions.length,
+                  showPublicationStatus: canManage && !isCanonicalPublicEntry,
                   publicEntry: isPublicEditorialEntry,
                   publicDesktopLayout: isPublicEditorialEntry && isWide,
                   mapAction: isPublicEditorialEntry ? mapAction : null,
@@ -696,6 +691,7 @@ class _EventDetailsCard extends StatelessWidget {
   const _EventDetailsCard({
     required this.event,
     required this.exhibitionsCount,
+    required this.showPublicationStatus,
     this.publicEntry = false,
     this.publicDesktopLayout = false,
     this.mapAction,
@@ -704,6 +700,7 @@ class _EventDetailsCard extends StatelessWidget {
 
   final KubusEvent event;
   final int exhibitionsCount;
+  final bool showPublicationStatus;
   final bool publicEntry;
   final bool publicDesktopLayout;
   final DetailSecondaryAction? mapAction;
@@ -846,6 +843,15 @@ class _EventDetailsCard extends StatelessWidget {
       );
     }
 
+    final scheduleLabel = l10n.eventScheduleStatus(event.scheduleStatus ?? '');
+    final statusItems = [
+      if (scheduleLabel.isNotEmpty)
+        DetailMetaItem(icon: Icons.event_note_outlined, label: scheduleLabel),
+      if (showPublicationStatus && (event.status ?? '').trim().isNotEmpty)
+        DetailMetaItem(
+            icon: Icons.event_available_outlined,
+            label: _labelForStatus(l10n, event.status)),
+    ];
     final ordinaryMetadata = DetailMetadataBlock(
       items: [
         if (dateRange.isNotEmpty)
@@ -862,16 +868,6 @@ class _EventDetailsCard extends StatelessWidget {
             label: event.hasVerifiedVenue
                 ? l10n.eventDetailVerifiedVenue(location)
                 : location,
-          ),
-        if (sourceLabel != null && sourceUrl == null)
-          DetailMetaItem(
-            icon: Icons.link,
-            label: l10n.eventDetailOfficialSource(sourceLabel),
-          ),
-        if (!publicEntry && (event.status ?? '').trim().isNotEmpty)
-          DetailMetaItem(
-            icon: Icons.event_available_outlined,
-            label: _labelForStatus(l10n, event.status),
           ),
       ],
     );
@@ -905,12 +901,23 @@ class _EventDetailsCard extends StatelessWidget {
     final overviewContent = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (statusItems.isNotEmpty) ...[
+          DetailMetadataBlock(items: statusItems),
+          const SizedBox(height: DetailSpacing.sm),
+        ],
         if (publicEntry) publicOverview else ordinaryMetadata,
-        if (sourceLabel != null && sourceUrl != null)
-          _EventExternalLink(
-            label: l10n.eventDetailOfficialSource(sourceLabel),
-            uri: sourceUrl,
-          ),
+        if (sourceLabel != null)
+          if (sourceUrl != null)
+            _EventExternalLink(
+              label: l10n.eventDetailOfficialSource(sourceLabel),
+              uri: sourceUrl,
+            )
+          else
+            DetailMetadataBlock(items: [
+              DetailMetaItem(
+                  icon: Icons.link,
+                  label: l10n.eventDetailOfficialSource(sourceLabel)),
+            ]),
         for (final source in venueSources)
           if (source.attributionLine.isNotEmpty)
             _EventVenueCredit(source: source),

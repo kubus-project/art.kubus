@@ -190,6 +190,7 @@ class KubusEvent {
   final String? scheduleStatus;
   final EventVenue? venue;
   final EventLocationProvenance? locationProvenance;
+  final Set<String>? _responseFields;
 
   /// Program relation context, present when this event was loaded through an
   /// exhibition program (opening|artist_talk|guided_tour|workshop|...).
@@ -222,7 +223,8 @@ class KubusEvent {
     this.locationProvenance,
     this.relationType,
     this.sortOrder = 0,
-  });
+    Set<String>? responseFields,
+  }) : _responseFields = responseFields;
 
   bool get isPublished => (status ?? '').toLowerCase() == 'published';
 
@@ -250,6 +252,7 @@ class KubusEvent {
         json['endDate'] ??
         json['end_date'];
     return KubusEvent(
+      responseFields: json.keys.map(_canonicalField).toSet(),
       id: (json['id'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
       description: json['description']?.toString(),
@@ -286,6 +289,58 @@ class KubusEvent {
           (_toNum(json['sortOrder'] ?? json['sort_order']))?.toInt() ?? 0,
     );
   }
+
+  // Only an explicitly supplied field can replace a cached fact. This also
+  // lets a new programme revision remove a date or venue by sending null.
+  KubusEvent mergePublicSummary(KubusEvent previous) {
+    final incoming = toJson();
+    final merged = previous.toJson();
+    var changed = false;
+    for (final name in _responseFields ?? incoming.keys) {
+      if (name == 'myRole' && myRole == null) continue;
+      if (name == 'host' && host == null) continue;
+      if (name == 'updatedAt' && updatedAt == null) continue;
+      if (_sameField(merged[name], incoming[name])) continue;
+      merged[name] = incoming[name];
+      changed = true;
+    }
+    return changed ? KubusEvent.fromJson(merged) : previous;
+  }
+
+  // Both sides are normalized model JSON. Nested source/venue records can
+  // have equal values even when two API calls allocated different maps.
+  static bool _sameField(Object? left, Object? right) {
+    if (left is Map && right is Map) {
+      return left.length == right.length &&
+          left.keys.every(
+            (key) =>
+                right.containsKey(key) && _sameField(left[key], right[key]),
+          );
+    }
+    if (left is List && right is List) {
+      if (left.length != right.length) return false;
+      for (var index = 0; index < left.length; index++) {
+        if (!_sameField(left[index], right[index])) return false;
+      }
+      return true;
+    }
+    return left == right;
+  }
+
+  static String _canonicalField(String field) => switch (field) {
+        'starts_at' || 'startDate' || 'start_date' => 'startsAt',
+        'ends_at' || 'endDate' || 'end_date' => 'endsAt',
+        'location' || 'location_name' => 'locationName',
+        'latitude' => 'lat',
+        'longitude' => 'lng',
+        'cover_url' => 'coverUrl',
+        'created_at' => 'createdAt',
+        'updated_at' => 'updatedAt',
+        'my_role' => 'myRole',
+        'relation_type' => 'relationType',
+        'sort_order' => 'sortOrder',
+        _ => field,
+      };
 
   Map<String, dynamic> toJson() {
     return {
