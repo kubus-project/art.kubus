@@ -30,6 +30,7 @@ import '../../providers/profile_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../providers/attendance_provider.dart';
 import '../../models/artwork.dart';
+import '../../models/public_venue_projection.dart';
 import '../../models/art_marker.dart';
 import '../../models/event.dart';
 import '../../models/exhibition.dart';
@@ -265,6 +266,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   late final MarkerVisualSyncCoordinator _markerVisualSyncCoordinator;
   late final MapDataCoordinator _mapDataCoordinator;
   late final NearbyArtController _nearbyArtController;
+  List<PublicVenueProjection> _programmeVenues = const [];
+  GeoBounds? _programmeVenueBounds;
+  int _programmeVenueRequest = 0;
   late final MapMarkerLinkedSubjectCoordinator _linkedSubjectCoordinator;
   late final MapUiStateCoordinator _mapUiStateCoordinator;
   late final MapMarkerRenderCoordinator _renderCoordinator;
@@ -1609,6 +1613,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       intent: MapSurfaceTransitionIntent.suspendCurrent,
     );
     if (!accepted && !_isNearbyPanelOpen) return;
+    unawaited(_loadProgrammeVenuesForViewport());
     final anchor = _userLocation ?? _effectiveCenter;
 
     _safeSetState(() {
@@ -1623,6 +1628,17 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     // The nearby panel is always rendered as a local glass overlay inside
     // the map Stack (see build → AnimatedPositioned). We no longer push it
     // into the DesktopShell's functions sidebar so the map stays full width.
+  }
+
+  Future<void> _loadProgrammeVenuesForViewport() async {
+    final bounds = await _getVisibleGeoBounds();
+    if (!mounted || bounds == null || bounds == _programmeVenueBounds) return;
+    final request = ++_programmeVenueRequest;
+    _programmeVenueBounds = bounds;
+    final venues =
+        await BackendApiService().getPublicVenueProjectionsInBounds(bounds);
+    if (!mounted || request != _programmeVenueRequest) return;
+    _safeSetState(() => _programmeVenues = venues);
   }
 
   void _closeNearbyArtPanel() {
@@ -3060,6 +3076,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           },
           onCameraIdle: () {
             if (_mapController == null) return;
+            if (_isNearbyPanelOpen) {
+              unawaited(_loadProgrammeVenuesForViewport());
+            }
             final wasProgrammatic = _kubusMapController.programmaticCameraMove;
             if (wasProgrammatic) _mapEngagement.resetBaseline();
             _kubusMapController.handleCameraIdle(
@@ -4912,6 +4931,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       layout: KubusNearbyArtPanelLayout.desktopSidePanel,
       artworks: artworks,
       markers: _artMarkers,
+      programmeVenues: _programmeVenues,
       basePosition: base,
       isLoading: isLoading,
       viewportScope: _filterState.scope == KubusMapScope.currentViewport,
