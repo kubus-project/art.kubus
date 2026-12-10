@@ -37,8 +37,8 @@ enum KubusEntityCardVariant {
 /// face — is the dominant layer and the typography sits on top of it.
 ///
 /// ## Composition contract
-/// * Media occupies the whole card. There is no media rectangle stacked above
-///   a separate text card, and no card inside a card.
+/// * [galleryMediaAspectRatio] gives a gallery a hard-edged image with a
+///   caption on the page ground. Other previews use the information plate.
 /// * The title is primary and may take two lines; the creator/context line is
 ///   secondary; an optional [meta] line is tertiary. All three read off one
 ///   information plate at the lower edge, over a scrim that only darkens the
@@ -92,12 +92,14 @@ class KubusEntityCard extends StatefulWidget {
     this.semanticLabel,
     this.imageSemanticLabel,
     this.titleMaxLines = 2,
+    this.galleryMediaAspectRatio,
     this.enableHover = true,
     this.cacheVersion,
-  }) : assert(
+  })  : assert(
           height == null || aspectRatio == null,
           'Give the card a height or an aspect ratio, not both.',
-        );
+        ),
+        assert(galleryMediaAspectRatio == null || galleryMediaAspectRatio > 0);
 
   final KubusEntityCardVariant variant;
 
@@ -167,6 +169,9 @@ class KubusEntityCard extends StatefulWidget {
 
   final int titleMaxLines;
 
+  /// Width divided by height for a hard-edged image with a caption below it.
+  final double? galleryMediaAspectRatio;
+
   /// Pointer hover answer. Off for surfaces that are never pointer-driven.
   final bool enableHover;
 
@@ -196,6 +201,22 @@ class KubusEntityCard extends StatefulWidget {
       KubusTextStyles.metadataRegister.copyWith(
         color: Colors.white.withValues(alpha: alpha),
       );
+
+  static const double _galleryTitleSize = 17;
+  static const double _galleryTitleHeight = 21 / _galleryTitleSize;
+  static const double _galleryDetailSize = 15;
+  static const double _galleryDetailHeight = 18 / _galleryDetailSize;
+
+  /// Room for the gallery's two title lines, two detail lines and status.
+  static double galleryCaptionExtent(TextScaler scaler) =>
+      KubusSpacing.sm +
+      2 * scaler.scale(_galleryTitleSize) * _galleryTitleHeight +
+      2 *
+          (KubusSpacing.xxs +
+              scaler.scale(_galleryDetailSize) * _galleryDetailHeight) +
+      KubusSpacing.xs +
+      2 * KubusSpacing.xxs +
+      scaler.scale(KubusTextStyles.compactBadge.fontSize!) * 1.5;
 
   @override
   State<KubusEntityCard> createState() => _KubusEntityCardState();
@@ -231,94 +252,33 @@ class _KubusEntityCardState extends State<KubusEntityCard> {
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
     final accent = _accent(roles);
-    final brightness = Theme.of(context).brightness;
     final motion = KubusHoverResponse.motionAllowed(context);
-    final radius = BorderRadius.circular(KubusEntityCard.radius);
-
-    final readOnly = _readOnly;
-    final actionsShown = widget.alwaysShowActions || _answering;
-
-    Widget card = AnimatedContainer(
-      duration: KubusHoverResponse.duration,
-      curve: Curves.easeOutCubic,
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        border: Border.all(
-          color: _focused
-              ? accent
-              : _pointerHover
-                  ? accent.withValues(alpha: 0.55)
-                  : roles.rule,
-          width: _focused ? 2 : KubusSizes.hairline,
-        ),
-        // Nothing at rest: a rail of cards must not read as floating chrome.
-        boxShadow: KubusHoverResponse.accentShadow(
-          accent,
-          brightness,
-          hovered: _answering,
-        ),
-      ),
-      child: ClipRRect(
-        // Clip inside the border so the media scale on hover never bleeds past
-        // the edge and the rail does not need to reserve room for it.
-        borderRadius: BorderRadius.circular(
-          KubusEntityCard.radius - KubusSizes.hairline,
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            readOnly(_buildMediaLayer(context, roles, motion)),
-            readOnly(_buildScrim(context, accent)),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: _buildPlate(context, roles),
+    final media = _buildMediaStack(context, roles, accent, motion);
+    final galleryAspectRatio = widget.galleryMediaAspectRatio;
+    Widget card = galleryAspectRatio != null
+        ? DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: _answering
+                  ? Border.all(
+                      color: _focused ? roles.focus : roles.active,
+                      width: _focused ? 2 : KubusSizes.hairline,
+                    )
+                  : null,
             ),
-            // The category edge sits above the plate so a pale image can never
-            // wash it out.
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: AnimatedContainer(
-                duration: KubusHoverResponse.duration,
-                curve: Curves.easeOutCubic,
-                height: KubusEntityCard.baseEdge,
-                color: accent.withValues(alpha: _answering ? 1 : 0.78),
-              ),
-            ),
-            if (widget.badge != null)
-              Positioned(
-                top: KubusSpacing.sm,
-                left: KubusSpacing.sm,
-                child: readOnly(widget.badge!),
-              ),
-            if (widget.actions.isNotEmpty)
-              Positioned(
-                top: KubusSpacing.xs,
-                right: KubusSpacing.xs,
-                child: AnimatedOpacity(
-                  duration: KubusHoverResponse.duration,
-                  // Touch never hovers, so a touch surface pins them visible.
-                  opacity: actionsShown ? 1 : 0,
-                  child: IgnorePointer(
-                    ignoring: !actionsShown,
-                    // Invisible controls must not take keyboard focus either.
-                    child: ExcludeFocus(
-                      excluding: !actionsShown,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: widget.actions,
-                      ),
-                    ),
-                  ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AspectRatio(
+                  aspectRatio: galleryAspectRatio,
+                  child: ClipRect(child: media),
                 ),
-              ),
-          ],
-        ),
-      ),
-    );
+                _buildCaption(roles),
+              ],
+            ),
+          )
+        : _buildOverlaidCard(context, roles, accent, media);
 
     if (widget.aspectRatio != null) {
       card = AspectRatio(aspectRatio: widget.aspectRatio!, child: card);
@@ -382,6 +342,99 @@ class _KubusEntityCardState extends State<KubusEntityCard> {
       onTap: widget.onTap,
       explicitChildNodes: true,
       child: detector,
+    );
+  }
+
+  Widget _buildOverlaidCard(
+    BuildContext context,
+    KubusColorRoles roles,
+    Color accent,
+    Widget media,
+  ) =>
+      AnimatedContainer(
+        duration: KubusHoverResponse.duration,
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(KubusEntityCard.radius),
+          border: Border.all(
+            color: _focused
+                ? accent
+                : _pointerHover
+                    ? accent.withValues(alpha: 0.55)
+                    : roles.rule,
+            width: _focused ? 2 : KubusSizes.hairline,
+          ),
+          boxShadow: KubusHoverResponse.accentShadow(
+            accent,
+            Theme.of(context).brightness,
+            hovered: _answering,
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(
+            KubusEntityCard.radius - KubusSizes.hairline,
+          ),
+          child: media,
+        ),
+      );
+
+  Widget _buildMediaStack(
+    BuildContext context,
+    KubusColorRoles roles,
+    Color accent,
+    bool motion,
+  ) {
+    final actionsShown = widget.alwaysShowActions || _answering;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _readOnly(_buildMediaLayer(context, roles, motion)),
+        if (widget.galleryMediaAspectRatio == null) ...[
+          _readOnly(_buildScrim(context, accent)),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: _buildCaption(roles),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: AnimatedContainer(
+              duration: KubusHoverResponse.duration,
+              curve: Curves.easeOutCubic,
+              height: KubusEntityCard.baseEdge,
+              color: accent.withValues(alpha: _answering ? 1 : 0.78),
+            ),
+          ),
+        ],
+        if (widget.badge != null)
+          Positioned(
+            top: KubusSpacing.sm,
+            left: KubusSpacing.sm,
+            child: _readOnly(widget.badge!),
+          ),
+        if (widget.actions.isNotEmpty)
+          Positioned(
+            top: KubusSpacing.xs,
+            right: KubusSpacing.xs,
+            child: AnimatedOpacity(
+              duration: KubusHoverResponse.duration,
+              opacity: actionsShown ? 1 : 0,
+              child: IgnorePointer(
+                ignoring: !actionsShown,
+                child: ExcludeFocus(
+                  excluding: !actionsShown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: widget.actions,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -492,13 +545,19 @@ class _KubusEntityCardState extends State<KubusEntityCard> {
     );
   }
 
-  Widget _buildPlate(BuildContext context, KubusColorRoles roles) {
+  Widget _buildCaption(KubusColorRoles roles) {
+    final gallery = widget.galleryMediaAspectRatio != null;
     final identity = widget.variant == KubusEntityCardVariant.identity;
+    final galleryDetail = KubusTextStyles.detailCaption.copyWith(
+      fontSize: KubusEntityCard._galleryDetailSize,
+      height: KubusEntityCard._galleryDetailHeight,
+      color: roles.foregroundMuted,
+    );
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (widget.status != null) ...[
+        if (!gallery && widget.status != null) ...[
           _readOnly(widget.status!),
           const SizedBox(height: KubusSpacing.xs),
         ],
@@ -507,11 +566,18 @@ class _KubusEntityCardState extends State<KubusEntityCard> {
             widget.title,
             maxLines: widget.titleMaxLines,
             overflow: TextOverflow.ellipsis,
-            style: KubusTextStyles.sectionTitle.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-              height: 1.15,
-            ),
+            style: gallery
+                ? KubusTextStyles.detailCardTitle.copyWith(
+                    fontSize: KubusEntityCard._galleryTitleSize,
+                    height: KubusEntityCard._galleryTitleHeight,
+                    fontWeight: FontWeight.w800,
+                    color: roles.foreground,
+                  )
+                : KubusTextStyles.sectionTitle.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    height: 1.15,
+                  ),
           ),
         ),
         if (widget.subtitleWidget != null) ...[
@@ -524,7 +590,9 @@ class _KubusEntityCardState extends State<KubusEntityCard> {
               widget.subtitle!.trim(),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: KubusEntityCard.onMediaSubtitleStyle(),
+              style: gallery
+                  ? galleryDetail
+                  : KubusEntityCard.onMediaSubtitleStyle(),
             ),
           ),
         ],
@@ -535,22 +603,30 @@ class _KubusEntityCardState extends State<KubusEntityCard> {
               widget.meta!.trim(),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: KubusTextStyles.detailCaption.copyWith(
-                color: Colors.white.withValues(alpha: 0.70),
-              ),
+              style: gallery
+                  ? galleryDetail
+                  : KubusTextStyles.detailCaption.copyWith(
+                      color: Colors.white.withValues(alpha: 0.70),
+                    ),
             ),
           ),
+        ],
+        if (gallery && widget.status != null) ...[
+          const SizedBox(height: KubusSpacing.xs),
+          widget.status!,
         ],
       ],
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        KubusSpacing.sm + KubusSpacing.xxs,
-        KubusSpacing.sm,
-        KubusSpacing.sm + KubusSpacing.xxs,
-        KubusSpacing.sm + KubusEntityCard.baseEdge,
-      ),
+      padding: gallery
+          ? const EdgeInsets.only(top: KubusSpacing.sm)
+          : const EdgeInsets.fromLTRB(
+              KubusSpacing.sm + KubusSpacing.xxs,
+              KubusSpacing.sm,
+              KubusSpacing.sm + KubusSpacing.xxs,
+              KubusSpacing.sm + KubusEntityCard.baseEdge,
+            ),
       child: identity && widget.leading != null
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.end,

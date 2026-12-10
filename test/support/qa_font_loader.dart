@@ -80,12 +80,12 @@ class QaFontLoader {
       loadedFamilies.add('Roboto');
     }
 
-    final materialIcons = _sdkFont('materialicons-regular.otf');
-    if (materialIcons != null) {
-      await (FontLoader('MaterialIcons')..addFont(_bytes(materialIcons)))
-          .load();
-      loadedFamilies.add('MaterialIcons');
-    }
+    // Load the face shipped by uses-material-design. SDK cache paths and
+    // filename case vary between the workstation and the hosted Linux runner.
+    await (FontLoader('MaterialIcons')
+          ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
+        .load();
+    loadedFamilies.add('MaterialIcons');
 
     const symbolsAsset = 'assets/fonts/MaterialSymbolsOutlined-subset.ttf';
     if (File(symbolsAsset).existsSync()) {

@@ -20058,4 +20058,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get spatialDraftUploadRemoveBody =>
       'Remove this model and any uploaded parts from the private draft?';
+
+  @override
+  String get artistStudioNewWorkLabel => 'New work';
 }

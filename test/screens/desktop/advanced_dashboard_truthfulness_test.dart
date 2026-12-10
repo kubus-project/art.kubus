@@ -1,3 +1,4 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/stats/stats_models.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
@@ -148,8 +149,13 @@ void main() {
     expect(find.text('900'), findsOneWidget);
     expect(find.text('64'), findsOneWidget);
 
-    final practice = tester.getTopLeft(find.text('PRACTICE').first);
-    final numbers = tester.getTopLeft(find.text('NUMBERS'));
+    final studio = find.byType(DesktopArtistStudioScreen);
+    final l10n = AppLocalizations.of(tester.element(studio))!;
+    final practice = tester.getTopLeft(
+      find.text(l10n.desktopArtistStudioQuickActionsTitle.toUpperCase()),
+    );
+    final numbers =
+        tester.getTopLeft(find.text(l10n.dashboardNotionNumbers.toUpperCase()));
     expect(practice.dy, lessThan(numbers.dy));
   });
 }
