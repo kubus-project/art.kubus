@@ -2554,7 +2554,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     if (!viewportSize.width.isFinite || !viewportSize.height.isFinite) return;
 
     final media = resolvedLayout.mediaQuery;
-    if (media.disableAnimations || media.accessibleNavigation) {
+    if (media.disableAnimations ||
+        media.accessibleNavigation ||
+        _autoFollow ||
+        resolvedLayout.anchorLayout?.side == MapMarkerOverlayAnchorSide.right ||
+        resolvedLayout.anchorLayout?.side == MapMarkerOverlayAnchorSide.left) {
       _lastMarkerOverlayNudgeSelectionToken = selection.selectionToken;
       return;
     }
@@ -6043,6 +6047,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       placementStrategy: _markerOverlayMode == _MarkerOverlayMode.centered
           ? overlay_wrapper.KubusMarkerOverlayPlacementStrategy.centered
           : overlay_wrapper.KubusMarkerOverlayPlacementStrategy.anchored,
+      anchorPreference: MapMarkerOverlayAnchorPreference.desktop,
       widthResolver: (constraints, mediaQuery) {
         return MapOverlaySizing.resolveMarkerOverlayCardLayout(
           constraints: constraints,

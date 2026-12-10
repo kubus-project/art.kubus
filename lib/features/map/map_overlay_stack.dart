@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../utils/kubus_map_tokens.dart';
 import '../../widgets/map_overlay_blocker.dart';
 import '../../widgets/map/overlays/kubus_marker_overlay_card_wrapper.dart';
+import 'shared/map_marker_overlay_viewport_planner.dart';
 
 /// Shared overlay layer shell for marker selection overlays.
 ///
@@ -157,6 +158,8 @@ class KubusMapMarkerOverlayShell {
       KubusMarkerOverlayLayoutState layout,
     ) cardBuilder,
     required KubusMarkerOverlayPlacementStrategy placementStrategy,
+    MapMarkerOverlayAnchorPreference anchorPreference =
+        MapMarkerOverlayAnchorPreference.above,
     required KubusMarkerOverlayWidthResolver widthResolver,
     required KubusMarkerOverlayMaxHeightResolver maxHeightResolver,
     required KubusMarkerOverlayHeightResolver heightResolver,
@@ -181,6 +184,7 @@ class KubusMapMarkerOverlayShell {
           ? KubusMarkerOverlayCardWrapper(
               anchorListenable: anchorListenable,
               placementStrategy: placementStrategy,
+              anchorPreference: anchorPreference,
               widthResolver: widthResolver,
               maxHeightResolver: maxHeightResolver,
               heightResolver: heightResolver,
