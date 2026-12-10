@@ -5,6 +5,7 @@ import '../../../models/public_venue_projection.dart';
 import '../../../screens/events/event_detail_screen.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../utils/creator_shell_navigation.dart';
+import '../../common/programme_source_credit.dart';
 
 /// Opens the published programme for the particular institution pin the visitor selected.
 class VenueProgrammeMenu extends StatefulWidget {
@@ -78,8 +79,15 @@ class _VenueProgrammeMenuState extends State<VenueProgrammeMenu> {
               for (final item in venue.items)
                 PopupMenuItem(
                   value: item,
-                  child: Text(
-                      '${item.type == 'exhibition' ? l10n.commonExhibition : l10n.commonEvent} · ${item.title}'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                          '${item.type == 'exhibition' ? l10n.commonExhibition : l10n.commonEvent} · ${item.title}'),
+                      ProgrammeSourceCredit(credit: item.sourceAttribution),
+                    ],
+                  ),
                 ),
             ],
           );

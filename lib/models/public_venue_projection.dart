@@ -1,3 +1,5 @@
+import 'event.dart';
+
 /// Read-only public map projection for one institution venue.
 class PublicVenueProjection {
   const PublicVenueProjection({
@@ -81,11 +83,13 @@ class PublicVenueItemProjection {
     required this.id,
     required this.type,
     required this.title,
+    this.sourceAttribution,
   });
 
   final String id;
   final String type;
   final String title;
+  final EventSourceAttribution? sourceAttribution;
 
   static PublicVenueItemProjection? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -103,6 +107,8 @@ class PublicVenueItemProjection {
       id: id,
       type: normalizedType!,
       title: title,
+      sourceAttribution:
+          EventSourceAttribution.fromJson(raw['sourceAttribution']),
     );
   }
 }

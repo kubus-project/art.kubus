@@ -38,6 +38,7 @@ import '../../utils/institution_navigation.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/programme_cover_fallback.dart';
+import '../../widgets/common/programme_source_credit.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../widgets/collaboration_panel.dart';
@@ -836,8 +837,6 @@ class _EventDetailsCard extends StatelessWidget {
       venue?.city ?? event.city?.trim(),
       venue?.country ?? event.country?.trim(),
     ].whereType<String>().where((part) => part.isNotEmpty).join(', ');
-    final sourceUrl = event.sourceAttribution?.sourceUrl;
-    final sourceLabel = event.sourceAttribution?.label ?? sourceUrl?.host;
     final venueSources = event.hasVerifiedVenue
         ? event.locationProvenance!.dataSources
         : const <InstitutionDataSource>[];
@@ -1027,18 +1026,7 @@ class _EventDetailsCard extends StatelessWidget {
           const SizedBox(height: DetailSpacing.sm),
         ],
         if (publicEntry) publicOverview else ordinaryMetadata,
-        if (sourceLabel != null)
-          if (sourceUrl != null)
-            _EventExternalLink(
-              label: l10n.eventDetailOfficialSource(sourceLabel),
-              uri: sourceUrl,
-            )
-          else
-            DetailMetadataBlock(items: [
-              DetailMetaItem(
-                  icon: Icons.link,
-                  label: l10n.eventDetailOfficialSource(sourceLabel)),
-            ]),
+        ProgrammeSourceCredit(credit: event.sourceAttribution),
         for (final source in venueSources)
           if (source.attributionLine.isNotEmpty)
             _EventVenueCredit(source: source),
