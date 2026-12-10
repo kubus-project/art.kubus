@@ -13,7 +13,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
-import '../../widgets/common/kubus_square_title.dart';
+import 'exhibition_workspace_heading.dart';
 import '../../widgets/common/subject_options_sheet.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/inline_loading.dart';
@@ -317,102 +317,61 @@ class _ShowsHeading extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final canGoBack = (DesktopShellScope.of(context)?.canPop ?? false) ||
         Navigator.canPop(context);
+    final controls = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        IconButton(
+          tooltip: canGoBack ? l10n.commonBack : l10n.commonRefresh,
+          icon: Icon(canGoBack ? Icons.arrow_back : Icons.refresh),
+          onPressed:
+              canGoBack ? () => popDesktopShellAware(context) : onRefresh,
+        ),
+        if (onCreate != null)
+          IconButton(
+              tooltip: l10n.exhibitionListCreateTitle,
+              icon: const Icon(Icons.add, size: 30),
+              onPressed: onCreate),
+      ],
+    );
+    final tabs = TabBar(
+      isScrollable: true,
+      tabAlignment: TabAlignment.start,
+      labelPadding: EdgeInsets.zero,
+      dividerHeight: 0,
+      labelColor: scheme.surface,
+      unselectedLabelColor: scheme.onSurfaceVariant,
+      labelStyle:
+          KubusTypography.content(fontSize: 17, fontWeight: FontWeight.w800),
+      unselectedLabelStyle:
+          KubusTypography.content(fontSize: 17, fontWeight: FontWeight.w600),
+      indicatorSize: TabBarIndicatorSize.tab,
+      indicatorWeight: 0,
+      indicator: BoxDecoration(color: scheme.onSurface),
+      splashBorderRadius: BorderRadius.zero,
+      tabs: [
+        for (final label in [
+          l10n.exhibitionListMyExhibitionsTab,
+          l10n.exhibitionListCollaboratingTab
+        ])
+          Tab(
+              height: 44,
+              child: Padding(
+                  padding: EdgeInsetsDirectional.only(
+                      start: label == l10n.exhibitionListMyExhibitionsTab
+                          ? 13
+                          : 21,
+                      end: 13),
+                  child: Text(label))),
+      ],
+    );
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 21),
-      child: LayoutBuilder(builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final compact =
-            width < 295 || MediaQuery.textScalerOf(context).scale(17) > 22;
-        final title = KubusSquareTitle(
-          title: l10n.exhibitionListTitle,
-          stopColor: Theme.of(context).brightness == Brightness.dark
-              ? KubusProductPalette.appMemberDark
-              : KubusProductPalette.appMemberLight,
-          maxWidth: width.clamp(1, 300).toDouble(),
-        );
-        final count = counts == null
-            ? null
-            : Text(counts!,
-                textAlign: TextAlign.end,
-                style: KubusTypography.content(
-                    fontSize: 15,
-                    height: 1.4,
-                    fontWeight: FontWeight.w800,
-                    color: scheme.onSurfaceVariant));
-        final controls = Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            IconButton(
-              tooltip: canGoBack ? l10n.commonBack : l10n.commonRefresh,
-              icon: Icon(canGoBack ? Icons.arrow_back : Icons.refresh),
-              onPressed:
-                  canGoBack ? () => popDesktopShellAware(context) : onRefresh,
-            ),
-            if (onCreate != null)
-              IconButton(
-                  tooltip: l10n.exhibitionListCreateTitle,
-                  icon: const Icon(Icons.add, size: 30),
-                  onPressed: onCreate),
-          ],
-        );
-        final tabs = TabBar(
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          labelPadding: EdgeInsets.zero,
-          dividerHeight: 0,
-          labelColor: scheme.surface,
-          unselectedLabelColor: scheme.onSurfaceVariant,
-          labelStyle: KubusTypography.content(
-              fontSize: 17, fontWeight: FontWeight.w800),
-          unselectedLabelStyle: KubusTypography.content(
-              fontSize: 17, fontWeight: FontWeight.w600),
-          indicatorSize: TabBarIndicatorSize.tab,
-          indicatorWeight: 0,
-          indicator: BoxDecoration(color: scheme.onSurface),
-          splashBorderRadius: BorderRadius.zero,
-          tabs: [
-            for (final label in [
-              l10n.exhibitionListMyExhibitionsTab,
-              l10n.exhibitionListCollaboratingTab
-            ])
-              Tab(
-                  height: 44,
-                  child: Padding(
-                      padding: EdgeInsetsDirectional.only(
-                          start: label == l10n.exhibitionListMyExhibitionsTab
-                              ? 13
-                              : 21,
-                          end: 13),
-                      child: Text(label))),
-          ],
-        );
-        return Column(
+        padding: const EdgeInsets.symmetric(horizontal: 21),
+        child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (compact) ...[
-                controls,
-                title,
-                if (count != null) count,
-                const SizedBox(height: 21),
-              ] else
-                SizedBox(
-                    height: 276,
-                    child: Stack(clipBehavior: Clip.none, children: [
-                      // The board reserves 40px beyond the ink's advance on the rising ramp.
-                      Positioned(left: 0, top: 32, child: title),
-                      if (count != null)
-                        Positioned(
-                            right: 0,
-                            top: 151,
-                            width: width * .49,
-                            child: count),
-                      Positioned(
-                          left: -12, right: -12, top: 7, child: controls),
-                    ])),
-              tabs,
-            ]);
-      }),
-    );
+              ExhibitionWorkspaceHeading(caption: counts, controls: controls),
+              tabs
+            ]));
   }
 }
 

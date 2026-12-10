@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'exhibition_workspace_role.dart';
+import 'exhibition_link_picker.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import 'package:latlong2/latlong.dart';
@@ -15,11 +16,9 @@ import 'package:art_kubus/widgets/glass_components.dart';
 import '../../models/event.dart';
 import '../../models/exhibition.dart';
 import '../../models/promotion.dart';
-import '../../models/artwork.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/attendance_provider.dart';
 import '../../providers/attestation_provider.dart';
-import '../../providers/collab_provider.dart';
 import '../../providers/events_provider.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../providers/profile_provider.dart';
@@ -634,155 +633,11 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     final scheme = Theme.of(context).colorScheme;
     final messenger = ScaffoldMessenger.of(context);
 
-    final artworkProvider = context.read<ArtworkProvider>();
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
-    final collabProvider = context.read<CollabProvider>();
-
-    // Ensure we have a reasonably fresh list of artworks for selection.
-    // (This screen does not guarantee ArtworkProvider has been initialized.)
-    if (artworkProvider.artworks.isEmpty) {
-      try {
-        await artworkProvider.loadArtworks(refresh: true);
-      } catch (_) {
-        // ArtworkProvider reports its own errors; fall through.
-      }
-    }
-
-    // Best-effort: ensure collaborator list is loaded so we can filter eligible artworks.
-    // This is UX-only filtering; server enforces ownership.
-    try {
-      await collabProvider.loadCollaborators('exhibitions', exhibition.id);
-    } catch (_) {
-      // Provider handles error state.
-    }
-
-    if (!mounted) return;
-
-    final members = collabProvider.collaboratorsFor(
-      'exhibitions',
-      exhibition.id,
-    );
-    final allowedUserIds =
-        members.map((m) => m.userId.trim()).where((v) => v.isNotEmpty).toSet();
-    final allowedWalletsLower = members
-        .map((m) => (m.user?.walletAddress ?? '').trim().toLowerCase())
-        .where((v) => v.isNotEmpty)
-        .toSet();
-
-    bool isMemberOwned(Artwork art) {
-      final meta = art.metadata ?? const <String, dynamic>{};
-      final creatorId =
-          (meta['creatorId'] ?? meta['creator_id'])?.toString().trim();
-      if (creatorId != null &&
-          creatorId.isNotEmpty &&
-          allowedUserIds.contains(creatorId)) {
-        return true;
-      }
-      final wallet = (meta['walletAddress'] ?? meta['wallet_address'])
-          ?.toString()
-          .trim()
-          .toLowerCase();
-      if (wallet != null &&
-          wallet.isNotEmpty &&
-          allowedWalletsLower.contains(wallet)) {
-        return true;
-      }
-      return false;
-    }
-
-    final artworks = List<Artwork>.from(
-      artworkProvider.artworks.where(isMemberOwned),
-    );
-    if (artworks.isEmpty) {
-      if (mounted) {
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(
-              l10n.exhibitionDetailNoArtworksAvailableToLinkToast,
-              style: KubusTypography.inter(),
-            ),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-      return;
-    }
-
-    final selectedIds = <String>{};
-
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setLocalState) {
-            return KubusAlertDialog(
-              title: Text(
-                l10n.exhibitionDetailAddArtworksDialogTitle,
-                style: KubusTypography.inter(fontWeight: FontWeight.w700),
-              ),
-              content: SizedBox(
-                width: 520,
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: artworks.length,
-                  itemBuilder: (context, index) {
-                    final art = artworks[index];
-                    final checked = selectedIds.contains(art.id);
-                    return CheckboxListTile(
-                      value: checked,
-                      onChanged: (v) {
-                        setLocalState(() {
-                          if (v == true) {
-                            selectedIds.add(art.id);
-                          } else {
-                            selectedIds.remove(art.id);
-                          }
-                        });
-                      },
-                      title: Text(
-                        art.title,
-                        style: KubusTypography.inter(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: Text(
-                        art.artist.isNotEmpty ? art.artist : '\u2014',
-                        style: KubusTypography.inter(
-                          fontSize: 12,
-                          color: scheme.onSurface.withValues(alpha: 0.75),
-                        ),
-                      ),
-                      controlAffinity: ListTileControlAffinity.leading,
-                      contentPadding: EdgeInsets.zero,
-                    );
-                  },
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: Text(
-                    l10n.commonCancel,
-                    style: KubusTypography.inter(),
-                  ),
-                ),
-                FilledButton(
-                  onPressed: selectedIds.isEmpty
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(true),
-                  child: Text(
-                    l10n.commonLink,
-                    style: KubusTypography.inter(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    if (confirmed != true) return;
+    final artworks = await pickExhibitionArtworks(context,
+      exhibitionId: exhibition.id, excluded: exhibition.artworkIds.toSet());
+    if (!mounted || artworks.isEmpty) return;
+    final selectedIds = artworks.map((art) => art.id);
 
     try {
       await exhibitionsProvider.linkExhibitionArtworks(
@@ -834,109 +689,11 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
   Future<void> _showLinkEventsDialog(Exhibition exhibition) async {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
-    final eventsProvider = context.read<EventsProvider>();
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
-
-    if (!eventsProvider.initialized) {
-      try {
-        await eventsProvider.initialize();
-      } catch (_) {
-        // Provider reports its own errors; fall through to what we have.
-      }
-    }
-    if (!mounted) return;
-
-    bool canManageEvent(KubusEvent event) {
-      final role = (event.myRole ?? '').trim().toLowerCase();
-      return role == 'owner' ||
-          role == 'admin' ||
-          role == 'publisher' ||
-          role == 'editor' ||
-          role == 'curator';
-    }
-
-    final alreadyLinked = exhibitionsProvider
-        .programEventsFor(exhibition.id)
-        .map((e) => e.id)
-        .toSet();
-    final candidates = eventsProvider.events
-        .where((e) => canManageEvent(e) && !alreadyLinked.contains(e.id))
-        .toList();
-
-    if (candidates.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.exhibitionCreatorNoEventsToLink)),
-      );
-      return;
-    }
-
-    final selectedIds = <String>{};
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setLocalState) {
-            return KubusAlertDialog(
-              title: Text(
-                l10n.selectEventsDialogTitle,
-                style: KubusTypography.inter(fontWeight: FontWeight.w700),
-              ),
-              content: SizedBox(
-                width: 520,
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: candidates.length,
-                  itemBuilder: (context, index) {
-                    final event = candidates[index];
-                    final checked = selectedIds.contains(event.id);
-                    return CheckboxListTile(
-                      value: checked,
-                      onChanged: (v) {
-                        setLocalState(() {
-                          if (v == true) {
-                            selectedIds.add(event.id);
-                          } else {
-                            selectedIds.remove(event.id);
-                          }
-                        });
-                      },
-                      title: Text(
-                        event.title,
-                        style: KubusTypography.inter(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      controlAffinity: ListTileControlAffinity.leading,
-                      contentPadding: EdgeInsets.zero,
-                    );
-                  },
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: Text(
-                    l10n.commonCancel,
-                    style: KubusTypography.inter(),
-                  ),
-                ),
-                FilledButton(
-                  onPressed: selectedIds.isEmpty
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(true),
-                  child: Text(
-                    l10n.commonLink,
-                    style: KubusTypography.inter(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    if (confirmed != true || selectedIds.isEmpty) return;
+    final events = await pickExhibitionEvents(context,
+      excluded: exhibitionsProvider.programEventsFor(exhibition.id).map((e) => e.id).toSet());
+    if (!mounted || events.isEmpty) return;
+    final selectedIds = events.map((e) => e.id);
 
     try {
       await exhibitionsProvider.linkExhibitionEvents(
