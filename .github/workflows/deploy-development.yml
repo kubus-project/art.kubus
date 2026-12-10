@@ -18,18 +18,28 @@ on:
         required: false
         default: false
         type: boolean
+      community_smoke_only:
+        description: Run the signed-out Community browser smoke against the deployed development site without deploying
+        required: false
+        default: false
+        type: boolean
+      expected_deployed_sha:
+        description: Full SHA of the deployed development build for the Community browser smoke
+        required: false
+        type: string
 
 permissions:
   actions: read
   contents: read
 
 concurrency:
-  group: deploy-development
+  group: ${{ inputs.community_smoke_only && 'smoke-community-development' || 'deploy-development' }}
   cancel-in-progress: false
 
 jobs:
   source:
     name: Resolve exact dev source
+    if: ${{ !inputs.community_smoke_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -71,9 +81,14 @@ jobs:
     environment:
       name: development-web
       url: ${{ vars.WEB_SMOKE_URL }}
+    outputs:
+      promoted_sha: ${{ steps.promote.outputs.promoted_dev_sha }}
+      main_sha256: ${{ steps.promote.outputs.promoted_dev_main_sha256 }}
+      bootstrap_sha256: ${{ steps.promote.outputs.promoted_dev_bootstrap_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
       - uses: ./.github/actions/deploy-web-artifact
+        id: promote
         with:
           artifact_name: ${{ needs.build.outputs.artifact_name }}
           source_sha: ${{ needs.source.outputs.sha }}
@@ -99,3 +114,42 @@ jobs:
           http_basic_password: ${{ secrets.HTTP_BASIC_PASSWORD }}
           smoke_bypass_token: ''
           use_ssh_smoke_egress: false
+
+  community-smoke:
+    name: Open Community on the protected development site
+    needs: deploy
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/dev' &&
+          ((github.event_name == 'workflow_dispatch' && inputs.community_smoke_only) ||
+           (needs.deploy.result == 'success' && needs.deploy.outputs.promoted_sha != '')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment:
+      name: development-web
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
+      - name: Install Chromium and web smoke dependencies
+        run: |
+          npm --prefix scripts/qa ci --no-audit --no-fund
+          npm --prefix scripts/qa exec -- playwright install --with-deps chromium
+      - name: Exercise deployed Community as a guest
+        env:
+          QA_EXPECTED_DEPLOYED_SHA: ${{ inputs.community_smoke_only && inputs.expected_deployed_sha || needs.deploy.outputs.promoted_sha }}
+          QA_EXPECTED_MAIN_SHA256: ${{ needs.deploy.outputs.main_sha256 }}
+          QA_EXPECTED_BOOTSTRAP_SHA256: ${{ needs.deploy.outputs.bootstrap_sha256 }}
+          QA_REQUIRE_PROMOTED_ASSET_HASHES: ${{ !inputs.community_smoke_only }}
+          QA_COMMUNITY_REPORT: output/playwright/artifacts/community-development.json
+          HTTP_BASIC_USERNAME: ${{ secrets.HTTP_BASIC_USERNAME }}
+          HTTP_BASIC_PASSWORD: ${{ secrets.HTTP_BASIC_PASSWORD }}
+        run: node scripts/qa/community_development_smoke.mjs
+      - name: Upload redacted Community report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: community-development-report
+          path: output/playwright/artifacts/community-development.json
+          if-no-files-found: warn
+          retention-days: 3
