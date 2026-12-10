@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../config/config.dart';
 import '../../models/exhibition.dart';
@@ -67,6 +68,8 @@ class EventDetailScreen extends StatefulWidget {
 }
 
 class _EventDetailScreenState extends State<EventDetailScreen> {
+  final _secondaryActionsKey = GlobalKey();
+
   /// Set once the event fetch has settled without an event. Only a 404 or 410
   /// is reported as removed; any other failure, and an empty result, is a
   /// retryable load failure (an outage must never read as "removed").
@@ -176,6 +179,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   Future<void> _addEventToCalendar(KubusEvent event) async {
     final content = EventCalendarExport.build(event);
     if (content == null) return;
+    final anchor = _secondaryActionsKey.currentContext?.findRenderObject();
+    final shareOrigin = anchor is RenderBox && anchor.hasSize
+        ? anchor.localToGlobal(Offset.zero) & anchor.size
+        : null;
     try {
       await SharePlus.instance.share(
         ShareParams(
@@ -189,6 +196,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           ],
           fileNameOverrides: const ['event.ics'],
           downloadFallbackEnabled: true,
+          sharePositionOrigin: shareOrigin,
         ),
       );
     } catch (error) {
@@ -559,18 +567,20 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                         ],
                       )
                     : null;
-                final secondaryActions = DetailSecondaryActionCluster(
-                  maxVisible: 5,
-                  actions: [
-                    if (isPublicEditorialEntry &&
-                        isWide &&
-                        EventCalendarExport.build(event) != null)
-                      DetailSecondaryAction(
+                final calendarAction = isPublicEditorialEntry &&
+                        EventCalendarExport.build(event) != null
+                    ? DetailSecondaryAction(
                         icon: Icons.calendar_month_outlined,
                         label: l10n.eventAddToCalendar,
                         tooltip: l10n.eventAddToCalendar,
                         onTap: () => unawaited(_addEventToCalendar(event)),
-                      ),
+                      )
+                    : null;
+                final secondaryActions = DetailSecondaryActionCluster(
+                  key: _secondaryActionsKey,
+                  maxVisible: !isWide && calendarAction != null ? 2 : 5,
+                  actions: [
+                    if (isWide && calendarAction != null) calendarAction,
                     if (mapAction != null && !isPublicEditorialEntry) mapAction,
                     if (canPromote)
                       DetailSecondaryAction(
@@ -613,6 +623,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                       onTap: _load,
                       tooltip: l10n.commonRefresh,
                     ),
+                    if (!isWide && calendarAction != null) calendarAction,
                   ],
                 );
                 final details = _EventDetailsCard(
@@ -1112,6 +1123,9 @@ class _PublicEventSchedule extends StatelessWidget {
     final end = event.endSchedule?.forDisplay(zone);
     final date = start ?? end;
     if (date == null) return const SizedBox.shrink();
+    final now = zone == null ? DateTime.now() : tz.TZDateTime.now(zone);
+    final showYear =
+        date.year != now.year || (end != null && end.year != date.year);
 
     final timeFormat = DateFormat.Hm(locale);
     final timeRange = [
@@ -1157,6 +1171,11 @@ class _PublicEventSchedule extends StatelessWidget {
                 key: const ValueKey<String>('public-event-month'),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
+              if (showYear)
+                Text(
+                  DateFormat.y(locale).format(date),
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
             ],
           ),
         ),
@@ -1178,7 +1197,10 @@ class _PublicEventSchedule extends StatelessWidget {
                   ),
                 if (endDayDiffers)
                   Text(
-                    DateFormat.MMMd(locale).format(end),
+                    (showYear
+                            ? DateFormat.yMMMd(locale)
+                            : DateFormat.MMMd(locale))
+                        .format(end),
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
