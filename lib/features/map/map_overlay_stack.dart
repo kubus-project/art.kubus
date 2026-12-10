@@ -197,6 +197,7 @@ class KubusMapMarkerOverlayShell {
               cursor: cursor ?? SystemMouseCursors.basic,
               interceptPlatformViews: interceptPlatformViews,
               enabled: enabled,
+              includeLiftedCover: true,
               centerWhenAnchorMissing: centerWhenAnchorMissing,
               onLayoutResolved: onLayoutResolved,
               cardBuilder: cardBuilder,
