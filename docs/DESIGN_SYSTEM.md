@@ -130,14 +130,18 @@ real permissions allow them.
 
 The shared profile hierarchy is identity → biography/practice → statistics →
 artworks/portfolio → public contributions → posts → achievements. Owner management
-tools follow that public sequence. Keep the desktop hero and its responsive columns;
-statistics span the content before the work columns, rather than closing the page.
+tools follow that public sequence. On the owner desktop board, put the portrait and
+edit action in the left rail; place identity, biography and inline counts in the
+right column, with work and recognition columns below. Avoid repeating the inline
+counts as a second row of statistic cards.
 
-Profile covers are user-authored compositions. Preserve approved desktop framing.
-Mobile identity uses the cover-led dark contextual glass panel beside the floating
-avatar, overlapping the cover edge. Use dark semantic surface/foreground tokens
-even in light theme; name, full handle, role and verification stay readable within
-that identity composition. Keep content in normal flow as names and text scale grow.
+Profile identity follows the frozen 0.8.9 profile boards: a compact avatar and
+name row, localized role and place details, count summary, then permission-led
+actions. The biography and work follow in normal flow. Do not put glass or a
+decorative cover placeholder behind the identity. When a user has supplied a
+cover, show that real image in the profile media area with the shared media
+resolver; when no cover exists, omit that media item. Profile editing continues
+to expose cover management to the owner.
 On mobile the avatar's lower-right badge uses the role's contextual color and
 corresponding artist, institution or account icon. Verification qualifies its
 accessible label only when verified; a role icon never grants verification.
@@ -153,12 +157,11 @@ indicators.
 Preserve the canonical rounded-square avatar and the separate upper-right active
 presence indicator. Presence appears only for fresh, visible provider data; do not
 invent an online status or cover it with the identity badge.
-Desktop retains the existing name-adjacent verification composition.
-Mobile profile covers use a stable viewport with source aspect ratio preserved and excess width
-cropped at the sides, centered by default; honor saved focal metadata when the
-media contract supports it. `BoxFit.cover` must have appropriate parent constraints.
-Keep avatar overlap and viewport geometry stable through asynchronous load and
-failure. Missing-cover fallback and failed authored-cover framing are distinct.
+Desktop retains name-adjacent role and verification composition. Profile media
+uses the source aspect ratio and saved focal metadata when supported, with
+`BoxFit.cover` only inside a measured parent viewport. A failed authored image
+may show its normal media error state; a profile with no authored cover has no
+cover image or fallback field.
 
 Single-video Community stages use the recorded media aspect (then an aspect
 already learned this session), bounded by the measured usable host viewport.
