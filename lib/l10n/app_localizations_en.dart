@@ -625,6 +625,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonSave => 'Save';
 
   @override
+  String get eventAddToCalendar => 'Add to calendar';
+
+  @override
   String get commonSavedToast => 'Saved';
 
   @override
@@ -8382,6 +8385,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'End time must be after start time';
 
   @override
+  String get eventCreatorUnresolvedVenueTime =>
+      'Choose a different time. The venue’s clocks change around this time.';
+
+  @override
   String get eventCreatorEventUpdatedTitle => 'Event updated';
 
   @override
@@ -15087,6 +15094,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventDetailLinkedExhibitionsLabel => 'Linked exhibitions';
+
+  @override
+  String eventScheduleStatus(String status) {
+    String _temp0 = intl.Intl.selectLogic(
+      status,
+      {
+        'scheduled': 'Scheduled',
+        'postponed': 'Postponed',
+        'cancelled': 'Cancelled',
+        'other': '',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventDetailOfficialSource(String source) {
+    return 'Official source · $source';
+  }
+
+  @override
+  String eventDetailScheduleTimeZone(String zone) {
+    return 'Schedule time zone · $zone';
+  }
+
+  @override
+  String eventDetailVerifiedVenue(String venue) {
+    return 'Verified venue · $venue';
+  }
+
+  @override
+  String get eventDetailVenueDataLicence => 'Venue data licence';
 
   @override
   String get eventDetailLinkedExhibitionsEmpty =>

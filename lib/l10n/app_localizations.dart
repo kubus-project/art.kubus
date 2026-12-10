@@ -1131,6 +1131,12 @@ abstract class AppLocalizations {
   /// **'Save'**
   String get commonSave;
 
+  /// No description provided for @eventAddToCalendar.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to calendar'**
+  String get eventAddToCalendar;
+
   /// No description provided for @commonSavedToast.
   ///
   /// In en, this message translates to:
@@ -14659,6 +14665,12 @@ abstract class AppLocalizations {
   /// **'End time must be after start time'**
   String get eventCreatorEndTimeAfterStartToast;
 
+  /// No description provided for @eventCreatorUnresolvedVenueTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a different time. The venue’s clocks change around this time.'**
+  String get eventCreatorUnresolvedVenueTime;
+
   /// No description provided for @eventCreatorEventUpdatedTitle.
   ///
   /// In en, this message translates to:
@@ -26202,6 +26214,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Linked exhibitions'**
   String get eventDetailLinkedExhibitionsLabel;
+
+  /// Reported schedule state of an event. Unspecified states have no label.
+  ///
+  /// In en, this message translates to:
+  /// **'{status, select, scheduled{Scheduled} postponed{Postponed} cancelled{Cancelled} other{}}'**
+  String eventScheduleStatus(String status);
+
+  /// No description provided for @eventDetailOfficialSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Official source · {source}'**
+  String eventDetailOfficialSource(String source);
+
+  /// No description provided for @eventDetailScheduleTimeZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule time zone · {zone}'**
+  String eventDetailScheduleTimeZone(String zone);
+
+  /// No description provided for @eventDetailVerifiedVenue.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified venue · {venue}'**
+  String eventDetailVerifiedVenue(String venue);
+
+  /// No description provided for @eventDetailVenueDataLicence.
+  ///
+  /// In en, this message translates to:
+  /// **'Venue data licence'**
+  String get eventDetailVenueDataLicence;
 
   /// No description provided for @eventDetailLinkedExhibitionsEmpty.
   ///
