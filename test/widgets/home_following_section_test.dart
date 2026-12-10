@@ -4,7 +4,11 @@ import 'dart:convert';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
+import 'package:art_kubus/providers/community_subject_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +19,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/secure_storage_absent.dart';
 import '../support/account_session_fixture.dart';
+
+class _FollowingNavigatorObserver extends NavigatorObserver {
+  MaterialPageRoute<dynamic>? latest;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is MaterialPageRoute<dynamic>) latest = route;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -54,6 +67,57 @@ void main() {
     );
     await tester.pump();
   }
+
+  testWidgets(
+      'each Following post control opens its corresponding detail action',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final post = CommunityPost(
+        id: 'test-post',
+        content: 'Fixture post',
+        timestamp: DateTime.utc(2026, 12, 9));
+    final observer = _FollowingNavigatorObserver();
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+      ],
+      child: MaterialApp(
+        navigatorObservers: [observer],
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: HomeFollowingContent(
+          posts: HomeFollowingState(HomeFollowingStatus.ready, items: [post]),
+          events: const HomeFollowingState(HomeFollowingStatus.empty),
+          onRetryPosts: () {},
+          onRetryEvents: () {},
+          onOpenCommunity: () {},
+        ))),
+      ),
+    ));
+    await tester.pump();
+    final finder = find.byType(CommunityPostCard);
+    final card = tester.widget<CommunityPostCard>(finder);
+    final context = tester.element(finder);
+    for (final (callback, action) in [
+      (card.onToggleLike, PostDetailInitialAction.like),
+      (card.onOpenComments, PostDetailInitialAction.comment),
+      (card.onRepost, PostDetailInitialAction.repost),
+      (card.onShare, PostDetailInitialAction.share),
+      (card.onToggleBookmark, PostDetailInitialAction.bookmark),
+    ]) {
+      expect(callback, isNotNull, reason: action.name);
+      callback!();
+      final route = observer.latest!;
+      final detail = route.builder(context) as PostDetailScreen;
+      expect(detail.post, same(post));
+      expect(detail.initialAction, action);
+      Navigator.of(context).removeRoute(route);
+    }
+    await tester.pumpAndSettle();
+  });
 
   for (final (language, size, label) in [
     ('en', const Size(1440, 900), 'Sign in'),

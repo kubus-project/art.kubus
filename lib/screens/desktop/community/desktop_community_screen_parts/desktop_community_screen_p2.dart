@@ -550,6 +550,14 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
 
   Widget _buildFollowingFeed(ThemeProvider themeProvider) {
     final l10n = AppLocalizations.of(context)!;
+    Future<void> refreshTimeline() async {
+      await Future.wait([
+        if (context.read<HomeFollowingProvider?>() case final following?)
+          following.refresh(),
+        _loadFollowingFeed(),
+      ]);
+    }
+
     final posts =
         _sortPosts(_filterPostsForQuery(_followingPosts), _followingSortMode);
 
@@ -566,17 +574,21 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     if (posts.isEmpty) {
       final hasQuery = _communitySearchController.state.query.trim().isNotEmpty;
       if (!hasQuery) {
-        return ListView(
-          padding: const EdgeInsets.all(KubusSpacing.lg),
-          children: [
-            const FollowedInstitutionEventsFeed(),
-            _buildEmptyState(
-              themeProvider,
-              Icons.people_outline,
-              l10n.desktopCommunityEmptyFollowingTitle,
-              l10n.desktopCommunityEmptyFollowingBody,
-            ),
-          ],
+        return RefreshIndicator(
+          onRefresh: refreshTimeline,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(KubusSpacing.lg),
+            children: [
+              const FollowedInstitutionEventsFeed(),
+              _buildEmptyState(
+                themeProvider,
+                Icons.people_outline,
+                l10n.desktopCommunityEmptyFollowingTitle,
+                l10n.desktopCommunityEmptyFollowingBody,
+              ),
+            ],
+          ),
         );
       }
       return _buildEmptyState(
@@ -588,9 +600,10 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     }
 
     return RefreshIndicator(
-      onRefresh: _loadFollowingFeed,
+      onRefresh: refreshTimeline,
       color: themeProvider.accentColor,
       child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
         itemCount: posts.length + 1,
         itemBuilder: (context, index) => index == 0

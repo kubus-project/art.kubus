@@ -631,8 +631,12 @@ class _AppLauncherState extends State<AppLauncher> {
                 },
               ),
               ChangeNotifierProvider(create: (context) => SavedItemsProvider()),
-              ChangeNotifierProvider(
+              ChangeNotifierProxyProvider<AppRefreshProvider,
+                  HomeFollowingProvider>(
                 create: (context) => HomeFollowingProvider(),
+                update: (_, refresh, existing) =>
+                    (existing ?? HomeFollowingProvider())
+                      ..bindToRefresh(refresh),
               ),
               ChangeNotifierProvider(
                 create: (context) => CommunitySubjectProvider(),

@@ -6,6 +6,7 @@ import '../community/community_interactions.dart';
 import '../config/config.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import 'app_refresh_provider.dart';
 
 enum HomeFollowingStatus { guest, loading, ready, empty, hidden, failure }
 
@@ -36,6 +37,11 @@ class HomeFollowingProvider extends ChangeNotifier {
   HomeFollowingEventPeriod _eventPeriod = HomeFollowingEventPeriod.thisWeek;
   bool _switching = false;
   bool _initialized = false;
+  AppRefreshProvider? _appRefresh;
+  int _globalVersion = 0;
+  int _communityVersion = 0;
+  bool _wasForeground = true;
+  bool _refreshQueued = false;
   StreamSubscription<String>? _followChanges;
 
   HomeFollowingState<CommunityPost> get posts => _posts.state;
@@ -45,6 +51,37 @@ class HomeFollowingProvider extends ChangeNotifier {
   bool get _eventsEnabled =>
       AppConfig.isFeatureEnabled('institutions') &&
       AppConfig.isFeatureEnabled('events');
+
+  void bindToRefresh(AppRefreshProvider source) {
+    if (identical(source, _appRefresh)) return;
+    _appRefresh?.removeListener(_onAppRefresh);
+    _appRefresh = source;
+    _globalVersion = source.globalVersion;
+    _communityVersion = source.communityVersion;
+    _wasForeground = source.isAppForeground;
+    source.addListener(_onAppRefresh);
+  }
+
+  void _onAppRefresh() {
+    final source = _appRefresh!;
+    final changed = _globalVersion != source.globalVersion ||
+        _communityVersion != source.communityVersion ||
+        !_wasForeground;
+    _globalVersion = source.globalVersion;
+    _communityVersion = source.communityVersion;
+    _wasForeground = source.isAppForeground;
+    if (!changed || !_wasForeground || _account.isEmpty || _refreshQueued) {
+      return;
+    }
+    // Resuming can also request a community refresh in the same frame.
+    _refreshQueued = true;
+    scheduleMicrotask(() {
+      _refreshQueued = false;
+      if (_appRefresh?.isAppForeground == true && _account.isNotEmpty) {
+        unawaited(refresh());
+      }
+    });
+  }
 
   void initialize() {
     if (_initialized) return;
@@ -221,6 +258,8 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _appRefresh?.removeListener(_onAppRefresh);
+    _appRefresh = null;
     _accountGeneration++;
     AccountIdentity.removeListener(_syncAccount);
     AccountIdentity.removeSessionStartListener(_syncAccount);
