@@ -399,22 +399,29 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final savedItems = context.watch<SavedItemsProvider>();
 
     final loadedEvent = events.eventById(widget.eventId);
+    final confirmedAbsent = events.isEventConfirmedAbsent(widget.eventId);
     final initialEvent =
-        widget.initialEvent?.id == widget.eventId ? widget.initialEvent : null;
+        !confirmedAbsent && widget.initialEvent?.id == widget.eventId
+            ? widget.initialEvent
+            : null;
     final exactEvent = loadedEvent ?? initialEvent;
-    if (_unavailableReason == UnavailableEntityReason.notFound ||
+    if (confirmedAbsent ||
+        _unavailableReason == UnavailableEntityReason.notFound ||
         (_unavailableReason != null &&
             exactEvent == null &&
             !events.isDetailLoading)) {
       return PublicEntityTakeoverOutcome(
         type: ShareEntityType.event,
         entityId: widget.eventId,
-        outcome: _unavailableReason == UnavailableEntityReason.notFound
+        outcome: confirmedAbsent ||
+                _unavailableReason == UnavailableEntityReason.notFound
             ? PublicEntityOutcome.notFound
             : PublicEntityOutcome.failed,
         child: UnavailableEntityScaffold(
           entityLabel: l10n.mapMarkerSubjectTypeEvent,
-          reason: _unavailableReason!,
+          reason: confirmedAbsent
+              ? UnavailableEntityReason.notFound
+              : _unavailableReason!,
           canonicalPublicEntry: isCanonicalPublicEntry,
           showAppBar: !isDesktopCanonicalPublicEntry,
           onRetry: () {

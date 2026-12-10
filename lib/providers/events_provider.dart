@@ -187,6 +187,15 @@ class EventsProvider extends ChangeNotifier {
   bool isEventDetailHydrated(String id) =>
       _detailHydratedIds.contains(id.trim());
 
+  /// True while the latest accepted lifecycle fact for [id] is a confirmed
+  /// removal or not-found response. An accepted later record ends that absence.
+  bool isEventConfirmedAbsent(String id) {
+    final order = _eventOrders[id.trim()];
+    return order != null &&
+        order.removedAt > 0 &&
+        order.removedAt >= order.factsAt;
+  }
+
   bool get isListLoading => _isListLoading;
   bool get isDetailLoading => _isDetailLoading;
   bool get isMutating => _isMutating;
@@ -676,6 +685,7 @@ enum _EventSource { summary, detail, write }
 class _EventOrder {
   _EventOrder({this.removedAt = 0});
   final int removedAt;
+  int get factsAt => _factsAt;
   int _factsAt = 0;
   int _lastWriteRequest = 0;
   DateTime? _revision;
