@@ -206,6 +206,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   String? _conversationTitleOverride;
   List<String> _conversationMembers = [];
   String _lastParticipantHydrationSignature = '';
+  String? _pendingParticipantHydrationSignature;
   final Set<String> _deleteDialogOpenConversationIds = <String>{};
   final Set<String> _deleteInFlightConversationIds = <String>{};
   String _normWallet(String? w) => WalletUtils.normalize(w);
@@ -229,7 +230,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
       _conversationTitleOverride = initialTitle;
     }
 
-    _chatProvider.seedConversationParticipants(widget.conversation);
     _seedFromConversationMetadata();
 
     // Initialize caches from optional preloaded values to avoid network fetch
@@ -239,7 +239,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (widget.preloadedDisplayNames != null) {
       _headerDisplayNameCache.addAll(widget.preloadedDisplayNames!);
     }
-    _seedHeaderCacheIntoParticipantProvider();
+    _scheduleHeaderCacheParticipantSeed();
     if (widget.preloadedMembers != null &&
         widget.preloadedMembers!.isNotEmpty) {
       _conversationMembers = List<String>.from(widget.preloadedMembers!);
@@ -278,7 +278,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
               _headerAvatarUrlCache.containsKey(members.first)) {
             _conversationAvatar = _headerAvatarUrlCache[members.first];
           }
-          _seedHeaderCacheIntoParticipantProvider();
+          _scheduleHeaderCacheParticipantSeed();
         }
       } catch (_) {}
     }
@@ -305,7 +305,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (oldWidget.conversation.id == widget.conversation.id) return;
     _lastParticipantHydrationSignature = '';
     _messageKeys.clear();
-    _chatProvider.seedConversationParticipants(widget.conversation);
     final messages = _chatProvider.messages[widget.conversation.id] ?? const [];
     _seedAndHydrateParticipants(messages);
   }
@@ -666,7 +665,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
         if (mounted) {
           debugPrint(
               'ConversationScreen._load: header avatar=$_conversationAvatar, members=${_conversationMembers.length}, display cache keys=${_headerDisplayNameCache.keys.length}');
-          _seedHeaderCacheIntoParticipantProvider();
+          _scheduleHeaderCacheParticipantSeed();
           setState(() {});
           _persistCacheSnapshots(scope: cacheScope);
         }
@@ -683,9 +682,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   void _seedAndHydrateParticipants(Iterable<ChatMessage> messages) {
     final list = messages.toList(growable: false);
-    _chatProvider.seedConversationParticipants(widget.conversation);
-    _chatProvider.seedMessageParticipants(list);
-
     final senderKeys = list
         .map((message) => WalletUtils.normalize(message.senderWallet))
         .where((wallet) => wallet.isNotEmpty)
@@ -693,12 +689,43 @@ class _ConversationScreenState extends State<ConversationScreen> {
         .toList()
       ..sort();
     final signature = '${widget.conversation.id}:${senderKeys.join('|')}';
-    if (signature == _lastParticipantHydrationSignature) return;
-    _lastParticipantHydrationSignature = signature;
-    unawaited(_chatProvider.hydrateConversationParticipants(
-      conversation: widget.conversation,
-      messages: list,
-    ));
+    if (signature == _lastParticipantHydrationSignature ||
+        signature == _pendingParticipantHydrationSignature) {
+      return;
+    }
+    _pendingParticipantHydrationSignature = signature;
+    final conversation = widget.conversation;
+    final cacheScope = AccountCacheScope.capture();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_pendingParticipantHydrationSignature != signature) return;
+      _pendingParticipantHydrationSignature = null;
+      if (!mounted ||
+          !cacheScope.isCurrent ||
+          widget.conversation.id != conversation.id ||
+          _lastParticipantHydrationSignature == signature) {
+        return;
+      }
+      _lastParticipantHydrationSignature = signature;
+      _chatProvider.seedConversationParticipants(conversation);
+      _chatProvider.seedMessageParticipants(list);
+      unawaited(_chatProvider.hydrateConversationParticipants(
+        conversation: conversation,
+        messages: list,
+      ));
+    });
+  }
+
+  void _scheduleHeaderCacheParticipantSeed() {
+    final conversation = widget.conversation;
+    final cacheScope = AccountCacheScope.capture();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !cacheScope.isCurrent ||
+          widget.conversation.id != conversation.id) {
+        return;
+      }
+      _seedHeaderCacheIntoParticipantProvider();
+    });
   }
 
   /// Normalize avatar URLs returned by backend to absolute URLs or gateways.
