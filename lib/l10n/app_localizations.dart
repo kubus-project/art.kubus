@@ -15367,6 +15367,9 @@ abstract class AppLocalizations {
   /// **'Create'**
   String get artistStudioTabCreate;
 
+  /// New work action shown in the studio gallery.
+  String get artistStudioNewWorkLabel;
+
   /// No description provided for @artistStudioTabExhibitions.
   ///
   /// In en, this message translates to:

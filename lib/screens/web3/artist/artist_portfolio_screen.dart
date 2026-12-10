@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +9,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../../models/artwork.dart';
 import '../../../models/promotion.dart';
 import '../../../models/portfolio_entry.dart';
+import '../../../config/config.dart';
 import '../../../providers/portfolio_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
@@ -46,12 +48,21 @@ class ArtistPortfolioScreen extends StatefulWidget {
   /// or the collection or exhibition detail. Tests inject a spy here.
   final Future<void> Function(BuildContext context, PortfolioEntry entry)?
       onOpenEntry;
+  final bool phoneStudioComposition;
+  final bool showNewWorkTile;
+  final bool? exhibitionsEnabled;
+
+  bool get _showExhibitions =>
+      exhibitionsEnabled ?? AppConfig.isFeatureEnabled('exhibitions');
 
   const ArtistPortfolioScreen({
     super.key,
     required this.walletAddress,
     this.onCreateRequested,
     this.onOpenEntry,
+    this.phoneStudioComposition = false,
+    this.showNewWorkTile = false,
+    this.exhibitionsEnabled,
   });
 
   @override
@@ -107,9 +118,14 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
                 title: l10n.artistGalleryTitle,
                 isBusy: provider.isLoading,
                 error: provider.error,
+                showTitle: !widget.phoneStudioComposition,
               ),
-              _buildSectionChips(l10n, provider),
-              _buildFilterRow(l10n, provider),
+              if (widget.phoneStudioComposition)
+                _buildPhoneFilterLauncher(context, l10n, provider)
+              else ...[
+                _buildSectionChips(l10n, provider),
+                _buildFilterRow(l10n, provider),
+              ],
               Expanded(
                 child: RefreshIndicator(
                   onRefresh: () => provider.refresh(force: true),
@@ -143,7 +159,8 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
       return false;
     }
     final typeFilter = provider.typeFilter;
-    if (section == PortfolioStudioSection.collectionsAndExhibitions &&
+    if (widget._showExhibitions &&
+        section == PortfolioStudioSection.collectionsAndExhibitions &&
         typeFilter != null &&
         entry.type != typeFilter) {
       return false;
@@ -155,6 +172,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     required String title,
     required bool isBusy,
     required String? error,
+    required bool showTitle,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
@@ -169,25 +187,26 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: KubusTextStyles.mobileAppBarTitle.copyWith(
-                    color: scheme.onSurface,
+          if (showTitle)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: KubusTextStyles.mobileAppBarTitle.copyWith(
+                      color: scheme.onSurface,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              IconButton(
-                onPressed: widget.onCreateRequested,
-                icon: Icon(Icons.add, color: scheme.onSurface),
-                tooltip: l10n.artistGalleryCreateArtworkButton,
-              ),
-            ],
-          ),
+                IconButton(
+                  onPressed: widget.onCreateRequested,
+                  icon: Icon(Icons.add, color: scheme.onSurface),
+                  tooltip: l10n.artistGalleryCreateArtworkButton,
+                ),
+              ],
+            ),
           if (error != null && error.isNotEmpty) ...[
             const SizedBox(height: KubusSpacing.sm),
             Text(
@@ -227,10 +246,10 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     ];
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        KubusSpacing.md,
+      padding: EdgeInsets.fromLTRB(
+        widget.phoneStudioComposition ? 21 : KubusSpacing.md,
         KubusSpacing.none,
-        KubusSpacing.md,
+        widget.phoneStudioComposition ? 21 : KubusSpacing.md,
         KubusSpacing.sm,
       ),
       child: Wrap(
@@ -290,10 +309,10 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        KubusSpacing.md,
+      padding: EdgeInsets.fromLTRB(
+        widget.phoneStudioComposition ? 21 : KubusSpacing.md,
         KubusSpacing.none,
-        KubusSpacing.md,
+        widget.phoneStudioComposition ? 21 : KubusSpacing.md,
         KubusSpacing.sm,
       ),
       child: Row(
@@ -316,7 +335,8 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
               onSelected: provider.setStatusFilter,
             ),
           ),
-          if (section == PortfolioStudioSection.collectionsAndExhibitions) ...[
+          if (widget._showExhibitions &&
+              section == PortfolioStudioSection.collectionsAndExhibitions) ...[
             const SizedBox(width: KubusSpacing.md),
             Expanded(
               child: _DropdownFilter<PortfolioEntryType>(
@@ -341,6 +361,62 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildPhoneFilterLauncher(
+    BuildContext context,
+    AppLocalizations l10n,
+    PortfolioProvider provider,
+  ) {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(21, 0, 21, 13),
+        child: IconButton(
+          tooltip: l10n.mapShowFiltersTooltip,
+          onPressed: () => showModalBottomSheet<void>(
+            context: context,
+            useSafeArea: true,
+            isScrollControlled: true,
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            builder: (sheetContext) =>
+                ChangeNotifierProvider<PortfolioProvider>.value(
+                    value: provider,
+                    child: Consumer<PortfolioProvider>(
+                        builder: (sheetContext, liveProvider, _) => Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                21,
+                                21,
+                                21,
+                                MediaQuery.viewInsetsOf(sheetContext).bottom +
+                                    21,
+                              ),
+                              child: SingleChildScrollView(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      l10n.mapFiltersTitle,
+                                      style:
+                                          KubusTextStyles.sectionTitle.copyWith(
+                                        color: Theme.of(sheetContext)
+                                            .colorScheme
+                                            .onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 21),
+                                    _buildSectionChips(l10n, liveProvider),
+                                    _buildFilterRow(l10n, liveProvider),
+                                  ],
+                                ),
+                              ),
+                            ))),
+          ),
+          icon: const Icon(Icons.tune),
+        ),
       ),
     );
   }
@@ -399,7 +475,9 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
           SliverToBoxAdapter(
             child: Column(mainAxisSize: MainAxisSize.min, children: notices),
           ),
-        if (entries.isNotEmpty)
+        if (entries.isNotEmpty ||
+            ((widget.phoneStudioComposition || widget.showNewWorkTile) &&
+                section == PortfolioStudioSection.authoredArtworks))
           _buildGallery(context, entries, provider, section, l10n),
         // Shown whenever more pages exist, even if the client filter hides every
         // loaded row, so matches on later pages stay reachable.
@@ -483,6 +561,31 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     PortfolioStudioSection section,
   ) {
     final scheme = Theme.of(context).colorScheme;
+    if ((widget.phoneStudioComposition || widget.showNewWorkTile) &&
+        section == PortfolioStudioSection.authoredArtworks) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(21, 34, 21, 89),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.artistGalleryEmptyTitle,
+              style: KubusTextStyles.sectionTitle.copyWith(
+                color: scheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 13),
+            Text(
+              l10n.artistGalleryEmptyDescription,
+              style: KubusTextStyles.detailBody.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     final (icon, title, description, showCreate) = switch (section) {
       PortfolioStudioSection.authoredArtworks => (
           Icons.collections_bookmark_outlined,
@@ -567,17 +670,25 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
   ) {
     return SliverLayoutBuilder(
       builder: (context, constraints) {
-        const padding = KubusSpacing.md;
-        const gap = KubusSpacing.md;
-        final available = constraints.crossAxisExtent - (padding * 2);
-        final columns = available < _galleryGridMinWidth
-            ? 1
-            : (available / _galleryTargetCardWidth).floor().clamp(1, 5);
+        final padding = widget.phoneStudioComposition ? 21.0 : KubusSpacing.md;
+        final leftPadding = widget.phoneStudioComposition
+            ? padding
+            : constraints.crossAxisExtent / 3;
+        final gap = widget.phoneStudioComposition ? 13.0 : KubusSpacing.md;
+        final available = constraints.crossAxisExtent - leftPadding - padding;
+        final columns = widget.phoneStudioComposition
+            ? 2
+            : available < _galleryGridMinWidth
+                ? 1
+                : (available / _galleryTargetCardWidth).floor().clamp(1, 5);
         final cardWidth = (available - (gap * (columns - 1))) / columns;
+        final showNewWork =
+            widget.phoneStudioComposition || widget.showNewWorkTile;
+        final galleryCount = entries.length + (showNewWork ? 1 : 0);
 
         return SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
-            padding,
+          padding: EdgeInsets.fromLTRB(
+            leftPadding,
             KubusSpacing.sm,
             padding,
             KubusSpacing.sm,
@@ -591,16 +702,57 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
               // previews. The media stays the subject either way.
               mainAxisExtent: columns == 1
                   ? _galleryListCardHeight
-                  : cardWidth * _galleryCardAspect,
+                  : cardWidth *
+                          (widget.phoneStudioComposition
+                              ? (1 / 0.76)
+                              : _galleryCardAspect) +
+                      (widget.phoneStudioComposition ? 55 : 0),
             ),
-            itemCount: entries.length,
-            itemBuilder: (context, index) => _buildEntryCard(
-              context,
-              entries[index],
-              provider,
-              section,
-              l10n,
-            ),
+            itemCount: galleryCount,
+            itemBuilder: (context, index) {
+              if (showNewWork && index == 0) {
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 55),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 200,
+                      child: _buildNewWorkTile(l10n),
+                    ),
+                  ),
+                );
+              }
+              final entryIndex = index - (showNewWork ? 1 : 0);
+              final card = _buildEntryCard(
+                context,
+                entries[entryIndex],
+                provider,
+                section,
+                l10n,
+              );
+              if (index.isEven) {
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: widget.phoneStudioComposition ? 55 : gap,
+                    ),
+                    child: SizedBox(
+                      height: cardWidth * (1 / 0.76),
+                      child: card,
+                    ),
+                  ),
+                );
+              }
+              return Align(
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  height: cardWidth * (1 / 0.76),
+                  child: card,
+                ),
+              );
+            },
           ),
         );
       },
@@ -611,13 +763,46 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
   static const double _galleryGridMinWidth = 560;
 
   /// Target card width the column count is derived from.
-  static const double _galleryTargetCardWidth = 300;
+  static const double _galleryTargetCardWidth = 210;
 
   /// Height of a single-column banner card.
   static const double _galleryListCardHeight = 148;
 
   /// Grid card height as a ratio of its width.
   static const double _galleryCardAspect = 1.12;
+
+  Widget _buildNewWorkTile(AppLocalizations l10n) {
+    final roles = KubusColorRoles.of(context);
+    return Semantics(
+      button: true,
+      label: l10n.artistStudioNewWorkLabel,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: widget.onCreateRequested,
+          child: CustomPaint(
+            painter: _DashedGalleryOutline(color: roles.foregroundMuted),
+            child: Padding(
+              padding: const EdgeInsets.all(13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Icon(Icons.add, size: 32, color: roles.foreground),
+                  Text(
+                    l10n.artistStudioNewWorkLabel,
+                    style: KubusTextStyles.detailCardTitle.copyWith(
+                      color: roles.foreground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   String _artistLine(AppLocalizations l10n, String? artistName) {
     final name = artistName?.trim();
@@ -1114,4 +1299,42 @@ class _DropdownFilter<T> extends StatelessWidget {
       ),
     );
   }
+}
+
+class _DashedGalleryOutline extends CustomPainter {
+  const _DashedGalleryOutline({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    const dash = 8.0;
+    const gap = 6.0;
+    final path = Path();
+    void line(Offset start, Offset end) {
+      final length = (end - start).distance;
+      final direction = (end - start) / length;
+      for (var offset = 0.0; offset < length; offset += dash + gap) {
+        final finish = math.min(offset + dash, length);
+        path.moveTo(
+            start.dx + direction.dx * offset, start.dy + direction.dy * offset);
+        path.lineTo(
+            start.dx + direction.dx * finish, start.dy + direction.dy * finish);
+      }
+    }
+
+    line(Offset.zero, Offset(size.width, 0));
+    line(Offset(size.width, 0), Offset(size.width, size.height));
+    line(Offset(size.width, size.height), Offset(0, size.height));
+    line(Offset(0, size.height), Offset.zero);
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedGalleryOutline oldDelegate) =>
+      oldDelegate.color != color;
 }
