@@ -962,7 +962,13 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   Widget _buildFeedTab() {
     final l10n = AppLocalizations.of(context)!;
     return _buildPostTimeline(
-      onRefresh: () => _loadCommunityData(followingOnly: true),
+      onRefresh: () async {
+        await Future.wait([
+          if (context.read<HomeFollowingProvider?>() case final following?)
+            following.refresh(),
+          _loadCommunityData(followingOnly: true),
+        ]);
+      },
       emptyIcon: Icons.feed,
       emptyTitle: l10n.communityFeedEmptyTitle,
       emptySubtitle: l10n.communityFeedEmptyDescription,

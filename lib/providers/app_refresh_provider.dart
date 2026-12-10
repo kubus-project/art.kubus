@@ -37,6 +37,7 @@ class AppRefreshProvider extends ChangeNotifier {
     if (_isAppForeground == isForeground) return;
     _isAppForeground = isForeground;
     _bumpDebug('app_foreground_${isForeground ? 'on' : 'off'}');
+    notifyListeners();
   }
 
   void setViewActive(String viewKey, bool isActive) {
@@ -67,7 +68,8 @@ class AppRefreshProvider extends ChangeNotifier {
     return defaultIfUnknown;
   }
 
-  bool _shouldTrigger(String key, {bool onlyIfActive = false, String? viewKey}) {
+  bool _shouldTrigger(String key,
+      {bool onlyIfActive = false, String? viewKey}) {
     if (onlyIfActive && viewKey != null) {
       final allowed = isViewActive(viewKey);
       if (!allowed) {

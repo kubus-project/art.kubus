@@ -16,6 +16,7 @@ import '../../../providers/chat_provider.dart';
 import '../../../providers/wallet_provider.dart';
 import '../../../providers/app_mode_provider.dart';
 import '../../../providers/app_refresh_provider.dart';
+import '../../../providers/home_following_provider.dart';
 import '../../../providers/community_subject_provider.dart';
 import '../../../providers/task_provider.dart';
 import '../../../providers/community_comments_provider.dart';

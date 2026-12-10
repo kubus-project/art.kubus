@@ -231,6 +231,16 @@ class _PostsColumn extends StatelessWidget {
   final VoidCallback onOpenCommunity;
   final bool showAll;
 
+  Future<void> _openPost(BuildContext context, CommunityPost post,
+      [PostDetailInitialAction? action]) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => PostDetailScreen(post: post, initialAction: action),
+    ));
+    if (action != null && context.mounted) {
+      await context.read<HomeFollowingProvider?>()?.refresh();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -278,11 +288,17 @@ class _PostsColumn extends StatelessWidget {
             key: ValueKey('home_following_post_${post.id}'),
             post: post,
             accentColor: context.watch<ThemeProvider>().accentColor,
-            onOpenPostDetail: (item) => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => PostDetailScreen(post: item),
-              ),
-            ),
+            onOpenPostDetail: (item) => _openPost(context, item),
+            onToggleLike: () =>
+                _openPost(context, post, PostDetailInitialAction.like),
+            onOpenComments: () =>
+                _openPost(context, post, PostDetailInitialAction.comment),
+            onRepost: () =>
+                _openPost(context, post, PostDetailInitialAction.repost),
+            onShare: () =>
+                _openPost(context, post, PostDetailInitialAction.share),
+            onToggleBookmark: () =>
+                _openPost(context, post, PostDetailInitialAction.bookmark),
           ),
         content,
         if (showAll &&

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/providers/app_refresh_provider.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -443,6 +444,45 @@ void main() {
     expect(provider.events.items.map((row) => row.id), ['event-a', 'event-b']);
     expect(provider.events.nextCursor, 'events-b');
     expect(api.isSessionOfAccount(_accountA), isTrue);
+  });
+
+  test('global, Community and foreground refresh replace both first pages once',
+      () async {
+    final refresh = AppRefreshProvider();
+    provider.bindToRefresh(refresh);
+    provider.bindToRefresh(refresh);
+    int posts = 0;
+    int events = 0;
+    api.setHttpClient(MockClient((request) async {
+      expect(request.url.queryParameters.containsKey('cursor'), isFalse);
+      if (request.url.path == _postsPath) {
+        return _page('data', [_post('post-${++posts}')]);
+      }
+      expect(request.url.path, _eventsPath);
+      return _page('events', [_event('event-${++events}')]);
+    }));
+    Future<void> check(int count) async {
+      await _when(
+          provider,
+          () =>
+              provider.posts.items.singleOrNull?.id == 'post-$count' &&
+              provider.events.items.singleOrNull?.id == 'event-$count');
+      expect((posts, events), (count, count));
+    }
+
+    api.setAuthTokenForTesting(_walletlessJwt(_accountA));
+    await check(1);
+    refresh.triggerAll();
+    await check(2);
+    refresh.triggerCommunity();
+    await check(3);
+    refresh.setAppForeground(false);
+    refresh.setAppForeground(true);
+    refresh.triggerForegroundRefresh();
+    await check(4);
+    refresh.triggerPortfolio();
+    await Future<void>.delayed(Duration.zero);
+    expect((posts, events), (4, 4));
   });
 
   test('institution Follow uses the private edge and refreshes both streams',
