@@ -970,6 +970,8 @@ class _EventDetailsCard extends StatelessWidget {
             icon: Icons.event_available_outlined,
             label: _labelForStatus(l10n, event.status)),
     ];
+    final ordinaryPublicVenue = event.isPublished &&
+        (location.isNotEmpty || mapAction != null || institutionId != null);
     final ordinaryMetadata = DetailMetadataBlock(
       items: [
         if (dateRange.isNotEmpty)
@@ -979,13 +981,31 @@ class _EventDetailsCard extends StatelessWidget {
             icon: Icons.schedule,
             label: l10n.eventDetailScheduleTimeZone(scheduleZone.name),
           ),
-        if (location.isNotEmpty)
+        if (location.isNotEmpty && !ordinaryPublicVenue)
           DetailMetaItem(
             icon: Icons.place_outlined,
             label: event.hasVerifiedVenue
                 ? l10n.eventDetailVerifiedVenue(location)
                 : location,
           ),
+      ],
+    );
+    final ordinaryOverview = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ordinaryMetadata,
+        if (ordinaryPublicVenue) ...[
+          const SizedBox(height: DetailSpacing.md),
+          _PublicEventPlaceRow(
+            name: placeName.isEmpty ? location : placeName,
+            address: placeAddress,
+            verified: event.hasVerifiedVenue,
+            mapAction: mapAction,
+            institutionId: institutionId,
+            projection: venueProjection,
+            itemId: event.id,
+          ),
+        ],
       ],
     );
     final publicOverview = Column(
@@ -1025,7 +1045,7 @@ class _EventDetailsCard extends StatelessWidget {
           DetailMetadataBlock(items: statusItems),
           const SizedBox(height: DetailSpacing.sm),
         ],
-        if (publicEntry) publicOverview else ordinaryMetadata,
+        if (publicEntry) publicOverview else ordinaryOverview,
         ProgrammeSourceCredit(credit: event.sourceAttribution),
         for (final source in venueSources)
           if (source.attributionLine.isNotEmpty)

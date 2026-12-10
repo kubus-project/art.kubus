@@ -152,6 +152,7 @@ import '../../widgets/search/kubus_search_controller.dart';
 import '../../widgets/search/kubus_search_result.dart';
 import '../../widgets/map/panels/kubus_detail_panel.dart';
 import '../../features/map/nearby/nearby_art_controller.dart';
+import '../../features/map/nearby/public_programme_viewport_loader.dart';
 import '../../widgets/map/nearby/kubus_nearby_art_panel.dart';
 import '../map_core/map_marker_interaction_controller.dart';
 import '../map_core/marker_visual_sync_coordinator.dart';
@@ -267,8 +268,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   late final MapDataCoordinator _mapDataCoordinator;
   late final NearbyArtController _nearbyArtController;
   List<PublicVenueProjection> _programmeVenues = const [];
-  GeoBounds? _programmeVenueBounds;
-  int _programmeVenueRequest = 0;
+  late final PublicProgrammeViewportLoader _programmeViewportLoader;
   late final MapMarkerLinkedSubjectCoordinator _linkedSubjectCoordinator;
   late final MapUiStateCoordinator _mapUiStateCoordinator;
   late final MapMarkerRenderCoordinator _renderCoordinator;
@@ -601,6 +601,14 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   @override
   void initState() {
     super.initState();
+    _programmeViewportLoader = PublicProgrammeViewportLoader(
+      fetch: BackendApiService().getPublicVenueProjectionsInBounds,
+      onLoading: () => _safeSetState(() => _programmeVenues = const []),
+      onLoaded: (venues) => _safeSetState(() => _programmeVenues = venues),
+      onFailure: (error) => AppConfig.debugPrint(
+        'DesktopMapScreen: nearby programme read failed: $error',
+      ),
+    );
     final fallbackService = PublicFallbackService();
     _lastObservedIpfsFallbackMode = fallbackService.isIpfsFallbackMode;
     fallbackService.addListener(_handlePublicFallbackModeChanged);
@@ -1641,13 +1649,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
   Future<void> _loadProgrammeVenuesForViewport() async {
     final bounds = await _getVisibleGeoBounds();
-    if (!mounted || bounds == null || bounds == _programmeVenueBounds) return;
-    final request = ++_programmeVenueRequest;
-    _programmeVenueBounds = bounds;
-    final venues =
-        await BackendApiService().getPublicVenueProjectionsInBounds(bounds);
-    if (!mounted || request != _programmeVenueRequest) return;
-    _safeSetState(() => _programmeVenues = venues);
+    if (!mounted || bounds == null) return;
+    await _programmeViewportLoader.load(bounds);
   }
 
   void _closeNearbyArtPanel() {

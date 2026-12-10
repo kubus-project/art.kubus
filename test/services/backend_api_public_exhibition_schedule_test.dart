@@ -129,4 +129,16 @@ void main() {
         .getPublicVenueProjectionsInBounds(GeoBounds.world);
     expect(observed.url.queryParameters['limit'], '200');
   });
+
+  test('viewport read surfaces temporary HTTP failures for caller retry',
+      () async {
+    BackendApiService().setHttpClient(MockClient((_) async =>
+        http.Response('{"error":"temporarily unavailable"}', 503)));
+    await expectLater(
+      BackendApiService().getPublicVenueProjectionsInBounds(
+        const GeoBounds(south: 45.9, west: 14.3, north: 46.2, east: 14.7),
+      ),
+      throwsA(isA<BackendApiRequestException>()),
+    );
+  });
 }

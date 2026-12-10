@@ -715,6 +715,72 @@ void main() {
     expect(find.text(_credit), findsNothing);
   });
 
+  testWidgets(
+      'programme-menu event detail keeps public venue and map actions outside editorial presentation',
+      (tester) async {
+    const eventId = '33333333-3333-4333-8333-333333333333';
+    const institutionId = '22222222-2222-4222-8222-222222222222';
+    const markerId = '11111111-1111-4111-8111-111111111111';
+    final event = <String, Object?>{
+      ..._event,
+      'id': eventId,
+      'venue': <String, Object?>{..._venue, 'id': institutionId},
+      'locationProvenance': <String, Object?>{
+        ...(_event['locationProvenance'] as Map<String, Object?>),
+        'institutionId': institutionId,
+      },
+    };
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/public-map/venues') {
+        return _jsonResponse({
+          'success': true,
+          'data': {
+            'venues': [
+              {
+                'markerId': markerId,
+                'institutionId': institutionId,
+                'name': 'Test Museum',
+                'lat': 46.05,
+                'lng': 14.5,
+                'items': [
+                  {'id': eventId, 'type': 'event', 'title': _title},
+                ],
+              },
+            ],
+          },
+        });
+      }
+      if (request.url.path == '/api/events/$eventId') {
+        return _jsonResponse({
+          'success': true,
+          'data': {'event': event}
+        });
+      }
+      if (request.url.path == '/api/events/$eventId/exhibitions') {
+        return _jsonResponse({
+          'success': true,
+          'data': {'exhibitions': []}
+        });
+      }
+      return _jsonResponse({'success': true, 'data': <String, Object?>{}});
+    }));
+
+    final initial = KubusEvent.fromJson(event);
+    await pumpProductSurface(
+      tester,
+      size: const Size(390, 844),
+      locale: const Locale('en'),
+      child: EventDetailScreen(eventId: eventId, initialEvent: initial),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<EventDetailScreen>(_detail).programmePresentation,
+        isFalse);
+    expect(find.byKey(const ValueKey<String>('event-open-institution')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-venue-map-event')),
+        findsOneWidget);
+  });
+
   for (final (language, label, startsAt, hasTime) in [
     for (final language in ['en', 'sl']) ...[
       (language, 'date-only', '2026-12-18', false),
