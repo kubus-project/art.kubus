@@ -34719,6 +34719,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove this model and any uploaded parts from the private draft?'**
   String get spatialDraftUploadRemoveBody;
+
+  /// New work action shown as the first tile in the studio gallery.
+  ///
+  /// In en, this message translates to:
+  /// **'New work'**
+  String get artistStudioNewWorkLabel;
 }
 
 class _AppLocalizationsDelegate

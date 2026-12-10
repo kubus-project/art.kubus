@@ -3,9 +3,10 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/dashboard/kubus_dashboard_chrome.dart';
-import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/empty_state_card.dart';
 import 'package:art_kubus/widgets/common/kubus_screen_header.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/avatar_widget.dart';
 import '../../onboarding/web3/web3_onboarding.dart';
 import '../../onboarding/web3/onboarding_data.dart';
 import 'artist_portfolio_screen.dart';
@@ -20,7 +21,6 @@ import '../../../providers/account_verification_provider.dart';
 import '../../../providers/web3provider.dart';
 import '../../../models/account_verification.dart';
 import '../../../models/promotion.dart';
-import '../../../models/user_persona.dart';
 import '../../../utils/app_color_utils.dart';
 import '../../../utils/wallet_utils.dart';
 import '../../../utils/kubus_color_roles.dart';
@@ -30,6 +30,17 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/verification/artist_verification_panel.dart';
 import '../../../widgets/promotion/promotion_builder_sheet.dart';
 import '../../../widgets/topbar_icon.dart';
+
+@visibleForTesting
+List<int> artistStudioTabPageIndexes({
+  required bool phoneComposition,
+  required bool exhibitionsEnabled,
+}) =>
+    <int>[
+      0,
+      if (exhibitionsEnabled) 2,
+      exhibitionsEnabled ? 3 : 2,
+    ];
 
 /// Why profile promotion is unavailable, or null. Promotion is a paid action
 /// keyed to the wallet, so a wallet is required for THAT action only; the
@@ -54,6 +65,7 @@ class ArtistStudio extends StatefulWidget {
   final ValueChanged<int>? onTabChanged;
   final bool showVerificationCard;
   final bool embedded;
+  final bool desktopGalleryComposition;
 
   const ArtistStudio({
     super.key,
@@ -63,6 +75,7 @@ class ArtistStudio extends StatefulWidget {
     this.onTabChanged,
     this.showVerificationCard = true,
     this.embedded = false,
+    this.desktopGalleryComposition = false,
   });
 
   @override
@@ -71,26 +84,12 @@ class ArtistStudio extends StatefulWidget {
 
 class _ArtistStudioState extends State<ArtistStudio> {
   int _selectedIndex = 0;
-  bool _hasSetInitialTabByPersona = false;
+  final ScrollController _studioScrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
     _checkOnboarding();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final persona = context.watch<ProfileProvider>().userPersona;
-    if (!_hasSetInitialTabByPersona && persona != null) {
-      final desiredIndex = persona == UserPersona.creator ? 1 : 0;
-      if (_selectedIndex != desiredIndex) {
-        _selectedIndex = desiredIndex;
-        widget.onTabChanged?.call(desiredIndex);
-      }
-      _hasSetInitialTabByPersona = true;
-    }
   }
 
   Future<void> _checkOnboarding() async {
@@ -99,6 +98,12 @@ class _ArtistStudioState extends State<ArtistStudio> {
         _showOnboarding();
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _studioScrollController.dispose();
+    super.dispose();
   }
 
   void _showOnboarding() {
@@ -150,22 +155,32 @@ class _ArtistStudioState extends State<ArtistStudio> {
     // Build pages list - Exhibitions tab is optional based on feature flag
     final exhibitionsEnabled = AppConfig.isFeatureEnabled('exhibitions');
     final walletAddress = _resolveWalletAddress(listen: true);
+    final phoneComposition =
+        (MediaQuery.maybeOf(context)?.size.width ?? double.infinity) < 760;
     final header = Column(
       children: [
-        _buildStudioHeader(
-          canSelfServeArtistPromotion: canSelfServeArtistPromotion,
-        ),
+        if (!widget.desktopGalleryComposition)
+          _buildStudioHeader(
+            canSelfServeArtistPromotion: canSelfServeArtistPromotion,
+            phoneComposition: phoneComposition,
+          ),
         if (widget.showVerificationCard && !isApprovedArtist)
           const ArtistVerificationPanel(),
-        _buildNavigationTabs(isApprovedArtist),
+        _buildNavigationTabs(isApprovedArtist,
+            phoneComposition: phoneComposition),
       ],
     );
     final pages = <Widget>[
       ArtistPortfolioScreen(
         walletAddress: walletAddress,
-        onCreateRequested: () => _setSelectedIndex(1),
+        onCreateRequested: _openCreateFromGallery,
+        phoneStudioComposition: phoneComposition,
+        desktopGalleryComposition: widget.desktopGalleryComposition,
+        showNewWorkTile: true,
+        exhibitionsEnabled: exhibitionsEnabled,
       ),
       ArtistStudioCreateScreen(
+        exhibitionsEnabled: exhibitionsEnabled,
         onArtworkCreated: () => _setSelectedIndex(0),
         onCollectionCreated: () => _setSelectedIndex(0),
         onOpenArtworkCreator: widget.onOpenArtworkCreator,
@@ -250,9 +265,9 @@ class _ArtistStudioState extends State<ArtistStudio> {
       body: page is ExhibitionListScreen
           ? page
           : NestedScrollView(
-              headerSliverBuilder: (_, __) => [
-                SliverToBoxAdapter(child: header),
-              ],
+              controller: _studioScrollController,
+              headerSliverBuilder: (_, __) =>
+                  [SliverToBoxAdapter(child: header)],
               body: page,
             ),
     );
@@ -260,56 +275,212 @@ class _ArtistStudioState extends State<ArtistStudio> {
 
   Widget _buildStudioHeader({
     required bool canSelfServeArtistPromotion,
+    required bool phoneComposition,
   }) {
     final l10n = AppLocalizations.of(context)!;
-    // Practice leads; paid promotion is a quiet secondary action.
-    return KubusDashboardHeader(
-      notion: l10n.studioNotionPractice,
-      accent: KubusColorRoles.of(context).web3ArtistStudioAccent,
-      glyph: Icons.palette_outlined,
-      title: l10n.artistStudioTitle,
-      lede: l10n.artistStudioHeaderSubtitle,
-      actions: [
-        if (canSelfServeArtistPromotion)
-          KubusButton(
-            onPressed: _openProfilePromotionFlow,
-            icon: Icons.campaign_outlined,
-            label: l10n.artistStudioPromoteProfile,
-            variant: KubusButtonVariant.quiet,
-          ),
-      ],
+    final scheme = Theme.of(context).colorScheme;
+    final artist = context.watch<ProfileProvider>().currentUser;
+    final stop = Theme.of(context).brightness == Brightness.dark
+        ? KubusProductPalette.appMemberDark
+        : KubusProductPalette.appMemberLight;
+    final width = MediaQuery.sizeOf(context).width;
+    final sideInset = phoneComposition ? 21.0 : 34.0;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        sideInset,
+        phoneComposition ? 8 : 3,
+        sideInset,
+        phoneComposition ? 10 : 34,
+      ),
+      child: SizedBox(
+        height: phoneComposition ? 174 : 247,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Align(
+              alignment: Alignment.topLeft,
+              child: KubusSquareTitle(
+                title: 'Studio',
+                stopColor: stop,
+                fontSize: phoneComposition ? 64 : 96,
+                maxWidth: phoneComposition
+                    ? (width < 342 ? width - 42 : 300)
+                    : (width * .38).clamp(300, 520),
+                fallbackStyle: KubusTextStyles.sectionTitle.copyWith(
+                  color: scheme.onSurface,
+                ),
+              ),
+            ),
+            if (artist != null && artist.displayName.trim().isNotEmpty)
+              Positioned(
+                right: 0,
+                top: phoneComposition ? null : 161,
+                bottom: phoneComposition ? 0 : null,
+                width: phoneComposition
+                    ? (width < 246 ? width - 42 : 204)
+                    : (width * .22).clamp(204, 320),
+                height: 55,
+                child: Semantics(
+                  label: artist.displayName,
+                  child: Row(
+                    children: [
+                      AvatarWidget(
+                        wallet: artist.walletAddress,
+                        displayName: artist.displayName,
+                        avatarUrl: artist.avatar,
+                        radius: 27.5,
+                        cornerRadiusFactor: 0,
+                        fetchMissingAvatar: false,
+                        enableProfileNavigation: false,
+                        showStatusIndicator: false,
+                      ),
+                      const SizedBox(width: 13),
+                      Expanded(
+                        child: Text(
+                          artist.displayName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: KubusTextStyles.detailCardTitle.copyWith(
+                            color: scheme.onSurface,
+                            fontSize: 21,
+                            height: 1.2,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (widget.embedded && canSelfServeArtistPromotion)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: TopBarIcon(
+                  icon: Icon(Icons.campaign_outlined, color: scheme.onSurface),
+                  tooltip: l10n.artistStudioPromoteTooltip,
+                  onPressed: _openProfilePromotionFlow,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildNavigationTabs(bool isApprovedArtist) {
+  Widget _buildNavigationTabs(
+    bool isApprovedArtist, {
+    required bool phoneComposition,
+  }) {
     final l10n = AppLocalizations.of(context)!;
     final exhibitionsEnabled = AppConfig.isFeatureEnabled('exhibitions');
+    final pageIndexes = artistStudioTabPageIndexes(
+      phoneComposition: phoneComposition,
+      exhibitionsEnabled: exhibitionsEnabled,
+    );
+    final tabs = <KubusDashboardTab>[
+      KubusDashboardTab(
+        label: l10n.artistStudioTabGallery,
+        icon: Icons.collections_outlined,
+      ),
+      if (exhibitionsEnabled)
+        KubusDashboardTab(
+          label: l10n.artistStudioTabExhibitions,
+          icon: AppColorUtils.exhibitionIcon,
+        ),
+      KubusDashboardTab(
+        label: l10n.artistStudioTabAnalytics,
+        icon: Icons.analytics_outlined,
+      ),
+    ];
+    final selectedTabIndex = pageIndexes.indexOf(_selectedIndex);
+    if (_selectedIndex == 1) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: phoneComposition ? 21 : 0),
+        child: SizedBox(
+          width: double.infinity,
+          height: 44,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('studio-create-return'),
+              onPressed: () => _setSelectedIndex(0),
+              icon: const Icon(Icons.arrow_back),
+              label: Text(l10n.artistStudioTabGallery),
+            ),
+          ),
+        ),
+      );
+    }
+    if (phoneComposition) {
+      final roles = KubusColorRoles.of(context);
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 21),
+        child: SizedBox(
+          width: double.infinity,
+          height: 44,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var index = 0; index < tabs.length; index++) ...[
+                  if (index > 0) const SizedBox(width: 21),
+                  Semantics(
+                    button: true,
+                    selected: selectedTabIndex == index,
+                    enabled: isApprovedArtist,
+                    label: tabs[index].label,
+                    child: InkWell(
+                      onTap: isApprovedArtist
+                          ? () => _setSelectedIndex(pageIndexes[index])
+                          : () =>
+                              ScaffoldMessenger.of(context).showKubusSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    l10n.artistStudioUnlocksAfterDaoApprovalToast,
+                                  ),
+                                ),
+                              ),
+                      child: Container(
+                        height: 44,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: selectedTabIndex == index ? 13 : 0,
+                        ),
+                        alignment: Alignment.center,
+                        color: selectedTabIndex == index
+                            ? roles.foreground
+                            : Colors.transparent,
+                        child: Text(
+                          tabs[index].label,
+                          style: TextStyle(
+                            fontFamily: 'Sofia Sans',
+                            fontSize: 17,
+                            fontWeight: selectedTabIndex == index
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                            color: selectedTabIndex == index
+                                ? roles.ground
+                                : roles.foregroundMuted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return KubusDashboardTabs(
-      selectedIndex: _selectedIndex,
+      selectedIndex: selectedTabIndex,
       enabled: isApprovedArtist,
-      onSelected: _setSelectedIndex,
+      onSelected: (index) => _setSelectedIndex(pageIndexes[index]),
       onLockedTap: () => ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.artistStudioUnlocksAfterDaoApprovalToast)),
       ),
-      tabs: [
-        KubusDashboardTab(
-          label: l10n.artistStudioTabGallery,
-          icon: Icons.collections_outlined,
-        ),
-        KubusDashboardTab(
-          label: l10n.artistStudioTabCreate,
-          icon: Icons.add_circle_outline,
-        ),
-        if (exhibitionsEnabled)
-          KubusDashboardTab(
-            label: l10n.artistStudioTabExhibitions,
-            icon: AppColorUtils.exhibitionIcon,
-          ),
-        KubusDashboardTab(
-          label: l10n.artistStudioTabAnalytics,
-          icon: Icons.analytics_outlined,
-        ),
-      ],
+      tabs: tabs,
     );
   }
 
@@ -317,6 +488,13 @@ class _ArtistStudioState extends State<ArtistStudio> {
     if (_selectedIndex == index) return;
     setState(() => _selectedIndex = index);
     widget.onTabChanged?.call(index);
+  }
+
+  void _openCreateFromGallery() {
+    if (_studioScrollController.hasClients) {
+      _studioScrollController.jumpTo(0);
+    }
+    _setSelectedIndex(1);
   }
 
   Widget _buildLockedContent({
