@@ -98,6 +98,7 @@ class _InstitutionProgrammeState extends State<InstitutionProgramme> {
                       builder: (_) => EventDetailScreen(
                         eventId: event.id,
                         initialEvent: event,
+                        programmePresentation: true,
                       ),
                     ),
                   ),
