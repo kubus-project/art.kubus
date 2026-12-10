@@ -49,8 +49,8 @@ function storeTransform(path, source) {
       );
       return replaceOnce(
         output,
-        /<string>Use Face ID to unlock the app and reveal your recovery phrase securely\.<\/string>/,
-        '<string>Use Face ID to unlock the app.</string>',
+        /(<key>NSFaceIDUsageDescription<\/key>\r?\n[\t ]*)<string>Use Face ID to unlock the app and confirm it's you when changing security settings or using recovery options\.<\/string>/,
+        '$1<string>Use Face ID to unlock the app.</string>',
         `${path} NSFaceIDUsageDescription`,
       );
     }
