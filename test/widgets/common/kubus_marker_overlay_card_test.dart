@@ -6,6 +6,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/services/storage_config.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/media_failure_registry.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
@@ -99,6 +100,45 @@ void main() {
     await _imageServer.close(force: true);
   });
 
+  testWidgets('approved map card aligns the cover, title and pager at 348px',
+      (tester) async {
+    await tester.pumpWidget(_wrap(SizedBox(
+      width: 348,
+      child: KubusMarkerOverlayCard(
+        marker: _marker(),
+        artwork: _artwork(),
+        baseColor: Colors.teal,
+        displayTitle: 'Cyanometer',
+        linkedSubjectTypeLabel: 'Installation',
+        description: 'A column that measures the blue of the sky.',
+        canPresentExhibition: false,
+        stackCount: 3,
+        onNextStacked: () {},
+        onPreviousStacked: () {},
+        onClose: () {},
+        onPrimaryAction: () {},
+        primaryActionIcon: Icons.view_in_ar,
+        primaryActionLabel: 'View in AR',
+        maxHeight: 420,
+      ),
+    )));
+    await tester.pumpAndSettle();
+
+    Rect box(String key) => tester.getRect(find.byKey(ValueKey(key)));
+    final card = box('marker_overlay_card_surface');
+    expect(card.size, const Size(348, 288));
+    expect(box('marker_overlay_media').shift(-card.topLeft),
+        const Rect.fromLTWH(13, -34, 104, 134));
+    expect(box('marker_overlay_title_group').topLeft - card.topLeft,
+        const Offset(133, 13));
+    expect(tester.getRect(find.text('Cyanometer')).top - card.top, 42);
+    expect(box('marker_overlay_pager').shift(-card.topLeft),
+        const Rect.fromLTWH(5, 227, 123, 48));
+    expect(box('marker_overlay_primary_action').shift(-card.topLeft),
+        const Rect.fromLTWH(133, 227, 202, 48));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'full marker card keeps artist, quick actions, and stack controls accessible',
     (tester) async {
@@ -187,6 +227,44 @@ void main() {
     },
   );
 
+  testWidgets('marker card uses the approved square offset block',
+      (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        SizedBox(
+          width: 320,
+          child: KubusMarkerOverlayCard(
+            marker: _marker(),
+            baseColor: Colors.teal,
+            displayTitle: 'Open studio: city light',
+            canPresentExhibition: false,
+            linkedSubjectTypeLabel: 'Event',
+            linkedSubjectSubtitle: '12 December · 18:00–21:00',
+            placeText: 'Kino Šiška · Ljubljana',
+            description: 'A public evening exhibition in the main hall.',
+            onClose: () {},
+            onPrimaryAction: () {},
+            primaryActionIcon: Icons.arrow_forward,
+            primaryActionLabel: 'View details',
+            offsetBlockExtent: 8,
+            maxWidth: 320,
+            maxHeight: 460,
+          ),
+        ),
+      ),
+    );
+
+    final block = tester.widget<ColoredBox>(
+      find.byKey(const ValueKey<String>('marker_overlay_offset_block')),
+    );
+    expect(block.color, KubusProductPalette.offsetBlockLight);
+    expect(find.text('Open studio: city light'), findsOneWidget);
+    expect(find.text('Kino Šiška · Ljubljana'), findsOneWidget);
+    expect(find.text('12 December · 18:00–21:00'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
+    expect(find.text('View details'), findsOneWidget);
+  });
+
   testWidgets('full mobile card supports large accessibility text',
       (tester) async {
     final marker = _marker();
@@ -233,6 +311,76 @@ void main() {
       greaterThanOrEqualTo(44),
     );
   });
+
+  testWidgets(
+    'selected marker stays within phone and desktop slots at large text while media loads',
+    (tester) async {
+      for (final scenario
+          in <({Size viewport, double slotWidth, double slotHeight})>[
+        (viewport: const Size(390, 844), slotWidth: 340, slotHeight: 420),
+        (viewport: const Size(1440, 900), slotWidth: 360, slotHeight: 520),
+      ]) {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = scenario.viewport;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          _wrap(
+            MediaQuery(
+              data: MediaQueryData(
+                size: scenario.viewport,
+                textScaler: const TextScaler.linear(1.7),
+              ),
+              child: SizedBox(
+                width: scenario.slotWidth,
+                child: KubusMarkerOverlayCard(
+                  marker: _marker(),
+                  artwork: _artwork(),
+                  baseColor: Colors.teal,
+                  displayTitle: 'Selected artwork with a longer title',
+                  canPresentExhibition: false,
+                  description:
+                      'A preview that remains secondary to the title and actions.',
+                  onClose: () {},
+                  onPrimaryAction: () {},
+                  primaryActionIcon: Icons.arrow_forward,
+                  primaryActionLabel: 'View details',
+                  maxWidth: scenario.slotWidth,
+                  maxHeight: scenario.slotHeight,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // The local HTTP fixture may still be loading at this frame; geometry
+        // must already fit before the cover resolves.
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        final card = tester.getRect(
+          find.byKey(const ValueKey<String>('marker_overlay_card_surface')),
+        );
+        expect(card.width, lessThanOrEqualTo(scenario.slotWidth));
+        expect(card.height, lessThanOrEqualTo(scenario.slotHeight));
+        final primary = tester.getRect(
+          find.byKey(const ValueKey<String>('marker_overlay_primary_action')),
+        );
+        expect(primary.bottom, lessThanOrEqualTo(card.bottom));
+        expect(primary.height, greaterThanOrEqualTo(44));
+        expect(find.byTooltip('Close'), findsOneWidget);
+
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final resolvedCard = tester.getRect(
+          find.byKey(const ValueKey<String>('marker_overlay_card_surface')),
+        );
+        expect(resolvedCard.right, lessThanOrEqualTo(scenario.viewport.width));
+        expect(
+            resolvedCard.bottom, lessThanOrEqualTo(scenario.viewport.height));
+        expect(find.text('View details'), findsOneWidget);
+      }
+    },
+  );
 
   testWidgets('marker card credits the artwork image instead of marker media',
       (tester) async {
@@ -387,7 +535,7 @@ void main() {
       // The floating quick card must never scroll internally; the composition
       // shrinks deliberately instead.
       expect(find.byType(SingleChildScrollView), findsNothing);
-      expect(find.byType(GlassSurface), findsWidgets);
+      expect(find.byType(GlassSurface), findsNothing);
 
       final imageWidget = tester.widget<KubusCachedImage>(
         find.byType(KubusCachedImage),
@@ -860,7 +1008,6 @@ void main() {
     );
 
     expect(find.text('1.2 km'), findsOneWidget);
-    expect(find.byIcon(Icons.near_me), findsOneWidget);
   });
 
   testWidgets(
@@ -942,12 +1089,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final text = tester.widget<Text>(find.text('More info'));
+      final label = find.text('More info');
+      final text = tester.widget<Text>(label);
+      expect(text.style?.color,
+          Theme.of(tester.element(label)).colorScheme.surface);
       return text.style?.color;
     }
 
-    expect(await pumpAndReadColor(ThemeMode.light), Colors.black);
-    expect(await pumpAndReadColor(ThemeMode.dark), Colors.white);
+    final light = (await pumpAndReadColor(ThemeMode.light))!;
+    final dark = (await pumpAndReadColor(ThemeMode.dark))!;
+    expect(light.computeLuminance(), greaterThan(dark.computeLuminance()));
   });
 
   testWidgets(

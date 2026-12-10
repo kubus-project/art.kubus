@@ -32,8 +32,8 @@ void main() {
         isDesktop: true,
       );
 
-      expect(mobile.width, inInclusiveRange(272, 336));
-      expect(desktop.width, inInclusiveRange(272, 336));
+      expect(mobile.width, 348);
+      expect(desktop.width, 348);
       expect(mobile.maxHeight, greaterThanOrEqualTo(280));
       expect(desktop.maxHeight, greaterThanOrEqualTo(280));
       expect(mobile.compact, isTrue);

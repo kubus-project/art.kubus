@@ -1,0 +1,1265 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ui' show SemanticsAction;
+
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/event.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/events_provider.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import 'package:art_kubus/screens/events/event_detail_screen.dart';
+import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
+import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
+import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
+import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+
+import '../../support/product_surface_harness.dart';
+
+const _title = 'Museum evening';
+const _sourceUrl = 'https://museum.example/programme/evening';
+const _credit = 'Data © OpenStreetMap contributors (ODbL)';
+const _venue = {
+  'id': 'venue-1',
+  'name': 'Test Museum',
+  'publicUrl': 'https://museum.example/',
+  'city': null,
+  'country': null,
+};
+const _event = {
+  'id': 'event-1',
+  'title': _title,
+  'status': 'published',
+  'scheduleStatus': 'scheduled',
+  'startsAt': '2026-12-17T23:30:00.000Z',
+  'endsAt': null,
+  'lat': 46.0499424,
+  'lng': 14.5198192,
+  'timeZone': 'Europe/Ljubljana',
+  'venue': _venue,
+  'sourceAttribution': {'label': 'museum.example', 'sourceUrl': _sourceUrl},
+  'locationProvenance': {
+    'kind': 'verified_venue',
+    'institutionId': 'venue-1',
+    'dataSources': [
+      {
+        'id': 'osm',
+        'attributionLine': _credit,
+        'license': 'ODbL-1.0',
+        'licenseUrl': 'https://opendatacommons.org/licenses/odbl/1-0/',
+        'copyrightUrl': 'https://www.openstreetmap.org/copyright',
+        'exportUrl': '/api/open-data/institutions-odbl.geojson',
+        'fields': ['coordinates'],
+      },
+    ],
+  },
+};
+
+class _RecordingLauncher extends UrlLauncherPlatform {
+  final launches = <(String, PreferredLaunchMode)>[];
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    launches.add((url, options.mode));
+    return true;
+  }
+}
+
+class _RecordingCalendarShare extends SharePlatform {
+  final calls = <ShareParams>[];
+
+  @override
+  Future<ShareResult> share(ShareParams params) async {
+    calls.add(params);
+    return const ShareResult('calendar', ShareResultStatus.success);
+  }
+}
+
+const _programme = Scaffold(
+  body: InstitutionProgramme(institutionId: 'venue-1'),
+);
+final _detail = find.byType(EventDetailScreen);
+final _programmeRow =
+    find.byKey(const ValueKey<String>('institution-programme-event-event-1'));
+
+http.Response _jsonResponse(Map<String, Object?> body, [int status = 200]) =>
+    http.Response(jsonEncode(body), status,
+        headers: {'content-type': 'application/json'});
+
+List<Uri> _installProgrammeFixture(
+  Map<String, Object?> event, {
+  Future<http.Response>? detailResponse,
+  List<Future<http.Response>>? eventDetailResponses,
+  Future<http.Response>? otherDetailResponse,
+  List<Map<String, Object?>> linkedExhibitions = const [],
+  List<Map<String, Object?>> ownExhibitions = const [],
+}) {
+  FlutterSecureStorage.setMockInitialValues(<String, String>{});
+  final requests = <Uri>[];
+  BackendApiService().setHttpClient(MockClient((request) async {
+    requests.add(request.url);
+    if (request.url.path == '/api/events/event-1' &&
+        eventDetailResponses?.isNotEmpty == true) {
+      return eventDetailResponses!.removeAt(0);
+    }
+    if (request.url.path == '/api/events/event-1' && detailResponse != null) {
+      return detailResponse;
+    }
+    if (request.url.path == '/api/events/other' &&
+        otherDetailResponse != null) {
+      return otherDetailResponse;
+    }
+    if (request.url.path == '/api/exhibitions' &&
+        request.url.queryParameters['mine'] == 'true' &&
+        request.headers['authorization']?.startsWith('Bearer ') != true) {
+      return _jsonResponse({'success': false, 'error': 'Unauthorized'}, 401);
+    }
+    return _jsonResponse(switch (request.url.path) {
+      '/api/institutions/venue-1/events' => {
+          'success': true,
+          'institution': _venue,
+          'events': [event],
+          'pagination': {'hasMore': false},
+        },
+      '/api/events/event-1' => {
+          'success': true,
+          'data': {'event': event},
+        },
+      '/api/events/event-1/exhibitions' => {
+          'success': true,
+          'data': {'exhibitions': linkedExhibitions},
+        },
+      '/api/exhibitions' when request.url.queryParameters['mine'] == 'true' => {
+          'success': true,
+          'data': {'exhibitions': ownExhibitions},
+        },
+      '/api/events/event-1/poap' => {
+          'success': true,
+          'data': {'eventId': 'event-1', 'poap': null},
+        },
+      '/api/collab/events/event-1/members' => {
+          'success': true,
+          'data': {'members': []},
+        },
+      _ => {'success': true, 'data': <String, Object?>{}},
+    });
+  }));
+  return requests;
+}
+
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  bool Function() ready,
+  String reason,
+) async {
+  for (var frame = 0; frame < 40 && !ready(); frame++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  expect(ready(), isTrue, reason: reason);
+}
+
+Future<void> _mountProgrammeOnPhone(
+  WidgetTester tester, {
+  Size size = const Size(390, 844),
+  Locale locale = const Locale('en'),
+  List<NavigatorObserver> navigatorObservers = const [],
+  UserProfile? signedInProfile,
+}) async {
+  final priorErrorHandler = FlutterError.onError;
+  try {
+    expect(
+      await pumpProductSurface(
+        tester,
+        size: size,
+        locale: locale,
+        child: _programme,
+        navigatorObservers: navigatorObservers,
+        signedInProfile: signedInProfile,
+      ),
+      isEmpty,
+    );
+  } finally {
+    FlutterError.onError = priorErrorHandler;
+  }
+}
+
+Future<void> _openProgrammeDetail(
+  WidgetTester tester, {
+  bool requireHydration = true,
+}) async {
+  await _pumpUntil(tester, () => _programmeRow.evaluate().length == 1,
+      'The institution programme did not render the event');
+  await tester.tap(_programmeRow);
+  await _pumpUntil(tester, () {
+    final context = _detail.evaluate().singleOrNull;
+    if (context == null) return false;
+    final route = ModalRoute.of(context);
+    return route?.isCurrent == true &&
+        route?.animation?.isCompleted == true &&
+        (!requireHydration ||
+            context.read<EventsProvider>().isEventDetailHydrated('event-1'));
+  }, 'The programme did not open a settled event detail route');
+  await tester.pump();
+}
+
+void main() {
+  late SharePlatform originalSharePlatform;
+  final calendarShare = _RecordingCalendarShare();
+  setUpAll(() {
+    originalSharePlatform = SharePlatform.instance;
+    SharePlatform.instance = calendarShare;
+  });
+  tearDownAll(() => SharePlatform.instance = originalSharePlatform);
+  setUp(() {
+    calendarShare.calls.clear();
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    BackendApiService()
+        .resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+  });
+  tearDown(() {
+    BackendApiService().resetCredentialStoreForTesting();
+    BackendApiService().setHttpClient(createPlatformHttpClient());
+  });
+
+  test('ordinary event decoder preserves supplied metadata through copying',
+      () {
+    final event = KubusEvent.fromJson(_event);
+    final copied = KubusEvent.fromJson(event.copyWith(title: 'New').toJson());
+    expect(copied.sourceAttribution?.sourceUrl, Uri.parse(_sourceUrl));
+    expect(copied.timeZone, 'Europe/Ljubljana');
+    expect(copied.scheduleStatus, 'scheduled');
+    expect(copied.status, 'published');
+    expect(copied.lat, 46.0499424);
+    expect(copied.lng, 14.5198192);
+    expect(copied.venue?.publicUrl, Uri.parse('https://museum.example/'));
+    expect(copied.hasVerifiedVenue, isTrue);
+    expect(
+        copied.locationProvenance?.dataSources.single.fields, ['coordinates']);
+    expect(copied.endsAt, isNull);
+  });
+
+  test('date-only event values remain date-only through serialization', () {
+    final event = KubusEvent.fromJson({
+      'id': 'date-only',
+      'title': 'All day',
+      'startsAt': '2026-12-17',
+      'endsAt': '2026-12-18',
+    });
+    expect(event.startsAtHasTime, isFalse);
+    expect(event.endsAtHasTime, isFalse);
+    expect(event.toJson()['startsAt'], '2026-12-17');
+    expect(event.toJson()['endsAt'], '2026-12-18');
+    expect(KubusEvent.fromJson(event.toJson()).startsAtHasTime, isFalse);
+    final midnight = KubusEvent.fromJson({
+      'id': 'midnight',
+      'title': 'Midnight',
+      'startsAt': '2026-12-17T00:00:00Z',
+    });
+    expect(midnight.startsAtHasTime, isTrue);
+    final midnightRoundTrip = KubusEvent.fromJson(midnight.toJson());
+    expect(midnightRoundTrip.startsAtHasTime, isTrue);
+    expect(midnightRoundTrip.startsAt, DateTime.utc(2026, 12, 17));
+    expect(KubusEvent.fromJson(event.toJson()).endsAtHasTime, isFalse);
+    final renamed = KubusEvent.fromJson({
+      'id': event.id,
+      'title': 'Updated programme',
+    }).mergePublicSummary(event);
+    expect(renamed.startsAtHasTime, isFalse);
+    expect(renamed.endsAtHasTime, isFalse);
+    final newTime = KubusEvent.fromJson({
+      'id': event.id,
+      'starts_at': '2026-12-17T00:00:00Z',
+    }).mergePublicSummary(renamed);
+    expect(newTime.startsAtHasTime, isTrue);
+    expect(newTime.endsAtHasTime, isFalse);
+  });
+
+  test('verified venue credit does not imply a missing licence', () {
+    final event = KubusEvent.fromJson({
+      'venue': _venue,
+      'locationProvenance': {
+        'kind': 'verified_venue',
+        'institutionId': 'venue-1',
+        'dataSources': [
+          {
+            'id': 'osm',
+            'attribution': '© OpenStreetMap contributors',
+            'licenseUrl': 'javascript:alert(1)',
+            'fields': ['coordinates'],
+          },
+        ],
+      },
+    });
+    final copied = KubusEvent.fromJson(event.toJson());
+    final source = copied.locationProvenance!.dataSources.single;
+    expect(source.attributionLine, '© OpenStreetMap contributors');
+    expect(source.license, isNull);
+    expect(source.licenseUrl, isNull);
+  });
+
+  test(
+      'a sparse public revision preserves omitted detail and clears supplied nulls',
+      () {
+    final old = KubusEvent.fromJson({
+      ..._event,
+      'description': 'Detail-only notes',
+      'myRole': 'editor',
+      'host': {'id': 'host-1', 'displayName': 'Curator'},
+    });
+    final changed = KubusEvent.fromJson({
+      'id': old.id,
+      'title': 'A different date',
+      'starts_at': null,
+      'scheduleStatus': 'postponed',
+      'venue': null,
+      'locationProvenance': null,
+      'my_role': null,
+    }).mergePublicSummary(old);
+    expect(changed.title, 'A different date');
+    expect(changed.scheduleStatus, 'postponed');
+    expect(changed.startsAt, isNull);
+    expect(changed.venue, isNull);
+    expect(changed.locationProvenance, isNull);
+    expect(changed.sourceAttribution?.sourceUrl, Uri.parse(_sourceUrl));
+    expect(changed.description, 'Detail-only notes');
+    expect(changed.myRole, 'editor');
+    expect(changed.host?.displayName, 'Curator');
+  });
+
+  testWidgets('programme opens the singleton and links to the official source',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    final requests = <String>[];
+    final detailScreen = find.byType(EventDetailScreen);
+    final source = find.descendant(
+      of: detailScreen,
+      matching: find.text('Uradni vir · Museum programme'),
+    );
+    BackendApiService().setHttpClient(MockClient((request) async {
+      final path = request.url.path;
+      requests.add(path);
+      final body = switch (path) {
+        '/api/institutions/venue-1/events' => {
+            'success': true,
+            'institution': _venue,
+            'events': [
+              {..._event, 'scheduleStatus': 'postponed'}
+            ],
+            'pagination': {'hasMore': false},
+          },
+        '/api/events/event-1' => {
+            'success': true,
+            'data': {
+              'event': {
+                ..._event,
+                'scheduleStatus': 'cancelled',
+                'sourceAttribution': {
+                  'label': 'Museum programme',
+                  'sourceUrl': _sourceUrl,
+                  'datasetUrl': 'https://museum.example/dataset',
+                  'license': 'CC BY 4.0',
+                  'licenseUrl': 'https://museum.example/terms',
+                  'adaptation': 'Adapted to event facts',
+                },
+              },
+            },
+          },
+        '/api/events/event-1/exhibitions' => {
+            'success': true,
+            'data': {'exhibitions': []},
+          },
+        '/api/events/event-1/poap' => {
+            'success': true,
+            'data': {'eventId': 'event-1', 'poap': null},
+          },
+        '/api/collab/events/event-1/members' => {
+            'success': true,
+            'data': {'members': []},
+          },
+        _ => {'success': true, 'data': <String, dynamic>{}},
+      };
+      return http.Response(
+        jsonEncode(body),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }));
+    final originalLauncher = UrlLauncherPlatform.instance;
+    final launcher = _RecordingLauncher();
+    UrlLauncherPlatform.instance = launcher;
+    addTearDown(() => UrlLauncherPlatform.instance = originalLauncher);
+
+    final priorErrorHandler = FlutterError.onError;
+    late final List<String> errors;
+    try {
+      errors = await pumpProductSurface(
+        tester,
+        locale: const Locale('sl'),
+        child: const MediaQuery(
+          data: MediaQueryData(
+            size: Size(390, 844),
+            disableAnimations: true,
+          ),
+          child: Scaffold(
+            body: InstitutionProgramme(institutionId: 'venue-1'),
+          ),
+        ),
+      );
+      final date = DateFormat.MMMd('sl').format(DateTime(2026, 12, 18));
+      expect(find.text(date), findsOneWidget);
+      expect(find.text('Test Museum'), findsOneWidget);
+      expect(find.text('Prestavljen'), findsOneWidget);
+      await tester.tap(find.text(_title));
+      await tester.pump();
+
+      bool detailIsReady() {
+        final detail = detailScreen.evaluate().singleOrNull;
+        if (detail == null) return false;
+        final route = ModalRoute.of(detail);
+        final events = detail.read<EventsProvider>();
+        return route?.isCurrent == true &&
+            route?.animation?.isCompleted == true &&
+            events.isEventDetailHydrated('event-1') &&
+            source.evaluate().length == 1;
+      }
+
+      // Wait for the finite route transition and the singleton's source label.
+      for (var frame = 0; frame < 40 && !detailIsReady(); frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(detailIsReady(), isTrue,
+          reason: 'Event detail did not open and render its API source label '
+              'within 2 seconds. Requests: $requests');
+    } finally {
+      FlutterError.onError = priorErrorHandler;
+    }
+    expect(errors, isEmpty);
+    expect(
+      requests,
+      containsAllInOrder(
+          ['/api/institutions/venue-1/events', '/api/events/event-1']),
+    );
+    expect(
+        requests.where((path) => path == '/api/events/event-1'), hasLength(1));
+    expect(find.byType(KubusProductBackground), findsOneWidget);
+    expect(find.byType(AnimatedGradientBackground), findsNothing);
+    expect(find.byType(ListView), findsWidgets);
+    final l10n = AppLocalizations.of(tester.element(detailScreen))!;
+    expect(find.text(l10n.commonShare), findsOneWidget);
+    expect(find.text(l10n.commonSave), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey<String>('event-open-map')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-event-title')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-event-schedule')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-event-weekday')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-event-day-number')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-event-month')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-event-time-range')),
+        findsOneWidget);
+    expect(find.byType(ProgrammeCoverFallback), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey<String>('public-event-weekday')),
+          )
+          .data,
+      DateFormat.E('sl').format(DateTime(2026, 12, 18)),
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey<String>('public-event-day-number')),
+          )
+          .data,
+      DateFormat.d('sl').format(DateTime(2026, 12, 18)),
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey<String>('public-event-month')),
+          )
+          .data,
+      DateFormat.MMMM('sl').format(DateTime(2026, 12, 18)),
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey<String>('public-event-time-range')),
+          )
+          .data,
+      DateFormat.Hm('sl').format(DateTime(2026, 12, 18, 0, 30)),
+    );
+    expect(find.text(l10n.eventDetailScheduleTimeZone('Europe/Ljubljana')),
+        findsOneWidget);
+    expect(find.text('Odpovedan'), findsOneWidget);
+    expect(find.text(l10n.commonPublished), findsNothing);
+    expect(find.text('Preverjeno prizorišče · Test Museum'), findsOneWidget);
+    expect(find.text(_credit), findsOneWidget);
+    expect(find.text('ODbL-1.0'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Museum programme'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'CC BY 4.0'), findsOneWidget);
+    expect(
+        find.text('Podatki so prirejeni za prikaz dogodka.'), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: source,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.link == true,
+        ),
+      ),
+      findsOneWidget,
+    );
+    final detailScroll = find.descendant(
+      of: _detail,
+      matching: find.byType(Scrollable),
+    );
+    expect(detailScroll, findsWidgets);
+    await tester.drag(
+      find.byKey(const ValueKey<String>('public-event-title')),
+      const Offset(0, -700),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(source);
+    await tester.tap(source);
+    await tester.pump();
+    for (final label in ['Museum programme', 'CC BY 4.0']) {
+      final link = find.widgetWithText(TextButton, label);
+      await tester.ensureVisible(link);
+      await tester.tap(link);
+      await tester.pump();
+    }
+    expect(launcher.launches, [
+      (_sourceUrl, PreferredLaunchMode.externalApplication),
+      (
+        'https://museum.example/dataset',
+        PreferredLaunchMode.externalApplication
+      ),
+      ('https://museum.example/terms', PreferredLaunchMode.externalApplication),
+    ]);
+    await tester.tap(find.byTooltip(l10n.commonBack));
+    await tester.pumpAndSettle();
+    for (var frame = 0;
+        frame < 20 && find.byType(EventDetailScreen).evaluate().isNotEmpty;
+        frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byType(EventDetailScreen), findsNothing);
+    expect(find.byType(InstitutionProgramme), findsOneWidget);
+    expect(find.text('Odpovedan'), findsOneWidget);
+    expect(find.text('Prestavljen'), findsNothing);
+  });
+
+  testWidgets(
+      'programme detail keeps the image, long title, and actions at desktop dark reduced motion',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    final title =
+        'An unusually long event title that wraps naturally across the reading column';
+    final event = {
+      ..._event,
+      'title': title,
+      'coverUrl': 'https://museum.example/event-cover.jpg',
+      'endsAt': '2026-12-18T21:00:00.000Z',
+    };
+    BackendApiService().setHttpClient(MockClient((request) async {
+      final path = request.url.path;
+      final body = switch (path) {
+        '/api/institutions/venue-1/events' => {
+            'success': true,
+            'institution': _venue,
+            'events': [event],
+            'pagination': {'hasMore': false},
+          },
+        '/api/events/event-1' => {
+            'success': true,
+            'data': {'event': event},
+          },
+        '/api/events/event-1/exhibitions' => {
+            'success': true,
+            'data': {'exhibitions': []},
+          },
+        '/api/events/event-1/poap' => {
+            'success': true,
+            'data': {'eventId': 'event-1', 'poap': null},
+          },
+        '/api/collab/events/event-1/members' => {
+            'success': true,
+            'data': {'members': []},
+          },
+        _ => {'success': true, 'data': <String, dynamic>{}},
+      };
+      return http.Response(
+        jsonEncode(body),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }));
+
+    final originalReducedMotion =
+        tester.platformDispatcher.accessibilityFeatures.disableAnimations;
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final priorErrorHandler = FlutterError.onError;
+    try {
+      expect(
+        await pumpProductSurface(
+          tester,
+          size: const Size(1440, 900),
+          locale: const Locale('en'),
+          brightness: Brightness.dark,
+          textScale: 1.25,
+          child: _programme,
+        ),
+        isEmpty,
+      );
+    } finally {
+      FlutterError.onError = priorErrorHandler;
+    }
+    await _openProgrammeDetail(tester);
+    final detailScreen = _detail;
+    final titleFinder =
+        find.byKey(const ValueKey<String>('public-event-title'));
+    expect(titleFinder, findsOneWidget);
+    final titleWidget = tester.widget<Text>(titleFinder);
+    expect(titleWidget.data, title);
+    expect(titleWidget.maxLines, isNull);
+    expect(titleWidget.style?.fontFamily, 'Sofia Sans');
+    final detailContext = tester.element(detailScreen);
+    expect(Theme.of(detailContext).brightness, Brightness.dark);
+    expect(MediaQuery.disableAnimationsOf(detailContext), isTrue);
+    expect(find.byKey(const ValueKey<String>('public-event-schedule')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-event-place')),
+        findsOneWidget);
+    expect(
+        find.byKey(const ValueKey<String>('event-open-map')), findsOneWidget);
+    expect(find.text(AppLocalizations.of(detailContext)!.commonShare),
+        findsOneWidget);
+    expect(find.text(AppLocalizations.of(detailContext)!.commonSave),
+        findsOneWidget);
+    final cover = find.byKey(const ValueKey<String>('public-event-cover'));
+    expect(cover, findsOneWidget);
+    final cachedImage = tester.widget<KubusCachedImage>(
+      find.descendant(of: cover, matching: find.byType(KubusCachedImage)),
+    );
+    expect(cachedImage.fit, BoxFit.cover);
+    expect(cachedImage.placeholderBuilder, isNotNull);
+    expect(cachedImage.errorBuilder, isNotNull);
+    expect(tester.getSize(cover).width, greaterThan(0));
+    expect(tester.getSize(cover).height, greaterThan(0));
+    expect(
+      tester.getRect(cover).left,
+      lessThan(tester.getRect(titleFinder).left),
+    );
+    expect(find.text('Official source · museum.example'), findsOneWidget);
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    await tester.pump();
+    expect(MediaQuery.disableAnimationsOf(tester.element(_detail)),
+        originalReducedMotion);
+  });
+
+  testWidgets(
+      'manual coordinates without verified provenance have no map action',
+      (tester) async {
+    _installProgrammeFixture({
+      ..._event,
+      'venue': null,
+      'locationProvenance': null,
+    });
+    await _mountProgrammeOnPhone(tester);
+    await _openProgrammeDetail(tester);
+
+    final context = tester.element(_detail);
+    final l10n = AppLocalizations.of(context)!;
+    final map = find.byKey(const ValueKey<String>('event-open-map'));
+    expect(map, findsNothing);
+    expect(
+      find.text(l10n.commonOpenOnMap),
+      findsNothing,
+    );
+    expect(find.text('Test Museum'), findsNothing);
+    expect(find.text(_credit), findsNothing);
+  });
+
+  testWidgets(
+      'programme-menu event detail keeps public venue and map actions outside editorial presentation',
+      (tester) async {
+    const eventId = '33333333-3333-4333-8333-333333333333';
+    const institutionId = '22222222-2222-4222-8222-222222222222';
+    const markerId = '11111111-1111-4111-8111-111111111111';
+    final event = <String, Object?>{
+      ..._event,
+      'id': eventId,
+      'venue': <String, Object?>{..._venue, 'id': institutionId},
+      'locationProvenance': <String, Object?>{
+        ...(_event['locationProvenance'] as Map<String, Object?>),
+        'institutionId': institutionId,
+      },
+    };
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/public-map/venues') {
+        return _jsonResponse({
+          'success': true,
+          'data': {
+            'venues': [
+              {
+                'markerId': markerId,
+                'institutionId': institutionId,
+                'name': 'Test Museum',
+                'lat': 46.05,
+                'lng': 14.5,
+                'items': [
+                  {'id': eventId, 'type': 'event', 'title': _title},
+                ],
+              },
+            ],
+          },
+        });
+      }
+      if (request.url.path == '/api/events/$eventId') {
+        return _jsonResponse({
+          'success': true,
+          'data': {'event': event}
+        });
+      }
+      if (request.url.path == '/api/events/$eventId/exhibitions') {
+        return _jsonResponse({
+          'success': true,
+          'data': {'exhibitions': []}
+        });
+      }
+      return _jsonResponse({'success': true, 'data': <String, Object?>{}});
+    }));
+
+    final initial = KubusEvent.fromJson(event);
+    await pumpProductSurface(
+      tester,
+      size: const Size(390, 844),
+      locale: const Locale('en'),
+      child: EventDetailScreen(eventId: eventId, initialEvent: initial),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<EventDetailScreen>(_detail).programmePresentation,
+        isFalse);
+    expect(find.byKey(const ValueKey<String>('event-open-institution')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-venue-map-event')),
+        findsOneWidget);
+  });
+
+  for (final (language, label, startsAt, hasTime) in [
+    for (final language in ['en', 'sl']) ...[
+      (language, 'date-only', '2026-12-18', false),
+      (language, 'explicit midnight', '2026-12-17T23:00:00Z', true),
+    ],
+  ]) {
+    testWidgets(
+        'programme detail distinguishes $label on the same local day in $language',
+        (tester) async {
+      _installProgrammeFixture({
+        ..._event,
+        'startsAt': startsAt,
+        if (!hasTime) 'scheduleStatus': null,
+        if (!hasTime) 'sourceAttribution': {'label': 'Museum archive'},
+      });
+      await _mountProgrammeOnPhone(tester, locale: Locale(language));
+      await _openProgrammeDetail(tester);
+
+      final l10n = AppLocalizations.of(tester.element(_detail))!;
+      final date =
+          find.byKey(const ValueKey<String>('public-event-day-number'));
+      final time =
+          find.byKey(const ValueKey<String>('public-event-time-range'));
+      final zone =
+          find.text(l10n.eventDetailScheduleTimeZone('Europe/Ljubljana'));
+      expect(tester.widget<Text>(date).data,
+          DateFormat.d(language).format(DateTime(2026, 12, 18)));
+      expect(time, hasTime ? findsOneWidget : findsNothing);
+      expect(zone, hasTime ? findsOneWidget : findsNothing);
+      if (hasTime) expect(tester.widget<Text>(time).data, '00:00');
+      if (!hasTime) {
+        expect(find.text(l10n.eventScheduleStatus('scheduled')), findsNothing);
+        final label =
+            find.text(l10n.eventDetailOfficialSource('Museum archive'));
+        expect(label, findsOneWidget);
+        expect(
+            find.ancestor(
+                of: label,
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Semantics && widget.properties.link == true,
+                )),
+            findsNothing);
+      }
+    });
+  }
+
+  testWidgets('programme links exhibitions in the shared solid dialog',
+      (tester) async {
+    const linked = {'id': 'linked-1', 'title': 'Already linked exhibition'};
+    const candidate = {'id': 'candidate-1', 'title': 'Exhibition to link'};
+    final requests = _installProgrammeFixture(
+      {..._event, 'myRole': 'admin'},
+      linkedExhibitions: [linked],
+      ownExhibitions: [linked, candidate],
+    );
+    await _mountProgrammeOnPhone(
+      tester,
+      signedInProfile: UserProfile.fromJson({
+        'id': 'fixture-profile',
+        'userId': 'fixture-account',
+        'displayName': 'Exhibition curator',
+      }),
+    );
+    await _openProgrammeDetail(tester);
+
+    final l10n = AppLocalizations.of(tester.element(_detail))!;
+    final action = find.text(l10n.eventDetailLinkExhibition);
+    final detailScroll = find.descendant(
+      of: _detail,
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(action, 240,
+        scrollable: detailScroll.first, maxScrolls: 12);
+    final events = tester.element(_detail).read<EventsProvider>();
+    await _pumpUntil(
+        tester,
+        () => events.exhibitionsForEvent('event-1').isNotEmpty,
+        'The independent linked-exhibitions request did not settle.');
+    expect(
+      events.exhibitionsForEvent('event-1').map((exhibition) => exhibition.id),
+      [linked['id']],
+    );
+    final linkButton = find.byKey(
+      const ValueKey<String>('event-link-exhibitions'),
+    );
+    expect(linkButton, findsOneWidget);
+    tester.widget<OutlinedButton>(linkButton).onPressed!.call();
+    await tester.pump();
+    final dialog = find.byType(KubusAlertDialog);
+    await _pumpUntil(tester, () {
+      final context = dialog.evaluate().singleOrNull;
+      return context != null &&
+          ModalRoute.of(context)?.animation?.isCompleted == true;
+    }, 'The real link exhibitions action did not open the shared dialog');
+
+    expect(
+        requests.any((uri) =>
+            uri.path == '/api/exhibitions' &&
+            uri.queryParameters['mine'] == 'true'),
+        isTrue);
+    expect(tester.widget<KubusAlertDialog>(dialog).opaque, isTrue);
+    final panel = tester.widget<LiquidGlassPanel>(find.descendant(
+      of: dialog,
+      matching: find.byType(LiquidGlassPanel),
+    ));
+    expect(panel.enableBlur, isFalse);
+    expect(panel.fallbackMinOpacity, 1.0);
+    expect(panel.minimumStopOpacity, 1.0);
+    expect(find.ancestor(of: dialog, matching: find.byType(BackdropFilter)),
+        findsNothing);
+    expect(
+        find.descendant(
+            of: dialog, matching: find.text(l10n.selectExhibitionsDialogTitle)),
+        findsOneWidget);
+    expect(
+        find.descendant(of: dialog, matching: find.text(candidate['title']!)),
+        findsOneWidget);
+    expect(find.descendant(of: dialog, matching: find.text(linked['title']!)),
+        findsNothing);
+  });
+
+  for (final (locale, label) in [
+    (const Locale('en'), 'Add to calendar'),
+    (const Locale('sl'), 'Dodaj v koledar'),
+  ]) {
+    testWidgets('desktop $label is a heading-safe routed calendar action',
+        (tester) async {
+      _installProgrammeFixture(_event);
+      final priorErrorHandler = FlutterError.onError;
+      late final List<String> errors;
+      try {
+        errors = await pumpProductSurface(
+          tester,
+          size: const Size(1440, 900),
+          locale: locale,
+          child: _programme,
+        );
+      } finally {
+        FlutterError.onError = priorErrorHandler;
+      }
+      expect(errors, isEmpty);
+      await _openProgrammeDetail(tester);
+
+      final action = find.byTooltip(label);
+      expect(action, findsOneWidget);
+      final inkWell = find.descendant(
+        of: action,
+        matching: find.byType(InkWell),
+      );
+      expect(inkWell, findsOneWidget);
+      final actionData = tester.getSemantics(inkWell).getSemanticsData();
+      expect(actionData.hasAction(SemanticsAction.tap), isTrue);
+      expect(actionData.label, label);
+      final actionInkWell = tester.widget<InkWell>(
+        find.descendant(of: action, matching: find.byType(InkWell)),
+      );
+      expect(actionInkWell.onTap, isNotNull);
+      expect(actionInkWell.canRequestFocus, isTrue);
+
+      final heading = tester.getSemantics(
+        find.byKey(const ValueKey<String>('public-event-title-heading')),
+      );
+      final headingData = heading.getSemanticsData();
+      expect(headingData.label, _title);
+      expect(headingData.flagsCollection.isHeader, isTrue);
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pump();
+      expect(calendarShare.calls, hasLength(1));
+      expect(calendarShare.calls.single.sharePositionOrigin?.isEmpty, isFalse);
+    });
+
+    testWidgets('phone $label in More exports the calendar file',
+        (tester) async {
+      _installProgrammeFixture(_event);
+      await _mountProgrammeOnPhone(tester, locale: locale);
+      await _openProgrammeDetail(tester);
+      final l10n = AppLocalizations.of(tester.element(_detail))!;
+      final more = find.descendant(
+          of: _detail, matching: find.byTooltip(l10n.commonMore));
+      expect(find.byTooltip(label), findsNothing);
+      await tester.scrollUntilVisible(more, 180,
+          scrollable: find
+              .descendant(of: _detail, matching: find.byType(Scrollable))
+              .first);
+      expect(
+          tester
+              .getSemantics(more)
+              .getSemanticsData()
+              .hasAction(SemanticsAction.tap),
+          isTrue);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      final item = find.widgetWithText(PopupMenuItem<int>, label);
+      expect(item, findsOneWidget);
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+
+      final params = calendarShare.calls.single;
+      expect(params.fileNameOverrides, ['event.ics']);
+      expect(params.downloadFallbackEnabled, isTrue);
+      expect(params.sharePositionOrigin?.isEmpty, isFalse);
+      final file = params.files!.single;
+      expect(file.mimeType, 'text/calendar; charset=utf-8');
+      expect(utf8.decode(await file.readAsBytes()),
+          contains('DTSTART:20261217T233000Z\r\n'));
+    });
+
+    for (final (name, width, crossYear, showYear) in [
+      ('phone cross-year', 390.0, true, true),
+      ('wide cross-year', 1440.0, true, true),
+      ('phone non-current', 390.0, false, true),
+      ('wide non-current', 1440.0, false, true),
+      ('phone current-year', 390.0, false, false),
+    ]) {
+      testWidgets(
+          '${locale.languageCode} $name schedule shows the necessary years',
+          (tester) async {
+        final year = DateTime.now().year;
+        final start = crossYear
+            ? DateTime.utc(year, 12, 31, 20)
+            : DateTime.utc(showYear ? year + 2 : year, 6, 12);
+        final end = crossYear ? DateTime.utc(year + 1, 1, 1) : null;
+        _installProgrammeFixture({
+          ..._event,
+          'timeZone': crossYear ? 'Europe/Ljubljana' : null,
+          'startsAt': crossYear
+              ? start.toIso8601String()
+              : DateFormat('yyyy-MM-dd').format(start),
+          // Both instants fall on 31 December UTC, but the end is 1 January
+          // when shown in the venue's time zone.
+          'endsAt': crossYear
+              ? DateTime.utc(year, 12, 31, 23, 30).toIso8601String()
+              : null,
+        });
+        await _mountProgrammeOnPhone(tester,
+            size: Size(width, 900), locale: locale);
+        await _openProgrammeDetail(tester);
+        final schedule =
+            find.byKey(const ValueKey<String>('public-event-schedule'));
+        expect(
+            find.descendant(
+                of: schedule,
+                matching:
+                    find.text(DateFormat.y(locale.languageCode).format(start))),
+            showYear ? findsOneWidget : findsNothing);
+        if (end != null) {
+          expect(
+              find.descendant(
+                  of: schedule,
+                  matching: find
+                      .text(DateFormat.yMMMd(locale.languageCode).format(end))),
+              findsOneWidget);
+        }
+      });
+    }
+  }
+
+  testWidgets('public singleton 404 removes the passed programme preview',
+      (tester) async {
+    final response = Completer<http.Response>();
+    final otherResponse = Completer<http.Response>();
+    final requests = _installProgrammeFixture(_event,
+        detailResponse: response.future,
+        otherDetailResponse: otherResponse.future);
+    await _mountProgrammeOnPhone(tester);
+    await _openProgrammeDetail(tester, requireHydration: false);
+
+    final title = find.byKey(const ValueKey<String>('public-event-title'));
+    final unavailable = find.byType(UnavailableEntityScaffold);
+    expect(
+        tester.widget<EventDetailScreen>(_detail).initialEvent?.title, _title);
+    expect(tester.widget<Text>(title).data, _title);
+    expect(unavailable, findsNothing);
+    expect(requests.where((uri) => uri.path == '/api/events/event-1'),
+        hasLength(1));
+
+    // A read for another ID must not keep this confirmed missing event visible.
+    final events = tester.element(_detail).read<EventsProvider>();
+    final otherLoad = events.fetchEvent('other', force: true);
+    response
+        .complete(_jsonResponse({'success': false, 'error': 'Not found'}, 404));
+    await _pumpUntil(tester, () => unavailable.evaluate().length == 1,
+        'The definitive singleton 404 did not invalidate the routed preview');
+    expect(tester.widget<UnavailableEntityScaffold>(unavailable).reason,
+        UnavailableEntityReason.notFound);
+    expect(title, findsNothing);
+    expect(find.text('Official source · museum.example'), findsNothing);
+    expect(find.byKey(const ValueKey<String>('event-open-map')), findsNothing);
+    expect(events.isDetailLoading, isTrue);
+    otherResponse.complete(_jsonResponse({
+      'success': true,
+      'data': {
+        'event': {
+          'id': 'other',
+          'title': 'Another event',
+          'status': 'published'
+        }
+      }
+    }));
+    await otherLoad;
+    await tester.pump();
+  });
+
+  testWidgets('confirmed removal survives retry until accepted recreation',
+      (tester) async {
+    final laterResponses = <Future<http.Response>>[];
+    _installProgrammeFixture(_event, eventDetailResponses: laterResponses);
+    await _mountProgrammeOnPhone(tester);
+    await _openProgrammeDetail(tester);
+    final events = tester.element(_detail).read<EventsProvider>();
+    final title = find.byKey(const ValueKey<String>('public-event-title'));
+    expect(tester.widget<Text>(title).data, _title);
+
+    laterResponses.add(Future.value(
+        _jsonResponse({'success': false, 'error': 'Not found'}, 404)));
+    await expectLater(
+        events.fetchEvent('event-1', force: true), throwsA(anything));
+    await tester.pump();
+    final unavailable = find.byType(UnavailableEntityScaffold);
+    expect(unavailable, findsOneWidget);
+    expect(title, findsNothing);
+
+    final retry = Completer<http.Response>();
+    laterResponses.add(retry.future);
+    await tester.tap(
+        find.text(AppLocalizations.of(tester.element(_detail))!.commonRetry));
+    await tester.pump();
+    expect(title, findsNothing, reason: 'Retry must not revive the preview');
+    retry.complete(
+        _jsonResponse({'success': false, 'error': 'Service unavailable'}, 503));
+    await _pumpUntil(tester, () => unavailable.evaluate().length == 1,
+        'The confirmed absence was lost after a transient retry failure');
+    expect(tester.widget<UnavailableEntityScaffold>(unavailable).reason,
+        UnavailableEntityReason.notFound);
+    expect(title, findsNothing);
+
+    laterResponses.add(Future.value(_jsonResponse({
+      'success': true,
+      'data': {
+        'event': {..._event, 'title': 'Recreated event'}
+      },
+    })));
+    await tester.tap(
+        find.text(AppLocalizations.of(tester.element(_detail))!.commonRetry));
+    await _pumpUntil(
+        tester,
+        () => find.text('Recreated event').evaluate().isNotEmpty,
+        'An accepted recreation did not replace the stale preview');
+    expect(unavailable, findsNothing);
+    expect(find.text('Recreated event'), findsOneWidget);
+  });
+
+  testWidgets('accepted external recreation clears route local 404',
+      (tester) async {
+    final firstResponse = Completer<http.Response>();
+    final laterResponses = <Future<http.Response>>[firstResponse.future];
+    _installProgrammeFixture(_event, eventDetailResponses: laterResponses);
+    await _mountProgrammeOnPhone(tester);
+    await _openProgrammeDetail(tester, requireHydration: false);
+
+    final unavailable = find.byType(UnavailableEntityScaffold);
+    firstResponse
+        .complete(_jsonResponse({'success': false, 'error': 'Not found'}, 404));
+    await _pumpUntil(tester, () => unavailable.evaluate().length == 1,
+        'The route did not report its definitive initial 404');
+
+    final events = tester.element(_detail).read<EventsProvider>();
+    laterResponses.add(Future.value(_jsonResponse({
+      'success': true,
+      'data': {
+        'event': {..._event, 'title': 'Externally recreated event'}
+      },
+    })));
+    await events.fetchEvent('event-1', force: true);
+    await tester.pump();
+
+    expect(unavailable, findsNothing);
+    expect(find.text('Externally recreated event'), findsOneWidget);
+    expect(find.text(_title), findsNothing);
+  });
+
+  testWidgets('desktop hosted detail reads the singleton and keeps actions',
+      (tester) async {
+    final requests = <String>[];
+    BackendApiService().setHttpClient(MockClient((request) async {
+      final path = request.url.path;
+      requests.add(path);
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'data': path == '/api/events/event-1'
+              ? {
+                  'event': {..._event, 'myRole': 'admin'},
+                }
+              : <String, dynamic>{},
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }));
+
+    final priorErrorHandler = FlutterError.onError;
+    late final List<String> errors;
+    try {
+      errors = await pumpProductSurface(
+        tester,
+        size: const Size(1440, 900),
+        child: DesktopShellScope(
+          pushScreen: (_) {},
+          popScreen: () {},
+          navigateToRoute: (_) {},
+          openNotifications: () {},
+          openFunctionsPanel: (_, {Widget? content}) {},
+          setFunctionsPanelContent: (_) {},
+          closeFunctionsPanel: () {},
+          canPop: true,
+          child: const DesktopSubScreen(
+            title: _title,
+            child: EventDetailScreen(eventId: 'event-1'),
+          ),
+        ),
+      );
+    } finally {
+      FlutterError.onError = priorErrorHandler;
+    }
+    expect(errors, isEmpty);
+    expect(requests, contains('/api/events/event-1'));
+    expect(find.byType(AppBar), findsNothing);
+    final detail = tester.element(find.byType(EventDetailScreen));
+    final material = MaterialLocalizations.of(detail);
+    final date = material.formatMediumDate(DateTime(2026, 12, 18));
+    final time = material.formatTimeOfDay(
+      const TimeOfDay(hour: 0, minute: 30),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(detail),
+    );
+    final l10n = AppLocalizations.of(detail)!;
+    expect(find.text(l10n.eventScheduleStatus('scheduled')), findsOneWidget);
+    expect(find.text(l10n.commonPublished), findsOneWidget);
+    expect(find.text('$date · $time'), findsOneWidget);
+    expect(find.text('Official source · museum.example'), findsOneWidget);
+    expect(find.text('Verified venue · Test Museum'), findsOneWidget);
+    expect(find.text(_credit), findsOneWidget);
+    expect(find.byTooltip(l10n.eventDetailPromoteTooltip), findsOneWidget);
+    expect(find.byTooltip(l10n.eventDetailInvitesTooltip), findsOneWidget);
+    expect(find.byTooltip(l10n.commonOpenOnMap), findsOneWidget);
+  });
+
+  for (final (label, metadata) in [
+    ('manual event', <String, dynamic>{}),
+    (
+      'malformed metadata',
+      <String, dynamic>{
+        'startsAt': '2026-12-17',
+        'sourceAttribution': {'label': ' ', 'sourceUrl': 'javascript:alert(1)'},
+        'timeZone': 'Europe/Invalid',
+        'venue': {'id': 'venue-2', 'name': 123},
+        'locationProvenance': _event['locationProvenance'],
+      },
+    ),
+  ]) {
+    testWidgets('$label keeps manual location and omits unsupported metadata',
+        (tester) async {
+      final event = KubusEvent.fromJson({
+        'id': 'manual-1',
+        'title': 'Manual event',
+        'locationName': 'Riverside steps',
+        ...metadata,
+      });
+      final priorErrorHandler = FlutterError.onError;
+      final errors = await pumpProductSurface(
+        tester,
+        child: EventDetailScreen(eventId: event.id, initialEvent: event),
+      );
+      FlutterError.onError = priorErrorHandler;
+      expect(errors, isEmpty);
+      expect(find.text('Riverside steps'), findsOneWidget);
+      expect(find.byTooltip('Share'), findsOneWidget);
+      expect(find.textContaining('Official source'), findsNothing);
+      expect(find.textContaining('Schedule time zone'), findsNothing);
+      expect(find.textContaining('Verified venue'), findsNothing);
+      expect(find.text(_credit), findsNothing);
+      expect(find.text('ODbL-1.0'), findsNothing);
+      if (metadata.isNotEmpty) {
+        expect(find.text('2026-12-17'), findsOneWidget);
+        expect(find.textContaining('2026-12-17 ·'), findsNothing);
+      }
+      expect(event.endsAt, isNull);
+    });
+  }
+}

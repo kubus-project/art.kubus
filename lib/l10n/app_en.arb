@@ -321,6 +321,7 @@
   "commonBack": "Back",
   "commonNext": "Next",
   "commonSave": "Save",
+  "eventAddToCalendar": "Add to calendar",
   "commonSavedToast": "Saved",
   "institutionSaveActionTooltip": "Save institution",
   "institutionRemoveSavedActionTooltip": "Remove institution from saved items",
@@ -430,11 +431,23 @@
   "exhibitionCreatorBasicsTitle": "Basics",
   "exhibitionCreatorTitleLabel": "Title",
   "exhibitionCreatorTitleValidation": "Please enter a title.",
-  "exhibitionCreatorDescriptionLabel": "Description (optional)",
-  "exhibitionCreatorLocationLabel": "Location name (optional)",
-  "exhibitionCreatorScheduleTitle": "Schedule",
-  "exhibitionCreatorStartsLabel": "Starts",
-  "exhibitionCreatorEndsLabel": "Ends",
+  "exhibitionCreatorDescriptionLabel": "About (optional)",
+  "exhibitionCreatorLocationLabel": "Place name (optional)",
+  "exhibitionCreatorWorksStep": "Works",
+  "exhibitionCreatorAttendanceBadge": "Attendance badge",
+  "exhibitionCreatorAttendanceHint": "Optional. Visitors confirm on site.",
+  "exhibitionCreatorBasicsHint": "Title, about, place name",
+  "exhibitionCreatorWhenHint": "Opens, closes, program",
+  "exhibitionCreatorWorksHint": "Link artworks",
+  "exhibitionCreatorPublishHint": "Draft or visible, cover, badge",
+  "exhibitionCreatorProgramKinds": "Openings, talks, tours",
+  "exhibitionCreatorStepCount": "{current} of {total} · {step}",
+  "exhibitionCreatorNextStep": "Next: {step}",
+  "@exhibitionCreatorStepCount": {"placeholders":{"current":{"type":"int"},"total":{"type":"int"},"step":{"type":"String"}}},
+  "@exhibitionCreatorNextStep": {"placeholders":{"step":{"type":"String"}}},
+  "exhibitionCreatorScheduleTitle": "When",
+  "exhibitionCreatorStartsLabel": "Opens",
+  "exhibitionCreatorEndsLabel": "Closes",
   "exhibitionCreatorNotSetLabel": "Not set",
   "exhibitionCreatorPublishTitle": "Publish",
   "exhibitionCreatorPublishVisible": "Visible to everyone",
@@ -3445,6 +3458,7 @@
   "eventCreatorNoInstitutionAvailableToast": "No institutions to choose from",
   "eventCreatorSelectedInstitutionNotFoundToast": "That institution is no longer available",
   "eventCreatorEndTimeAfterStartToast": "End time must be after start time",
+  "eventCreatorUnresolvedVenueTime": "Choose a different time. The venue’s clocks change around this time.",
   "eventCreatorEventUpdatedTitle": "Event updated",
   "eventCreatorEventCreatedTitle": "Event created",
   "eventCreatorEventUpdatedBody": "Your event has been updated successfully.",
@@ -3787,8 +3801,18 @@
   "collabRoleAdmin": "Admin",
   "exhibitionListDisabledTitle": "Exhibitions are not enabled",
   "exhibitionListDisabledSubtitle": "This feature is currently disabled.",
-  "exhibitionListMyExhibitionsTab": "My Exhibitions",
-  "exhibitionListCollaboratingTab": "Collaborating",
+  "exhibitionListTitle": "Shows",
+  "exhibitionListMoreActions": "More: {actions}.",
+  "@exhibitionListMoreActions": { "placeholders": { "actions": { "type": "String" } } },
+  "exhibitionListCounts": "{mine} yours · {others} with others",
+  "@exhibitionListCounts": {
+    "placeholders": { "mine": { "type": "int" }, "others": { "type": "int" } }
+  },
+  "exhibitionListOnNow": "on now",
+  "exhibitionListEnded": "Ended {date}",
+  "@exhibitionListEnded": { "placeholders": { "date": { "type": "String" } } },
+  "exhibitionListMyExhibitionsTab": "Mine",
+  "exhibitionListCollaboratingTab": "With others",
   "exhibitionListCreateTitle": "Create Exhibition",
   "exhibitionListCreateSubtitle": "Curate artworks and invite collaborators",
   "exhibitionListCreateNewButton": "New",
@@ -6386,6 +6410,31 @@
   "eventDetailInvitesLabel": "Invites",
   "eventDetailInvitesTooltip": "Share invite options",
   "eventDetailLinkedExhibitionsLabel": "Linked exhibitions",
+  "eventScheduleStatus": "{status, select, scheduled{Scheduled} postponed{Postponed} cancelled{Cancelled} other{}}",
+  "@eventScheduleStatus": {
+    "description": "Reported schedule state of an event. Unspecified states have no label.",
+    "placeholders": { "status": { "type": "String" } }
+  },
+  "eventDataAdaptation": "Adapted to event facts.",
+  "eventDetailOfficialSource": "Official source · {source}",
+  "@eventDetailOfficialSource": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "eventDetailScheduleTimeZone": "Schedule time zone · {zone}",
+  "@eventDetailScheduleTimeZone": {
+    "placeholders": {
+      "zone": { "type": "String" }
+    }
+  },
+  "eventDetailVerifiedVenue": "Verified venue · {venue}",
+  "@eventDetailVerifiedVenue": {
+    "placeholders": {
+      "venue": { "type": "String" }
+    }
+  },
+  "eventDetailVenueDataLicence": "Venue data licence",
   "eventDetailLinkedExhibitionsEmpty": "No exhibitions are linked to this event yet.",
   "eventDetailLinkedExhibitionsSummary": "Linked exhibitions: {count}",
   "@eventDetailLinkedExhibitionsSummary": {
@@ -6514,11 +6563,11 @@
   "eventCreatorAddExhibition": "Link exhibition",
   "eventCreatorCreateExhibitionForEvent": "Create exhibition for this event",
   "eventCreatorNoExhibitionsToLink": "You don't manage any exhibitions yet.",
-  "exhibitionCreatorProgramTitle": "Program / linked events",
+  "exhibitionCreatorProgramTitle": "Program",
   "exhibitionCreatorProgramSubtitle": "Add openings, talks, tours and other events to this exhibition.",
   "exhibitionCreatorProgramEmpty": "No events linked yet.",
-  "exhibitionCreatorAttachEvent": "Link event",
-  "exhibitionCreatorCreateEventForExhibition": "Create event",
+  "exhibitionCreatorAttachEvent": "Link an event",
+  "exhibitionCreatorCreateEventForExhibition": "Create an event",
   "exhibitionCreatorNoEventsToLink": "You don't manage any events yet.",
   "exhibitionCreatorRelationTypeLabel": "Relation type",
   "selectEventsDialogTitle": "Select events",
@@ -8536,5 +8585,9 @@
   "spatialDraftUploadChoose": "Choose and upload",
   "spatialDraftUploadResume": "Choose the same file",
   "spatialDraftUploadRemoveTitle": "Remove private draft",
-  "spatialDraftUploadRemoveBody": "Remove this model and any uploaded parts from the private draft?"
+  "spatialDraftUploadRemoveBody": "Remove this model and any uploaded parts from the private draft?",
+  "artistStudioNewWorkLabel": "New work",
+  "@artistStudioNewWorkLabel": {
+    "description": "New work action shown as the first tile in the studio gallery."
+  }
 }

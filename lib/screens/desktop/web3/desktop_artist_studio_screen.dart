@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -29,6 +31,7 @@ import '../../events/exhibition_list_screen.dart';
 import '../../../widgets/kubus_action_sidebar.dart';
 import '../../../widgets/kubus_button.dart';
 import '../../../widgets/dashboard/kubus_dashboard_chrome.dart';
+import '../../../widgets/common/kubus_square_title.dart';
 import '../../../widgets/forms/kubus_form.dart';
 import '../../../widgets/promotion/promotion_builder_sheet.dart';
 
@@ -128,58 +131,69 @@ class _DesktopArtistStudioScreenState extends State<DesktopArtistStudioScreen>
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: AnimatedBuilder(
-        animation: _animationController,
-        builder: (context, child) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: _animationController,
-              curve: animationTheme.fadeCurve,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Left: Mobile artist studio view (wrapped)
-                Expanded(
-                  flex: isLarge ? 2 : 3,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      border: Border(
-                        right: BorderSide(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .outline
-                              .withValues(alpha: 0.1),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final shellInset =
+              (MediaQuery.sizeOf(context).width - constraints.maxWidth)
+                  .clamp(0.0, 220.0);
+          final boardSidebar = isLarge ? 500.0 : 300.0;
+          final leftLaneWidth = math.min(
+            constraints.maxWidth / 2,
+            (boardSidebar - shellInset).clamp(240.0, boardSidebar),
+          );
+          return AnimatedBuilder(
+            animation: _animationController,
+            builder: (context, child) {
+              return FadeTransition(
+                opacity: CurvedAnimation(
+                  parent: _animationController,
+                  curve: animationTheme.fadeCurve,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Left: Mobile artist studio view (wrapped)
+                    SizedBox(
+                      width: leftLaneWidth,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            right: BorderSide(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outline
+                                  .withValues(alpha: 0.1),
+                            ),
+                          ),
                         ),
+                        child: _buildRightPanel(themeProvider),
                       ),
                     ),
-                    child: ArtistStudio(
-                      embedded: true,
-                      showVerificationCard: false,
-                      onOpenArtworkCreator: _openArtworkWorkspace,
-                      onOpenCollectionCreator: _openCollectionWorkspace,
-                      onOpenExhibitionCreator: _openExhibitionWorkspace,
-                      onTabChanged: (tabIndex) {
-                        context
-                            .read<DesktopDashboardStateProvider>()
-                            .updateArtistStudioSectionFromTabIndex(
-                              tabIndex: tabIndex,
-                              exhibitionsEnabled:
-                                  AppConfig.isFeatureEnabled('exhibitions'),
-                            );
-                      },
-                    ),
-                  ),
-                ),
 
-                // Right: Quick actions, stats, and analytics
-                if (isLarge)
-                  SizedBox(
-                    width: 380,
-                    child: _buildRightPanel(themeProvider),
-                  ),
-              ],
-            ),
+                    // Right: Quick actions, stats, and analytics
+                    Expanded(
+                      child: ArtistStudio(
+                        embedded: true,
+                        showVerificationCard: false,
+                        desktopGalleryComposition: true,
+                        onOpenArtworkCreator: _openArtworkWorkspace,
+                        onOpenCollectionCreator: _openCollectionWorkspace,
+                        onOpenExhibitionCreator: _openExhibitionWorkspace,
+                        onTabChanged: (tabIndex) {
+                          context
+                              .read<DesktopDashboardStateProvider>()
+                              .updateArtistStudioSectionFromTabIndex(
+                                tabIndex: tabIndex,
+                                exhibitionsEnabled:
+                                    AppConfig.isFeatureEnabled('exhibitions'),
+                              );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
           );
         },
       ),
@@ -344,6 +358,13 @@ class _DesktopArtistStudioScreenState extends State<DesktopArtistStudioScreen>
       child: ListView(
         padding: const EdgeInsets.all(KubusSpacing.lg),
         children: [
+          KubusSquareTitle(
+            title: l10n.artistStudioTitle,
+            stopColor: roles.foreground,
+            maxWidth: 430,
+            fontSize: 64,
+          ),
+          const SizedBox(height: KubusSpacing.md),
           // The page header owns the hub title, notion and section; the
           // rail opens with status instead of repeating them.
           _buildVerificationStatusCard(themeProvider),

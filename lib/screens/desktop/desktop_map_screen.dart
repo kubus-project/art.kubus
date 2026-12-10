@@ -30,6 +30,7 @@ import '../../providers/profile_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../providers/attendance_provider.dart';
 import '../../models/artwork.dart';
+import '../../models/public_venue_projection.dart';
 import '../../models/art_marker.dart';
 import '../../models/event.dart';
 import '../../models/exhibition.dart';
@@ -151,6 +152,7 @@ import '../../widgets/search/kubus_search_controller.dart';
 import '../../widgets/search/kubus_search_result.dart';
 import '../../widgets/map/panels/kubus_detail_panel.dart';
 import '../../features/map/nearby/nearby_art_controller.dart';
+import '../../features/map/nearby/public_programme_viewport_loader.dart';
 import '../../widgets/map/nearby/kubus_nearby_art_panel.dart';
 import '../map_core/map_marker_interaction_controller.dart';
 import '../map_core/marker_visual_sync_coordinator.dart';
@@ -265,6 +267,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   late final MarkerVisualSyncCoordinator _markerVisualSyncCoordinator;
   late final MapDataCoordinator _mapDataCoordinator;
   late final NearbyArtController _nearbyArtController;
+  List<PublicVenueProjection> _programmeVenues = const [];
+  late final PublicProgrammeViewportLoader _programmeViewportLoader;
   late final MapMarkerLinkedSubjectCoordinator _linkedSubjectCoordinator;
   late final MapUiStateCoordinator _mapUiStateCoordinator;
   late final MapMarkerRenderCoordinator _renderCoordinator;
@@ -597,6 +601,14 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   @override
   void initState() {
     super.initState();
+    _programmeViewportLoader = PublicProgrammeViewportLoader(
+      fetch: BackendApiService().getPublicVenueProjectionsInBounds,
+      onLoading: () => _safeSetState(() => _programmeVenues = const []),
+      onLoaded: (venues) => _safeSetState(() => _programmeVenues = venues),
+      onFailure: (error) => AppConfig.debugPrint(
+        'DesktopMapScreen: nearby programme read failed: $error',
+      ),
+    );
     final fallbackService = PublicFallbackService();
     _lastObservedIpfsFallbackMode = fallbackService.isIpfsFallbackMode;
     fallbackService.addListener(_handlePublicFallbackModeChanged);
@@ -890,6 +902,15 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _nearbyArtController = NearbyArtController(
       map: KubusNearbyArtMapDelegate(_kubusMapController),
       distance: _distance,
+      onMissingProgrammeMarker: (venue, item) async {
+        await _mapTargetCoordinator.submit(MapTargetIntent(
+          exactMarkerId: venue.markerId,
+          subjectId: item.id,
+          subjectType: item.type,
+          preferredPosition: LatLng(venue.latitude, venue.longitude),
+          preferredLabel: item.title,
+        ));
+      },
     );
 
     _linkedSubjectCoordinator = MapMarkerLinkedSubjectCoordinator(
@@ -1609,6 +1630,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       intent: MapSurfaceTransitionIntent.suspendCurrent,
     );
     if (!accepted && !_isNearbyPanelOpen) return;
+    unawaited(_loadProgrammeVenuesForViewport());
     final anchor = _userLocation ?? _effectiveCenter;
 
     _safeSetState(() {
@@ -1623,6 +1645,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     // The nearby panel is always rendered as a local glass overlay inside
     // the map Stack (see build → AnimatedPositioned). We no longer push it
     // into the DesktopShell's functions sidebar so the map stays full width.
+  }
+
+  Future<void> _loadProgrammeVenuesForViewport() async {
+    final bounds = await _getVisibleGeoBounds();
+    if (!mounted || bounds == null) return;
+    await _programmeViewportLoader.load(bounds);
   }
 
   void _closeNearbyArtPanel() {
@@ -2554,7 +2582,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     if (!viewportSize.width.isFinite || !viewportSize.height.isFinite) return;
 
     final media = resolvedLayout.mediaQuery;
-    if (media.disableAnimations || media.accessibleNavigation) {
+    if (media.disableAnimations ||
+        media.accessibleNavigation ||
+        _autoFollow ||
+        resolvedLayout.anchorLayout?.side == MapMarkerOverlayAnchorSide.right ||
+        resolvedLayout.anchorLayout?.side == MapMarkerOverlayAnchorSide.left) {
       _lastMarkerOverlayNudgeSelectionToken = selection.selectionToken;
       return;
     }
@@ -3056,6 +3088,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           },
           onCameraIdle: () {
             if (_mapController == null) return;
+            if (_isNearbyPanelOpen) {
+              unawaited(_loadProgrammeVenuesForViewport());
+            }
             final wasProgrammatic = _kubusMapController.programmaticCameraMove;
             if (wasProgrammatic) _mapEngagement.resetBaseline();
             _kubusMapController.handleCameraIdle(
@@ -4908,6 +4943,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       layout: KubusNearbyArtPanelLayout.desktopSidePanel,
       artworks: artworks,
       markers: _artMarkers,
+      programmeVenues: _programmeVenues,
       basePosition: base,
       isLoading: isLoading,
       viewportScope: _filterState.scope == KubusMapScope.currentViewport,
@@ -6009,6 +6045,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         onSelectStackIndex: onSelectStackIndex,
         onHorizontalDragEnd: onHorizontalDragEnd,
         maxCardHeight: maxCardHeight,
+        offsetBlockExtent: 8,
         fallbackFocusNode: _mapSearchFocusNode,
       ),
     );
@@ -6042,6 +6079,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       placementStrategy: _markerOverlayMode == _MarkerOverlayMode.centered
           ? overlay_wrapper.KubusMarkerOverlayPlacementStrategy.centered
           : overlay_wrapper.KubusMarkerOverlayPlacementStrategy.anchored,
+      anchorPreference: MapMarkerOverlayAnchorPreference.desktop,
       widthResolver: (constraints, mediaQuery) {
         return MapOverlaySizing.resolveMarkerOverlayCardLayout(
           constraints: constraints,

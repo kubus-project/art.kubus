@@ -109,6 +109,7 @@ Future<T?> showKubusDialog<T>({
   Duration transitionDuration = const Duration(milliseconds: 220),
   bool useSafeArea = true,
   Offset? anchorPoint,
+  bool useBackdropFilterOverride = true,
 }) {
   final scheme = Theme.of(context).colorScheme;
   final resolvedBarrierColor = barrierColor ??
@@ -117,7 +118,8 @@ Future<T?> showKubusDialog<T>({
       MaterialLocalizations.of(context).modalBarrierDismissLabel;
 
   // Determine blur state from the canonical policy (falls back to true if unavailable).
-  final useBackdropFilter = GlassCapabilitiesProvider.allowBlurEnabled(context);
+  final useBackdropFilter = useBackdropFilterOverride &&
+      GlassCapabilitiesProvider.allowBlurEnabled(context);
 
   return showGeneralDialog<T>(
     context: context,

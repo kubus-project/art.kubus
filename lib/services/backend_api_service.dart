@@ -22,6 +22,8 @@ import '../models/kubus_node_models.dart';
 import '../models/community_group.dart';
 import '../models/event.dart';
 import '../models/exhibition.dart';
+import '../models/public_venue_projection.dart';
+import '../utils/geo_bounds.dart';
 import '../models/account_verification.dart';
 import '../models/artist_application.dart';
 import '../models/institution_claim.dart';
@@ -9520,6 +9522,51 @@ class BackendApiService
     }
   }
 
+  /// Signed-out programme for a public institution. A disabled or missing
+  /// public route returns null. A successful empty programme returns a page.
+  Future<({List<KubusEvent> events, int? nextOffset})?>
+      listInstitutionProgramme(
+    String institutionId, {
+    int offset = 0,
+  }) async {
+    final uri = Uri.parse(
+      '$baseUrl/api/institutions/${Uri.encodeComponent(institutionId)}/events',
+    ).replace(queryParameters: {
+      'period': 'upcoming',
+      'offset': '$offset',
+    });
+    final response = await _get(
+      uri,
+      includeAuth: false,
+      headers: _getHeaders(includeAuth: false),
+    );
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) {
+      throw StateError('Institution programme HTTP ${response.statusCode}');
+    }
+
+    final payload = jsonDecode(response.body);
+    if (payload is! Map<String, dynamic> ||
+        payload['success'] != true ||
+        payload['events'] is! List ||
+        payload['pagination'] is! Map<String, dynamic>) {
+      throw const FormatException('Invalid institution programme');
+    }
+    final rows = payload['events'] as List;
+    final pagination = payload['pagination'] as Map<String, dynamic>;
+    final events = rows
+        .whereType<Map<String, dynamic>>()
+        .map(KubusEvent.fromJson)
+        .where((event) => event.id.isNotEmpty && event.isPublished)
+        .toList(growable: false);
+    return (
+      events: events,
+      nextOffset: pagination['hasMore'] == true && rows.isNotEmpty
+          ? offset + rows.length
+          : null,
+    );
+  }
+
   /// Whether this backend currently accepts institution claim requests.
   ///
   /// The backend switches claims on with `FEATURE_ENABLE_INSTITUTION_CLAIMS`
@@ -10323,6 +10370,93 @@ class BackendApiService
       AppConfig.debugPrint('BackendApiService.getExhibition failed: $e');
       rethrow;
     }
+  }
+
+  /// Reads the public map projection for an exact institution record.
+  /// The response is accepted only when the returned venue repeats that ID.
+  Future<PublicVenueProjection?> getPublicVenueProjection(
+    String institutionId,
+  ) async {
+    final id = institutionId.trim();
+    if (id.isEmpty) return null;
+    final uri = Uri.parse('$baseUrl/api/public-map/venues').replace(
+      queryParameters: <String, String>{'institutionId': id},
+    );
+    final response = await _get(
+      uri,
+      includeAuth: false,
+      headers: _getHeaders(includeAuth: false),
+    );
+    if (response.statusCode != 200) return null;
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) return null;
+    final data = decoded['data'];
+    if (data is! Map || data['venues'] is! List) return null;
+    final venues = (data['venues'] as List)
+        .whereType<Map>()
+        .map((venue) => PublicVenueProjection.fromJson(
+              venue,
+              expectedInstitutionId: id,
+            ))
+        .whereType<PublicVenueProjection>()
+        .toList(growable: false);
+    return venues.length == 1 ? venues.single : null;
+  }
+
+  /// Reads at most 200 public programme venues inside one settled viewport.
+  /// World scale views are deliberately rejected to prevent a global scan.
+  Future<List<PublicVenueProjection>> getPublicVenueProjectionsInBounds(
+    GeoBounds bounds,
+  ) async {
+    final longitudeSpan = bounds.crossesDateline
+        ? 360 - bounds.west + bounds.east
+        : bounds.east - bounds.west;
+    if (!bounds.south.isFinite ||
+        !bounds.north.isFinite ||
+        !bounds.west.isFinite ||
+        !bounds.east.isFinite ||
+        bounds.south < -90 ||
+        bounds.north > 90 ||
+        bounds.south >= bounds.north ||
+        bounds.west < -180 ||
+        bounds.west > 180 ||
+        bounds.east < -180 ||
+        bounds.east > 180 ||
+        longitudeSpan <= 0 ||
+        bounds.north - bounds.south > 20 ||
+        longitudeSpan > 30) {
+      return const [];
+    }
+    final uri = Uri.parse('$baseUrl/api/public-map/venues').replace(
+      queryParameters: <String, String>{
+        'minLat': '${bounds.south}',
+        'maxLat': '${bounds.north}',
+        'minLng': '${bounds.west}',
+        'maxLng': '${bounds.east}',
+        'limit': '200',
+        'offset': '0',
+      },
+    );
+    final response = await _get(uri,
+        includeAuth: false, headers: _getHeaders(includeAuth: false));
+    if (response.statusCode != 200) {
+      throw BackendApiRequestException(
+        statusCode: response.statusCode,
+        path: uri.path,
+        body: response.body,
+      );
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map ||
+        decoded['data'] is! Map ||
+        decoded['data']['venues'] is! List) {
+      throw BackendApiRequestException(
+        statusCode: 502,
+        path: uri.path,
+        body: response.body,
+      );
+    }
+    return PublicVenueProjection.listFromJson(decoded['data']['venues']);
   }
 
   /// Create exhibition

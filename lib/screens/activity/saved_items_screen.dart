@@ -1501,19 +1501,9 @@ class _EventSavedTile extends StatelessWidget {
     if ((event.locationName ?? '').trim().isNotEmpty) {
       pieces.add(event.locationName!.trim());
     }
-    if (event.startsAt != null) {
-      pieces.add(
-        DateFormat.yMMMd(
-          AppLocalizations.of(context)!.localeName,
-        ).format(event.startsAt!.toLocal()),
-      );
-    }
-    if (event.endsAt != null) {
-      pieces.add(
-        DateFormat.yMMMd(
-          AppLocalizations.of(context)!.localeName,
-        ).format(event.endsAt!.toLocal()),
-      );
+    final format = DateFormat.yMMMd(l10n.localeName);
+    for (final schedule in [event.startSchedule, event.endSchedule].nonNulls) {
+      pieces.add(format.format(schedule.forDisplay(event.scheduleLocation)));
     }
 
     if (pieces.isEmpty) {

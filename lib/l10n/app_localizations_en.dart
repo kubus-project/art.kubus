@@ -625,6 +625,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonSave => 'Save';
 
   @override
+  String get eventAddToCalendar => 'Add to calendar';
+
+  @override
   String get commonSavedToast => 'Saved';
 
   @override
@@ -932,19 +935,54 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exhibitionCreatorTitleValidation => 'Please enter a title.';
 
   @override
-  String get exhibitionCreatorDescriptionLabel => 'Description (optional)';
+  String get exhibitionCreatorDescriptionLabel => 'About (optional)';
 
   @override
-  String get exhibitionCreatorLocationLabel => 'Location name (optional)';
+  String get exhibitionCreatorLocationLabel => 'Place name (optional)';
 
   @override
-  String get exhibitionCreatorScheduleTitle => 'Schedule';
+  String get exhibitionCreatorWorksStep => 'Works';
 
   @override
-  String get exhibitionCreatorStartsLabel => 'Starts';
+  String get exhibitionCreatorAttendanceBadge => 'Attendance badge';
 
   @override
-  String get exhibitionCreatorEndsLabel => 'Ends';
+  String get exhibitionCreatorAttendanceHint =>
+      'Optional. Visitors confirm on site.';
+
+  @override
+  String get exhibitionCreatorBasicsHint => 'Title, about, place name';
+
+  @override
+  String get exhibitionCreatorWhenHint => 'Opens, closes, program';
+
+  @override
+  String get exhibitionCreatorWorksHint => 'Link artworks';
+
+  @override
+  String get exhibitionCreatorPublishHint => 'Draft or visible, cover, badge';
+
+  @override
+  String get exhibitionCreatorProgramKinds => 'Openings, talks, tours';
+
+  @override
+  String exhibitionCreatorStepCount(int current, int total, String step) {
+    return '$current of $total · $step';
+  }
+
+  @override
+  String exhibitionCreatorNextStep(String step) {
+    return 'Next: $step';
+  }
+
+  @override
+  String get exhibitionCreatorScheduleTitle => 'When';
+
+  @override
+  String get exhibitionCreatorStartsLabel => 'Opens';
+
+  @override
+  String get exhibitionCreatorEndsLabel => 'Closes';
 
   @override
   String get exhibitionCreatorNotSetLabel => 'Not set';
@@ -8401,6 +8439,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'End time must be after start time';
 
   @override
+  String get eventCreatorUnresolvedVenueTime =>
+      'Choose a different time. The venue’s clocks change around this time.';
+
+  @override
   String get eventCreatorEventUpdatedTitle => 'Event updated';
 
   @override
@@ -9211,10 +9253,31 @@ class AppLocalizationsEn extends AppLocalizations {
       'This feature is currently disabled.';
 
   @override
-  String get exhibitionListMyExhibitionsTab => 'My Exhibitions';
+  String get exhibitionListTitle => 'Shows';
 
   @override
-  String get exhibitionListCollaboratingTab => 'Collaborating';
+  String exhibitionListMoreActions(String actions) {
+    return 'More: $actions.';
+  }
+
+  @override
+  String exhibitionListCounts(int mine, int others) {
+    return '$mine yours · $others with others';
+  }
+
+  @override
+  String get exhibitionListOnNow => 'on now';
+
+  @override
+  String exhibitionListEnded(String date) {
+    return 'Ended $date';
+  }
+
+  @override
+  String get exhibitionListMyExhibitionsTab => 'Mine';
+
+  @override
+  String get exhibitionListCollaboratingTab => 'With others';
 
   @override
   String get exhibitionListCreateTitle => 'Create Exhibition';
@@ -15108,6 +15171,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventDetailLinkedExhibitionsLabel => 'Linked exhibitions';
 
   @override
+  String eventScheduleStatus(String status) {
+    String _temp0 = intl.Intl.selectLogic(
+      status,
+      {
+        'scheduled': 'Scheduled',
+        'postponed': 'Postponed',
+        'cancelled': 'Cancelled',
+        'other': '',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get eventDataAdaptation => 'Adapted to event facts.';
+
+  @override
+  String eventDetailOfficialSource(String source) {
+    return 'Official source · $source';
+  }
+
+  @override
+  String eventDetailScheduleTimeZone(String zone) {
+    return 'Schedule time zone · $zone';
+  }
+
+  @override
+  String eventDetailVerifiedVenue(String venue) {
+    return 'Verified venue · $venue';
+  }
+
+  @override
+  String get eventDetailVenueDataLicence => 'Venue data licence';
+
+  @override
   String get eventDetailLinkedExhibitionsEmpty =>
       'No exhibitions are linked to this event yet.';
 
@@ -15475,7 +15573,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'You don\'t manage any exhibitions yet.';
 
   @override
-  String get exhibitionCreatorProgramTitle => 'Program / linked events';
+  String get exhibitionCreatorProgramTitle => 'Program';
 
   @override
   String get exhibitionCreatorProgramSubtitle =>
@@ -15485,10 +15583,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exhibitionCreatorProgramEmpty => 'No events linked yet.';
 
   @override
-  String get exhibitionCreatorAttachEvent => 'Link event';
+  String get exhibitionCreatorAttachEvent => 'Link an event';
 
   @override
-  String get exhibitionCreatorCreateEventForExhibition => 'Create event';
+  String get exhibitionCreatorCreateEventForExhibition => 'Create an event';
 
   @override
   String get exhibitionCreatorNoEventsToLink =>
@@ -19985,4 +20083,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get spatialDraftUploadRemoveBody =>
       'Remove this model and any uploaded parts from the private draft?';
+
+  @override
+  String get artistStudioNewWorkLabel => 'New work';
 }

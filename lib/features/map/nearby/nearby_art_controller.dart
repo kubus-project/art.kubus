@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
+import '../../../models/public_venue_projection.dart';
 import '../controller/kubus_map_controller.dart';
 import '../shared/map_marker_selection_resolver.dart';
 
@@ -95,11 +96,16 @@ class KubusNearbyArtMapDelegate implements NearbyArtMapDelegate {
 class NearbyArtController {
   NearbyArtController({
     required NearbyArtMapDelegate map,
+    this.onMissingProgrammeMarker,
     Distance? distance,
   })  : _map = map,
         _distance = distance ?? const Distance();
 
   final NearbyArtMapDelegate _map;
+  final Future<void> Function(
+    PublicVenueProjection venue,
+    PublicVenueItemProjection item,
+  )? onMissingProgrammeMarker;
   final Distance _distance;
 
   /// Finds the most relevant marker for [artwork] from the current in-memory
@@ -176,6 +182,48 @@ class NearbyArtController {
     await _map.animateTo(
       target,
       zoom: desiredZoom,
+      rotation: _map.camera.bearing,
+      tilt: _map.camera.pitch,
+      compositionYOffsetPx: compositionYOffsetPx,
+    );
+  }
+
+  /// Focuses the canonical venue marker represented by a public programme row.
+  /// If the viewport marker roster is still arriving, selection is deferred to
+  /// the exact marker ID; the venue coordinates provide the immediate focus.
+  Future<void> handleProgrammeTap({
+    required PublicVenueProjection venue,
+    required List<ArtMarker> markers,
+    required PublicVenueItemProjection item,
+    double minZoom = 15.0,
+    double? compositionYOffsetPx,
+  }) async {
+    if (venue.itemForTarget(item.id, item.type) == null) return;
+    ArtMarker? marker;
+    for (final candidate in markers) {
+      if (candidate.id == venue.markerId) {
+        marker = candidate;
+        break;
+      }
+    }
+    if (marker == null) {
+      final resolveById = onMissingProgrammeMarker;
+      if (resolveById != null) {
+        await resolveById(venue, item);
+        return;
+      }
+      _map.selectMarkerWhenLoaded((loaded) {
+        for (final candidate in loaded) {
+          if (candidate.id == venue.markerId) return candidate;
+        }
+        return null;
+      });
+    } else {
+      _map.selectMarker(marker);
+    }
+    await _map.animateTo(
+      LatLng(venue.latitude, venue.longitude),
+      zoom: math.max(_map.camera.zoom, minZoom),
       rotation: _map.camera.bearing,
       tilt: _map.camera.pitch,
       compositionYOffsetPx: compositionYOffsetPx,

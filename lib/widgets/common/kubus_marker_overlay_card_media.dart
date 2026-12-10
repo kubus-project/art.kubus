@@ -20,9 +20,8 @@ extension _KubusMarkerOverlayCardMediaParts on KubusMarkerOverlayCard {
           MarkerOverlayCardMetrics.mediaHeightRegular,
         )
         .toDouble();
-    return ClipRRect(
+    return ClipRect(
       key: const ValueKey<String>('marker_overlay_media'),
-      borderRadius: BorderRadius.circular(KubusRadius.md),
       child: SizedBox(
         height: resolvedHeight,
         width: double.infinity,
@@ -38,17 +37,8 @@ extension _KubusMarkerOverlayCardMediaParts on KubusMarkerOverlayCard {
                 cacheHeight: cacheHeight,
                 maxDisplayWidth: cacheWidth,
                 cacheVersion: imageVersion,
-                placeholderBuilder: (context) => Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        baseColor.withValues(alpha: 0.10),
-                        baseColor.withValues(alpha: 0.22),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                  ),
+                placeholderBuilder: (context) => ColoredBox(
+                  color: scheme.surfaceContainerHighest,
                   child: Center(
                     child: SizedBox(
                       width: 22,
@@ -85,20 +75,11 @@ extension _KubusMarkerOverlayCardMediaParts on KubusMarkerOverlayCard {
     final icon =
         hasExhibitions ? AppColorUtils.exhibitionIcon : Icons.auto_awesome;
 
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            baseColor.withValues(alpha: 0.25),
-            baseColor.withValues(alpha: 0.55),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
+    return ColoredBox(
+      color: scheme.surfaceContainerHighest,
       child: Icon(
         icon,
-        color: scheme.onPrimary,
+        color: baseColor,
         size: 42,
       ),
     );

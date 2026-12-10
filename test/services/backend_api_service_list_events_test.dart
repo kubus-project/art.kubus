@@ -78,4 +78,49 @@ void main() {
 
     expect(events, isEmpty);
   });
+
+  test('institution programme reads the public paged relation without auth',
+      () async {
+    BackendApiService().setHttpClient(MockClient((request) async {
+      expect(request.url.path, '/api/institutions/institution-1/events');
+      expect(
+          request.url.queryParameters, {'period': 'upcoming', 'offset': '2'});
+      expect(request.headers, isNot(contains('authorization')));
+      return _json({
+        'success': true,
+        'events': [
+          {'id': 'public-event', 'title': 'Public', 'status': 'published'},
+          {'id': 'draft-event', 'title': 'Draft', 'status': 'draft'},
+        ],
+        'pagination': {'hasMore': true},
+      });
+    }));
+
+    final page = await BackendApiService().listInstitutionProgramme(
+      'institution-1',
+      offset: 2,
+    );
+    expect(page!.events.map((event) => event.id), ['public-event']);
+    expect(page.nextOffset, 4);
+  });
+
+  test('institution programme distinguishes an empty list from a 404 and 502',
+      () async {
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((_) async => _json({
+          'success': true,
+          'events': [],
+          'pagination': {'hasMore': false},
+        })));
+    final empty = await api.listInstitutionProgramme('institution-1');
+    expect(empty!.events, isEmpty);
+    expect(empty.nextOffset, isNull);
+
+    api.setHttpClient(MockClient((_) async => _json({}, 404)));
+    expect(await api.listInstitutionProgramme('institution-1'), isNull);
+
+    api.setHttpClient(MockClient((_) async => _json({}, 502)));
+    await expectLater(
+        api.listInstitutionProgramme('institution-1'), throwsStateError);
+  });
 }
