@@ -1,4 +1,5 @@
 import { attach, attachHeader } from './kubus-squares.js';
+import './app-cursor.js';
 
 const squareHosts = new Map();
 const gatheredStates = new WeakMap();

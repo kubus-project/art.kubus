@@ -3,6 +3,89 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('approved marker card placement', () {
+    MapMarkerOverlayAnchorLayout resolve({
+      required MapMarkerOverlayAnchorPreference preference,
+      required Size viewport,
+      required Offset anchor,
+      double cardHeight = 288,
+    }) =>
+        resolveMapMarkerOverlayAnchorLayout(
+          preference: preference,
+          viewportSize: viewport,
+          cardSize: Size(348, cardHeight),
+          markerAnchor: anchor,
+          safeInsets: EdgeInsets.zero,
+          horizontalPadding:
+              preference == MapMarkerOverlayAnchorPreference.phone ? 21 : 16,
+          topPadding: 12,
+          bottomPadding: 12,
+          markerOffset: 24,
+          coverLift: 34,
+        );
+
+    test('phone card follows the marker below the approved anchor', () {
+      final result = resolve(
+        preference: MapMarkerOverlayAnchorPreference.phone,
+        viewport: const Size(390, 844),
+        anchor: const Offset(239, 320),
+      );
+      expect(result.side, MapMarkerOverlayAnchorSide.below);
+      expect(result.card, const Rect.fromLTWH(21, 445, 348, 288));
+      expect(result.connectorStart, const Offset(239, 332));
+      expect(result.connectorEnd, const Offset(239, 445));
+    });
+
+    test('desktop card follows the marker beside the approved anchor', () {
+      final result = resolve(
+        preference: MapMarkerOverlayAnchorPreference.desktop,
+        viewport: const Size(1440, 900),
+        anchor: const Offset(820, 389),
+      );
+      expect(result.side, MapMarkerOverlayAnchorSide.right);
+      expect(result.card, const Rect.fromLTWH(930, 311, 348, 288));
+      expect(result.connectorStart, const Offset(832, 389));
+      expect(result.connectorEnd, const Offset(909, 389));
+    });
+
+    test('viewport edges keep the card visible and separate from the marker',
+        () {
+      final phone = resolve(
+        preference: MapMarkerOverlayAnchorPreference.phone,
+        viewport: const Size(390, 844),
+        anchor: const Offset(35, 760),
+      );
+      expect(phone.side, MapMarkerOverlayAnchorSide.above);
+      expect(phone.card.bottom, lessThan(760));
+      expect(phone.connectorEnd, isNull);
+
+      final desktop = resolve(
+        preference: MapMarkerOverlayAnchorPreference.desktop,
+        viewport: const Size(1440, 900),
+        anchor: const Offset(1290, 590),
+      );
+      expect(desktop.side, MapMarkerOverlayAnchorSide.left);
+      expect(desktop.card.right, lessThan(1290));
+      expect(desktop.connectorEnd!.dx, greaterThan(desktop.card.right));
+    });
+
+    test('mobile correction aims above the card while the layout fits', () {
+      final plan = planSelectedMarkerOverlayViewport(
+        viewportSize: const Size(390, 844),
+        markerAnchor: const Offset(239, 565),
+        cardSize: const Size(348, 288),
+        safeInsets: EdgeInsets.zero,
+        markerOffset: 24,
+        anchorPreference: MapMarkerOverlayAnchorPreference.phone,
+        verticalComposition: MapMarkerOverlayVerticalComposition.lowerThird,
+        maxNudgePx: 650,
+      );
+      expect(plan.targetAnchorY, closeTo(320, 0.1));
+      expect(plan.compositionYOffsetPx, closeTo(-245, 0.1));
+      expect(plan.canApplyCorrection, isTrue);
+    });
+  });
+
   group('planSelectedMarkerOverlayViewport', () {
     MapMarkerOverlayViewportPlan planLowerThird({
       required Size viewportSize,

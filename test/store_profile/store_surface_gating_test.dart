@@ -104,6 +104,7 @@ Future<void> _pumpStoreSurface(
   required Locale locale,
   bool signedIn = true,
   bool desktop = false,
+  Size? viewport,
 }) async {
   final signedInProfile = signedIn
       ? qaOwner().copyWith(
@@ -119,7 +120,8 @@ Future<void> _pumpStoreSurface(
       tester,
       child: child,
       locale: locale,
-      size: desktop ? const Size(1440, 1000) : const Size(390, 844),
+      size:
+          viewport ?? (desktop ? const Size(1440, 1000) : const Size(390, 844)),
       signedInProfile: signedInProfile,
       extraProviders: _settingsProviders(),
       settle: const Duration(milliseconds: 100),
@@ -291,6 +293,47 @@ void main() {
     expect(find.text(l10n.settingsBiometricTileTitle), findsOneWidget);
     _expectNoWeb3Copy(tester, 'desktop settings security', const Locale('en'));
   });
+
+  for (final (locale, width) in [
+    (const Locale('en'), 900.0),
+    (const Locale('sl'), 1199.0)
+  ]) {
+    storeProfileWidgetTest(
+        'compact walletless desktop Settings scrolls Appearance in $locale',
+        (tester) async {
+      await _pumpStoreSurface(
+        tester,
+        surface: 'compact desktop settings',
+        child: const DesktopSettingsScreen(),
+        locale: locale,
+        viewport: Size(width, 900),
+      );
+
+      final settings = tester.element(find.byType(DesktopSettingsScreen));
+      final l10n = AppLocalizations.of(settings)!;
+      final menu = find.byKey(const ValueKey('desktop_settings_section_menu'));
+      expect(tester.widget<PopupMenuButton<int>>(menu).initialValue, 1);
+      expect(settings.read<ProfileProvider>().isSignedIn, isTrue);
+      final settingsScroll = Scrollable.of(tester.element(menu)).position;
+
+      final reduceEffects = find.text(l10n.settingsReduceEffectsTitle);
+      await tester.ensureVisible(reduceEffects);
+      await tester.pump();
+      expect(reduceEffects.hitTestable(), findsOneWidget);
+
+      settingsScroll.jumpTo(settingsScroll.minScrollExtent);
+      await tester.pump();
+      await tester.tap(menu);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text(l10n.settingsWalletSectionTitle), findsNothing);
+      await tester.tap(find.text(l10n.settingsSecuritySettingsTileTitle));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text(l10n.settingsSetPinTileTitle), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   storeProfileWidgetTest(
       'kubus Node pairing stays without token entries or amounts',

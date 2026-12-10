@@ -62,6 +62,7 @@ Future<List<String>> pumpProductSurface(
   UserProfile? signedInProfile,
   ProfileProvider? profileProvider,
   List<SingleChildWidget> extraProviders = const <SingleChildWidget>[],
+  List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[],
   Duration settle = const Duration(seconds: 2),
 }) async {
   final errors = <String>[];
@@ -160,6 +161,7 @@ Future<List<String>> pumpProductSurface(
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
+        navigatorObservers: navigatorObservers,
         locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -171,6 +173,8 @@ Future<List<String>> pumpProductSurface(
           data: MediaQueryData(
             size: size,
             textScaler: TextScaler.linear(textScale),
+            disableAnimations: tester
+                .platformDispatcher.accessibilityFeatures.disableAnimations,
           ),
           child: child,
         ),

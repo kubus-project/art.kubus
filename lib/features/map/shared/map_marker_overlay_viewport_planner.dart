@@ -10,6 +10,119 @@ enum MapMarkerOverlayVerticalComposition {
   lowerThird,
 }
 
+enum MapMarkerOverlayAnchorPreference { above, phone, desktop }
+
+enum MapMarkerOverlayAnchorSide { above, below, left, right }
+
+@immutable
+class MapMarkerOverlayAnchorLayout {
+  const MapMarkerOverlayAnchorLayout({
+    required this.card,
+    required this.side,
+    this.connectorStart,
+    this.connectorEnd,
+    this.separatedFromMarker = true,
+  });
+
+  final Rect card;
+  final MapMarkerOverlayAnchorSide side;
+  final Offset? connectorStart;
+  final Offset? connectorEnd;
+  final bool separatedFromMarker;
+}
+
+// Measured from the approved phone and desktop map boards. The artwork cover
+// starts above the panel, so only the held-open card design needs that inset.
+const _phoneCardGap = 125.0;
+const _phoneAnchorFraction = 320 / 844;
+const _desktopCardGap = 110.0;
+const _desktopAnchorInset = 78.0;
+const _desktopConnectorEndGap = 21.0;
+const _markerFaceInset = 12.0;
+
+/// Positions a measured card from the selected marker's actual map projection.
+MapMarkerOverlayAnchorLayout resolveMapMarkerOverlayAnchorLayout({
+  required MapMarkerOverlayAnchorPreference preference,
+  required Size viewportSize,
+  required Size cardSize,
+  required Offset markerAnchor,
+  required EdgeInsets safeInsets,
+  required double horizontalPadding,
+  required double topPadding,
+  required double bottomPadding,
+  required double markerOffset,
+  double coverLift = 0,
+}) {
+  final family = preference != MapMarkerOverlayAnchorPreference.above;
+  final left = math.max(horizontalPadding, safeInsets.left);
+  final right =
+      viewportSize.width - math.max(horizontalPadding, safeInsets.right);
+  final top = safeInsets.top + topPadding + (family ? coverLift : 0);
+  final bottom =
+      viewportSize.height - math.max(bottomPadding, safeInsets.bottom);
+  final lastLeft = math.max(left, right - cardSize.width);
+  final lastTop = math.max(top, bottom - cardSize.height);
+  final centeredLeft =
+      (markerAnchor.dx - cardSize.width / 2).clamp(left, lastLeft).toDouble();
+
+  final fitsWidth = cardSize.width <= right - left;
+  if (preference == MapMarkerOverlayAnchorPreference.phone && fitsWidth) {
+    final belowTop = markerAnchor.dy + _phoneCardGap;
+    if (belowTop >= top &&
+        belowTop + cardSize.height <= bottom &&
+        markerAnchor.dx >= centeredLeft &&
+        markerAnchor.dx <= centeredLeft + cardSize.width) {
+      return MapMarkerOverlayAnchorLayout(
+        card: Rect.fromLTWH(
+            centeredLeft, belowTop, cardSize.width, cardSize.height),
+        side: MapMarkerOverlayAnchorSide.below,
+        connectorStart: markerAnchor.translate(0, _markerFaceInset),
+        connectorEnd: Offset(markerAnchor.dx, belowTop),
+      );
+    }
+  }
+  if (preference == MapMarkerOverlayAnchorPreference.desktop &&
+      fitsWidth &&
+      cardSize.height <= bottom - top) {
+    final cardTop =
+        (markerAnchor.dy - _desktopAnchorInset).clamp(top, lastTop).toDouble();
+    final rightLeft = markerAnchor.dx + _desktopCardGap;
+    final leftLeft = markerAnchor.dx - _desktopCardGap - cardSize.width;
+    if (markerAnchor.dy >= cardTop &&
+        markerAnchor.dy <= cardTop + cardSize.height) {
+      if (rightLeft >= left && rightLeft <= lastLeft) {
+        return MapMarkerOverlayAnchorLayout(
+          card: Rect.fromLTWH(
+              rightLeft, cardTop, cardSize.width, cardSize.height),
+          side: MapMarkerOverlayAnchorSide.right,
+          connectorStart: markerAnchor.translate(_markerFaceInset, 0),
+          connectorEnd:
+              Offset(rightLeft - _desktopConnectorEndGap, markerAnchor.dy),
+        );
+      }
+      if (leftLeft >= left && leftLeft <= lastLeft) {
+        return MapMarkerOverlayAnchorLayout(
+          card:
+              Rect.fromLTWH(leftLeft, cardTop, cardSize.width, cardSize.height),
+          side: MapMarkerOverlayAnchorSide.left,
+          connectorStart: markerAnchor.translate(-_markerFaceInset, 0),
+          connectorEnd: Offset(
+              leftLeft + cardSize.width + _desktopConnectorEndGap,
+              markerAnchor.dy),
+        );
+      }
+    }
+  }
+
+  final aboveTop = markerAnchor.dy - cardSize.height - markerOffset;
+  final cardTop = aboveTop.clamp(top, lastTop).toDouble();
+  return MapMarkerOverlayAnchorLayout(
+    card: Rect.fromLTWH(centeredLeft, cardTop, cardSize.width, cardSize.height),
+    side: MapMarkerOverlayAnchorSide.above,
+    separatedFromMarker: cardTop <= aboveTop + 1,
+  );
+}
+
 @immutable
 class MapMarkerOverlayViewportPlan {
   const MapMarkerOverlayViewportPlan({
@@ -87,6 +200,8 @@ MapMarkerOverlayViewportPlan planSelectedMarkerOverlayViewport({
   double markerTailPx = 18,
   MapMarkerOverlayVerticalComposition verticalComposition =
       MapMarkerOverlayVerticalComposition.ensureVisible,
+  MapMarkerOverlayAnchorPreference anchorPreference =
+      MapMarkerOverlayAnchorPreference.above,
   int layoutRevision = 0,
   int? expectedLayoutRevision,
   int? lastCorrectedLayoutRevision,
@@ -127,9 +242,22 @@ MapMarkerOverlayViewportPlan planSelectedMarkerOverlayViewport({
   final markerY = markerAnchor.dy.isFinite ? markerAnchor.dy : safeTop;
   final pairLeft = markerX - (effectiveCardWidth / 2);
   final pairRight = markerX + (effectiveCardWidth / 2);
-  final pairTop = markerY - effectiveCardHeight - effectiveMarkerOffset;
-  final pairBottom = markerY + effectiveMarkerTail;
+  final phoneAnchorMax = safeBottom - effectiveCardHeight - _phoneCardGap;
+  final phoneAnchorMin = safeTop + effectiveMarkerTail;
+  final canFitPhoneCard =
+      anchorPreference == MapMarkerOverlayAnchorPreference.phone &&
+          phoneAnchorMax >= phoneAnchorMin;
+  final pairTop = canFitPhoneCard
+      ? markerY - effectiveMarkerTail
+      : markerY - effectiveCardHeight - effectiveMarkerOffset;
+  final pairBottom = canFitPhoneCard
+      ? markerY + _phoneCardGap + effectiveCardHeight
+      : markerY + effectiveMarkerTail;
   final targetAnchorY = switch (verticalComposition) {
+    MapMarkerOverlayVerticalComposition.lowerThird when canFitPhoneCard =>
+      (safeTop + usableHeight * _phoneAnchorFraction)
+          .clamp(phoneAnchorMin, phoneAnchorMax)
+          .toDouble(),
     MapMarkerOverlayVerticalComposition.lowerThird => oversizedCard
         ? lowerThirdTarget.clamp(safeTop, safeBottom).toDouble()
         : lowerThirdTarget

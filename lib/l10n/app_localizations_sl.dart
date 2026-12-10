@@ -626,6 +626,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonSave => 'Shrani';
 
   @override
+  String get eventAddToCalendar => 'Dodaj v koledar';
+
+  @override
   String get commonSavedToast => 'Shranjeno';
 
   @override
@@ -932,19 +935,54 @@ class AppLocalizationsSl extends AppLocalizations {
   String get exhibitionCreatorTitleValidation => 'Vnesi naslov.';
 
   @override
-  String get exhibitionCreatorDescriptionLabel => 'Opis (neobvezno)';
+  String get exhibitionCreatorDescriptionLabel => 'O razstavi (neobvezno)';
 
   @override
-  String get exhibitionCreatorLocationLabel => 'Ime lokacije (neobvezno)';
+  String get exhibitionCreatorLocationLabel => 'Prizorišče (neobvezno)';
+
+  @override
+  String get exhibitionCreatorWorksStep => 'Dela';
+
+  @override
+  String get exhibitionCreatorAttendanceBadge => 'Značka obiska';
+
+  @override
+  String get exhibitionCreatorAttendanceHint =>
+      'Neobvezno. Obiskovalci obisk potrdijo na prizorišču.';
+
+  @override
+  String get exhibitionCreatorBasicsHint => 'Naslov, opis in prizorišče';
+
+  @override
+  String get exhibitionCreatorWhenHint => 'Odprtje, zaključek in program';
+
+  @override
+  String get exhibitionCreatorWorksHint => 'Poveži umetniška dela';
+
+  @override
+  String get exhibitionCreatorPublishHint => 'Vidnost, naslovnica in značka';
+
+  @override
+  String get exhibitionCreatorProgramKinds => 'Odprtja, pogovori, vodstva';
+
+  @override
+  String exhibitionCreatorStepCount(int current, int total, String step) {
+    return '$current od $total · $step';
+  }
+
+  @override
+  String exhibitionCreatorNextStep(String step) {
+    return 'Naprej: $step';
+  }
 
   @override
   String get exhibitionCreatorScheduleTitle => 'Termin';
 
   @override
-  String get exhibitionCreatorStartsLabel => 'Začetek';
+  String get exhibitionCreatorStartsLabel => 'Odprtje';
 
   @override
-  String get exhibitionCreatorEndsLabel => 'Konec';
+  String get exhibitionCreatorEndsLabel => 'Zaključek';
 
   @override
   String get exhibitionCreatorNotSetLabel => 'Ni nastavljeno';
@@ -8465,6 +8503,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Končni čas mora biti po začetnem času';
 
   @override
+  String get eventCreatorUnresolvedVenueTime =>
+      'Izberi drug čas. Takrat se na prizorišču prestavi ura.';
+
+  @override
   String get eventCreatorEventUpdatedTitle => 'Dogodek posodobljen';
 
   @override
@@ -9287,10 +9329,31 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ta funkcionalnost je trenutno onemogočena.';
 
   @override
-  String get exhibitionListMyExhibitionsTab => 'Moje razstave';
+  String get exhibitionListTitle => 'Razstave';
 
   @override
-  String get exhibitionListCollaboratingTab => 'Sodelujem';
+  String exhibitionListMoreActions(String actions) {
+    return 'Več: $actions.';
+  }
+
+  @override
+  String exhibitionListCounts(int mine, int others) {
+    return 'Moje: $mine · Z drugimi: $others';
+  }
+
+  @override
+  String get exhibitionListOnNow => 'na ogled';
+
+  @override
+  String exhibitionListEnded(String date) {
+    return 'Zaključek: $date';
+  }
+
+  @override
+  String get exhibitionListMyExhibitionsTab => 'Moje';
+
+  @override
+  String get exhibitionListCollaboratingTab => 'Z drugimi';
 
   @override
   String get exhibitionListCreateTitle => 'Ustvari razstavo';
@@ -15272,6 +15335,41 @@ class AppLocalizationsSl extends AppLocalizations {
   String get eventDetailLinkedExhibitionsLabel => 'Povezane razstave';
 
   @override
+  String eventScheduleStatus(String status) {
+    String _temp0 = intl.Intl.selectLogic(
+      status,
+      {
+        'scheduled': 'Načrtovan',
+        'postponed': 'Prestavljen',
+        'cancelled': 'Odpovedan',
+        'other': '',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get eventDataAdaptation => 'Podatki so prirejeni za prikaz dogodka.';
+
+  @override
+  String eventDetailOfficialSource(String source) {
+    return 'Uradni vir · $source';
+  }
+
+  @override
+  String eventDetailScheduleTimeZone(String zone) {
+    return 'Časovni pas dogodka · $zone';
+  }
+
+  @override
+  String eventDetailVerifiedVenue(String venue) {
+    return 'Preverjeno prizorišče · $venue';
+  }
+
+  @override
+  String get eventDetailVenueDataLicence => 'Licenca podatkov o prizorišču';
+
+  @override
   String get eventDetailLinkedExhibitionsEmpty =>
       'Za ta dogodek še ni povezanih razstav.';
 
@@ -15639,7 +15737,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ne upravljaš še nobene razstave.';
 
   @override
-  String get exhibitionCreatorProgramTitle => 'Program / povezani dogodki';
+  String get exhibitionCreatorProgramTitle => 'Program';
 
   @override
   String get exhibitionCreatorProgramSubtitle =>
@@ -20186,4 +20284,7 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get spatialDraftUploadRemoveBody =>
       'Želiš iz zasebnega osnutka odstraniti model in vse že naložene dele?';
+
+  @override
+  String get artistStudioNewWorkLabel => 'Novo delo';
 }

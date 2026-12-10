@@ -1,14 +1,21 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../config/config.dart';
 import '../../models/exhibition.dart';
 import '../../models/event.dart';
+import '../../models/institution.dart';
+import '../../models/public_venue_projection.dart';
 import '../../models/promotion.dart';
 import '../../providers/events_provider.dart';
 import '../../providers/exhibitions_provider.dart';
@@ -20,20 +27,25 @@ import '../../services/public_entity_load_outcome.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../screens/collab/invites_inbox_screen.dart';
 import '../../services/backend_api_service.dart'
-    show BackendApiRequestException;
+    show BackendApiRequestException, BackendApiService;
 import '../../services/share/share_service.dart';
+import '../../services/event_calendar_export.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/map_navigation.dart';
+import '../../utils/institution_navigation.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/programme_cover_fallback.dart';
+import '../../widgets/common/programme_source_credit.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../widgets/collaboration_panel.dart';
 import '../../widgets/promotion/promotion_builder_sheet.dart';
 import '../../widgets/common/kubus_reading_surface.dart';
 import '../../widgets/detail/detail_shell_components.dart';
+import '../../widgets/detail/public_venue_map_action.dart';
 import '../../widgets/detail/subject_action_group.dart';
 import '../../widgets/detail/poap_detail_card.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
@@ -47,11 +59,13 @@ import '../../providers/activation_prompt_provider.dart';
 class EventDetailScreen extends StatefulWidget {
   final String eventId;
   final KubusEvent? initialEvent;
+  final bool programmePresentation;
 
   const EventDetailScreen({
     super.key,
     required this.eventId,
     this.initialEvent,
+    this.programmePresentation = false,
   });
 
   @override
@@ -59,6 +73,10 @@ class EventDetailScreen extends StatefulWidget {
 }
 
 class _EventDetailScreenState extends State<EventDetailScreen> {
+  final _secondaryActionsKey = GlobalKey();
+  final Map<String, Future<PublicVenueProjection?>> _venueProjectionFutures =
+      {};
+
   /// Set once the event fetch has settled without an event. Only a 404 or 410
   /// is reported as removed; any other failure, and an empty result, is a
   /// retryable load failure (an outage must never read as "removed").
@@ -75,6 +93,19 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       ActivationPromptProvider.recordEntityViewFor(context);
       unawaited(_load());
     });
+  }
+
+  Future<PublicVenueProjection?>? _venueProjectionForEvent(KubusEvent event) {
+    final id = event.hasVerifiedVenue
+        ? event.locationProvenance?.institutionId ?? event.venue?.id
+        : event.venue?.id;
+    if (id == null || !InstitutionNavigation.looksLikeInstitutionRecordId(id)) {
+      return null;
+    }
+    return _venueProjectionFutures.putIfAbsent(
+      id,
+      () => BackendApiService().getPublicVenueProjection(id),
+    );
   }
 
   Future<void> _load() async {
@@ -165,6 +196,42 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     await context.read<SavedItemsProvider>().toggleEventSaved(event.id);
   }
 
+  Future<void> _addEventToCalendar(KubusEvent event) async {
+    final content = EventCalendarExport.build(event);
+    if (content == null) return;
+    final anchor = _secondaryActionsKey.currentContext?.findRenderObject();
+    final shareOrigin = anchor is RenderBox && anchor.hasSize
+        ? anchor.localToGlobal(Offset.zero) & anchor.size
+        : null;
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          title: AppLocalizations.of(context)!.eventAddToCalendar,
+          files: [
+            XFile.fromData(
+              utf8.encode(content),
+              mimeType: 'text/calendar; charset=utf-8',
+              name: 'event.ics',
+            ),
+          ],
+          fileNameOverrides: const ['event.ics'],
+          downloadFallbackEnabled: true,
+          sharePositionOrigin: shareOrigin,
+        ),
+      );
+    } catch (error) {
+      debugPrint('EventDetailScreen: calendar export failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(
+            content:
+                Text(AppLocalizations.of(context)!.commonActionFailedToast),
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _claimEventPoap() async {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
@@ -218,6 +285,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final events = context.read<EventsProvider>();
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
+    final isPublicEditorialEntry = widget.programmePresentation ||
+        isCanonicalPublicEntityEntry(context,
+            type: 'event', id: widget.eventId);
 
     try {
       await exhibitionsProvider.loadExhibitions(mine: true, refresh: true);
@@ -242,10 +312,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final selectedIds = <String>{};
     final confirmed = await showKubusDialog<bool>(
       context: context,
+      useBackdropFilterOverride: !isPublicEditorialEntry,
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setLocalState) {
             return KubusAlertDialog(
+              opaque: isPublicEditorialEntry,
               title: Text(
                 l10n.selectExhibitionsDialogTitle,
                 style: KubusTypography.inter(fontWeight: FontWeight.w700),
@@ -374,6 +446,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       type: 'event',
       id: widget.eventId,
     );
+    final isPublicEditorialEntry =
+        isCanonicalPublicEntry || widget.programmePresentation;
     final isDesktopCanonicalPublicEntry =
         DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false;
     // Hosted in a desktop sub-screen, the shell header owns the one title and
@@ -385,28 +459,32 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
     final savedItems = context.watch<SavedItemsProvider>();
 
-    KubusEvent? loadedEvent;
-    for (final candidate in events.events) {
-      if (candidate.id == widget.eventId) {
-        loadedEvent = candidate;
-        break;
-      }
-    }
+    final loadedEvent = events.eventById(widget.eventId);
+    final confirmedAbsent = events.isEventConfirmedAbsent(widget.eventId);
     final initialEvent =
-        widget.initialEvent?.id == widget.eventId ? widget.initialEvent : null;
+        !confirmedAbsent && widget.initialEvent?.id == widget.eventId
+            ? widget.initialEvent
+            : null;
     final exactEvent = loadedEvent ?? initialEvent;
-    if (_unavailableReason != null &&
-        exactEvent == null &&
-        !events.isDetailLoading) {
+    if (confirmedAbsent ||
+        (_unavailableReason == UnavailableEntityReason.notFound &&
+            loadedEvent == null) ||
+        (_unavailableReason != null &&
+            exactEvent == null &&
+            !events.isDetailLoading)) {
       return PublicEntityTakeoverOutcome(
         type: ShareEntityType.event,
         entityId: widget.eventId,
-        outcome: _unavailableReason == UnavailableEntityReason.notFound
+        outcome: confirmedAbsent ||
+                (_unavailableReason == UnavailableEntityReason.notFound &&
+                    loadedEvent == null)
             ? PublicEntityOutcome.notFound
             : PublicEntityOutcome.failed,
         child: UnavailableEntityScaffold(
           entityLabel: l10n.mapMarkerSubjectTypeEvent,
-          reason: _unavailableReason!,
+          reason: confirmedAbsent
+              ? UnavailableEntityReason.notFound
+              : _unavailableReason!,
           canonicalPublicEntry: isCanonicalPublicEntry,
           showAppBar: !isDesktopCanonicalPublicEntry,
           onRetry: () {
@@ -427,12 +505,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 
     final eventScaffold = Scaffold(
       backgroundColor:
-          isCanonicalPublicEntry ? roles.surface : Colors.transparent,
+          isPublicEditorialEntry ? roles.surface : Colors.transparent,
       appBar: isDesktopCanonicalPublicEntry || hostedInDesktopSubScreen
           ? null
           : AppBar(
               backgroundColor:
-                  isCanonicalPublicEntry ? roles.surface : Colors.transparent,
+                  isPublicEditorialEntry ? roles.surface : Colors.transparent,
               elevation: 0,
               // The brand bar keeps Back; the event title is the one title,
               // in the body (as on the artwork and profile detail screens).
@@ -458,7 +536,18 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                     event.lat! <= 90 &&
                     event.lng! >= -180 &&
                     event.lng! <= 180;
-                final mapAction = hasValidCoordinates
+                final rawInstitutionId = event.hasVerifiedVenue
+                    ? event.locationProvenance?.institutionId ?? event.venue?.id
+                    : event.venue?.id;
+                final linkedInstitutionId = rawInstitutionId != null &&
+                        InstitutionNavigation.looksLikeInstitutionRecordId(
+                          rawInstitutionId,
+                        )
+                    ? rawInstitutionId
+                    : null;
+                final mapAction = event.hasVerifiedVenue &&
+                        hasValidCoordinates &&
+                        linkedInstitutionId == null
                     ? DetailSecondaryAction(
                         icon: Icons.map_outlined,
                         label: l10n.commonOpenOnMap,
@@ -473,7 +562,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                         tooltip: l10n.commonOpenOnMap,
                       )
                     : null;
-                final publicEntryActions = isCanonicalPublicEntry
+                final publicEntryActions = isPublicEditorialEntry
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -506,26 +595,24 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                               ),
                             ],
                           ),
-                          if (mapAction != null) ...[
-                            const SizedBox(height: DetailSpacing.md),
-                            SubjectActionGroup(
-                              label: l10n.subjectActionsSpatialHeading,
-                              actions: [
-                                SubjectAction(
-                                  icon: Icons.map_outlined,
-                                  label: l10n.commonOpenOnMap,
-                                  onPressed: mapAction.onTap,
-                                ),
-                              ],
-                            ),
-                          ],
                         ],
                       )
                     : null;
+                final calendarAction = isPublicEditorialEntry &&
+                        EventCalendarExport.build(event) != null
+                    ? DetailSecondaryAction(
+                        icon: Icons.calendar_month_outlined,
+                        label: l10n.eventAddToCalendar,
+                        tooltip: l10n.eventAddToCalendar,
+                        onTap: () => unawaited(_addEventToCalendar(event)),
+                      )
+                    : null;
                 final secondaryActions = DetailSecondaryActionCluster(
-                  maxVisible: 5,
+                  key: _secondaryActionsKey,
+                  maxVisible: !isWide && calendarAction != null ? 2 : 5,
                   actions: [
-                    if (mapAction != null && !isCanonicalPublicEntry) mapAction,
+                    if (isWide && calendarAction != null) calendarAction,
+                    if (mapAction != null && !isPublicEditorialEntry) mapAction,
                     if (canPromote)
                       DetailSecondaryAction(
                         icon: Icons.campaign_outlined,
@@ -533,7 +620,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                         onTap: () => _openPromotionFlow(event),
                         tooltip: l10n.eventDetailPromoteTooltip,
                       ),
-                    if (!isCanonicalPublicEntry)
+                    if (!isPublicEditorialEntry)
                       DetailSecondaryAction(
                         icon: Icons.share_outlined,
                         label: l10n.commonShare,
@@ -567,14 +654,17 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                       onTap: _load,
                       tooltip: l10n.commonRefresh,
                     ),
+                    if (!isWide && calendarAction != null) calendarAction,
                   ],
                 );
                 final details = _EventDetailsCard(
                   event: event,
+                  venueProjection: _venueProjectionForEvent(event),
                   exhibitionsCount: exhibitions.length,
-                  publicEntry: isCanonicalPublicEntry,
-                  publicDesktopLayout: isCanonicalPublicEntry && isWide,
-                  publicCompactEntry: isCanonicalPublicEntry && !isWide,
+                  showPublicationStatus: canManage && !isCanonicalPublicEntry,
+                  publicEntry: isPublicEditorialEntry,
+                  publicDesktopLayout: isPublicEditorialEntry && isWide,
+                  mapAction: isPublicEditorialEntry ? mapAction : null,
                   afterOverview: publicEntryActions,
                 );
 
@@ -608,13 +698,13 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 );
 
                 final mainChildren = <Widget>[
-                  if (isCanonicalPublicEntry) details,
-                  if (!isCanonicalPublicEntry) ...[
+                  if (isPublicEditorialEntry) details,
+                  if (!isPublicEditorialEntry) ...[
                     secondaryActions,
                     const SizedBox(height: DetailSpacing.cardGap),
                     details,
                   ],
-                  if (isCanonicalPublicEntry) ...[
+                  if (isPublicEditorialEntry) ...[
                     const SizedBox(height: DetailSpacing.cardGap),
                     secondaryActions,
                   ],
@@ -626,7 +716,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   exhibitionPoapSection,
                 ];
 
-                if (isWide && !isCanonicalPublicEntry) {
+                if (isWide && !isPublicEditorialEntry) {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -681,9 +771,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         ),
       ),
     );
-    final content = isCanonicalPublicEntry
-        ? eventScaffold
-        : AnimatedGradientBackground(child: eventScaffold);
+    final content = KubusProductBackground(child: eventScaffold);
     return PublicEntityTakeoverReady(
       type: ShareEntityType.event,
       entityId: exactEvent?.id ?? widget.eventId,
@@ -696,18 +784,22 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 class _EventDetailsCard extends StatelessWidget {
   const _EventDetailsCard({
     required this.event,
+    this.venueProjection,
     required this.exhibitionsCount,
+    required this.showPublicationStatus,
     this.publicEntry = false,
     this.publicDesktopLayout = false,
-    this.publicCompactEntry = false,
+    this.mapAction,
     this.afterOverview,
   });
 
   final KubusEvent event;
+  final Future<PublicVenueProjection?>? venueProjection;
   final int exhibitionsCount;
+  final bool showPublicationStatus;
   final bool publicEntry;
   final bool publicDesktopLayout;
-  final bool publicCompactEntry;
+  final DetailSecondaryAction? mapAction;
   final Widget? afterOverview;
 
   @override
@@ -717,25 +809,37 @@ class _EventDetailsCard extends StatelessWidget {
     final roles = KubusColorRoles.of(context);
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(event.coverUrl);
 
-    String? dateRange;
-    if (event.startsAt != null || event.endsAt != null) {
-      final start = event.startsAt != null ? _fmtDate(event.startsAt!) : null;
-      final end = event.endsAt != null ? _fmtDate(event.endsAt!) : null;
-      dateRange = [start, end].whereType<String>().join(' • ');
-      if (dateRange.trim().isEmpty) dateRange = null;
-    }
-
-    final locationBits = <String>[];
-    if ((event.locationName ?? '').trim().isNotEmpty) {
-      locationBits.add(event.locationName!.trim());
-    }
-    if ((event.city ?? '').trim().isNotEmpty) {
-      locationBits.add(event.city!.trim());
-    }
-    if ((event.country ?? '').trim().isNotEmpty) {
-      locationBits.add(event.country!.trim());
-    }
-    final location = locationBits.isNotEmpty ? locationBits.join(', ') : null;
+    final scheduleZone = event.scheduleLocation;
+    final hasZonedTime = scheduleZone != null &&
+        ((event.startsAtHasTime && event.startSchedule != null) ||
+            (event.endsAtHasTime && event.endSchedule != null));
+    final material = MaterialLocalizations.of(context);
+    final use24Hours = MediaQuery.alwaysUse24HourFormatOf(context);
+    final dateRange = [
+      for (final schedule in [event.startSchedule, event.endSchedule].nonNulls)
+        if (schedule.isInstant && scheduleZone != null)
+          _formatScheduleDate(
+              schedule.forDisplay(scheduleZone), material, use24Hours)
+        else
+          _fmtDate(schedule.forDisplay(scheduleZone)),
+    ].join(' • ');
+    final venue = event.venue;
+    final venueInstitutionId = event.hasVerifiedVenue
+        ? event.locationProvenance?.institutionId ?? venue?.id
+        : venue?.id;
+    final institutionId = venueInstitutionId != null &&
+            InstitutionNavigation.looksLikeInstitutionRecordId(
+                venueInstitutionId)
+        ? venueInstitutionId
+        : null;
+    final location = [
+      venue?.name ?? event.locationName?.trim(),
+      venue?.city ?? event.city?.trim(),
+      venue?.country ?? event.country?.trim(),
+    ].whereType<String>().where((part) => part.isNotEmpty).join(', ');
+    final venueSources = event.hasVerifiedVenue
+        ? event.locationProvenance!.dataSources
+        : const <InstitutionDataSource>[];
     final hostLabel = event.host == null
         ? null
         : l10n.exhibitionDetailHostedBy(
@@ -743,15 +847,20 @@ class _EventDetailsCard extends StatelessWidget {
                 event.host!.username ??
                 l10n.commonUnknown,
           );
+    final placeName = venue?.name ?? event.locationName?.trim() ?? '';
+    final placeAddress = [
+      venue?.city ?? event.city?.trim(),
+      venue?.country ?? event.country?.trim()
+    ].whereType<String>().where((part) => part.isNotEmpty).join(', ');
 
     // Public event entry leads with the event's own cover at compact widths;
     // wide desktop keeps the cover composed beside the identity/context column.
     final coverBlock = (coverUrl != null && coverUrl.isNotEmpty)
         ? ClipRRect(
             key: const ValueKey<String>('public-event-cover'),
-            borderRadius: BorderRadius.circular(KubusRadius.sm),
+            borderRadius: BorderRadius.zero,
             child: AspectRatio(
-              aspectRatio: publicDesktopLayout ? 0.73 : 16 / 9,
+              aspectRatio: publicDesktopLayout ? 0.6 : 0.93,
               child: KubusCachedImage(
                 imageUrl: coverUrl,
                 fit: BoxFit.cover,
@@ -776,20 +885,26 @@ class _EventDetailsCard extends StatelessWidget {
               ),
             ),
           )
-        : null;
+        : ClipRRect(
+            key: const ValueKey<String>('public-event-cover'),
+            child: AspectRatio(
+              aspectRatio: publicDesktopLayout ? 0.6 : 0.93,
+              child: ProgrammeCoverFallback(
+                kind: ProgrammeCoverKind.event,
+                wide: publicDesktopLayout,
+              ),
+            ),
+          );
 
     // Identity reads as open typography on the page; only the practical
     // metadata sits in a calm card below it.
-    Widget buildIdentityBlock(double availableWidth) {
-      final titleStyle = publicDesktopLayout || publicCompactEntry
-          ? KubusTextStyles.responsiveTitleStyle(
-              context,
-              KubusTypography.content(
-                fontSize: publicDesktopLayout ? 64 : 40,
-                fontWeight: FontWeight.w700,
-              ),
-              availableWidth: availableWidth,
-            ).copyWith(
+    Widget buildIdentityBlock() {
+      final titleStyle = publicEntry
+          ? TextStyle(
+              color: roles.foreground,
+              fontFamily: 'Sofia Sans',
+              fontSize: publicDesktopLayout ? 56 : 40,
+              fontWeight: FontWeight.w700,
               height: 1.02,
               letterSpacing: publicDesktopLayout ? -0.65 : -0.4,
             )
@@ -805,6 +920,38 @@ class _EventDetailsCard extends StatelessWidget {
           subScreenTitle.isNotEmpty &&
           !(DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false) &&
           subScreenTitle == event.title.trim();
+      if (publicEntry) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!shellShowsEventTitle)
+              Semantics(
+                key: const ValueKey<String>('public-event-title-heading'),
+                container: true,
+                header: true,
+                label: event.title,
+                child: ExcludeSemantics(
+                  child: Text(
+                    event.title,
+                    key: const ValueKey<String>('public-event-title'),
+                    softWrap: true,
+                    style: titleStyle,
+                  ),
+                ),
+              ),
+            if (hostLabel != null && hostLabel.trim().isNotEmpty) ...[
+              const SizedBox(height: DetailSpacing.sm),
+              Text(
+                hostLabel,
+                softWrap: true,
+                style: DetailTypography.caption(context).copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        );
+      }
       return DetailIdentityBlock(
         title: event.title,
         kicker: l10n.mapMarkerSubjectTypeEvent,
@@ -814,22 +961,95 @@ class _EventDetailsCard extends StatelessWidget {
       );
     }
 
+    final scheduleLabel = l10n.eventScheduleStatus(event.scheduleStatus ?? '');
+    final statusItems = [
+      if (scheduleLabel.isNotEmpty)
+        DetailMetaItem(icon: Icons.event_note_outlined, label: scheduleLabel),
+      if (showPublicationStatus && (event.status ?? '').trim().isNotEmpty)
+        DetailMetaItem(
+            icon: Icons.event_available_outlined,
+            label: _labelForStatus(l10n, event.status)),
+    ];
+    final ordinaryPublicVenue = event.isPublished &&
+        (location.isNotEmpty || mapAction != null || institutionId != null);
+    final ordinaryMetadata = DetailMetadataBlock(
+      items: [
+        if (dateRange.isNotEmpty)
+          DetailMetaItem(icon: Icons.schedule, label: dateRange),
+        if (hasZonedTime)
+          DetailMetaItem(
+            icon: Icons.schedule,
+            label: l10n.eventDetailScheduleTimeZone(scheduleZone.name),
+          ),
+        if (location.isNotEmpty && !ordinaryPublicVenue)
+          DetailMetaItem(
+            icon: Icons.place_outlined,
+            label: event.hasVerifiedVenue
+                ? l10n.eventDetailVerifiedVenue(location)
+                : location,
+          ),
+      ],
+    );
+    final ordinaryOverview = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ordinaryMetadata,
+        if (ordinaryPublicVenue) ...[
+          const SizedBox(height: DetailSpacing.md),
+          _PublicEventPlaceRow(
+            name: placeName.isEmpty ? location : placeName,
+            address: placeAddress,
+            verified: event.hasVerifiedVenue,
+            mapAction: mapAction,
+            institutionId: institutionId,
+            projection: venueProjection,
+            itemId: event.id,
+          ),
+        ],
+      ],
+    );
+    final publicOverview = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (event.startSchedule != null || event.endSchedule != null)
+          _PublicEventSchedule(event: event),
+        if (hasZonedTime) ...[
+          const SizedBox(height: DetailSpacing.sm),
+          Text(
+            l10n.eventDetailScheduleTimeZone(scheduleZone.name),
+            style: DetailTypography.caption(context).copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        if (location.isNotEmpty ||
+            mapAction != null ||
+            institutionId != null) ...[
+          const SizedBox(height: DetailSpacing.md),
+          _PublicEventPlaceRow(
+            name: placeName.isEmpty ? location : placeName,
+            address: placeAddress,
+            verified: event.hasVerifiedVenue,
+            mapAction: mapAction,
+            institutionId: institutionId,
+            projection: venueProjection,
+            itemId: event.id,
+          ),
+        ],
+      ],
+    );
     final overviewContent = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DetailMetadataBlock(
-          items: [
-            if (dateRange != null)
-              DetailMetaItem(icon: Icons.schedule, label: dateRange),
-            if (location != null)
-              DetailMetaItem(icon: Icons.place_outlined, label: location),
-            if (!publicEntry && (event.status ?? '').trim().isNotEmpty)
-              DetailMetaItem(
-                icon: Icons.event_available_outlined,
-                label: _labelForStatus(l10n, event.status),
-              ),
-          ],
-        ),
+        if (statusItems.isNotEmpty) ...[
+          DetailMetadataBlock(items: statusItems),
+          const SizedBox(height: DetailSpacing.sm),
+        ],
+        if (publicEntry) publicOverview else ordinaryOverview,
+        ProgrammeSourceCredit(credit: event.sourceAttribution),
+        for (final source in venueSources)
+          if (source.attributionLine.isNotEmpty)
+            _EventVenueCredit(source: source),
         if (!publicEntry) ...[
           const SizedBox(height: DetailSpacing.lg),
           DetailContextCluster(
@@ -845,14 +1065,18 @@ class _EventDetailsCard extends StatelessWidget {
         ],
       ],
     );
-    final overviewCard = publicDesktopLayout
+    final overviewCard = publicEntry
         ? Container(
-            padding: const EdgeInsets.symmetric(vertical: DetailSpacing.md),
+            padding: EdgeInsets.symmetric(
+              vertical: publicDesktopLayout ? DetailSpacing.md : 0,
+            ),
             decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: roles.rule),
-                bottom: BorderSide(color: roles.rule),
-              ),
+              border: publicDesktopLayout
+                  ? Border(
+                      top: BorderSide(color: roles.rule),
+                      bottom: BorderSide(color: roles.rule),
+                    )
+                  : null,
             ),
             child: overviewContent,
           )
@@ -866,35 +1090,33 @@ class _EventDetailsCard extends StatelessWidget {
 
     // Editorial description reads long-form on the quiet reading surface
     // (never glass) and can expand cleanly without crowding the metadata.
-    final publicContextColumn = LayoutBuilder(
-      builder: (context, constraints) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          buildIdentityBlock(constraints.maxWidth),
-          const SizedBox(height: DetailSpacing.heroGap),
-          overviewCard,
-          if (afterOverview != null) ...[
-            const SizedBox(height: DetailSpacing.cardGap),
-            afterOverview!,
-          ],
-          if (hasDescription) ...[
-            const SizedBox(height: DetailSpacing.cardGap),
-            KubusReadingSurface(
-              padding: DetailSpacing.editorialCardPadding,
-              child: ExpandableDetailText(text: event.description!.trim()),
-            ),
-          ],
+    final publicContextColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        buildIdentityBlock(),
+        const SizedBox(height: DetailSpacing.heroGap),
+        overviewCard,
+        if (afterOverview != null) ...[
+          const SizedBox(height: DetailSpacing.cardGap),
+          afterOverview!,
         ],
-      ),
+        if (hasDescription) ...[
+          const SizedBox(height: DetailSpacing.cardGap),
+          KubusReadingSurface(
+            padding: DetailSpacing.editorialCardPadding,
+            child: ExpandableDetailText(text: event.description!.trim()),
+          ),
+        ],
+      ],
     );
 
-    if (publicDesktopLayout && coverBlock != null) {
+    if (publicDesktopLayout) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(flex: 4, child: publicContextColumn),
-          const SizedBox(width: 56),
           Expanded(flex: 3, child: coverBlock),
+          const SizedBox(width: 34),
+          Expanded(flex: 6, child: publicContextColumn),
         ],
       );
     }
@@ -902,14 +1124,9 @@ class _EventDetailsCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (coverBlock != null) ...[
-          coverBlock,
-          const SizedBox(height: DetailSpacing.heroGap),
-        ],
-        LayoutBuilder(
-          builder: (context, constraints) =>
-              buildIdentityBlock(constraints.maxWidth),
-        ),
+        coverBlock,
+        const SizedBox(height: DetailSpacing.heroGap),
+        buildIdentityBlock(),
         const SizedBox(height: DetailSpacing.heroGap),
         overviewCard,
         if (afterOverview != null) ...[
@@ -927,8 +1144,19 @@ class _EventDetailsCard extends StatelessWidget {
     );
   }
 
-  static String _fmtDate(DateTime dt) {
-    final d = dt.toLocal();
+  static String _formatScheduleDate(
+    DateTime local,
+    MaterialLocalizations localizations,
+    bool use24Hours,
+  ) {
+    final time = localizations.formatTimeOfDay(
+      TimeOfDay.fromDateTime(local),
+      alwaysUse24HourFormat: use24Hours,
+    );
+    return '${localizations.formatMediumDate(local)} · $time';
+  }
+
+  static String _fmtDate(DateTime d) {
     final mm = d.month.toString().padLeft(2, '0');
     final dd = d.day.toString().padLeft(2, '0');
     return '${d.year}-$mm-$dd';
@@ -941,6 +1169,281 @@ class _EventDetailsCard extends StatelessWidget {
     if (value == 'draft') return l10n.commonDraft;
     return value;
   }
+}
+
+class _PublicEventSchedule extends StatelessWidget {
+  const _PublicEventSchedule({required this.event});
+
+  final KubusEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = Localizations.localeOf(context).toString();
+    final zone = event.scheduleLocation;
+    final start = event.startSchedule?.forDisplay(zone);
+    final end = event.endSchedule?.forDisplay(zone);
+    final date = start ?? end;
+    if (date == null) return const SizedBox.shrink();
+    final now = zone == null ? DateTime.now() : tz.TZDateTime.now(zone);
+    final showYear =
+        date.year != now.year || (end != null && end.year != date.year);
+
+    final timeFormat = DateFormat.Hm(locale);
+    final timeRange = [
+      if (start != null && event.startsAtHasTime) timeFormat.format(start),
+      if (end != null && event.endsAtHasTime) timeFormat.format(end),
+    ].join(' – ');
+    final endDayDiffers = start != null &&
+        end != null &&
+        (start.year != end.year ||
+            start.month != end.month ||
+            start.day != end.day);
+    final scheme = Theme.of(context).colorScheme;
+
+    return Row(
+      key: const ValueKey<String>('public-event-schedule'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 77,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                DateFormat.E(locale).format(date),
+                key: const ValueKey<String>('public-event-weekday'),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+              Text(
+                DateFormat.d(locale).format(date),
+                key: const ValueKey<String>('public-event-day-number'),
+                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                      fontFamily: 'Sofia Sans',
+                      fontSize: 44,
+                      fontWeight: FontWeight.w700,
+                      height: 1,
+                    ),
+              ),
+              Text(
+                DateFormat.MMMM(locale).format(date),
+                key: const ValueKey<String>('public-event-month'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              if (showYear)
+                Text(
+                  DateFormat.y(locale).format(date),
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: DetailSpacing.lg),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: DetailSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (timeRange.isNotEmpty)
+                  Text(
+                    timeRange,
+                    key: const ValueKey<String>('public-event-time-range'),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontFamily: 'Sofia Sans',
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                if (endDayDiffers)
+                  Text(
+                    (showYear
+                            ? DateFormat.yMMMd(locale)
+                            : DateFormat.MMMd(locale))
+                        .format(end),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PublicEventPlaceRow extends StatelessWidget {
+  const _PublicEventPlaceRow({
+    required this.name,
+    required this.address,
+    required this.verified,
+    this.institutionId,
+    this.projection,
+    required this.itemId,
+    this.mapAction,
+  });
+
+  final String name;
+  final String address;
+  final bool verified;
+  final String? institutionId;
+  final Future<PublicVenueProjection?>? projection;
+  final String itemId;
+  final DetailSecondaryAction? mapAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final mapTap = mapAction?.onTap;
+    return Row(
+      key: const ValueKey<String>('public-event-place'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                verified ? l10n.eventDetailVerifiedVenue(name) : name,
+                softWrap: true,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: scheme.onSurface,
+                      fontFamily: 'Sofia Sans',
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              if (address.isNotEmpty)
+                Text(
+                  address,
+                  softWrap: true,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                ),
+              if (institutionId != null)
+                TextButton.icon(
+                  key: const ValueKey<String>('event-open-institution'),
+                  onPressed: () => InstitutionNavigation.open(
+                    context,
+                    institutionId: institutionId!,
+                    title: name,
+                    recordOnly: true,
+                  ),
+                  icon: const Icon(Icons.account_balance_outlined, size: 18),
+                  label: Text(AppLocalizations.of(context)!.commonInstitution),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    alignment: Alignment.centerLeft,
+                    minimumSize: const Size(44, 44),
+                  ),
+                ),
+              if (institutionId != null && projection != null)
+                PublicVenueMapAction(
+                  institutionId: institutionId!,
+                  itemId: itemId,
+                  itemType: 'event',
+                  label: l10n.commonOpenOnMap,
+                  projection: projection!,
+                ),
+            ],
+          ),
+        ),
+        if (mapTap != null) ...[
+          const SizedBox(width: DetailSpacing.sm),
+          TextButton.icon(
+            key: const ValueKey<String>('event-open-map'),
+            onPressed: mapTap,
+            icon: const Icon(Icons.map_outlined),
+            label: Text(l10n.commonOpenOnMap),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(44, 44),
+              padding: const EdgeInsets.symmetric(horizontal: DetailSpacing.sm),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _EventVenueCredit extends StatelessWidget {
+  const _EventVenueCredit({required this.source});
+
+  final InstitutionDataSource source;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final exportUri = source.exportUri(AppConfig.baseApiUrl);
+    final suppliedExport =
+        source.exportUrl == InstitutionDataSource.openStreetMapExportPath ||
+                source.exportUrl == exportUri?.toString()
+            ? exportUri
+            : null;
+    return Padding(
+      padding: const EdgeInsets.only(top: DetailSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            source.attributionLine,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          Wrap(
+            spacing: KubusSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (source.licenseUrl != null)
+                _EventExternalLink(
+                  label: source.license ?? l10n.eventDetailVenueDataLicence,
+                  uri: Uri.parse(source.licenseUrl!),
+                )
+              else if (source.license != null)
+                Text(source.license!),
+              if (source.isOpenStreetMap && source.copyrightUrl != null)
+                _EventExternalLink(
+                  label: l10n.institutionDetailDataSourceCopyrightLink,
+                  uri: Uri.parse(source.copyrightUrl!),
+                ),
+              if (suppliedExport != null)
+                _EventExternalLink(
+                  label: l10n.institutionDetailDataSourceExportLink,
+                  uri: suppliedExport,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EventExternalLink extends StatelessWidget {
+  const _EventExternalLink({required this.label, required this.uri});
+
+  final String label;
+  final Uri uri;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        link: true,
+        label: AppLocalizations.of(context)!
+            .institutionDetailDataSourceLinkSemantics(label),
+        child: TextButton(
+          onPressed: () =>
+              unawaited(launchUrl(uri, mode: LaunchMode.externalApplication)),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xxs),
+            minimumSize: const Size(0, 44),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Text(label),
+        ),
+      );
 }
 
 /// The event's own POAP badge — visible whenever it is configured, even when
@@ -1154,6 +1657,7 @@ class _LinkedExhibitionsSection extends StatelessWidget {
               runSpacing: DetailSpacing.xs,
               children: [
                 OutlinedButton.icon(
+                  key: const ValueKey<String>('event-link-exhibitions'),
                   onPressed: onLink,
                   icon: const Icon(Icons.link_outlined, size: 18),
                   label: Text(l10n.eventDetailLinkExhibition),

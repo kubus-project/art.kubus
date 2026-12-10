@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/collab_invite.dart';
 import 'package:art_kubus/models/collab_member.dart';
@@ -16,14 +20,25 @@ import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/screens/events/exhibition_list_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/services/collab_api.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/detail/expandable_detail_text.dart';
 import 'package:art_kubus/widgets/detail/detail_shell_primitives.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
+import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import '../../support/qa_font_loader.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 class _FakeCollabApi implements CollabApi {
   @override
@@ -67,14 +82,118 @@ class _FakeCollabApi implements CollabApi {
   }
 }
 
+class _ShowsProvider extends ExhibitionsProvider {
+  _ShowsProvider(this.myExhibitions);
+  @override
+  final List<Exhibition> myExhibitions;
+  int loads = 0;
+  bool requestedMine = false;
+
+  @override
+  Future<void> loadExhibitions({
+    bool refresh = false,
+    bool mine = false,
+    String? eventId,
+    String? from,
+    String? to,
+    double? lat,
+    double? lng,
+    double? radiusKm,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    loads++;
+    requestedMine = mine;
+  }
+}
+
+class _PublicExhibitionProvider extends ExhibitionsProvider {
+  _PublicExhibitionProvider(this.exhibition);
+
+  final Exhibition exhibition;
+
+  @override
+  List<Exhibition> get exhibitions => [exhibition];
+
+  @override
+  Future<Exhibition?> fetchExhibition(String id, {bool force = false}) async =>
+      exhibition;
+
+  @override
+  Future<void> recordExhibitionView(String id, {String? source}) async {}
+
+  @override
+  Future<List<KubusEvent>> listExhibitionEvents(
+    String exhibitionId, {
+    bool refresh = true,
+    int limit = 50,
+    int offset = 0,
+  }) async =>
+      const [];
+
+  @override
+  Future<ExhibitionPoapStatus?> fetchExhibitionPoap(
+    String exhibitionId, {
+    bool force = false,
+  }) async =>
+      null;
+}
+
+class _RecordingLauncher extends UrlLauncherPlatform {
+  final calls = <(String, PreferredLaunchMode)>[];
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    calls.add((url, options.mode));
+    return true;
+  }
+}
+
 final String _longDescription = List.generate(
   40,
   (i) => 'Paragraph $i of a long curatorial description outlining the themes, '
       'artists, and program of this presentation in considerable depth.',
 ).join('\n');
 
+Future<void> _captureShows(WidgetTester tester, String filename) async {
+  const capture = String.fromEnvironment('SHOWS_CAPTURE_DIR');
+  if (capture.isEmpty) return;
+  final root = tester.binding.rootElement!.renderObject!;
+  final layer = root.debugLayer! as OffsetLayer;
+  await tester.runAsync(() async {
+    final image = await layer.toImage(root.paintBounds);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    final dir = Directory(capture)..createSync(recursive: true);
+    File('${dir.path}/$filename.png')
+        .writeAsBytesSync(data!.buffer.asUint8List());
+  });
+}
+
+Widget _coverComparisonColumn(String label, ProgrammeCoverKind kind) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label),
+        const SizedBox(height: 12),
+        SizedBox.square(
+          dimension: 77,
+          child: ProgrammeCoverFallback(kind: kind),
+        ),
+        const SizedBox(height: 24),
+        SizedBox(
+          width: 360,
+          height: 280,
+          child: ProgrammeCoverFallback(kind: kind, wide: true),
+        ),
+      ],
+    );
+
 Widget _wrap({
   required Widget child,
+  Locale locale = const Locale('en'),
   List<SingleChildWidget> extraProviders = const <SingleChildWidget>[],
 }) {
   return MultiProvider(
@@ -90,6 +209,8 @@ Widget _wrap({
       ...extraProviders,
     ],
     child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      locale: locale,
       // InkSparkle's fragment shader cannot load in the widget-test
       // environment.
       theme: ThemeData(splashFactory: InkSplash.splashFactory),
@@ -113,6 +234,311 @@ Future<void> _settleNetwork(WidgetTester tester) async {
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
+  tearDown(() {
+    BackendApiService().setHttpClient(createPlatformHttpClient());
+    BackendApiService().setAuthTokenForTesting(null);
+  });
+
+  for (final (locale, localeName) in [
+    (const Locale('en'), 'English'),
+    (const Locale('sl'), 'Slovenian'),
+  ]) {
+    testWidgets('$localeName public exhibition shows civil dates and source',
+        (tester) async {
+      final exhibition = Exhibition.fromJson(const <String, dynamic>{
+        'id': 'public-exhibition-fixture',
+        'title': 'Synthetic public exhibition',
+        'status': 'published',
+        'startsAt': null,
+        'endsAt': null,
+        'startsOn': '2026-11-20',
+        'endsOn': '2027-01-07',
+        'timeZone': 'Europe/Vienna',
+        'endTimeZone': 'Europe/Vienna',
+        'startPrecision': 'date',
+        'endPrecision': 'date',
+        'sourceUrl': 'https://museum.example/exhibitions/synthetic',
+        'locationName': 'Bildraum 07',
+        'venueInstitution': {
+          'id': '6ef10b33-6d94-4547-b047-044c5ef1e56e',
+          'name': 'Bildraum 07',
+        },
+      });
+      final provider = _PublicExhibitionProvider(exhibition);
+      addTearDown(provider.dispose);
+      final launcher = _RecordingLauncher();
+      final originalLauncher = UrlLauncherPlatform.instance;
+      UrlLauncherPlatform.instance = launcher;
+      addTearDown(() => UrlLauncherPlatform.instance = originalLauncher);
+
+      await tester.pumpWidget(_wrap(
+        locale: locale,
+        extraProviders: [
+          ChangeNotifierProvider<ExhibitionsProvider>.value(value: provider),
+        ],
+        child: ExhibitionDetailScreen(
+          exhibitionId: exhibition.id,
+          initialExhibition: exhibition,
+          embedded: true,
+        ),
+      ));
+      await tester.pump();
+
+      final material = MaterialLocalizations.of(
+        tester.element(find.byType(ExhibitionDetailScreen)),
+      );
+      final start = material.formatMediumDate(DateTime.utc(2026, 11, 20));
+      final end = material.formatMediumDate(DateTime.utc(2027, 1, 7));
+      expect(find.text('$start → $end'), findsOneWidget);
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ExhibitionDetailScreen)),
+      )!;
+      final sourceLabel = l10n.eventDetailOfficialSource('museum.example');
+      final source = find.byKey(
+        const ValueKey<String>('exhibition-official-source'),
+      );
+      expect(find.text(sourceLabel), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('exhibition-open-institution')),
+          findsOneWidget);
+      expect(find.byType(ProgrammeCoverFallback), findsOneWidget);
+      await tester.drag(
+        find.byKey(const ValueKey<String>('public-exhibition-cover')),
+        const Offset(0, -420),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(source);
+      await tester.pump();
+      expect(launcher.calls, [
+        (
+          'https://museum.example/exhibitions/synthetic',
+          PreferredLaunchMode.externalApplication,
+        ),
+      ]);
+    });
+  }
+
+  testWidgets(
+      'exhibition detail places map action after matching public venue projection',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.runAsync(QaFontLoader.ensureLoaded);
+    const institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+    const exhibitionId = 'a6efce55-ed20-494a-a40f-67cbe051c8c8';
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path != '/api/public-map/venues') {
+        return http.Response('{}', 404);
+      }
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'venues': [
+              {
+                'markerId': 'a8de5833-288e-4d5a-8d0a-328b54aa218d',
+                'institutionId': institutionId,
+                'name': 'Bildraum 07',
+                'lat': 48.207,
+                'lng': 16.371,
+                'items': [
+                  {
+                    'id': exhibitionId,
+                    'type': 'exhibition',
+                    'title': 'Bildraum show'
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+        200,
+      );
+    }));
+    final exhibition = Exhibition.fromJson(const <String, dynamic>{
+      'id': exhibitionId,
+      'title': 'Bildraum show',
+      'status': 'published',
+      'venueInstitution': {'id': institutionId, 'name': 'Bildraum 07'},
+      'locationName': 'Bildraum 07',
+    });
+    final provider = _PublicExhibitionProvider(exhibition);
+    addTearDown(provider.dispose);
+    await tester.pumpWidget(_wrap(
+      extraProviders: [
+        ChangeNotifierProvider<ExhibitionsProvider>.value(value: provider),
+      ],
+      child: ExhibitionDetailScreen(
+        exhibitionId: exhibition.id,
+        initialExhibition: exhibition,
+        embedded: true,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('exhibition-open-institution')),
+    );
+    await tester.pumpAndSettle();
+    await _captureShows(tester, 'exhibition-detail-map-action-phone');
+    expect(find.byKey(const ValueKey<String>('exhibition-open-institution')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-venue-map-exhibition')),
+        findsOneWidget);
+  });
+
+  testWidgets('event detail uses the exact projected venue marker',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+    const eventId = 'a6efce55-ed20-494a-a40f-67cbe051c8c8';
+    final requests = <http.Request>[];
+    final event = <String, Object?>{
+      'id': eventId,
+      'title': 'Synthetic public opening',
+      'status': 'published',
+      'venue': {'id': institutionId, 'name': 'Bildraum 07'},
+      'locationProvenance': {
+        'kind': 'verified_venue',
+        'institutionId': institutionId,
+      },
+    };
+    BackendApiService().setHttpClient(MockClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/api/public-map/venues') {
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'venues': [
+                {
+                  'markerId': 'a8de5833-288e-4d5a-8d0a-328b54aa218d',
+                  'institutionId': institutionId,
+                  'name': 'Bildraum 07',
+                  'lat': 48.207,
+                  'lng': 16.371,
+                  'items': [
+                    {
+                      'id': eventId,
+                      'type': 'event',
+                      'title': 'Synthetic public opening'
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+          200,
+        );
+      }
+      final body = switch (request.url.path) {
+        '/api/events/$eventId' => {
+            'success': true,
+            'data': {'event': event}
+          },
+        '/api/events/$eventId/poap' => {
+            'success': true,
+            'data': {'eventId': eventId, 'poap': null},
+          },
+        '/api/events/$eventId/exhibitions' => {
+            'success': true,
+            'data': {'exhibitions': []},
+          },
+        '/api/collab/events/$eventId/members' => {
+            'success': true,
+            'data': {'members': []},
+          },
+        _ => {'success': true, 'data': <String, Object?>{}},
+      };
+      return http.Response(jsonEncode(body), 200);
+    }));
+    final initial = KubusEvent.fromJson(event);
+    await tester.pumpWidget(_wrap(
+      child: EventDetailScreen(
+        eventId: eventId,
+        initialEvent: initial,
+        programmePresentation: true,
+      ),
+    ));
+    await _settleNetwork(tester);
+    final institutionAction =
+        find.byKey(const ValueKey<String>('event-open-institution'));
+    final mapAction =
+        find.byKey(const ValueKey<String>('public-venue-map-event'));
+    expect(institutionAction, findsOneWidget);
+    expect(mapAction, findsOneWidget);
+    final request = requests.singleWhere(
+      (entry) => entry.url.path == '/api/public-map/venues',
+    );
+    expect(request.url.queryParameters['institutionId'], institutionId);
+    expect(request.headers['authorization'], isNull);
+  });
+
+  testWidgets('timed public exhibition formats venue-local date and time',
+      (tester) async {
+    final exhibition = Exhibition.fromJson(const <String, dynamic>{
+      'id': 'timed-public-exhibition-fixture',
+      'title': 'Synthetic timed exhibition',
+      'status': 'published',
+      'startsAt': '2026-12-10T23:30:00.000Z',
+      'endsAt': '2026-12-11T01:15:00.000Z',
+      'timeZone': 'Europe/Vienna',
+      'endTimeZone': 'Europe/Vienna',
+    });
+    final provider = _PublicExhibitionProvider(exhibition);
+    addTearDown(provider.dispose);
+
+    await tester.pumpWidget(_wrap(
+      extraProviders: [
+        ChangeNotifierProvider<ExhibitionsProvider>.value(value: provider),
+      ],
+      child: ExhibitionDetailScreen(
+        exhibitionId: exhibition.id,
+        initialExhibition: exhibition,
+        embedded: true,
+      ),
+    ));
+    await tester.pump();
+
+    final material = MaterialLocalizations.of(
+      tester.element(find.byType(ExhibitionDetailScreen)),
+    );
+    final start = DateTime.utc(2026, 12, 11, 0, 30);
+    final end = DateTime.utc(2026, 12, 11, 2, 15);
+    final expected = [
+      '${material.formatMediumDate(start)} · ${material.formatTimeOfDay(TimeOfDay.fromDateTime(start))}',
+      '${material.formatMediumDate(end)} · ${material.formatTimeOfDay(TimeOfDay.fromDateTime(end))}',
+    ].join(' → ');
+    expect(find.text(expected), findsOneWidget);
+  });
+
+  testWidgets(
+      'event and exhibition geometric covers remain distinct at list and detail sizes',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1080, 620));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.runAsync(QaFontLoader.ensureLoaded);
+    await tester.pumpWidget(_wrap(
+      child: Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _coverComparisonColumn('Event', ProgrammeCoverKind.event),
+              const SizedBox(width: 48),
+              _coverComparisonColumn(
+                'Exhibition',
+                ProgrammeCoverKind.exhibition,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await _captureShows(tester, 'programme-cover-fallbacks-side-by-side');
+    expect(find.byType(ProgrammeCoverFallback), findsNWidgets(4));
   });
 
   testWidgets('ExhibitionDetailScreen clamps a long description and expands it',
@@ -144,9 +570,10 @@ void main() {
 
     await tester.scrollUntilVisible(
       find.text(l10n.detailShowMore),
-      400,
+      500,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text(l10n.detailShowMore));
     await tester.tap(find.text(l10n.detailShowMore), warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -275,12 +702,14 @@ void main() {
 
     expect(find.byType(ExpandableDetailText), findsOneWidget);
 
-    await tester.scrollUntilVisible(
-      find.text(l10n.detailShowMore),
-      400,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text(l10n.detailShowMore), warnIfMissed: false);
+    final showMore = find.text(l10n.detailShowMore);
+    for (var attempt = 0;
+        attempt < 8 && tester.getTopLeft(showMore).dy > 860;
+        attempt++) {
+      await tester.dragFrom(const Offset(200, 820), const Offset(0, -450));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(showMore);
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text(l10n.detailShowLess), findsOneWidget);
@@ -339,13 +768,11 @@ void main() {
       AppLocalizations.of(tester.element(find.byType(EventDetailScreen)))!
           .commonOpenOnMap,
     );
-    expect(mapAction, findsOneWidget);
+    expect(mapAction, findsNothing);
     expect(tester.getTopLeft(cover).dy,
         lessThan(tester.getTopLeft(find.text(title)).dy));
     expect(tester.getTopLeft(cover).dy,
         lessThan(tester.getTopLeft(find.text(description)).dy));
-    expect(
-        tester.getTopLeft(cover).dy, lessThan(tester.getTopLeft(mapAction).dy));
   });
 
   testWidgets('ordinary compact event retains its existing media-first order',
@@ -405,27 +832,247 @@ void main() {
     final media = find.byKey(const ValueKey<String>('public-event-cover'));
     final title = find.text('Art by the River');
     expect(media, findsOneWidget);
-    expect(
-        tester.getTopLeft(media).dx, greaterThan(tester.getTopLeft(title).dx));
+    expect(tester.getTopLeft(media).dx, lessThan(tester.getTopLeft(title).dx));
     expect(tester.getTopLeft(media).dy,
         lessThanOrEqualTo(tester.getTopLeft(title).dy));
   });
 
-  testWidgets('ExhibitionListScreen create header uses a LiquidGlass surface',
+  testWidgets('Shows uses one role-filtered list and the board 025 phone grid',
       (tester) async {
-    await tester.binding.setSurfaceSize(const Size(420, 900));
+    await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    await tester.pumpWidget(
-      _wrap(
-        extraProviders: [
-          ChangeNotifierProvider(create: (_) => ThemeProvider()),
-        ],
-        child: const ExhibitionListScreen(embedded: true, canCreate: true),
-      ),
-    );
-    await _settleNetwork(tester);
-
-    expect(find.byType(LiquidGlassCard), findsWidgets);
+    final shows = _ShowsProvider(const [
+      Exhibition(id: 'a', title: 'Water studies', status: 'draft'),
+      Exhibition(id: 'b', title: 'Rooms for listening', myRole: 'owner'),
+      Exhibition(id: 'c', title: 'With the studio', myRole: 'viewer'),
+      Exhibition(id: 'd', title: 'Unrecognized role', myRole: 'unsupported'),
+    ]);
+    String? selected;
+    int creates = 0;
+    await tester.pumpWidget(_wrap(
+      extraProviders: [
+        ChangeNotifierProvider<ExhibitionsProvider>.value(value: shows)
+      ],
+      child: Scaffold(
+          body: ExhibitionListScreen(
+        embedded: true,
+        onCreateExhibition: () => creates++,
+        onOpenExhibition: (show) => selected = show.id,
+      )),
+    ));
+    await tester.pumpAndSettle();
+    expect(shows.requestedMine, isTrue);
+    expect(find.text('2 yours · 1 with others'), findsOneWidget);
+    expect(find.byType(TabBar), findsOneWidget);
+    expect(find.byType(LiquidGlassCard), findsNothing);
+    final first = find.byKey(const ValueKey('show-cover-a'));
+    final second = find.byKey(const ValueKey('show-cover-b'));
+    expect(tester.getRect(first), const Rect.fromLTWH(21, 354, 77, 77));
+    expect(tester.getTopLeft(second).dy - tester.getTopLeft(first).dy, 98);
+    expect(tester.getTopLeft(find.text('Water studies')).dx, 111);
+    await tester.tap(find.text('Water studies'));
+    expect(selected, 'a');
+    await tester.tap(find.byTooltip('Create Exhibition'));
+    expect(creates, 1);
+    await tester.tap(find.text('With others'));
+    await tester.pumpAndSettle();
+    expect(find.text('Water studies'), findsNothing);
+    await tester.tap(find.text('With the studio'));
+    expect(selected, 'c');
+    expect(find.text('More: View details, Share.'), findsOneWidget);
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Share'), findsOneWidget);
+    expect(find.text('Delete'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
+
+  for (final (width, columns) in [(900.0, 2), (1320.0, 3)]) {
+    for (final locale in ['en', 'sl']) {
+      for (final scale in [1.0, 1.2]) {
+        testWidgets(
+            'Shows fits wrapped rows at ${width}px, $locale, scale $scale',
+            (tester) async {
+          await tester.binding.setSurfaceSize(Size(width, 844));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await tester.runAsync(QaFontLoader.ensureLoaded);
+          final themes = ThemeProvider();
+          final (title, location) = locale == 'sl'
+              ? (
+                  'Kjer se reka razcepi: zbirka risb, posnetkov in spominov o mestu',
+                  'Center za sodobno umetnost in raziskovanje prostora pri starem mestnem parku',
+                )
+              : (
+                  'Where the River Divides: Drawings, Recordings and Memories of a City',
+                  'Centre for Contemporary Art and Spatial Research beside the old city park',
+                );
+          final shows = _ShowsProvider([
+            Exhibition(
+              id: 'wrapped',
+              title: title,
+              locationName: location,
+              status: 'published',
+            ),
+            for (var index = 1; index <= columns * 2; index++)
+              Exhibition(id: '$index', title: 'Water $index', status: 'draft'),
+          ]);
+          String? selected;
+          await tester
+              .pumpWidget(ChangeNotifierProvider<ExhibitionsProvider>.value(
+            value: shows,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              locale: Locale(locale),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: themes.lightTheme
+                  .copyWith(splashFactory: InkSplash.splashFactory),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  disableAnimations: true,
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: child!,
+              ),
+              home: ExhibitionListScreen(
+                onOpenExhibition: (show) => selected = show.id,
+              ),
+            ),
+          ));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          Finder coverFor(String id) => find.byKey(ValueKey('show-cover-$id'));
+          Rect cover(String id) => tester.getRect(coverFor(id));
+          Finder cellFor(String id) => find
+              .ancestor(
+                of: coverFor(id),
+                matching: find.byType(IndexedSemantics),
+              )
+              .first;
+          final heading = tester.getRect(find.text(title));
+          final caption = tester.getRect(find.textContaining(location));
+          final wrapped = cover('wrapped');
+          final nextRow = cover('$columns');
+          final lastRow = cover('${columns * 2}');
+          expect(heading.bottom - caption.top, greaterThan(77));
+          expect(wrapped.size, const Size.square(77));
+          expect(cover('1').left, greaterThan(wrapped.right));
+          expect(cover('${columns - 1}').top, wrapped.top);
+          expect(nextRow.left, wrapped.left);
+          expect(nextRow.top - heading.bottom, closeTo(21, 0.01));
+          expect(lastRow.left, nextRow.left);
+          expect(lastRow.top - nextRow.top, 98);
+          expect(tester.getSize(cellFor('${columns * 2}')).width,
+              tester.getSize(cellFor('$columns')).width);
+
+          for (final (index, show) in shows.myExhibitions.indexed) {
+            expect(
+                tester.widget<IndexedSemantics>(cellFor(show.id)).index, index);
+          }
+          await _captureShows(
+              tester, 'shows-wrap-${width.toInt()}-$locale-$scale');
+
+          FocusNode focusOf(Finder finder) => Focus.of(tester.element(finder));
+          final firstTitle = focusOf(find.text(title));
+          final firstMore = focusOf(find.byIcon(Icons.more_horiz).first);
+          final secondTitle = focusOf(find.text('Water 1'));
+          firstTitle.requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(firstMore.hasPrimaryFocus, isTrue);
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(secondTitle.hasPrimaryFocus, isTrue);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          expect(selected, '1');
+          await tester.tap(find.text('Water ${columns * 2}'));
+          expect(selected, '${columns * 2}');
+          expect(tester.takeException(), isNull);
+        }, skip: kIsWeb);
+      }
+    }
+  }
+
+  for (final (width, locale, dark) in [
+    (390.0, 'en', false),
+    (390.0, 'en', true),
+    (320.0, 'sl', true),
+    (1440.0, 'sl', false),
+  ]) {
+    testWidgets(
+        'Shows renders and navigates at ${width}px, $locale, dark=$dark',
+        (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.runAsync(QaFontLoader.ensureLoaded);
+      final themes = ThemeProvider();
+      final shows = _ShowsProvider([
+        Exhibition(
+            id: 'a',
+            title: 'Rooms for listening',
+            myRole: 'owner',
+            status: 'published',
+            locationName: 'Cukrarna',
+            startsAt: DateTime(2020),
+            endsAt: DateTime(2099)),
+        const Exhibition(id: 'b', title: 'Water studies', status: 'draft'),
+        Exhibition(
+            id: 'c',
+            title: 'Night walks',
+            myRole: 'host',
+            status: 'published',
+            endsAt: DateTime(2020, 11, 30)),
+        const Exhibition(
+            id: 'd', title: 'Fixture collaboration', myRole: 'viewer'),
+      ]);
+      bool popped = false;
+      await tester.pumpWidget(ChangeNotifierProvider<ExhibitionsProvider>.value(
+        value: shows,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: Locale(locale),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: (dark ? themes.darkTheme : themes.lightTheme)
+              .copyWith(splashFactory: InkSplash.splashFactory),
+          home: DesktopShellScope(
+            pushScreen: (_) {},
+            popScreen: () => popped = true,
+            navigateToRoute: (_) {},
+            openNotifications: () {},
+            openFunctionsPanel: (_, {content}) {},
+            setFunctionsPanelContent: (_) {},
+            closeFunctionsPanel: () {},
+            canPop: true,
+            child: Scaffold(
+                body: MediaQuery.withClampedTextScaling(
+              minScaleFactor: width == 320 ? 1.5 : 1,
+              maxScaleFactor: width == 320 ? 1.5 : 1,
+              child: const ExhibitionListScreen(embedded: true),
+            )),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final screen = tester.element(find.byType(ExhibitionListScreen));
+      final l10n = AppLocalizations.of(screen)!;
+      expect(find.text(l10n.exhibitionListCounts(3, 1)), findsOneWidget);
+      final a = tester.getRect(find.byKey(const ValueKey('show-cover-a')));
+      final b = tester.getRect(find.byKey(const ValueKey('show-cover-b')));
+      if (width == 390) {
+        expect(a, const Rect.fromLTWH(21, 354, 77, 77));
+        expect(b.top - a.top, 98);
+      } else if (width == 1440) {
+        expect(b.top, a.top);
+        expect(b.left, greaterThan(a.right));
+      }
+      await _captureShows(
+          tester, 'shows-${width.toInt()}-$locale-${dark ? 'dark' : 'light'}');
+      await tester.tap(find.byTooltip(l10n.commonBack));
+      expect(popped, isTrue);
+      expect(tester.takeException(), isNull);
+    }, skip: kIsWeb);
+  }
 }

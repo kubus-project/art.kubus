@@ -51,6 +51,7 @@ class ProfileIdentityBlock extends StatelessWidget {
     super.key,
     required this.displayName,
     this.handle,
+    this.showHandle = true,
     this.isVerified = false,
     this.isArtist = false,
     this.isInstitution = false,
@@ -70,6 +71,7 @@ class ProfileIdentityBlock extends StatelessWidget {
   /// The raw stored username. Normalized through [ProfileHandle] here so no
   /// caller has to repeat handle rules; pass the username, not `@username`.
   final String? handle;
+  final bool showHandle;
 
   final bool isVerified;
   final bool isArtist;
@@ -159,7 +161,7 @@ class ProfileIdentityBlock extends StatelessWidget {
                 );
               },
             ),
-          if (resolvedHandle != null) ...[
+          if (resolvedHandle != null && showHandle) ...[
             const SizedBox(height: KubusSpacing.xs),
             // Dedicated line, soft-wrapped, never ellipsized: the handle is the
             // user's public address and must always be readable in full.
@@ -172,6 +174,11 @@ class ProfileIdentityBlock extends StatelessWidget {
               ),
             ),
           ],
+          if (resolvedHandle != null && !showHandle)
+            Semantics(
+              label: resolvedHandle,
+              child: const SizedBox.shrink(),
+            ),
         ],
       ),
     );

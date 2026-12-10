@@ -1,0 +1,346 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/utils/artwork_author_key.dart';
+import 'package:art_kubus/models/collab_member.dart';
+import 'package:art_kubus/models/event.dart';
+import 'package:art_kubus/models/exhibition.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/events_provider.dart';
+import 'package:art_kubus/providers/exhibitions_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/screens/events/exhibition_creator_screen.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../support/qa_font_loader.dart';
+
+class _Shows extends ExhibitionsProvider {
+  int creates = 0, updates = 0, linkedWorks = 0, linkedEvents = 0;
+  bool failSave = false, failLink = false;
+  Map<String, dynamic>? payload;
+  final program = <KubusEvent>[];
+
+  @override
+  Future<Exhibition?> createExhibition(Map<String, dynamic> fields) async {
+    creates++;
+    payload = Map.of(fields);
+    if (failSave) return null;
+    return Exhibition(
+        id: 'created-show',
+        title: fields['title'],
+        myRole: 'owner',
+        status: fields['status']);
+  }
+
+  @override
+  Future<Exhibition?> updateExhibition(
+      String id, Map<String, dynamic> fields) async {
+    updates++;
+    payload = Map.of(fields);
+    return Exhibition(
+        id: id,
+        title: fields['title'],
+        myRole: 'owner',
+        status: fields['status']);
+  }
+
+  @override
+  Future<void> linkExhibitionArtworks(
+      String exhibitionId, List<String> artworkIds) async {
+    expect(exhibitionId, 'created-show');
+    expect(artworkIds, ['mine']);
+    linkedWorks++;
+    if (failLink) throw StateError('synthetic link outage');
+  }
+
+  @override
+  Future<void> linkExhibitionEvents(String exhibitionId, List<String> eventIds,
+      {String? relationType, int? sortOrder}) async {
+    expect(eventIds, ['event-1']);
+    linkedEvents++;
+  }
+
+  @override
+  Future<void> loadExhibitions(
+      {bool refresh = false,
+      bool mine = false,
+      String? eventId,
+      String? from,
+      String? to,
+      double? lat,
+      double? lng,
+      double? radiusKm,
+      int limit = 20,
+      int offset = 0}) async {}
+  @override
+  Future<List<KubusEvent>> listExhibitionEvents(String id,
+          {bool refresh = true, int limit = 50, int offset = 0}) async =>
+      program;
+  @override
+  Future<ExhibitionPoapStatus?> fetchExhibitionPoap(String id,
+          {bool force = false}) async =>
+      null;
+}
+
+class _Events extends EventsProvider {
+  @override
+  bool get initialized => true;
+  @override
+  List<KubusEvent> get events => const [
+        KubusEvent(id: 'event-1', title: 'Opening', myRole: 'curator'),
+        KubusEvent(id: 'event-2', title: 'Another organiser', myRole: 'viewer'),
+      ];
+}
+
+class _Art extends ArtworkProvider {
+  @override
+  Future<void> loadArtworksForAuthor(
+    ArtworkAuthorKey key, {
+    bool force = false,
+    bool includePrivateForWallet = true,
+  }) async {
+    expect(key.accountId, 'account-fixture');
+  }
+
+  @override
+  List<Artwork> get artworks => [
+        for (final id in ['mine', 'theirs'])
+          Artwork.fromMap({
+            'id': id,
+            'title': id == 'mine' ? 'Owned work' : 'Unrelated work',
+            'metadata': {
+              'creatorId': id == 'mine' ? 'account-fixture' : 'other-fixture'
+            }
+          })
+      ];
+}
+
+class _Profile extends ProfileProvider {
+  @override
+  UserProfile get currentUser => UserProfile(
+      id: 'profile-fixture',
+      userId: 'account-fixture',
+      walletAddress: '',
+      username: 'fixture',
+      displayName: 'Fixture',
+      bio: '',
+      avatar: '',
+      createdAt: DateTime(2020),
+      updatedAt: DateTime(2020));
+}
+
+class _Collab extends CollabProvider {
+  @override
+  Future<List<CollabMember>> loadCollaborators(
+          String entityType, String entityId,
+          {bool refresh = true, bool showLoadingIndicator = true}) async =>
+      [];
+}
+
+Future<void> _pump(WidgetTester tester, _Shows provider,
+    {double width = 390,
+    bool dark = false,
+    String locale = 'en',
+    Exhibition? initial,
+    bool forceDraft = false,
+    VoidCallback? onSaved}) async {
+  await tester.binding.setSurfaceSize(Size(width, 1000));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  SharedPreferences.setMockInitialValues({});
+  if (!kIsWeb) await tester.runAsync(QaFontLoader.ensureLoaded);
+  final themes = ThemeProvider();
+  await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<ExhibitionsProvider>.value(value: provider),
+        ChangeNotifierProvider<EventsProvider>(create: (_) => _Events()),
+        ChangeNotifierProvider<ArtworkProvider>(create: (_) => _Art()),
+        ChangeNotifierProvider<ProfileProvider>(create: (_) => _Profile()),
+        ChangeNotifierProvider<CollabProvider>(create: (_) => _Collab()),
+      ],
+      child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: Locale(locale),
+          theme: (dark ? themes.darkTheme : themes.lightTheme)
+              .copyWith(splashFactory: InkSplash.splashFactory),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+              body: ExhibitionCreatorScreen(
+                  initialExhibition: initial,
+                  forceDraftOnly: forceDraft,
+                  onCreated: onSaved)))));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tap(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+final _next = find.byKey(const ValueKey('show-creator-next'));
+final _title = find.descendant(
+    of: find.byKey(const ValueKey('show-field-title')),
+    matching: find.byType(TextField));
+
+void main() {
+  testWidgets(
+      'four steps validate, retain edits and retry without a duplicate exhibition',
+      (tester) async {
+    final shows = _Shows();
+    int saved = 0;
+    await _pump(tester, shows, forceDraft: true, onSaved: () => saved++);
+    expect(find.text('1 of 4 · Basics'), findsOneWidget);
+    await _tap(tester, _next);
+    expect(find.text('Please enter a title.'), findsOneWidget);
+    await tester.enterText(_title, 'Rooms for listening');
+    await _tap(tester, _next);
+    expect(find.text('2 of 4 · When'), findsOneWidget);
+    expect(find.text('Rooms for listening'), findsOneWidget);
+    await _tap(tester, find.text('Link an event'));
+    expect(find.text('Another organiser'), findsNothing);
+    await _tap(tester, find.text('Opening'));
+    await _tap(tester, find.text('Link'));
+    await _tap(tester, _next);
+    expect(find.text('3 of 4 · Works'), findsOneWidget);
+    await _tap(tester, find.text('Link artworks'));
+    expect(find.text('Unrelated work'), findsNothing);
+    await _tap(tester, find.text('Owned work'));
+    await _tap(tester, find.text('Link'));
+    await _tap(tester, find.widgetWithText(OutlinedButton, 'Back'));
+    expect(find.text('Opening'), findsOneWidget);
+    await _tap(tester, _next);
+    expect(find.text('Owned work'), findsOneWidget);
+    await _tap(tester, _next);
+    expect(find.text('4 of 4 · Publish'), findsOneWidget);
+    shows.failSave = true;
+    await _tap(tester, _next);
+    expect(shows.creates, 1);
+    expect(find.text('Failed to create exhibition.'), findsOneWidget);
+    expect(saved, 0);
+    shows.failSave = false;
+    shows.failLink = true;
+    await _tap(tester, _next);
+    expect(shows.creates, 2);
+    expect(shows.linkedWorks, 1);
+    expect(shows.linkedEvents, 1);
+    expect(saved, 0);
+    shows.failLink = false;
+    await _tap(tester, _next);
+    expect(shows.creates, 2);
+    expect(shows.updates, 1);
+    expect(shows.linkedWorks, 2);
+    expect(shows.linkedEvents, 1);
+    expect(saved, 1);
+    expect(shows.payload, containsPair('status', 'draft'));
+  });
+  testWidgets(
+      'a phone system back returns to the previous step with entered fields retained',
+      (tester) async {
+    final shows = _Shows();
+    await _pump(tester, shows);
+    await tester.enterText(_title, 'Preserved title');
+    await _tap(tester, _next);
+    expect(find.text('2 of 4 · When'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 4 · Basics'), findsOneWidget);
+    expect(find.text('Preserved title'), findsOneWidget);
+    expect(shows.creates, 0);
+  });
+
+  testWidgets(
+      'editing clears a stored opening date and omits the already absent closing date',
+      (tester) async {
+    final shows = _Shows();
+    final initial = Exhibition(
+        id: 'old-show',
+        title: 'Saved show',
+        myRole: 'editor',
+        status: 'published',
+        startsAt: DateTime(2026, 1, 1));
+    await _pump(tester, shows, initial: initial, onSaved: () {});
+    await _tap(tester, _next);
+    await _tap(
+        tester,
+        find.descendant(
+            of: find.byKey(const ValueKey('show-opens')),
+            matching: find.byTooltip('Clear')));
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    expect(shows.updates, 1);
+    expect(shows.payload, containsPair('startsAt', null));
+    expect(shows.payload!.containsKey('endsAt'), isFalse);
+    expect(shows.payload!.containsKey('status'), isFalse);
+  });
+  for (final (width, dark, locale) in [
+    (390.0, false, 'en'),
+    (390.0, true, 'sl'),
+    (1440.0, false, 'en'),
+    (1440.0, true, 'sl')
+  ]) {
+    testWidgets(
+        'step two geometry and navigation at ${width}px, $locale, dark=$dark',
+        (tester) async {
+      final shows = _Shows()
+        ..program.add(KubusEvent(
+            id: 'opening',
+            title: 'Opening',
+            startsAt: DateTime(2026, 12, 12, 19)));
+      final initial = Exhibition(
+          id: 'old-show',
+          title: 'Rooms for listening',
+          myRole: 'editor',
+          status: 'published',
+          locationName: 'Cukrarna',
+          description: 'Eight works that ask what a room sounds like.',
+          startsAt: DateTime(2026, 12, 12),
+          endsAt: DateTime(2027, 1, 20));
+      await _pump(tester, shows,
+          width: width, dark: dark, locale: locale, initial: initial);
+      await _tap(tester, _next);
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(ExhibitionCreatorScreen)))!;
+      expect(
+          find.text(l10n.exhibitionCreatorStepCount(
+              2, 4, l10n.exhibitionCreatorScheduleTitle)),
+          findsOneWidget);
+      final title =
+          tester.getTopLeft(find.text(l10n.exhibitionCreatorTitleLabel));
+      final opens =
+          tester.getTopLeft(find.text(l10n.exhibitionCreatorStartsLabel));
+      final closes =
+          tester.getTopLeft(find.text(l10n.exhibitionCreatorEndsLabel));
+      expect(title.dx, width == 390 ? 21 : 500);
+      expect(title.dy, width == 390 ? 276 : 40);
+      expect(opens.dy, width == 390 ? 374 : 138);
+      expect(closes.dy, width == 390 ? 472 : 138);
+      final toggle = tester.widget<TextButton>(
+          find.widgetWithText(TextButton, l10n.exhibitionCreatorPublishDraft));
+      expect(toggle.onPressed, isNull);
+      const capture = String.fromEnvironment('SHOWS_CAPTURE_DIR');
+      if (capture.isNotEmpty && !kIsWeb) {
+        final root = tester.binding.rootElement!.renderObject!;
+        await tester.runAsync(() async {
+          final image =
+              await (root.debugLayer! as OffsetLayer).toImage(root.paintBounds);
+          final data = await image.toByteData(format: ui.ImageByteFormat.png);
+          image.dispose();
+          final dir = Directory(capture)..createSync(recursive: true);
+          File('${dir.path}/creator-${width.toInt()}-$locale-${dark ? 'dark' : 'light'}.png')
+              .writeAsBytesSync(data!.buffer.asUint8List());
+        });
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+}

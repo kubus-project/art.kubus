@@ -220,30 +220,41 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
     }
   }
 
+  List<_SettingsItem> _settingsItems(AppLocalizations l10n) => [
+        if (AppConfig.web3Enabled)
+          _SettingsItem(l10n.settingsWalletSectionTitle,
+              Icons.account_balance_wallet_outlined, 0),
+        _SettingsItem(
+            l10n.settingsAppearanceSectionTitle, Icons.palette_outlined, 1),
+        _SettingsItem(l10n.permissionsNotificationsTitle,
+            Icons.notifications_outlined, 2),
+        _SettingsItem(
+            l10n.settingsSecuritySettingsTileTitle, Icons.security, 3),
+        _SettingsItem(
+            l10n.settingsPrivacySettingsTileTitle, Icons.lock_outline, 4),
+        _SettingsItem(
+            l10n.userProfileAchievementsTitle, Icons.emoji_events_outlined, 5),
+        _SettingsItem(l10n.settingsPlatformFeaturesSectionTitle,
+            Icons.phone_android_outlined, 6),
+        _SettingsItem(l10n.settingsSupportDialogTitle, Icons.help_outline, 7),
+        _SettingsItem(l10n.settingsAboutSectionTitle, Icons.info_outline, 8),
+        _SettingsItem(
+            l10n.settingsDangerZoneSectionTitle, Icons.warning_outlined, 9),
+      ];
+
+  Widget _buildSettingsBackButton(AppLocalizations l10n) => IconButton(
+        onPressed: () => popDesktopShellAware(context),
+        icon: Icon(
+          Icons.arrow_back,
+          size: KubusHeaderMetrics.actionIcon,
+          color: Theme.of(context).colorScheme.onSurface,
+        ),
+        tooltip: l10n.commonBack,
+      );
+
   Widget _buildSettingsSidebar(ThemeProvider themeProvider) {
     final l10n = AppLocalizations.of(context)!;
     final errorColor = Theme.of(context).colorScheme.error;
-    final settingsItems = [
-      if (AppConfig.web3Enabled)
-        _SettingsItem(l10n.settingsWalletSectionTitle,
-            Icons.account_balance_wallet_outlined, 0),
-      _SettingsItem(
-          l10n.settingsAppearanceSectionTitle, Icons.palette_outlined, 1),
-      _SettingsItem(
-          l10n.permissionsNotificationsTitle, Icons.notifications_outlined, 2),
-      _SettingsItem(l10n.settingsSecuritySettingsTileTitle, Icons.security, 3),
-      _SettingsItem(
-          l10n.settingsPrivacySettingsTileTitle, Icons.lock_outline, 4),
-      _SettingsItem(
-          l10n.userProfileAchievementsTitle, Icons.emoji_events_outlined, 5),
-      _SettingsItem(l10n.settingsPlatformFeaturesSectionTitle,
-          Icons.phone_android_outlined, 6),
-      _SettingsItem(l10n.settingsSupportDialogTitle, Icons.help_outline, 7),
-      _SettingsItem(l10n.settingsAboutSectionTitle, Icons.info_outline, 8),
-      _SettingsItem(
-          l10n.settingsDangerZoneSectionTitle, Icons.warning_outlined, 9),
-    ];
-
     return ListView(
       padding: const EdgeInsets.all(KubusSpacing.lg),
       children: [
@@ -254,15 +265,7 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
               title: l10n.settingsTitle,
               compact: true,
               minHeight: KubusHeaderMetrics.actionHitArea,
-              leading: IconButton(
-                onPressed: () => popDesktopShellAware(context),
-                icon: Icon(
-                  Icons.arrow_back,
-                  size: KubusHeaderMetrics.actionIcon,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-                tooltip: l10n.commonBack,
-              ),
+              leading: _buildSettingsBackButton(l10n),
               padding: EdgeInsets.zero,
             ),
           ),
@@ -270,7 +273,7 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
         ],
 
         // Settings items
-        ...settingsItems
+        ..._settingsItems(l10n)
             .map((item) => _buildSettingsSidebarItem(item, themeProvider)),
 
         const SizedBox(height: KubusSpacing.xl),
@@ -305,6 +308,62 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildCompactSettingsMenu() {
+    const logoutIndex = -1;
+    final l10n = AppLocalizations.of(context)!;
+    final items = _settingsItems(l10n);
+    final selected = items.firstWhere(
+      (item) => item.index == _selectedSettingsIndex,
+    );
+    return Padding(
+      padding: const EdgeInsets.all(KubusSpacing.lg),
+      child: Row(
+        children: [
+          if (!widget.embeddedInShell) _buildSettingsBackButton(l10n),
+          Expanded(
+            child: PopupMenuButton<int>(
+              key: const ValueKey('desktop_settings_section_menu'),
+              tooltip: l10n.settingsTitle,
+              initialValue: selected.index,
+              popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
+                  ? AnimationStyle.noAnimation
+                  : null,
+              onSelected: (index) {
+                if (index == logoutIndex) {
+                  unawaited(_handleLogout());
+                } else {
+                  _applyState(() => _selectedSettingsIndex = index);
+                }
+              },
+              itemBuilder: (context) => [
+                for (final item in items)
+                  PopupMenuItem(value: item.index, child: Text(item.title)),
+                const PopupMenuDivider(),
+                PopupMenuItem(
+                  value: logoutIndex,
+                  child: Text(
+                    l10n.settingsLogoutButton,
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.all(KubusSpacing.md),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(selected.title)),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -381,17 +440,20 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   }
 
   Widget _buildMainContent(ThemeProvider themeProvider, bool isLarge) {
+    final selectedContent = _buildSelectedContent(themeProvider);
     return CustomScrollView(
       slivers: [
+        if (!isLarge) SliverToBoxAdapter(child: _buildCompactSettingsMenu()),
         // Header
         SliverToBoxAdapter(
           child: _buildHeader(themeProvider),
         ),
 
-        // Content based on selected setting
-        SliverFillRemaining(
-          child: _buildSelectedContent(themeProvider),
-        ),
+        // Appearance has a natural height and scrolls with the header.
+        if (_selectedSettingsIndex == 1)
+          SliverToBoxAdapter(child: selectedContent)
+        else
+          SliverFillRemaining(child: selectedContent),
       ],
     );
   }

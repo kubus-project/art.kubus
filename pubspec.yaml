@@ -74,6 +74,7 @@ dependencies:
 
   # Notifications
   flutter_local_notifications: ^20.0.0
+  timezone: ^0.10.1
 
   # Web interop (replaces dart:html on web)
   web: ^1.1.1
@@ -165,6 +166,7 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   mockito: ^5.6.4
+  share_plus_platform_interface: ^6.1.0
   xml: ^6.6.1
   # Kubus design-token enforcement (packages/kubus_lints).
   custom_lint: ^0.8.1
@@ -267,6 +269,9 @@ flutter:
           weight: 400
         - asset: assets/fonts/product-v5/space-mono/SpaceMono-Bold.ttf
           weight: 700
+    - family: kubus squares
+      fonts:
+        - asset: assets/fonts/family/kubus-squares.ttf
     - family: Material Symbols Outlined
       fonts:
         - asset: assets/fonts/MaterialSymbolsOutlined-subset.ttf

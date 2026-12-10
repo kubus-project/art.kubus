@@ -1,9 +1,14 @@
 import 'dart:convert';
 
 import 'package:art_kubus/providers/account_verification_provider.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/institution_provider.dart';
 import 'package:art_kubus/screens/web3/institution/event_creator.dart';
+import 'package:art_kubus/screens/web3/institution/event_manager.dart';
+import 'package:art_kubus/widgets/creator/creator_kit.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -104,13 +109,221 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    BackendApiService()
+        .resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
     BackendApiService().setAuthTokenForTesting(_validAuthToken);
   });
 
   tearDown(() {
     BackendApiService().setAuthTokenForTesting(null);
+    BackendApiService().resetCredentialStoreForTesting();
     BackendApiService().setHttpClient(createPlatformHttpClient());
   });
+
+  for (final (label, start, end, zone, expectedHour, expectedDay) in [
+    (
+      'Kathmandu noon',
+      '2027-01-15T12:00:00',
+      '2027-01-15T13:00:00',
+      'Asia/Kathmandu',
+      12,
+      15
+    ),
+    (
+      'Kathmandu on the device spring transition',
+      '2027-03-28T02:30:00',
+      '2027-03-28T03:30:00',
+      'Asia/Kathmandu',
+      2,
+      28
+    ),
+    (
+      'Kathmandu with a changed end time',
+      '2027-01-15T12:00:00',
+      '2027-01-15T13:00:00',
+      'Asia/Kathmandu',
+      12,
+      15
+    ),
+    (
+      'new Rome end in the spring gap',
+      '2027-03-28T00:15:00',
+      '2027-03-28T01:15:00',
+      'Europe/Rome',
+      0,
+      28
+    ),
+    (
+      'unresolved Rome start',
+      '2027-03-28T02:30:00',
+      '2027-03-28T04:30:00',
+      'Europe/Rome',
+      2,
+      28
+    ),
+    (
+      'Santiago civil-only start',
+      '2027-09-05',
+      null,
+      'America/Santiago',
+      null,
+      5
+    ),
+    (
+      'explicit Rome fold offset and fractional precision',
+      '2027-10-31T02:30:00.1234567+01:00',
+      null,
+      'Europe/Rome',
+      2,
+      31
+    ),
+  ]) {
+    testWidgets(
+        'manager Edit and Save retains untouched source fields for $label',
+        (tester) async {
+      final event = <String, Object?>{
+        'id': 'event-1',
+        'title': 'Programme',
+        'description': 'Venue programme',
+        'locationName': 'Gallery',
+        'status': 'published',
+        'myRole': 'owner',
+        'startsAt': start,
+        'endsAt': end,
+        'timeZone': zone
+      };
+      final writes = <Map<String, dynamic>>[];
+      BackendApiService().setHttpClient(MockClient((request) async {
+        final Map<String, Object?> response;
+        if (request.url.path == '/api/institutions') {
+          response = {
+            'success': true,
+            'institutions': [_institution()]
+          };
+        } else if (request.url.path == '/api/events/event-1' &&
+            request.method == 'PUT') {
+          final updates = jsonDecode(request.body) as Map<String, dynamic>;
+          writes.add(updates);
+          response = {
+            'success': true,
+            'data': {
+              'event': {...event, ...updates}
+            }
+          };
+        } else if (request.url.path.endsWith('/exhibitions')) {
+          response = {
+            'success': true,
+            'data': {'exhibitions': []}
+          };
+        } else if (request.url.path.endsWith('/poap')) {
+          response = {
+            'success': true,
+            'data': {'poap': null}
+          };
+        } else {
+          response = {
+            'success': true,
+            'data': {
+              'events': [event]
+            }
+          };
+        }
+        return http.Response(jsonEncode(response), 200,
+            headers: {'content-type': 'application/json'});
+      }));
+      final institutions = InstitutionProvider();
+      await institutions.initialize();
+      final verification = await readyVerificationProvider(
+          verificationState(institutionIds: ['inst-x']));
+      final events = EventsProvider();
+      await events.loadEvents(refresh: true);
+      final prior = FlutterError.onError;
+      try {
+        expect(
+            await pumpProductSurface(tester,
+                size: const Size(390, 1400),
+                locale: const Locale('en'),
+                extraProviders: [
+                  ChangeNotifierProvider<InstitutionProvider>.value(
+                      value: institutions),
+                  ChangeNotifierProvider<AccountVerificationProvider>.value(
+                      value: verification),
+                  ChangeNotifierProvider<EventsProvider>.value(value: events),
+                ],
+                child: const Scaffold(body: EventManager())),
+            isEmpty);
+      } finally {
+        FlutterError.onError = prior;
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.edit_outlined).first);
+      await tester.pumpAndSettle();
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(EventCreator)))!;
+      Future<void> tapAction(String label) async {
+        final action = find.widgetWithText(ElevatedButton, label);
+        await tester.ensureVisible(action);
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+      }
+
+      await tapAction(l10n.commonNext);
+      final dates = tester
+          .widgetList<CreatorDateField>(find.byType(CreatorDateField))
+          .toList();
+      final times = tester
+          .widgetList<CreatorTimeField>(find.byType(CreatorTimeField))
+          .toList();
+      expect(dates.first.value?.day, expectedDay);
+      expect(times.first.value?.hour, expectedHour);
+      final changeEnd = label == 'Kathmandu with a changed end time';
+      final invalidEnd = label == 'new Rome end in the spring gap';
+      if (changeEnd || invalidEnd) {
+        times.last.onPick();
+        await tester.pumpAndSettle();
+        final picker = find.byType(TimePickerDialog);
+        expect(
+            tester.widget<TimePickerDialog>(picker).initialTime,
+            invalidEnd
+                ? const TimeOfDay(hour: 1, minute: 15)
+                : const TimeOfDay(hour: 13, minute: 0));
+        Navigator.of(tester.element(picker)).pop(invalidEnd
+            ? const TimeOfDay(hour: 2, minute: 30)
+            : const TimeOfDay(hour: 14, minute: 15));
+        await tester.pumpAndSettle();
+      }
+      if (end == null) {
+        expect(dates.last.value, isNull);
+        expect(times.last.value, isNull);
+      }
+      await tapAction(l10n.commonNext);
+      final capacity = find.byWidgetPredicate((w) =>
+          w is CreatorTextField && w.label == l10n.eventCreatorCapacityLabel);
+      await tester.enterText(
+          find.descendant(of: capacity, matching: find.byType(EditableText)),
+          '25');
+      await tapAction(l10n.commonNext);
+      await tapAction(l10n.commonSave);
+      if (invalidEnd) {
+        expect(find.text(l10n.eventCreatorUnresolvedVenueTime), findsOneWidget);
+        expect(writes, isEmpty);
+        return;
+      }
+      for (var frame = 0; frame < 50 && writes.isEmpty; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(writes, hasLength(1));
+      expect(writes.single, isNot(contains('startsAt')));
+      final expectedEnd = changeEnd ? '2027-01-15T08:30:00.000Z' : end;
+      if (changeEnd) {
+        expect(writes.single['endsAt'], expectedEnd);
+      } else {
+        expect(writes.single, isNot(contains('endsAt')));
+      }
+      expect(events.eventById('event-1')?.toJson()['startsAt'], start);
+      expect(events.eventById('event-1')?.toJson()['endsAt'], expectedEnd);
+    });
+  }
 
   testWidgets(
       'without membership the creator says institutions are unavailable (EN)',

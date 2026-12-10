@@ -1131,6 +1131,12 @@ abstract class AppLocalizations {
   /// **'Save'**
   String get commonSave;
 
+  /// No description provided for @eventAddToCalendar.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to calendar'**
+  String get eventAddToCalendar;
+
   /// No description provided for @commonSavedToast.
   ///
   /// In en, this message translates to:
@@ -1722,31 +1728,91 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionCreatorDescriptionLabel.
   ///
   /// In en, this message translates to:
-  /// **'Description (optional)'**
+  /// **'About (optional)'**
   String get exhibitionCreatorDescriptionLabel;
 
   /// No description provided for @exhibitionCreatorLocationLabel.
   ///
   /// In en, this message translates to:
-  /// **'Location name (optional)'**
+  /// **'Place name (optional)'**
   String get exhibitionCreatorLocationLabel;
+
+  /// No description provided for @exhibitionCreatorWorksStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Works'**
+  String get exhibitionCreatorWorksStep;
+
+  /// No description provided for @exhibitionCreatorAttendanceBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Attendance badge'**
+  String get exhibitionCreatorAttendanceBadge;
+
+  /// No description provided for @exhibitionCreatorAttendanceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Visitors confirm on site.'**
+  String get exhibitionCreatorAttendanceHint;
+
+  /// No description provided for @exhibitionCreatorBasicsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Title, about, place name'**
+  String get exhibitionCreatorBasicsHint;
+
+  /// No description provided for @exhibitionCreatorWhenHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens, closes, program'**
+  String get exhibitionCreatorWhenHint;
+
+  /// No description provided for @exhibitionCreatorWorksHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Link artworks'**
+  String get exhibitionCreatorWorksHint;
+
+  /// No description provided for @exhibitionCreatorPublishHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft or visible, cover, badge'**
+  String get exhibitionCreatorPublishHint;
+
+  /// No description provided for @exhibitionCreatorProgramKinds.
+  ///
+  /// In en, this message translates to:
+  /// **'Openings, talks, tours'**
+  String get exhibitionCreatorProgramKinds;
+
+  /// No description provided for @exhibitionCreatorStepCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{current} of {total} · {step}'**
+  String exhibitionCreatorStepCount(int current, int total, String step);
+
+  /// No description provided for @exhibitionCreatorNextStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: {step}'**
+  String exhibitionCreatorNextStep(String step);
 
   /// No description provided for @exhibitionCreatorScheduleTitle.
   ///
   /// In en, this message translates to:
-  /// **'Schedule'**
+  /// **'When'**
   String get exhibitionCreatorScheduleTitle;
 
   /// No description provided for @exhibitionCreatorStartsLabel.
   ///
   /// In en, this message translates to:
-  /// **'Starts'**
+  /// **'Opens'**
   String get exhibitionCreatorStartsLabel;
 
   /// No description provided for @exhibitionCreatorEndsLabel.
   ///
   /// In en, this message translates to:
-  /// **'Ends'**
+  /// **'Closes'**
   String get exhibitionCreatorEndsLabel;
 
   /// No description provided for @exhibitionCreatorNotSetLabel.
@@ -14689,6 +14755,12 @@ abstract class AppLocalizations {
   /// **'End time must be after start time'**
   String get eventCreatorEndTimeAfterStartToast;
 
+  /// No description provided for @eventCreatorUnresolvedVenueTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a different time. The venue’s clocks change around this time.'**
+  String get eventCreatorUnresolvedVenueTime;
+
   /// No description provided for @eventCreatorEventUpdatedTitle.
   ///
   /// In en, this message translates to:
@@ -16057,16 +16129,46 @@ abstract class AppLocalizations {
   /// **'This feature is currently disabled.'**
   String get exhibitionListDisabledSubtitle;
 
+  /// No description provided for @exhibitionListTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows'**
+  String get exhibitionListTitle;
+
+  /// No description provided for @exhibitionListMoreActions.
+  ///
+  /// In en, this message translates to:
+  /// **'More: {actions}.'**
+  String exhibitionListMoreActions(String actions);
+
+  /// No description provided for @exhibitionListCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'{mine} yours · {others} with others'**
+  String exhibitionListCounts(int mine, int others);
+
+  /// No description provided for @exhibitionListOnNow.
+  ///
+  /// In en, this message translates to:
+  /// **'on now'**
+  String get exhibitionListOnNow;
+
+  /// No description provided for @exhibitionListEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended {date}'**
+  String exhibitionListEnded(String date);
+
   /// No description provided for @exhibitionListMyExhibitionsTab.
   ///
   /// In en, this message translates to:
-  /// **'My Exhibitions'**
+  /// **'Mine'**
   String get exhibitionListMyExhibitionsTab;
 
   /// No description provided for @exhibitionListCollaboratingTab.
   ///
   /// In en, this message translates to:
-  /// **'Collaborating'**
+  /// **'With others'**
   String get exhibitionListCollaboratingTab;
 
   /// No description provided for @exhibitionListCreateTitle.
@@ -26233,6 +26335,42 @@ abstract class AppLocalizations {
   /// **'Linked exhibitions'**
   String get eventDetailLinkedExhibitionsLabel;
 
+  /// Reported schedule state of an event. Unspecified states have no label.
+  ///
+  /// In en, this message translates to:
+  /// **'{status, select, scheduled{Scheduled} postponed{Postponed} cancelled{Cancelled} other{}}'**
+  String eventScheduleStatus(String status);
+
+  /// No description provided for @eventDataAdaptation.
+  ///
+  /// In en, this message translates to:
+  /// **'Adapted to event facts.'**
+  String get eventDataAdaptation;
+
+  /// No description provided for @eventDetailOfficialSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Official source · {source}'**
+  String eventDetailOfficialSource(String source);
+
+  /// No description provided for @eventDetailScheduleTimeZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule time zone · {zone}'**
+  String eventDetailScheduleTimeZone(String zone);
+
+  /// No description provided for @eventDetailVerifiedVenue.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified venue · {venue}'**
+  String eventDetailVerifiedVenue(String venue);
+
+  /// No description provided for @eventDetailVenueDataLicence.
+  ///
+  /// In en, this message translates to:
+  /// **'Venue data licence'**
+  String get eventDetailVenueDataLicence;
+
   /// No description provided for @eventDetailLinkedExhibitionsEmpty.
   ///
   /// In en, this message translates to:
@@ -26884,7 +27022,7 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionCreatorProgramTitle.
   ///
   /// In en, this message translates to:
-  /// **'Program / linked events'**
+  /// **'Program'**
   String get exhibitionCreatorProgramTitle;
 
   /// No description provided for @exhibitionCreatorProgramSubtitle.
@@ -26902,13 +27040,13 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionCreatorAttachEvent.
   ///
   /// In en, this message translates to:
-  /// **'Link event'**
+  /// **'Link an event'**
   String get exhibitionCreatorAttachEvent;
 
   /// No description provided for @exhibitionCreatorCreateEventForExhibition.
   ///
   /// In en, this message translates to:
-  /// **'Create event'**
+  /// **'Create an event'**
   String get exhibitionCreatorCreateEventForExhibition;
 
   /// No description provided for @exhibitionCreatorNoEventsToLink.
@@ -34623,6 +34761,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove this model and any uploaded parts from the private draft?'**
   String get spatialDraftUploadRemoveBody;
+
+  /// New work action shown as the first tile in the studio gallery.
+  ///
+  /// In en, this message translates to:
+  /// **'New work'**
+  String get artistStudioNewWorkLabel;
 }
 
 class _AppLocalizationsDelegate
