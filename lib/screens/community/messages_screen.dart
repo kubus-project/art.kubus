@@ -59,6 +59,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   void initState() {
     super.initState();
     _chatProvider = Provider.of<ChatProvider>(context, listen: false);
+    _retainDesktopConversationSelection(_chatProvider.conversations);
     _cacheProvider = Provider.of<CacheProvider>(context, listen: false);
     _chatProvider.addListener(_onChatProviderChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -268,9 +269,25 @@ class _MessagesScreenState extends State<MessagesScreen> {
     return null;
   }
 
+  void _retainDesktopConversationSelection(List<Conversation> conversations) {
+    if (conversations.isEmpty) return;
+    final selectedId = _selectedDesktopConversationId;
+    if (selectedId != null &&
+        conversations.any((conversation) => conversation.id == selectedId)) {
+      return;
+    }
+    final requestedId = (widget.initialConversationId ?? '').trim();
+    _selectedDesktopConversationId = conversations.any(
+      (conversation) => conversation.id == requestedId,
+    )
+        ? requestedId
+        : conversations.first.id;
+  }
+
   void _onChatProviderChanged() {
     try {
       final allConvs = _chatProvider.conversations;
+      _retainDesktopConversationSelection(allConvs);
       // Seed avatars and display names synchronously from provider preloads and persisted cache
       try {
         for (final c in allConvs) {
@@ -855,7 +872,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
                       itemCount: convs.isEmpty ? 2 : convs.length + 1,
                       itemBuilder: (context, idx) {
                         if (idx == 0) {
-                          return _buildMessagesHeading(l10n);
+                          return SafeArea(
+                            bottom: false,
+                            child: _buildMessagesHeading(l10n),
+                          );
                         }
                         if (convs.isEmpty) {
                           return Padding(
