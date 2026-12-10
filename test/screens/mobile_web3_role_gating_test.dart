@@ -8,9 +8,11 @@ import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/dao_provider.dart';
 import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/portfolio_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
+import 'package:art_kubus/screens/events/exhibition_list_screen.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -135,6 +137,12 @@ Future<void> _pumpArtistStudio(
         ),
         ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
         ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
+        ChangeNotifierProvider<ExhibitionsProvider>(
+          create: (_) => ExhibitionsProvider(),
+        ),
+        ChangeNotifierProvider<PortfolioProvider>(
+          create: (_) => PortfolioProvider(),
+        ),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, theme, _) => MaterialApp(
@@ -157,12 +165,14 @@ Future<void> _pumpInstitutionHub(
   WidgetTester tester, {
   required UserProfile user,
   required AccountVerificationProvider verification,
+  bool embedded = false,
+  Size size = const Size(900, 2000),
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{
     'Institution Hub_onboarding_completed': true,
   });
   _configureBackendApi();
-  await tester.binding.setSurfaceSize(const Size(900, 2000));
+  await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
   final themeProvider = ThemeProvider();
@@ -194,7 +204,7 @@ Future<void> _pumpInstitutionHub(
           darkTheme: theme.darkTheme,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const InstitutionHub(),
+          home: InstitutionHub(embedded: embedded),
         ),
       ),
     ),
@@ -340,4 +350,96 @@ void main() {
     expect(find.text(l10n.institutionHubTabCreate), findsOneWidget);
     expect(find.text(l10n.institutionHubTabAnalytics), findsOneWidget);
   });
+
+  for (final embedded in [false, true]) {
+    testWidgets(
+        'institution Shows scroll the dashboard header '
+        'and switch Shows tabs (embedded: $embedded)', (tester) async {
+      await _pumpInstitutionHub(
+        tester,
+        user: _buildUser(isInstitution: true, persona: 'institution'),
+        verification: await readyVerificationProvider(
+          verificationState(institutionIds: ['inst-1']),
+        ),
+        embedded: embedded,
+        size: const Size(390, 844),
+      );
+
+      final hub = find.byType(InstitutionHub);
+      final l10n = AppLocalizations.of(tester.element(hub))!;
+      final header = find.text(l10n.navigationScreenInstitutionHub);
+      final appBar = find.byType(AppBar);
+      final shows = find.byType(ExhibitionListScreen);
+      final list = find.descendant(
+        of: shows,
+        matching: find.byType(CustomScrollView),
+      );
+      final headerTop = tester.getTopLeft(header).dy;
+      final appBarTop = embedded ? null : tester.getTopLeft(appBar).dy;
+      expect(appBar, embedded ? findsNothing : findsOneWidget);
+
+      await tester.dragFrom(
+        tester.getRect(list).bottomCenter - const Offset(0, 40),
+        const Offset(0, -180),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(header).dy, lessThan(headerTop));
+      if (!embedded) expect(tester.getTopLeft(appBar).dy, appBarTop);
+
+      await tester.tap(find.text(l10n.exhibitionListCollaboratingTab));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.exhibitionListEmptyCollaboratingTitle),
+          findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }, skip: !AppConfig.isFeatureEnabled('exhibitions'));
+  }
+
+  testWidgets('Artist Studio opens Shows and returns to the gallery',
+      (tester) async {
+    await _pumpArtistStudio(
+      tester,
+      user: _buildUser(isArtist: true, persona: 'creator'),
+      verification: await readyVerificationProvider(
+        verificationState(artist: true),
+      ),
+    );
+
+    final studio = find.byType(ArtistStudio);
+    final l10n = AppLocalizations.of(tester.element(studio))!;
+    await tester.tap(find.text(l10n.artistStudioTabExhibitions));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.exhibitionListEmptyMineTitle), findsOneWidget);
+
+    await tester.tap(find.text(l10n.artistStudioTabGallery));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExhibitionListScreen), findsNothing);
+    expect(tester.takeException(), isNull);
+  }, skip: !AppConfig.isFeatureEnabled('exhibitions'));
+
+  testWidgets(
+      'standalone Shows switches between hosted and collaborating lists',
+      (tester) async {
+    _configureBackendApi();
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ExhibitionsProvider>(
+        create: (_) => ExhibitionsProvider(),
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ExhibitionListScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final shows = find.byType(ExhibitionListScreen);
+    final l10n = AppLocalizations.of(tester.element(shows))!;
+    expect(find.text(l10n.exhibitionListEmptyMineTitle), findsOneWidget);
+
+    await tester.tap(find.text(l10n.exhibitionListCollaboratingTab));
+    await tester.pumpAndSettle();
+    expect(
+        find.text(l10n.exhibitionListEmptyCollaboratingTitle), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  }, skip: !AppConfig.isFeatureEnabled('exhibitions'));
 }
