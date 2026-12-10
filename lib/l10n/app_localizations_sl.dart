@@ -20191,11 +20191,35 @@ class AppLocalizationsSl extends AppLocalizations {
       'Sledi umetnikom in ustvarjalcem, da se njihove objave prikažejo tukaj.';
 
   @override
-  String get homeFollowingEventsEmptyTitle => 'Ni prihajajočih dogodkov';
+  String get homeFollowingEventsEmptyTitle => 'V tem obdobju ni dogodkov';
 
   @override
   String get homeFollowingEventsEmptyDescription =>
-      'Tukaj bodo prikazani dogodki ustanov, ki jim slediš.';
+      'Dogodki ustanov, ki jim slediš, bodo prikazani tukaj, ko bodo na voljo.';
+
+  @override
+  String get homeFollowingPeriodAll => 'Vsi dogodki';
+
+  @override
+  String get homeFollowingPeriodThisWeek => 'Ta teden';
+
+  @override
+  String get homeFollowingPeriodOpening => 'Odprtja';
+
+  @override
+  String get homeFollowingPeriodClosing => 'Zaključki';
+
+  @override
+  String get homeFollowingPeriodOnNow => 'V teku';
+
+  @override
+  String get homeFollowingPeriodToday => 'Danes';
+
+  @override
+  String get homeFollowingPeriodUpcoming => 'Pozneje';
+
+  @override
+  String get homeFollowingPeriodPast => 'Pretekli';
 
   @override
   String get homeFollowingUnavailableTitle =>

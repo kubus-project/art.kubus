@@ -32,12 +32,15 @@ class HomeFollowingProvider extends ChangeNotifier {
   final _events = _FollowingCollection<FollowedInstitutionEventDto>();
 
   String _account = '';
+  int _accountGeneration = 0;
+  HomeFollowingEventPeriod _eventPeriod = HomeFollowingEventPeriod.thisWeek;
   bool _switching = false;
   bool _initialized = false;
   StreamSubscription<String>? _followChanges;
 
   HomeFollowingState<CommunityPost> get posts => _posts.state;
   HomeFollowingState<FollowedInstitutionEventDto> get events => _events.state;
+  HomeFollowingEventPeriod get eventPeriod => _eventPeriod;
 
   bool get _eventsEnabled =>
       AppConfig.isFeatureEnabled('institutions') &&
@@ -62,6 +65,8 @@ class HomeFollowingProvider extends ChangeNotifier {
     if (account == _account && switching == _switching) return;
     _account = account;
     _switching = switching;
+    _accountGeneration++;
+    _eventPeriod = HomeFollowingEventPeriod.thisWeek;
     unawaited(refresh());
   }
 
@@ -89,6 +94,19 @@ class HomeFollowingProvider extends ChangeNotifier {
   /// Continues the event cursor or retries its last failed request.
   Future<void> loadMoreEvents() => _loadEvents();
 
+  /// The server owns calendar membership and each period's seek cursor.
+  Future<void> selectEventPeriod(HomeFollowingEventPeriod period) async {
+    if (_eventPeriod == period ||
+        !_eventsEnabled ||
+        !_api.isSessionOfAccount(_account)) {
+      return;
+    }
+    _eventPeriod = period;
+    _events.reset(HomeFollowingStatus.loading);
+    notifyListeners();
+    await _loadEvents(firstPage: true);
+  }
+
   Future<void> _loadPosts({bool firstPage = false}) => _load(
         _posts,
         (cursor) => _api.getHomeFollowedPosts(cursor: cursor),
@@ -98,9 +116,11 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   Future<void> _loadEvents({bool firstPage = false}) {
     if (!_eventsEnabled) return Future<void>.value();
+    final period = _eventPeriod;
     return _load(
       _events,
-      (cursor) => _api.getHomeFollowedInstitutionEvents(cursor: cursor),
+      (cursor) =>
+          _api.getHomeFollowedInstitutionEvents(cursor: cursor, period: period),
       (event) => event.id,
       firstPage: firstPage,
     );
@@ -128,6 +148,7 @@ class HomeFollowingProvider extends ChangeNotifier {
 
     final cursor = firstPage ? null : previous.nextCursor;
     final generation = collection.generation;
+    final accountGeneration = _accountGeneration;
     collection.pending = true;
     collection.state = HomeFollowingState(
       HomeFollowingStatus.loading,
@@ -136,10 +157,12 @@ class HomeFollowingProvider extends ChangeNotifier {
     );
     if (!firstPage) notifyListeners();
 
-    bool isCurrent() =>
-        generation == collection.generation &&
+    bool isCurrentAccount() =>
+        accountGeneration == _accountGeneration &&
         account == _account &&
         _api.isSessionOfAccount(account);
+    bool isCurrent() =>
+        generation == collection.generation && isCurrentAccount();
 
     try {
       if (!isCurrent()) return;
@@ -165,10 +188,11 @@ class HomeFollowingProvider extends ChangeNotifier {
             const HomeFollowingState<Never>(HomeFollowingStatus.hidden);
       }
     } catch (error) {
-      if (!isCurrent()) return;
       final code =
           error is BackendApiRequestException ? error.statusCode : null;
       if (code == 401 || error is HomeFollowingSessionRejectedException) {
+        if (!isCurrentAccount()) return;
+        _accountGeneration++;
         _posts.reset(HomeFollowingStatus.failure, statusCode: code);
         _events.reset(
           _eventsEnabled
@@ -179,6 +203,7 @@ class HomeFollowingProvider extends ChangeNotifier {
         notifyListeners();
         return;
       }
+      if (!isCurrent()) return;
       final denied = code == 403;
       collection.state = HomeFollowingState(
         HomeFollowingStatus.failure,
@@ -196,6 +221,7 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _accountGeneration++;
     AccountIdentity.removeListener(_syncAccount);
     AccountIdentity.removeSessionStartListener(_syncAccount);
     unawaited(_followChanges?.cancel());

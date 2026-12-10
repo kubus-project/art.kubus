@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../community/community_interactions.dart';
 import '../../core/shell_routes.dart';
@@ -29,6 +31,8 @@ class HomeFollowingSection extends StatelessWidget {
           events: following.events,
           onRetryPosts: following.loadMorePosts,
           onRetryEvents: following.loadMoreEvents,
+          eventPeriod: following.eventPeriod,
+          onEventPeriod: following.selectEventPeriod,
           onOpenCommunity: onOpenCommunity,
           onViewAll: () => Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (context) => Scaffold(
@@ -43,6 +47,8 @@ class HomeFollowingSection extends StatelessWidget {
                     events: following.events,
                     onRetryPosts: following.loadMorePosts,
                     onRetryEvents: following.loadMoreEvents,
+                    eventPeriod: following.eventPeriod,
+                    onEventPeriod: following.selectEventPeriod,
                     onOpenCommunity: () {
                       Navigator.of(context).pop();
                       onOpenCommunity();
@@ -66,7 +72,8 @@ class FollowedInstitutionEventsFeed extends StatelessWidget {
     final following = context.watch<HomeFollowingProvider?>();
     final events = following?.events;
     if (events == null ||
-        events.items.isEmpty && events.status != HomeFollowingStatus.failure) {
+        events.status == HomeFollowingStatus.guest ||
+        events.status == HomeFollowingStatus.hidden) {
       return const SizedBox.shrink();
     }
 
@@ -74,6 +81,8 @@ class FollowedInstitutionEventsFeed extends StatelessWidget {
       state: events,
       showAll: true,
       onRetry: following!.loadMoreEvents,
+      period: following.eventPeriod,
+      onPeriod: following.selectEventPeriod,
     );
   }
 }
@@ -113,6 +122,8 @@ class _HomeFollowingContent extends StatelessWidget {
     required this.onRetryEvents,
     required this.onOpenCommunity,
     this.onViewAll,
+    this.eventPeriod = HomeFollowingEventPeriod.thisWeek,
+    this.onEventPeriod,
     this.showAll = false,
   });
 
@@ -122,6 +133,8 @@ class _HomeFollowingContent extends StatelessWidget {
   final VoidCallback onRetryEvents;
   final VoidCallback onOpenCommunity;
   final VoidCallback? onViewAll;
+  final HomeFollowingEventPeriod eventPeriod;
+  final ValueChanged<HomeFollowingEventPeriod>? onEventPeriod;
   final bool showAll;
 
   @override
@@ -176,6 +189,8 @@ class _HomeFollowingContent extends StatelessWidget {
               onRetry: onRetryEvents,
               onSignIn: openSignIn,
               onOpenCommunity: onOpenCommunity,
+              period: eventPeriod,
+              onPeriod: onEventPeriod,
               showAll: showAll,
             );
             if (constraints.maxWidth < 680) {
@@ -288,12 +303,41 @@ class _EventsColumn extends StatelessWidget {
       required this.onRetry,
       this.onSignIn,
       this.onOpenCommunity,
+      this.period = HomeFollowingEventPeriod.thisWeek,
+      this.onPeriod,
       this.showAll = false});
   final HomeFollowingState<FollowedInstitutionEventDto> state;
   final VoidCallback onRetry;
   final VoidCallback? onSignIn;
   final VoidCallback? onOpenCommunity;
+  final HomeFollowingEventPeriod period;
+  final ValueChanged<HomeFollowingEventPeriod>? onPeriod;
   final bool showAll;
+
+  static const _periodChoices = [
+    HomeFollowingEventPeriod.all,
+    HomeFollowingEventPeriod.thisWeek,
+    HomeFollowingEventPeriod.opening,
+    HomeFollowingEventPeriod.closing,
+    HomeFollowingEventPeriod.onNow,
+    HomeFollowingEventPeriod.today,
+    HomeFollowingEventPeriod.upcoming,
+    HomeFollowingEventPeriod.past,
+  ];
+
+  String _periodLabel(AppLocalizations l10n, HomeFollowingEventPeriod period) =>
+      switch (period) {
+        HomeFollowingEventPeriod.all => l10n.homeFollowingPeriodAll,
+        HomeFollowingEventPeriod.thisWeek => l10n.homeFollowingPeriodThisWeek,
+        HomeFollowingEventPeriod.opening => l10n.homeFollowingPeriodOpening,
+        HomeFollowingEventPeriod.closing => l10n.homeFollowingPeriodClosing,
+        HomeFollowingEventPeriod.onNow ||
+        HomeFollowingEventPeriod.ongoing =>
+          l10n.homeFollowingPeriodOnNow,
+        HomeFollowingEventPeriod.today => l10n.homeFollowingPeriodToday,
+        HomeFollowingEventPeriod.upcoming => l10n.homeFollowingPeriodUpcoming,
+        HomeFollowingEventPeriod.past => l10n.homeFollowingPeriodPast,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -335,6 +379,26 @@ class _EventsColumn extends StatelessWidget {
       children: [
         Text(l10n.homeFollowingEventsSectionTitle,
             style: KubusTypography.textTheme.titleMedium),
+        if (onPeriod != null &&
+            state.status != HomeFollowingStatus.guest &&
+            state.status != HomeFollowingStatus.hidden)
+          DropdownButton<HomeFollowingEventPeriod>(
+            key: const ValueKey<String>('following-event-period'),
+            value: period == HomeFollowingEventPeriod.ongoing
+                ? HomeFollowingEventPeriod.onNow
+                : period,
+            isExpanded: true,
+            onChanged: (value) {
+              if (value != null) onPeriod!(value);
+            },
+            items: [
+              for (final choice in _periodChoices)
+                DropdownMenuItem(
+                  value: choice,
+                  child: Text(_periodLabel(l10n, choice)),
+                ),
+            ],
+          ),
         const SizedBox(height: KubusSpacing.sm),
         for (final event in state.items.take(showAll ? state.items.length : 4))
           _FollowedEventRow(key: ValueKey(event.id), record: event),
@@ -383,16 +447,29 @@ class _FollowedEventRow extends StatelessWidget {
   const _FollowedEventRow({super.key, required this.record});
   final FollowedInstitutionEventDto record;
 
+  DateTime? _venueLocalStart() {
+    final start = record.event.startsAt;
+    if (start == null || !record.startsAtHasTime) return start;
+    final zone = record.timeZone?.trim();
+    if (zone == null || zone.isEmpty) return null;
+    if (!tz.timeZoneDatabase.isInitialized) tz_data.initializeTimeZones();
+    try {
+      return tz.TZDateTime.from(start, tz.getLocation(zone));
+    } on tz.LocationNotFoundException {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
     final event = record.event;
-    final starts = event.startsAt?.toLocal();
+    final starts = _venueLocalStart();
     final date = starts == null
         ? l10n.commonNotAvailable
         : MaterialLocalizations.of(context).formatShortDate(starts);
-    final time = starts == null
+    final time = starts == null || !record.startsAtHasTime
         ? null
         : MaterialLocalizations.of(context)
             .formatTimeOfDay(TimeOfDay.fromDateTime(starts));

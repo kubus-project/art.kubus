@@ -1,5 +1,17 @@
 part of 'backend_api_service.dart';
 
+enum HomeFollowingEventPeriod {
+  all,
+  thisWeek,
+  opening,
+  closing,
+  ongoing,
+  onNow,
+  today,
+  upcoming,
+  past,
+}
+
 class HomeFollowingPageDto<T> {
   HomeFollowingPageDto(Iterable<T> items, {required this.nextCursor})
       : items = List.unmodifiable(items);
@@ -11,6 +23,8 @@ class HomeFollowingPageDto<T> {
 class FollowedInstitutionEventDto {
   FollowedInstitutionEventDto._(Map<String, dynamic> json)
       : event = KubusEvent.fromJson(json),
+        startsAtHasTime = !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(
+            (json['startsAt'] ?? json['starts_at'] ?? '').toString().trim()),
         followedInstitutionIds =
             List<String>.unmodifiable(json['followedInstitutionIds'] as List),
         venue = _optionalObject(json['venue']),
@@ -25,6 +39,7 @@ class FollowedInstitutionEventDto {
         locationProvenance = _optionalObject(json['locationProvenance']);
 
   final KubusEvent event;
+  final bool startsAtHasTime;
   final List<String> followedInstitutionIds;
   final Map<String, dynamic>? venue;
   final List<Map<String, dynamic>> organizers;
@@ -126,6 +141,7 @@ extension HomeFollowingTransport on BackendApiService {
       getHomeFollowedInstitutionEvents({
     int limit = 20,
     String? cursor,
+    HomeFollowingEventPeriod? period,
   }) =>
           _readHomeFollowingPage(
             '/api/institutions/following/events',
@@ -133,6 +149,7 @@ extension HomeFollowingTransport on BackendApiService {
             FollowedInstitutionEventDto._,
             limit: limit,
             cursor: cursor,
+            period: period,
           );
 
   Future<HomeFollowingPageDto<T>> _readHomeFollowingPage<T>(
@@ -141,6 +158,7 @@ extension HomeFollowingTransport on BackendApiService {
     T Function(Map<String, dynamic>) decodeItem, {
     required int limit,
     required String? cursor,
+    HomeFollowingEventPeriod? period,
   }) async {
     final account = authAccountKey;
     if (account.isEmpty || hasPendingAccountSwitch) {
@@ -150,6 +168,7 @@ extension HomeFollowingTransport on BackendApiService {
     final uri = Uri.parse('$baseUrl$path').replace(queryParameters: {
       'limit': '$limit',
       if (cursor != null) 'cursor': cursor,
+      if (period != null) 'period': period.name,
     });
     final abort = Completer<void>();
     void onAccountChanged() {

@@ -147,7 +147,10 @@ void main() {
     api.setHttpClient(MockClient((request) async {
       final isEvent = request.url.path == '/api/institutions/following/events';
       final cursor = request.url.queryParameters['cursor'];
-      if (isEvent) eventCursors.add(cursor);
+      if (isEvent) {
+        expect(request.url.queryParameters['period'], 'thisWeek');
+        eventCursors.add(cursor);
+      }
       return http.Response(
         jsonEncode({
           'success': true,
@@ -157,6 +160,7 @@ void main() {
                 'id': cursor == null ? 'opening' : 'talk',
                 'title': cursor == null ? 'Opening' : 'Gallery talk',
                 'startsAt': '2030-01-10T14:00:00Z',
+                'timeZone': 'Europe/Ljubljana',
                 'scheduleStatus': 'scheduled',
                 'venue': {'id': 'venue', 'name': 'Gallery venue'},
                 'organizers': [],
@@ -222,4 +226,127 @@ void main() {
     expect(eventCursors, [null, 'next']);
     expect(communityOpens, 0);
   });
+
+  for (final (width, community) in [(390.0, false), (1440.0, true)]) {
+    testWidgets('a $width Following surface selects a real calendar group',
+        (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues({});
+      final api = BackendApiService();
+      final provider = HomeFollowingProvider(api: api);
+      addTearDown(() {
+        provider.dispose();
+        api
+          ..setAuthTokenForTesting(null)
+          ..setHttpClient(http.Client());
+      });
+
+      final reads = <String?>[];
+      Map<String, Object?> event(String id, String title, String start) => {
+            'id': id,
+            'title': title,
+            'startsAt': start,
+            'timeZone': 'Europe/Ljubljana',
+            'scheduleStatus': 'scheduled',
+            'venue': {'id': 'venue', 'name': 'Gallery venue'},
+            'organizers': [],
+            'followedInstitutionIds': ['venue'],
+          };
+      api.setHttpClient(MockClient((request) async {
+        final isEvent =
+            request.url.path == '/api/institutions/following/events';
+        final period = request.url.queryParameters['period'];
+        if (isEvent) reads.add(period);
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            if (isEvent)
+              'events': [
+                if (period == 'thisWeek')
+                  event('week', 'Weekly event', '2030-12-17T23:30:00Z'),
+                if (period == 'closing') ...[
+                  event('midnight', 'Local midnight', '2030-12-17T23:30:00Z'),
+                  event('date-only', 'Date without time', '2030-12-19'),
+                ],
+              ]
+            else
+              'data': [],
+            'pagination': {'nextCursor': null},
+          }),
+          200,
+        );
+      }));
+      await tester.runAsync(() async {
+        final ready = Completer<void>();
+        void whenReady() {
+          if (!ready.isCompleted &&
+              provider.events.status == HomeFollowingStatus.ready) {
+            ready.complete();
+          }
+        }
+
+        provider.addListener(whenReady);
+        api.setAuthTokenForTesting(
+            AccountSessionFixture.jwt(accountId: 'viewer'));
+        provider.initialize();
+        try {
+          await ready.future.timeout(const Duration(seconds: 3));
+        } finally {
+          provider.removeListener(whenReady);
+        }
+      });
+      await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: provider,
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: community
+                  ? const FollowedInstitutionEventsFeed()
+                  : HomeFollowingSection(onOpenCommunity: () {}),
+            ),
+          ),
+        ),
+      ));
+
+      expect(find.text('Weekly event'), findsOneWidget);
+      final selector =
+          find.byKey(const ValueKey<String>('following-event-period'));
+      await tester.ensureVisible(selector);
+      await tester.tap(selector);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        final ready = Completer<void>();
+        void whenReady() {
+          if (!ready.isCompleted &&
+              provider.eventPeriod == HomeFollowingEventPeriod.closing &&
+              provider.events.status == HomeFollowingStatus.ready) {
+            ready.complete();
+          }
+        }
+
+        provider.addListener(whenReady);
+        try {
+          await tester.tap(find.text('Closing').last);
+          await ready.future.timeout(const Duration(seconds: 3));
+        } finally {
+          provider.removeListener(whenReady);
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(reads, ['thisWeek', 'closing']);
+      expect(find.text('Weekly event'), findsNothing);
+      expect(find.text('Local midnight'), findsOneWidget);
+      final context = tester.element(find.text('Local midnight'));
+      final time = MaterialLocalizations.of(context).formatTimeOfDay(
+          const TimeOfDay(hour: 0, minute: 30),
+          alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
+      expect(find.text('18'), findsOneWidget);
+      expect(find.text('$time · Gallery venue'), findsOneWidget);
+      expect(find.text('Date without time'), findsOneWidget);
+      expect(find.text('Gallery venue'), findsOneWidget);
+    });
+  }
 }

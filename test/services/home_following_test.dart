@@ -111,8 +111,10 @@ void main() {
       expect(request.method, 'GET');
       expect(request.headers['authorization'], 'Bearer $token');
       expect(request.url.queryParameters['limit'], '20');
+      expect(request.url.queryParameters['period'],
+          path == _eventsPath ? 'thisWeek' : isNull);
       expect(request.url.queryParameters.keys,
-          everyElement(isIn(['limit', 'cursor'])));
+          everyElement(isIn(['limit', 'cursor', 'period'])));
       return switch ((path, cursor)) {
         (_postsPath, null) =>
           _page('data', [_post('post-a')], next: 'Posts_1-opaque'),
@@ -175,6 +177,74 @@ void main() {
       DateTime.utc(2030, 1, 10, 17),
     ]);
     expect(calls, hasLength(4));
+  });
+
+  test('period changes fence late pages and start with their own cursor',
+      () async {
+    final oldStarted = Completer<void>();
+    final oldPage = Completer<http.Response>();
+    final eventReads = <(String?, String?)>[];
+    var postReads = 0;
+    api.setHttpClient(MockClient((request) async {
+      final cursor = request.url.queryParameters['cursor'];
+      if (request.url.path == _postsPath) {
+        postReads++;
+        expect(request.url.queryParameters['period'], isNull);
+        return _page('data', [_post('post-a')], next: 'posts-a');
+      }
+      final period = request.url.queryParameters['period'];
+      eventReads.add((period, cursor));
+      return switch ((period, cursor)) {
+        ('thisWeek', null) => _page('events', [_event('week')], next: 'week'),
+        ('thisWeek', 'week') => () {
+            oldStarted.complete();
+            return oldPage.future;
+          }(),
+        ('closing', null) =>
+          _page('events', [_event('closing')], next: 'closing'),
+        ('closing', 'closing') =>
+          _page('events', [_event('closing'), _event('closing-next')]),
+        ('past', null) => _page('events', []),
+        (null, null) => _page('events', [_event('legacy')]),
+        _ => throw StateError('Unexpected period or cursor'),
+      };
+    }));
+
+    api.setAuthTokenForTesting(_walletlessJwt(_accountA));
+    await _when(
+        provider,
+        () =>
+            provider.posts.status == HomeFollowingStatus.ready &&
+            provider.events.status == HomeFollowingStatus.ready);
+    final pending = provider.loadMoreEvents();
+    await oldStarted.future;
+    await provider.selectEventPeriod(HomeFollowingEventPeriod.closing);
+    expect(provider.eventPeriod, HomeFollowingEventPeriod.closing);
+    expect(provider.events.items.single.id, 'closing');
+    expect(provider.posts.nextCursor, 'posts-a');
+
+    oldPage.complete(_page('events', [_event('late-week')], next: 'late-week'));
+    await pending;
+    expect(provider.events.items.single.id, 'closing');
+    expect(provider.events.nextCursor, 'closing');
+    await provider.loadMoreEvents();
+    expect(provider.events.items.map((row) => row.id),
+        ['closing', 'closing-next']);
+    await provider.selectEventPeriod(HomeFollowingEventPeriod.past);
+    expect(provider.events.status, HomeFollowingStatus.empty);
+    expect(provider.events.nextCursor, isNull);
+    expect(provider.posts.items.single.id, 'post-a');
+    expect(postReads, 1);
+    expect((await api.getHomeFollowedInstitutionEvents()).items.single.id,
+        'legacy');
+    expect(eventReads, [
+      ('thisWeek', null),
+      ('thisWeek', 'week'),
+      ('closing', null),
+      ('closing', 'closing'),
+      ('past', null),
+      (null, null),
+    ]);
   });
 
   test('clears loaded pages at switch and logout and discards both late pages',

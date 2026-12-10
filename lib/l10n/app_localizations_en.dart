@@ -19989,11 +19989,35 @@ class AppLocalizationsEn extends AppLocalizations {
       'Follow artists and creators to see their updates here.';
 
   @override
-  String get homeFollowingEventsEmptyTitle => 'No upcoming events';
+  String get homeFollowingEventsEmptyTitle => 'No events in this period';
 
   @override
   String get homeFollowingEventsEmptyDescription =>
-      'Events from institutions you follow will appear here.';
+      'Events from institutions you follow will appear here when available.';
+
+  @override
+  String get homeFollowingPeriodAll => 'All events';
+
+  @override
+  String get homeFollowingPeriodThisWeek => 'This week';
+
+  @override
+  String get homeFollowingPeriodOpening => 'Opening';
+
+  @override
+  String get homeFollowingPeriodClosing => 'Closing';
+
+  @override
+  String get homeFollowingPeriodOnNow => 'On now';
+
+  @override
+  String get homeFollowingPeriodToday => 'Today';
+
+  @override
+  String get homeFollowingPeriodUpcoming => 'Later';
+
+  @override
+  String get homeFollowingPeriodPast => 'Past';
 
   @override
   String get homeFollowingUnavailableTitle => 'Following could not load';
