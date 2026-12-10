@@ -8446,6 +8446,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Končni čas mora biti po začetnem času';
 
   @override
+  String get eventCreatorUnresolvedVenueTime =>
+      'Izberi drug čas. Takrat se na prizorišču prestavi ura.';
+
+  @override
   String get eventCreatorEventUpdatedTitle => 'Dogodek posodobljen';
 
   @override

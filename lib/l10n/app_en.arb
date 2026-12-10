@@ -3440,6 +3440,7 @@
   "eventCreatorNoInstitutionAvailableToast": "No institutions to choose from",
   "eventCreatorSelectedInstitutionNotFoundToast": "That institution is no longer available",
   "eventCreatorEndTimeAfterStartToast": "End time must be after start time",
+  "eventCreatorUnresolvedVenueTime": "Choose a different time. The venue’s clocks change around this time.",
   "eventCreatorEventUpdatedTitle": "Event updated",
   "eventCreatorEventCreatedTitle": "Event created",
   "eventCreatorEventUpdatedBody": "Your event has been updated successfully.",
