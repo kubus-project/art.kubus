@@ -9196,10 +9196,31 @@ class AppLocalizationsEn extends AppLocalizations {
       'This feature is currently disabled.';
 
   @override
-  String get exhibitionListMyExhibitionsTab => 'My Exhibitions';
+  String get exhibitionListTitle => 'Shows';
 
   @override
-  String get exhibitionListCollaboratingTab => 'Collaborating';
+  String exhibitionListMoreActions(String actions) {
+    return 'More: $actions.';
+  }
+
+  @override
+  String exhibitionListCounts(int mine, int others) {
+    return '$mine yours · $others with others';
+  }
+
+  @override
+  String get exhibitionListOnNow => 'on now';
+
+  @override
+  String exhibitionListEnded(String date) {
+    return 'Ended $date';
+  }
+
+  @override
+  String get exhibitionListMyExhibitionsTab => 'Mine';
+
+  @override
+  String get exhibitionListCollaboratingTab => 'With others';
 
   @override
   String get exhibitionListCreateTitle => 'Create Exhibition';
