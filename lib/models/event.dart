@@ -172,6 +172,8 @@ class KubusEvent {
   final String? description;
   final DateTime? startsAt;
   final DateTime? endsAt;
+  final String? startsAtRaw;
+  final String? endsAtRaw;
   final bool startsAtHasTime;
   final bool endsAtHasTime;
   final String? locationName;
@@ -203,6 +205,8 @@ class KubusEvent {
     this.description,
     this.startsAt,
     this.endsAt,
+    this.startsAtRaw,
+    this.endsAtRaw,
     this.startsAtHasTime = true,
     this.endsAtHasTime = true,
     this.locationName,
@@ -258,6 +262,8 @@ class KubusEvent {
       description: json['description']?.toString(),
       startsAt: _parseDateTime(startsAtRaw),
       endsAt: _parseDateTime(endsAtRaw),
+      startsAtRaw: startsAtRaw?.toString(),
+      endsAtRaw: endsAtRaw?.toString(),
       startsAtHasTime: _dateValueHasTime(startsAtRaw),
       endsAtHasTime: _dateValueHasTime(endsAtRaw),
       locationName:
@@ -406,6 +412,8 @@ class KubusEvent {
       description: description ?? this.description,
       startsAt: startsAt ?? this.startsAt,
       endsAt: endsAt ?? this.endsAt,
+      startsAtRaw: startsAt == null ? startsAtRaw : startsAt.toIso8601String(),
+      endsAtRaw: endsAt == null ? endsAtRaw : endsAt.toIso8601String(),
       startsAtHasTime: startsAt == null ? startsAtHasTime : true,
       endsAtHasTime: endsAt == null ? endsAtHasTime : true,
       locationName: locationName ?? this.locationName,
