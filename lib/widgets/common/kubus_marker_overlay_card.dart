@@ -17,6 +17,7 @@ import '../../utils/media_url_resolver.dart';
 import '../artwork_creator_byline.dart';
 import '../inline_loading.dart';
 import '../map/overlays/kubus_marker_overlay_card_wrapper.dart';
+import '../map/overlays/venue_programme_menu.dart';
 import 'kubus_cached_image.dart';
 import 'marker_attribution_section.dart';
 

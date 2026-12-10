@@ -8,12 +8,12 @@ import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
-import 'package:art_kubus/screens/map_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
+import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
 import 'package:flutter/material.dart';
@@ -89,15 +89,6 @@ class _RecordingCalendarShare extends SharePlatform {
   Future<ShareResult> share(ShareParams params) async {
     calls.add(params);
     return const ShareResult('calendar', ShareResultStatus.success);
-  }
-}
-
-class _PushRecorder extends NavigatorObserver {
-  final pushed = <Route<dynamic>>[];
-
-  @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    pushed.add(route);
   }
 }
 
@@ -383,6 +374,10 @@ void main() {
                 'sourceAttribution': {
                   'label': 'Museum programme',
                   'sourceUrl': _sourceUrl,
+                  'datasetUrl': 'https://museum.example/dataset',
+                  'license': 'CC BY 4.0',
+                  'licenseUrl': 'https://museum.example/terms',
+                  'adaptation': 'Adapted to event facts',
                 },
               },
             },
@@ -484,8 +479,7 @@ void main() {
         findsOneWidget);
     expect(find.byKey(const ValueKey<String>('public-event-time-range')),
         findsOneWidget);
-    expect(
-        find.byKey(const ValueKey<String>('public-event-cover')), findsNothing);
+    expect(find.byType(ProgrammeCoverFallback), findsOneWidget);
     expect(
       tester
           .widget<Text>(
@@ -525,6 +519,10 @@ void main() {
     expect(find.text('Preverjeno prizorišče · Test Museum'), findsOneWidget);
     expect(find.text(_credit), findsOneWidget);
     expect(find.text('ODbL-1.0'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Museum programme'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'CC BY 4.0'), findsOneWidget);
+    expect(
+        find.text('Podatki so prirejeni za prikaz dogodka.'), findsOneWidget);
     expect(
       find.ancestor(
         of: source,
@@ -541,14 +539,26 @@ void main() {
     expect(detailScroll, findsWidgets);
     await tester.drag(
       find.byKey(const ValueKey<String>('public-event-title')),
-      const Offset(0, -320),
+      const Offset(0, -700),
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(source);
     await tester.tap(source);
     await tester.pump();
-    expect(launcher.launches,
-        [(_sourceUrl, PreferredLaunchMode.externalApplication)]);
+    for (final label in ['Museum programme', 'CC BY 4.0']) {
+      final link = find.widgetWithText(TextButton, label);
+      await tester.ensureVisible(link);
+      await tester.tap(link);
+      await tester.pump();
+    }
+    expect(launcher.launches, [
+      (_sourceUrl, PreferredLaunchMode.externalApplication),
+      (
+        'https://museum.example/dataset',
+        PreferredLaunchMode.externalApplication
+      ),
+      ('https://museum.example/terms', PreferredLaunchMode.externalApplication),
+    ]);
     await tester.tap(find.byTooltip(l10n.commonBack));
     await tester.pumpAndSettle();
     for (var frame = 0;
@@ -672,49 +682,93 @@ void main() {
         originalReducedMotion);
   });
 
-  testWidgets('mobile programme detail offers a map for coordinates alone',
+  testWidgets(
+      'manual coordinates without verified provenance have no map action',
       (tester) async {
     _installProgrammeFixture({
       ..._event,
       'venue': null,
       'locationProvenance': null,
     });
-    final observer = _PushRecorder();
-    await _mountProgrammeOnPhone(tester, navigatorObservers: [observer]);
+    await _mountProgrammeOnPhone(tester);
     await _openProgrammeDetail(tester);
 
     final context = tester.element(_detail);
     final l10n = AppLocalizations.of(context)!;
-    final place = find.byKey(const ValueKey<String>('public-event-place'));
-    final map = find.descendant(
-      of: place,
-      matching: find.byKey(const ValueKey<String>('event-open-map')),
-    );
-    expect(place, findsOneWidget);
-    expect(map, findsOneWidget);
-    expect(tester.widget<TextButton>(map).onPressed, isNotNull);
+    final map = find.byKey(const ValueKey<String>('event-open-map'));
+    expect(map, findsNothing);
     expect(
-        find.descendant(of: place, matching: find.text(l10n.commonOpenOnMap)),
-        findsOneWidget);
-    expect(find.descendant(of: place, matching: find.text('Test Museum')),
-        findsNothing);
+      find.text(l10n.commonOpenOnMap),
+      findsNothing,
+    );
+    expect(find.text('Test Museum'), findsNothing);
     expect(find.text(_credit), findsNothing);
-    final navigator = Navigator.of(context);
-    final previousPushCount = observer.pushed.length;
-    await tester.ensureVisible(map);
-    await tester.tap(map);
-    expect(observer.pushed, hasLength(previousPushCount + 1));
-    final route = observer.pushed.last;
-    expect(route, isA<MaterialPageRoute<dynamic>>());
-    final destination = (route as MaterialPageRoute<dynamic>).builder(context);
-    expect(destination, isA<MapScreen>());
-    final mapScreen = destination as MapScreen;
-    expect(mapScreen.initialCenter?.latitude, _event['lat']);
-    expect(mapScreen.initialCenter?.longitude, _event['lng']);
-    expect(mapScreen.autoFollow, isFalse);
-    // Inspect the actual mobile destination without starting its tile renderer.
-    navigator.removeRoute(route);
-    await tester.pump();
+  });
+
+  testWidgets(
+      'programme-menu event detail keeps public venue and map actions outside editorial presentation',
+      (tester) async {
+    const eventId = '33333333-3333-4333-8333-333333333333';
+    const institutionId = '22222222-2222-4222-8222-222222222222';
+    const markerId = '11111111-1111-4111-8111-111111111111';
+    final event = <String, Object?>{
+      ..._event,
+      'id': eventId,
+      'venue': <String, Object?>{..._venue, 'id': institutionId},
+      'locationProvenance': <String, Object?>{
+        ...(_event['locationProvenance'] as Map<String, Object?>),
+        'institutionId': institutionId,
+      },
+    };
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/public-map/venues') {
+        return _jsonResponse({
+          'success': true,
+          'data': {
+            'venues': [
+              {
+                'markerId': markerId,
+                'institutionId': institutionId,
+                'name': 'Test Museum',
+                'lat': 46.05,
+                'lng': 14.5,
+                'items': [
+                  {'id': eventId, 'type': 'event', 'title': _title},
+                ],
+              },
+            ],
+          },
+        });
+      }
+      if (request.url.path == '/api/events/$eventId') {
+        return _jsonResponse({
+          'success': true,
+          'data': {'event': event}
+        });
+      }
+      if (request.url.path == '/api/events/$eventId/exhibitions') {
+        return _jsonResponse({
+          'success': true,
+          'data': {'exhibitions': []}
+        });
+      }
+      return _jsonResponse({'success': true, 'data': <String, Object?>{}});
+    }));
+
+    final initial = KubusEvent.fromJson(event);
+    await pumpProductSurface(
+      tester,
+      size: const Size(390, 844),
+      locale: const Locale('en'),
+      child: EventDetailScreen(eventId: eventId, initialEvent: initial),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<EventDetailScreen>(_detail).programmePresentation,
+        isFalse);
+    expect(find.byKey(const ValueKey<String>('event-open-institution')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-venue-map-event')),
+        findsOneWidget);
   });
 
   for (final (language, label, startsAt, hasTime) in [

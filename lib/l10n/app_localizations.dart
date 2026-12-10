@@ -26305,6 +26305,12 @@ abstract class AppLocalizations {
   /// **'{status, select, scheduled{Scheduled} postponed{Postponed} cancelled{Cancelled} other{}}'**
   String eventScheduleStatus(String status);
 
+  /// No description provided for @eventDataAdaptation.
+  ///
+  /// In en, this message translates to:
+  /// **'Adapted to event facts.'**
+  String get eventDataAdaptation;
+
   /// No description provided for @eventDetailOfficialSource.
   ///
   /// In en, this message translates to:

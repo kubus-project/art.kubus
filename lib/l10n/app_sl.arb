@@ -6013,6 +6013,7 @@
   "eventDetailInvitesTooltip": "Deli možnosti povabila",
   "eventDetailLinkedExhibitionsLabel": "Povezane razstave",
   "eventScheduleStatus": "{status, select, scheduled{Načrtovan} postponed{Prestavljen} cancelled{Odpovedan} other{}}",
+  "eventDataAdaptation": "Podatki so prirejeni za prikaz dogodka.",
   "eventDetailOfficialSource": "Uradni vir · {source}",
   "eventDetailScheduleTimeZone": "Časovni pas dogodka · {zone}",
   "eventDetailVerifiedVenue": "Preverjeno prizorišče · {venue}",

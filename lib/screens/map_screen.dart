@@ -48,6 +48,7 @@ import '../providers/marker_management_provider.dart';
 import '../providers/attendance_provider.dart';
 import '../providers/presence_provider.dart';
 import '../models/artwork.dart';
+import '../models/public_venue_projection.dart';
 import '../models/task.dart';
 import '../models/map_marker_subject.dart';
 import '../services/ar_integration_service.dart';
@@ -113,6 +114,7 @@ import '../features/map/session/kubus_map_session_memory.dart';
 import '../features/map/shared/map_marker_lod.dart';
 import '../features/map/shared/map_marker_regroup_gate.dart';
 import '../features/map/nearby/nearby_art_controller.dart';
+import '../features/map/nearby/public_programme_viewport_loader.dart';
 import '../features/map/tutorial/map_tutorial_coordinator.dart';
 import 'events/event_detail_screen.dart';
 import 'events/exhibition_detail_screen.dart';
@@ -240,6 +242,8 @@ class _MapScreenState extends State<MapScreen>
   late final MapCameraController _mapCameraController;
   late final MarkerVisualSyncCoordinator _markerVisualSyncCoordinator;
   late final NearbyArtController _nearbyArtController;
+  List<PublicVenueProjection> _programmeVenues = const [];
+  late final PublicProgrammeViewportLoader _programmeViewportLoader;
   late final MapMarkerLinkedSubjectCoordinator _linkedSubjectCoordinator;
   late final MapUiStateCoordinator _mapUiStateCoordinator;
   late final MapMarkerRenderCoordinator _renderCoordinator;
@@ -683,6 +687,14 @@ class _MapScreenState extends State<MapScreen>
   @override
   void initState() {
     super.initState();
+    _programmeViewportLoader = PublicProgrammeViewportLoader(
+      fetch: BackendApiService().getPublicVenueProjectionsInBounds,
+      onLoading: () => _safeSetState(() => _programmeVenues = const []),
+      onLoaded: (venues) => _safeSetState(() => _programmeVenues = venues),
+      onFailure: (error) => AppConfig.debugPrint(
+        'MapScreen: nearby programme read failed: $error',
+      ),
+    );
     final fallbackService = PublicFallbackService();
     _lastObservedIpfsFallbackMode = fallbackService.isIpfsFallbackMode;
     fallbackService.addListener(_handlePublicFallbackModeChanged);
@@ -958,6 +970,15 @@ class _MapScreenState extends State<MapScreen>
     _nearbyArtController = NearbyArtController(
       map: KubusNearbyArtMapDelegate(_kubusMapController),
       distance: _distanceCalculator,
+      onMissingProgrammeMarker: (venue, item) async {
+        await _mapTargetCoordinator.submit(MapTargetIntent(
+          exactMarkerId: venue.markerId,
+          subjectId: item.id,
+          subjectType: item.type,
+          preferredPosition: LatLng(venue.latitude, venue.longitude),
+          preferredLabel: item.title,
+        ));
+      },
     );
 
     _linkedSubjectCoordinator = MapMarkerLinkedSubjectCoordinator(
@@ -3259,6 +3280,7 @@ class _MapScreenState extends State<MapScreen>
         MapContextSurface.nearby,
         intent: MapSurfaceTransitionIntent.suspendCurrent,
       );
+      unawaited(_loadProgrammeVenuesForViewport());
     } else if (!blocking && activeSurface == MapContextSurface.nearby) {
       _closeTemporarySurface(MapContextSurface.nearby);
     }
@@ -4719,6 +4741,10 @@ class _MapScreenState extends State<MapScreen>
     _cameraIsMoving = _kubusMapController.cameraIsMoving;
 
     _queueMarkerRefresh(fromGesture: !wasProgrammatic);
+    if (_mapUiStateCoordinator.value.contextSurface ==
+        MapContextSurface.nearby) {
+      unawaited(_loadProgrammeVenuesForViewport());
+    }
     if (_styleInitialized) {
       _queueMarkerVisualRefreshForZoom(_lastZoom);
       // Close-level covers are chosen from what the settled viewport holds,
@@ -4743,6 +4769,12 @@ class _MapScreenState extends State<MapScreen>
       _requestMarkerVisualSync();
     }
     _safeSetState(() {});
+  }
+
+  Future<void> _loadProgrammeVenuesForViewport() async {
+    final bounds = await _getVisibleGeoBounds();
+    if (!mounted || bounds == null) return;
+    await _programmeViewportLoader.load(bounds);
   }
 
   int _clusterGridLevelForZoom(double zoom) =>
@@ -6736,6 +6768,7 @@ class _MapScreenState extends State<MapScreen>
                   layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
                   artworks: artworks,
                   markers: _artMarkers,
+                  programmeVenues: _programmeVenues,
                   basePosition: base,
                   isLoading: isLoading,
                   viewportScope:
