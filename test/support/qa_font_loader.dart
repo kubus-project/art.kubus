@@ -39,6 +39,12 @@ class QaFontLoader {
       loadedFamilies.add('Space Mono');
     }
 
+    final squares = File('assets/fonts/family/kubus-squares.ttf');
+    if (squares.existsSync()) {
+      await (FontLoader('kubus squares')..addFont(_bytes(squares))).load();
+      loadedFamilies.add('kubus squares');
+    }
+
     final robotoRegular = _sdkFont('roboto-regular.ttf');
     final robotoMedium = _sdkFont('roboto-medium.ttf');
     final robotoBold = _sdkFont('roboto-bold.ttf');
