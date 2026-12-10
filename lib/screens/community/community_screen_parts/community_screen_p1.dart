@@ -1006,6 +1006,8 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             ),
             child: Column(
               children: [
+                if (showBufferedBanner && !hasQuery)
+                  const FollowedInstitutionEventsFeed(),
                 Padding(
                   padding: const EdgeInsets.all(KubusSpacing.lg),
                   child: _buildContributionCard(),
@@ -1044,7 +1046,13 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             itemBuilder: (context, index) {
               // One contextual contribution entry for this timeline.
               if (index == 0) {
-                return _buildContributionCard();
+                return Column(
+                  children: [
+                    if (showBufferedBanner && !hasQuery)
+                      const FollowedInstitutionEventsFeed(),
+                    _buildContributionCard(),
+                  ],
+                );
               }
               final postIndex = index - 1;
               return _buildPostCardForPost(filteredPosts[postIndex]);

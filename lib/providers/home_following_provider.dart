@@ -1,0 +1,208 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../community/community_interactions.dart';
+import '../config/config.dart';
+import '../services/account_identity.dart';
+import '../services/backend_api_service.dart';
+
+enum HomeFollowingStatus { guest, loading, ready, empty, hidden, failure }
+
+class HomeFollowingState<T> {
+  const HomeFollowingState(
+    this.status, {
+    this.items = const <Never>[],
+    this.nextCursor,
+    this.statusCode,
+  });
+
+  final HomeFollowingStatus status;
+  final List<T> items;
+  final String? nextCursor;
+  final int? statusCode;
+}
+
+class HomeFollowingProvider extends ChangeNotifier {
+  HomeFollowingProvider({BackendApiService? api})
+      : _api = api ?? BackendApiService();
+
+  final BackendApiService _api;
+  final _posts = _FollowingCollection<CommunityPost>();
+  final _events = _FollowingCollection<FollowedInstitutionEventDto>();
+
+  String _account = '';
+  bool _switching = false;
+  bool _initialized = false;
+  StreamSubscription<String>? _followChanges;
+
+  HomeFollowingState<CommunityPost> get posts => _posts.state;
+  HomeFollowingState<FollowedInstitutionEventDto> get events => _events.state;
+
+  bool get _eventsEnabled =>
+      AppConfig.isFeatureEnabled('institutions') &&
+      AppConfig.isFeatureEnabled('events');
+
+  void initialize() {
+    if (_initialized) return;
+    _initialized = true;
+    AccountIdentity.addListener(_syncAccount);
+    AccountIdentity.addSessionStartListener(_syncAccount);
+    _followChanges = _api.homeFollowChanges.listen((account) {
+      if (account == _account && _api.isSessionOfAccount(account)) {
+        unawaited(refresh());
+      }
+    });
+    _syncAccount();
+  }
+
+  void _syncAccount() {
+    final switching = _api.hasPendingAccountSwitch;
+    final account = switching ? '' : _api.authAccountKey;
+    if (account == _account && switching == _switching) return;
+    _account = account;
+    _switching = switching;
+    unawaited(refresh());
+  }
+
+  /// Invalidate both cursors after a confirmed change to the set of follows.
+  Future<void> refresh() async {
+    final initial = _account.isEmpty && !_switching
+        ? HomeFollowingStatus.guest
+        : HomeFollowingStatus.loading;
+    _posts.reset(initial);
+    _events.reset(_eventsEnabled || initial == HomeFollowingStatus.guest
+        ? initial
+        : HomeFollowingStatus.hidden);
+    notifyListeners();
+    if (_account.isEmpty) return;
+
+    await Future.wait([
+      _loadPosts(firstPage: true),
+      if (_eventsEnabled) _loadEvents(firstPage: true),
+    ]);
+  }
+
+  /// Continues the post cursor or retries its last failed request.
+  Future<void> loadMorePosts() => _loadPosts();
+
+  /// Continues the event cursor or retries its last failed request.
+  Future<void> loadMoreEvents() => _loadEvents();
+
+  Future<void> _loadPosts({bool firstPage = false}) => _load(
+        _posts,
+        (cursor) => _api.getHomeFollowedPosts(cursor: cursor),
+        (post) => post.id,
+        firstPage: firstPage,
+      );
+
+  Future<void> _loadEvents({bool firstPage = false}) {
+    if (!_eventsEnabled) return Future<void>.value();
+    return _load(
+      _events,
+      (cursor) => _api.getHomeFollowedInstitutionEvents(cursor: cursor),
+      (event) => event.id,
+      firstPage: firstPage,
+    );
+  }
+
+  Future<void> _load<T>(
+    _FollowingCollection<T> collection,
+    Future<HomeFollowingPageDto<T>> Function(String? cursor) fetch,
+    String Function(T item) idOf, {
+    required bool firstPage,
+  }) async {
+    final account = _account;
+    if (account.isEmpty ||
+        !_api.isSessionOfAccount(account) ||
+        collection.pending) {
+      return;
+    }
+    final previous = collection.state;
+    if (!firstPage &&
+        previous.nextCursor == null &&
+        previous.status != HomeFollowingStatus.failure &&
+        previous.status != HomeFollowingStatus.hidden) {
+      return;
+    }
+
+    final cursor = firstPage ? null : previous.nextCursor;
+    final generation = collection.generation;
+    collection.pending = true;
+    collection.state = HomeFollowingState(
+      HomeFollowingStatus.loading,
+      items: previous.items,
+      nextCursor: cursor,
+    );
+    if (!firstPage) notifyListeners();
+
+    bool isCurrent() =>
+        generation == collection.generation &&
+        account == _account &&
+        _api.isSessionOfAccount(account);
+
+    try {
+      if (!isCurrent()) return;
+      final page = await fetch(cursor);
+      if (!isCurrent()) return;
+      final itemsById = <String, T>{
+        for (final item in previous.items) idOf(item): item,
+      };
+      // A rescheduled event can recur beyond the cursor. Keep the first
+      // occurrence so its displayed time still matches its position.
+      for (final item in page.items) {
+        itemsById.putIfAbsent(idOf(item), () => item);
+      }
+      final items = List<T>.unmodifiable(itemsById.values);
+      collection.state = HomeFollowingState(
+        items.isEmpty ? HomeFollowingStatus.empty : HomeFollowingStatus.ready,
+        items: items,
+        nextCursor: page.nextCursor,
+      );
+    } on HomeFollowingFeatureHiddenException {
+      if (isCurrent()) {
+        collection.state =
+            const HomeFollowingState<Never>(HomeFollowingStatus.hidden);
+      }
+    } catch (error) {
+      if (!isCurrent()) return;
+      final code =
+          error is BackendApiRequestException ? error.statusCode : null;
+      final denied = code == 401 || code == 403;
+      collection.state = HomeFollowingState(
+        HomeFollowingStatus.failure,
+        items: denied ? const <Never>[] : previous.items,
+        nextCursor: denied ? null : cursor,
+        statusCode: code,
+      );
+    } finally {
+      if (isCurrent()) {
+        collection.pending = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    AccountIdentity.removeListener(_syncAccount);
+    AccountIdentity.removeSessionStartListener(_syncAccount);
+    unawaited(_followChanges?.cancel());
+    _posts.reset(HomeFollowingStatus.guest);
+    _events.reset(HomeFollowingStatus.guest);
+    super.dispose();
+  }
+}
+
+class _FollowingCollection<T> {
+  HomeFollowingState<T> state =
+      const HomeFollowingState<Never>(HomeFollowingStatus.guest);
+  int generation = 0;
+  bool pending = false;
+
+  void reset(HomeFollowingStatus status) {
+    generation++;
+    pending = false;
+    state = HomeFollowingState(status);
+  }
+}

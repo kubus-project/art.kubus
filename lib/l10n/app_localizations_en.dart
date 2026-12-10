@@ -1671,6 +1671,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonFollowing => 'Following';
 
   @override
+  String get homeInstitutionUnfollow => 'Unfollow';
+
+  @override
   String get onboardingFlowTitle => 'Your quick setup';
 
   @override
@@ -19963,4 +19966,44 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get spatialDraftUploadRemoveBody =>
       'Remove this model and any uploaded parts from the private draft?';
+
+  @override
+  String get homeFollowingPostsSectionTitle => 'New from people you follow';
+
+  @override
+  String get homeFollowingTitle => 'Follow';
+
+  @override
+  String get homeFollowingEventsSectionTitle =>
+      'Events from institutions you follow';
+
+  @override
+  String get homeFollowingGuestDescription =>
+      'Sign in to see posts and events from people and institutions you follow.';
+
+  @override
+  String get homeFollowingPostsEmptyTitle =>
+      'No posts from followed creators';
+
+  @override
+  String get homeFollowingPostsEmptyDescription =>
+      'Follow artists and creators to see their updates here.';
+
+  @override
+  String get homeFollowingEventsEmptyTitle => 'No upcoming events';
+
+  @override
+  String get homeFollowingEventsEmptyDescription =>
+      'Events from institutions you follow will appear here.';
+
+  @override
+  String get homeFollowingUnavailableTitle => 'Following could not load';
+
+  @override
+  String get homeFollowingUnavailableDescription =>
+      'Check your connection and try again.';
+
+  @override
+  String get homeFollowingHiddenEventsDescription =>
+      'Institution events are not available right now.';
 }

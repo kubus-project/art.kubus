@@ -27,6 +27,12 @@ class QaFontLoader {
       loadedFamilies.add('Sofia Sans');
     }
 
+    final kubusSquares = File('assets/fonts/family/kubus-squares.ttf');
+    if (kubusSquares.existsSync()) {
+      await (FontLoader('kubus squares')..addFont(_bytes(kubusSquares))).load();
+      loadedFamilies.add('kubus squares');
+    }
+
     final spaceMonoRegular =
         File('assets/fonts/product-v5/space-mono/SpaceMono-Regular.ttf');
     final spaceMonoBold =

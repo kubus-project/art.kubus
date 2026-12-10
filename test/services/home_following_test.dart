@@ -1,0 +1,412 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:art_kubus/providers/home_following_provider.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../helpers/secure_storage_absent.dart';
+
+const _postsPath = '/api/community/posts/following';
+const _eventsPath = '/api/institutions/following/events';
+const _accountA = '00000000-0000-4000-8000-000000000001';
+const _accountB = '00000000-0000-4000-8000-000000000002';
+const _venue = '00000000-0000-4000-8000-000000000003';
+const _organizer = '00000000-0000-4000-8000-000000000004';
+
+String _walletlessJwt(String account) {
+  String encode(Map<String, Object> json) =>
+      base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
+  final expiration = DateTime.now().add(const Duration(hours: 1));
+  return '${encode({'alg': 'none'})}.'
+      '${encode({
+        'user_id': account,
+        'exp': expiration.millisecondsSinceEpoch ~/ 1000
+      })}.sig';
+}
+
+http.Response _json(Map<String, Object?> body, {int status = 200}) =>
+    http.Response(jsonEncode(body), status);
+
+http.Response _page(
+  String collection,
+  List<Map<String, Object?>> rows, {
+  String? next,
+}) =>
+    _json({
+      'success': true,
+      collection: rows,
+      'pagination': {'limit': 20, 'nextCursor': next},
+    });
+
+Map<String, Object?> _post(String id,
+        {String createdAt = '2026-12-10T07:00:00Z'}) =>
+    {
+      'id': id,
+      'content': 'Fixture post',
+      'createdAt': createdAt,
+      'walletAddress': null,
+      'author': {'userId': _accountB, 'displayName': 'Fixture author'},
+    };
+
+Map<String, Object?> _event(String id,
+        {String startsAt = '2030-01-10T14:00:00Z'}) =>
+    {
+      'id': id,
+      'title': 'Fixture event',
+      'startsAt': startsAt,
+      'status': 'published',
+      'scheduleStatus': 'postponed',
+      'timeZone': 'Europe/Ljubljana',
+      'venue': {'id': _venue, 'name': 'Fixture venue'},
+      'organizers': [
+        {'id': _organizer, 'name': 'Fixture organizer'},
+      ],
+      'sourceAttribution': {'label': 'Fixture source'},
+      'followedInstitutionIds': [_venue, _organizer],
+    };
+
+Future<void> _when(HomeFollowingProvider provider, bool Function() condition) {
+  if (condition()) return Future<void>.value();
+  final done = Completer<void>();
+  void listener() {
+    if (!done.isCompleted && condition()) done.complete();
+  }
+
+  provider.addListener(listener);
+  return done.future
+      .timeout(const Duration(seconds: 3))
+      .whenComplete(() => provider.removeListener(listener));
+}
+
+void main() {
+  installEmptySecureStorage();
+  late BackendApiService api;
+  late HomeFollowingProvider provider;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    api = BackendApiService()..setAuthTokenForTesting(null);
+    provider = HomeFollowingProvider(api: api)..initialize();
+  });
+
+  tearDown(() {
+    provider.dispose();
+    api
+      ..setAuthTokenForTesting(null)
+      ..setHttpClient(http.Client());
+  });
+
+  test('walletless account uses independent opaque cursors and exact DTOs',
+      () async {
+    final token = _walletlessJwt(_accountA);
+    final calls = <(String, String?)>[];
+    api.setHttpClient(MockClient((request) async {
+      final path = request.url.path;
+      final cursor = request.url.queryParameters['cursor'];
+      calls.add((path, cursor));
+      expect(request.method, 'GET');
+      expect(request.headers['authorization'], 'Bearer $token');
+      expect(request.url.queryParameters['limit'], '20');
+      expect(request.url.queryParameters.keys,
+          everyElement(isIn(['limit', 'cursor'])));
+      return switch ((path, cursor)) {
+        (_postsPath, null) =>
+          _page('data', [_post('post-a')], next: 'Posts_1-opaque'),
+        (_postsPath, 'Posts_1-opaque') =>
+          _page('data', [_post('post-b', createdAt: '2026-12-09T07:00:00Z')]),
+        (_eventsPath, null) => _page(
+            'events',
+            [
+              _event('event-a'),
+              _event('event-b', startsAt: '2030-01-10T15:00:00Z'),
+            ],
+            next: 'Events_1-opaque'),
+        (_eventsPath, 'Events_1-opaque') => _page('events', [
+            _event('event-a', startsAt: '2030-01-10T16:00:00Z'),
+            _event('event-c', startsAt: '2030-01-10T17:00:00Z'),
+          ]),
+        _ => throw StateError('Unexpected Following request'),
+      };
+    }));
+
+    expect(provider.posts.status, HomeFollowingStatus.guest);
+    expect(provider.events.status, HomeFollowingStatus.guest);
+    await provider.loadMorePosts();
+    await provider.loadMoreEvents();
+    expect(calls, isEmpty);
+    api.setAuthTokenForTesting(token);
+    expect(provider.posts.status, HomeFollowingStatus.loading);
+    await _when(
+        provider,
+        () =>
+            provider.posts.status == HomeFollowingStatus.ready &&
+            provider.events.status == HomeFollowingStatus.ready);
+
+    expect(provider.posts.items.single.authorUserId, _accountB);
+    final event = provider.events.items.first;
+    expect(event.id, 'event-a');
+    expect(event.followedInstitutionIds, [_venue, _organizer]);
+    expect(event.venue?['id'], _venue);
+    expect(event.organizers.single['id'], _organizer);
+    expect(event.timeZone, 'Europe/Ljubljana');
+    expect(event.sourceAttribution?['label'], 'Fixture source');
+    expect(event.scheduleStatus, 'postponed');
+
+    await provider.loadMorePosts();
+    expect(provider.posts.items.map((post) => post.id), ['post-a', 'post-b']);
+    expect(provider.posts.items.map((post) => post.timestamp), [
+      DateTime.utc(2026, 12, 10, 7),
+      DateTime.utc(2026, 12, 9, 7),
+    ]);
+    expect(provider.posts.nextCursor, isNull);
+    expect(provider.events.nextCursor, 'Events_1-opaque');
+    await provider.loadMoreEvents();
+    await provider.loadMoreEvents();
+    await provider.loadMorePosts();
+    expect(provider.events.items.map((event) => event.id),
+        ['event-a', 'event-b', 'event-c']);
+    expect(provider.events.items.map((event) => event.event.startsAt), [
+      DateTime.utc(2030, 1, 10, 14),
+      DateTime.utc(2030, 1, 10, 15),
+      DateTime.utc(2030, 1, 10, 17),
+    ]);
+    expect(calls, hasLength(4));
+  });
+
+  test('clears loaded pages at switch and logout and discards both late pages',
+      () async {
+    final tokenA = _walletlessJwt(_accountA);
+    final tokenB = _walletlessJwt(_accountB);
+    final oldPostsStarted = Completer<void>();
+    final oldEventsStarted = Completer<void>();
+    final oldPostsPage = Completer<http.Response>();
+    final oldEventsPage = Completer<http.Response>();
+    final logoutPostsStarted = Completer<void>();
+    final logoutEventsStarted = Completer<void>();
+    final logoutPostsPage = Completer<http.Response>();
+    final logoutEventsPage = Completer<http.Response>();
+    final accountBCursors = <String?>[];
+    api.setHttpClient(MockClient((request) async {
+      final isPost = request.url.path == _postsPath;
+      final cursor = request.url.queryParameters['cursor'];
+      if (request.headers['authorization'] == 'Bearer $tokenA') {
+        if (cursor != null) {
+          expect(cursor, isPost ? 'a-post-cursor' : 'a-event-cursor');
+          (isPost ? oldPostsStarted : oldEventsStarted).complete();
+          return isPost ? oldPostsPage.future : oldEventsPage.future;
+        }
+        return isPost
+            ? _page('data', [_post('a')], next: 'a-post-cursor')
+            : _page('events', [_event('a')], next: 'a-event-cursor');
+      }
+      expect(request.headers['authorization'], 'Bearer $tokenB');
+      accountBCursors.add(cursor);
+      if (cursor != null) {
+        expect(cursor, isPost ? 'b-post-cursor' : 'b-event-cursor');
+        (isPost ? logoutPostsStarted : logoutEventsStarted).complete();
+        return isPost ? logoutPostsPage.future : logoutEventsPage.future;
+      }
+      return isPost
+          ? _page('data', [_post('b')], next: 'b-post-cursor')
+          : _page('events', [_event('b')], next: 'b-event-cursor');
+    }));
+
+    api.setAuthTokenForTesting(tokenA);
+    await _when(
+        provider,
+        () =>
+            provider.posts.status == HomeFollowingStatus.ready &&
+            provider.events.status == HomeFollowingStatus.ready);
+    final loadPosts = provider.loadMorePosts();
+    final loadEvents = provider.loadMoreEvents();
+    await Future.wait([oldPostsStarted.future, oldEventsStarted.future]);
+    final switchAccount = api.setAuthToken(tokenB);
+    expect(provider.posts.items, isEmpty);
+    expect(provider.posts.nextCursor, isNull);
+    expect(provider.events.items, isEmpty);
+    expect(provider.events.nextCursor, isNull);
+    await switchAccount;
+    await _when(
+        provider,
+        () =>
+            provider.posts.status == HomeFollowingStatus.ready &&
+            provider.events.status == HomeFollowingStatus.ready);
+    oldPostsPage.complete(_page('data', [_post('late-a')]));
+    oldEventsPage.complete(_page('events', [_event('late-a')]));
+    await Future.wait([loadPosts, loadEvents]);
+    expect(provider.posts.items.single.id, 'b');
+    expect(provider.events.items.single.id, 'b');
+    expect(accountBCursors, [null, null]);
+
+    final bPosts = provider.loadMorePosts();
+    final bEvents = provider.loadMoreEvents();
+    await Future.wait([logoutPostsStarted.future, logoutEventsStarted.future]);
+    final signOut = api.clearAuth();
+    expect(provider.posts.status, HomeFollowingStatus.guest);
+    expect(provider.events.status, HomeFollowingStatus.guest);
+    expect(provider.posts.items, isEmpty);
+    expect(provider.events.items, isEmpty);
+    expect(provider.posts.nextCursor, isNull);
+    expect(provider.events.nextCursor, isNull);
+    logoutPostsPage.complete(_page('data', [_post('late-b')]));
+    logoutEventsPage.complete(_json({'success': false}, status: 401));
+    await Future.wait([bPosts, bEvents]);
+    await signOut;
+    expect(provider.posts.status, HomeFollowingStatus.guest);
+    expect(provider.events.status, HomeFollowingStatus.guest);
+    expect(provider.posts.items, isEmpty);
+    expect(provider.events.items, isEmpty);
+  });
+
+  test('institution Follow uses the private edge and refreshes both streams',
+      () async {
+    final methods = <String>[];
+    var followed = false;
+    var contradictWrite = false;
+    final token = _walletlessJwt(_accountA);
+    api.setHttpClient(MockClient((request) async {
+      expect(request.headers['authorization'], 'Bearer $token');
+      final path = request.url.path;
+      if (path == '/api/institutions/$_venue/follow') {
+        methods.add(request.method);
+        if (!contradictWrite && request.method == 'PUT') followed = true;
+        if (!contradictWrite && request.method == 'DELETE') followed = false;
+        return _json({
+          'success': true,
+          'data': {'following': followed}
+        });
+      }
+      expect(request.url.queryParameters['cursor'], isNull);
+      if (path == _postsPath) {
+        return _page('data', [if (followed) _post('venue-author')]);
+      }
+      expect(path, _eventsPath);
+      return _page('events', [if (followed) _event('venue-event')]);
+    }));
+
+    await expectLater(api.readInstitutionFollowing(_venue),
+        throwsA(isA<BackendApiRequestException>()));
+    expect(methods, isEmpty);
+    api.setAuthTokenForTesting(token);
+    await _when(
+        provider,
+        () =>
+            provider.posts.status == HomeFollowingStatus.empty &&
+            provider.events.status == HomeFollowingStatus.empty);
+    expect(await api.readInstitutionFollowing(_venue), isFalse);
+    final changes = <String>[];
+    final subscription = api.homeFollowChanges.listen(changes.add);
+    addTearDown(subscription.cancel);
+    contradictWrite = true;
+    await expectLater(api.setInstitutionFollowing(_venue, true),
+        throwsFormatException);
+    expect(changes, isEmpty);
+    expect(provider.posts.status, HomeFollowingStatus.empty);
+    expect(provider.events.status, HomeFollowingStatus.empty);
+    contradictWrite = false;
+    expect(await api.setInstitutionFollowing(_venue, true), isTrue);
+    await _when(
+        provider,
+        () =>
+            provider.posts.items.isNotEmpty &&
+            provider.events.items.isNotEmpty);
+    expect(provider.posts.items.single.id, 'venue-author');
+    expect(provider.events.items.single.id, 'venue-event');
+    expect(await api.setInstitutionFollowing(_venue, false), isFalse);
+    await _when(
+        provider,
+        () =>
+            provider.posts.status == HomeFollowingStatus.empty &&
+            provider.events.status == HomeFollowingStatus.empty);
+    expect(methods, ['GET', 'PUT', 'PUT', 'DELETE']);
+  });
+
+  test('keeps real empty, gate, transport and auth failures distinct',
+      () async {
+    var postResponse = _page('data', []);
+    var eventResponse = _json(
+      {'success': false, 'feature': 'enableInstitutionEvents'},
+      status: 503,
+    );
+    api.setHttpClient(MockClient((request) async =>
+        request.url.path == _postsPath ? postResponse : eventResponse));
+
+    api.setAuthTokenForTesting(_walletlessJwt(_accountA));
+    await _when(
+        provider,
+        () =>
+            provider.posts.status == HomeFollowingStatus.empty &&
+            provider.events.status == HomeFollowingStatus.hidden);
+
+    postResponse = _json({'success': true, 'data': []});
+    eventResponse = _json({'success': false}, status: 503);
+    await provider.refresh();
+    expect(provider.posts.status, HomeFollowingStatus.failure);
+    expect(provider.events.status, HomeFollowingStatus.failure);
+    expect(provider.events.statusCode, 503);
+
+    postResponse = _json({'success': false}, status: 401);
+    await provider.loadMorePosts();
+    expect(provider.posts.status, HomeFollowingStatus.failure);
+    expect(provider.posts.statusCode, 401);
+
+    postResponse = _page('data', []);
+    eventResponse = _page('events', []);
+    await provider.refresh();
+    expect(provider.posts.status, HomeFollowingStatus.empty);
+    expect(provider.events.status, HomeFollowingStatus.empty);
+  });
+
+  test('confirmed profile follow restarts both collections at page one',
+      () async {
+    final reads = <(String, String?)>[];
+    var followed = false;
+    final token = _walletlessJwt(_accountA);
+    api.setHttpClient(MockClient((request) async {
+      expect(request.headers['authorization'], 'Bearer $token');
+      final path = request.url.path;
+      if (request.method == 'POST') {
+        expect(path, '/api/community/follow/account/$_accountB');
+        followed = true;
+        return _json({'success': true, 'isFollowing': true, 'changed': true});
+      }
+      reads.add((path, request.url.queryParameters['cursor']));
+      if (path == _postsPath) {
+        return followed
+            ? _page('data', [_post('newly-followed')])
+            : _page('data', [_post('prior')], next: 'prior-post-cursor');
+      }
+      expect(path, _eventsPath);
+      return followed
+          ? _page('events', [])
+          : _page('events', [_event('prior')], next: 'prior-event-cursor');
+    }));
+
+    api.setAuthTokenForTesting(token);
+    await _when(
+        provider,
+        () =>
+            provider.posts.status == HomeFollowingStatus.ready &&
+            provider.events.status == HomeFollowingStatus.ready);
+    await api.followAccountWithResponse(_accountB);
+    await _when(
+        provider,
+        () =>
+            provider.posts.status == HomeFollowingStatus.ready &&
+            provider.posts.items.single.id == 'newly-followed' &&
+            provider.events.status == HomeFollowingStatus.empty);
+
+    expect(reads.where((read) => read.$1 == _postsPath), [
+      (_postsPath, null),
+      (_postsPath, null),
+    ]);
+    expect(reads.where((read) => read.$1 == _eventsPath), [
+      (_eventsPath, null),
+      (_eventsPath, null),
+    ]);
+  });
+}

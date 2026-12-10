@@ -16,6 +16,7 @@ import '../../utils/community_search_results.dart';
 import '../../utils/search_suggestions.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/home/home_following_section.dart';
 import '../../widgets/app_loading.dart';
 import '../../widgets/topbar_icon.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
