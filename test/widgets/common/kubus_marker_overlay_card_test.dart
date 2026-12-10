@@ -273,6 +273,76 @@ void main() {
     );
   });
 
+  testWidgets(
+    'selected marker stays within phone and desktop slots at large text while media loads',
+    (tester) async {
+      for (final scenario
+          in <({Size viewport, double slotWidth, double slotHeight})>[
+        (viewport: const Size(390, 844), slotWidth: 340, slotHeight: 420),
+        (viewport: const Size(1440, 900), slotWidth: 360, slotHeight: 520),
+      ]) {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = scenario.viewport;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          _wrap(
+            MediaQuery(
+              data: MediaQueryData(
+                size: scenario.viewport,
+                textScaler: const TextScaler.linear(1.7),
+              ),
+              child: SizedBox(
+                width: scenario.slotWidth,
+                child: KubusMarkerOverlayCard(
+                  marker: _marker(),
+                  artwork: _artwork(),
+                  baseColor: Colors.teal,
+                  displayTitle: 'Selected artwork with a longer title',
+                  canPresentExhibition: false,
+                  description:
+                      'A preview that remains secondary to the title and actions.',
+                  onClose: () {},
+                  onPrimaryAction: () {},
+                  primaryActionIcon: Icons.arrow_forward,
+                  primaryActionLabel: 'View details',
+                  maxWidth: scenario.slotWidth,
+                  maxHeight: scenario.slotHeight,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // The local HTTP fixture may still be loading at this frame; geometry
+        // must already fit before the cover resolves.
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        final card = tester.getRect(
+          find.byKey(const ValueKey<String>('marker_overlay_card_surface')),
+        );
+        expect(card.width, lessThanOrEqualTo(scenario.slotWidth));
+        expect(card.height, lessThanOrEqualTo(scenario.slotHeight));
+        final primary = tester.getRect(
+          find.byKey(const ValueKey<String>('marker_overlay_primary_action')),
+        );
+        expect(primary.bottom, lessThanOrEqualTo(card.bottom));
+        expect(primary.height, greaterThanOrEqualTo(44));
+        expect(find.byTooltip('Close'), findsOneWidget);
+
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final resolvedCard = tester.getRect(
+          find.byKey(const ValueKey<String>('marker_overlay_card_surface')),
+        );
+        expect(resolvedCard.right, lessThanOrEqualTo(scenario.viewport.width));
+        expect(
+            resolvedCard.bottom, lessThanOrEqualTo(scenario.viewport.height));
+        expect(find.text('View details'), findsOneWidget);
+      }
+    },
+  );
+
   testWidgets('marker card credits the artwork image instead of marker media',
       (tester) async {
     final marker = _marker().copyWith(
