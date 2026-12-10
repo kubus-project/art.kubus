@@ -69,6 +69,11 @@ class ProfileIdentityHero extends StatelessWidget {
     this.actionsUnderAvatar = false,
     this.details,
     this.desktopIdentityGap = KubusSpacing.xxl,
+    this.desktopBoardComposition = false,
+    this.desktopBoardContent,
+    this.desktopBoardHeaderActions,
+    this.desktopBoardRowGap = KubusSpacing.xl,
+    this.publicDesktopPane = false,
   });
 
   final String displayName;
@@ -122,6 +127,11 @@ class ProfileIdentityHero extends StatelessWidget {
   final bool actionsUnderAvatar;
   final Widget? details;
   final double desktopIdentityGap;
+  final bool desktopBoardComposition;
+  final Widget? desktopBoardContent;
+  final Widget? desktopBoardHeaderActions;
+  final double desktopBoardRowGap;
+  final bool publicDesktopPane;
 
   final double avatarRadius;
 
@@ -190,7 +200,104 @@ class ProfileIdentityHero extends StatelessWidget {
             density: density,
             nameStyle: nameStyle,
             boardLayout: true,
+            boardRoleGap:
+                desktopBoardComposition ? KubusSpacing.sm : KubusSpacing.xs,
+            showHandle: !desktopBoardComposition && !publicDesktopPane,
           );
+          if (width >= 760 && desktopBoardComposition) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(width: 380),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: identityBlock),
+                              if (desktopBoardHeaderActions != null) ...[
+                                const SizedBox(width: KubusSpacing.md),
+                                desktopBoardHeaderActions!,
+                              ],
+                            ],
+                          ),
+                          if (details != null) ...[
+                            const SizedBox(height: KubusSpacing.md),
+                            details!,
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: desktopBoardRowGap),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(width: 35),
+                    SizedBox(
+                      width: avatarRadius * 2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          avatarMount,
+                          if (actions != null) ...[
+                            const SizedBox(height: KubusSpacing.md),
+                            actions!,
+                          ],
+                        ],
+                      ),
+                    ),
+                    SizedBox(width: desktopIdentityGap - 35),
+                    if (desktopBoardContent != null)
+                      Expanded(child: desktopBoardContent!),
+                  ],
+                ),
+              ],
+            );
+          }
+          if (publicDesktopPane) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    avatarMount,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            identityBlock,
+                            if (summary != null) ...[
+                              const SizedBox(height: KubusSpacing.sm),
+                              summary!,
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (actions != null) ...[
+                  const SizedBox(height: KubusSpacing.md + KubusSpacing.xs),
+                  actions!,
+                ],
+                if (details != null) ...[
+                  const SizedBox(height: KubusSpacing.lg - KubusSpacing.xs),
+                  details!,
+                ],
+              ],
+            );
+          }
           if (width >= 760) {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -243,10 +350,6 @@ class ProfileIdentityHero extends StatelessWidget {
                   Expanded(child: identityBlock),
                 ],
               ),
-              if (details != null) ...[
-                const SizedBox(height: KubusSpacing.lg),
-                details!,
-              ],
               if (summary != null) ...[
                 const SizedBox(height: KubusSpacing.sm),
                 summary!,
@@ -254,6 +357,10 @@ class ProfileIdentityHero extends StatelessWidget {
               if (actions != null) ...[
                 const SizedBox(height: KubusSpacing.md),
                 actions!,
+              ],
+              if (details != null) ...[
+                const SizedBox(height: KubusSpacing.lg),
+                details!,
               ],
             ],
           );
@@ -682,6 +789,8 @@ class _IdentityContent extends StatelessWidget {
     required this.density,
     required this.nameStyle,
     this.boardLayout = false,
+    this.boardRoleGap = KubusSpacing.xs,
+    this.showHandle = true,
   });
 
   final Color accent;
@@ -696,6 +805,8 @@ class _IdentityContent extends StatelessWidget {
   final ProfileIdentityDensity density;
   final TextStyle? nameStyle;
   final bool boardLayout;
+  final double boardRoleGap;
+  final bool showHandle;
 
   @override
   Widget build(BuildContext context) {
@@ -704,42 +815,33 @@ class _IdentityContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if ((roleLabel ?? '').trim().isNotEmpty) ...[
-          if (boardLayout)
-            Text(
-              roleLabel!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: KubusTextStyles.detailCaption.copyWith(
-                color: roles.foregroundMuted,
+        if ((roleLabel ?? '').trim().isNotEmpty && !boardLayout) ...[
+          Row(
+            children: [
+              Container(
+                width: KubusSpacing.md,
+                height: KubusSizes.hairline + 1,
+                color: accent,
               ),
-            )
-          else
-            Row(
-              children: [
-                Container(
-                  width: KubusSpacing.md,
-                  height: KubusSizes.hairline + 1,
-                  color: accent,
-                ),
-                const SizedBox(width: KubusSpacing.xs),
-                Flexible(
-                  child: Text(
-                    roleLabel!.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: KubusTextStyles.structuralLabel.copyWith(
-                      color: roles.foregroundMuted,
-                    ),
+              const SizedBox(width: KubusSpacing.xs),
+              Flexible(
+                child: Text(
+                  roleLabel!.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KubusTextStyles.structuralLabel.copyWith(
+                    color: roles.foregroundMuted,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
+          ),
           const SizedBox(height: KubusSpacing.sm),
         ],
         ProfileIdentityBlock(
           displayName: displayName,
           handle: handle,
+          showHandle: showHandle,
           isVerified: isVerified,
           showRoleBadges: showRoleBadges,
           isArtist: isArtist,
@@ -749,6 +851,17 @@ class _IdentityContent extends StatelessWidget {
           nameColor: roles.foreground,
           handleColor: roles.foregroundMuted,
         ),
+        if ((roleLabel ?? '').trim().isNotEmpty && boardLayout) ...[
+          SizedBox(height: boardRoleGap),
+          Text(
+            roleLabel!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: KubusTextStyles.detailCaption.copyWith(
+              color: roles.foregroundMuted,
+            ),
+          ),
+        ],
         if (identityStatus != null) ...[
           const SizedBox(height: KubusSpacing.sm),
           identityStatus!,
