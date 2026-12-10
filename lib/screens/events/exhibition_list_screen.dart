@@ -531,7 +531,9 @@ class _ShowRow extends StatelessWidget {
     final facts = _showFacts(context, exhibition);
     final caption = _rowCaption(context, exhibition);
     final roles = KubusColorRoles.of(context);
-    const fallback = ProgrammeCoverFallback();
+    const fallback = ProgrammeCoverFallback(
+      kind: ProgrammeCoverKind.exhibition,
+    );
     return Row(children: [
       Expanded(
           child: Tooltip(

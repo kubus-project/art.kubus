@@ -672,53 +672,27 @@ void main() {
         originalReducedMotion);
   });
 
-  testWidgets('mobile programme detail offers a map for coordinates alone',
+  testWidgets(
+      'manual coordinates without verified provenance have no map action',
       (tester) async {
     _installProgrammeFixture({
       ..._event,
       'venue': null,
       'locationProvenance': null,
     });
-    final observer = _PushRecorder();
-    await _mountProgrammeOnPhone(tester, navigatorObservers: [observer]);
+    await _mountProgrammeOnPhone(tester);
     await _openProgrammeDetail(tester);
 
     final context = tester.element(_detail);
     final l10n = AppLocalizations.of(context)!;
-    final place = find.byKey(const ValueKey<String>('public-event-place'));
-    final map = find.descendant(
-      of: place,
-      matching: find.byKey(const ValueKey<String>('event-open-map')),
-    );
-    expect(place, findsOneWidget);
-    expect(map, findsOneWidget);
-    expect(tester.widget<TextButton>(map).onPressed, isNotNull);
+    final map = find.byKey(const ValueKey<String>('event-open-map'));
+    expect(map, findsNothing);
     expect(
-        find.descendant(of: place, matching: find.text(l10n.commonOpenOnMap)),
-        findsOneWidget);
-    expect(find.descendant(of: place, matching: find.text('Test Museum')),
-        findsNothing);
-    expect(find.text(_credit), findsNothing);
-    final navigator = Navigator.of(context);
-    final previousPushCount = observer.pushed.length;
-    await tester.drag(
-      find.byKey(const ValueKey<String>('public-event-title')),
-      const Offset(0, -440),
+      find.text(l10n.commonOpenOnMap),
+      findsNothing,
     );
-    await tester.pumpAndSettle();
-    await tester.tap(map);
-    expect(observer.pushed, hasLength(previousPushCount + 1));
-    final route = observer.pushed.last;
-    expect(route, isA<MaterialPageRoute<dynamic>>());
-    final destination = (route as MaterialPageRoute<dynamic>).builder(context);
-    expect(destination, isA<MapScreen>());
-    final mapScreen = destination as MapScreen;
-    expect(mapScreen.initialCenter?.latitude, _event['lat']);
-    expect(mapScreen.initialCenter?.longitude, _event['lng']);
-    expect(mapScreen.autoFollow, isFalse);
-    // Inspect the actual mobile destination without starting its tile renderer.
-    navigator.removeRoute(route);
-    await tester.pump();
+    expect(find.text('Test Museum'), findsNothing);
+    expect(find.text(_credit), findsNothing);
   });
 
   for (final (language, label, startsAt, hasTime) in [
