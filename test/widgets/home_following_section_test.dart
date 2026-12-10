@@ -123,8 +123,13 @@ void main() {
     );
 
     expect(find.text('No posts from followed creators'), findsOneWidget);
-    expect(find.text('Events from institutions you follow'), findsNWidgets(2));
+    expect(find.text('Events from institutions you follow'), findsOneWidget);
+    expect(
+      find.text('Institution events are not available right now.'),
+      findsOneWidget,
+    );
     expect(find.text('Retry'), findsNothing);
+    expect(find.text('Sign in'), findsNothing);
   });
 
   testWidgets('Home opens the Following view and continues the event cursor',

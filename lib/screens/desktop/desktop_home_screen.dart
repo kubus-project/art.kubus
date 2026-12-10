@@ -606,6 +606,14 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
   }
 
   Widget _buildMainContent(AppAnimationTheme animationTheme) {
+    final user = context.watch<ProfileProvider>().currentUser;
+    final prioritizesStats =
+        user?.isArtist == true || user?.isInstitution == true;
+    final accountSections = [
+      if (!prioritizesStats) (_buildQuickActions, DetailSpacing.xxl),
+      (_buildStatsGrid, 56.0),
+      if (prioritizesStats) (_buildQuickActions, DetailSpacing.xxl),
+    ];
     return AnimatedBuilder(
       animation: _animationController,
       builder: (context, child) {
@@ -645,9 +653,8 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
                   ),
                 ),
 
-                // Discovery, community actions and account stats share one
-                // Home order for every account; role checks stay local to
-                // the actions that require them.
+                // Discovery and Following precede the account controls for
+                // every signed-in role and for guests.
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
@@ -665,20 +672,14 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
                     ),
                   ),
                 ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
-                        DetailSpacing.xxl, DetailSpacing.xxl),
-                    child: Builder(builder: _buildQuickActions),
+                for (final (buildSection, bottomPadding) in accountSections)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
+                          DetailSpacing.xxl, bottomPadding),
+                      child: Builder(builder: buildSection),
+                    ),
                   ),
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                        DetailSpacing.xxl, 0, DetailSpacing.xxl, 56),
-                    child: Builder(builder: _buildStatsGrid),
-                  ),
-                ),
 
                 // Support / Donate
                 SliverToBoxAdapter(
