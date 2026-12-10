@@ -626,6 +626,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonSave => 'Shrani';
 
   @override
+  String get eventAddToCalendar => 'Dodaj v koledar';
+
+  @override
   String get commonSavedToast => 'Shranjeno';
 
   @override
@@ -8446,6 +8449,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Končni čas mora biti po začetnem času';
 
   @override
+  String get eventCreatorUnresolvedVenueTime =>
+      'Izberi drug čas. Takrat se na prizorišču prestavi ura.';
+
+  @override
   String get eventCreatorEventUpdatedTitle => 'Dogodek posodobljen';
 
   @override
@@ -15251,6 +15258,38 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get eventDetailLinkedExhibitionsLabel => 'Povezane razstave';
+
+  @override
+  String eventScheduleStatus(String status) {
+    String _temp0 = intl.Intl.selectLogic(
+      status,
+      {
+        'scheduled': 'Načrtovan',
+        'postponed': 'Prestavljen',
+        'cancelled': 'Odpovedan',
+        'other': '',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventDetailOfficialSource(String source) {
+    return 'Uradni vir · $source';
+  }
+
+  @override
+  String eventDetailScheduleTimeZone(String zone) {
+    return 'Časovni pas dogodka · $zone';
+  }
+
+  @override
+  String eventDetailVerifiedVenue(String venue) {
+    return 'Preverjeno prizorišče · $venue';
+  }
+
+  @override
+  String get eventDetailVenueDataLicence => 'Licenca podatkov o prizorišču';
 
   @override
   String get eventDetailLinkedExhibitionsEmpty =>
