@@ -5,9 +5,13 @@ import '../../widgets/inline_loading.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:timezone/timezone.dart' as tz;
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../config/config.dart';
 import '../../models/exhibition.dart';
 import '../../models/event.dart';
+import '../../models/institution.dart';
 import '../../models/promotion.dart';
 import '../../providers/events_provider.dart';
 import '../../providers/exhibitions_provider.dart';
@@ -716,25 +720,27 @@ class _EventDetailsCard extends StatelessWidget {
     final roles = KubusColorRoles.of(context);
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(event.coverUrl);
 
-    String? dateRange;
-    if (event.startsAt != null || event.endsAt != null) {
-      final start = event.startsAt != null ? _fmtDate(event.startsAt!) : null;
-      final end = event.endsAt != null ? _fmtDate(event.endsAt!) : null;
-      dateRange = [start, end].whereType<String>().join(' • ');
-      if (dateRange.trim().isEmpty) dateRange = null;
-    }
-
-    final locationBits = <String>[];
-    if ((event.locationName ?? '').trim().isNotEmpty) {
-      locationBits.add(event.locationName!.trim());
-    }
-    if ((event.city ?? '').trim().isNotEmpty) {
-      locationBits.add(event.city!.trim());
-    }
-    if ((event.country ?? '').trim().isNotEmpty) {
-      locationBits.add(event.country!.trim());
-    }
-    final location = locationBits.isNotEmpty ? locationBits.join(', ') : null;
+    final scheduleZone = event.scheduleLocation;
+    final material = MaterialLocalizations.of(context);
+    final use24Hours = MediaQuery.alwaysUse24HourFormatOf(context);
+    final dateRange = [
+      for (final date in [event.startsAt, event.endsAt].whereType<DateTime>())
+        if (scheduleZone != null && date.isUtc)
+          _formatScheduleDate(date, scheduleZone, material, use24Hours)
+        else
+          _fmtDate(date),
+    ].join(' • ');
+    final venue = event.venue;
+    final location = [
+      venue?.name ?? event.locationName?.trim(),
+      venue?.city ?? event.city?.trim(),
+      venue?.country ?? event.country?.trim(),
+    ].whereType<String>().where((part) => part.isNotEmpty).join(', ');
+    final sourceUrl = event.sourceAttribution?.sourceUrl;
+    final sourceLabel = event.sourceAttribution?.label ?? sourceUrl?.host;
+    final venueSources = event.hasVerifiedVenue
+        ? event.locationProvenance!.dataSources
+        : const <InstitutionDataSource>[];
     final hostLabel = event.host == null
         ? null
         : l10n.exhibitionDetailHostedBy(
@@ -818,10 +824,26 @@ class _EventDetailsCard extends StatelessWidget {
       children: [
         DetailMetadataBlock(
           items: [
-            if (dateRange != null)
+            if (dateRange.isNotEmpty)
               DetailMetaItem(icon: Icons.schedule, label: dateRange),
-            if (location != null)
-              DetailMetaItem(icon: Icons.place_outlined, label: location),
+            if (scheduleZone != null &&
+                (event.startsAt?.isUtc == true || event.endsAt?.isUtc == true))
+              DetailMetaItem(
+                icon: Icons.schedule,
+                label: l10n.eventDetailScheduleTimeZone(scheduleZone.name),
+              ),
+            if (location.isNotEmpty)
+              DetailMetaItem(
+                icon: Icons.place_outlined,
+                label: event.hasVerifiedVenue
+                    ? l10n.eventDetailVerifiedVenue(location)
+                    : location,
+              ),
+            if (sourceLabel != null && sourceUrl == null)
+              DetailMetaItem(
+                icon: Icons.link,
+                label: l10n.eventDetailOfficialSource(sourceLabel),
+              ),
             if (!publicEntry && (event.status ?? '').trim().isNotEmpty)
               DetailMetaItem(
                 icon: Icons.event_available_outlined,
@@ -829,6 +851,14 @@ class _EventDetailsCard extends StatelessWidget {
               ),
           ],
         ),
+        if (sourceLabel != null && sourceUrl != null)
+          _EventExternalLink(
+            label: l10n.eventDetailOfficialSource(sourceLabel),
+            uri: sourceUrl,
+          ),
+        for (final source in venueSources)
+          if (source.attributionLine.isNotEmpty)
+            _EventVenueCredit(source: source),
         if (!publicEntry) ...[
           const SizedBox(height: DetailSpacing.lg),
           DetailContextCluster(
@@ -926,6 +956,20 @@ class _EventDetailsCard extends StatelessWidget {
     );
   }
 
+  static String _formatScheduleDate(
+    DateTime instant,
+    tz.Location zone,
+    MaterialLocalizations localizations,
+    bool use24Hours,
+  ) {
+    final local = tz.TZDateTime.from(instant, zone);
+    final time = localizations.formatTimeOfDay(
+      TimeOfDay.fromDateTime(local),
+      alwaysUse24HourFormat: use24Hours,
+    );
+    return '${localizations.formatMediumDate(local)} · $time';
+  }
+
   static String _fmtDate(DateTime dt) {
     final d = dt.toLocal();
     final mm = d.month.toString().padLeft(2, '0');
@@ -940,6 +984,82 @@ class _EventDetailsCard extends StatelessWidget {
     if (value == 'draft') return l10n.commonDraft;
     return value;
   }
+}
+
+class _EventVenueCredit extends StatelessWidget {
+  const _EventVenueCredit({required this.source});
+
+  final InstitutionDataSource source;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final exportUri = source.exportUri(AppConfig.baseApiUrl);
+    final suppliedExport =
+        source.exportUrl == InstitutionDataSource.openStreetMapExportPath ||
+                source.exportUrl == exportUri?.toString()
+            ? exportUri
+            : null;
+    return Padding(
+      padding: const EdgeInsets.only(top: DetailSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            source.attributionLine,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          Wrap(
+            spacing: KubusSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (source.licenseUrl != null)
+                _EventExternalLink(
+                  label: source.license ?? l10n.eventDetailVenueDataLicence,
+                  uri: Uri.parse(source.licenseUrl!),
+                )
+              else if (source.license != null)
+                Text(source.license!),
+              if (source.isOpenStreetMap && source.copyrightUrl != null)
+                _EventExternalLink(
+                  label: l10n.institutionDetailDataSourceCopyrightLink,
+                  uri: Uri.parse(source.copyrightUrl!),
+                ),
+              if (suppliedExport != null)
+                _EventExternalLink(
+                  label: l10n.institutionDetailDataSourceExportLink,
+                  uri: suppliedExport,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EventExternalLink extends StatelessWidget {
+  const _EventExternalLink({required this.label, required this.uri});
+
+  final String label;
+  final Uri uri;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        link: true,
+        label: AppLocalizations.of(context)!
+            .institutionDetailDataSourceLinkSemantics(label),
+        child: TextButton(
+          onPressed: () =>
+              unawaited(launchUrl(uri, mode: LaunchMode.externalApplication)),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xxs),
+            minimumSize: const Size(0, 44),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Text(label),
+        ),
+      );
 }
 
 /// The event's own POAP badge — visible whenever it is configured, even when
