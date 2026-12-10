@@ -731,18 +731,23 @@ class KubusMonogramAvatar extends StatelessWidget {
     required this.radius,
     this.child,
     this.image,
+    this.cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
   });
 
   /// Half the edge length, as for [AvatarWidget.radius].
   final double radius;
   final Widget? child;
   final ImageProvider? image;
+  final double cornerRadiusFactor;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final shape = BorderRadius.circular(
-      AvatarWidget.shapeRadiusFor(radius: radius),
+      AvatarWidget.shapeRadiusFor(
+        radius: radius,
+        cornerRadiusFactor: cornerRadiusFactor,
+      ),
     );
     return Container(
       width: radius * 2,
