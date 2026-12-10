@@ -750,9 +750,7 @@ class _SignInScreenState extends State<SignInScreen> {
       modalReauth: false,
       requiresWalletBackup: false,
       requiresWalletSetup: AppConfig.web3Enabled && widget.requiresWalletSetup,
-      requirements: AppConfig.web3Enabled
-          ? widget.requirements
-          : ProtectedActionRequirements.accountOnly,
+      requirements: widget.requirements,
       presentation: presentation,
       onBeforeSavedItemsSync:
           (origin == AuthOrigin.google || origin == AuthOrigin.googleOnboarding)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -220,16 +220,19 @@ test('an invalid Support tickets flag fails the build', () => {
   assert.equal(result.status, 1);
 });
 
-function runPublicConfig(overrides = {}) {
+function runPublicConfig(overrides = {}, { web = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'kubus-profile-build-'));
   mkdirSync(join(root, 'scripts'));
   mkdirSync(join(root, 'ios', 'Flutter'), { recursive: true });
+  if (web) {
+    mkdirSync(join(root, 'web'));
+    copyFileSync(new URL('../web/index.html', import.meta.url), join(root, 'web', 'index.html'));
+  }
   copyFileSync(
     new URL('./prepare_public_build_config.mjs', import.meta.url),
     join(root, 'scripts', 'prepare_public_build_config.mjs'),
   );
   const env = {
-    ...process.env,
     KUBUS_BUILD_PROFILE: 'web',
     KUBUS_WEB3_ENABLED: 'true',
     KUBUS_BACKEND_URL: 'https://api.example.test',
@@ -243,7 +246,7 @@ function runPublicConfig(overrides = {}) {
   }
   const result = spawnSync(
     process.execPath,
-    [join(root, 'scripts', 'prepare_public_build_config.mjs')],
+    [join(root, 'scripts', 'prepare_public_build_config.mjs'), ...(web ? ['--web'] : [])],
     { env, encoding: 'utf8' },
   );
   const definesPath = join(root, '.dart_tool', 'public-build-defines.json');
@@ -251,6 +254,59 @@ function runPublicConfig(overrides = {}) {
     ? JSON.parse(readFileSync(definesPath, 'utf8'))
     : undefined;
   return { root, result, defines };
+}
+
+function signedIosProfile(workflowText, action, root) {
+  const selector = workflowText.match(/^[ ]{8}id: profile\r?\n[\s\S]*?^[ ]{8}run: \|\r?\n((?:^[ ]{10}[^\r\n]*\r?\n)+)/m)?.[1];
+  assert.ok(selector, 'signed iOS has an executable profile selector');
+  const gitBash = join(process.env.ProgramFiles || 'C:/Program Files', 'Git/bin/bash.exe');
+  const bash = process.env.BASH_BIN || (process.platform === 'win32' && existsSync(gitBash) ? gitBash : 'bash');
+  const output = join(root, 'github-output').replaceAll('\\', '/');
+  const jobEnv = join(root, 'github-env').replaceAll('\\', '/');
+  const result = spawnSync(bash, ['--noprofile', '--norc', '-c', selector.replaceAll('\r\n', '\n')], {
+    env: { ...process.env, IOS_ASC_ACTION: action, GITHUB_OUTPUT: output, GITHUB_ENV: jobEnv },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.error?.message || result.stderr);
+  const profile = readFileSync(output, 'utf8').trim().match(/^profile=(\w+)$/)?.[1];
+  assert.ok(profile);
+  assert.equal(readFileSync(jobEnv, 'utf8').trim(), `KUBUS_BUILD_PROFILE=${profile}`);
+  return profile;
+}
+
+for (const [file, count] of [['web-artifact.yml', 1], ['mobile-release.yml', 3], ['ios-unsigned-build.yml', 1]]) {
+  test(`${file} supplies a profile at each configuration step`, () => {
+    const text = workflow(file);
+    const steps = text.split(/^      - /m)
+      .filter((step) => /run: node scripts\/prepare_public_build_config\.mjs(?: --web)?\s*$/.test(step.trimEnd()));
+    assert.equal(steps.length, count);
+    for (const step of steps) {
+      const selection = step.match(/^          KUBUS_BUILD_PROFILE: (.+)$/m)?.[1].trim();
+      const signed = selection === '${{ steps.profile.outputs.profile }}';
+      for (const action of signed ? ['', 'validate', 'upload'] : ['']) {
+        const fixture = mkdtempSync(join(tmpdir(), 'kubus-profile-selection-'));
+        try {
+          const profile = signed ? signedIosProfile(text, action, fixture) : selection;
+          const store = action !== '';
+          const { root, result, defines } = runPublicConfig({
+            KUBUS_BUILD_PROFILE: profile,
+            KUBUS_WEB3_ENABLED: store ? 'false' : 'true',
+            KUBUS_WALLETCONNECT_PROJECT_ID: store ? undefined : 'synthetic-regular-profile',
+          }, { web: step.includes('prepare_public_build_config.mjs --web') });
+          try {
+            assert.equal(result.status, 0, result.stderr);
+            assert.equal(profile, store ? 'store' : 'web');
+            assert.equal(defines.KUBUS_WEB3_ENABLED, !store);
+            assert.equal(defines.KUBUS_WALLETCONNECT_PROJECT_ID, store ? undefined : 'synthetic-regular-profile');
+          } finally {
+            rmSync(root, { recursive: true, force: true });
+          }
+        } finally {
+          rmSync(fixture, { recursive: true, force: true });
+        }
+      }
+    }
+  });
 }
 
 test('public build profile is required', () => {
