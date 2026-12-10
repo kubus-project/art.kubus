@@ -1,37 +1,60 @@
 import 'package:flutter/material.dart';
 
+import '../../utils/app_color_utils.dart';
 import '../../utils/kubus_color_roles.dart';
+
+enum ProgrammeCoverKind { event, exhibition }
 
 /// Quiet Kubus geometry for public programme records that have no eligible
 /// media. It is intentionally not an illustration or a substitute artwork.
 class ProgrammeCoverFallback extends StatelessWidget {
-  const ProgrammeCoverFallback({super.key});
+  const ProgrammeCoverFallback({
+    super.key,
+    required this.kind,
+    this.wide = false,
+  });
+
+  final ProgrammeCoverKind kind;
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
+    final accent =
+        kind == ProgrammeCoverKind.event ? roles.active : roles.secondary;
+    final mark = kind == ProgrammeCoverKind.event
+        ? Icons.event_available_outlined
+        : AppColorUtils.exhibitionIcon;
+    final size = wide ? 76.0 : 48.0;
     return ColoredBox(
       color: roles.surfaceRaised,
       child: Center(
         child: SizedBox(
-          width: 58,
-          height: 58,
+          width: size,
+          height: size,
           child: Stack(
             children: [
               Positioned(
-                left: 3,
-                top: 3,
-                child: _tile(roles.foregroundSubtle.withValues(alpha: .72), 25),
+                left: 0,
+                top: 0,
+                child: _tile(accent.withValues(alpha: .82), wide ? 30 : 19),
               ),
               Positioned(
-                right: 3,
-                top: 17,
-                child: _tile(roles.rule, 25),
+                right: 0,
+                top: wide ? 18 : 12,
+                child: _tile(roles.ruleStrong, wide ? 30 : 19),
               ),
               Positioned(
-                left: 17,
-                bottom: 3,
-                child: _tile(roles.foregroundSubtle.withValues(alpha: .42), 25),
+                left: wide ? 18 : 12,
+                bottom: 0,
+                child: _tile(accent.withValues(alpha: .42), wide ? 30 : 19),
+              ),
+              Center(
+                child: Icon(
+                  mark,
+                  size: wide ? 34 : 24,
+                  color: roles.foreground,
+                ),
               ),
             ],
           ),
@@ -40,6 +63,8 @@ class ProgrammeCoverFallback extends StatelessWidget {
     );
   }
 
-  Widget _tile(Color color, double size) =>
-      SizedBox.square(dimension: size, child: ColoredBox(color: color));
+  Widget _tile(Color color, double size) => SizedBox.square(
+        dimension: size,
+        child: ColoredBox(color: color),
+      );
 }

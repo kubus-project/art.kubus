@@ -16,6 +16,13 @@ class PublicVenueProjection {
   final double longitude;
   final List<PublicVenueItemProjection> items;
 
+  PublicVenueItemProjection? itemForTarget(String id, String type) {
+    final matches = items
+        .where((item) => item.id == id && item.type == type.toLowerCase())
+        .toList(growable: false);
+    return matches.length == 1 ? matches.single : null;
+  }
+
   static PublicVenueProjection? fromJson(
     Object? raw, {
     required String expectedInstitutionId,
@@ -27,7 +34,8 @@ class PublicVenueProjection {
     final lat = _coordinate(raw['lat'], min: -90, max: 90);
     final lng = _coordinate(raw['lng'], min: -180, max: 180);
     final roster = raw['items'];
-    if (markerId == null ||
+    if (!_isUuid(expectedInstitutionId) ||
+        markerId == null ||
         !_isUuid(markerId) ||
         institutionId != expectedInstitutionId ||
         name == null ||
@@ -69,8 +77,18 @@ class PublicVenueItemProjection {
     final id = _text(raw['id']);
     final type = _text(raw['type']);
     final title = _text(raw['title']);
-    if (id == null || type == null || title == null) return null;
-    return PublicVenueItemProjection(id: id, type: type, title: title);
+    final normalizedType = type?.toLowerCase();
+    if (id == null ||
+        !_isUuid(id) ||
+        title == null ||
+        (normalizedType != 'event' && normalizedType != 'exhibition')) {
+      return null;
+    }
+    return PublicVenueItemProjection(
+      id: id,
+      type: normalizedType!,
+      title: title,
+    );
   }
 }
 

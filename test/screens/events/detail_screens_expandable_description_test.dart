@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -19,6 +20,8 @@ import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/screens/events/exhibition_list_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/services/collab_api.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/detail/expandable_detail_text.dart';
 import 'package:art_kubus/widgets/detail/detail_shell_primitives.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
@@ -28,6 +31,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import '../../support/qa_font_loader.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
@@ -168,6 +173,24 @@ Future<void> _captureShows(WidgetTester tester, String filename) async {
   });
 }
 
+Widget _coverComparisonColumn(String label, ProgrammeCoverKind kind) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label),
+        const SizedBox(height: 12),
+        SizedBox.square(
+          dimension: 77,
+          child: ProgrammeCoverFallback(kind: kind),
+        ),
+        const SizedBox(height: 24),
+        SizedBox(
+          width: 360,
+          height: 280,
+          child: ProgrammeCoverFallback(kind: kind, wide: true),
+        ),
+      ],
+    );
+
 Widget _wrap({
   required Widget child,
   Locale locale = const Locale('en'),
@@ -186,6 +209,7 @@ Widget _wrap({
       ...extraProviders,
     ],
     child: MaterialApp(
+      debugShowCheckedModeBanner: false,
       locale: locale,
       // InkSparkle's fragment shader cannot load in the widget-test
       // environment.
@@ -210,6 +234,11 @@ Future<void> _settleNetwork(WidgetTester tester) async {
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
+  tearDown(() {
+    BackendApiService().setHttpClient(createPlatformHttpClient());
+    BackendApiService().setAuthTokenForTesting(null);
   });
 
   for (final (locale, localeName) in [
@@ -291,6 +320,160 @@ void main() {
     });
   }
 
+  testWidgets(
+      'exhibition detail places map action after matching public venue projection',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.runAsync(QaFontLoader.ensureLoaded);
+    const institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+    const exhibitionId = 'a6efce55-ed20-494a-a40f-67cbe051c8c8';
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path != '/api/public-map/venues') {
+        return http.Response('{}', 404);
+      }
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'venues': [
+              {
+                'markerId': 'a8de5833-288e-4d5a-8d0a-328b54aa218d',
+                'institutionId': institutionId,
+                'name': 'Bildraum 07',
+                'lat': 48.207,
+                'lng': 16.371,
+                'items': [
+                  {
+                    'id': exhibitionId,
+                    'type': 'exhibition',
+                    'title': 'Bildraum show'
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+        200,
+      );
+    }));
+    final exhibition = Exhibition.fromJson(const <String, dynamic>{
+      'id': exhibitionId,
+      'title': 'Bildraum show',
+      'status': 'published',
+      'venueInstitution': {'id': institutionId, 'name': 'Bildraum 07'},
+      'locationName': 'Bildraum 07',
+    });
+    final provider = _PublicExhibitionProvider(exhibition);
+    addTearDown(provider.dispose);
+    await tester.pumpWidget(_wrap(
+      extraProviders: [
+        ChangeNotifierProvider<ExhibitionsProvider>.value(value: provider),
+      ],
+      child: ExhibitionDetailScreen(
+        exhibitionId: exhibition.id,
+        initialExhibition: exhibition,
+        embedded: true,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('exhibition-open-institution')),
+    );
+    await tester.pumpAndSettle();
+    await _captureShows(tester, 'exhibition-detail-map-action-phone');
+    expect(find.byKey(const ValueKey<String>('exhibition-open-institution')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-venue-map-exhibition')),
+        findsOneWidget);
+  });
+
+  testWidgets('event detail uses the exact projected venue marker',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+    const eventId = 'a6efce55-ed20-494a-a40f-67cbe051c8c8';
+    final requests = <http.Request>[];
+    final event = <String, Object?>{
+      'id': eventId,
+      'title': 'Synthetic public opening',
+      'status': 'published',
+      'venue': {'id': institutionId, 'name': 'Bildraum 07'},
+      'locationProvenance': {
+        'kind': 'verified_venue',
+        'institutionId': institutionId,
+      },
+    };
+    BackendApiService().setHttpClient(MockClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/api/public-map/venues') {
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'venues': [
+                {
+                  'markerId': 'a8de5833-288e-4d5a-8d0a-328b54aa218d',
+                  'institutionId': institutionId,
+                  'name': 'Bildraum 07',
+                  'lat': 48.207,
+                  'lng': 16.371,
+                  'items': [
+                    {
+                      'id': eventId,
+                      'type': 'event',
+                      'title': 'Synthetic public opening'
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+          200,
+        );
+      }
+      final body = switch (request.url.path) {
+        '/api/events/$eventId' => {
+            'success': true,
+            'data': {'event': event}
+          },
+        '/api/events/$eventId/poap' => {
+            'success': true,
+            'data': {'eventId': eventId, 'poap': null},
+          },
+        '/api/events/$eventId/exhibitions' => {
+            'success': true,
+            'data': {'exhibitions': []},
+          },
+        '/api/collab/events/$eventId/members' => {
+            'success': true,
+            'data': {'members': []},
+          },
+        _ => {'success': true, 'data': <String, Object?>{}},
+      };
+      return http.Response(jsonEncode(body), 200);
+    }));
+    final initial = KubusEvent.fromJson(event);
+    await tester.pumpWidget(_wrap(
+      child: EventDetailScreen(
+        eventId: eventId,
+        initialEvent: initial,
+        programmePresentation: true,
+      ),
+    ));
+    await _settleNetwork(tester);
+    final institutionAction =
+        find.byKey(const ValueKey<String>('event-open-institution'));
+    final mapAction =
+        find.byKey(const ValueKey<String>('public-venue-map-event'));
+    expect(institutionAction, findsOneWidget);
+    expect(mapAction, findsOneWidget);
+    final request = requests.singleWhere(
+      (entry) => entry.url.path == '/api/public-map/venues',
+    );
+    expect(request.url.queryParameters['institutionId'], institutionId);
+    expect(request.headers['authorization'], isNull);
+  });
+
   testWidgets('timed public exhibition formats venue-local date and time',
       (tester) async {
     final exhibition = Exhibition.fromJson(const <String, dynamic>{
@@ -327,6 +510,35 @@ void main() {
       '${material.formatMediumDate(end)} · ${material.formatTimeOfDay(TimeOfDay.fromDateTime(end))}',
     ].join(' → ');
     expect(find.text(expected), findsOneWidget);
+  });
+
+  testWidgets(
+      'event and exhibition geometric covers remain distinct at list and detail sizes',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1080, 620));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.runAsync(QaFontLoader.ensureLoaded);
+    await tester.pumpWidget(_wrap(
+      child: Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _coverComparisonColumn('Event', ProgrammeCoverKind.event),
+              const SizedBox(width: 48),
+              _coverComparisonColumn(
+                'Exhibition',
+                ProgrammeCoverKind.exhibition,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await _captureShows(tester, 'programme-cover-fallbacks-side-by-side');
+    expect(find.byType(ProgrammeCoverFallback), findsNWidgets(4));
   });
 
   testWidgets('ExhibitionDetailScreen clamps a long description and expands it',
@@ -556,13 +768,11 @@ void main() {
       AppLocalizations.of(tester.element(find.byType(EventDetailScreen)))!
           .commonOpenOnMap,
     );
-    expect(mapAction, findsOneWidget);
+    expect(mapAction, findsNothing);
     expect(tester.getTopLeft(cover).dy,
         lessThan(tester.getTopLeft(find.text(title)).dy));
     expect(tester.getTopLeft(cover).dy,
         lessThan(tester.getTopLeft(find.text(description)).dy));
-    expect(
-        tester.getTopLeft(cover).dy, lessThan(tester.getTopLeft(mapAction).dy));
   });
 
   testWidgets('ordinary compact event retains its existing media-first order',
