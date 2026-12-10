@@ -414,7 +414,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
     final user = profileProvider.currentUser;
-    const avatarRadius = 42.0;
+    const avatarRadius = 67.0;
     final coverImageUrl = _normalizeMediaUrl(user?.coverImage);
     final displayName =
         user?.displayName ?? user?.username ?? l10n.profilePersonaArtEnthusiast;
@@ -484,6 +484,27 @@ class _ProfileScreenState extends State<ProfileScreen>
               avatarEditLabel: l10n.profileEditAvatarTapToChange,
               onAvatarEdit: _editProfile,
               avatarRadius: avatarRadius,
+              boardLayout: true,
+              summary: ProfileIdentityStatsSummary(
+                items: [
+                  ProfileIdentityStat(
+                    value: profileProvider.formattedArtworksCount,
+                    label: l10n.userProfileArtworksTitle,
+                  ),
+                  ProfileIdentityStat(
+                    value: profileProvider.formattedPostsCount,
+                    label: l10n.userProfilePostsStatLabel,
+                  ),
+                  ProfileIdentityStat(
+                    value: profileProvider.formattedFollowersCount,
+                    label: l10n.userProfileFollowersStatLabel,
+                  ),
+                  ProfileIdentityStat(
+                    value: profileProvider.formattedFollowingCount,
+                    label: l10n.userProfileFollowingStatLabel,
+                  ),
+                ],
+              ),
               avatar: AvatarWidget(
                 wallet: wallet,
                 displayName: user?.displayName,
@@ -536,6 +557,11 @@ class _ProfileScreenState extends State<ProfileScreen>
                     ),
                   ),
               ],
+            ),
+            const SizedBox(height: DetailSpacing.md),
+            ProfileCoverMedia(
+              imageUrl: coverImageUrl,
+              semanticLabel: displayName,
             ),
           ],
         ),

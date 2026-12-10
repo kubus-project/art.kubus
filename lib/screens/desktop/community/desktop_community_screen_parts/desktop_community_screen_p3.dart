@@ -35,6 +35,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
         titleOverride: preview.title,
       ),
       commentsExpanded: commentsExpanded,
+      mediaBeforeCaption: true,
       inlineComments: commentsExpanded ? _buildInlineComments(post) : null,
     );
   }
