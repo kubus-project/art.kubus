@@ -155,6 +155,14 @@ void main() {
     );
     expect(thread.conversation.id, 'desktop-conversation');
     expect(thread.presentation, ConversationPresentation.embedded);
+    final threadPane = find.byKey(
+      const ValueKey<String>('desktop-thread-desktop-conversation'),
+    );
+    final draftField = find.descendant(
+      of: threadPane,
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(draftField, 'unsent message draft');
 
     chat.handleIncomingMessageForTesting(<String, dynamic>{
       'id': 'desktop-exchange-sent',
@@ -177,28 +185,50 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    final populatedThread = tester.widget<ConversationScreen>(
-      find.byKey(const ValueKey<String>('desktop-thread-desktop-exchange')),
+    final stillSelectedThread = tester.widget<ConversationScreen>(
+      find.byKey(const ValueKey<String>('desktop-thread-desktop-conversation')),
     );
-    expect(populatedThread.conversation.id, 'desktop-exchange');
-    expect(populatedThread.presentation, ConversationPresentation.embedded);
-    final threadPane = find.byKey(
+    expect(stillSelectedThread.conversation.id, 'desktop-conversation');
+    expect(stillSelectedThread.presentation, ConversationPresentation.embedded);
+    expect(
+      find.descendant(
+        of: threadPane,
+        matching: find.text('unsent message draft'),
+      ),
+      findsOneWidget,
+    );
+    final exchangeThread = find.byKey(
       const ValueKey<String>('desktop-thread-desktop-exchange'),
     );
     expect(
       find.descendant(
-        of: threadPane,
-        matching: find.text('Synthetic sent exchange message'),
-      ),
-      findsWidgets,
-    );
-    expect(
-      find.descendant(
-        of: threadPane,
+        of: exchangeThread,
         matching: find.text('Synthetic received exchange message'),
       ),
-      findsWidgets,
+      findsNothing,
     );
+  });
+
+  testWidgets('phone inbox controls stay below the status safe area',
+      (tester) async {
+    AccountSessionFixture.start(accountId: 'messages-safe-area-account');
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 32, bottom: 18);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+
+    await tester.pumpWidget(app(const MessagesScreen(), reduceMotion: true));
+    await tester.pumpAndSettle();
+
+    final back = find.byIcon(Icons.arrow_back);
+    final newMessage = find.byTooltip(
+      AppLocalizations.of(tester.element(find.byType(MessagesScreen)))!
+          .desktopCommunityNewMessageTitle,
+    );
+    expect(tester.getTopLeft(back).dy, greaterThanOrEqualTo(32));
+    expect(tester.getTopLeft(newMessage).dy, greaterThanOrEqualTo(32));
   });
 
   for (final language in ['en', 'sl']) {
