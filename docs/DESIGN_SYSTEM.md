@@ -130,10 +130,12 @@ real permissions allow them.
 
 The shared profile hierarchy is identity → biography/practice → statistics →
 artworks/portfolio → public contributions → posts → achievements. Owner management
-tools follow that public sequence. On the owner desktop board, put the portrait and
-edit action in the left rail; place identity, biography and inline counts in the
-right column, with work and recognition columns below. Avoid repeating the inline
-counts as a second row of statistic cards.
+tools follow that public sequence. The owner desktop board puts identity,
+biography and inline counts across the top right. The portrait and edit action
+begin the next row at left, beside a four-item staggered portfolio row; public
+contributions and recognition continue below in two columns. Avoid repeating
+inline counts as statistic cards. The standalone public desktop profile uses the
+390 px left reading pane shown in boards 021/058, with actions spanning that pane.
 
 Profile identity follows the frozen 0.8.9 profile boards: a compact avatar and
 name row, localized role and place details, count summary, then permission-led
