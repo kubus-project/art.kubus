@@ -48,6 +48,7 @@ class CommunityPostCard extends StatelessWidget {
     this.onOpenSubject,
     this.commentsExpanded = false,
     this.expandCaption = false,
+    this.mediaBeforeCaption = false,
     this.inlineComments,
   });
 
@@ -79,6 +80,7 @@ class CommunityPostCard extends StatelessWidget {
   /// Shows the complete caption by default. The post detail screen sets this so
   /// feed truncation never applies to the full post.
   final bool expandCaption;
+  final bool mediaBeforeCaption;
   final Widget? inlineComments;
 
   @override
@@ -186,6 +188,16 @@ class CommunityPostCard extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: KubusSpacing.md),
+                if (mediaBeforeCaption &&
+                    post.postType != 'repost' &&
+                    communityPostMediaUrls(post).isNotEmpty) ...[
+                  const SizedBox(height: KubusSpacing.md),
+                  CommunityPostMediaCarousel(
+                    key: ValueKey<String>('media-${post.id}'),
+                    mediaUrls: communityPostMediaUrls(post),
+                    onOpenMedia: () => onOpenPostDetail(post),
+                  ),
+                ],
                 if (post.postType == 'repost' && post.content.isNotEmpty) ...[
                   const SizedBox(height: KubusSpacing.xs + KubusSpacing.xxs),
                   _OpenPostSurface(
@@ -259,6 +271,7 @@ class CommunityPostCard extends StatelessWidget {
                   ),
                 ],
                 if (post.postType != 'repost' &&
+                    !mediaBeforeCaption &&
                     communityPostMediaUrls(post).isNotEmpty) ...[
                   const SizedBox(height: KubusSpacing.md),
                   CommunityPostMediaCarousel(
