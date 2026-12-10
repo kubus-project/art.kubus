@@ -1,0 +1,22 @@
+/* Native family cursors retain their system affordance, destination colour and hotspot. */
+@media (pointer: fine) and (hover: hover) and (forced-colors: none) {
+  :root { cursor: var(--k-family-cursor-arrow, auto); }
+
+  html:root :where(a[href], button:enabled, summary, [role="button"], label:has(input:is([type="checkbox"], [type="radio"]):enabled), [data-k-card-link]) {
+    cursor: var(--k-family-cursor-cube, pointer);
+  }
+
+  html:root a[href][data-k-family-destination="kubus"],
+  html:root [data-k-family-member][data-k-family-destination="kubus"] { cursor: var(--k-family-cursor-cube-kubus, pointer); }
+  html:root a[href][data-k-family-destination="art"],
+  html:root [data-k-family-member][data-k-family-destination="art"] { cursor: var(--k-family-cursor-cube-art, pointer); }
+  html:root a[href][data-k-family-destination="node"],
+  html:root [data-k-family-member][data-k-family-destination="node"] { cursor: var(--k-family-cursor-cube-node, pointer); }
+  html:root a[href][data-k-family-destination="app"],
+  html:root [data-k-family-member][data-k-family-destination="app"] { cursor: var(--k-family-cursor-cube-app, pointer); }
+
+  :is(input, textarea, select, [contenteditable]) { cursor: auto; }
+  :is(input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="password"], [type="tel"], [type="url"], [type="number"]), textarea, [contenteditable]:not([contenteditable="false"])) {
+    cursor: text;
+  }
+}

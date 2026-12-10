@@ -4,3 +4,5 @@ assets/spatial_viewer/viewer.bundle.js linguist-generated whitespace=-trailing-s
 web/family/kubus-squares.css -text whitespace=cr-at-eol
 web/family/kubus-squares.js -text whitespace=cr-at-eol
 web/family/kubus-squares-seed.js -text whitespace=cr-at-eol
+web/family/k-cursor.js text eol=lf
+web/family/k-native-cursor.css text eol=lf
