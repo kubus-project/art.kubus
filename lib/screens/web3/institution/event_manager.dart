@@ -396,7 +396,8 @@ class _EventManagerState extends State<EventManager>
               const SizedBox(width: KubusSpacing.xs),
               Flexible(
                 child: Text(
-                  _formatDate(event.startsAt),
+                  _formatDate(
+                      event.startSchedule?.forDisplay(event.scheduleLocation)),
                   style: KubusTextStyles.detailCaption.copyWith(
                     color: scheme.onSurface.withValues(alpha: 0.6),
                   ),
@@ -583,10 +584,10 @@ class _EventManagerState extends State<EventManager>
     final alerts = <Map<String, String>>[];
 
     for (final event in provider.events) {
-      final startsAt = event.startsAt;
+      final startsAt = event.startInstant;
       if (startsAt == null) continue;
       final diff = startsAt.difference(now);
-      if (diff.inHours >= 0 && diff.inHours <= 48) {
+      if (!diff.isNegative && diff <= const Duration(hours: 48)) {
         alerts.add({
           'message':
               l10n.eventManagerStartsSoonAlert(event.title, diff.inHours),
@@ -784,14 +785,14 @@ class _EventManagerState extends State<EventManager>
 enum _EventStatus { upcoming, active, completed }
 
 bool _eventIsUpcoming(KubusEvent event) {
-  final startsAt = event.startsAt;
+  final startsAt = event.startInstant;
   if (startsAt == null) return false;
   return DateTime.now().isBefore(startsAt);
 }
 
 bool _eventIsActive(KubusEvent event) {
-  final startsAt = event.startsAt;
-  final endsAt = event.endsAt;
+  final startsAt = event.startInstant;
+  final endsAt = event.endInstant;
   if (startsAt == null || endsAt == null) return event.isPublished;
   final now = DateTime.now();
   return now.isAfter(startsAt) && now.isBefore(endsAt);

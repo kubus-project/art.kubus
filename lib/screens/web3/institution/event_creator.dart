@@ -77,6 +77,28 @@ class _EventCreatorState extends State<EventCreator>
 
   bool get _isEditing => widget.initialEvent != null;
 
+  DateTime? _editableClock(EventScheduleTime? schedule) {
+    final zone = widget.initialEvent?.scheduleLocation;
+    // Without a venue zone an explicitly offset source remains editable in UTC.
+    return zone == null ? schedule?.value : schedule?.forDisplay(zone);
+  }
+
+  bool _isUnchanged(bool start) {
+    final initial = widget.initialEvent;
+    if (initial == null) return false;
+    final original =
+        _editableClock(start ? initial.startSchedule : initial.endSchedule);
+    final hasTime = start ? initial.startsAtHasTime : initial.endsAtHasTime;
+    final time =
+        original != null && hasTime ? TimeOfDay.fromDateTime(original) : null;
+    return DateUtils.isSameDay(start ? _startDate : _endDate, original) &&
+        (start ? _startTime : _endTime) == time;
+  }
+
+  bool get _hasRequiredDates =>
+      (_startDate != null || _isUnchanged(true)) &&
+      (_endDate != null || _isUnchanged(false));
+
   @override
   void initState() {
     super.initState();
@@ -108,16 +130,16 @@ class _EventCreatorState extends State<EventCreator>
       _titleController.text = initial.title;
       _descriptionController.text = initial.description ?? '';
       _locationController.text = initial.locationName ?? '';
-      if (initial.startsAt != null) {
-        _startDate = DateTime(initial.startsAt!.year, initial.startsAt!.month,
-            initial.startsAt!.day);
-        _startTime = TimeOfDay.fromDateTime(initial.startsAt!);
-      }
-      if (initial.endsAt != null) {
-        _endDate = DateTime(
-            initial.endsAt!.year, initial.endsAt!.month, initial.endsAt!.day);
-        _endTime = TimeOfDay.fromDateTime(initial.endsAt!);
-      }
+      final start = _editableClock(initial.startSchedule);
+      final end = _editableClock(initial.endSchedule);
+      _startDate = start;
+      _endDate = end;
+      _startTime = start != null && initial.startsAtHasTime
+          ? TimeOfDay.fromDateTime(start)
+          : null;
+      _endTime = end != null && initial.endsAtHasTime
+          ? TimeOfDay.fromDateTime(end)
+          : null;
       _isPublic = initial.isPublished;
     }
 
@@ -804,6 +826,48 @@ class _EventCreatorState extends State<EventCreator>
     );
   }
 
+  Widget _scheduleFields(AppLocalizations l10n, bool start) {
+    final dateField = CreatorDateField(
+      label: start
+          ? l10n.eventCreatorStartDateLabel
+          : l10n.eventCreatorEndDateLabel,
+      value: start ? _startDate : _endDate,
+      notSetLabel: l10n.eventCreatorSelectDateLabel,
+      onPick: () => _selectDate(start),
+      onClear: () => setState(() {
+        if (start) {
+          _startDate = null;
+        } else {
+          _endDate = null;
+        }
+      }),
+    );
+    final timeField = CreatorTimeField(
+      label: start
+          ? l10n.eventCreatorStartTimeLabel
+          : l10n.eventCreatorEndTimeLabel,
+      value: start ? _startTime : _endTime,
+      notSetLabel: l10n.eventCreatorSelectTimeLabel,
+      onPick: () => _selectTime(start),
+    );
+    return LayoutBuilder(builder: (context, constraints) {
+      if (constraints.maxWidth < 520) {
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              dateField,
+              const SizedBox(height: KubusSpacing.md),
+              timeField,
+            ]);
+      }
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: dateField),
+        const SizedBox(width: KubusSpacing.md),
+        Expanded(child: timeField),
+      ]);
+    });
+  }
+
   Widget _buildDateTimeStep() {
     final l10n = AppLocalizations.of(context)!;
     return SingleChildScrollView(
@@ -813,53 +877,9 @@ class _EventCreatorState extends State<EventCreator>
         children: [
           _buildSectionTitle(l10n.eventCreatorDateTimeTitle),
           const SizedBox(height: KubusSpacing.lg),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: CreatorDateField(
-                  label: l10n.eventCreatorStartDateLabel,
-                  value: _startDate,
-                  notSetLabel: l10n.eventCreatorSelectDateLabel,
-                  onPick: () => _selectDate(true),
-                  onClear: () => setState(() => _startDate = null),
-                ),
-              ),
-              const SizedBox(width: KubusSpacing.md),
-              Expanded(
-                child: CreatorTimeField(
-                  label: l10n.eventCreatorStartTimeLabel,
-                  value: _startTime,
-                  notSetLabel: l10n.eventCreatorSelectTimeLabel,
-                  onPick: () => _selectTime(true),
-                ),
-              ),
-            ],
-          ),
+          _scheduleFields(l10n, true),
           const SizedBox(height: KubusSpacing.md),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: CreatorDateField(
-                  label: l10n.eventCreatorEndDateLabel,
-                  value: _endDate,
-                  notSetLabel: l10n.eventCreatorSelectDateLabel,
-                  onPick: () => _selectDate(false),
-                  onClear: () => setState(() => _endDate = null),
-                ),
-              ),
-              const SizedBox(width: KubusSpacing.md),
-              Expanded(
-                child: CreatorTimeField(
-                  label: l10n.eventCreatorEndTimeLabel,
-                  value: _endTime,
-                  notSetLabel: l10n.eventCreatorSelectTimeLabel,
-                  onPick: () => _selectTime(false),
-                ),
-              ),
-            ],
-          ),
+          _scheduleFields(l10n, false),
           const SizedBox(height: KubusSpacing.lg),
           CreatorTextField(
             controller: _locationController,
@@ -1323,7 +1343,7 @@ class _EventCreatorState extends State<EventCreator>
       case 0:
         return _formKey.currentState?.validate() ?? false;
       case 1:
-        if (_startDate == null || _endDate == null) {
+        if (!_hasRequiredDates) {
           ScaffoldMessenger.of(context).showKubusSnackBar(
             SnackBar(content: Text(l10n.eventCreatorSelectStartEndDatesToast)),
           );
@@ -1341,6 +1361,77 @@ class _EventCreatorState extends State<EventCreator>
       default:
         return true;
     }
+  }
+
+  Map<String, String>? _scheduleChanges(AppLocalizations l10n) {
+    Map<String, String>? invalid(String message) {
+      ScaffoldMessenger.of(context)
+          .showKubusSnackBar(SnackBar(content: Text(message)));
+      return null;
+    }
+
+    if (!_hasRequiredDates) {
+      return invalid(l10n.eventCreatorSelectStartEndDatesToast);
+    }
+    final initial = widget.initialEvent;
+    final zone = initial?.scheduleLocation;
+    final updates = <String, String>{};
+    final clocks = <DateTime?>[];
+    var hasCivilDay = false;
+    for (final start in [true, false]) {
+      final original = start ? initial?.startSchedule : initial?.endSchedule;
+      final date = start ? _startDate : _endDate;
+      final time = start ? _startTime : _endTime;
+      final key = start ? 'startsAt' : 'endsAt';
+      // Leave untouched source fields out of PUT: seconds, offsets, civil
+      // dates, unresolved times and missing ends are all meaningful.
+      if (_isUnchanged(start)) {
+        final dateOnly =
+            start ? !initial!.startsAtHasTime : !initial!.endsAtHasTime;
+        hasCivilDay |= dateOnly && original != null;
+        clocks.add(dateOnly ? original?.value : original?.resolve(zone));
+        continue;
+      }
+      if (date == null) {
+        return invalid(l10n.eventCreatorSelectStartEndDatesToast);
+      }
+      final dateOnly = initial != null && time == null;
+      hasCivilDay |= dateOnly;
+      final defaultHour = start ? 10 : 12;
+      final wall = EventScheduleTime.civil(date,
+          hour: time?.hour ?? (dateOnly ? 0 : defaultHour),
+          minute: time?.minute ?? 0);
+      if (dateOnly) {
+        updates[key] = wall.value.toIso8601String().split('T').first;
+        clocks.add(wall.value);
+      } else {
+        final instant = wall.resolve(zone);
+        if (instant == null) {
+          return invalid(l10n.eventCreatorUnresolvedVenueTime);
+        }
+        clocks.add(instant);
+        final iso = instant.toIso8601String();
+        updates[key] = zone != null || original?.isInstant == true
+            ? iso
+            : iso.substring(0, iso.length - 1);
+      }
+    }
+    final start = clocks.first;
+    final end = clocks.last;
+    if (updates.isNotEmpty && start != null && end != null) {
+      if (hasCivilDay) {
+        final startDay =
+            DateTime.utc(_startDate!.year, _startDate!.month, _startDate!.day);
+        final endDay =
+            DateTime.utc(_endDate!.year, _endDate!.month, _endDate!.day);
+        if (endDay.isBefore(startDay)) {
+          return invalid(l10n.eventCreatorEndTimeAfterStartToast);
+        }
+      } else if (!end.isAfter(start)) {
+        return invalid(l10n.eventCreatorEndTimeAfterStartToast);
+      }
+    }
+    return updates;
   }
 
   void _createEvent() async {
@@ -1373,28 +1464,8 @@ class _EventCreatorState extends State<EventCreator>
       return;
     }
 
-    final startDate = _startDate;
-    final endDate = _endDate;
-    if (startDate == null || endDate == null) {
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.eventCreatorSelectStartEndDatesToast)),
-      );
-      return;
-    }
-
-    final startTime = _startTime ?? const TimeOfDay(hour: 10, minute: 0);
-    final endTime = _endTime ?? const TimeOfDay(hour: 12, minute: 0);
-
-    final startAt = DateTime(startDate.year, startDate.month, startDate.day,
-        startTime.hour, startTime.minute);
-    final endAt = DateTime(
-        endDate.year, endDate.month, endDate.day, endTime.hour, endTime.minute);
-    if (!endAt.isAfter(startAt)) {
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.eventCreatorEndTimeAfterStartToast)),
-      );
-      return;
-    }
+    final schedule = _scheduleChanges(l10n);
+    if (schedule == null) return;
 
     if (_submitting) return;
     setState(() => _submitting = true);
@@ -1403,8 +1474,7 @@ class _EventCreatorState extends State<EventCreator>
     final payload = <String, dynamic>{
       'title': _titleController.text.trim(),
       'description': _descriptionController.text.trim(),
-      'startsAt': startAt.toIso8601String(),
-      'endsAt': endAt.toIso8601String(),
+      ...schedule,
       'locationName': _locationController.text.trim(),
       'status': _isPublic ? 'published' : 'draft',
       'lat': institution.latitude,
@@ -1556,11 +1626,15 @@ class _EventCreatorState extends State<EventCreator>
   }
 
   void _selectDate(bool isStart) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final selected =
+        DateUtils.dateOnly((isStart ? _startDate : _endDate) ?? today);
+    final limit = today.add(const Duration(days: 365));
     final date = await showDatePicker(
       context: context,
-      initialDate: DateTime.now(),
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDate: selected,
+      firstDate: selected.isBefore(today) ? selected : today,
+      lastDate: selected.isAfter(limit) ? selected : limit,
     );
     if (date != null) {
       setState(() {
@@ -1576,7 +1650,7 @@ class _EventCreatorState extends State<EventCreator>
   void _selectTime(bool isStart) async {
     final time = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.now(),
+      initialTime: (isStart ? _startTime : _endTime) ?? TimeOfDay.now(),
     );
     if (time != null) {
       setState(() {
@@ -1590,21 +1664,25 @@ class _EventCreatorState extends State<EventCreator>
   }
 
   String _formatDateRange(AppLocalizations l10n) {
-    if (_startDate == null || _endDate == null) {
-      return l10n.eventCreatorNotSelectedLabel;
-    }
     final localizations = MaterialLocalizations.of(context);
-    if (_startDate == _endDate) {
-      return localizations.formatShortDate(_startDate!);
-    }
-    return '${localizations.formatShortDate(_startDate!)} - ${localizations.formatShortDate(_endDate!)}';
+    final dates = [
+      if (_startDate != null) localizations.formatShortDate(_startDate!),
+      if (_endDate != null && !DateUtils.isSameDay(_startDate, _endDate))
+        localizations.formatShortDate(_endDate!),
+    ];
+    return dates.isEmpty
+        ? l10n.eventCreatorNotSelectedLabel
+        : dates.join(' - ');
   }
 
   String _formatTimeRange(AppLocalizations l10n) {
-    if (_startTime == null || _endTime == null) {
-      return l10n.eventCreatorNotSelectedLabel;
-    }
-    return '${_startTime!.format(context)} - ${_endTime!.format(context)}';
+    final times = [
+      if (_startTime != null) _startTime!.format(context),
+      if (_endTime != null) _endTime!.format(context),
+    ];
+    return times.isEmpty
+        ? l10n.eventCreatorNotSelectedLabel
+        : times.join(' - ');
   }
 
   List<String> _eventTypeOptions() => const <String>[
