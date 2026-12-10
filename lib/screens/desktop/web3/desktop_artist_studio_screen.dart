@@ -123,57 +123,65 @@ class _DesktopArtistStudioScreenState extends State<DesktopArtistStudioScreen>
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: AnimatedBuilder(
-        animation: _animationController,
-        builder: (context, child) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: _animationController,
-              curve: animationTheme.fadeCurve,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Left: Mobile artist studio view (wrapped)
-                SizedBox(
-                  width: isLarge ? 500 : 300,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      border: Border(
-                        right: BorderSide(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .outline
-                              .withValues(alpha: 0.1),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final shellInset =
+              (MediaQuery.sizeOf(context).width - constraints.maxWidth)
+                  .clamp(0.0, 220.0);
+          final leftLaneWidth = (isLarge ? 500.0 : 300.0) - shellInset;
+          return AnimatedBuilder(
+            animation: _animationController,
+            builder: (context, child) {
+              return FadeTransition(
+                opacity: CurvedAnimation(
+                  parent: _animationController,
+                  curve: animationTheme.fadeCurve,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Left: Mobile artist studio view (wrapped)
+                    SizedBox(
+                      width: leftLaneWidth,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            right: BorderSide(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outline
+                                  .withValues(alpha: 0.1),
+                            ),
+                          ),
                         ),
+                        child: _buildRightPanel(themeProvider),
                       ),
                     ),
-                    child: _buildRightPanel(themeProvider),
-                  ),
-                ),
 
-                // Right: Quick actions, stats, and analytics
-                Expanded(
-                  child: ArtistStudio(
-                    embedded: true,
-                    showVerificationCard: false,
-                    desktopGalleryComposition: true,
-                    onOpenArtworkCreator: _openArtworkWorkspace,
-                    onOpenCollectionCreator: _openCollectionWorkspace,
-                    onOpenExhibitionCreator: _openExhibitionWorkspace,
-                    onTabChanged: (tabIndex) {
-                      context
-                          .read<DesktopDashboardStateProvider>()
-                          .updateArtistStudioSectionFromTabIndex(
-                            tabIndex: tabIndex,
-                            exhibitionsEnabled:
-                                AppConfig.isFeatureEnabled('exhibitions'),
-                          );
-                    },
-                  ),
+                    // Right: Quick actions, stats, and analytics
+                    Expanded(
+                      child: ArtistStudio(
+                        embedded: true,
+                        showVerificationCard: false,
+                        desktopGalleryComposition: true,
+                        onOpenArtworkCreator: _openArtworkWorkspace,
+                        onOpenCollectionCreator: _openCollectionWorkspace,
+                        onOpenExhibitionCreator: _openExhibitionWorkspace,
+                        onTabChanged: (tabIndex) {
+                          context
+                              .read<DesktopDashboardStateProvider>()
+                              .updateArtistStudioSectionFromTabIndex(
+                                tabIndex: tabIndex,
+                                exhibitionsEnabled:
+                                    AppConfig.isFeatureEnabled('exhibitions'),
+                              );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           );
         },
       ),

@@ -3,9 +3,18 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_artist_studio_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell.dart';
+import 'package:art_kubus/screens/desktop/components/desktop_navigation.dart';
 import 'package:art_kubus/providers/desktop_dashboard_state_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/analytics_filters_provider.dart';
+import 'package:art_kubus/providers/app_refresh_provider.dart';
+import 'package:art_kubus/providers/chat_provider.dart';
+import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/presence_provider.dart';
+import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
+import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
 import '../support/profile_image_http_fixture.dart';
@@ -169,6 +178,7 @@ Future<void> _pumpArtistStudio(
   ThemeMode themeMode = ThemeMode.system,
   bool populatedPortfolio = false,
   bool desktopEntry = false,
+  bool outerShell = false,
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{
     'Artist Studio_onboarding_completed': true,
@@ -204,6 +214,25 @@ Future<void> _pumpArtistStudio(
         ChangeNotifierProvider<StatsProvider>(create: (_) => StatsProvider()),
         ChangeNotifierProvider<AnalyticsFiltersProvider>(
             create: (_) => AnalyticsFiltersProvider()),
+        ChangeNotifierProvider<AppRefreshProvider>(
+          create: (_) => AppRefreshProvider(),
+        ),
+        ChangeNotifierProvider<ChatProvider>(create: (_) => ChatProvider()),
+        ChangeNotifierProvider<DeferredOnboardingProvider>(
+          create: (_) => DeferredOnboardingProvider(),
+        ),
+        ChangeNotifierProvider<NotificationProvider>(
+          create: (_) => NotificationProvider(),
+        ),
+        ChangeNotifierProvider<PresenceProvider>(
+          create: (_) => PresenceProvider(),
+        ),
+        ChangeNotifierProvider<PublicEntityTakeoverProvider>(
+          create: (_) => PublicEntityTakeoverProvider(),
+        ),
+        ChangeNotifierProvider<RecentActivityProvider>(
+          create: (_) => RecentActivityProvider(),
+        ),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, theme, _) => MaterialApp(
@@ -226,9 +255,11 @@ Future<void> _pumpArtistStudio(
               color: themeMode == ThemeMode.dark
                   ? KubusProductPalette.groundDark
                   : KubusProductPalette.groundLight,
-              child: desktopEntry
-                  ? const DesktopArtistStudioScreen()
-                  : const ArtistStudio(),
+              child: outerShell
+                  ? const DesktopShell(initialIndex: 3)
+                  : desktopEntry
+                      ? const DesktopArtistStudioScreen()
+                      : const ArtistStudio(),
             ),
           ),
         ),
@@ -258,10 +289,11 @@ void main() {
     installEmptySecureStorage();
   });
 
-  for (final (label, size, desktopEntry) in [
-    ('phone', const Size(390, 844), false),
-    ('desktop', const Size(1440, 1000), true),
-    ('medium-desktop', const Size(800, 980), true),
+  for (final (label, size, desktopEntry, outerShell) in [
+    ('phone', const Size(390, 844), false, false),
+    ('desktop', const Size(1440, 1000), true, false),
+    ('medium-desktop', const Size(800, 980), true, false),
+    ('desktop-shell', const Size(1440, 1000), true, true),
   ]) {
     for (final locale in [const Locale('en'), const Locale('sl')]) {
       testWidgets('$label ${locale.languageCode} Studio route', (tester) async {
@@ -279,6 +311,7 @@ void main() {
           tester,
           size: size,
           desktopEntry: desktopEntry,
+          outerShell: outerShell,
           locale: locale,
           themeMode:
               locale.languageCode == 'sl' ? ThemeMode.dark : ThemeMode.light,
@@ -303,6 +336,12 @@ void main() {
                     '_DashedGalleryOutline'));
         final tile = tester.getRect(newWork.first);
         final studioBounds = tester.getRect(studio);
+        if (outerShell) {
+          expect(
+            tester.getSize(find.byType(DesktopNavigation)).width,
+            closeTo(DesktopNavigation.expandedWidthLarge, 1),
+          );
+        }
         final images = find.descendant(
             of: find.byType(KubusCachedImage), matching: find.byType(Image));
         expect(images, findsNWidgets(2));
