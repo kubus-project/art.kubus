@@ -675,11 +675,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     return SliverLayoutBuilder(
       builder: (context, constraints) {
         final padding = widget.phoneStudioComposition ? 21.0 : KubusSpacing.md;
-        final leftPadding = widget.phoneStudioComposition
-            ? padding
-            : widget.desktopGalleryComposition
-                ? 0.0
-                : constraints.crossAxisExtent / 3;
+        final leftPadding = widget.desktopGalleryComposition ? 0.0 : padding;
         final rightPadding = widget.desktopGalleryComposition ? 40.0 : padding;
         final gap = widget.phoneStudioComposition
             ? 13.0
@@ -693,7 +689,9 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
             : widget.desktopGalleryComposition
                 ? (available < _galleryGridMinWidth
                     ? 2
-                    : (available / _galleryTargetCardWidth).floor().clamp(1, 4))
+                    : (available / _studioGalleryTargetCardWidth)
+                        .floor()
+                        .clamp(2, 4))
                 : available < _galleryGridMinWidth
                     ? 1
                     : (available / _galleryTargetCardWidth).floor().clamp(1, 5);
@@ -798,7 +796,8 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
   static const double _galleryGridMinWidth = 560;
 
   /// Target card width the column count is derived from.
-  static const double _galleryTargetCardWidth = 210;
+  static const double _galleryTargetCardWidth = 300;
+  static const double _studioGalleryTargetCardWidth = 210;
 
   /// Height of a single-column banner card.
   static const double _galleryListCardHeight = 148;

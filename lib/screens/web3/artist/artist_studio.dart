@@ -306,6 +306,7 @@ class _ArtistStudioState extends State<ArtistStudio> {
               child: KubusSquareTitle(
                 title: 'Studio',
                 stopColor: stop,
+                fontSize: phoneComposition ? 64 : 96,
                 maxWidth: phoneComposition
                     ? (width < 342 ? width - 42 : 300)
                     : (width * .38).clamp(300, 520),
