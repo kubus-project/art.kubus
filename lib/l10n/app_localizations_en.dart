@@ -15086,6 +15086,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventDetailLinkedExhibitionsLabel => 'Linked exhibitions';
 
   @override
+  String eventDetailOfficialSource(String source) {
+    return 'Official source · $source';
+  }
+
+  @override
+  String eventDetailScheduleTimeZone(String zone) {
+    return 'Schedule time zone · $zone';
+  }
+
+  @override
+  String eventDetailVerifiedVenue(String venue) {
+    return 'Verified venue · $venue';
+  }
+
+  @override
+  String get eventDetailVenueDataLicence => 'Venue data licence';
+
+  @override
   String get eventDetailLinkedExhibitionsEmpty =>
       'No exhibitions are linked to this event yet.';
 

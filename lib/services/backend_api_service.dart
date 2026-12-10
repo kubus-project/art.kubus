@@ -9499,6 +9499,51 @@ class BackendApiService
     }
   }
 
+  /// Signed-out programme for a public institution. A disabled or missing
+  /// public route returns null. A successful empty programme returns a page.
+  Future<({List<KubusEvent> events, int? nextOffset})?>
+      listInstitutionProgramme(
+    String institutionId, {
+    int offset = 0,
+  }) async {
+    final uri = Uri.parse(
+      '$baseUrl/api/institutions/${Uri.encodeComponent(institutionId)}/events',
+    ).replace(queryParameters: {
+      'period': 'upcoming',
+      'offset': '$offset',
+    });
+    final response = await _get(
+      uri,
+      includeAuth: false,
+      headers: _getHeaders(includeAuth: false),
+    );
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) {
+      throw StateError('Institution programme HTTP ${response.statusCode}');
+    }
+
+    final payload = jsonDecode(response.body);
+    if (payload is! Map<String, dynamic> ||
+        payload['success'] != true ||
+        payload['events'] is! List ||
+        payload['pagination'] is! Map<String, dynamic>) {
+      throw const FormatException('Invalid institution programme');
+    }
+    final rows = payload['events'] as List;
+    final pagination = payload['pagination'] as Map<String, dynamic>;
+    final events = rows
+        .whereType<Map<String, dynamic>>()
+        .map(KubusEvent.fromJson)
+        .where((event) => event.id.isNotEmpty && event.isPublished)
+        .toList(growable: false);
+    return (
+      events: events,
+      nextOffset: pagination['hasMore'] == true && rows.isNotEmpty
+          ? offset + rows.length
+          : null,
+    );
+  }
+
   /// Whether this backend currently accepts institution claim requests.
   ///
   /// The backend switches claims on with `FEATURE_ENABLE_INSTITUTION_CLAIMS`

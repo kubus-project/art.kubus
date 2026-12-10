@@ -354,7 +354,10 @@ class InstitutionDataSource {
     );
   }
 
-  static List<InstitutionDataSource> listFromJson(Object? value) {
+  static List<InstitutionDataSource> listFromJson(
+    Object? value, {
+    bool useLicenseFallback = true,
+  }) {
     if (value is! List) return const [];
     final out = <InstitutionDataSource>[];
     for (final entry in value) {
@@ -379,7 +382,7 @@ class InstitutionDataSource {
         license: InstitutionImageAttribution._cleanText(entry['license']),
         licenseUrl: isOpenStreetMap
             ? _openStreetMapLicenseUrl(entry['licenseUrl']) ??
-                openStreetMapLicenseUrl
+                (useLicenseFallback ? openStreetMapLicenseUrl : null)
             : InstitutionImageAttribution._safeAttributionUrl(
                 entry['licenseUrl']),
         copyrightUrl: isOpenStreetMap
@@ -403,11 +406,13 @@ class InstitutionDataSource {
     return List.unmodifiable(out);
   }
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson({bool useLicenseFallback = true}) => {
         'id': id,
         'attributionLine': attributionLine,
         if (license != null) 'license': license,
-        if (effectiveLicenseUrl != null) 'licenseUrl': effectiveLicenseUrl,
+        if ((useLicenseFallback ? effectiveLicenseUrl : licenseUrl)
+            case final url?)
+          'licenseUrl': url,
         if (copyrightUrl != null) 'copyrightUrl': copyrightUrl,
         if (exportUrl != null) 'exportUrl': exportUrl,
         'sourceUrls': sourceUrls,
