@@ -10,11 +10,14 @@ import 'exhibition_link_picker.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:timezone/timezone.dart' as tz;
+import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 
 import '../../models/event.dart';
 import '../../models/exhibition.dart';
+import '../../models/public_venue_projection.dart';
 import '../../models/promotion.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/attendance_provider.dart';
@@ -27,7 +30,7 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../screens/collab/invites_inbox_screen.dart';
 import '../../screens/desktop/desktop_shell.dart';
 import '../../services/backend_api_service.dart'
-    show BackendApiRequestException;
+    show BackendApiRequestException, BackendApiService;
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../services/contextual_auth_gate.dart';
@@ -37,16 +40,19 @@ import '../../utils/artwork_media_resolver.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/programme_cover_fallback.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../widgets/collaboration_panel.dart';
 import '../../widgets/common/kubus_reading_surface.dart';
 import '../../widgets/detail/detail_shell_components.dart';
+import '../../widgets/detail/public_venue_map_action.dart';
 import '../../widgets/detail/subject_action_group.dart';
 import '../../widgets/detail/poap_detail_card.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/map_navigation.dart';
+import '../../utils/institution_navigation.dart';
 import '../../utils/design_tokens.dart';
 import '../../config/config.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -84,6 +90,8 @@ class ExhibitionDetailScreen extends StatefulWidget {
 }
 
 class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
+  final Map<String, Future<PublicVenueProjection?>> _venueProjectionFutures =
+      {};
   String? _prefetchedAttendanceMarkerId;
   bool _isClaimingPoap = false;
   bool _scanProofExchangeAttempted = false;
@@ -116,6 +124,19 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
       ActivationPromptProvider.recordEntityViewFor(context);
       unawaited(_load());
     });
+  }
+
+  Future<PublicVenueProjection?>? _venueProjectionForExhibition(
+    Exhibition exhibition,
+  ) {
+    final id = exhibition.venueInstitutionId;
+    if (id == null || !InstitutionNavigation.looksLikeInstitutionRecordId(id)) {
+      return null;
+    }
+    return _venueProjectionFutures.putIfAbsent(
+      id,
+      () => BackendApiService().getPublicVenueProjection(id),
+    );
   }
 
   Future<void> _load() async {
@@ -1110,6 +1131,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
                   children: [
                     _ExhibitionDetailsCard(
                       exhibition: ex,
+                      venueProjection: _venueProjectionForExhibition(ex),
                       poap: poap,
                       isSignedIn: isSignedIn,
                       isClaimingPoap: _isClaimingPoap,
@@ -1355,6 +1377,7 @@ class _LinkedArtworksListState extends State<_LinkedArtworksList> {
 class _ExhibitionDetailsCard extends StatelessWidget {
   const _ExhibitionDetailsCard({
     required this.exhibition,
+    this.venueProjection,
     required this.poap,
     required this.isSignedIn,
     required this.isClaimingPoap,
@@ -1368,6 +1391,7 @@ class _ExhibitionDetailsCard extends StatelessWidget {
   });
 
   final Exhibition exhibition;
+  final Future<PublicVenueProjection?>? venueProjection;
   final ExhibitionPoapStatus? poap;
   final bool isSignedIn;
   final bool isClaimingPoap;
@@ -1387,16 +1411,31 @@ class _ExhibitionDetailsCard extends StatelessWidget {
 
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(exhibition.coverUrl);
 
-    String? dateRange;
-    if (exhibition.startsAt != null || exhibition.endsAt != null) {
-      final start =
-          exhibition.startsAt != null ? _fmtDate(exhibition.startsAt!) : null;
-      final end =
-          exhibition.endsAt != null ? _fmtDate(exhibition.endsAt!) : null;
-      dateRange = [start, end].whereType<String>().join(' \u2192 ');
-      if (dateRange.trim().isEmpty) dateRange = null;
-    }
-
+    final material = MaterialLocalizations.of(context);
+    final use24Hours = MediaQuery.alwaysUse24HourFormatOf(context);
+    final startSchedule = exhibition.startSchedule;
+    final endSchedule = exhibition.endSchedule;
+    final dateValues = [
+      if (startSchedule != null)
+        _formatScheduleDate(
+          startSchedule,
+          exhibition.startScheduleLocation,
+          material,
+          use24Hours,
+        ),
+      if (endSchedule != null)
+        _formatScheduleDate(
+          endSchedule,
+          exhibition.endScheduleLocation,
+          material,
+          use24Hours,
+        ),
+    ];
+    final dateRange = dateValues.isEmpty ? null : dateValues.join(' \u2192 ');
+    final sourceUrl = exhibition.sourceAttribution?.sourceUrl;
+    final sourceLabel = exhibition.sourceAttribution?.label ?? sourceUrl?.host;
+    final mapProjection = venueProjection;
+    final mapInstitutionId = exhibition.venueInstitutionId;
     final location = (exhibition.locationName ?? '').trim().isNotEmpty
         ? exhibition.locationName!.trim()
         : null;
@@ -1493,9 +1532,11 @@ class _ExhibitionDetailsCard extends StatelessWidget {
             url: coverUrl,
             title: exhibition.title,
             portrait: publicDesktopLayout,
-            publicSurface: publicDesktopLayout || publicCompactIdentityFirst,
           )
-        : null;
+        : _ExhibitionCoverFallback(
+            title: exhibition.title,
+            portrait: publicDesktopLayout,
+          );
 
     // Identity reads as open typography on the page; only the practical
     // metadata sits in a calm card below it.
@@ -1539,6 +1580,61 @@ class _ExhibitionDetailsCard extends StatelessWidget {
             ),
           ],
         ),
+        if (exhibition.venueInstitutionId != null) ...[
+          const SizedBox(height: DetailSpacing.xs),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey<String>('exhibition-open-institution'),
+              onPressed: () => InstitutionNavigation.open(
+                context,
+                institutionId: exhibition.venueInstitutionId!,
+                title: exhibition.venueInstitutionName ?? location ?? '',
+                recordOnly: true,
+              ),
+              icon: const Icon(Icons.account_balance_outlined, size: 18),
+              label: Text(exhibition.venueInstitutionName ??
+                  location ??
+                  l10n.commonInstitution),
+            ),
+          ),
+        ],
+        if (sourceUrl != null && sourceLabel != null) ...[
+          const SizedBox(height: DetailSpacing.xs),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Semantics(
+              link: true,
+              label: l10n.institutionDetailDataSourceLinkSemantics(
+                l10n.eventDetailOfficialSource(sourceLabel),
+              ),
+              child: TextButton.icon(
+                key: const ValueKey<String>('exhibition-official-source'),
+                onPressed: () => unawaited(launchUrl(
+                  sourceUrl,
+                  mode: LaunchMode.externalApplication,
+                )),
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text(l10n.eventDetailOfficialSource(sourceLabel)),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: DetailSpacing.xs,
+                  ),
+                  minimumSize: const Size(0, 44),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ),
+          ),
+        ],
+        if (mapProjection != null && mapInstitutionId != null)
+          PublicVenueMapAction(
+            institutionId: mapInstitutionId,
+            itemId: exhibition.id,
+            itemType: 'exhibition',
+            label: l10n.commonOpenOnMap,
+            projection: mapProjection,
+          ),
         const SizedBox(height: DetailSpacing.lg),
         DetailContextCluster(
           items: [
@@ -1669,7 +1765,7 @@ class _ExhibitionDetailsCard extends StatelessWidget {
       ],
     );
 
-    if (publicDesktopLayout && coverBlock != null) {
+    if (publicDesktopLayout) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1683,10 +1779,8 @@ class _ExhibitionDetailsCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (coverBlock != null) ...[
-          coverBlock,
-          const SizedBox(height: DetailSpacing.heroGap),
-        ],
+        coverBlock,
+        const SizedBox(height: DetailSpacing.heroGap),
         identityBlock,
         const SizedBox(height: DetailSpacing.heroGap),
         overviewCard,
@@ -1706,11 +1800,20 @@ class _ExhibitionDetailsCard extends StatelessWidget {
     );
   }
 
-  static String _fmtDate(DateTime dt) {
-    final d = dt.toLocal();
-    final mm = d.month.toString().padLeft(2, '0');
-    final dd = d.day.toString().padLeft(2, '0');
-    return '${d.year}-$mm-$dd';
+  static String _formatScheduleDate(
+    EventScheduleTime schedule,
+    tz.Location? location,
+    MaterialLocalizations localizations,
+    bool use24Hours,
+  ) {
+    final display = schedule.forDisplay(location);
+    final date = localizations.formatMediumDate(display);
+    if (!schedule.hasTime) return date;
+    final time = localizations.formatTimeOfDay(
+      TimeOfDay.fromDateTime(display),
+      alwaysUse24HourFormat: use24Hours,
+    );
+    return '$date \u00b7 $time';
   }
 
   static String _labelForStatus(AppLocalizations l10n, String? raw) {
@@ -1727,18 +1830,14 @@ class _ExhibitionCoverFrame extends StatelessWidget {
     required this.url,
     required this.title,
     required this.portrait,
-    required this.publicSurface,
   });
 
   final String url;
   final String title;
   final bool portrait;
-  final bool publicSurface;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final roles = KubusColorRoles.of(context);
     return Semantics(
       key: const ValueKey<String>('public-exhibition-cover'),
       image: true,
@@ -1750,29 +1849,43 @@ class _ExhibitionCoverFrame extends StatelessWidget {
           child: KubusCachedImage(
             imageUrl: url,
             fit: BoxFit.cover,
-            placeholderBuilder: (_) => Container(
-              color: publicSurface
-                  ? roles.surfaceRaised
-                  : scheme.surfaceContainerHighest,
+            placeholderBuilder: (_) => ProgrammeCoverFallback(
+              kind: ProgrammeCoverKind.exhibition,
+              wide: portrait,
             ),
-            errorBuilder: (_, __, ___) => Container(
-              color: publicSurface
-                  ? roles.surfaceRaised
-                  : scheme.surfaceContainerHighest,
-              alignment: Alignment.center,
-              child: Icon(
-                Icons.image_outlined,
-                size: 48,
-                color: publicSurface
-                    ? roles.foregroundSubtle
-                    : scheme.onSurface.withValues(alpha: 0.35),
-              ),
+            errorBuilder: (_, __, ___) => ProgrammeCoverFallback(
+              kind: ProgrammeCoverKind.exhibition,
+              wide: portrait,
             ),
           ),
         ),
       ),
     );
   }
+}
+
+class _ExhibitionCoverFallback extends StatelessWidget {
+  const _ExhibitionCoverFallback({required this.title, required this.portrait});
+
+  final String title;
+  final bool portrait;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        key: const ValueKey<String>('public-exhibition-cover'),
+        image: true,
+        label: title,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(KubusRadius.sm),
+          child: AspectRatio(
+            aspectRatio: portrait ? 0.73 : 16 / 9,
+            child: ProgrammeCoverFallback(
+              kind: ProgrammeCoverKind.exhibition,
+              wide: portrait,
+            ),
+          ),
+        ),
+      );
 }
 
 String localizedEventRelationTypeLabel(AppLocalizations l10n, String? raw) {

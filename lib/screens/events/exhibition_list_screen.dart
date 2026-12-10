@@ -13,6 +13,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/programme_cover_fallback.dart';
 import 'exhibition_workspace_heading.dart';
 import '../../widgets/common/subject_options_sheet.dart';
 import '../../widgets/glass_components.dart';
@@ -530,11 +531,9 @@ class _ShowRow extends StatelessWidget {
     final facts = _showFacts(context, exhibition);
     final caption = _rowCaption(context, exhibition);
     final roles = KubusColorRoles.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final fallback = ColoredBox(
-        color: dark
-            ? KubusProductPalette.mediaPlaceholderDark
-            : KubusProductPalette.mediaPlaceholderLight);
+    const fallback = ProgrammeCoverFallback(
+      kind: ProgrammeCoverKind.exhibition,
+    );
     return Row(children: [
       Expanded(
           child: Tooltip(

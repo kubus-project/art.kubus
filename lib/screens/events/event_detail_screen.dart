@@ -15,6 +15,7 @@ import '../../config/config.dart';
 import '../../models/exhibition.dart';
 import '../../models/event.dart';
 import '../../models/institution.dart';
+import '../../models/public_venue_projection.dart';
 import '../../models/promotion.dart';
 import '../../providers/events_provider.dart';
 import '../../providers/exhibitions_provider.dart';
@@ -26,21 +27,25 @@ import '../../services/public_entity_load_outcome.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../screens/collab/invites_inbox_screen.dart';
 import '../../services/backend_api_service.dart'
-    show BackendApiRequestException;
+    show BackendApiRequestException, BackendApiService;
 import '../../services/share/share_service.dart';
 import '../../services/event_calendar_export.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/map_navigation.dart';
+import '../../utils/institution_navigation.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/programme_cover_fallback.dart';
+import '../../widgets/common/programme_source_credit.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../widgets/collaboration_panel.dart';
 import '../../widgets/promotion/promotion_builder_sheet.dart';
 import '../../widgets/common/kubus_reading_surface.dart';
 import '../../widgets/detail/detail_shell_components.dart';
+import '../../widgets/detail/public_venue_map_action.dart';
 import '../../widgets/detail/subject_action_group.dart';
 import '../../widgets/detail/poap_detail_card.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
@@ -69,6 +74,8 @@ class EventDetailScreen extends StatefulWidget {
 
 class _EventDetailScreenState extends State<EventDetailScreen> {
   final _secondaryActionsKey = GlobalKey();
+  final Map<String, Future<PublicVenueProjection?>> _venueProjectionFutures =
+      {};
 
   /// Set once the event fetch has settled without an event. Only a 404 or 410
   /// is reported as removed; any other failure, and an empty result, is a
@@ -86,6 +93,19 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       ActivationPromptProvider.recordEntityViewFor(context);
       unawaited(_load());
     });
+  }
+
+  Future<PublicVenueProjection?>? _venueProjectionForEvent(KubusEvent event) {
+    final id = event.hasVerifiedVenue
+        ? event.locationProvenance?.institutionId ?? event.venue?.id
+        : event.venue?.id;
+    if (id == null || !InstitutionNavigation.looksLikeInstitutionRecordId(id)) {
+      return null;
+    }
+    return _venueProjectionFutures.putIfAbsent(
+      id,
+      () => BackendApiService().getPublicVenueProjection(id),
+    );
   }
 
   Future<void> _load() async {
@@ -516,7 +536,18 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                     event.lat! <= 90 &&
                     event.lng! >= -180 &&
                     event.lng! <= 180;
-                final mapAction = hasValidCoordinates
+                final rawInstitutionId = event.hasVerifiedVenue
+                    ? event.locationProvenance?.institutionId ?? event.venue?.id
+                    : event.venue?.id;
+                final linkedInstitutionId = rawInstitutionId != null &&
+                        InstitutionNavigation.looksLikeInstitutionRecordId(
+                          rawInstitutionId,
+                        )
+                    ? rawInstitutionId
+                    : null;
+                final mapAction = event.hasVerifiedVenue &&
+                        hasValidCoordinates &&
+                        linkedInstitutionId == null
                     ? DetailSecondaryAction(
                         icon: Icons.map_outlined,
                         label: l10n.commonOpenOnMap,
@@ -628,6 +659,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 );
                 final details = _EventDetailsCard(
                   event: event,
+                  venueProjection: _venueProjectionForEvent(event),
                   exhibitionsCount: exhibitions.length,
                   showPublicationStatus: canManage && !isCanonicalPublicEntry,
                   publicEntry: isPublicEditorialEntry,
@@ -752,6 +784,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 class _EventDetailsCard extends StatelessWidget {
   const _EventDetailsCard({
     required this.event,
+    this.venueProjection,
     required this.exhibitionsCount,
     required this.showPublicationStatus,
     this.publicEntry = false,
@@ -761,6 +794,7 @@ class _EventDetailsCard extends StatelessWidget {
   });
 
   final KubusEvent event;
+  final Future<PublicVenueProjection?>? venueProjection;
   final int exhibitionsCount;
   final bool showPublicationStatus;
   final bool publicEntry;
@@ -790,13 +824,19 @@ class _EventDetailsCard extends StatelessWidget {
           _fmtDate(schedule.forDisplay(scheduleZone)),
     ].join(' • ');
     final venue = event.venue;
+    final venueInstitutionId = event.hasVerifiedVenue
+        ? event.locationProvenance?.institutionId ?? venue?.id
+        : venue?.id;
+    final institutionId = venueInstitutionId != null &&
+            InstitutionNavigation.looksLikeInstitutionRecordId(
+                venueInstitutionId)
+        ? venueInstitutionId
+        : null;
     final location = [
       venue?.name ?? event.locationName?.trim(),
       venue?.city ?? event.city?.trim(),
       venue?.country ?? event.country?.trim(),
     ].whereType<String>().where((part) => part.isNotEmpty).join(', ');
-    final sourceUrl = event.sourceAttribution?.sourceUrl;
-    final sourceLabel = event.sourceAttribution?.label ?? sourceUrl?.host;
     final venueSources = event.hasVerifiedVenue
         ? event.locationProvenance!.dataSources
         : const <InstitutionDataSource>[];
@@ -845,7 +885,16 @@ class _EventDetailsCard extends StatelessWidget {
               ),
             ),
           )
-        : null;
+        : ClipRRect(
+            key: const ValueKey<String>('public-event-cover'),
+            child: AspectRatio(
+              aspectRatio: publicDesktopLayout ? 0.6 : 0.93,
+              child: ProgrammeCoverFallback(
+                kind: ProgrammeCoverKind.event,
+                wide: publicDesktopLayout,
+              ),
+            ),
+          );
 
     // Identity reads as open typography on the page; only the practical
     // metadata sits in a calm card below it.
@@ -921,6 +970,8 @@ class _EventDetailsCard extends StatelessWidget {
             icon: Icons.event_available_outlined,
             label: _labelForStatus(l10n, event.status)),
     ];
+    final ordinaryPublicVenue = event.isPublished &&
+        (location.isNotEmpty || mapAction != null || institutionId != null);
     final ordinaryMetadata = DetailMetadataBlock(
       items: [
         if (dateRange.isNotEmpty)
@@ -930,13 +981,31 @@ class _EventDetailsCard extends StatelessWidget {
             icon: Icons.schedule,
             label: l10n.eventDetailScheduleTimeZone(scheduleZone.name),
           ),
-        if (location.isNotEmpty)
+        if (location.isNotEmpty && !ordinaryPublicVenue)
           DetailMetaItem(
             icon: Icons.place_outlined,
             label: event.hasVerifiedVenue
                 ? l10n.eventDetailVerifiedVenue(location)
                 : location,
           ),
+      ],
+    );
+    final ordinaryOverview = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ordinaryMetadata,
+        if (ordinaryPublicVenue) ...[
+          const SizedBox(height: DetailSpacing.md),
+          _PublicEventPlaceRow(
+            name: placeName.isEmpty ? location : placeName,
+            address: placeAddress,
+            verified: event.hasVerifiedVenue,
+            mapAction: mapAction,
+            institutionId: institutionId,
+            projection: venueProjection,
+            itemId: event.id,
+          ),
+        ],
       ],
     );
     final publicOverview = Column(
@@ -953,13 +1022,18 @@ class _EventDetailsCard extends StatelessWidget {
             ),
           ),
         ],
-        if (location.isNotEmpty || mapAction != null) ...[
+        if (location.isNotEmpty ||
+            mapAction != null ||
+            institutionId != null) ...[
           const SizedBox(height: DetailSpacing.md),
           _PublicEventPlaceRow(
             name: placeName.isEmpty ? location : placeName,
             address: placeAddress,
             verified: event.hasVerifiedVenue,
             mapAction: mapAction,
+            institutionId: institutionId,
+            projection: venueProjection,
+            itemId: event.id,
           ),
         ],
       ],
@@ -971,19 +1045,8 @@ class _EventDetailsCard extends StatelessWidget {
           DetailMetadataBlock(items: statusItems),
           const SizedBox(height: DetailSpacing.sm),
         ],
-        if (publicEntry) publicOverview else ordinaryMetadata,
-        if (sourceLabel != null)
-          if (sourceUrl != null)
-            _EventExternalLink(
-              label: l10n.eventDetailOfficialSource(sourceLabel),
-              uri: sourceUrl,
-            )
-          else
-            DetailMetadataBlock(items: [
-              DetailMetaItem(
-                  icon: Icons.link,
-                  label: l10n.eventDetailOfficialSource(sourceLabel)),
-            ]),
+        if (publicEntry) publicOverview else ordinaryOverview,
+        ProgrammeSourceCredit(credit: event.sourceAttribution),
         for (final source in venueSources)
           if (source.attributionLine.isNotEmpty)
             _EventVenueCredit(source: source),
@@ -1047,7 +1110,7 @@ class _EventDetailsCard extends StatelessWidget {
       ],
     );
 
-    if (publicDesktopLayout && coverBlock != null) {
+    if (publicDesktopLayout) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1061,10 +1124,8 @@ class _EventDetailsCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (coverBlock != null) ...[
-          coverBlock,
-          const SizedBox(height: DetailSpacing.heroGap),
-        ],
+        coverBlock,
+        const SizedBox(height: DetailSpacing.heroGap),
         buildIdentityBlock(),
         const SizedBox(height: DetailSpacing.heroGap),
         overviewCard,
@@ -1219,12 +1280,18 @@ class _PublicEventPlaceRow extends StatelessWidget {
     required this.name,
     required this.address,
     required this.verified,
+    this.institutionId,
+    this.projection,
+    required this.itemId,
     this.mapAction,
   });
 
   final String name;
   final String address;
   final bool verified;
+  final String? institutionId;
+  final Future<PublicVenueProjection?>? projection;
+  final String itemId;
   final DetailSecondaryAction? mapAction;
 
   @override
@@ -1256,6 +1323,31 @@ class _PublicEventPlaceRow extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
+                ),
+              if (institutionId != null)
+                TextButton.icon(
+                  key: const ValueKey<String>('event-open-institution'),
+                  onPressed: () => InstitutionNavigation.open(
+                    context,
+                    institutionId: institutionId!,
+                    title: name,
+                    recordOnly: true,
+                  ),
+                  icon: const Icon(Icons.account_balance_outlined, size: 18),
+                  label: Text(AppLocalizations.of(context)!.commonInstitution),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    alignment: Alignment.centerLeft,
+                    minimumSize: const Size(44, 44),
+                  ),
+                ),
+              if (institutionId != null && projection != null)
+                PublicVenueMapAction(
+                  institutionId: institutionId!,
+                  itemId: itemId,
+                  itemType: 'event',
+                  label: l10n.commonOpenOnMap,
+                  projection: projection!,
                 ),
             ],
           ),

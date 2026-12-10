@@ -15327,6 +15327,9 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
+  String get eventDataAdaptation => 'Podatki so prirejeni za prikaz dogodka.';
+
+  @override
   String eventDetailOfficialSource(String source) {
     return 'Uradni vir · $source';
   }

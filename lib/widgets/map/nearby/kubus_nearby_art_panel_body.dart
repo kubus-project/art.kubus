@@ -1,12 +1,15 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../features/map/nearby/nearby_art_controller.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
+import '../../../models/public_venue_projection.dart';
 import '../../../utils/app_color_utils.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
+import '../../common/programme_source_credit.dart';
 import 'kubus_nearby_art_panel_header.dart';
 import 'kubus_nearby_art_panel_items.dart';
 import 'kubus_nearby_art_panel_states.dart';
@@ -35,6 +38,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
     required this.scrollController,
     required this.onSortChanged,
     required this.onToggleGrid,
+    this.programmeVenues = const <PublicVenueProjection>[],
   });
 
   final NearbyArtController controller;
@@ -57,6 +61,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
   final ScrollController scrollController;
   final ValueChanged<KubusNearbyArtSort> onSortChanged;
   final VoidCallback onToggleGrid;
+  final List<PublicVenueProjection> programmeVenues;
 
   List<Artwork> _sorted(List<Artwork> input, LatLng? base) {
     if (input.isEmpty) return input;
@@ -149,6 +154,18 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
             onSortChanged: onSortChanged,
           ),
         ),
+        if (programmeVenues.isNotEmpty)
+          SliverToBoxAdapter(
+            child: _ProgrammeDiscovery(
+              venues: programmeVenues,
+              onTap: (venue, item) => controller.handleProgrammeTap(
+                venue: venue,
+                item: item,
+                markers: markers,
+                compositionYOffsetPx: isMobile ? 0 : null,
+              ),
+            ),
+          ),
         // A reload with rows already on screen keeps them: a viewport change
         // reloads artworks, and replacing the rows would unmount the focused
         // row (keyboard focus then cannot return to the card's opener).
@@ -242,4 +259,68 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
       ],
     );
   }
+}
+
+class _ProgrammeDiscovery extends StatelessWidget {
+  const _ProgrammeDiscovery({required this.venues, required this.onTap});
+  final List<PublicVenueProjection> venues;
+  final Future<void> Function(PublicVenueProjection, PublicVenueItemProjection)
+      onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final exhibitions = <(PublicVenueProjection, PublicVenueItemProjection)>[];
+    final events = <(PublicVenueProjection, PublicVenueItemProjection)>[];
+    for (final venue in venues) {
+      for (final item in venue.items) {
+        (item.type == 'exhibition' ? exhibitions : events).add((venue, item));
+      }
+    }
+    if (exhibitions.isEmpty && events.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (exhibitions.isNotEmpty) ...[
+          Text(l10n.institutionHubTabExhibitions,
+              style: Theme.of(context).textTheme.titleSmall),
+          for (final row in exhibitions)
+            _ProgrammeRow(venue: row.$1, item: row.$2, onTap: onTap),
+        ],
+        if (events.isNotEmpty) ...[
+          Text(l10n.mapMarkerTypeEvents,
+              style: Theme.of(context).textTheme.titleSmall),
+          for (final row in events)
+            _ProgrammeRow(venue: row.$1, item: row.$2, onTap: onTap),
+        ],
+      ]),
+    );
+  }
+}
+
+class _ProgrammeRow extends StatelessWidget {
+  const _ProgrammeRow(
+      {required this.venue, required this.item, required this.onTap});
+  final PublicVenueProjection venue;
+  final PublicVenueItemProjection item;
+  final Future<void> Function(PublicVenueProjection, PublicVenueItemProjection)
+      onTap;
+  @override
+  Widget build(BuildContext context) => ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(item.type == 'exhibition'
+            ? Icons.museum_outlined
+            : Icons.event_outlined),
+        title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(venue.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ProgrammeSourceCredit(credit: item.sourceAttribution),
+          ],
+        ),
+        onTap: () => onTap(venue, item),
+      );
 }
