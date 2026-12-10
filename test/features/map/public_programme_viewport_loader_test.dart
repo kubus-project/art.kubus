@@ -46,4 +46,26 @@ void main() {
     expect(await loader.load(bounds), isFalse);
     expect(attempts, 1);
   });
+
+  test('returning to the previous viewport supersedes a pending pan', () async {
+    const other = GeoBounds(south: 47, west: 16, north: 49, east: 17);
+    final pending = Completer<List<PublicVenueProjection>>();
+    final requests = <GeoBounds>[];
+    var updates = 0;
+    final loader = PublicProgrammeViewportLoader(
+      fetch: (area) {
+        requests.add(area);
+        return area == other ? pending.future : Future.value(const []);
+      },
+      onLoaded: (_) => updates++,
+    );
+    expect(await loader.load(bounds), isTrue);
+    final pan = loader.load(other);
+    final returned = await loader.load(bounds);
+    pending.complete(const []);
+    expect(returned, isTrue);
+    expect(await pan, isFalse);
+    expect(requests, [bounds, other, bounds]);
+    expect(updates, 2);
+  });
 }

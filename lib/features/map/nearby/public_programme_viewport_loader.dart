@@ -30,6 +30,7 @@ class PublicProgrammeViewportLoader {
     if (bounds == _loadedBounds || bounds == _inFlightBounds) return false;
     final requestId = ++_requestId;
     _inFlightBounds = bounds;
+    _loadedBounds = null;
     _onLoading?.call();
     try {
       final venues = await _fetch(bounds);
