@@ -64,6 +64,16 @@ class ProfileIdentityHero extends StatelessWidget {
     this.identityStatus,
     this.density = ProfileIdentityDensity.compact,
     this.nameStyle,
+    this.boardLayout = false,
+    this.summary,
+    this.actionsUnderAvatar = false,
+    this.details,
+    this.desktopIdentityGap = KubusSpacing.xxl,
+    this.desktopBoardComposition = false,
+    this.desktopBoardContent,
+    this.desktopBoardHeaderActions,
+    this.desktopBoardRowGap = KubusSpacing.xl,
+    this.publicDesktopPane = false,
   });
 
   final String displayName;
@@ -109,6 +119,20 @@ class ProfileIdentityHero extends StatelessWidget {
   final ProfileIdentityDensity density;
   final TextStyle? nameStyle;
 
+  /// The frozen profile boards use a compact avatar and identity row, followed
+  /// by summary data and actions. Other hero consumers keep the cover-led
+  /// composition.
+  final bool boardLayout;
+  final Widget? summary;
+  final bool actionsUnderAvatar;
+  final Widget? details;
+  final double desktopIdentityGap;
+  final bool desktopBoardComposition;
+  final Widget? desktopBoardContent;
+  final Widget? desktopBoardHeaderActions;
+  final double desktopBoardRowGap;
+  final bool publicDesktopPane;
+
   final double avatarRadius;
 
   /// Cover height with and without the account's own image. A role field is a
@@ -151,6 +175,196 @@ class ProfileIdentityHero extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
+        if (boardLayout) {
+          final avatarMount = ProfileAvatarMount(
+            radius: avatarRadius,
+            isVerified: isVerified,
+            isArtist: isArtist,
+            isInstitution: isInstitution,
+            editLabel: onAvatarEdit == null ? null : avatarEditLabel,
+            onEdit: onAvatarEdit,
+            child: avatar,
+          );
+          final identityBlock = _IdentityContent(
+            accent: accent,
+            displayName: displayName,
+            handle: handle,
+            // The avatar badge carries the combined role and verification
+            // semantics once on mobile boards.
+            isVerified: false,
+            showRoleBadges: false,
+            isArtist: isArtist,
+            isInstitution: isInstitution,
+            roleLabel: roleLabel,
+            identityStatus: identityStatus,
+            density: density,
+            nameStyle: nameStyle,
+            boardLayout: true,
+            boardRoleGap:
+                desktopBoardComposition ? KubusSpacing.sm : KubusSpacing.xs,
+            showHandle: !desktopBoardComposition && !publicDesktopPane,
+          );
+          if (width >= 760 && desktopBoardComposition) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(width: 380),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: identityBlock),
+                              if (desktopBoardHeaderActions != null) ...[
+                                const SizedBox(width: KubusSpacing.md),
+                                desktopBoardHeaderActions!,
+                              ],
+                            ],
+                          ),
+                          if (details != null) ...[
+                            const SizedBox(height: KubusSpacing.md),
+                            details!,
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: desktopBoardRowGap),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(width: 35),
+                    SizedBox(
+                      width: avatarRadius * 2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          avatarMount,
+                          if (actions != null) ...[
+                            const SizedBox(height: KubusSpacing.md),
+                            actions!,
+                          ],
+                        ],
+                      ),
+                    ),
+                    SizedBox(width: desktopIdentityGap - 35),
+                    if (desktopBoardContent != null)
+                      Expanded(child: desktopBoardContent!),
+                  ],
+                ),
+              ],
+            );
+          }
+          if (publicDesktopPane) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    avatarMount,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            identityBlock,
+                            if (summary != null) ...[
+                              const SizedBox(height: KubusSpacing.sm),
+                              summary!,
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (actions != null) ...[
+                  const SizedBox(height: KubusSpacing.md + KubusSpacing.xs),
+                  actions!,
+                ],
+                if (details != null) ...[
+                  const SizedBox(height: KubusSpacing.lg - KubusSpacing.xs),
+                  details!,
+                ],
+              ],
+            );
+          }
+          if (width >= 760) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: avatarRadius * 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      avatarMount,
+                      if (actionsUnderAvatar && actions != null) ...[
+                        const SizedBox(height: KubusSpacing.md),
+                        actions!,
+                      ],
+                    ],
+                  ),
+                ),
+                SizedBox(width: desktopIdentityGap),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      identityBlock,
+                      if (details != null) ...[
+                        const SizedBox(height: KubusSpacing.lg),
+                        details!,
+                      ],
+                      if (summary != null) ...[
+                        const SizedBox(height: KubusSpacing.lg),
+                        summary!,
+                      ],
+                      if (!actionsUnderAvatar && actions != null) ...[
+                        const SizedBox(height: KubusSpacing.md),
+                        actions!,
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  avatarMount,
+                  const SizedBox(width: KubusSpacing.md),
+                  Expanded(child: identityBlock),
+                ],
+              ),
+              if (summary != null) ...[
+                const SizedBox(height: KubusSpacing.sm),
+                summary!,
+              ],
+              if (actions != null) ...[
+                const SizedBox(height: KubusSpacing.md),
+                actions!,
+              ],
+              if (details != null) ...[
+                const SizedBox(height: KubusSpacing.lg),
+                details!,
+              ],
+            ],
+          );
+        }
         final avatarBesidePlate = width >= avatarAbovePlateWidth;
         final actionsBeside =
             actions != null && width >= actionsBesideIdentityWidth;
@@ -441,6 +655,85 @@ class ProfileAvatarMount extends StatelessWidget {
   }
 }
 
+/// A compact, text-first count row used by the frozen profile boards. The
+/// stat cards below the biography remain available for the app's full set of
+/// account actions.
+class ProfileIdentityStatsSummary extends StatelessWidget {
+  const ProfileIdentityStatsSummary({
+    super.key,
+    required this.items,
+  });
+
+  final List<({String value, String label})> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = KubusColorRoles.of(context);
+    return Wrap(
+      spacing: KubusSpacing.xs,
+      runSpacing: KubusSpacing.xs,
+      children: [
+        for (var index = 0; index < items.length; index++) ...[
+          if (index > 0)
+            Text('·',
+                style: KubusTextStyles.detailCaption
+                    .copyWith(color: roles.foregroundMuted)),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: items[index].value,
+                  style: KubusTextStyles.detailCaption.copyWith(
+                    color: roles.foreground,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                TextSpan(
+                  text: ' ${items[index].label}',
+                  style: KubusTextStyles.detailCaption.copyWith(
+                    color: roles.foregroundMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// A real authored profile cover shown with the profile media, never behind
+/// the identity. Profiles without a cover render no image or placeholder.
+class ProfileCoverMedia extends StatelessWidget {
+  const ProfileCoverMedia({
+    super.key,
+    required this.imageUrl,
+    required this.semanticLabel,
+  });
+
+  final String? imageUrl;
+  final String semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = MediaUrlResolver.resolveDisplayUrl(imageUrl);
+    if (resolved == null || resolved.isEmpty) return const SizedBox.shrink();
+    return AspectRatio(
+      aspectRatio: 1.55,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(KubusRadius.surface),
+        child: KubusCachedImage(
+          imageUrl: resolved,
+          fit: BoxFit.cover,
+          semanticLabel: semanticLabel,
+          errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+        ),
+      ),
+    );
+  }
+}
+
 /// Contextual glass over the cover: tinted with the surface colour so the name
 /// and handle keep ordinary foreground contrast, closed by a hairline whose
 /// leading edge catches the role accent. One layer of glass, no nesting, no
@@ -495,6 +788,9 @@ class _IdentityContent extends StatelessWidget {
     required this.identityStatus,
     required this.density,
     required this.nameStyle,
+    this.boardLayout = false,
+    this.boardRoleGap = KubusSpacing.xs,
+    this.showHandle = true,
   });
 
   final Color accent;
@@ -508,6 +804,9 @@ class _IdentityContent extends StatelessWidget {
   final Widget? identityStatus;
   final ProfileIdentityDensity density;
   final TextStyle? nameStyle;
+  final bool boardLayout;
+  final double boardRoleGap;
+  final bool showHandle;
 
   @override
   Widget build(BuildContext context) {
@@ -516,7 +815,7 @@ class _IdentityContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if ((roleLabel ?? '').trim().isNotEmpty) ...[
+        if ((roleLabel ?? '').trim().isNotEmpty && !boardLayout) ...[
           Row(
             children: [
               Container(
@@ -542,6 +841,7 @@ class _IdentityContent extends StatelessWidget {
         ProfileIdentityBlock(
           displayName: displayName,
           handle: handle,
+          showHandle: showHandle,
           isVerified: isVerified,
           showRoleBadges: showRoleBadges,
           isArtist: isArtist,
@@ -551,6 +851,17 @@ class _IdentityContent extends StatelessWidget {
           nameColor: roles.foreground,
           handleColor: roles.foregroundMuted,
         ),
+        if ((roleLabel ?? '').trim().isNotEmpty && boardLayout) ...[
+          SizedBox(height: boardRoleGap),
+          Text(
+            roleLabel!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: KubusTextStyles.detailCaption.copyWith(
+              color: roles.foregroundMuted,
+            ),
+          ),
+        ],
         if (identityStatus != null) ...[
           const SizedBox(height: KubusSpacing.sm),
           identityStatus!,
