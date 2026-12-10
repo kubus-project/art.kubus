@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_map_tokens.dart';
+import 'marker_overlay_card_metrics.dart';
 
 class MapMarkerOverlayCardLayoutConfig {
   const MapMarkerOverlayCardLayoutConfig({
@@ -30,9 +31,8 @@ class MapOverlaySizing {
   const MapOverlaySizing._();
 
   static const double minCardWidth = KubusMapMetrics.markerOverlayCardMinWidth;
-  static const double maxCardWidth = KubusMapMetrics.markerOverlayCardMaxWidth;
-  static const double preferredCardWidth =
-      KubusMapMetrics.markerOverlayCardPreferredWidth;
+  static const double maxCardWidth = MarkerOverlayCardMetrics.boardWidth;
+  static const double preferredCardWidth = maxCardWidth;
   static const double minCardHeight = 280.0;
   static const double maxCardHeight = 500.0;
   static const double fixedCardHeight = 420.0;
@@ -95,8 +95,7 @@ class MapOverlaySizing {
     double? topChromePx,
   }) {
     final compact = constraints.maxWidth < 600;
-    final horizontalPadding =
-        isDesktop ? KubusSpacing.md : KubusSpacing.sm + KubusSpacing.xxs;
+    final horizontalPadding = isDesktop ? KubusSpacing.md : 21.0;
     final topPadding =
         topChromePx ?? (isDesktop ? KubusSpacing.md : defaultVerticalPadding);
     final bottomPadding = isDesktop ? KubusSpacing.md : defaultVerticalPadding;

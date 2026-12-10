@@ -46,6 +46,7 @@ class KubusMarkerOverlayCompositionRequest {
     required this.cardIsFullyVisible,
     required this.cameraReserved,
     required this.cameraDuration,
+    this.anchorPreference = MapMarkerOverlayAnchorPreference.above,
   });
 
   final int selectionToken;
@@ -65,6 +66,7 @@ class KubusMarkerOverlayCompositionRequest {
   final bool cardIsFullyVisible;
   final bool cameraReserved;
   final Duration cameraDuration;
+  final MapMarkerOverlayAnchorPreference anchorPreference;
 }
 
 @immutable
@@ -522,6 +524,7 @@ class KubusMapController {
       bottomChromePx: request.bottomChromePx,
       maxNudgePx: math.max(120.0, request.viewportSize.height * 0.75),
       verticalComposition: MapMarkerOverlayVerticalComposition.lowerThird,
+      anchorPreference: request.anchorPreference,
       layoutRevision: _markerOverlayLayoutRevision,
       expectedLayoutRevision: _markerOverlayLayoutRevision,
       lastCorrectedLayoutRevision: _lastCorrectedMarkerOverlayLayoutRevision,

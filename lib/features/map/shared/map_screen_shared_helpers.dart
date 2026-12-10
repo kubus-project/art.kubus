@@ -883,6 +883,7 @@ class KubusMarkerOverlayHelpers {
       availableHeight: maxCardHeight,
       isCompactWidth: isCompactWidth,
       textScale: textScale,
+      cardWidth: cardWidth,
     );
 
     // The composition already fits inside [maxCardHeight] whenever that is
@@ -1059,6 +1060,7 @@ class KubusMarkerOverlayHelpers {
     VoidCallback? onPreviousStacked,
     GestureDragEndCallback? onHorizontalDragEnd,
     required double maxCardHeight,
+    double offsetBlockExtent = 6,
     FocusNode? fallbackFocusNode,
     bool escapeCloses = false,
   }) {
@@ -1106,6 +1108,7 @@ class KubusMarkerOverlayHelpers {
       onSelectStackIndex: onSelectStackIndex,
       onHorizontalDragEnd: onHorizontalDragEnd,
       maxHeight: maxCardHeight,
+      offsetBlockExtent: offsetBlockExtent,
       fallbackFocusNode: fallbackFocusNode,
       onEscape: escapeCloses ? onClose : null,
     );
