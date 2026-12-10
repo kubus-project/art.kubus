@@ -1,18 +1,19 @@
-import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/widgets/common/kubus_atmosphere.dart';
+import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
+import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:art_kubus/widgets/profile/profile_cover_field.dart';
-import 'package:flutter/material.dart';
+import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/profile_fixtures.dart';
-import '../../support/verification_fixtures.dart';
 import '../../support/profile_screen_harness.dart';
+import '../../support/verification_fixtures.dart';
 
-Future<ProfileCoverField> _pumpOwnerCover(
+Future<void> _pumpOwnerProfile(
   WidgetTester tester, {
   bool userIsArtist = false,
   bool userIsInstitution = false,
   String? approvedRole,
+  String? coverImageUrl,
 }) async {
   await pumpProfileSurface(
     tester,
@@ -20,6 +21,7 @@ Future<ProfileCoverField> _pumpOwnerCover(
     user: ProfileFixtures.user(
       isArtist: userIsArtist,
       isInstitution: userIsInstitution,
+      coverImageUrl: coverImageUrl,
     ),
     accountVerification: approvedRole == null
         ? null
@@ -33,75 +35,62 @@ Future<ProfileCoverField> _pumpOwnerCover(
           ),
   );
   await tester.pump(const Duration(milliseconds: 600));
-  final finder = find.byType(ProfileCoverField);
-  expect(finder, findsOneWidget, reason: 'image-less owner cover');
-  return tester.widget<ProfileCoverField>(finder);
-}
-
-void _expectCoverRole(
-  WidgetTester tester,
-  ProfileCoverField cover, {
-  required bool isArtist,
-  required bool isInstitution,
-}) {
-  expect(cover.isArtist, isArtist, reason: 'cover artist role');
-  expect(cover.isInstitution, isInstitution, reason: 'cover institution role');
-
-  // The painted field carries the same role colour.
-  final roles = KubusColorRoles.of(
-    tester.element(find.byType(ProfileCoverField)),
-  );
-  final glyph = tester.widget<KubusGhostGlyph>(
-    find.descendant(
-      of: find.byKey(const ValueKey<String>('profile_cover_field')),
-      matching: find.byType(KubusGhostGlyph),
-    ),
-  );
-  expect(
-    glyph.color,
-    ProfileCoverField.accentFor(
-      roles,
-      isArtist: isArtist,
-      isInstitution: isInstitution,
-    ),
-  );
 }
 
 void main() {
-  group('mobile owner cover uses the resolved role', () {
-    testWidgets('ordinary account keeps the generic field', (tester) async {
-      final cover = await _pumpOwnerCover(tester);
-      _expectCoverRole(tester, cover, isArtist: false, isInstitution: false);
-    });
+  group(
+      'mobile owner identity uses the resolved role without a cover placeholder',
+      () {
+    for (final (label, userIsArtist, userIsInstitution, approvedRole) in const [
+      ('ordinary account', false, false, null),
+      ('artist flag on currentUser', true, false, null),
+      ('institution flag on currentUser', false, true, null),
+      (
+        'approved artist before currentUser synchronises',
+        false,
+        false,
+        'artist'
+      ),
+      (
+        'approved institution before currentUser synchronises',
+        false,
+        false,
+        'institution'
+      ),
+    ]) {
+      testWidgets(label, (tester) async {
+        await _pumpOwnerProfile(
+          tester,
+          userIsArtist: userIsArtist,
+          userIsInstitution: userIsInstitution,
+          approvedRole: approvedRole,
+        );
+        final identity = tester.widget<ProfileIdentityBlock>(
+          find.byType(ProfileIdentityBlock),
+        );
+        expect(identity.isArtist, userIsArtist || approvedRole == 'artist');
+        expect(identity.isInstitution,
+            userIsInstitution || approvedRole == 'institution');
+        expect(find.byType(ProfileCoverField), findsNothing);
+        expect(tester.getSize(find.byType(ProfileCoverMedia)).height, 0);
+      });
+    }
+  });
 
-    testWidgets('artist flag on currentUser', (tester) async {
-      final cover = await _pumpOwnerCover(tester, userIsArtist: true);
-      _expectCoverRole(tester, cover, isArtist: true, isInstitution: false);
-    });
-
-    testWidgets('institution flag on currentUser', (tester) async {
-      final cover = await _pumpOwnerCover(tester, userIsInstitution: true);
-      _expectCoverRole(tester, cover, isArtist: false, isInstitution: true);
-    });
-
-    testWidgets(
-        'approved artist review before currentUser.isArtist synchronises',
-        (tester) async {
-      final cover = await _pumpOwnerCover(
-        tester,
-        approvedRole: 'artist',
-      );
-      _expectCoverRole(tester, cover, isArtist: true, isInstitution: false);
-    });
-
-    testWidgets(
-        'approved institution review before currentUser.isInstitution '
-        'synchronises', (tester) async {
-      final cover = await _pumpOwnerCover(
-        tester,
-        approvedRole: 'institution',
-      );
-      _expectCoverRole(tester, cover, isArtist: false, isInstitution: true);
-    });
+  testWidgets('the authored cover is shown below the separate identity',
+      (tester) async {
+    const coverUrl = 'https://example.invalid/owner-cover.png';
+    await _pumpOwnerProfile(tester, coverImageUrl: coverUrl);
+    final hero = find.byType(ProfileIdentityHero);
+    final cover = find.byType(ProfileCoverMedia);
+    final image = tester.widget<KubusCachedImage>(find.descendant(
+      of: cover,
+      matching: find.byType(KubusCachedImage),
+    ));
+    expect(image.imageUrl, coverUrl);
+    expect(tester.getTopLeft(cover).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(hero).dy));
+    expect(tester.getSize(cover).height, greaterThan(0));
+    expect(find.byType(ProfileCoverField), findsNothing);
   });
 }
