@@ -296,6 +296,24 @@ void main() {
         );
         await tester.pump();
       }
+      final expectedFeedPost =
+          find.textContaining('The light finally reached the far wall');
+      for (var i = 0; i < 30 && expectedFeedPost.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump();
+      }
+      // Avoid a secondary binding invariant failure if the bounded feed wait
+      // fails: this global must be reset before throwing the useful assertion.
+      debugNetworkImageHttpClientProvider = previousImageClient;
+      expect(
+        expectedFeedPost,
+        findsOneWidget,
+        reason: 'the seeded Community post must render before feed capture',
+      );
+      debugNetworkImageHttpClientProvider =
+          () => imageFixture.createHttpClient(null);
       final mediaItems = find.byType(CommunityPostMediaCarousel);
       final caption = find.textContaining('The light finally reached').first;
       if (mediaItems.evaluate().isNotEmpty && caption.evaluate().isNotEmpty) {
