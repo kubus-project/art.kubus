@@ -15163,6 +15163,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get eventDataAdaptation => 'Adapted to event facts.';
+
+  @override
   String eventDetailOfficialSource(String source) {
     return 'Official source · $source';
   }

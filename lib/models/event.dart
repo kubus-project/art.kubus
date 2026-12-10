@@ -173,22 +173,55 @@ Uri? _externalUri(Object? value) {
 }
 
 class EventSourceAttribution {
-  const EventSourceAttribution({this.label, this.sourceUrl});
+  const EventSourceAttribution({
+    this.label,
+    this.sourceUrl,
+    this.license,
+    this.licenseUrl,
+    this.datasetUrl,
+    this.adaptation,
+  });
 
   final String? label;
   final Uri? sourceUrl;
+  final String? license;
+  final Uri? licenseUrl;
+  final Uri? datasetUrl;
+  final String? adaptation;
+
+  bool get adaptedToEventFacts => adaptation == 'Adapted to event facts';
 
   static EventSourceAttribution? fromJson(Object? value) {
     if (value is! Map) return null;
     final label = _optionalText(value['label']);
-    final url = _externalUri(value['sourceUrl']);
-    if (label == null && url == null) return null;
-    return EventSourceAttribution(label: label, sourceUrl: url);
+    final sourceUrl = _externalUri(value['sourceUrl']);
+    final license = _optionalText(value['license']);
+    final licenseUrl = _externalUri(value['licenseUrl']);
+    final datasetUrl = _externalUri(value['datasetUrl']);
+    final adaptation = _optionalText(value['adaptation']);
+    if (label == null &&
+        sourceUrl == null &&
+        license == null &&
+        datasetUrl == null) {
+      return null;
+    }
+    return EventSourceAttribution(
+      label: label,
+      sourceUrl: sourceUrl,
+      license: license,
+      licenseUrl: licenseUrl,
+      datasetUrl: datasetUrl,
+      adaptation: adaptation,
+    );
   }
 
   Map<String, dynamic> toJson() => {
         if (label != null) 'label': label,
         if (sourceUrl != null) 'sourceUrl': sourceUrl.toString(),
+        if (license != null) 'license': license,
+        if (licenseUrl != null) 'licenseUrl': licenseUrl.toString(),
+        if (datasetUrl != null) 'datasetUrl': datasetUrl.toString(),
+        if (adaptation != null) 'adaptation': adaptation,
       };
 }
 

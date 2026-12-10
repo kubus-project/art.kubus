@@ -384,6 +384,10 @@ void main() {
                 'sourceAttribution': {
                   'label': 'Museum programme',
                   'sourceUrl': _sourceUrl,
+                  'datasetUrl': 'https://museum.example/dataset',
+                  'license': 'CC BY 4.0',
+                  'licenseUrl': 'https://museum.example/terms',
+                  'adaptation': 'Adapted to event facts',
                 },
               },
             },
@@ -525,6 +529,10 @@ void main() {
     expect(find.text('Preverjeno prizorišče · Test Museum'), findsOneWidget);
     expect(find.text(_credit), findsOneWidget);
     expect(find.text('ODbL-1.0'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Museum programme'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'CC BY 4.0'), findsOneWidget);
+    expect(
+        find.text('Podatki so prirejeni za prikaz dogodka.'), findsOneWidget);
     expect(
       find.ancestor(
         of: source,
@@ -547,8 +555,20 @@ void main() {
     await tester.ensureVisible(source);
     await tester.tap(source);
     await tester.pump();
-    expect(launcher.launches,
-        [(_sourceUrl, PreferredLaunchMode.externalApplication)]);
+    for (final label in ['Museum programme', 'CC BY 4.0']) {
+      final link = find.widgetWithText(TextButton, label);
+      await tester.ensureVisible(link);
+      await tester.tap(link);
+      await tester.pump();
+    }
+    expect(launcher.launches, [
+      (_sourceUrl, PreferredLaunchMode.externalApplication),
+      (
+        'https://museum.example/dataset',
+        PreferredLaunchMode.externalApplication
+      ),
+      ('https://museum.example/terms', PreferredLaunchMode.externalApplication),
+    ]);
     await tester.tap(find.byTooltip(l10n.commonBack));
     await tester.pumpAndSettle();
     for (var frame = 0;

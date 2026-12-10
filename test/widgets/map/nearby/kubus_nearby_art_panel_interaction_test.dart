@@ -49,7 +49,14 @@ void main() {
           {
             'id': 'b6efce55-ed20-494a-a40f-67cbe051c8c8',
             'type': 'event',
-            'title': 'Event'
+            'title': 'Event',
+            'sourceAttribution': {
+              'label': 'Linz open data',
+              'datasetUrl': 'https://data.example/dataset',
+              'license': 'CC BY 4.0',
+              'licenseUrl': 'https://data.example/terms',
+              'adaptation': 'Adapted to event facts',
+            },
           },
           {'id': exhibitionId, 'type': 'exhibition', 'title': 'Exhibition'},
         ],
@@ -73,6 +80,9 @@ void main() {
       expect(find.text('Exhibitions'), findsOneWidget);
       expect(find.text('Exhibition'), findsOneWidget);
       expect(find.text('Event'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Linz open data'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'CC BY 4.0'), findsOneWidget);
+      expect(find.text('Adapted to event facts.'), findsOneWidget);
       expect(tester.getTopLeft(find.text('Exhibitions')).dy,
           lessThan(tester.getTopLeft(find.text('Events')).dy));
       await tester.tap(find.text('Exhibition'));

@@ -6409,6 +6409,7 @@
     "description": "Reported schedule state of an event. Unspecified states have no label.",
     "placeholders": { "status": { "type": "String" } }
   },
+  "eventDataAdaptation": "Adapted to event facts.",
   "eventDetailOfficialSource": "Official source · {source}",
   "@eventDetailOfficialSource": {
     "placeholders": {

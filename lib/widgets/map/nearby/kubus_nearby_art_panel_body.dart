@@ -9,6 +9,7 @@ import '../../../models/public_venue_projection.dart';
 import '../../../utils/app_color_utils.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
+import '../../common/programme_source_credit.dart';
 import 'kubus_nearby_art_panel_header.dart';
 import 'kubus_nearby_art_panel_items.dart';
 import 'kubus_nearby_art_panel_states.dart';
@@ -312,8 +313,14 @@ class _ProgrammeRow extends StatelessWidget {
             ? Icons.museum_outlined
             : Icons.event_outlined),
         title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle:
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
             Text(venue.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ProgrammeSourceCredit(credit: item.sourceAttribution),
+          ],
+        ),
         onTap: () => onTap(venue, item),
       );
 }
