@@ -131,9 +131,14 @@ void main() {
         await tester.pump();
         expect(profileApi.requests, 1);
         profileApi.hydration.complete();
-        await tester.pump();
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 350));
+        // The replacement is visible before Navigator disposes the outgoing
+        // loading route. Let the real transition finish in the test clock.
+        final loadingFinder = find.byType(PostAuthLoadingScreen);
+        for (var frame = 0;
+            frame < 40 && loadingFinder.evaluate().isNotEmpty;
+            frame++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
 
         final onboardingFinder = find.byType(OnboardingFlowScreen);
         final onboarding =
@@ -143,7 +148,7 @@ void main() {
         expect(onboarding.completionRoute, route);
         expect(onboarding.completionArguments, {'return': 'synthetic'});
         expect(onboarding.requiresWalletSetup, isFalse);
-        expect(find.byType(PostAuthLoadingScreen), findsNothing);
+        expect(loadingFinder, findsNothing);
         final profile =
             tester.element(onboardingFinder).read<ProfileProvider>();
         expect(profile.isSignedIn, isTrue);
