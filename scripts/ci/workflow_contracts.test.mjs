@@ -34,6 +34,20 @@ import {
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const workflow = (name) => readFileSync(resolve(repositoryRoot, '.github/workflows', name), 'utf8');
 
+test('store owner profiles use the account-filtered posts path', () => {
+  for (const file of ['lib/screens/community/profile_screen.dart',
+    'lib/screens/desktop/community/desktop_profile_screen.dart']) {
+    const source = readFileSync(resolve(repositoryRoot, file), 'utf8');
+    assert.match(source, /CommunityService\.loadAccountPosts\(accountId\)/, file);
+  }
+});
+
+test('chat auth binding reads wallet identity only when Web3 is enabled', () => {
+  const source = readFileSync(resolve(repositoryRoot, 'lib/providers/chat_provider_lifecycle_helpers.dart'), 'utf8');
+  const bind = source.slice(source.indexOf('void _chatProviderBindAuthContext('));
+  assert.match(bind, /if \(AppConfig\.web3Enabled\) \{\s+final profileWallet/);
+});
+
 test('named auth routes and sign-in handoff keep wallet-free capability scopes in store builds', () => {
   const main = readFileSync(resolve(repositoryRoot, 'lib/main.dart'), 'utf8');
   const signInRoute = main.slice(main.indexOf("'/sign-in': (context)"), main.indexOf("'/register': (context)"));
