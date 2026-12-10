@@ -253,60 +253,71 @@ class _ProfileScreenState extends State<ProfileScreen>
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1200),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          height: isLarge && !isEmbeddedSubScreen
-                              ? DetailSpacing.xxl + KubusSpacing.sm
-                              : DetailSpacing.xl,
-                        ),
-                        if (!isEmbeddedSubScreen && !isLarge) ...[
-                          _buildHeader(),
+                    child: LayoutBuilder(builder: (context, constraints) {
+                      // Leave a reading column between the portrait and
+                      // recognition rails before moving content onto the board.
+                      final useDesktopBoard =
+                          isLarge && constraints.maxWidth >= 960;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            height: useDesktopBoard && !isEmbeddedSubScreen
+                                ? DetailSpacing.xxl + KubusSpacing.sm
+                                : DetailSpacing.xl,
+                          ),
+                          if (!isEmbeddedSubScreen && !useDesktopBoard) ...[
+                            _buildHeader(),
+                            const SizedBox(height: DetailSpacing.xl),
+                          ],
+                          _buildProfileCard(themeProvider, profileProvider,
+                              isArtist, isInstitution,
+                              isEmbeddedSubScreen: isEmbeddedSubScreen,
+                              useDesktopBoard: useDesktopBoard),
+                          const SizedBox(height: DetailSpacing.xl),
+                          if (useDesktopBoard) ...[
+                            ..._ownerTools(themeProvider,
+                                isArtist: isArtist,
+                                isInstitution: isInstitution),
+                          ] else if (GalleryHostScope.maybeOf(context)
+                                  ?.published
+                                  ?.automatic ==
+                              false) ...[
+                            ...composeProfileSections<Widget>(
+                              order: gallerySectionOrder(
+                                      context, ownerProfileSections)
+                                  .where(
+                                (section) =>
+                                    section != ProfileSection.identity &&
+                                    section != ProfileSection.ownerTools,
+                              ),
+                              gap: (_, __) =>
+                                  const SizedBox(height: DetailSpacing.lg),
+                              build: (section) => section ==
+                                      ProfileSection.stats
+                                  ? [
+                                      _buildStatsCards(
+                                          themeProvider, profileProvider, false)
+                                    ]
+                                  : _contentSectionWidgets(
+                                      section, themeProvider,
+                                      isArtist: isArtist,
+                                      isInstitution: isInstitution),
+                            ),
+                            ..._ownerTools(themeProvider,
+                                isArtist: isArtist,
+                                isInstitution: isInstitution),
+                          ] else
+                            _buildSingleColumnContent(
+                              themeProvider: themeProvider,
+                              profileProvider: profileProvider,
+                              isArtist: isArtist,
+                              isInstitution: isInstitution,
+                            ),
                           const SizedBox(height: DetailSpacing.xl),
                         ],
-                        _buildProfileCard(themeProvider, profileProvider,
-                            isArtist, isInstitution,
-                            isEmbeddedSubScreen: isEmbeddedSubScreen),
-                        const SizedBox(height: DetailSpacing.xl),
-                        if (isLarge) ...[
-                          ..._ownerTools(themeProvider,
-                              isArtist: isArtist, isInstitution: isInstitution),
-                        ] else if (GalleryHostScope.maybeOf(context)
-                                ?.published
-                                ?.automatic ==
-                            false) ...[
-                          ...composeProfileSections<Widget>(
-                            order: gallerySectionOrder(
-                                    context, ownerProfileSections)
-                                .where(
-                              (section) =>
-                                  section != ProfileSection.identity &&
-                                  section != ProfileSection.ownerTools,
-                            ),
-                            gap: (_, __) =>
-                                const SizedBox(height: DetailSpacing.lg),
-                            build: (section) => section == ProfileSection.stats
-                                ? [
-                                    _buildStatsCards(
-                                        themeProvider, profileProvider, false)
-                                  ]
-                                : _contentSectionWidgets(section, themeProvider,
-                                    isArtist: isArtist,
-                                    isInstitution: isInstitution),
-                          ),
-                          ..._ownerTools(themeProvider,
-                              isArtist: isArtist, isInstitution: isInstitution),
-                        ] else
-                          _buildSingleColumnContent(
-                            themeProvider: themeProvider,
-                            profileProvider: profileProvider,
-                            isArtist: isArtist,
-                            isInstitution: isInstitution,
-                          ),
-                        const SizedBox(height: DetailSpacing.xl),
-                      ],
-                    ),
+                      );
+                    }),
                   ),
                 ),
               ),
@@ -338,6 +349,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     ThemeProvider themeProvider, {
     required bool isArtist,
     required bool isInstitution,
+    bool boardPortfolio = false,
   }) {
     const gap = SizedBox(height: DetailSpacing.lg);
     switch (section) {
@@ -346,7 +358,10 @@ class _ProfileScreenState extends State<ProfileScreen>
         // profile content, so show their bands to any owner when populated.
         return [
           if (isArtist) ...[
-            GalleryPanel(fallback: _buildArtistPortfolioSection(themeProvider)),
+            GalleryPanel(
+              fallback:
+                  _buildArtistPortfolioSection(boardLayout: boardPortfolio),
+            ),
             if (_artistDocumentedArtworks.isNotEmpty) ...[
               gap,
               _buildArtistDocumentedSection(),
@@ -362,7 +377,9 @@ class _ProfileScreenState extends State<ProfileScreen>
           ] else if (_hasPublicWork) ...[
             if (_artistArtworks.isNotEmpty || _artistAuthorshipUnavailable)
               GalleryPanel(
-                  fallback: _buildArtistPortfolioSection(themeProvider)),
+                fallback:
+                    _buildArtistPortfolioSection(boardLayout: boardPortfolio),
+              ),
             if (_artistDocumentedArtworks.isNotEmpty) ...[
               if (_artistArtworks.isNotEmpty) gap,
               _buildArtistDocumentedSection(),
@@ -399,6 +416,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     ThemeProvider themeProvider, {
     required bool isArtist,
     required bool isInstitution,
+    bool boardPortfolio = false,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -410,6 +428,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           themeProvider,
           isArtist: isArtist,
           isInstitution: isInstitution,
+          boardPortfolio: boardPortfolio,
         ),
       ),
     );
@@ -422,7 +441,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           section != ProfileSection.identity && section != ProfileSection.stats)
       .toList(growable: false);
 
-  /// Single column for narrower screens (<1200px), same order.
+  /// Single column when the owner board does not fit, in canonical order.
   Widget _buildSingleColumnContent({
     required ThemeProvider themeProvider,
     required ProfileProvider profileProvider,
@@ -780,8 +799,8 @@ class _ProfileScreenState extends State<ProfileScreen>
     bool isArtist,
     bool isInstitution, {
     required bool isEmbeddedSubScreen,
+    required bool useDesktopBoard,
   }) {
-    final isLarge = MediaQuery.sizeOf(context).width >= 1200;
     final user = profileProvider.currentUser;
     final web3Provider = Provider.of<Web3Provider>(context);
     final l10n = AppLocalizations.of(context)!;
@@ -810,11 +829,12 @@ class _ProfileScreenState extends State<ProfileScreen>
           avatarRadius: avatarRadius,
           boardLayout: true,
           desktopIdentityGap: 171,
-          desktopBoardComposition: isLarge,
+          desktopBoardComposition: useDesktopBoard,
           desktopBoardRowGap: 29,
-          desktopBoardHeaderActions:
-              isLarge && !isEmbeddedSubScreen ? _buildUtilityActions() : null,
-          desktopBoardContent: isLarge
+          desktopBoardHeaderActions: useDesktopBoard && !isEmbeddedSubScreen
+              ? _buildUtilityActions()
+              : null,
+          desktopBoardContent: useDesktopBoard
               ? _buildBoardSections(
                   themeProvider: themeProvider,
                   isArtist: isArtist,
@@ -868,22 +888,28 @@ class _ProfileScreenState extends State<ProfileScreen>
               const SizedBox(height: 65),
               ProfileIdentityStatsSummary(
                 items: [
-                  (
-                    value: profileProvider.formattedPostsCount,
-                    label: l10n.userProfilePostsStatLabel
-                  ),
-                  (
+                  ProfileIdentityStat(
+                      value: profileProvider.formattedPostsCount,
+                      label: l10n.userProfilePostsStatLabel),
+                  ProfileIdentityStat(
                     value: profileProvider.formattedFollowersCount,
-                    label: l10n.userProfileFollowersStatLabel
+                    label: l10n.userProfileFollowersStatLabel,
+                    onTap: useDesktopBoard
+                        ? () => ProfileScreenMethods.showFollowers(context,
+                            walletAddress: wallet)
+                        : null,
                   ),
-                  (
+                  ProfileIdentityStat(
                     value: profileProvider.formattedFollowingCount,
-                    label: l10n.userProfileFollowingStatLabel
+                    label: l10n.userProfileFollowingStatLabel,
+                    onTap: useDesktopBoard
+                        ? () => ProfileScreenMethods.showFollowing(context,
+                            walletAddress: wallet)
+                        : null,
                   ),
-                  (
-                    value: profileProvider.formattedArtworksCount,
-                    label: l10n.userProfileArtworksTitle
-                  ),
+                  ProfileIdentityStat(
+                      value: profileProvider.formattedArtworksCount,
+                      label: l10n.userProfileArtworksTitle),
                 ],
               ),
               if (user?.username.isNotEmpty == true) ...[
@@ -912,6 +938,11 @@ class _ProfileScreenState extends State<ProfileScreen>
             onEdit: _editProfile,
           ),
         ),
+        if (!useDesktopBoard && coverImageUrl?.isNotEmpty == true) ...[
+          const SizedBox(height: DetailSpacing.lg),
+          ProfileCoverMedia(
+              imageUrl: coverImageUrl, semanticLabel: displayName),
+        ],
       ],
     );
   }
@@ -935,6 +966,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           themeProvider,
           isArtist: isArtist,
           isInstitution: isInstitution,
+          boardPortfolio: true,
         ),
         const SizedBox(height: DetailSpacing.lg),
         Row(
@@ -1033,7 +1065,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
-  Widget _buildArtistPortfolioSection(ThemeProvider themeProvider) {
+  Widget _buildArtistPortfolioSection({required bool boardLayout}) {
     final l10n = AppLocalizations.of(context)!;
     final profileProvider = context.read<ProfileProvider>();
     final profile = profileProvider.currentUser;
@@ -1046,7 +1078,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (MediaQuery.sizeOf(context).width < 1200)
+        if (!boardLayout)
           DesktopSectionHeader(
             title: l10n.desktopProfilePortfolioTitle,
             subtitle: l10n.desktopProfilePortfolioSubtitle,
@@ -1065,8 +1097,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           )
         else
           const SizedBox(height: 48),
-        if (MediaQuery.sizeOf(context).width < 1200)
-          const SizedBox(height: DetailSpacing.md),
+        if (!boardLayout) const SizedBox(height: DetailSpacing.md),
         if (_artistDataLoading && !_artistDataLoaded)
           DesktopCard(
             child: Container(
@@ -1095,7 +1126,7 @@ class _ProfileScreenState extends State<ProfileScreen>
             title: l10n.artistGalleryEmptyTitle,
             description: l10n.profileArtistArtworksEmptyLabel,
           )
-        else if (MediaQuery.sizeOf(context).width >= 1200)
+        else if (boardLayout)
           SizedBox(
             height: 320,
             child: Row(
@@ -1130,8 +1161,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                   _buildArtworkShowcaseCard(_artistArtworks[index]),
             ),
           ),
-        if (MediaQuery.sizeOf(context).width >= 1200 &&
-            _artistArtworks.isNotEmpty)
+        if (boardLayout && _artistArtworks.isNotEmpty)
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(

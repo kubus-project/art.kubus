@@ -487,19 +487,19 @@ class _ProfileScreenState extends State<ProfileScreen>
               boardLayout: true,
               summary: ProfileIdentityStatsSummary(
                 items: [
-                  (
+                  ProfileIdentityStat(
                     value: profileProvider.formattedArtworksCount,
                     label: l10n.userProfileArtworksTitle,
                   ),
-                  (
+                  ProfileIdentityStat(
                     value: profileProvider.formattedPostsCount,
                     label: l10n.userProfilePostsStatLabel,
                   ),
-                  (
+                  ProfileIdentityStat(
                     value: profileProvider.formattedFollowersCount,
                     label: l10n.userProfileFollowersStatLabel,
                   ),
-                  (
+                  ProfileIdentityStat(
                     value: profileProvider.formattedFollowingCount,
                     label: l10n.userProfileFollowingStatLabel,
                   ),

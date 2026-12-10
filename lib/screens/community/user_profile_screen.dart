@@ -761,19 +761,19 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           boardLayout: true,
           summary: ProfileIdentityStatsSummary(
             items: [
-              (
+              ProfileIdentityStat(
                 value: artworksCount,
                 label: l10n.userProfileArtworksTitle,
               ),
-              (
+              ProfileIdentityStat(
                 value: _formatCount(user!.postsCount),
                 label: l10n.userProfilePostsStatLabel,
               ),
-              (
+              ProfileIdentityStat(
                 value: _formatCount(user!.followersCount),
                 label: l10n.userProfileFollowersStatLabel,
               ),
-              (
+              ProfileIdentityStat(
                 value: _formatCount(user!.followingCount),
                 label: l10n.userProfileFollowingStatLabel,
               ),
