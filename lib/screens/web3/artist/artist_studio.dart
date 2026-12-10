@@ -157,6 +157,19 @@ class _ArtistStudioState extends State<ArtistStudio> {
     final walletAddress = _resolveWalletAddress(listen: true);
     final phoneComposition =
         (MediaQuery.maybeOf(context)?.size.width ?? double.infinity) < 760;
+    final header = Column(
+      children: [
+        if (!widget.desktopGalleryComposition)
+          _buildStudioHeader(
+            canSelfServeArtistPromotion: canSelfServeArtistPromotion,
+            phoneComposition: phoneComposition,
+          ),
+        if (widget.showVerificationCard && !isApprovedArtist)
+          const ArtistVerificationPanel(),
+        _buildNavigationTabs(isApprovedArtist,
+            phoneComposition: phoneComposition),
+      ],
+    );
     final pages = <Widget>[
       ArtistPortfolioScreen(
         walletAddress: walletAddress,
@@ -175,9 +188,16 @@ class _ArtistStudioState extends State<ArtistStudio> {
         onOpenExhibitionCreator: widget.onOpenExhibitionCreator,
       ),
       if (exhibitionsEnabled)
-        const ExhibitionListScreen(embedded: true, canCreate: true),
+        ExhibitionListScreen(embedded: true, leadingHeader: header),
       const ArtistAnalytics(),
     ];
+    final page = isApprovedArtist
+        ? pages[_selectedIndex]
+        : _buildLockedContent(
+            reviewPending:
+                verification.artistStatus == ArtistVerificationStatus.pending,
+            unavailable: verification.isUnavailable,
+          );
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -242,37 +262,14 @@ class _ArtistStudioState extends State<ArtistStudio> {
                 ),
               ],
             ),
-      body: NestedScrollView(
-        controller: _studioScrollController,
-        headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
-          return [
-            SliverToBoxAdapter(
-              child: Column(
-                children: [
-                  if (!widget.desktopGalleryComposition)
-                    _buildStudioHeader(
-                      canSelfServeArtistPromotion: canSelfServeArtistPromotion,
-                      phoneComposition: phoneComposition,
-                    ),
-                  if (widget.showVerificationCard && !isApprovedArtist)
-                    const ArtistVerificationPanel(),
-                  _buildNavigationTabs(
-                    isApprovedArtist,
-                    phoneComposition: phoneComposition,
-                  ),
-                ],
-              ),
+      body: page is ExhibitionListScreen
+          ? page
+          : NestedScrollView(
+              controller: _studioScrollController,
+              headerSliverBuilder: (_, __) =>
+                  [SliverToBoxAdapter(child: header)],
+              body: page,
             ),
-          ];
-        },
-        body: isApprovedArtist
-            ? pages[_selectedIndex]
-            : _buildLockedContent(
-                reviewPending: verification.artistStatus ==
-                    ArtistVerificationStatus.pending,
-                unavailable: verification.isUnavailable,
-              ),
-      ),
     );
   }
 
