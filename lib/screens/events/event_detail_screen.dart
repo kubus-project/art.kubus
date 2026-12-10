@@ -15,6 +15,7 @@ import '../../config/config.dart';
 import '../../models/exhibition.dart';
 import '../../models/event.dart';
 import '../../models/institution.dart';
+import '../../models/public_venue_projection.dart';
 import '../../models/promotion.dart';
 import '../../providers/events_provider.dart';
 import '../../providers/exhibitions_provider.dart';
@@ -26,7 +27,7 @@ import '../../services/public_entity_load_outcome.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../screens/collab/invites_inbox_screen.dart';
 import '../../services/backend_api_service.dart'
-    show BackendApiRequestException;
+    show BackendApiRequestException, BackendApiService;
 import '../../services/share/share_service.dart';
 import '../../services/event_calendar_export.dart';
 import '../../services/share/share_types.dart';
@@ -43,6 +44,7 @@ import '../../widgets/collaboration_panel.dart';
 import '../../widgets/promotion/promotion_builder_sheet.dart';
 import '../../widgets/common/kubus_reading_surface.dart';
 import '../../widgets/detail/detail_shell_components.dart';
+import '../../widgets/detail/public_venue_map_action.dart';
 import '../../widgets/detail/subject_action_group.dart';
 import '../../widgets/detail/poap_detail_card.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
@@ -71,6 +73,8 @@ class EventDetailScreen extends StatefulWidget {
 
 class _EventDetailScreenState extends State<EventDetailScreen> {
   final _secondaryActionsKey = GlobalKey();
+  final Map<String, Future<PublicVenueProjection?>> _venueProjectionFutures =
+      {};
 
   /// Set once the event fetch has settled without an event. Only a 404 or 410
   /// is reported as removed; any other failure, and an empty result, is a
@@ -88,6 +92,19 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       ActivationPromptProvider.recordEntityViewFor(context);
       unawaited(_load());
     });
+  }
+
+  Future<PublicVenueProjection?>? _venueProjectionForEvent(KubusEvent event) {
+    final id = event.hasVerifiedVenue
+        ? event.locationProvenance?.institutionId ?? event.venue?.id
+        : event.venue?.id;
+    if (id == null || !InstitutionNavigation.looksLikeInstitutionRecordId(id)) {
+      return null;
+    }
+    return _venueProjectionFutures.putIfAbsent(
+      id,
+      () => BackendApiService().getPublicVenueProjection(id),
+    );
   }
 
   Future<void> _load() async {
@@ -518,7 +535,18 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                     event.lat! <= 90 &&
                     event.lng! >= -180 &&
                     event.lng! <= 180;
-                final mapAction = hasValidCoordinates
+                final rawInstitutionId = event.hasVerifiedVenue
+                    ? event.locationProvenance?.institutionId ?? event.venue?.id
+                    : event.venue?.id;
+                final linkedInstitutionId = rawInstitutionId != null &&
+                        InstitutionNavigation.looksLikeInstitutionRecordId(
+                          rawInstitutionId,
+                        )
+                    ? rawInstitutionId
+                    : null;
+                final mapAction = event.hasVerifiedVenue &&
+                        hasValidCoordinates &&
+                        linkedInstitutionId == null
                     ? DetailSecondaryAction(
                         icon: Icons.map_outlined,
                         label: l10n.commonOpenOnMap,
@@ -630,6 +658,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 );
                 final details = _EventDetailsCard(
                   event: event,
+                  venueProjection: _venueProjectionForEvent(event),
                   exhibitionsCount: exhibitions.length,
                   showPublicationStatus: canManage && !isCanonicalPublicEntry,
                   publicEntry: isPublicEditorialEntry,
@@ -754,6 +783,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 class _EventDetailsCard extends StatelessWidget {
   const _EventDetailsCard({
     required this.event,
+    this.venueProjection,
     required this.exhibitionsCount,
     required this.showPublicationStatus,
     this.publicEntry = false,
@@ -763,6 +793,7 @@ class _EventDetailsCard extends StatelessWidget {
   });
 
   final KubusEvent event;
+  final Future<PublicVenueProjection?>? venueProjection;
   final int exhibitionsCount;
   final bool showPublicationStatus;
   final bool publicEntry;
@@ -859,7 +890,10 @@ class _EventDetailsCard extends StatelessWidget {
             key: const ValueKey<String>('public-event-cover'),
             child: AspectRatio(
               aspectRatio: publicDesktopLayout ? 0.6 : 0.93,
-              child: const ProgrammeCoverFallback(),
+              child: ProgrammeCoverFallback(
+                kind: ProgrammeCoverKind.event,
+                wide: publicDesktopLayout,
+              ),
             ),
           );
 
@@ -969,7 +1003,9 @@ class _EventDetailsCard extends StatelessWidget {
             ),
           ),
         ],
-        if (location.isNotEmpty || mapAction != null) ...[
+        if (location.isNotEmpty ||
+            mapAction != null ||
+            institutionId != null) ...[
           const SizedBox(height: DetailSpacing.md),
           _PublicEventPlaceRow(
             name: placeName.isEmpty ? location : placeName,
@@ -977,6 +1013,8 @@ class _EventDetailsCard extends StatelessWidget {
             verified: event.hasVerifiedVenue,
             mapAction: mapAction,
             institutionId: institutionId,
+            projection: venueProjection,
+            itemId: event.id,
           ),
         ],
       ],
@@ -1235,6 +1273,8 @@ class _PublicEventPlaceRow extends StatelessWidget {
     required this.address,
     required this.verified,
     this.institutionId,
+    this.projection,
+    required this.itemId,
     this.mapAction,
   });
 
@@ -1242,6 +1282,8 @@ class _PublicEventPlaceRow extends StatelessWidget {
   final String address;
   final bool verified;
   final String? institutionId;
+  final Future<PublicVenueProjection?>? projection;
+  final String itemId;
   final DetailSecondaryAction? mapAction;
 
   @override
@@ -1290,6 +1332,14 @@ class _PublicEventPlaceRow extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     minimumSize: const Size(44, 44),
                   ),
+                ),
+              if (institutionId != null && projection != null)
+                PublicVenueMapAction(
+                  institutionId: institutionId!,
+                  itemId: itemId,
+                  itemType: 'event',
+                  label: l10n.commonOpenOnMap,
+                  projection: projection!,
                 ),
             ],
           ),

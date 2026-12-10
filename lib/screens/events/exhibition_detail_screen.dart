@@ -17,6 +17,7 @@ import 'package:art_kubus/widgets/glass_components.dart';
 
 import '../../models/event.dart';
 import '../../models/exhibition.dart';
+import '../../models/public_venue_projection.dart';
 import '../../models/promotion.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/attendance_provider.dart';
@@ -29,7 +30,7 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../screens/collab/invites_inbox_screen.dart';
 import '../../screens/desktop/desktop_shell.dart';
 import '../../services/backend_api_service.dart'
-    show BackendApiRequestException;
+    show BackendApiRequestException, BackendApiService;
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../services/contextual_auth_gate.dart';
@@ -45,6 +46,7 @@ import '../../utils/kubus_color_roles.dart';
 import '../../widgets/collaboration_panel.dart';
 import '../../widgets/common/kubus_reading_surface.dart';
 import '../../widgets/detail/detail_shell_components.dart';
+import '../../widgets/detail/public_venue_map_action.dart';
 import '../../widgets/detail/subject_action_group.dart';
 import '../../widgets/detail/poap_detail_card.dart';
 import '../../utils/artwork_navigation.dart';
@@ -88,6 +90,8 @@ class ExhibitionDetailScreen extends StatefulWidget {
 }
 
 class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
+  final Map<String, Future<PublicVenueProjection?>> _venueProjectionFutures =
+      {};
   String? _prefetchedAttendanceMarkerId;
   bool _isClaimingPoap = false;
   bool _scanProofExchangeAttempted = false;
@@ -120,6 +124,19 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
       ActivationPromptProvider.recordEntityViewFor(context);
       unawaited(_load());
     });
+  }
+
+  Future<PublicVenueProjection?>? _venueProjectionForExhibition(
+    Exhibition exhibition,
+  ) {
+    final id = exhibition.venueInstitutionId;
+    if (id == null || !InstitutionNavigation.looksLikeInstitutionRecordId(id)) {
+      return null;
+    }
+    return _venueProjectionFutures.putIfAbsent(
+      id,
+      () => BackendApiService().getPublicVenueProjection(id),
+    );
   }
 
   Future<void> _load() async {
@@ -1114,6 +1131,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
                   children: [
                     _ExhibitionDetailsCard(
                       exhibition: ex,
+                      venueProjection: _venueProjectionForExhibition(ex),
                       poap: poap,
                       isSignedIn: isSignedIn,
                       isClaimingPoap: _isClaimingPoap,
@@ -1359,6 +1377,7 @@ class _LinkedArtworksListState extends State<_LinkedArtworksList> {
 class _ExhibitionDetailsCard extends StatelessWidget {
   const _ExhibitionDetailsCard({
     required this.exhibition,
+    this.venueProjection,
     required this.poap,
     required this.isSignedIn,
     required this.isClaimingPoap,
@@ -1372,6 +1391,7 @@ class _ExhibitionDetailsCard extends StatelessWidget {
   });
 
   final Exhibition exhibition;
+  final Future<PublicVenueProjection?>? venueProjection;
   final ExhibitionPoapStatus? poap;
   final bool isSignedIn;
   final bool isClaimingPoap;
@@ -1414,7 +1434,8 @@ class _ExhibitionDetailsCard extends StatelessWidget {
     final dateRange = dateValues.isEmpty ? null : dateValues.join(' \u2192 ');
     final sourceUrl = exhibition.sourceAttribution?.sourceUrl;
     final sourceLabel = exhibition.sourceAttribution?.label ?? sourceUrl?.host;
-
+    final mapProjection = venueProjection;
+    final mapInstitutionId = exhibition.venueInstitutionId;
     final location = (exhibition.locationName ?? '').trim().isNotEmpty
         ? exhibition.locationName!.trim()
         : null;
@@ -1606,6 +1627,14 @@ class _ExhibitionDetailsCard extends StatelessWidget {
             ),
           ),
         ],
+        if (mapProjection != null && mapInstitutionId != null)
+          PublicVenueMapAction(
+            institutionId: mapInstitutionId,
+            itemId: exhibition.id,
+            itemType: 'exhibition',
+            label: l10n.commonOpenOnMap,
+            projection: mapProjection,
+          ),
         const SizedBox(height: DetailSpacing.lg),
         DetailContextCluster(
           items: [
@@ -1820,8 +1849,14 @@ class _ExhibitionCoverFrame extends StatelessWidget {
           child: KubusCachedImage(
             imageUrl: url,
             fit: BoxFit.cover,
-            placeholderBuilder: (_) => const ProgrammeCoverFallback(),
-            errorBuilder: (_, __, ___) => const ProgrammeCoverFallback(),
+            placeholderBuilder: (_) => ProgrammeCoverFallback(
+              kind: ProgrammeCoverKind.exhibition,
+              wide: portrait,
+            ),
+            errorBuilder: (_, __, ___) => ProgrammeCoverFallback(
+              kind: ProgrammeCoverKind.exhibition,
+              wide: portrait,
+            ),
           ),
         ),
       ),
@@ -1844,7 +1879,10 @@ class _ExhibitionCoverFallback extends StatelessWidget {
           borderRadius: BorderRadius.circular(KubusRadius.sm),
           child: AspectRatio(
             aspectRatio: portrait ? 0.73 : 16 / 9,
-            child: const ProgrammeCoverFallback(),
+            child: ProgrammeCoverFallback(
+              kind: ProgrammeCoverKind.exhibition,
+              wide: portrait,
+            ),
           ),
         ),
       );
