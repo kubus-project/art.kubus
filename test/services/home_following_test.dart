@@ -302,8 +302,8 @@ void main() {
     final subscription = api.homeFollowChanges.listen(changes.add);
     addTearDown(subscription.cancel);
     contradictWrite = true;
-    await expectLater(api.setInstitutionFollowing(_venue, true),
-        throwsFormatException);
+    await expectLater(
+        api.setInstitutionFollowing(_venue, true), throwsFormatException);
     expect(changes, isEmpty);
     expect(provider.posts.status, HomeFollowingStatus.empty);
     expect(provider.events.status, HomeFollowingStatus.empty);

@@ -3009,7 +3009,10 @@ abstract class AppLocalizations {
   /// **'Following'**
   String get commonFollowing;
 
-  /// Stops following an institution from Home.
+  /// No description provided for @homeInstitutionUnfollow.
+  ///
+  /// In en, this message translates to:
+  /// **'Unfollow'**
   String get homeInstitutionUnfollow;
 
   /// No description provided for @onboardingFlowTitle.
@@ -34591,26 +34594,70 @@ abstract class AppLocalizations {
   /// **'Remove this model and any uploaded parts from the private draft?'**
   String get spatialDraftUploadRemoveBody;
 
+  /// No description provided for @homeFollowingPostsSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New from people you follow'**
   String get homeFollowingPostsSectionTitle;
 
+  /// No description provided for @homeFollowingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow'**
   String get homeFollowingTitle;
 
+  /// No description provided for @homeFollowingEventsSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Events from institutions you follow'**
   String get homeFollowingEventsSectionTitle;
 
+  /// No description provided for @homeFollowingGuestDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to see posts and events from people and institutions you follow.'**
   String get homeFollowingGuestDescription;
 
+  /// No description provided for @homeFollowingPostsEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No posts from followed creators'**
   String get homeFollowingPostsEmptyTitle;
 
+  /// No description provided for @homeFollowingPostsEmptyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow artists and creators to see their updates here.'**
   String get homeFollowingPostsEmptyDescription;
 
+  /// No description provided for @homeFollowingEventsEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No upcoming events'**
   String get homeFollowingEventsEmptyTitle;
 
+  /// No description provided for @homeFollowingEventsEmptyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Events from institutions you follow will appear here.'**
   String get homeFollowingEventsEmptyDescription;
 
+  /// No description provided for @homeFollowingUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Following could not load'**
   String get homeFollowingUnavailableTitle;
 
+  /// No description provided for @homeFollowingUnavailableDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your connection and try again.'**
   String get homeFollowingUnavailableDescription;
 
+  /// No description provided for @homeFollowingHiddenEventsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Institution events are not available right now.'**
   String get homeFollowingHiddenEventsDescription;
 }
 

@@ -19982,8 +19982,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sign in to see posts and events from people and institutions you follow.';
 
   @override
-  String get homeFollowingPostsEmptyTitle =>
-      'No posts from followed creators';
+  String get homeFollowingPostsEmptyTitle => 'No posts from followed creators';
 
   @override
   String get homeFollowingPostsEmptyDescription =>
