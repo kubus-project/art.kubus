@@ -52,6 +52,8 @@ class MarkerOverlayCardComposition {
     required this.estimatedHeight,
     required this.contentHeight,
     required this.compact,
+    this.coverOverhang = false,
+    this.previewTop = 0,
   });
 
   /// Reserved height of the cover media area. `0` hides the media entirely.
@@ -74,6 +76,8 @@ class MarkerOverlayCardComposition {
 
   /// True when the card renders in a narrow (phone-width) slot.
   final bool compact;
+  final bool coverOverhang;
+  final double previewTop;
 
   bool get showMedia => mediaHeight > 0;
 
@@ -138,6 +142,28 @@ class MarkerOverlayCardContentSpec {
 /// Shared constants + composition resolver for the marker quick card.
 class MarkerOverlayCardMetrics {
   const MarkerOverlayCardMetrics._();
+
+  static const double boardWidth = 348;
+  static const double boardHeight = 288;
+  static const double boardInset = 13;
+  static const double coverWidth = 104;
+  static const double coverHeight = 134;
+  static const double coverLift = 34;
+  static const double titleStart = 133;
+  static const double titleHeight = 29;
+  static const double kindHeight = 21;
+  static const double kindGap = 8;
+  static const double pagerStart = 5;
+  static const double boardPagerWidth = 123;
+
+  static bool fitsBoardGeometry({
+    required double? cardWidth,
+    required double availableHeight,
+    required double textScale,
+  }) =>
+      (cardWidth ?? 0) >= boardWidth &&
+      _safeTextScale(textScale) <= 1.05 &&
+      availableHeight >= boardHeight;
 
   /// Card widths below this render the compact composition (fewer badges per
   /// row, a slightly tighter description budget).
@@ -441,6 +467,7 @@ class MarkerOverlayCardMetrics {
     required double availableHeight,
     required bool isCompactWidth,
     required double textScale,
+    double? cardWidth,
   }) {
     final scale = _safeTextScale(textScale);
     final lineHeight = scaledDescriptionLineHeight(scale);
@@ -450,6 +477,51 @@ class MarkerOverlayCardMetrics {
     );
 
     final hasAttribution = spec.attributionRows > 0;
+
+    // At the approved width the portrait cover hangs over the card and the
+    // footer fits on two rails. Smaller viewports and enlarged text use the
+    // vertical flow so titles, credits and controls have room to reflow.
+    if (fitsBoardGeometry(
+      cardWidth: cardWidth,
+      availableHeight: availableHeight,
+      textScale: scale,
+    )) {
+      final header = boardInset +
+          kindHeight +
+          kindGap +
+          spec.titleLines * titleHeight +
+          (spec.hasByline ? kindHeight : 0) +
+          (spec.hasLinkedTitle ? headerLinkedTitleHeight + headerExtraGap : 0) +
+          (spec.hasLinkedSubtitle
+              ? headerLinkedSubtitleHeight + headerExtraGap
+              : 0) +
+          (spec.hasPlace ? headerPlaceHeight + headerExtraGap : 0);
+      final previewTop = math.max(coverHeight - coverLift, header) + boardInset;
+      final lines = math.min(desiredLines, 2);
+      final body = badgeClusterHeight(
+            spec,
+            isCompactWidth: false,
+            textScale: scale,
+          ) +
+          lines * lineHeight +
+          attributionHeight(spec, scale);
+      final footer = touchTargetHeight * (1 + spec.secondaryActionRows);
+      final height =
+          math.max(boardHeight, previewTop + body + footer + boardInset + 4);
+      if (height <= availableHeight) {
+        return MarkerOverlayCardComposition(
+          mediaHeight: coverHeight,
+          descriptionMaxLines: lines,
+          descriptionLineHeight: lineHeight,
+          showAttribution: hasAttribution,
+          estimatedHeight: height,
+          contentHeight: height,
+          compact: false,
+          coverOverhang: true,
+          previewTop: previewTop,
+        );
+      }
+    }
 
     double totalFor({
       required double mediaHeight,

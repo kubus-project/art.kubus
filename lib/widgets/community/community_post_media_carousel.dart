@@ -11,8 +11,8 @@ import '../../utils/media_url_resolver.dart';
 import '../inline_loading.dart';
 import 'community_post_video_slide.dart';
 
-/// Shared stage proportion for feed and detail carousels. Every page uses the
-/// same stage, so changing slides never moves the feed.
+/// Default stage proportion. Feed cards may choose another stage; within one
+/// carousel every page keeps the same proportion so swiping never moves feed.
 const double kCommunityMediaStageAspect = 4 / 3;
 
 /// Initial stage shape for a clip whose geometry is not known yet. It is only
@@ -113,6 +113,7 @@ class CommunityPostMediaCarousel extends StatefulWidget {
     required this.mediaUrls,
     this.onOpenMedia,
     this.compact = false,
+    this.stageAspectRatio = kCommunityMediaStageAspect,
   });
 
   final List<String> mediaUrls;
@@ -121,6 +122,7 @@ class CommunityPostMediaCarousel extends StatefulWidget {
   final VoidCallback? onOpenMedia;
 
   final bool compact;
+  final double stageAspectRatio;
 
   /// Poster probes started since the last reset. Tests read it to prove that a
   /// layout which cannot show a poster never downloads one.
@@ -292,7 +294,7 @@ class _CommunityPostMediaCarouselState
   BoxFit _fitFor(int index) {
     final aspect = _naturalAspects[index];
     if (aspect == null) return BoxFit.contain;
-    final ratio = aspect / kCommunityMediaStageAspect;
+    final ratio = aspect / widget.stageAspectRatio;
     final near = ratio <= _coverTolerance && ratio >= 1 / _coverTolerance;
     return near ? BoxFit.cover : BoxFit.contain;
   }
@@ -391,11 +393,10 @@ class _CommunityPostMediaCarouselState
     final multiple = count > 1;
 
     // Only a post whose single item is a video adapts its stage to the clip.
-    // Every carousel (images, videos or both) keeps one 4:3 stage for all of
-    // its pages, so swiping never moves the feed; a clip that does not fit
-    // that stage is contained and can be opened fullscreen from its controls.
+    // Every carousel (images, videos or both) keeps one stage for all pages,
+    // so swiping never moves the feed; clips that do not fit remain contained.
     final singleVideo = !multiple && _adaptsToVideoShape;
-    final stageAspect = kCommunityMediaStageAspect;
+    final stageAspect = widget.stageAspectRatio;
 
     Widget sizedStage(Widget child) {
       if (!singleVideo) {

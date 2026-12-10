@@ -6,7 +6,10 @@ import 'dart:ui' as ui;
 
 import 'package:art_kubus/community/community_composer_media.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
+import 'package:art_kubus/widgets/community/community_post_card.dart';
+import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/screens/community/community_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -14,12 +17,15 @@ import 'package:art_kubus/services/socket_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 // ignore: depend_on_referenced_packages
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/product_surface_harness.dart';
 import '../support/product_v5_qa_fixtures.dart';
+import '../support/profile_image_http_fixture.dart';
 import '../support/qa_font_loader.dart';
 
 /// Opt-in screenshot QA of the real mobile Community composer.
@@ -102,6 +108,9 @@ Future<void> _shot(WidgetTester tester, String name) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  final imageFixture = ProfileImageHttpFixture();
+  var imageFixturePrepared = false;
+  var mediaFixtureName = 'tall.png';
   if (Platform.environment['KUBUS_RUN_VISUAL_QA'] != '1') {
     test('composer visual QA is opt-in', () {},
         skip: 'Set KUBUS_RUN_VISUAL_QA=1 to generate screenshots.');
@@ -123,13 +132,81 @@ void main() {
             'exp': 4102444800
           })}.sig',
     );
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/community/posts') {
+        return http.Response(
+            jsonEncode(<String, Object?>{
+              'success': true,
+              'data': <Map<String, Object?>>[
+                <String, Object?>{
+                  'id': 'qa-post-1',
+                  'timestamp': '2026-12-09T10:00:00.000Z',
+                  'content':
+                      'The light finally reached the far wall at six. Worth the wait. SAMPLE',
+                  'mediaUrls': <String>[
+                    'https://api.kubus.site/$mediaFixtureName',
+                  ],
+                  'artwork': <String, Object?>{
+                    'id': 'qa-artwork-1',
+                    'title': 'Field of Light, Maja Novak',
+                  },
+                  'author': <String, Object?>{
+                    'walletAddress':
+                        '0x0000000000000000000000000000000000000002',
+                    'name': 'Ana Kos',
+                    'username': 'ana',
+                  },
+                  'stats': <String, Object?>{
+                    'likes': 48,
+                    'comments': 6,
+                    'shares': 3,
+                  },
+                },
+                <String, Object?>{
+                  'id': 'qa-repost-2',
+                  'postType': 'repost',
+                  'timestamp': '2026-12-09T06:00:00.000Z',
+                  'content': 'Worth the wait. SAMPLE',
+                  'mediaUrls': <String>[],
+                  'author': <String, Object?>{
+                    'walletAddress': wallet,
+                    'name': 'Luka Zupan',
+                    'username': 'luka',
+                  },
+                  'stats': <String, Object?>{'likes': 8, 'comments': 2},
+                  'originalPost': <String, Object?>{
+                    'id': 'qa-original-2',
+                    'timestamp': '2026-12-09T05:00:00.000Z',
+                    'content': 'A quiet morning at the studio.',
+                    'mediaUrls': <String>[],
+                    'author': <String, Object?>{
+                      'walletAddress':
+                          '0x0000000000000000000000000000000000000003',
+                      'name': 'Ana Kos',
+                      'username': 'ana',
+                    },
+                  },
+                },
+              ],
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'});
+      }
+      return http.Response(
+          jsonEncode(<String, Object?>{
+            'success': true,
+            'data': <Object?>[],
+          }),
+          200,
+          headers: <String, String>{'content-type': 'application/json'});
+    }));
   });
   tearDown(() => BackendApiService().setAuthTokenForTesting(null));
 
   for (final scene in const [
     (
       name: 'desktop-1440-light-en',
-      size: Size(1440, 1000),
+      size: Size(1440, 1030),
       dark: false,
       lang: 'en',
       scale: 1.0
@@ -143,7 +220,7 @@ void main() {
     ),
     (
       name: 'mobile-390-light-en',
-      size: Size(390, 844),
+      size: Size(390, 1720),
       dark: false,
       lang: 'en',
       scale: 1.0
@@ -156,7 +233,7 @@ void main() {
       scale: 1.0
     ),
     (
-      name: 'mobile-390-light-en-x15',
+      name: 'mobile-390-textscale-15-light-en',
       size: Size(390, 844),
       dark: false,
       lang: 'en',
@@ -164,6 +241,17 @@ void main() {
     ),
   ]) {
     testWidgets('composer ${scene.name}', (tester) async {
+      if (!imageFixturePrepared) {
+        await tester.runAsync(imageFixture.prepare);
+        imageFixturePrepared = true;
+      }
+      final previousImageClient = debugNetworkImageHttpClientProvider;
+      debugNetworkImageHttpClientProvider =
+          () => imageFixture.createHttpClient(null);
+      addTearDown(() {
+        debugNetworkImageHttpClientProvider = previousImageClient;
+      });
+      mediaFixtureName = scene.size.width > 600 ? 'wide.png' : 'tall.png';
       final colors = List<int>.generate(11, (i) => i);
       final files = <XFile>[];
       for (var i = 0; i < colors.length; i++) {
@@ -173,17 +261,98 @@ void main() {
       final picker = _FakePicker(files);
       ImagePickerPlatform.instance = picker;
 
+      final previousFlutterErrorHandler = FlutterError.onError;
+      final communitySurface = scene.size.width > 1000
+          ? const DesktopCommunityScreen()
+          : const CommunityScreen();
       final errors = await pumpProductSurface(
         tester,
-        child: scene.size.width > 1000
-            ? const DesktopCommunityScreen()
-            : const CommunityScreen(),
+        child: Builder(
+          builder: (context) => ColoredBox(
+            color: KubusColorRoles.of(context).ground,
+            child: communitySurface,
+          ),
+        ),
         size: scene.size,
         brightness: scene.dark ? Brightness.dark : Brightness.light,
         locale: Locale(scene.lang),
         textScale: scene.scale,
         signedInProfile: qaOwner(),
       );
+      // The product-surface harness collects first-frame layout errors. Restore
+      // the test binding before later assertions and async image decode work;
+      // Flutter's test binding requires its handler to receive uncaught errors.
+      FlutterError.onError = previousFlutterErrorHandler;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(seconds: 1)),
+      );
+      await tester.pump();
+      final loading = find.byWidgetPredicate(
+        (widget) => widget.runtimeType.toString() == 'AppLoading',
+      );
+      for (var i = 0; i < 10 && loading.evaluate().isNotEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 300)),
+        );
+        await tester.pump();
+      }
+      final expectedFeedPost =
+          find.textContaining('The light finally reached the far wall');
+      for (var i = 0; i < 30 && expectedFeedPost.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump();
+      }
+      // Avoid a secondary binding invariant failure if the bounded feed wait
+      // fails: this global must be reset before throwing the useful assertion.
+      debugNetworkImageHttpClientProvider = previousImageClient;
+      expect(
+        expectedFeedPost,
+        findsOneWidget,
+        reason: 'the seeded Community post must render before feed capture',
+      );
+      debugNetworkImageHttpClientProvider =
+          () => imageFixture.createHttpClient(null);
+      final mediaItems = find.byType(CommunityPostMediaCarousel);
+      final caption = find.textContaining('The light finally reached').first;
+      if (mediaItems.evaluate().isNotEmpty && caption.evaluate().isNotEmpty) {
+        final card = find.byType(CommunityPostCard).first;
+        final firstAction = find.descendant(
+          of: card,
+          matching: find.byIcon(Icons.favorite_border),
+        );
+        expect(
+          tester.getTopLeft(mediaItems.first).dy,
+          lessThan(tester.getTopLeft(firstAction).dy),
+          reason: 'feed media precedes its interaction row',
+        );
+        expect(
+          tester.getTopLeft(firstAction).dy,
+          lessThan(tester.getTopLeft(caption).dy),
+          reason: 'feed interactions precede the post caption',
+        );
+        // ignore: avoid_print
+        print(
+          'Community geometry ${scene.name}: card=${tester.getTopLeft(card)}+${tester.getSize(card)}, media=${tester.getTopLeft(mediaItems.first)}+${tester.getSize(mediaItems.first)}, caption=${tester.getTopLeft(caption)}+${tester.getSize(caption)}, firstAction=${tester.getTopLeft(firstAction)}',
+        );
+      }
+      if (mediaItems.evaluate().isNotEmpty) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 300)),
+        );
+        await tester.pump();
+        final decodedMedia = find.descendant(
+          of: mediaItems.first,
+          matching: find.byType(RawImage),
+        );
+        expect(decodedMedia, findsWidgets,
+            reason: 'the synthetic media fixture must decode in the feed');
+      }
+      // ignore: avoid_print
+      // ignore: avoid_print
+      print(
+          'Community fixture: loading=${loading.evaluate().isNotEmpty}, post=${find.textContaining('Worth the wait').evaluate().length}');
       await _shot(tester, '${scene.name}-01-feed');
 
       await tester.tap(find.byType(FloatingActionButton).first);
@@ -207,6 +376,10 @@ void main() {
       expect(errors, isEmpty, reason: 'no hidden layout/image errors');
       // ignore: avoid_print
       print('${scene.name}: render errors = ${errors.toSet().toList()}');
+      // Flutter checks debug painting globals before test tear-down callbacks.
+      // Restore this global here as well as in tear-down so the binding sees
+      // its original provider when the test body completes.
+      debugNetworkImageHttpClientProvider = previousImageClient;
       for (var round = 0; round < 3; round++) {
         SocketService().disconnect();
         for (var i = 0; i < 30; i++) {

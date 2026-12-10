@@ -4,6 +4,8 @@ import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/common/kubus_screen_header.dart';
 import 'package:art_kubus/widgets/detail/profile_utility_actions.dart';
+import 'package:art_kubus/widgets/avatar_widget.dart';
+import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -139,7 +141,7 @@ void main() {
     );
   });
 
-  testWidgets('standalone owner profile keeps its own title and utilities',
+  testWidgets('standalone owner follows desktop board geometry',
       (tester) async {
     await pumpProfileSurface(
       tester,
@@ -148,11 +150,31 @@ void main() {
     );
     expect(find.byType(DesktopSubScreen), findsNothing);
     expect(find.byIcon(Icons.arrow_back), findsNothing);
-    expect(find.text('Profile'), findsOneWidget);
+    expect(find.byType(ProfileIdentityBlock), findsOneWidget);
     expect(find.byType(ProfileUtilityActions), findsOneWidget);
-    final title = tester.getRect(find.text('Profile'));
+    final avatar = tester.getRect(find.byType(AvatarWidget));
+    final identity = tester.getRect(find.byType(ProfileIdentityBlock));
     final actions = tester.getRect(find.byType(ProfileUtilityActions));
-    expect(actions.top, lessThan(title.bottom + 24),
-        reason: 'title and utilities share the standalone header row');
+    expect(avatar.left, closeTo(155, 2));
+    expect(avatar.top, closeTo(304, 3));
+    expect(avatar.width, closeTo(209, 2));
+    expect(identity.left, closeTo(500, 2));
+    expect(identity.top, closeTo(46, 12));
+    expect(actions.top, lessThan(identity.top + 16));
+  });
+
+  testWidgets('standalone public desktop profile is a left reading pane',
+      (tester) async {
+    await pumpProfileSurface(
+      tester,
+      surface: ProfileSurface.desktopPublic,
+      size: const Size(1440, 1000),
+    );
+    final avatar = tester.getRect(find.byType(AvatarWidget));
+    final identity = tester.getRect(find.byType(ProfileIdentityBlock));
+    expect(avatar.left, closeTo(20, 2));
+    expect(avatar.top, closeTo(77, 3));
+    expect(avatar.width, closeTo(134, 2));
+    expect(identity.left, closeTo(168, 2));
   });
 }

@@ -40,7 +40,8 @@ void main() {
       size: const Size(390, 844),
     );
 
-    await tester.tap(find.text('Start a chat'));
+    await tester
+        .tap(find.widgetWithIcon(TextButton, Icons.add_comment_outlined));
     await tester.pumpAndSettle();
 
     expect(find.text('Create a free account to start a chat'), findsOneWidget);

@@ -17,7 +17,10 @@ class ProfileImageHttpFixture extends HttpOverrides {
   /// engine rasterization from inside the network-image microtask.
   Future<void> prepare() async {
     _images['wide.png'] = await imageBytes(width: 960, height: 360);
-    _images['tall.png'] = await imageBytes(width: 240, height: 960);
+    // The Community board uses a 4:5 phone media frame. Keep the synthetic
+    // phone image at that ratio so the QA capture compares feed geometry, not
+    // a deliberately extreme portrait crop.
+    _images['tall.png'] = await imageBytes(width: 480, height: 600);
   }
 
   @override

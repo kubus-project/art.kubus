@@ -1,9 +1,76 @@
+import 'package:art_kubus/features/map/shared/map_marker_overlay_viewport_planner.dart';
 import 'package:art_kubus/widgets/map/glass/kubus_map_platform_backdrop_mount.dart';
 import 'package:art_kubus/widgets/map/overlays/kubus_marker_overlay_card_wrapper.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final (mode, size, anchor, origin) in [
+    (
+      MapMarkerOverlayAnchorPreference.phone,
+      const Size(390, 844),
+      const Offset(239, 320),
+      const Offset(21, 445),
+    ),
+    (
+      MapMarkerOverlayAnchorPreference.desktop,
+      const Size(1440, 900),
+      const Offset(820, 389),
+      const Offset(930, 311),
+    ),
+  ]) {
+    testWidgets('approved ${mode.name} card follows live anchor changes',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final projection = ValueNotifier<Offset?>(anchor);
+      addTearDown(projection.dispose);
+      const cardKey = ValueKey<String>('selected-card');
+      const connectorKey = ValueKey<String>('marker_overlay_connector');
+      const animation = KubusMarkerOverlayAnimationConfig(
+        duration: Duration.zero,
+        allowsSpatialTransform: false,
+      );
+      Future<void> pump(double scale) => tester.pumpWidget(MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(
+                  size: size, textScaler: TextScaler.linear(scale)),
+              child: Scaffold(
+                body: KubusMarkerOverlayCardWrapper(
+                  anchorListenable: projection,
+                  anchorPreference: mode,
+                  widthResolver: (_, __) => 348,
+                  heightResolver: (_, __, ___) => 288,
+                  horizontalPadding:
+                      mode == MapMarkerOverlayAnchorPreference.phone ? 21 : 16,
+                  markerOffset: 24,
+                  animation: animation,
+                  cardBuilder: (_, __) =>
+                      const ColoredBox(key: cardKey, color: Colors.red),
+                ),
+              ),
+            ),
+          ));
+
+      await pump(1);
+      expect(tester.getTopLeft(find.byKey(cardKey)), origin);
+      expect(find.byKey(connectorKey), findsOneWidget);
+
+      projection.value = anchor.translate(0, 20);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byKey(cardKey)), origin.translate(0, 20));
+      expect(find.byKey(connectorKey), findsOneWidget);
+
+      await pump(2);
+      final fallback = tester.getRect(find.byKey(cardKey));
+      expect(fallback.bottom, lessThan(projection.value!.dy));
+      expect(find.byKey(connectorKey), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('KubusMarkerOverlayCardWrapper uses centered mode',
       (tester) async {
     final anchor = ValueNotifier<Offset?>(null);
