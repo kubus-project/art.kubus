@@ -8,6 +8,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +17,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/account_session_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -52,7 +55,8 @@ void main() {
     BackendApiService().setAuthTokenForTesting(null);
   });
 
-  Widget app(String selectedConversation) => MultiProvider(
+  Widget app(Widget home, {Locale? locale, bool reduceMotion = false}) =>
+      MultiProvider(
         providers: <ChangeNotifierProvider<ChangeNotifier>>[
           ChangeNotifierProvider<ChatProvider>.value(value: chat),
           ChangeNotifierProvider<CacheProvider>.value(value: cache),
@@ -60,12 +64,15 @@ void main() {
           ChangeNotifierProvider<ThemeProvider>.value(value: theme),
         ],
         child: MaterialApp(
+          locale: locale,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: MessagesScreen(
-            key: const ValueKey<String>('notification-messages-route'),
-            initialConversationId: selectedConversation,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(disableAnimations: reduceMotion),
+            child: child!,
           ),
+          home: home,
         ),
       );
 
@@ -75,7 +82,12 @@ void main() {
       Conversation(id: 'conversation-a', title: 'A'),
       Conversation(id: 'conversation-b', title: 'B'),
     ]);
-    await tester.pumpWidget(app('conversation-a'));
+    await tester.pumpWidget(
+      app(const MessagesScreen(
+        key: ValueKey<String>('notification-messages-route'),
+        initialConversationId: 'conversation-a',
+      )),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
@@ -85,4 +97,99 @@ void main() {
     expect(conversationScreens, hasLength(1));
     expect(conversationScreens.single.conversation.id, 'conversation-a');
   });
+
+  testWidgets('messages heading uses the family title and new-message action',
+      (tester) async {
+    AccountSessionFixture.start(accountId: 'messages-heading-account');
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(app(const MessagesScreen(), reduceMotion: true));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final context = tester.element(find.byType(MessagesScreen));
+    final l10n = AppLocalizations.of(context)!;
+    expect(
+      find.byType(KubusSquareTitle),
+      findsOneWidget,
+    );
+    expect(
+      find.byTooltip(l10n.desktopCommunityNewMessageTitle),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('desktop messages opens the selected thread in the inbox pane',
+      (tester) async {
+    AccountSessionFixture.start(accountId: 'messages-desktop-account');
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    chat.conversations.add(
+      Conversation(id: 'desktop-conversation', title: 'Studio group'),
+    );
+
+    await tester.pumpWidget(app(const MessagesScreen(), reduceMotion: true));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(
+      MediaQuery.sizeOf(tester.element(find.byType(MessagesScreen))).width,
+      1440,
+    );
+    final thread = tester.widget<ConversationScreen>(
+      find.byKey(const ValueKey<String>(
+        'desktop-thread-desktop-conversation',
+      )),
+    );
+    expect(thread.conversation.id, 'desktop-conversation');
+    expect(thread.presentation, ConversationPresentation.embedded);
+  });
+
+  for (final language in ['en', 'sl']) {
+    testWidgets(
+        'phone messages keeps privacy copy and navigates Back in $language',
+        (tester) async {
+      AccountSessionFixture.start(accountId: 'messages-review-account');
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      chat.conversations.add(Conversation(id: 'conversation-a', title: 'A'));
+
+      const originKey = ValueKey<String>('community-origin');
+      await tester.pumpWidget(app(
+        const Scaffold(key: originKey),
+        locale: Locale(language),
+        reduceMotion: true,
+      ));
+      Navigator.of(tester.element(find.byKey(originKey))).push<void>(
+        MaterialPageRoute<void>(builder: (_) => const MessagesScreen()),
+      );
+      await tester.pumpAndSettle();
+
+      final context = tester.element(find.byType(MessagesScreen));
+      final l10n = AppLocalizations.of(context)!;
+      expect(Localizations.localeOf(context).languageCode, language);
+      expect(MediaQuery.of(context).disableAnimations, isTrue);
+      expect(find.text(l10n.messagesListHeaderDescription), findsOneWidget);
+      expect(find.text(l10n.messagesPrivateNotion.toUpperCase()), findsNothing);
+      expect(find.text(l10n.messagesEmptyStartChatAction), findsOneWidget);
+
+      final back = find.byIcon(Icons.arrow_back);
+      expect(back, findsOneWidget);
+      expect(
+        find.byTooltip(MaterialLocalizations.of(context).backButtonTooltip),
+        findsOneWidget,
+      );
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(originKey), findsOneWidget);
+      expect(find.byType(MessagesScreen), findsNothing);
+    });
+  }
 }
