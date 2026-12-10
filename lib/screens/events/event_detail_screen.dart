@@ -765,6 +765,9 @@ class _EventDetailsCard extends StatelessWidget {
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(event.coverUrl);
 
     final scheduleZone = event.scheduleLocation;
+    final hasZonedTime = scheduleZone != null &&
+        ((event.startsAtHasTime && event.startSchedule != null) ||
+            (event.endsAtHasTime && event.endSchedule != null));
     final material = MaterialLocalizations.of(context);
     final use24Hours = MediaQuery.alwaysUse24HourFormatOf(context);
     final dateRange = [
@@ -911,8 +914,7 @@ class _EventDetailsCard extends StatelessWidget {
       items: [
         if (dateRange.isNotEmpty)
           DetailMetaItem(icon: Icons.schedule, label: dateRange),
-        if (scheduleZone != null &&
-            (event.startsAt?.isUtc == true || event.endsAt?.isUtc == true))
+        if (hasZonedTime)
           DetailMetaItem(
             icon: Icons.schedule,
             label: l10n.eventDetailScheduleTimeZone(scheduleZone.name),
@@ -931,9 +933,7 @@ class _EventDetailsCard extends StatelessWidget {
       children: [
         if (event.startSchedule != null || event.endSchedule != null)
           _PublicEventSchedule(event: event),
-        if (scheduleZone != null &&
-            (event.startsAtHasTime || event.endsAtHasTime) &&
-            (event.startsAt?.isUtc == true || event.endsAt?.isUtc == true)) ...[
+        if (hasZonedTime) ...[
           const SizedBox(height: DetailSpacing.sm),
           Text(
             l10n.eventDetailScheduleTimeZone(scheduleZone.name),

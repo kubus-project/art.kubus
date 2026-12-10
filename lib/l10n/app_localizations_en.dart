@@ -8382,6 +8382,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'End time must be after start time';
 
   @override
+  String get eventCreatorUnresolvedVenueTime =>
+      'Choose a different time. The venue’s clocks change around this time.';
+
+  @override
   String get eventCreatorEventUpdatedTitle => 'Event updated';
 
   @override

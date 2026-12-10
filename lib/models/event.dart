@@ -59,6 +59,10 @@ bool _dateValueHasTime(dynamic value) =>
 class EventScheduleTime {
   const EventScheduleTime._(this.value, this.isInstant);
 
+  EventScheduleTime.civil(DateTime day,
+      {required int hour, required int minute})
+      : this._(DateTime.utc(day.year, day.month, day.day, hour, minute), false);
+
   final DateTime value;
   final bool isInstant;
 
@@ -305,6 +309,16 @@ class KubusEvent {
   EventScheduleTime? get endSchedule =>
       EventScheduleTime._from(endsAt, endsAtRaw, endsAtHasTime);
 
+  DateTime? get startInstant => _knownInstant(startSchedule, startsAtHasTime);
+  DateTime? get endInstant => _knownInstant(endSchedule, endsAtHasTime);
+
+  DateTime? _knownInstant(EventScheduleTime? schedule, bool hasTime) {
+    if (!hasTime || schedule == null) return null;
+    if (schedule.isInstant) return schedule.value;
+    final zone = scheduleLocation;
+    return zone == null ? null : schedule.resolve(zone);
+  }
+
   static String? _scheduleJson(DateTime? parsed, String? raw, bool hasTime) {
     if (raw != null) return raw;
     if (parsed == null) return null;
@@ -312,28 +326,11 @@ class KubusEvent {
     return hasTime ? iso : iso.split('T').first;
   }
 
-  tz.Location? get scheduleLocation => _zone(timeZone);
-
-  static tz.Location? _zone(String? name) {
+  tz.Location? get scheduleLocation {
+    final name = timeZone;
     if (name == null) return null;
     if (!tz.timeZoneDatabase.isInitialized) tz_data.initializeTimeZones();
     return tz.timeZoneDatabase.locations[name];
-  }
-
-  // Keep the existing DateTime API for consumers that compare instants. A
-  // venue-local clock can supply that instant only when the mapping is unique.
-  static DateTime? _scheduleDate(dynamic wire, String? zoneName) {
-    final parsed = _parseDateTime(wire);
-    if (parsed == null ||
-        parsed.isUtc ||
-        !_dateValueHasTime(wire) ||
-        zoneName == null) {
-      return parsed;
-    }
-    final zone = _zone(zoneName);
-    if (zone == null) return parsed;
-    return EventScheduleTime._from(parsed, wire.toString(), true)
-        ?.resolve(zone);
   }
 
   bool get hasVerifiedVenue =>
@@ -358,8 +355,8 @@ class KubusEvent {
       id: (json['id'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
       description: json['description']?.toString(),
-      startsAt: _scheduleDate(startsAtRaw, zoneName),
-      endsAt: _scheduleDate(endsAtRaw, zoneName),
+      startsAt: _parseDateTime(startsAtRaw),
+      endsAt: _parseDateTime(endsAtRaw),
       startsAtRaw: startsAtRaw is DateTime
           ? startsAtRaw.toIso8601String()
           : startsAtRaw?.toString(),

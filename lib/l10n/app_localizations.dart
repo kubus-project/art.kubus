@@ -14659,6 +14659,12 @@ abstract class AppLocalizations {
   /// **'End time must be after start time'**
   String get eventCreatorEndTimeAfterStartToast;
 
+  /// No description provided for @eventCreatorUnresolvedVenueTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a different time. The venue’s clocks change around this time.'**
+  String get eventCreatorUnresolvedVenueTime;
+
   /// No description provided for @eventCreatorEventUpdatedTitle.
   ///
   /// In en, this message translates to:

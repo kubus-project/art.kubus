@@ -165,7 +165,8 @@ void main() {
     ]) {
       expect(event.toJson()['startsAt'], '2027-03-28T02:30:00');
       expect(event.toJson()['endsAt'], '2027-03-28T03:30:00');
-      expect(event.startsAt, isNull);
+      expect(event.startsAt, DateTime.parse('2027-03-28T02:30:00'));
+      expect(event.startInstant, isNull);
       expect(event.startSchedule!.forDisplay(event.scheduleLocation).hour, 2);
       expect(EventCalendarExport.build(event), isNull);
     }
@@ -191,9 +192,13 @@ void main() {
         'timeZone': zone,
       });
       final local = event.startSchedule!.forDisplay(event.scheduleLocation);
+      expect(event.startsAt, DateTime.parse('2027-03-28T02:30:00'));
       if (zone != null) {
-        expect(event.startsAt, DateTime.utc(2027, 3, 27, 20, 45));
-        expect(event.endsAt, DateTime.utc(2027, 3, 27, 21));
+        expect(event.startInstant, DateTime.utc(2027, 3, 27, 20, 45));
+        expect(event.endInstant, DateTime.utc(2027, 3, 27, 21));
+      } else {
+        expect(event.startInstant, isNull);
+        expect(event.endInstant, isNull);
       }
       expect([local.year, local.month, local.day, local.hour, local.minute],
           [2027, 3, 28, 2, 30]);
@@ -224,6 +229,7 @@ void main() {
         KubusEvent.fromJson({'id': 'santiago', 'title': 'Updated exhibition'})
             .mergePublicSummary(event);
     final local = merged.startSchedule!.forDisplay(merged.scheduleLocation);
+    expect(merged.startInstant, isNull);
     expect([local.year, local.month, local.day], [2027, 9, 5]);
     expect(merged.toJson()['startsAt'], '2027-09-05');
     final content = EventCalendarExport.build(merged);
