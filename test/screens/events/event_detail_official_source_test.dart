@@ -2,16 +2,19 @@ import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
+import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
@@ -116,7 +119,13 @@ void main() {
 
   testWidgets('programme opens the singleton and links to the official source',
       (tester) async {
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
     final requests = <String>[];
+    final detailScreen = find.byType(EventDetailScreen);
+    final source = find.descendant(
+      of: detailScreen,
+      matching: find.text('Uradni vir · Museum programme'),
+    );
     BackendApiService().setHttpClient(MockClient((request) async {
       final path = request.url.path;
       requests.add(path);
@@ -138,6 +147,18 @@ void main() {
                 },
               },
             },
+          },
+        '/api/events/event-1/exhibitions' => {
+            'success': true,
+            'data': {'exhibitions': []},
+          },
+        '/api/events/event-1/poap' => {
+            'success': true,
+            'data': {'eventId': 'event-1', 'poap': null},
+          },
+        '/api/collab/events/event-1/members' => {
+            'success': true,
+            'data': {'members': []},
           },
         _ => {'success': true, 'data': <String, dynamic>{}},
       };
@@ -165,7 +186,27 @@ void main() {
       expect(find.text(date), findsOneWidget);
       expect(find.text('Test Museum'), findsOneWidget);
       await tester.tap(find.text(_title));
-      await tester.pumpAndSettle();
+      await tester.pump();
+
+      bool detailIsReady() {
+        final detail = detailScreen.evaluate().singleOrNull;
+        if (detail == null) return false;
+        final route = ModalRoute.of(detail);
+        final events = detail.read<EventsProvider>();
+        return route?.isCurrent == true &&
+            route?.animation?.isCompleted == true &&
+            events.isEventDetailHydrated('event-1') &&
+            source.evaluate().length == 1;
+      }
+
+      // The routed detail paints a continuously animated background. Wait for
+      // the finite route transition and the singleton's distinct source label.
+      for (var frame = 0; frame < 40 && !detailIsReady(); frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(detailIsReady(), isTrue,
+          reason: 'Event detail did not open and render its API source label '
+              'within 2 seconds. Requests: $requests');
     } finally {
       FlutterError.onError = priorErrorHandler;
     }
@@ -175,7 +216,9 @@ void main() {
       containsAllInOrder(
           ['/api/institutions/venue-1/events', '/api/events/event-1']),
     );
-    final detail = tester.element(find.byType(EventDetailScreen));
+    expect(
+        requests.where((path) => path == '/api/events/event-1'), hasLength(1));
+    final detail = tester.element(detailScreen);
     final material = MaterialLocalizations.of(detail);
     final date = material.formatMediumDate(DateTime(2026, 12, 18));
     final time = material.formatTimeOfDay(
@@ -187,7 +230,6 @@ void main() {
     expect(find.text('Preverjeno prizorišče · Test Museum'), findsOneWidget);
     expect(find.text(_credit), findsOneWidget);
     expect(find.text('ODbL-1.0'), findsOneWidget);
-    final source = find.text('Uradni vir · Museum programme');
     expect(
       find.ancestor(
         of: source,
