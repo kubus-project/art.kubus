@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import 'package:latlong2/latlong.dart';
@@ -50,11 +51,13 @@ import '../../providers/activation_prompt_provider.dart';
 class EventDetailScreen extends StatefulWidget {
   final String eventId;
   final KubusEvent? initialEvent;
+  final bool programmePresentation;
 
   const EventDetailScreen({
     super.key,
     required this.eventId,
     this.initialEvent,
+    this.programmePresentation = false,
   });
 
   @override
@@ -377,6 +380,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       type: 'event',
       id: widget.eventId,
     );
+    final isPublicEditorialEntry =
+        isCanonicalPublicEntry || widget.programmePresentation;
     final isDesktopCanonicalPublicEntry =
         DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false;
     // Hosted in a desktop sub-screen, the shell header owns the one title and
@@ -430,12 +435,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 
     final eventScaffold = Scaffold(
       backgroundColor:
-          isCanonicalPublicEntry ? roles.surface : Colors.transparent,
+          isPublicEditorialEntry ? roles.surface : Colors.transparent,
       appBar: isDesktopCanonicalPublicEntry || hostedInDesktopSubScreen
           ? null
           : AppBar(
               backgroundColor:
-                  isCanonicalPublicEntry ? roles.surface : Colors.transparent,
+                  isPublicEditorialEntry ? roles.surface : Colors.transparent,
               elevation: 0,
               // The brand bar keeps Back; the event title is the one title,
               // in the body (as on the artwork and profile detail screens).
@@ -476,7 +481,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                         tooltip: l10n.commonOpenOnMap,
                       )
                     : null;
-                final publicEntryActions = isCanonicalPublicEntry
+                final publicEntryActions = isPublicEditorialEntry
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -509,26 +514,13 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                               ),
                             ],
                           ),
-                          if (mapAction != null) ...[
-                            const SizedBox(height: DetailSpacing.md),
-                            SubjectActionGroup(
-                              label: l10n.subjectActionsSpatialHeading,
-                              actions: [
-                                SubjectAction(
-                                  icon: Icons.map_outlined,
-                                  label: l10n.commonOpenOnMap,
-                                  onPressed: mapAction.onTap,
-                                ),
-                              ],
-                            ),
-                          ],
                         ],
                       )
                     : null;
                 final secondaryActions = DetailSecondaryActionCluster(
                   maxVisible: 5,
                   actions: [
-                    if (mapAction != null && !isCanonicalPublicEntry) mapAction,
+                    if (mapAction != null && !isPublicEditorialEntry) mapAction,
                     if (canPromote)
                       DetailSecondaryAction(
                         icon: Icons.campaign_outlined,
@@ -536,7 +528,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                         onTap: () => _openPromotionFlow(event),
                         tooltip: l10n.eventDetailPromoteTooltip,
                       ),
-                    if (!isCanonicalPublicEntry)
+                    if (!isPublicEditorialEntry)
                       DetailSecondaryAction(
                         icon: Icons.share_outlined,
                         label: l10n.commonShare,
@@ -575,9 +567,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 final details = _EventDetailsCard(
                   event: event,
                   exhibitionsCount: exhibitions.length,
-                  publicEntry: isCanonicalPublicEntry,
-                  publicDesktopLayout: isCanonicalPublicEntry && isWide,
-                  publicCompactEntry: isCanonicalPublicEntry && !isWide,
+                  publicEntry: isPublicEditorialEntry,
+                  publicDesktopLayout: isPublicEditorialEntry && isWide,
+                  mapAction: isPublicEditorialEntry ? mapAction : null,
                   afterOverview: publicEntryActions,
                 );
 
@@ -611,13 +603,13 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 );
 
                 final mainChildren = <Widget>[
-                  if (isCanonicalPublicEntry) details,
-                  if (!isCanonicalPublicEntry) ...[
+                  if (isPublicEditorialEntry) details,
+                  if (!isPublicEditorialEntry) ...[
                     secondaryActions,
                     const SizedBox(height: DetailSpacing.cardGap),
                     details,
                   ],
-                  if (isCanonicalPublicEntry) ...[
+                  if (isPublicEditorialEntry) ...[
                     const SizedBox(height: DetailSpacing.cardGap),
                     secondaryActions,
                   ],
@@ -629,7 +621,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   exhibitionPoapSection,
                 ];
 
-                if (isWide && !isCanonicalPublicEntry) {
+                if (isWide && !isPublicEditorialEntry) {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -684,9 +676,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         ),
       ),
     );
-    final content = isCanonicalPublicEntry
-        ? eventScaffold
-        : AnimatedGradientBackground(child: eventScaffold);
+    final content = KubusProductBackground(child: eventScaffold);
     return PublicEntityTakeoverReady(
       type: ShareEntityType.event,
       entityId: exactEvent?.id ?? widget.eventId,
@@ -702,7 +692,7 @@ class _EventDetailsCard extends StatelessWidget {
     required this.exhibitionsCount,
     this.publicEntry = false,
     this.publicDesktopLayout = false,
-    this.publicCompactEntry = false,
+    this.mapAction,
     this.afterOverview,
   });
 
@@ -710,7 +700,7 @@ class _EventDetailsCard extends StatelessWidget {
   final int exhibitionsCount;
   final bool publicEntry;
   final bool publicDesktopLayout;
-  final bool publicCompactEntry;
+  final DetailSecondaryAction? mapAction;
   final Widget? afterOverview;
 
   @override
@@ -748,15 +738,20 @@ class _EventDetailsCard extends StatelessWidget {
                 event.host!.username ??
                 l10n.commonUnknown,
           );
+    final placeName = venue?.name ?? event.locationName?.trim() ?? '';
+    final placeAddress = [
+      venue?.city ?? event.city?.trim(),
+      venue?.country ?? event.country?.trim()
+    ].whereType<String>().where((part) => part.isNotEmpty).join(', ');
 
     // Public event entry leads with the event's own cover at compact widths;
     // wide desktop keeps the cover composed beside the identity/context column.
     final coverBlock = (coverUrl != null && coverUrl.isNotEmpty)
         ? ClipRRect(
             key: const ValueKey<String>('public-event-cover'),
-            borderRadius: BorderRadius.circular(KubusRadius.sm),
+            borderRadius: BorderRadius.zero,
             child: AspectRatio(
-              aspectRatio: publicDesktopLayout ? 0.73 : 16 / 9,
+              aspectRatio: publicDesktopLayout ? 0.6 : 0.93,
               child: KubusCachedImage(
                 imageUrl: coverUrl,
                 fit: BoxFit.cover,
@@ -785,16 +780,13 @@ class _EventDetailsCard extends StatelessWidget {
 
     // Identity reads as open typography on the page; only the practical
     // metadata sits in a calm card below it.
-    Widget buildIdentityBlock(double availableWidth) {
-      final titleStyle = publicDesktopLayout || publicCompactEntry
-          ? KubusTextStyles.responsiveTitleStyle(
-              context,
-              KubusTypography.content(
-                fontSize: publicDesktopLayout ? 64 : 40,
-                fontWeight: FontWeight.w700,
-              ),
-              availableWidth: availableWidth,
-            ).copyWith(
+    Widget buildIdentityBlock() {
+      final titleStyle = publicEntry
+          ? TextStyle(
+              color: roles.foreground,
+              fontFamily: 'Sofia Sans',
+              fontSize: publicDesktopLayout ? 56 : 40,
+              fontWeight: FontWeight.w700,
               height: 1.02,
               letterSpacing: publicDesktopLayout ? -0.65 : -0.4,
             )
@@ -810,6 +802,30 @@ class _EventDetailsCard extends StatelessWidget {
           subScreenTitle.isNotEmpty &&
           !(DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false) &&
           subScreenTitle == event.title.trim();
+      if (publicEntry) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!shellShowsEventTitle)
+              Text(
+                event.title,
+                key: const ValueKey<String>('public-event-title'),
+                softWrap: true,
+                style: titleStyle,
+              ),
+            if (hostLabel != null && hostLabel.trim().isNotEmpty) ...[
+              const SizedBox(height: DetailSpacing.sm),
+              Text(
+                hostLabel,
+                softWrap: true,
+                style: DetailTypography.caption(context).copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        );
+      }
       return DetailIdentityBlock(
         title: event.title,
         kicker: l10n.mapMarkerSubjectTypeEvent,
@@ -819,38 +835,65 @@ class _EventDetailsCard extends StatelessWidget {
       );
     }
 
+    final ordinaryMetadata = DetailMetadataBlock(
+      items: [
+        if (dateRange.isNotEmpty)
+          DetailMetaItem(icon: Icons.schedule, label: dateRange),
+        if (scheduleZone != null &&
+            (event.startsAt?.isUtc == true || event.endsAt?.isUtc == true))
+          DetailMetaItem(
+            icon: Icons.schedule,
+            label: l10n.eventDetailScheduleTimeZone(scheduleZone.name),
+          ),
+        if (location.isNotEmpty)
+          DetailMetaItem(
+            icon: Icons.place_outlined,
+            label: event.hasVerifiedVenue
+                ? l10n.eventDetailVerifiedVenue(location)
+                : location,
+          ),
+        if (sourceLabel != null && sourceUrl == null)
+          DetailMetaItem(
+            icon: Icons.link,
+            label: l10n.eventDetailOfficialSource(sourceLabel),
+          ),
+        if (!publicEntry && (event.status ?? '').trim().isNotEmpty)
+          DetailMetaItem(
+            icon: Icons.event_available_outlined,
+            label: _labelForStatus(l10n, event.status),
+          ),
+      ],
+    );
+    final publicOverview = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (event.startsAt != null || event.endsAt != null)
+          _PublicEventSchedule(event: event),
+        if (scheduleZone != null &&
+            (event.startsAt?.isUtc == true || event.endsAt?.isUtc == true)) ...[
+          const SizedBox(height: DetailSpacing.sm),
+          Text(
+            l10n.eventDetailScheduleTimeZone(scheduleZone.name),
+            style: DetailTypography.caption(context).copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        if (location.isNotEmpty) ...[
+          const SizedBox(height: DetailSpacing.md),
+          _PublicEventPlaceRow(
+            name: placeName.isEmpty ? location : placeName,
+            address: placeAddress,
+            verified: event.hasVerifiedVenue,
+            mapAction: mapAction,
+          ),
+        ],
+      ],
+    );
     final overviewContent = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DetailMetadataBlock(
-          items: [
-            if (dateRange.isNotEmpty)
-              DetailMetaItem(icon: Icons.schedule, label: dateRange),
-            if (scheduleZone != null &&
-                (event.startsAt?.isUtc == true || event.endsAt?.isUtc == true))
-              DetailMetaItem(
-                icon: Icons.schedule,
-                label: l10n.eventDetailScheduleTimeZone(scheduleZone.name),
-              ),
-            if (location.isNotEmpty)
-              DetailMetaItem(
-                icon: Icons.place_outlined,
-                label: event.hasVerifiedVenue
-                    ? l10n.eventDetailVerifiedVenue(location)
-                    : location,
-              ),
-            if (sourceLabel != null && sourceUrl == null)
-              DetailMetaItem(
-                icon: Icons.link,
-                label: l10n.eventDetailOfficialSource(sourceLabel),
-              ),
-            if (!publicEntry && (event.status ?? '').trim().isNotEmpty)
-              DetailMetaItem(
-                icon: Icons.event_available_outlined,
-                label: _labelForStatus(l10n, event.status),
-              ),
-          ],
-        ),
+        if (publicEntry) publicOverview else ordinaryMetadata,
         if (sourceLabel != null && sourceUrl != null)
           _EventExternalLink(
             label: l10n.eventDetailOfficialSource(sourceLabel),
@@ -874,14 +917,18 @@ class _EventDetailsCard extends StatelessWidget {
         ],
       ],
     );
-    final overviewCard = publicDesktopLayout
+    final overviewCard = publicEntry
         ? Container(
-            padding: const EdgeInsets.symmetric(vertical: DetailSpacing.md),
+            padding: EdgeInsets.symmetric(
+              vertical: publicDesktopLayout ? DetailSpacing.md : 0,
+            ),
             decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: roles.rule),
-                bottom: BorderSide(color: roles.rule),
-              ),
+              border: publicDesktopLayout
+                  ? Border(
+                      top: BorderSide(color: roles.rule),
+                      bottom: BorderSide(color: roles.rule),
+                    )
+                  : null,
             ),
             child: overviewContent,
           )
@@ -895,35 +942,33 @@ class _EventDetailsCard extends StatelessWidget {
 
     // Editorial description reads long-form on the quiet reading surface
     // (never glass) and can expand cleanly without crowding the metadata.
-    final publicContextColumn = LayoutBuilder(
-      builder: (context, constraints) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          buildIdentityBlock(constraints.maxWidth),
-          const SizedBox(height: DetailSpacing.heroGap),
-          overviewCard,
-          if (afterOverview != null) ...[
-            const SizedBox(height: DetailSpacing.cardGap),
-            afterOverview!,
-          ],
-          if (hasDescription) ...[
-            const SizedBox(height: DetailSpacing.cardGap),
-            KubusReadingSurface(
-              padding: DetailSpacing.editorialCardPadding,
-              child: ExpandableDetailText(text: event.description!.trim()),
-            ),
-          ],
+    final publicContextColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        buildIdentityBlock(),
+        const SizedBox(height: DetailSpacing.heroGap),
+        overviewCard,
+        if (afterOverview != null) ...[
+          const SizedBox(height: DetailSpacing.cardGap),
+          afterOverview!,
         ],
-      ),
+        if (hasDescription) ...[
+          const SizedBox(height: DetailSpacing.cardGap),
+          KubusReadingSurface(
+            padding: DetailSpacing.editorialCardPadding,
+            child: ExpandableDetailText(text: event.description!.trim()),
+          ),
+        ],
+      ],
     );
 
     if (publicDesktopLayout && coverBlock != null) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(flex: 4, child: publicContextColumn),
-          const SizedBox(width: 56),
           Expanded(flex: 3, child: coverBlock),
+          const SizedBox(width: 34),
+          Expanded(flex: 6, child: publicContextColumn),
         ],
       );
     }
@@ -935,10 +980,7 @@ class _EventDetailsCard extends StatelessWidget {
           coverBlock,
           const SizedBox(height: DetailSpacing.heroGap),
         ],
-        LayoutBuilder(
-          builder: (context, constraints) =>
-              buildIdentityBlock(constraints.maxWidth),
-        ),
+        buildIdentityBlock(),
         const SizedBox(height: DetailSpacing.heroGap),
         overviewCard,
         if (afterOverview != null) ...[
@@ -983,6 +1025,167 @@ class _EventDetailsCard extends StatelessWidget {
     if (value == 'published') return l10n.commonPublished;
     if (value == 'draft') return l10n.commonDraft;
     return value;
+  }
+}
+
+class _PublicEventSchedule extends StatelessWidget {
+  const _PublicEventSchedule({required this.event});
+
+  final KubusEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = Localizations.localeOf(context).toString();
+    final zone = event.scheduleLocation;
+    DateTime localDate(DateTime value) => zone != null && value.isUtc
+        ? tz.TZDateTime.from(value, zone)
+        : value.toLocal();
+
+    final start = event.startsAt == null ? null : localDate(event.startsAt!);
+    final end = event.endsAt == null ? null : localDate(event.endsAt!);
+    final date = start ?? end;
+    if (date == null) return const SizedBox.shrink();
+
+    final timeFormat = DateFormat.Hm(locale);
+    final timeRange = [
+      if (start != null) timeFormat.format(start),
+      if (end != null) timeFormat.format(end),
+    ].join(' – ');
+    final endDayDiffers = start != null &&
+        end != null &&
+        (start.year != end.year ||
+            start.month != end.month ||
+            start.day != end.day);
+    final scheme = Theme.of(context).colorScheme;
+
+    return Row(
+      key: const ValueKey<String>('public-event-schedule'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 77,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                DateFormat.E(locale).format(date),
+                key: const ValueKey<String>('public-event-weekday'),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+              Text(
+                DateFormat.d(locale).format(date),
+                key: const ValueKey<String>('public-event-day-number'),
+                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                      fontFamily: 'Sofia Sans',
+                      fontSize: 44,
+                      fontWeight: FontWeight.w700,
+                      height: 1,
+                    ),
+              ),
+              Text(
+                DateFormat.MMMM(locale).format(date),
+                key: const ValueKey<String>('public-event-month'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: DetailSpacing.lg),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: DetailSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (timeRange.isNotEmpty)
+                  Text(
+                    timeRange,
+                    key: const ValueKey<String>('public-event-time-range'),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontFamily: 'Sofia Sans',
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                if (endDayDiffers)
+                  Text(
+                    DateFormat.MMMd(locale).format(end),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PublicEventPlaceRow extends StatelessWidget {
+  const _PublicEventPlaceRow({
+    required this.name,
+    required this.address,
+    required this.verified,
+    this.mapAction,
+  });
+
+  final String name;
+  final String address;
+  final bool verified;
+  final DetailSecondaryAction? mapAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final mapTap = mapAction?.onTap;
+    return Row(
+      key: const ValueKey<String>('public-event-place'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                verified ? l10n.eventDetailVerifiedVenue(name) : name,
+                softWrap: true,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: scheme.onSurface,
+                      fontFamily: 'Sofia Sans',
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              if (address.isNotEmpty)
+                Text(
+                  address,
+                  softWrap: true,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                ),
+            ],
+          ),
+        ),
+        if (mapTap != null) ...[
+          const SizedBox(width: DetailSpacing.sm),
+          TextButton.icon(
+            key: const ValueKey<String>('event-open-map'),
+            onPressed: mapTap,
+            icon: const Icon(Icons.map_outlined),
+            label: Text(l10n.commonOpenOnMap),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(44, 44),
+              padding: const EdgeInsets.symmetric(horizontal: DetailSpacing.sm),
+            ),
+          ),
+        ],
+      ],
+    );
   }
 }
 

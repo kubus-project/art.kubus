@@ -8,6 +8,8 @@ import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
+import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -179,8 +181,15 @@ void main() {
       errors = await pumpProductSurface(
         tester,
         locale: const Locale('sl'),
-        child: const Scaffold(
-            body: InstitutionProgramme(institutionId: 'venue-1')),
+        child: const MediaQuery(
+          data: MediaQueryData(
+            size: Size(390, 844),
+            disableAnimations: true,
+          ),
+          child: Scaffold(
+            body: InstitutionProgramme(institutionId: 'venue-1'),
+          ),
+        ),
       );
       final date = DateFormat.MMMd('sl').format(DateTime(2026, 12, 18));
       expect(find.text(date), findsOneWidget);
@@ -199,8 +208,7 @@ void main() {
             source.evaluate().length == 1;
       }
 
-      // The routed detail paints a continuously animated background. Wait for
-      // the finite route transition and the singleton's distinct source label.
+      // Wait for the finite route transition and the singleton's source label.
       for (var frame = 0; frame < 40 && !detailIsReady(); frame++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
@@ -218,15 +226,62 @@ void main() {
     );
     expect(
         requests.where((path) => path == '/api/events/event-1'), hasLength(1));
-    final detail = tester.element(detailScreen);
-    final material = MaterialLocalizations.of(detail);
-    final date = material.formatMediumDate(DateTime(2026, 12, 18));
-    final time = material.formatTimeOfDay(
-      const TimeOfDay(hour: 0, minute: 30),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(detail),
+    expect(find.byType(KubusProductBackground), findsOneWidget);
+    expect(find.byType(AnimatedGradientBackground), findsNothing);
+    expect(find.byType(ListView), findsWidgets);
+    final l10n = AppLocalizations.of(tester.element(detailScreen))!;
+    expect(find.text(l10n.commonShare), findsOneWidget);
+    expect(find.text(l10n.commonSave), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey<String>('event-open-map')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-event-title')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-event-schedule')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-event-weekday')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-event-day-number')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-event-month')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-event-time-range')),
+        findsOneWidget);
+    expect(
+        find.byKey(const ValueKey<String>('public-event-cover')), findsNothing);
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey<String>('public-event-weekday')),
+          )
+          .data,
+      DateFormat.E('sl').format(DateTime(2026, 12, 18)),
     );
-    expect(find.text('$date · $time'), findsOneWidget);
-    expect(find.text('Časovni pas dogodka · Europe/Ljubljana'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey<String>('public-event-day-number')),
+          )
+          .data,
+      '18',
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey<String>('public-event-month')),
+          )
+          .data,
+      DateFormat.MMMM('sl').format(DateTime(2026, 12, 18)),
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey<String>('public-event-time-range')),
+          )
+          .data,
+      DateFormat.Hm('sl').format(DateTime(2026, 12, 18, 0, 30)),
+    );
+    expect(find.text(l10n.eventDetailScheduleTimeZone('Europe/Ljubljana')),
+        findsOneWidget);
     expect(find.text('Preverjeno prizorišče · Test Museum'), findsOneWidget);
     expect(find.text(_credit), findsOneWidget);
     expect(find.text('ODbL-1.0'), findsOneWidget);
@@ -244,6 +299,131 @@ void main() {
     await tester.pump();
     expect(launcher.launches,
         [(_sourceUrl, PreferredLaunchMode.externalApplication)]);
+    await tester.pageBack();
+    for (var frame = 0;
+        frame < 20 && find.byType(EventDetailScreen).evaluate().isNotEmpty;
+        frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byType(EventDetailScreen), findsNothing);
+    expect(find.byType(InstitutionProgramme), findsOneWidget);
+  });
+
+  testWidgets(
+      'programme detail keeps the image, long title, and actions at desktop dark reduced motion',
+      (tester) async {
+    final title =
+        'An unusually long event title that wraps naturally across the reading column';
+    final event = {
+      ..._event,
+      'title': title,
+      'coverUrl': 'https://museum.example/event-cover.jpg',
+      'endsAt': '2026-12-18T21:00:00.000Z',
+    };
+    BackendApiService().setHttpClient(MockClient((request) async {
+      final path = request.url.path;
+      final body = switch (path) {
+        '/api/institutions/venue-1/events' => {
+            'success': true,
+            'institution': _venue,
+            'events': [event],
+            'pagination': {'hasMore': false},
+          },
+        '/api/events/event-1' => {
+            'success': true,
+            'data': {'event': event},
+          },
+        '/api/events/event-1/exhibitions' => {
+            'success': true,
+            'data': {'exhibitions': []},
+          },
+        '/api/events/event-1/poap' => {
+            'success': true,
+            'data': {'eventId': 'event-1', 'poap': null},
+          },
+        '/api/collab/events/event-1/members' => {
+            'success': true,
+            'data': {'members': []},
+          },
+        _ => {'success': true, 'data': <String, dynamic>{}},
+      };
+      return http.Response(
+        jsonEncode(body),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }));
+
+    final errors = await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      locale: const Locale('en'),
+      brightness: Brightness.dark,
+      textScale: 1.25,
+      child: MediaQuery(
+        data: const MediaQueryData(
+          size: Size(1440, 900),
+          textScaler: TextScaler.linear(1.25),
+          disableAnimations: true,
+        ),
+        child: const Scaffold(
+          body: InstitutionProgramme(institutionId: 'venue-1'),
+        ),
+      ),
+    );
+    expect(errors, isEmpty);
+    final programmeRow = find
+        .byKey(const ValueKey<String>('institution-programme-event-event-1'));
+    for (var frame = 0;
+        frame < 40 && programmeRow.evaluate().isEmpty;
+        frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(programmeRow, findsOneWidget);
+    await tester.tap(programmeRow);
+    await tester.pump();
+    final detailScreen = find.byType(EventDetailScreen);
+    for (var frame = 0;
+        frame < 40 && detailScreen.evaluate().isEmpty;
+        frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(detailScreen, findsOneWidget);
+    final titleFinder =
+        find.byKey(const ValueKey<String>('public-event-title'));
+    expect(titleFinder, findsOneWidget);
+    final titleWidget = tester.widget<Text>(titleFinder);
+    expect(titleWidget.data, title);
+    expect(titleWidget.maxLines, isNull);
+    expect(titleWidget.style?.fontFamily, 'Sofia Sans');
+    final detailContext = tester.element(detailScreen);
+    expect(Theme.of(detailContext).brightness, Brightness.dark);
+    expect(MediaQuery.disableAnimationsOf(detailContext), isTrue);
+    expect(find.byKey(const ValueKey<String>('public-event-schedule')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('public-event-place')),
+        findsOneWidget);
+    expect(
+        find.byKey(const ValueKey<String>('event-open-map')), findsOneWidget);
+    expect(find.text(AppLocalizations.of(detailContext)!.commonShare),
+        findsOneWidget);
+    expect(find.text(AppLocalizations.of(detailContext)!.commonSave),
+        findsOneWidget);
+    final cover = find.byKey(const ValueKey<String>('public-event-cover'));
+    expect(cover, findsOneWidget);
+    final cachedImage = tester.widget<KubusCachedImage>(
+      find.descendant(of: cover, matching: find.byType(KubusCachedImage)),
+    );
+    expect(cachedImage.fit, BoxFit.cover);
+    expect(cachedImage.placeholderBuilder, isNotNull);
+    expect(cachedImage.errorBuilder, isNotNull);
+    expect(tester.getSize(cover).width, greaterThan(0));
+    expect(tester.getSize(cover).height, greaterThan(0));
+    expect(
+      tester.getRect(cover).left,
+      lessThan(tester.getRect(titleFinder).left),
+    );
+    expect(find.text('Official source · museum.example'), findsOneWidget);
   });
 
   testWidgets('desktop hosted detail reads the singleton and keeps actions',
