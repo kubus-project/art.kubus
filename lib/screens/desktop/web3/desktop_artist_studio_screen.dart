@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -128,7 +130,11 @@ class _DesktopArtistStudioScreenState extends State<DesktopArtistStudioScreen>
           final shellInset =
               (MediaQuery.sizeOf(context).width - constraints.maxWidth)
                   .clamp(0.0, 220.0);
-          final leftLaneWidth = (isLarge ? 500.0 : 300.0) - shellInset;
+          final boardSidebar = isLarge ? 500.0 : 300.0;
+          final leftLaneWidth = math.min(
+            constraints.maxWidth / 2,
+            (boardSidebar - shellInset).clamp(240.0, boardSidebar),
+          );
           return AnimatedBuilder(
             animation: _animationController,
             builder: (context, child) {
