@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:timezone/timezone.dart' as tz;
-
 import '../models/event.dart';
 
 /// Builds an RFC 5545 calendar containing only facts supplied for an event.
@@ -13,44 +11,38 @@ class EventCalendarExport {
   const EventCalendarExport._();
 
   static String? build(KubusEvent event, {DateTime? stamp}) {
-    final start = event.startsAt;
+    final start = event.startSchedule;
     if (start == null || event.id.trim().isEmpty) return null;
-    final end = event.endsAt;
-    if (event.startsAtHasTime &&
-        (start.millisecond != 0 || start.microsecond != 0)) {
+    final end = event.endSchedule;
+    if (event.endsAtRaw != null && end == null) return null;
+    if (end != null && (!event.startsAtHasTime || !event.endsAtHasTime)) {
       return null;
     }
-    if (end != null && !event.endsAtHasTime) return null;
-    if (end != null && !event.startsAtHasTime) return null;
-    if (end != null && (end.millisecond != 0 || end.microsecond != 0)) {
-      return null;
-    }
-    final zoneName = event.timeZone;
     final zone = event.scheduleLocation;
-    final tzid = zone != null &&
-            zoneName != null &&
+    final zoneName = zone?.name;
+    final tzid = zoneName != null &&
             RegExp(r'^[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*$').hasMatch(zoneName)
         ? zoneName
         : null;
-    final resolvedStart = _utcValue(start, zone);
-    final resolvedEnd = end == null ? null : _utcValue(end, zone);
-    if (zone != null &&
-        (!_rawWallTimeMatches(event.startsAtRaw, start) ||
-            end != null && !_rawWallTimeMatches(event.endsAtRaw, end))) {
+
+    // A civil day needs no midnight instant. Timed entries with a supplied
+    // venue zone must resolve uniquely, including any independently supplied end.
+    final startValue =
+        event.startsAtHasTime ? start.resolve(zone) : start.value;
+    final endValue = end?.resolve(zone);
+    if (startValue == null || (end != null && endValue == null)) return null;
+    if ((event.startsAtHasTime &&
+            !_wholeSecond(startValue, event.startsAtRaw)) ||
+        (endValue != null && !_wholeSecond(endValue, event.endsAtRaw))) {
       return null;
     }
-    if (zone != null &&
-        (!start.isUtc && resolvedStart == null ||
-            end != null && !end.isUtc && resolvedEnd == null)) {
-      return null;
-    }
-    final comparableStart = resolvedStart ?? start;
-    final comparableEnd = end == null ? null : (resolvedEnd ?? end);
     if (end != null &&
-        ((zone == null && start.isUtc != end.isUtc) ||
-            !comparableEnd!.isAfter(comparableStart))) {
+        (zone == null && start.isInstant != end.isInstant ||
+            !endValue!.isAfter(startValue))) {
       return null;
     }
+    String timed(DateTime value, EventScheduleTime source) =>
+        zone != null || source.isInstant ? _utc(value) : _dateTime(value);
     final lines = <String>[
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
@@ -64,9 +56,11 @@ class EventCalendarExport {
         'DESCRIPTION:${_escapeText(event.description!.trim())}',
       if (event.timeZone?.trim().isNotEmpty == true && tzid != null)
         'X-WR-TIMEZONE:$tzid',
-      _dateProperty('DTSTART', start,
-          hasTime: event.startsAtHasTime, zone: zone),
-      if (end != null) _dateProperty('DTEND', end, hasTime: true, zone: zone),
+      if (event.startsAtHasTime)
+        'DTSTART:${timed(startValue, start)}'
+      else
+        'DTSTART;VALUE=DATE:${_date(startValue)}',
+      if (end != null) 'DTEND:${timed(endValue!, end)}',
       if (_location(event).isNotEmpty)
         'LOCATION:${_escapeText(_location(event))}',
       if (_httpSource(event) case final source?) 'URL:$source',
@@ -76,73 +70,10 @@ class EventCalendarExport {
     return '${lines.map(_foldLine).join('\r\n')}\r\n';
   }
 
-  static String _dateProperty(
-    String name,
-    DateTime value, {
-    required bool hasTime,
-    required tz.Location? zone,
-  }) {
-    if (!hasTime) return '$name;VALUE=DATE:${_date(value)}';
-    final utc = _utcValue(value, zone);
-    if (utc != null) return '$name:${_utc(utc)}';
-    // Without a supplied zone, retain a floating local wall clock rather than
-    // converting it through this device's unrelated timezone.
-    return '$name:${_dateTime(value)}';
-  }
-
-  static DateTime? _utcValue(DateTime value, tz.Location? zone) {
-    if (value.isUtc) return value;
-    if (zone == null) return null;
-    // Enumerate the zone's actual offsets, then accept only UTC instants whose
-    // offset and local wall-clock roundtrip match. This detects both gaps and
-    // folds without assuming offsets are whole hours (or even quarter hours).
-    final wallClock = DateTime.utc(
-      value.year,
-      value.month,
-      value.day,
-      value.hour,
-      value.minute,
-      value.second,
-    );
-    final matches = <int>{};
-    for (final offset in zone.zones.map((item) => item.offset).toSet()) {
-      final candidate = wallClock.millisecondsSinceEpoch - offset;
-      if (zone.timeZone(candidate).offset != offset) continue;
-      final local = DateTime.fromMillisecondsSinceEpoch(
-        zone.translate(candidate),
-        isUtc: true,
-      );
-      if (local.year == value.year &&
-          local.month == value.month &&
-          local.day == value.day &&
-          local.hour == value.hour &&
-          local.minute == value.minute &&
-          local.second == value.second) {
-        matches.add(candidate);
-      }
-    }
-    return matches.length == 1
-        ? DateTime.fromMillisecondsSinceEpoch(matches.single, isUtc: true)
-        : null;
-  }
-
-  static bool _rawWallTimeMatches(String? raw, DateTime parsed) {
-    if (raw == null ||
-        RegExp(r'(?:Z|[+-]\d{2}:?\d{2})$', caseSensitive: false)
-            .hasMatch(raw)) {
-      return true;
-    }
-    final match = RegExp(
-      r'^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2}))?',
-    ).firstMatch(raw);
-    if (match == null) return true;
-    return parsed.year == int.parse(match[1]!) &&
-        parsed.month == int.parse(match[2]!) &&
-        parsed.day == int.parse(match[3]!) &&
-        parsed.hour == int.parse(match[4]!) &&
-        parsed.minute == int.parse(match[5]!) &&
-        parsed.second == int.parse(match[6] ?? '0');
-  }
+  static bool _wholeSecond(DateTime value, String? raw) =>
+      value.millisecond == 0 &&
+      value.microsecond == 0 &&
+      (raw == null || !RegExp(r'[.,]\d*[1-9]').hasMatch(raw));
 
   static String _location(KubusEvent event) => [
         event.venue?.name ?? event.locationName,

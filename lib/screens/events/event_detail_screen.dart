@@ -7,7 +7,6 @@ import '../../widgets/inline_loading.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
-import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -769,16 +768,12 @@ class _EventDetailsCard extends StatelessWidget {
     final material = MaterialLocalizations.of(context);
     final use24Hours = MediaQuery.alwaysUse24HourFormatOf(context);
     final dateRange = [
-      for (final (date, hasTime) in [
-        (event.startsAt, event.startsAtHasTime),
-        (event.endsAt, event.endsAtHasTime),
-      ].where((entry) => entry.$1 != null))
-        if (!hasTime)
-          _fmtDate(date!)
-        else if (scheduleZone != null && date!.isUtc)
-          _formatScheduleDate(date, scheduleZone, material, use24Hours)
+      for (final schedule in [event.startSchedule, event.endSchedule].nonNulls)
+        if (schedule.isInstant && scheduleZone != null)
+          _formatScheduleDate(
+              schedule.forDisplay(scheduleZone), material, use24Hours)
         else
-          _fmtDate(date!),
+          _fmtDate(schedule.forDisplay(scheduleZone)),
     ].join(' • ');
     final venue = event.venue;
     final location = [
@@ -934,7 +929,7 @@ class _EventDetailsCard extends StatelessWidget {
     final publicOverview = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (event.startsAt != null || event.endsAt != null)
+        if (event.startSchedule != null || event.endSchedule != null)
           _PublicEventSchedule(event: event),
         if (scheduleZone != null &&
             (event.startsAtHasTime || event.endsAtHasTime) &&
@@ -1078,12 +1073,10 @@ class _EventDetailsCard extends StatelessWidget {
   }
 
   static String _formatScheduleDate(
-    DateTime instant,
-    tz.Location zone,
+    DateTime local,
     MaterialLocalizations localizations,
     bool use24Hours,
   ) {
-    final local = tz.TZDateTime.from(instant, zone);
     final time = localizations.formatTimeOfDay(
       TimeOfDay.fromDateTime(local),
       alwaysUse24HourFormat: use24Hours,
@@ -1091,8 +1084,7 @@ class _EventDetailsCard extends StatelessWidget {
     return '${localizations.formatMediumDate(local)} · $time';
   }
 
-  static String _fmtDate(DateTime dt) {
-    final d = dt.toLocal();
+  static String _fmtDate(DateTime d) {
     final mm = d.month.toString().padLeft(2, '0');
     final dd = d.day.toString().padLeft(2, '0');
     return '${d.year}-$mm-$dd';
@@ -1116,18 +1108,8 @@ class _PublicEventSchedule extends StatelessWidget {
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context).toString();
     final zone = event.scheduleLocation;
-    DateTime localDate(DateTime value, bool hasTime) => !hasTime
-        ? DateTime(value.year, value.month, value.day)
-        : zone != null && value.isUtc
-            ? tz.TZDateTime.from(value, zone)
-            : value.toLocal();
-
-    final start = event.startsAt == null
-        ? null
-        : localDate(event.startsAt!, event.startsAtHasTime);
-    final end = event.endsAt == null
-        ? null
-        : localDate(event.endsAt!, event.endsAtHasTime);
+    final start = event.startSchedule?.forDisplay(zone);
+    final end = event.endSchedule?.forDisplay(zone);
     final date = start ?? end;
     if (date == null) return const SizedBox.shrink();
 

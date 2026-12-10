@@ -11,6 +11,7 @@ import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/map_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
@@ -175,6 +176,7 @@ Future<void> _pumpUntil(
 Future<void> _mountProgrammeOnPhone(
   WidgetTester tester, {
   Size size = const Size(390, 844),
+  Locale locale = const Locale('en'),
   List<NavigatorObserver> navigatorObservers = const [],
   UserProfile? signedInProfile,
 }) async {
@@ -184,7 +186,7 @@ Future<void> _mountProgrammeOnPhone(
       await pumpProductSurface(
         tester,
         size: size,
-        locale: const Locale('en'),
+        locale: locale,
         child: _programme,
         navigatorObservers: navigatorObservers,
         signedInProfile: signedInProfile,
@@ -216,8 +218,16 @@ Future<void> _openProgrammeDetail(
 }
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
-  tearDown(() => BackendApiService().setHttpClient(createPlatformHttpClient()));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    BackendApiService()
+        .resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+  });
+  tearDown(() {
+    BackendApiService().resetCredentialStoreForTesting();
+    BackendApiService().setHttpClient(createPlatformHttpClient());
+  });
 
   test('ordinary event decoder preserves supplied metadata through copying',
       () {
@@ -688,11 +698,14 @@ void main() {
     await tester.pump();
   });
 
-  for (final (label, startsAt, hasTime) in [
-    ('date-only', '2026-12-18', false),
-    ('explicit midnight', '2026-12-17T23:00:00Z', true),
+  for (final (language, label, startsAt, hasTime) in [
+    for (final language in ['en', 'sl']) ...[
+      (language, 'date-only', '2026-12-18', false),
+      (language, 'explicit midnight', '2026-12-17T23:00:00Z', true),
+    ],
   ]) {
-    testWidgets('programme detail distinguishes $label on the same local day',
+    testWidgets(
+        'programme detail distinguishes $label on the same local day in $language',
         (tester) async {
       _installProgrammeFixture({
         ..._event,
@@ -700,7 +713,7 @@ void main() {
         if (!hasTime) 'scheduleStatus': null,
         if (!hasTime) 'sourceAttribution': {'label': 'Museum archive'},
       });
-      await _mountProgrammeOnPhone(tester);
+      await _mountProgrammeOnPhone(tester, locale: Locale(language));
       await _openProgrammeDetail(tester);
 
       final l10n = AppLocalizations.of(tester.element(_detail))!;
@@ -711,7 +724,7 @@ void main() {
       final zone =
           find.text(l10n.eventDetailScheduleTimeZone('Europe/Ljubljana'));
       expect(tester.widget<Text>(date).data,
-          DateFormat.d('sl').format(DateTime(2026, 12, 18)));
+          DateFormat.d(language).format(DateTime(2026, 12, 18)));
       expect(time, hasTime ? findsOneWidget : findsNothing);
       expect(zone, hasTime ? findsOneWidget : findsNothing);
       if (hasTime) expect(tester.widget<Text>(time).data, '00:00');
@@ -759,12 +772,13 @@ void main() {
     );
     await tester.scrollUntilVisible(action, 240,
         scrollable: detailScroll.first, maxScrolls: 12);
+    final events = tester.element(_detail).read<EventsProvider>();
+    await _pumpUntil(
+        tester,
+        () => events.exhibitionsForEvent('event-1').isNotEmpty,
+        'The independent linked-exhibitions request did not settle.');
     expect(
-      tester
-          .element(_detail)
-          .read<EventsProvider>()
-          .exhibitionsForEvent('event-1')
-          .map((exhibition) => exhibition.id),
+      events.exhibitionsForEvent('event-1').map((exhibition) => exhibition.id),
       [linked['id']],
     );
     final linkButton = find.byKey(
