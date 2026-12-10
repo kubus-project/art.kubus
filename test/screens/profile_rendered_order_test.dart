@@ -1,9 +1,13 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
+import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 
 import '../support/profile_fixtures.dart';
 import '../support/profile_screen_harness.dart';
@@ -271,6 +275,88 @@ void main() {
       expect(stats.dy, lessThan(recognition.dy));
       expect(tools.dy, greaterThan(posts.dy));
       expect(tools.dy, greaterThan(recognition.dy));
+    });
+
+    testWidgets(
+        'desktop owner keeps the cover and sections when the shell narrows the board',
+        (tester) async {
+      final user = ProfileFixtures.user(
+        isArtist: true,
+        showAchievements: true,
+        coverImageUrl: 'https://example.invalid/owner-cover.png',
+      );
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.desktopOwnerInShell,
+        user: user,
+        posts: ProfileFixtures.posts(),
+        size: const Size(1200, 900),
+        contentWidth: 720,
+      );
+
+      expect(
+          tester
+              .widget<ProfileIdentityHero>(find.byType(ProfileIdentityHero))
+              .desktopBoardComposition,
+          false);
+      expect(find.byType(ProfileCoverMedia), findsOneWidget);
+      final l10n = l10nOf(tester);
+      expectOrder(tester, [
+        ('work', 'Portfolio'),
+        ('activity', 'Your posts'),
+        ('recognition', l10n.userProfileAchievementsTitle),
+        ('owner tools', l10n.settingsGroupAccount),
+      ]);
+    });
+
+    testWidgets('wide desktop owner opens both people lists from inline counts',
+        (tester) async {
+      final peopleRequests = <String>{};
+      final api = BackendApiService();
+      api.setHttpClient(legacyProfileClient((request) async {
+        final segments = request.url.pathSegments;
+        if (segments.length == 4 &&
+            segments[0] == 'api' &&
+            segments[1] == 'community' &&
+            const {'followers', 'following'}.contains(segments[2])) {
+          peopleRequests.add(segments[2]);
+          return http.Response('{"data":[]}', 200);
+        }
+        return http.Response('', 400);
+      }));
+      addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.desktopOwner,
+        size: const Size(1440, 1000),
+      );
+      expect(
+        tester
+            .widget<ProfileIdentityHero>(find.byType(ProfileIdentityHero))
+            .desktopBoardComposition,
+        isTrue,
+      );
+      final l10n = l10nOf(tester);
+      for (final label in [
+        l10n.userProfileFollowersStatLabel,
+        l10n.userProfileFollowingStatLabel
+      ]) {
+        final count = find.descendant(
+          of: find.byType(ProfileIdentityStatsSummary),
+          matching: find.textContaining(label, findRichText: true),
+        );
+        expect(count, findsOneWidget);
+        await tester.tap(count);
+        await tester.pumpAndSettle();
+        final sheet = find.byType(BottomSheet);
+        expect(sheet, findsOneWidget,
+            reason: 'Opening $label must show its people list');
+        expect(find.descendant(of: sheet, matching: find.textContaining(label)),
+            findsOneWidget);
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+      }
+      expect(peopleRequests, {'followers', 'following'});
     });
   });
 }

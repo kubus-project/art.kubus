@@ -655,16 +655,53 @@ class ProfileAvatarMount extends StatelessWidget {
   }
 }
 
-/// A compact, text-first count row used by the frozen profile boards. The
-/// stat cards below the biography remain available for the app's full set of
-/// account actions.
+class ProfileIdentityStat {
+  const ProfileIdentityStat({
+    required this.value,
+    required this.label,
+    this.onTap,
+  });
+
+  final String value;
+  final String label;
+  final VoidCallback? onTap;
+}
+
+/// A compact, text-first count row used by the frozen profile boards.
 class ProfileIdentityStatsSummary extends StatelessWidget {
   const ProfileIdentityStatsSummary({
     super.key,
     required this.items,
   });
 
-  final List<({String value, String label})> items;
+  final List<ProfileIdentityStat> items;
+
+  Widget _buildStat(ProfileIdentityStat item, KubusColorRoles roles) {
+    final label = Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: item.value,
+            style: KubusTextStyles.detailCaption.copyWith(
+              color: roles.foreground,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          TextSpan(
+            text: ' ${item.label}',
+            style: KubusTextStyles.detailCaption.copyWith(
+              color: roles.foregroundMuted,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (item.onTap == null) return label;
+    return Semantics(
+      button: true,
+      child: InkWell(onTap: item.onTap, child: label),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -678,25 +715,7 @@ class ProfileIdentityStatsSummary extends StatelessWidget {
             Text('·',
                 style: KubusTextStyles.detailCaption
                     .copyWith(color: roles.foregroundMuted)),
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: items[index].value,
-                  style: KubusTextStyles.detailCaption.copyWith(
-                    color: roles.foreground,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                TextSpan(
-                  text: ' ${items[index].label}',
-                  style: KubusTextStyles.detailCaption.copyWith(
-                    color: roles.foregroundMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          _buildStat(items[index], roles),
         ],
       ],
     );
