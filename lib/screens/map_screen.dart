@@ -114,6 +114,7 @@ import '../features/map/session/kubus_map_session_memory.dart';
 import '../features/map/shared/map_marker_lod.dart';
 import '../features/map/shared/map_marker_regroup_gate.dart';
 import '../features/map/nearby/nearby_art_controller.dart';
+import '../features/map/nearby/public_programme_viewport_loader.dart';
 import '../features/map/tutorial/map_tutorial_coordinator.dart';
 import 'events/event_detail_screen.dart';
 import 'events/exhibition_detail_screen.dart';
@@ -242,8 +243,7 @@ class _MapScreenState extends State<MapScreen>
   late final MarkerVisualSyncCoordinator _markerVisualSyncCoordinator;
   late final NearbyArtController _nearbyArtController;
   List<PublicVenueProjection> _programmeVenues = const [];
-  GeoBounds? _programmeVenueBounds;
-  int _programmeVenueRequest = 0;
+  late final PublicProgrammeViewportLoader _programmeViewportLoader;
   late final MapMarkerLinkedSubjectCoordinator _linkedSubjectCoordinator;
   late final MapUiStateCoordinator _mapUiStateCoordinator;
   late final MapMarkerRenderCoordinator _renderCoordinator;
@@ -687,6 +687,14 @@ class _MapScreenState extends State<MapScreen>
   @override
   void initState() {
     super.initState();
+    _programmeViewportLoader = PublicProgrammeViewportLoader(
+      fetch: BackendApiService().getPublicVenueProjectionsInBounds,
+      onLoading: () => _safeSetState(() => _programmeVenues = const []),
+      onLoaded: (venues) => _safeSetState(() => _programmeVenues = venues),
+      onFailure: (error) => AppConfig.debugPrint(
+        'MapScreen: nearby programme read failed: $error',
+      ),
+    );
     final fallbackService = PublicFallbackService();
     _lastObservedIpfsFallbackMode = fallbackService.isIpfsFallbackMode;
     fallbackService.addListener(_handlePublicFallbackModeChanged);
@@ -4765,13 +4773,8 @@ class _MapScreenState extends State<MapScreen>
 
   Future<void> _loadProgrammeVenuesForViewport() async {
     final bounds = await _getVisibleGeoBounds();
-    if (!mounted || bounds == null || bounds == _programmeVenueBounds) return;
-    final request = ++_programmeVenueRequest;
-    _programmeVenueBounds = bounds;
-    final venues =
-        await BackendApiService().getPublicVenueProjectionsInBounds(bounds);
-    if (!mounted || request != _programmeVenueRequest) return;
-    _safeSetState(() => _programmeVenues = venues);
+    if (!mounted || bounds == null) return;
+    await _programmeViewportLoader.load(bounds);
   }
 
   int _clusterGridLevelForZoom(double zoom) =>

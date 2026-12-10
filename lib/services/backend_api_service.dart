@@ -10418,9 +10418,23 @@ class BackendApiService
     );
     final response = await _get(uri,
         includeAuth: false, headers: _getHeaders(includeAuth: false));
-    if (response.statusCode != 200) return const [];
+    if (response.statusCode != 200) {
+      throw BackendApiRequestException(
+        statusCode: response.statusCode,
+        path: uri.path,
+        body: response.body,
+      );
+    }
     final decoded = jsonDecode(response.body);
-    if (decoded is! Map || decoded['data'] is! Map) return const [];
+    if (decoded is! Map ||
+        decoded['data'] is! Map ||
+        decoded['data']['venues'] is! List) {
+      throw BackendApiRequestException(
+        statusCode: 502,
+        path: uri.path,
+        body: response.body,
+      );
+    }
     return PublicVenueProjection.listFromJson(decoded['data']['venues']);
   }
 
