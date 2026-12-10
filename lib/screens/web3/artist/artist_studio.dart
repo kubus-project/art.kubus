@@ -65,6 +65,7 @@ class ArtistStudio extends StatefulWidget {
   final ValueChanged<int>? onTabChanged;
   final bool showVerificationCard;
   final bool embedded;
+  final bool desktopGalleryComposition;
 
   const ArtistStudio({
     super.key,
@@ -74,6 +75,7 @@ class ArtistStudio extends StatefulWidget {
     this.onTabChanged,
     this.showVerificationCard = true,
     this.embedded = false,
+    this.desktopGalleryComposition = false,
   });
 
   @override
@@ -82,6 +84,7 @@ class ArtistStudio extends StatefulWidget {
 
 class _ArtistStudioState extends State<ArtistStudio> {
   int _selectedIndex = 0;
+  final ScrollController _studioScrollController = ScrollController();
 
   @override
   void initState() {
@@ -95,6 +98,12 @@ class _ArtistStudioState extends State<ArtistStudio> {
         _showOnboarding();
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _studioScrollController.dispose();
+    super.dispose();
   }
 
   void _showOnboarding() {
@@ -151,8 +160,9 @@ class _ArtistStudioState extends State<ArtistStudio> {
     final pages = <Widget>[
       ArtistPortfolioScreen(
         walletAddress: walletAddress,
-        onCreateRequested: () => _setSelectedIndex(1),
+        onCreateRequested: _openCreateFromGallery,
         phoneStudioComposition: phoneComposition,
+        desktopGalleryComposition: widget.desktopGalleryComposition,
         showNewWorkTile: true,
         exhibitionsEnabled: exhibitionsEnabled,
       ),
@@ -233,15 +243,17 @@ class _ArtistStudioState extends State<ArtistStudio> {
               ],
             ),
       body: NestedScrollView(
+        controller: _studioScrollController,
         headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
           return [
             SliverToBoxAdapter(
               child: Column(
                 children: [
-                  _buildStudioHeader(
-                    canSelfServeArtistPromotion: canSelfServeArtistPromotion,
-                    phoneComposition: phoneComposition,
-                  ),
+                  if (!widget.desktopGalleryComposition)
+                    _buildStudioHeader(
+                      canSelfServeArtistPromotion: canSelfServeArtistPromotion,
+                      phoneComposition: phoneComposition,
+                    ),
                   if (widget.showVerificationCard && !isApprovedArtist)
                     const ArtistVerificationPanel(),
                   _buildNavigationTabs(
@@ -278,9 +290,14 @@ class _ArtistStudioState extends State<ArtistStudio> {
     final sideInset = phoneComposition ? 21.0 : 34.0;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(sideInset, 8, sideInset, 34),
+      padding: EdgeInsets.fromLTRB(
+        sideInset,
+        phoneComposition ? 8 : 3,
+        sideInset,
+        phoneComposition ? 10 : 34,
+      ),
       child: SizedBox(
-        height: 247,
+        height: phoneComposition ? 174 : 247,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
@@ -472,6 +489,13 @@ class _ArtistStudioState extends State<ArtistStudio> {
     if (_selectedIndex == index) return;
     setState(() => _selectedIndex = index);
     widget.onTabChanged?.call(index);
+  }
+
+  void _openCreateFromGallery() {
+    if (_studioScrollController.hasClients) {
+      _studioScrollController.jumpTo(0);
+    }
+    _setSelectedIndex(1);
   }
 
   Widget _buildLockedContent({

@@ -28,6 +28,7 @@ import '../../events/exhibition_list_screen.dart';
 import '../../../widgets/kubus_action_sidebar.dart';
 import '../../../widgets/kubus_button.dart';
 import '../../../widgets/dashboard/kubus_dashboard_chrome.dart';
+import '../../../widgets/common/kubus_square_title.dart';
 import '../../../widgets/forms/kubus_form.dart';
 import '../../../widgets/promotion/promotion_builder_sheet.dart';
 
@@ -134,8 +135,8 @@ class _DesktopArtistStudioScreenState extends State<DesktopArtistStudioScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Left: Mobile artist studio view (wrapped)
-                Expanded(
-                  flex: isLarge ? 2 : 3,
+                SizedBox(
+                  width: isLarge ? 500 : 300,
                   child: Container(
                     decoration: BoxDecoration(
                       border: Border(
@@ -147,31 +148,30 @@ class _DesktopArtistStudioScreenState extends State<DesktopArtistStudioScreen>
                         ),
                       ),
                     ),
-                    child: ArtistStudio(
-                      embedded: true,
-                      showVerificationCard: false,
-                      onOpenArtworkCreator: _openArtworkWorkspace,
-                      onOpenCollectionCreator: _openCollectionWorkspace,
-                      onOpenExhibitionCreator: _openExhibitionWorkspace,
-                      onTabChanged: (tabIndex) {
-                        context
-                            .read<DesktopDashboardStateProvider>()
-                            .updateArtistStudioSectionFromTabIndex(
-                              tabIndex: tabIndex,
-                              exhibitionsEnabled:
-                                  AppConfig.isFeatureEnabled('exhibitions'),
-                            );
-                      },
-                    ),
+                    child: _buildRightPanel(themeProvider),
                   ),
                 ),
 
                 // Right: Quick actions, stats, and analytics
-                if (isLarge)
-                  SizedBox(
-                    width: 380,
-                    child: _buildRightPanel(themeProvider),
+                Expanded(
+                  child: ArtistStudio(
+                    embedded: true,
+                    showVerificationCard: false,
+                    desktopGalleryComposition: true,
+                    onOpenArtworkCreator: _openArtworkWorkspace,
+                    onOpenCollectionCreator: _openCollectionWorkspace,
+                    onOpenExhibitionCreator: _openExhibitionWorkspace,
+                    onTabChanged: (tabIndex) {
+                      context
+                          .read<DesktopDashboardStateProvider>()
+                          .updateArtistStudioSectionFromTabIndex(
+                            tabIndex: tabIndex,
+                            exhibitionsEnabled:
+                                AppConfig.isFeatureEnabled('exhibitions'),
+                          );
+                    },
                   ),
+                ),
               ],
             ),
           );
@@ -337,6 +337,13 @@ class _DesktopArtistStudioScreenState extends State<DesktopArtistStudioScreen>
       child: ListView(
         padding: const EdgeInsets.all(KubusSpacing.lg),
         children: [
+          KubusSquareTitle(
+            title: l10n.artistStudioTitle,
+            stopColor: roles.foreground,
+            maxWidth: 430,
+            fontSize: 64,
+          ),
+          const SizedBox(height: KubusSpacing.md),
           // The page header owns the hub title, notion and section; the
           // rail opens with status instead of repeating them.
           _buildVerificationStatusCard(themeProvider),
