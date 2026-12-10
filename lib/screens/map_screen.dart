@@ -962,6 +962,15 @@ class _MapScreenState extends State<MapScreen>
     _nearbyArtController = NearbyArtController(
       map: KubusNearbyArtMapDelegate(_kubusMapController),
       distance: _distanceCalculator,
+      onMissingProgrammeMarker: (venue, item) async {
+        await _mapTargetCoordinator.submit(MapTargetIntent(
+          exactMarkerId: venue.markerId,
+          subjectId: item.id,
+          subjectType: item.type,
+          preferredPosition: LatLng(venue.latitude, venue.longitude),
+          preferredLabel: item.title,
+        ));
+      },
     );
 
     _linkedSubjectCoordinator = MapMarkerLinkedSubjectCoordinator(
