@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../features/map/shared/map_marker_overlay_viewport_planner.dart';
+import '../../../features/map/shared/marker_overlay_card_metrics.dart';
 import '../../../utils/app_animations.dart';
 import '../../../utils/kubus_map_tokens.dart';
 import '../../map_overlay_blocker.dart';
@@ -100,6 +102,8 @@ class KubusMarkerOverlayResolvedLayout {
     required this.markerOffset,
     required this.cardLeft,
     required this.cardTop,
+    this.anchorLayout,
+    this.anchorPreference = MapMarkerOverlayAnchorPreference.above,
   });
 
   final KubusMarkerOverlayLayoutState layout;
@@ -111,11 +115,43 @@ class KubusMarkerOverlayResolvedLayout {
   final double markerOffset;
   final double cardLeft;
   final double cardTop;
+  final MapMarkerOverlayAnchorLayout? anchorLayout;
+  final MapMarkerOverlayAnchorPreference anchorPreference;
 }
 
 typedef KubusMarkerOverlayLayoutCallback = void Function(
   KubusMarkerOverlayResolvedLayout resolvedLayout,
 );
+
+/// Gives the panel and lifted cover separate pointer interception regions.
+class KubusMarkerOverlayHitRegions extends InheritedWidget {
+  const KubusMarkerOverlayHitRegions({
+    super.key,
+    required this.coverInset,
+    required this.cursor,
+    required this.interceptPlatformViews,
+    required super.child,
+  });
+
+  final double coverInset;
+  final MouseCursor cursor;
+  final bool interceptPlatformViews;
+
+  static KubusMarkerOverlayHitRegions? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<KubusMarkerOverlayHitRegions>();
+
+  Widget protect(Widget child) => MapOverlayBlocker(
+        cursor: cursor,
+        interceptPlatformViews: interceptPlatformViews,
+        child: child,
+      );
+
+  @override
+  bool updateShouldNotify(KubusMarkerOverlayHitRegions oldWidget) =>
+      oldWidget.coverInset != coverInset ||
+      oldWidget.cursor != cursor ||
+      oldWidget.interceptPlatformViews != interceptPlatformViews;
+}
 
 /// Shared anchored/centered marker overlay placement wrapper.
 ///
@@ -127,6 +163,7 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
     required this.anchorListenable,
     required this.cardBuilder,
     this.placementStrategy = KubusMarkerOverlayPlacementStrategy.anchored,
+    this.anchorPreference = MapMarkerOverlayAnchorPreference.above,
     this.widthResolver = _defaultWidthResolver,
     this.maxHeightResolver = _defaultMaxHeightResolver,
     this.heightResolver = _defaultHeightResolver,
@@ -138,6 +175,7 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
     this.animation,
     this.cursor = SystemMouseCursors.basic,
     this.interceptPlatformViews = true,
+    this.includeLiftedCover = false,
     this.enabled = true,
     this.centerWhenAnchorMissing = true,
     this.onLayoutResolved,
@@ -147,6 +185,7 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
   final KubusMarkerOverlayCardBuilder cardBuilder;
 
   final KubusMarkerOverlayPlacementStrategy placementStrategy;
+  final MapMarkerOverlayAnchorPreference anchorPreference;
   final KubusMarkerOverlayWidthResolver widthResolver;
   final KubusMarkerOverlayMaxHeightResolver maxHeightResolver;
   final KubusMarkerOverlayHeightResolver heightResolver;
@@ -162,6 +201,9 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
   final KubusMarkerOverlayAnimationConfig? animation;
   final MouseCursor cursor;
   final bool interceptPlatformViews;
+
+  /// Reserves the card's lifted cover above the panel measured by the planner.
+  final bool includeLiftedCover;
   final bool enabled;
   final bool centerWhenAnchorMissing;
   final KubusMarkerOverlayLayoutCallback? onLayoutResolved;
@@ -223,6 +265,17 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
             );
             final cardHeight =
                 rawCardHeight.clamp(1.0, maxCardHeight).toDouble();
+            final fitsBoard = MarkerOverlayCardMetrics.fitsBoardGeometry(
+              cardWidth: cardWidth,
+              availableHeight: cardHeight,
+              textScale: media.textScaler.scale(100) / 100,
+            );
+            final coverInset = includeLiftedCover && fitsBoard
+                ? MarkerOverlayCardMetrics.coverLift
+                : 0.0;
+            // The camera and occlusion calculations still use the panel rect.
+            // Only the rendered and hit-tested overlay extends above it.
+            final overlayHeight = cardHeight + coverInset;
 
             final fallbackAnchor = fallbackAnchorResolver?.call(constraints);
             final anchor = _resolveAnchor(
@@ -237,7 +290,7 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
               maxCardHeight: maxCardHeight,
               anchor: anchor,
             );
-            final card = _buildWrappedCard(context, layout);
+            final card = _buildWrappedCard(context, layout, coverInset);
 
             if (placementStrategy ==
                 KubusMarkerOverlayPlacementStrategy.bottomDocked) {
@@ -283,7 +336,7 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
                         constrainedAxis: Axis.horizontal,
                         child: SizedBox(
                           width: cardWidth,
-                          height: cardHeight,
+                          height: overlayHeight,
                           child: card,
                         ),
                       ),
@@ -314,11 +367,14 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
               return KeyedSubtree(
                 key: const ValueKey<String>('kubus_marker_overlay_centered'),
                 child: Center(
-                  child: UnconstrainedBox(
-                    child: SizedBox(
-                      width: cardWidth,
-                      height: cardHeight,
-                      child: card,
+                  child: Transform.translate(
+                    offset: Offset(0, -coverInset / 2),
+                    child: UnconstrainedBox(
+                      child: SizedBox(
+                        width: cardWidth,
+                        height: overlayHeight,
+                        child: card,
+                      ),
                     ),
                   ),
                 ),
@@ -330,29 +386,32 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
               return const SizedBox.shrink();
             }
 
-            final topSafe = media.padding.top + topPadding;
-            final maxLeft = math.max(horizontalPadding,
-                constraints.maxWidth - cardWidth - horizontalPadding);
-            final left = (anchored.dx - (cardWidth / 2))
-                .clamp(
-                  horizontalPadding,
-                  maxLeft,
-                )
-                .toDouble();
-
-            double top = anchored.dy - cardHeight - markerOffset;
-            if (top < topSafe) {
-              top = topSafe;
-            }
-            top = top
-                .clamp(
-                  topSafe,
-                  math.max(
-                    topSafe,
-                    constraints.maxHeight - cardHeight - bottomPadding,
-                  ),
-                )
-                .toDouble();
+            final preference = fitsBoard
+                ? anchorPreference
+                : MapMarkerOverlayAnchorPreference.above;
+            final anchoredLayout = resolveMapMarkerOverlayAnchorLayout(
+              preference: preference,
+              viewportSize: constraints.biggest,
+              cardSize: Size(cardWidth, cardHeight),
+              markerAnchor: anchored,
+              safeInsets: EdgeInsets.fromLTRB(
+                math.max(media.padding.left, media.viewPadding.left),
+                math.max(media.padding.top, media.viewPadding.top),
+                math.max(media.padding.right, media.viewPadding.right),
+                math.max(media.padding.bottom, media.viewPadding.bottom) +
+                    media.viewInsets.bottom,
+              ),
+              horizontalPadding: horizontalPadding,
+              topPadding: topPadding,
+              bottomPadding: bottomPadding,
+              markerOffset: markerOffset,
+              coverLift: MarkerOverlayCardMetrics.coverLift,
+            );
+            final left = anchoredLayout.card.left;
+            final top = anchoredLayout.card.top;
+            final overlayTop = top - coverInset;
+            final connectorStart = anchoredLayout.connectorStart;
+            final connectorEnd = anchoredLayout.connectorEnd;
 
             final resolvedLayout = KubusMarkerOverlayResolvedLayout(
               layout: layout,
@@ -364,6 +423,8 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
               markerOffset: markerOffset,
               cardLeft: left,
               cardTop: top,
+              anchorLayout: anchoredLayout,
+              anchorPreference: preference,
             );
 
             final resolvedAnimation =
@@ -373,7 +434,7 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
               constrainedAxis: Axis.horizontal,
               child: SizedBox(
                 width: cardWidth,
-                height: cardHeight,
+                height: overlayHeight,
                 child: card,
               ),
             );
@@ -382,16 +443,33 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
               key: const ValueKey<String>('kubus_marker_overlay_anchored'),
               child: Stack(
                 children: [
+                  if (anchored == liveAnchor &&
+                      connectorStart != null &&
+                      connectorEnd != null)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          key: const ValueKey<String>(
+                              'marker_overlay_connector'),
+                          painter: _MarkerOverlayConnector(
+                            connectorStart,
+                            connectorEnd,
+                            Theme.of(context).colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                    ),
                   if (resolvedAnimation.allowsSpatialTransform &&
                       resolvedAnimation.duration > Duration.zero)
                     _KubusMarkerOverlayAnimatedPositioned(
                       left: left,
-                      top: top,
+                      top: overlayTop,
                       duration: resolvedAnimation.duration,
                       curve: resolvedAnimation.curve,
                       geometryKey: Object.hashAll(<Object?>[
                         cardWidth,
                         cardHeight,
+                        coverInset,
                         constraints.maxWidth,
                         constraints.maxHeight,
                         media.padding,
@@ -407,7 +485,7 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
                   else
                     _buildStaticAnchoredCard(
                       left: left,
-                      top: top,
+                      top: overlayTop,
                       child: positionedCard,
                       resolvedLayout: resolvedLayout,
                     ),
@@ -441,18 +519,28 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
   Widget _buildWrappedCard(
     BuildContext context,
     KubusMarkerOverlayLayoutState layout,
+    double coverInset,
   ) {
     final resolvedAnimation =
         animation ?? KubusMarkerOverlayAnimationConfig.of(context);
+    final card = _OverlayEntranceFade(
+      duration: resolvedAnimation.duration,
+      curve: resolvedAnimation.curve,
+      child: cardBuilder(context, layout),
+    );
+    if (coverInset > 0) {
+      return KubusMarkerOverlayHitRegions(
+        coverInset: coverInset,
+        cursor: cursor,
+        interceptPlatformViews: interceptPlatformViews,
+        child: card,
+      );
+    }
     return MapOverlayBlocker(
       enabled: true,
       cursor: cursor,
       interceptPlatformViews: interceptPlatformViews,
-      child: _OverlayEntranceFade(
-        duration: resolvedAnimation.duration,
-        curve: resolvedAnimation.curve,
-        child: cardBuilder(context, layout),
-      ),
+      child: card,
     );
   }
 
@@ -472,6 +560,28 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
 
     return looksUsable ? anchor : fallback;
   }
+}
+
+class _MarkerOverlayConnector extends CustomPainter {
+  const _MarkerOverlayConnector(this.start, this.end, this.color);
+
+  final Offset start;
+  final Offset end;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2;
+    canvas.drawLine(start, end, paint);
+  }
+
+  @override
+  bool shouldRepaint(_MarkerOverlayConnector oldDelegate) =>
+      start != oldDelegate.start ||
+      end != oldDelegate.end ||
+      color != oldDelegate.color;
 }
 
 class _KubusMarkerOverlayAnimatedPositioned extends StatefulWidget {

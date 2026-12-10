@@ -87,8 +87,6 @@ abstract final class KubusMapMetrics {
 
   /// Marker overlay cards share this readable width range.
   static const double markerOverlayCardMinWidth = 272.0;
-  static const double markerOverlayCardPreferredWidth = 320.0;
-  static const double markerOverlayCardMaxWidth = 336.0;
 
   /// Separation between a dominant panel and adjacent map chrome.
   static const double contextPanelSafeGap = KubusSpacing.md;
