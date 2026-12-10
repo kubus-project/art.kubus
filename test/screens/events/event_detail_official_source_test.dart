@@ -881,6 +881,35 @@ void main() {
     expect(find.text('Recreated event'), findsOneWidget);
   });
 
+  testWidgets('accepted external recreation clears route local 404',
+      (tester) async {
+    final firstResponse = Completer<http.Response>();
+    final laterResponses = <Future<http.Response>>[firstResponse.future];
+    _installProgrammeFixture(_event, eventDetailResponses: laterResponses);
+    await _mountProgrammeOnPhone(tester);
+    await _openProgrammeDetail(tester, requireHydration: false);
+
+    final unavailable = find.byType(UnavailableEntityScaffold);
+    firstResponse
+        .complete(_jsonResponse({'success': false, 'error': 'Not found'}, 404));
+    await _pumpUntil(tester, () => unavailable.evaluate().length == 1,
+        'The route did not report its definitive initial 404');
+
+    final events = tester.element(_detail).read<EventsProvider>();
+    laterResponses.add(Future.value(_jsonResponse({
+      'success': true,
+      'data': {
+        'event': {..._event, 'title': 'Externally recreated event'}
+      },
+    })));
+    await events.fetchEvent('event-1', force: true);
+    await tester.pump();
+
+    expect(unavailable, findsNothing);
+    expect(find.text('Externally recreated event'), findsOneWidget);
+    expect(find.text(_title), findsNothing);
+  });
+
   testWidgets('desktop hosted detail reads the singleton and keeps actions',
       (tester) async {
     final requests = <String>[];
