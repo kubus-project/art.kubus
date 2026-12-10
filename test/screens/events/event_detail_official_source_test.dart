@@ -102,6 +102,7 @@ http.Response _jsonResponse(Map<String, Object?> body, [int status = 200]) =>
 List<Uri> _installProgrammeFixture(
   Map<String, Object?> event, {
   Future<http.Response>? detailResponse,
+  List<Future<http.Response>>? eventDetailResponses,
   Future<http.Response>? otherDetailResponse,
   List<Map<String, Object?>> linkedExhibitions = const [],
   List<Map<String, Object?>> ownExhibitions = const [],
@@ -110,6 +111,10 @@ List<Uri> _installProgrammeFixture(
   final requests = <Uri>[];
   BackendApiService().setHttpClient(MockClient((request) async {
     requests.add(request.url);
+    if (request.url.path == '/api/events/event-1' &&
+        eventDetailResponses?.isNotEmpty == true) {
+      return eventDetailResponses!.removeAt(0);
+    }
     if (request.url.path == '/api/events/event-1' && detailResponse != null) {
       return detailResponse;
     }
@@ -825,6 +830,55 @@ void main() {
     }));
     await otherLoad;
     await tester.pump();
+  });
+
+  testWidgets('confirmed removal survives retry until accepted recreation',
+      (tester) async {
+    final laterResponses = <Future<http.Response>>[];
+    _installProgrammeFixture(_event, eventDetailResponses: laterResponses);
+    await _mountProgrammeOnPhone(tester);
+    await _openProgrammeDetail(tester);
+    final events = tester.element(_detail).read<EventsProvider>();
+    final title = find.byKey(const ValueKey<String>('public-event-title'));
+    expect(tester.widget<Text>(title).data, _title);
+
+    laterResponses.add(Future.value(
+        _jsonResponse({'success': false, 'error': 'Not found'}, 404)));
+    await expectLater(
+        events.fetchEvent('event-1', force: true), throwsA(anything));
+    await tester.pump();
+    final unavailable = find.byType(UnavailableEntityScaffold);
+    expect(unavailable, findsOneWidget);
+    expect(title, findsNothing);
+
+    final retry = Completer<http.Response>();
+    laterResponses.add(retry.future);
+    await tester.tap(
+        find.text(AppLocalizations.of(tester.element(_detail))!.commonRetry));
+    await tester.pump();
+    expect(title, findsNothing, reason: 'Retry must not revive the preview');
+    retry.complete(
+        _jsonResponse({'success': false, 'error': 'Service unavailable'}, 503));
+    await _pumpUntil(tester, () => unavailable.evaluate().length == 1,
+        'The confirmed absence was lost after a transient retry failure');
+    expect(tester.widget<UnavailableEntityScaffold>(unavailable).reason,
+        UnavailableEntityReason.notFound);
+    expect(title, findsNothing);
+
+    laterResponses.add(Future.value(_jsonResponse({
+      'success': true,
+      'data': {
+        'event': {..._event, 'title': 'Recreated event'}
+      },
+    })));
+    await tester.tap(
+        find.text(AppLocalizations.of(tester.element(_detail))!.commonRetry));
+    await _pumpUntil(
+        tester,
+        () => find.text('Recreated event').evaluate().isNotEmpty,
+        'An accepted recreation did not replace the stale preview');
+    expect(unavailable, findsNothing);
+    expect(find.text('Recreated event'), findsOneWidget);
   });
 
   testWidgets('desktop hosted detail reads the singleton and keeps actions',
