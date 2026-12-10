@@ -57,18 +57,41 @@ bool _dateValueHasTime(dynamic value) =>
 /// A civil date or clock time stays independent of the device zone. UTC is
 /// used to store its components; only an explicit source offset is an instant.
 class EventScheduleTime {
-  const EventScheduleTime._(this.value, this.isInstant);
+  const EventScheduleTime._(this.value, this.isInstant, this.hasTime);
 
   EventScheduleTime.civil(DateTime day,
       {required int hour, required int minute})
-      : this._(DateTime.utc(day.year, day.month, day.day, hour, minute), false);
+      : this._(DateTime.utc(day.year, day.month, day.day, hour, minute), false,
+            true);
 
   final DateTime value;
   final bool isInstant;
+  final bool hasTime;
 
   static final _civil = RegExp(
     r'^([+-]?\d{4,6})-?(\d{2})-?(\d{2})(?:[Tt ](\d{2})(?::?(\d{2}))?(?::?(\d{2})(?:[.,]\d+)?)?)?$',
   );
+
+  /// Parses the public API's date/time shapes without assigning the viewer's
+  /// time zone to a civil date or floating clock value.
+  static EventScheduleTime? parse(Object? raw, {bool? hasTime}) {
+    if (raw == null) return null;
+    final value =
+        raw is DateTime ? raw.toIso8601String() : raw.toString().trim();
+    if (value.isEmpty) return null;
+    return _from(_parseDateTime(raw), value, hasTime ?? _dateValueHasTime(raw));
+  }
+
+  static tz.Location? location(String? name) {
+    final normalized = name?.trim();
+    if (normalized == null || normalized.isEmpty) return null;
+    if (!tz.timeZoneDatabase.isInitialized) tz_data.initializeTimeZones();
+    try {
+      return tz.timeZoneDatabase.locations[normalized];
+    } on Object {
+      return null;
+    }
+  }
 
   static EventScheduleTime? _from(DateTime? parsed, String? raw, bool hasTime) {
     final match = raw == null ? null : _civil.firstMatch(raw);
@@ -83,10 +106,10 @@ class EventScheduleTime {
           civil.second != int.parse(match[6] ?? '0')) {
         return null;
       }
-      return EventScheduleTime._(civil, false);
+      return EventScheduleTime._(civil, false, hasTime);
     }
     if (parsed == null) return null;
-    if (hasTime && parsed.isUtc) return EventScheduleTime._(parsed, true);
+    if (hasTime && parsed.isUtc) return EventScheduleTime._(parsed, true, true);
     if (raw != null) return null;
     return EventScheduleTime._(
         DateTime.utc(
@@ -98,7 +121,8 @@ class EventScheduleTime {
             parsed.second,
             parsed.millisecond,
             parsed.microsecond),
-        false);
+        false,
+        hasTime);
   }
 
   DateTime forDisplay(tz.Location? zone) {
@@ -327,10 +351,7 @@ class KubusEvent {
   }
 
   tz.Location? get scheduleLocation {
-    final name = timeZone;
-    if (name == null) return null;
-    if (!tz.timeZoneDatabase.isInitialized) tz_data.initializeTimeZones();
-    return tz.timeZoneDatabase.locations[name];
+    return EventScheduleTime.location(timeZone);
   }
 
   bool get hasVerifiedVenue =>
