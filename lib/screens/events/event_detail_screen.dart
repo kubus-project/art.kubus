@@ -224,6 +224,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final events = context.read<EventsProvider>();
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
+    final isPublicEditorialEntry = widget.programmePresentation ||
+        isCanonicalPublicEntityEntry(context,
+            type: 'event', id: widget.eventId);
 
     try {
       await exhibitionsProvider.loadExhibitions(mine: true, refresh: true);
@@ -248,10 +251,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final selectedIds = <String>{};
     final confirmed = await showKubusDialog<bool>(
       context: context,
+      useBackdropFilterOverride: !isPublicEditorialEntry,
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setLocalState) {
             return KubusAlertDialog(
+              opaque: isPublicEditorialEntry,
               title: Text(
                 l10n.selectExhibitionsDialogTitle,
                 style: KubusTypography.inter(fontWeight: FontWeight.w700),
@@ -404,7 +409,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         widget.initialEvent?.id == widget.eventId ? widget.initialEvent : null;
     final exactEvent = loadedEvent ?? initialEvent;
     if (_unavailableReason != null &&
-        exactEvent == null &&
+        (_unavailableReason == UnavailableEntityReason.notFound ||
+            exactEvent == null) &&
         !events.isDetailLoading) {
       return PublicEntityTakeoverOutcome(
         type: ShareEntityType.event,
@@ -714,11 +720,16 @@ class _EventDetailsCard extends StatelessWidget {
     final material = MaterialLocalizations.of(context);
     final use24Hours = MediaQuery.alwaysUse24HourFormatOf(context);
     final dateRange = [
-      for (final date in [event.startsAt, event.endsAt].whereType<DateTime>())
-        if (scheduleZone != null && date.isUtc)
+      for (final (date, hasTime) in [
+        (event.startsAt, event.startsAtHasTime),
+        (event.endsAt, event.endsAtHasTime),
+      ].where((entry) => entry.$1 != null))
+        if (!hasTime)
+          _fmtDate(date!)
+        else if (scheduleZone != null && date!.isUtc)
           _formatScheduleDate(date, scheduleZone, material, use24Hours)
         else
-          _fmtDate(date),
+          _fmtDate(date!),
     ].join(' • ');
     final venue = event.venue;
     final location = [
@@ -870,6 +881,7 @@ class _EventDetailsCard extends StatelessWidget {
         if (event.startsAt != null || event.endsAt != null)
           _PublicEventSchedule(event: event),
         if (scheduleZone != null &&
+            (event.startsAtHasTime || event.endsAtHasTime) &&
             (event.startsAt?.isUtc == true || event.endsAt?.isUtc == true)) ...[
           const SizedBox(height: DetailSpacing.sm),
           Text(
@@ -879,7 +891,7 @@ class _EventDetailsCard extends StatelessWidget {
             ),
           ),
         ],
-        if (location.isNotEmpty) ...[
+        if (location.isNotEmpty || mapAction != null) ...[
           const SizedBox(height: DetailSpacing.md),
           _PublicEventPlaceRow(
             name: placeName.isEmpty ? location : placeName,
@@ -1037,19 +1049,25 @@ class _PublicEventSchedule extends StatelessWidget {
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context).toString();
     final zone = event.scheduleLocation;
-    DateTime localDate(DateTime value) => zone != null && value.isUtc
-        ? tz.TZDateTime.from(value, zone)
-        : value.toLocal();
+    DateTime localDate(DateTime value, bool hasTime) => !hasTime
+        ? DateTime(value.year, value.month, value.day)
+        : zone != null && value.isUtc
+            ? tz.TZDateTime.from(value, zone)
+            : value.toLocal();
 
-    final start = event.startsAt == null ? null : localDate(event.startsAt!);
-    final end = event.endsAt == null ? null : localDate(event.endsAt!);
+    final start = event.startsAt == null
+        ? null
+        : localDate(event.startsAt!, event.startsAtHasTime);
+    final end = event.endsAt == null
+        ? null
+        : localDate(event.endsAt!, event.endsAtHasTime);
     final date = start ?? end;
     if (date == null) return const SizedBox.shrink();
 
     final timeFormat = DateFormat.Hm(locale);
     final timeRange = [
-      if (start != null) timeFormat.format(start),
-      if (end != null) timeFormat.format(end),
+      if (start != null && event.startsAtHasTime) timeFormat.format(start),
+      if (end != null && event.endsAtHasTime) timeFormat.format(end),
     ].join(' – ');
     final endDayDiffers = start != null &&
         end != null &&

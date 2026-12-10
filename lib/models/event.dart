@@ -50,6 +50,10 @@ DateTime? _parseDateTime(dynamic value) {
   return DateTime.tryParse(str);
 }
 
+bool _dateValueHasTime(dynamic value) =>
+    value is DateTime ||
+    value is String && RegExp(r'[Tt ]\d{2}:\d{2}').hasMatch(value);
+
 num? _toNum(dynamic value) {
   if (value == null) return null;
   if (value is num) return value;
@@ -168,6 +172,8 @@ class KubusEvent {
   final String? description;
   final DateTime? startsAt;
   final DateTime? endsAt;
+  final bool startsAtHasTime;
+  final bool endsAtHasTime;
   final String? locationName;
   final String? city;
   final String? country;
@@ -196,6 +202,8 @@ class KubusEvent {
     this.description,
     this.startsAt,
     this.endsAt,
+    this.startsAtHasTime = true,
+    this.endsAtHasTime = true,
     this.locationName,
     this.city,
     this.country,
@@ -233,18 +241,22 @@ class KubusEvent {
 
   factory KubusEvent.fromJson(Map<String, dynamic> json) {
     final hostRaw = json['host'];
+    final startsAtRaw = json['startsAt'] ??
+        json['starts_at'] ??
+        json['startDate'] ??
+        json['start_date'];
+    final endsAtRaw = json['endsAt'] ??
+        json['ends_at'] ??
+        json['endDate'] ??
+        json['end_date'];
     return KubusEvent(
       id: (json['id'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
       description: json['description']?.toString(),
-      startsAt: _parseDateTime(json['startsAt'] ??
-          json['starts_at'] ??
-          json['startDate'] ??
-          json['start_date']),
-      endsAt: _parseDateTime(json['endsAt'] ??
-          json['ends_at'] ??
-          json['endDate'] ??
-          json['end_date']),
+      startsAt: _parseDateTime(startsAtRaw),
+      endsAt: _parseDateTime(endsAtRaw),
+      startsAtHasTime: _dateValueHasTime(startsAtRaw),
+      endsAtHasTime: _dateValueHasTime(endsAtRaw),
       locationName:
           (json['locationName'] ?? json['location_name'] ?? json['location'])
               ?.toString(),
@@ -280,8 +292,16 @@ class KubusEvent {
       'id': id,
       'title': title,
       'description': description,
-      'startsAt': startsAt?.toIso8601String(),
-      'endsAt': endsAt?.toIso8601String(),
+      'startsAt': startsAt == null
+          ? null
+          : startsAtHasTime
+              ? startsAt!.toIso8601String()
+              : '${startsAt!.year.toString().padLeft(4, '0')}-${startsAt!.month.toString().padLeft(2, '0')}-${startsAt!.day.toString().padLeft(2, '0')}',
+      'endsAt': endsAt == null
+          ? null
+          : endsAtHasTime
+              ? endsAt!.toIso8601String()
+              : '${endsAt!.year.toString().padLeft(4, '0')}-${endsAt!.month.toString().padLeft(2, '0')}-${endsAt!.day.toString().padLeft(2, '0')}',
       'locationName': locationName,
       'city': city,
       'country': country,
@@ -331,6 +351,8 @@ class KubusEvent {
       description: description ?? this.description,
       startsAt: startsAt ?? this.startsAt,
       endsAt: endsAt ?? this.endsAt,
+      startsAtHasTime: startsAt == null ? startsAtHasTime : true,
+      endsAtHasTime: endsAt == null ? endsAtHasTime : true,
       locationName: locationName ?? this.locationName,
       city: city ?? this.city,
       country: country ?? this.country,
