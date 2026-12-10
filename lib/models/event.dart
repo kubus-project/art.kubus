@@ -283,12 +283,36 @@ class KubusEvent {
   KubusEvent mergePublicSummary(KubusEvent previous) {
     final incoming = toJson();
     final merged = previous.toJson();
+    var changed = false;
     for (final name in _responseFields ?? incoming.keys) {
       if (name == 'myRole' && myRole == null) continue;
       if (name == 'host' && host == null) continue;
+      if (name == 'updatedAt' && updatedAt == null) continue;
+      if (_sameField(merged[name], incoming[name])) continue;
       merged[name] = incoming[name];
+      changed = true;
     }
-    return KubusEvent.fromJson(merged);
+    return changed ? KubusEvent.fromJson(merged) : previous;
+  }
+
+  // Both sides are normalized model JSON. Nested source/venue records can
+  // have equal values even when two API calls allocated different maps.
+  static bool _sameField(Object? left, Object? right) {
+    if (left is Map && right is Map) {
+      return left.length == right.length &&
+          left.keys.every(
+            (key) =>
+                right.containsKey(key) && _sameField(left[key], right[key]),
+          );
+    }
+    if (left is List && right is List) {
+      if (left.length != right.length) return false;
+      for (var index = 0; index < left.length; index++) {
+        if (!_sameField(left[index], right[index])) return false;
+      }
+      return true;
+    }
+    return left == right;
   }
 
   static String _canonicalField(String field) => switch (field) {

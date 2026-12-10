@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -28,8 +29,10 @@ class EventsProvider extends ChangeNotifier {
   int _pendingDetails = 0;
   // Reads take their sequence at dispatch. A confirmed removal invalidates
   // all reads already in flight but leaves subsequent reads eligible.
-  final Map<String, int> _eventVersions = {};
-  final Map<String, int> _removalVersions = {};
+  final Map<String, _EventOrder> _eventOrders = {};
+
+  _EventOrder _orderFor(String id) =>
+      _eventOrders.putIfAbsent(id, _EventOrder.new);
 
   void _handleAccountIdentityChanged() => clearAccountScopedState();
 
@@ -43,8 +46,7 @@ class EventsProvider extends ChangeNotifier {
     _listedIds.clear();
     _programmes.clear();
     _byId.clear();
-    _eventVersions.clear();
-    _removalVersions.clear();
+    _eventOrders.clear();
     _pendingDetails = 0;
     _detailHydratedIds.clear();
     _exhibitionsByEventId.clear();
@@ -173,8 +175,8 @@ class EventsProvider extends ChangeNotifier {
     });
     if (event.id.trim().isNotEmpty &&
         event.title.trim().isNotEmpty &&
-        !(_removalVersions.containsKey(event.id) &&
-            !_byId.containsKey(event.id))) {
+        ((_eventOrders[event.id]?.removedAt ?? 0) == 0 ||
+            _byId.containsKey(event.id))) {
       _listedIds.add(event.id);
       _byId.putIfAbsent(event.id, () => event);
       notifyListeners();
@@ -272,16 +274,19 @@ class EventsProvider extends ChangeNotifier {
     try {
       final event = await _api.getEvent(id);
       if (epoch != _accountEpoch) return null;
-      if (request < (_eventVersions[id] ?? 0)) return _byId[id];
-      if (event != null) {
-        if (_hasOlderTimestamp(event, _byId[id])) return _byId[id];
-        _cacheDetail(event, request);
-        notifyListeners();
+      final order = _orderFor(id);
+      if (event == null) {
+        return order.supersedesAbsence(request) ? _byId[id] : null;
       }
+      if (!order.accepts(event, _byId[id], _EventSource.detail, request)) {
+        return _byId[id];
+      }
+      _cacheDetail(event, _EventSource.detail, request);
+      notifyListeners();
       return event;
     } catch (e) {
       if (epoch != _accountEpoch) return null;
-      if (request < (_eventVersions[id] ?? 0)) {
+      if (_orderFor(id).supersedesAbsence(request)) {
         // A superseded failure must not mark the newer record unavailable.
         return _byId[id];
       }
@@ -326,11 +331,12 @@ class EventsProvider extends ChangeNotifier {
       // durable creation. In particular, it must not advance campaign
       // activation while an API rollout or malformed response is investigated.
       if (created != null && created.id.trim().isNotEmpty) {
-        if (request < (_removalVersions[created.id] ?? 0) ||
-            _hasOlderTimestamp(created, _byId[created.id])) {
+        if (!_orderFor(created.id)
+            .accepts(created, _byId[created.id], _EventSource.write, request)) {
           return _byId[created.id];
         }
-        _cacheDetail(created, ++_requestSequence);
+        _cacheDetail(created, _EventSource.write, request,
+            committedAt: ++_requestSequence);
         _selectedId = created.id;
         ProfilePackageMutationTracker.eventChanged(
           created,
@@ -387,14 +393,15 @@ class EventsProvider extends ChangeNotifier {
         // The edit endpoint returns the edited row without the singleton's
         // institution or source projection.
         final previous = _byId[id];
-        if (request < (_removalVersions[id] ?? 0) ||
-            _hasOlderTimestamp(updated, previous)) {
+        final order = _orderFor(id);
+        if (!order.accepts(updated, previous, _EventSource.write, request)) {
           return previous;
         }
         final canonical =
             previous == null ? updated : updated.mergePublicSummary(previous);
         _byId[id] = canonical;
-        _eventVersions[id] = ++_requestSequence;
+        order.record(_EventSource.write, updated.updatedAt, request,
+            committedAt: ++_requestSequence);
         _listedIds.add(id);
         ProfilePackageMutationTracker.eventChanged(canonical);
         notifyListeners();
@@ -590,48 +597,32 @@ class EventsProvider extends ChangeNotifier {
     final id = summary.id;
     // A previous page can still arrive after deletion or a confirmed 404,
     // even after a later request legitimately recreated this ID elsewhere.
-    if (request < (_removalVersions[id] ?? 0)) return false;
+    final order = _orderFor(id);
+    if (request < order.removedAt) return false;
     final cached = _byId[id];
-    if (cached == null) {
-      _byId[id] = summary;
-      _eventVersions[id] = request;
+    if (!order.accepts(summary, cached, _EventSource.summary, request)) {
       return true;
     }
-    if (request < (_eventVersions[id] ?? 0) ||
-        _hasOlderTimestamp(summary, cached)) {
-      return true;
-    }
-    final stamp = summary.updatedAt;
-    final priorStamp = cached.updatedAt;
-    if (_detailHydratedIds.contains(id)) {
-      if (stamp == null || priorStamp == null || !stamp.isAfter(priorStamp)) {
-        _eventVersions[id] = request;
-        return true;
-      }
+    final next = cached == null ? summary : summary.mergePublicSummary(cached);
+    if (!identical(next, cached)) {
+      _byId[id] = next;
+      order.record(_EventSource.summary, summary.updatedAt, request);
       _detailHydratedIds.remove(id);
     }
-    _byId[id] = summary.mergePublicSummary(cached);
-    _eventVersions[id] = request;
     return true;
   }
 
-  bool _hasOlderTimestamp(KubusEvent incoming, KubusEvent? cached) {
-    final received = incoming.updatedAt;
-    final current = cached?.updatedAt;
-    return received != null && current != null && received.isBefore(current);
-  }
-
-  void _cacheDetail(KubusEvent event, int request) {
+  void _cacheDetail(KubusEvent event, _EventSource source, int request,
+      {int? committedAt}) {
     _byId[event.id] = event;
-    _eventVersions[event.id] = request;
+    _orderFor(event.id)
+        .record(source, event.updatedAt, request, committedAt: committedAt);
     _listedIds.add(event.id);
     _detailHydratedIds.add(event.id);
   }
 
   void _forgetEvent(String id) {
-    final boundary = ++_requestSequence;
-    _removalVersions[id] = boundary;
-    _eventVersions[id] = boundary;
+    _eventOrders[id] = _EventOrder(removedAt: ++_requestSequence);
     _listedIds.remove(id);
     _byId.remove(id);
     _detailHydratedIds.remove(id);
@@ -676,6 +667,60 @@ class EventsProvider extends ChangeNotifier {
 }
 
 enum _Flag { list, detail, mutating, relation, poapLoading, poapClaiming }
+
+enum _EventSource { summary, detail, write }
+
+/// Removal starts a new lifetime for this ID. Within that lifetime, a server
+/// revision orders facts. Dispatch order breaks ambiguous ties between reads;
+/// a successful write protects its changes from reads already in flight.
+class _EventOrder {
+  _EventOrder({this.removedAt = 0});
+  final int removedAt;
+  int _factsAt = 0;
+  int _lastWriteRequest = 0;
+  DateTime? _revision;
+  _EventSource? _source;
+
+  bool supersedesAbsence(int request) =>
+      request < removedAt || request < _factsAt;
+
+  bool accepts(KubusEvent incoming, KubusEvent? cached, _EventSource source,
+      int request) {
+    if (request < removedAt) return false;
+    if (cached == null) return true;
+    final stamp = incoming.updatedAt;
+    final prior = _revision;
+    final knownFloor = cached.updatedAt;
+    if (stamp != null && knownFloor != null && stamp.isBefore(knownFloor)) {
+      return false;
+    }
+    final comparison =
+        stamp != null && prior != null ? stamp.compareTo(prior) : null;
+    if (comparison != null && comparison != 0) return comparison > 0;
+
+    switch (source) {
+      case _EventSource.summary:
+        // A sparse read at an equal or unknown revision cannot undo a detail
+        // or a write, including a write to an event first seen on a list.
+        return (_source == null || _source == _EventSource.summary) &&
+            request >= _factsAt;
+      case _EventSource.detail:
+        return request >= _factsAt;
+      case _EventSource.write:
+        return request >= _lastWriteRequest;
+    }
+  }
+
+  void record(_EventSource source, DateTime? revision, int request,
+      {int? committedAt}) {
+    _source = source;
+    _revision = revision;
+    _factsAt = math.max(_factsAt, committedAt ?? request);
+    if (source == _EventSource.write) {
+      _lastWriteRequest = math.max(_lastWriteRequest, request);
+    }
+  }
+}
 
 enum ProgrammeLoadState { loading, ready, failed, unavailable }
 
