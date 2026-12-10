@@ -2,7 +2,7 @@
 const root = document.documentElement;
 // Public documents already apply their chosen palette through data-theme. The
 // Flutter launch page follows the OS while the application opens.
-if (root.dataset.kMember === 'app' && !document.querySelector('[data-kubus-header]')) {
+if (document.getElementById('kubus-home-links')) {
   const system = matchMedia('(prefers-color-scheme: dark)');
   const syncLaunchTheme = () => root.classList.toggle('dark', system.matches);
   syncLaunchTheme();
