@@ -23,6 +23,8 @@ class KubusProductPalette {
   static const Color ruleDark = Color(0xFF344147);
   static const Color ruleStrongLight = Color(0xFF899597);
   static const Color ruleStrongDark = Color(0xFF536168);
+  static const Color appMemberLight = Color(0xFF92278F);
+  static const Color appMemberDark = Color(0xFFC77DD0);
 
   /// Family primary: kubus teal/turquoise. Light is one step deeper than
   /// [KubusColors.accentTealLight] so it clears 4.5:1 on ground, surface and
