@@ -24,6 +24,12 @@ class EventsProvider extends ChangeNotifier {
   // Bumped on every identity change. A load that started under an earlier
   // account is discarded when it lands, and cannot clear a newer load's flag.
   int _accountEpoch = 0;
+  int _requestSequence = 0;
+  int _pendingDetails = 0;
+  // Reads take their sequence at dispatch. A confirmed removal invalidates
+  // all reads already in flight but leaves subsequent reads eligible.
+  final Map<String, int> _eventVersions = {};
+  final Map<String, int> _removalVersions = {};
 
   void _handleAccountIdentityChanged() => clearAccountScopedState();
 
@@ -37,6 +43,9 @@ class EventsProvider extends ChangeNotifier {
     _listedIds.clear();
     _programmes.clear();
     _byId.clear();
+    _eventVersions.clear();
+    _removalVersions.clear();
+    _pendingDetails = 0;
     _detailHydratedIds.clear();
     _exhibitionsByEventId.clear();
     _poapByEventId.clear();
@@ -45,6 +54,7 @@ class EventsProvider extends ChangeNotifier {
     _error = null;
     _isListLoading = false;
     _isDetailLoading = false;
+    _isMutating = false;
     _isPoapLoading = false;
     _isPoapClaiming = false;
     _isRelationSyncing = false;
@@ -109,6 +119,7 @@ class EventsProvider extends ChangeNotifier {
     if (offset != 0 && offset != programme.nextOffset) return;
     programme.state = ProgrammeLoadState.loading;
     programme.nextOffset = offset == 0 ? null : offset;
+    final request = ++_requestSequence;
     notifyListeners();
     try {
       final page =
@@ -119,8 +130,7 @@ class EventsProvider extends ChangeNotifier {
         programme.state = ProgrammeLoadState.unavailable;
       } else {
         for (final event in page.events) {
-          programme.ids.add(event.id);
-          _cacheSummary(event);
+          if (_cacheSummary(event, request)) programme.ids.add(event.id);
         }
         programme.state = ProgrammeLoadState.ready;
       }
@@ -161,7 +171,10 @@ class EventsProvider extends ChangeNotifier {
       'cover_url': mediaMap['url'],
       'status': 'published',
     });
-    if (event.id.trim().isNotEmpty && event.title.trim().isNotEmpty) {
+    if (event.id.trim().isNotEmpty &&
+        event.title.trim().isNotEmpty &&
+        !(_removalVersions.containsKey(event.id) &&
+            !_byId.containsKey(event.id))) {
       _listedIds.add(event.id);
       _byId.putIfAbsent(event.id, () => event);
       notifyListeners();
@@ -211,6 +224,7 @@ class EventsProvider extends ChangeNotifier {
     int offset = 0,
   }) async {
     final epoch = _accountEpoch;
+    final request = ++_requestSequence;
     _setFlag(_Flag.list, true);
     _error = null;
     try {
@@ -229,8 +243,7 @@ class EventsProvider extends ChangeNotifier {
       final next = raw.map((e) => KubusEvent.fromJson(e)).toList();
       if (refresh) _listedIds.clear();
       for (final event in next) {
-        _listedIds.add(event.id);
-        _cacheSummary(event);
+        if (_cacheSummary(event, request)) _listedIds.add(event.id);
       }
       notifyListeners();
     } catch (e) {
@@ -252,25 +265,32 @@ class EventsProvider extends ChangeNotifier {
     }
 
     final epoch = _accountEpoch;
+    final request = ++_requestSequence;
+    _pendingDetails++;
     _setFlag(_Flag.detail, true);
     _error = null;
     try {
       final event = await _api.getEvent(id);
       if (epoch != _accountEpoch) return null;
+      if (request < (_eventVersions[id] ?? 0)) return _byId[id];
       if (event != null) {
-        _cacheDetail(event);
+        if (_hasOlderTimestamp(event, _byId[id])) return _byId[id];
+        _cacheDetail(event, request);
         notifyListeners();
       }
       return event;
     } catch (e) {
-      if (epoch == _accountEpoch) {
-        if (isEntityNotFoundError(e)) _forgetEvent(id);
-        _error = e.toString();
-        notifyListeners();
+      if (epoch != _accountEpoch) return null;
+      if (request < (_eventVersions[id] ?? 0)) {
+        // A superseded failure must not mark the newer record unavailable.
+        return _byId[id];
       }
+      if (isEntityNotFoundError(e)) _forgetEvent(id);
+      _error = e.toString();
+      notifyListeners();
       rethrow;
     } finally {
-      if (epoch == _accountEpoch) _setFlag(_Flag.detail, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.detail, --_pendingDetails > 0);
     }
   }
 
@@ -294,16 +314,23 @@ class EventsProvider extends ChangeNotifier {
   /// explicitly not required for the event to count as created — an event with
   /// a failed POAP sync is still an event the member published.
   Future<KubusEvent?> createEvent(Map<String, dynamic> payload) async {
+    final epoch = _accountEpoch;
+    final request = ++_requestSequence;
     _setFlag(_Flag.mutating, true);
     _error = null;
     _noteContributionStarted();
     try {
       final created = await _api.createEvent(payload);
+      if (epoch != _accountEpoch) return null;
       // A successful envelope without an event identity is not a confirmed
       // durable creation. In particular, it must not advance campaign
       // activation while an API rollout or malformed response is investigated.
       if (created != null && created.id.trim().isNotEmpty) {
-        _cacheDetail(created);
+        if (request < (_removalVersions[created.id] ?? 0) ||
+            _hasOlderTimestamp(created, _byId[created.id])) {
+          return _byId[created.id];
+        }
+        _cacheDetail(created, ++_requestSequence);
         _selectedId = created.id;
         ProfilePackageMutationTracker.eventChanged(
           created,
@@ -314,11 +341,13 @@ class EventsProvider extends ChangeNotifier {
       }
       return created?.id.trim().isNotEmpty == true ? created : null;
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      if (epoch == _accountEpoch) {
+        _error = e.toString();
+        notifyListeners();
+      }
       rethrow;
     } finally {
-      _setFlag(_Flag.mutating, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
@@ -347,17 +376,25 @@ class EventsProvider extends ChangeNotifier {
     String id,
     Map<String, dynamic> updates,
   ) async {
+    final epoch = _accountEpoch;
+    final request = ++_requestSequence;
     _setFlag(_Flag.mutating, true);
     _error = null;
     try {
       final updated = await _api.updateEvent(id, updates);
+      if (epoch != _accountEpoch) return null;
       if (updated != null) {
         // The edit endpoint returns the edited row without the singleton's
         // institution or source projection.
         final previous = _byId[id];
+        if (request < (_removalVersions[id] ?? 0) ||
+            _hasOlderTimestamp(updated, previous)) {
+          return previous;
+        }
         final canonical =
             previous == null ? updated : updated.mergePublicSummary(previous);
         _byId[id] = canonical;
+        _eventVersions[id] = ++_requestSequence;
         _listedIds.add(id);
         ProfilePackageMutationTracker.eventChanged(canonical);
         notifyListeners();
@@ -365,19 +402,23 @@ class EventsProvider extends ChangeNotifier {
       }
       return null;
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      if (epoch == _accountEpoch) {
+        _error = e.toString();
+        notifyListeners();
+      }
       rethrow;
     } finally {
-      _setFlag(_Flag.mutating, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
   Future<void> deleteEvent(String id) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.mutating, true);
     _error = null;
     try {
       await _api.deleteEvent(id);
+      if (epoch != _accountEpoch) return;
       final previous = _byId[id];
       _forgetEvent(id);
       if (previous != null) {
@@ -388,11 +429,13 @@ class EventsProvider extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      if (epoch == _accountEpoch) {
+        _error = e.toString();
+        notifyListeners();
+      }
       rethrow;
     } finally {
-      _setFlag(_Flag.mutating, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
@@ -543,34 +586,52 @@ class EventsProvider extends ChangeNotifier {
   // The public relation omits member fields. An overlapping page cannot
   // replace a hydrated singleton or a more recent event mutation. A newer
   // public revision can update the schedule while the detail is revalidated.
-  void _cacheSummary(KubusEvent summary) {
+  bool _cacheSummary(KubusEvent summary, int request) {
     final id = summary.id;
+    // A previous page can still arrive after deletion or a confirmed 404,
+    // even after a later request legitimately recreated this ID elsewhere.
+    if (request < (_removalVersions[id] ?? 0)) return false;
     final cached = _byId[id];
     if (cached == null) {
       _byId[id] = summary;
-      return;
+      _eventVersions[id] = request;
+      return true;
+    }
+    if (request < (_eventVersions[id] ?? 0) ||
+        _hasOlderTimestamp(summary, cached)) {
+      return true;
     }
     final stamp = summary.updatedAt;
     final priorStamp = cached.updatedAt;
-    if (stamp != null && priorStamp != null && stamp.isBefore(priorStamp)) {
-      return;
-    }
     if (_detailHydratedIds.contains(id)) {
       if (stamp == null || priorStamp == null || !stamp.isAfter(priorStamp)) {
-        return;
+        _eventVersions[id] = request;
+        return true;
       }
       _detailHydratedIds.remove(id);
     }
     _byId[id] = summary.mergePublicSummary(cached);
+    _eventVersions[id] = request;
+    return true;
   }
 
-  void _cacheDetail(KubusEvent event) {
+  bool _hasOlderTimestamp(KubusEvent incoming, KubusEvent? cached) {
+    final received = incoming.updatedAt;
+    final current = cached?.updatedAt;
+    return received != null && current != null && received.isBefore(current);
+  }
+
+  void _cacheDetail(KubusEvent event, int request) {
     _byId[event.id] = event;
+    _eventVersions[event.id] = request;
     _listedIds.add(event.id);
     _detailHydratedIds.add(event.id);
   }
 
   void _forgetEvent(String id) {
+    final boundary = ++_requestSequence;
+    _removalVersions[id] = boundary;
+    _eventVersions[id] = boundary;
     _listedIds.remove(id);
     _byId.remove(id);
     _detailHydratedIds.remove(id);
