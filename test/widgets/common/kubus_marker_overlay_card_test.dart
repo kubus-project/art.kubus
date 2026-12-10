@@ -100,6 +100,45 @@ void main() {
     await _imageServer.close(force: true);
   });
 
+  testWidgets('approved map card aligns the cover, title and pager at 348px',
+      (tester) async {
+    await tester.pumpWidget(_wrap(SizedBox(
+      width: 348,
+      child: KubusMarkerOverlayCard(
+        marker: _marker(),
+        artwork: _artwork(),
+        baseColor: Colors.teal,
+        displayTitle: 'Cyanometer',
+        linkedSubjectTypeLabel: 'Installation',
+        description: 'A column that measures the blue of the sky.',
+        canPresentExhibition: false,
+        stackCount: 3,
+        onNextStacked: () {},
+        onPreviousStacked: () {},
+        onClose: () {},
+        onPrimaryAction: () {},
+        primaryActionIcon: Icons.view_in_ar,
+        primaryActionLabel: 'View in AR',
+        maxHeight: 420,
+      ),
+    )));
+    await tester.pumpAndSettle();
+
+    Rect box(String key) => tester.getRect(find.byKey(ValueKey(key)));
+    final card = box('marker_overlay_card_surface');
+    expect(card.size, const Size(348, 288));
+    expect(box('marker_overlay_media').shift(-card.topLeft),
+        const Rect.fromLTWH(13, -34, 104, 134));
+    expect(box('marker_overlay_title_group').topLeft - card.topLeft,
+        const Offset(133, 13));
+    expect(tester.getRect(find.text('Cyanometer')).top - card.top, 42);
+    expect(box('marker_overlay_pager').shift(-card.topLeft),
+        const Rect.fromLTWH(5, 227, 123, 48));
+    expect(box('marker_overlay_primary_action').shift(-card.topLeft),
+        const Rect.fromLTWH(133, 227, 202, 48));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'full marker card keeps artist, quick actions, and stack controls accessible',
     (tester) async {
@@ -496,7 +535,7 @@ void main() {
       // The floating quick card must never scroll internally; the composition
       // shrinks deliberately instead.
       expect(find.byType(SingleChildScrollView), findsNothing);
-      expect(find.byType(GlassSurface), findsWidgets);
+      expect(find.byType(GlassSurface), findsNothing);
 
       final imageWidget = tester.widget<KubusCachedImage>(
         find.byType(KubusCachedImage),
@@ -969,7 +1008,6 @@ void main() {
     );
 
     expect(find.text('1.2 km'), findsOneWidget);
-    expect(find.byIcon(Icons.near_me), findsOneWidget);
   });
 
   testWidgets(
@@ -1051,12 +1089,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final text = tester.widget<Text>(find.text('More info'));
+      final label = find.text('More info');
+      final text = tester.widget<Text>(label);
+      expect(text.style?.color,
+          Theme.of(tester.element(label)).colorScheme.surface);
       return text.style?.color;
     }
 
-    expect(await pumpAndReadColor(ThemeMode.light), Colors.black);
-    expect(await pumpAndReadColor(ThemeMode.dark), Colors.white);
+    final light = (await pumpAndReadColor(ThemeMode.light))!;
+    final dark = (await pumpAndReadColor(ThemeMode.dark))!;
+    expect(light.computeLuminance(), greaterThan(dark.computeLuminance()));
   });
 
   testWidgets(

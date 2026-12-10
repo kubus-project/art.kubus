@@ -259,7 +259,6 @@ class _OverlayKeyboardTitleState extends State<_OverlayKeyboardTitle> {
             position: DecorationPosition.foreground,
             decoration: _showFocus
                 ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(KubusRadius.xs),
                     border: Border.all(
                       color: widget.accent,
                       width: KubusBorders.emphasisWidth,
