@@ -1,0 +1,29 @@
+name: Render Studio references
+on:
+  push:
+    branches: [qa/089-studio-linux-render]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.44.2'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: git diff --exit-code -- pubspec.lock
+      - run: flutter test test/screens/mobile_web3_role_gating_test.dart --name 'dark Slovene.*Studio candidate fixture' --update-goldens --reporter expanded
+      - run: flutter test test/screens/mobile_web3_role_gating_test.dart --name 'dark Slovene.*Studio candidate fixture' --reporter expanded
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: studio-linux-reference
+          path: test/screens/goldens/linux/*.png
+          if-no-files-found: error
+          retention-days: 3

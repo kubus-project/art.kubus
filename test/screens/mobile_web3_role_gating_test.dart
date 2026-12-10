@@ -20,6 +20,7 @@ import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -32,6 +33,11 @@ import '../support/account_session_fixture.dart';
 import '../support/qa_font_loader.dart';
 
 final GlobalKey _studioEvidenceKey = GlobalKey();
+
+// The pinned Linux and Windows Flutter engines rasterize the same font edges
+// differently. Each comparison remains pixel-exact for its rendering host.
+String _studioGolden(String name) =>
+    'goldens/${Platform.isLinux ? 'linux/' : ''}$name.png';
 
 class _TestSolanaWalletService extends SolanaWalletService {
   @override
@@ -307,9 +313,20 @@ void main() {
     expect(find.byType(ArtistStudio), findsOneWidget);
     expect(find.text('River notes'), findsOneWidget);
     expect(find.text('Breath'), findsOneWidget);
+    final galleryLabel =
+        AppLocalizations.of(tester.element(find.byType(ArtistStudio)))!
+            .artistStudioTabGallery;
+    final tabs = tester.getRect(find
+        .ancestor(
+          of: find.text(galleryLabel),
+          matching: find.byType(InkWell),
+        )
+        .first);
+    final identity = tester.getRect(find.byType(AvatarWidget).first);
+    expect(identity.bottom, lessThanOrEqualTo(tabs.top));
     await expectLater(
       find.byKey(_studioEvidenceKey),
-      matchesGoldenFile('goldens/artist-studio-phone-dark-sl.png'),
+      matchesGoldenFile(_studioGolden('artist-studio-phone-dark-sl')),
     );
     expect(tester.takeException(), isNull);
   });
@@ -335,7 +352,7 @@ void main() {
     expect(find.text(l10n.artistStudioNewWorkLabel), findsOneWidget);
     await expectLater(
       find.byKey(_studioEvidenceKey),
-      matchesGoldenFile('goldens/artist-studio-desktop-dark-sl.png'),
+      matchesGoldenFile(_studioGolden('artist-studio-desktop-dark-sl')),
     );
     await tester.tap(find.text(l10n.artistStudioNewWorkLabel));
     await tester.pumpAndSettle();

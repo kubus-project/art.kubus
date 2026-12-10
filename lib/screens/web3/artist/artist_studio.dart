@@ -318,7 +318,8 @@ class _ArtistStudioState extends State<ArtistStudio> {
             if (artist != null && artist.displayName.trim().isNotEmpty)
               Positioned(
                 right: 0,
-                top: 161,
+                top: phoneComposition ? null : 161,
+                bottom: phoneComposition ? 0 : null,
                 width: phoneComposition
                     ? (width < 246 ? width - 42 : 204)
                     : (width * .22).clamp(204, 320),
