@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:art_kubus/models/email_preferences.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/config_provider.dart';
@@ -56,7 +57,11 @@ class _AllowingGate extends SecurityGateProvider {
   Future<bool> requireSensitiveActionVerification() async => true;
 }
 
-Widget _app(SecurityGateProvider gate) {
+Widget _app(
+  SecurityGateProvider gate, {
+  Locale locale = const Locale('en'),
+  bool reduceMotion = false,
+}) {
   final wallet = _Wallet();
   final web3Provider = Web3Provider()..bindWalletProvider(wallet);
   return MultiProvider(
@@ -98,11 +103,15 @@ Widget _app(SecurityGateProvider gate) {
         create: (_) => _FakeEmailPreferencesProvider(),
       ),
     ],
-    child: const MaterialApp(
-      locale: Locale('en'),
+    child: MaterialApp(
+      locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
-      home: DesktopSettingsScreen(),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+        child: child!,
+      ),
+      home: const DesktopSettingsScreen(),
     ),
   );
 }
@@ -169,6 +178,54 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }
+  }
+
+  for (final (locale, strings, width) in [
+    (const Locale('en'), AppLocalizationsEn(), 900.0),
+    (const Locale('sl'), AppLocalizationsSl(), 1199.0),
+  ]) {
+    testWidgets('compact Settings opens Security and Log out in $locale',
+        (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        _app(_RefusingGate(), locale: locale, reduceMotion: true),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      final menu = find.byKey(const ValueKey('desktop_settings_section_menu'));
+      expect(tester.widget<PopupMenuButton<int>>(menu).popUpAnimationStyle,
+          AnimationStyle.noAnimation);
+
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      for (final section in [
+        strings.settingsWalletSectionTitle,
+        strings.settingsAppearanceSectionTitle,
+        strings.permissionsNotificationsTitle,
+        strings.settingsSecuritySettingsTileTitle,
+        strings.settingsPrivacySettingsTileTitle,
+        strings.userProfileAchievementsTitle,
+        strings.settingsPlatformFeaturesSectionTitle,
+        strings.settingsSupportDialogTitle,
+        strings.settingsAboutSectionTitle,
+        strings.settingsDangerZoneSectionTitle,
+      ]) {
+        expect(find.text(section), findsOneWidget,
+            reason: 'compact Settings must expose $section');
+      }
+      await tester.tap(find.text(strings.settingsSecuritySettingsTileTitle));
+      await tester.pumpAndSettle();
+      expect(_switchFor(strings.settingsTwoFactorTitle), findsOneWidget);
+
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(strings.settingsLogoutButton));
+      await tester.pumpAndSettle();
+      expect(find.text(strings.settingsLogoutDialogBody), findsOneWidget);
+      await tester.tap(find.text(strings.commonCancel));
+      await tester.pumpAndSettle();
+      expect(_switchFor(strings.settingsTwoFactorTitle), findsOneWidget);
+    });
   }
 
   testWidgets(
