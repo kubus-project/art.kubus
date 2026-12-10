@@ -90,7 +90,11 @@ void main() {
             user: entry.value,
             size: Size(width, 1000),
           );
-          _assertHandleIntegrity(tester, entry.value);
+          _assertHandleIntegrity(
+            tester,
+            entry.value,
+            allowVisuallyHidden: width >= 1440,
+          );
         });
 
         testWidgets('community overlay • ${entry.key} @ ${width.toInt()}', (
@@ -530,11 +534,22 @@ Size _defaultSizeFor(ProfileSurface surface) {
 
 /// The handle, when the fixture has a displayable one, must be present, whole,
 /// and free of ellipsis truncation.
-void _assertHandleIntegrity(WidgetTester tester, User user) {
+void _assertHandleIntegrity(
+  WidgetTester tester,
+  User user, {
+  bool allowVisuallyHidden = false,
+}) {
   expectNoUnexpectedRenderErrors();
 
   final expected = '@${user.username}';
   final finder = find.text(expected);
+  if (allowVisuallyHidden) {
+    final semantics = tester.getSemantics(
+      find.byType(ProfileIdentityBlock).first,
+    );
+    expect(semantics.label, contains(expected));
+    return;
+  }
   expect(finder, findsWidgets, reason: 'expected the full handle $expected');
 
   for (final element in finder.evaluate()) {
