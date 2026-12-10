@@ -10,6 +10,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/qa_font_loader.dart';
 import '../support/account_session_fixture.dart';
+import '../support/signed_in_profile.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -51,7 +53,7 @@ void main() {
   setUp(() {
     chat = ChatProvider();
     cache = CacheProvider();
-    profile = ProfileProvider();
+    profile = signedInProfile(accountId: 'messages-visual-review-account');
     theme = ThemeProvider();
     chat.conversations.addAll(<Conversation>[
       Conversation(
@@ -146,7 +148,31 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(Duration(
+        milliseconds: capture.size.width >= 1200 ? 900 : 150,
+      ));
+      if (capture.size.width >= 1200) {
+        chat.handleIncomingMessageForTesting(<String, dynamic>{
+          'id': 'visual-sent-message',
+          'conversation_id': 'visual-artist',
+          'sender_wallet': '',
+          'sender_user_id': 'messages-visual-review-account',
+          'sender_display_name': 'You',
+          'message': 'Synthetic sent message',
+          'created_at': '2026-12-10T10:10:00Z',
+        });
+        chat.handleIncomingMessageForTesting(<String, dynamic>{
+          'id': 'visual-received-message',
+          'conversation_id': 'visual-artist',
+          'sender_wallet': '',
+          'sender_user_id': 'visual-contact-account',
+          'sender_display_name': 'Cukrarna',
+          'message': 'Synthetic received message',
+          'created_at': '2026-12-10T10:24:00Z',
+        });
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+      }
 
       final title = find.byKey(
         const ValueKey<String>('kubus_square_title_reservation'),
@@ -154,7 +180,42 @@ void main() {
       expect(title, findsOneWidget);
       final titleBox = tester.renderObject<RenderBox>(title);
       final titleTopLeft = tester.getTopLeft(title);
+      final firstAvatar =
+          tester.getTopLeft(find.byType(KubusMonogramAvatar).first);
+      expect(firstAvatar.dy, 300);
       final content = tester.getTopLeft(find.text('Cukrarna').first);
+      Map<String, double>? sentMessagePosition;
+      Map<String, double>? receivedMessagePosition;
+      if (capture.size.width >= 1200) {
+        final threadPane = find.byKey(
+          const ValueKey<String>('desktop-thread-visual-artist'),
+        );
+        final sentMessage = find.descendant(
+          of: threadPane,
+          matching: find.text('Synthetic sent message'),
+        );
+        final receivedMessage = find.descendant(
+          of: threadPane,
+          matching: find.text('Synthetic received message'),
+        );
+        expect(
+          sentMessage,
+          findsWidgets,
+        );
+        expect(
+          receivedMessage,
+          findsWidgets,
+        );
+        await tester.ensureVisible(sentMessage.first);
+        await tester.pump(const Duration(milliseconds: 100));
+        final sent = tester.getTopLeft(sentMessage.first);
+        final received = tester.getTopLeft(receivedMessage.first);
+        sentMessagePosition = <String, double>{'x': sent.dx, 'y': sent.dy};
+        receivedMessagePosition = <String, double>{
+          'x': received.dx,
+          'y': received.dy,
+        };
+      }
       final screenshot = await _capture(tester);
       File('${outputDirectory.path}/messages-${capture.name}.png')
           .writeAsBytesSync(screenshot);
@@ -174,6 +235,13 @@ void main() {
           'x': content.dx,
           'y': content.dy,
         },
+        'firstAvatar': <String, double>{
+          'x': firstAvatar.dx,
+          'y': firstAvatar.dy,
+        },
+        if (sentMessagePosition != null) 'sentMessage': sentMessagePosition,
+        if (receivedMessagePosition != null)
+          'receivedMessage': receivedMessagePosition,
         'reducedMotion': true,
         'locale': capture.locale.languageCode,
         'brightness': capture.brightness.name,
