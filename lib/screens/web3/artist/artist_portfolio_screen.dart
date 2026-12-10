@@ -124,12 +124,18 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
                   showTitle: !widget.phoneStudioComposition,
                 ),
               if (widget.phoneStudioComposition)
-                _buildPhoneFilterLauncher(context, l10n, provider)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 21),
+                    child: _buildFilterButton(context, l10n, provider),
+                  ),
+                )
               else if (!widget.desktopGalleryComposition) ...[
                 _buildSectionChips(l10n, provider),
                 _buildFilterRow(l10n, provider),
               ] else
-                _buildFilterRow(l10n, provider),
+                _buildFilterRow(l10n, provider, showSectionPicker: true),
               Expanded(
                 child: RefreshIndicator(
                   onRefresh: () => provider.refresh(force: true),
@@ -284,7 +290,8 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     );
   }
 
-  Widget _buildFilterRow(AppLocalizations l10n, PortfolioProvider provider) {
+  Widget _buildFilterRow(AppLocalizations l10n, PortfolioProvider provider,
+      {bool showSectionPicker = false}) {
     final section = provider.section;
     final statusFilter = provider.statusFilter;
     final typeFilter = provider.typeFilter;
@@ -321,6 +328,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
       ),
       child: Row(
         children: [
+          if (showSectionPicker) _buildFilterButton(context, l10n, provider),
           Expanded(
             child: _DropdownFilter<PortfolioPublishState>(
               label: statusLabel(statusFilter),
@@ -369,59 +377,51 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     );
   }
 
-  Widget _buildPhoneFilterLauncher(
+  Widget _buildFilterButton(
     BuildContext context,
     AppLocalizations l10n,
     PortfolioProvider provider,
   ) {
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(21, 0, 21, 0),
-        child: IconButton(
-          tooltip: l10n.mapShowFiltersTooltip,
-          onPressed: () => showModalBottomSheet<void>(
-            context: context,
-            useSafeArea: true,
-            isScrollControlled: true,
-            backgroundColor: Theme.of(context).colorScheme.surface,
-            builder: (sheetContext) =>
-                ChangeNotifierProvider<PortfolioProvider>.value(
-                    value: provider,
-                    child: Consumer<PortfolioProvider>(
-                        builder: (sheetContext, liveProvider, _) => Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                21,
-                                21,
-                                21,
-                                MediaQuery.viewInsetsOf(sheetContext).bottom +
-                                    21,
-                              ),
-                              child: SingleChildScrollView(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      l10n.mapFiltersTitle,
-                                      style:
-                                          KubusTextStyles.sectionTitle.copyWith(
-                                        color: Theme.of(sheetContext)
-                                            .colorScheme
-                                            .onSurface,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 21),
-                                    _buildSectionChips(l10n, liveProvider),
-                                    _buildFilterRow(l10n, liveProvider),
-                                  ],
+    return IconButton(
+      tooltip: l10n.mapShowFiltersTooltip,
+      onPressed: () => showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        builder: (sheetContext) =>
+            ChangeNotifierProvider<PortfolioProvider>.value(
+                value: provider,
+                child: Consumer<PortfolioProvider>(
+                    builder: (sheetContext, liveProvider, _) => Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            21,
+                            21,
+                            21,
+                            MediaQuery.viewInsetsOf(sheetContext).bottom + 21,
+                          ),
+                          child: SingleChildScrollView(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  l10n.mapFiltersTitle,
+                                  style: KubusTextStyles.sectionTitle.copyWith(
+                                    color: Theme.of(sheetContext)
+                                        .colorScheme
+                                        .onSurface,
+                                  ),
                                 ),
-                              ),
-                            ))),
-          ),
-          icon: const Icon(Icons.tune),
-        ),
+                                const SizedBox(height: 21),
+                                _buildSectionChips(l10n, liveProvider),
+                                _buildFilterRow(l10n, liveProvider),
+                              ],
+                            ),
+                          ),
+                        ))),
       ),
+      icon: const Icon(Icons.tune),
     );
   }
 

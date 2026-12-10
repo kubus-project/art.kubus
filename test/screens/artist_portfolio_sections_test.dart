@@ -223,6 +223,7 @@ Future<PortfolioProvider> _pump(
   double textScale = 1,
   PortfolioProvider? provider,
   bool phoneStudioComposition = false,
+  bool desktopGalleryComposition = false,
   bool showNewWorkTile = false,
   bool? exhibitionsEnabled,
   bool disableAnimations = false,
@@ -266,6 +267,7 @@ Future<PortfolioProvider> _pump(
                 walletAddress: wallet,
                 onOpenEntry: (context, entry) async => _opened.add(entry),
                 phoneStudioComposition: phoneStudioComposition,
+                desktopGalleryComposition: desktopGalleryComposition,
                 showNewWorkTile: showNewWorkTile,
                 exhibitionsEnabled: exhibitionsEnabled,
               ),
@@ -697,6 +699,37 @@ void main() {
       // The collections section adds the type filter alongside status.
       expect(find.byWidgetPredicate((widget) => widget is DropdownButton),
           findsNWidgets(2));
+    });
+
+    testWidgets('desktop gallery can select every portfolio section',
+        (tester) async {
+      final backend =
+          _Backend(accounts: <String, _Account>{'wallet-1': _owner});
+      final provider = await _pump(tester,
+          backend: backend, desktopGalleryComposition: true);
+      final l10n = _l10n(tester);
+      for (final (label, section) in [
+        (
+          l10n.artistPortfolioSectionPublicArt,
+          PortfolioStudioSection.publicArt
+        ),
+        (
+          l10n.artistPortfolioSectionCollections,
+          PortfolioStudioSection.collectionsAndExhibitions
+        ),
+        (
+          l10n.artistPortfolioSectionAuthored,
+          PortfolioStudioSection.authoredArtworks
+        ),
+      ]) {
+        await tester.tap(find.byTooltip(l10n.mapShowFiltersTooltip));
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining(label).last);
+        await tester.pumpAndSettle();
+        expect(provider.section, section);
+        await tester.tapAt(const Offset(20, 20));
+        await tester.pumpAndSettle();
+      }
     });
 
     testWidgets('phone filter sheet reacts to scope changes while open',

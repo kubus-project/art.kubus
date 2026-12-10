@@ -875,6 +875,10 @@ class _DesktopShellState extends State<DesktopShell>
                                 final currentWidth = collapsedWidth +
                                     (expandedWidth - collapsedWidth) *
                                         _navExpandAnimation.value;
+                                final expandedContentWidth =
+                                    _isNavigationExpanded
+                                        ? expandedWidth - KubusSizes.hairline
+                                        : null;
 
                                 final roles = KubusColorRoles.of(context);
 
@@ -890,45 +894,53 @@ class _DesktopShellState extends State<DesktopShell>
                                         ),
                                       ),
                                     ),
-                                    child: RepaintBoundary(
-                                      child: DesktopNavigation(
-                                        items: navItems,
-                                        activeAccent: activeAccent,
-                                        selectedIndex: selectedIndex < 0
-                                            ? 0
-                                            : selectedIndex,
-                                        onItemSelected: (index) =>
-                                            _onNavItemSelected(
-                                          index,
-                                          navItems,
-                                          isSignedIn,
+                                    child: OverflowBox(
+                                      alignment: Alignment.centerLeft,
+                                      // Reveal full-width labels inside the animated rail.
+                                      minWidth: expandedContentWidth,
+                                      maxWidth: expandedContentWidth,
+                                      child: RepaintBoundary(
+                                        child: DesktopNavigation(
+                                          items: navItems,
+                                          activeAccent: activeAccent,
+                                          selectedIndex: selectedIndex < 0
+                                              ? 0
+                                              : selectedIndex,
+                                          onItemSelected: (index) =>
+                                              _onNavItemSelected(
+                                            index,
+                                            navItems,
+                                            isSignedIn,
+                                          ),
+                                          isExpanded: _isNavigationExpanded,
+                                          expandAnimation: _navExpandAnimation,
+                                          onToggleExpand: () =>
+                                              _toggleNavigation(
+                                            userInitiated: true,
+                                          ),
+                                          isProfileSelected: isProfileSelected,
+                                          isNotificationsSelected:
+                                              isNotificationsSelected,
+                                          isSettingsSelected:
+                                              isSettingsSelected,
+                                          isCollabInvitesSelected:
+                                              isCollabInvitesSelected,
+                                          onProfileTap: () =>
+                                              _showProfileMenu(context),
+                                          onSettingsTap: () =>
+                                              _showSettingsScreen(context),
+                                          onNotificationsTap: () => unawaited(
+                                            _toggleNotificationsPanel(),
+                                          ),
+                                          onWalletTap: () =>
+                                              _handleWalletTap(isSignedIn),
+                                          onCollabInvitesTap: isSignedIn &&
+                                                  AppConfig.isFeatureEnabled(
+                                                    'collabInvites',
+                                                  )
+                                              ? () => _showCollabInvites()
+                                              : null,
                                         ),
-                                        isExpanded: _isNavigationExpanded,
-                                        expandAnimation: _navExpandAnimation,
-                                        onToggleExpand: () => _toggleNavigation(
-                                          userInitiated: true,
-                                        ),
-                                        isProfileSelected: isProfileSelected,
-                                        isNotificationsSelected:
-                                            isNotificationsSelected,
-                                        isSettingsSelected: isSettingsSelected,
-                                        isCollabInvitesSelected:
-                                            isCollabInvitesSelected,
-                                        onProfileTap: () =>
-                                            _showProfileMenu(context),
-                                        onSettingsTap: () =>
-                                            _showSettingsScreen(context),
-                                        onNotificationsTap: () => unawaited(
-                                          _toggleNotificationsPanel(),
-                                        ),
-                                        onWalletTap: () =>
-                                            _handleWalletTap(isSignedIn),
-                                        onCollabInvitesTap: isSignedIn &&
-                                                AppConfig.isFeatureEnabled(
-                                                  'collabInvites',
-                                                )
-                                            ? () => _showCollabInvites()
-                                            : null,
                                       ),
                                     ),
                                   ),

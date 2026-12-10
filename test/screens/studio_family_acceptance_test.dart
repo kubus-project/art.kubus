@@ -308,6 +308,7 @@ void main() {
     ('medium-desktop', const Size(800, 980), true, false),
     ('tablet-long-caption', const Size(800, 1140), true, false),
     ('desktop-shell', const Size(1440, 1000), true, true),
+    ('medium-desktop-shell', const Size(900, 980), true, true),
   ]) {
     for (final locale in [const Locale('en'), const Locale('sl')]) {
       testWidgets('$label ${locale.languageCode} Studio route', (tester) async {
@@ -339,6 +340,10 @@ void main() {
 
         final studio = find.byType(ArtistStudio);
         final l10n = AppLocalizations.of(tester.element(studio))!;
+        if (outerShell && size.width < 1200) {
+          await tester.tap(find.byTooltip(l10n.desktopNavigationExpandTooltip));
+          await tester.pumpAndSettle();
+        }
         expect(find.byType(ArtistPortfolioScreen), findsOneWidget);
         final gallery = tester.widget<SliverGrid>(find.byType(SliverGrid));
         final columns =
@@ -353,10 +358,17 @@ void main() {
         final tile = tester.getRect(newWork.first);
         final studioBounds = tester.getRect(studio);
         if (outerShell) {
+          final navigation = tester.getRect(find.byType(DesktopNavigation));
           expect(
-            tester.getSize(find.byType(DesktopNavigation)).width,
-            closeTo(DesktopNavigation.expandedWidthLarge, 1),
+            navigation.width,
+            closeTo(
+                size.width >= 1200
+                    ? DesktopNavigation.expandedWidthLarge
+                    : DesktopNavigation.expandedWidthMedium,
+                1),
           );
+          expect(
+              studioBounds.left - navigation.right, greaterThanOrEqualTo(240));
         }
         final images = find.descendant(
             of: find.byType(KubusCachedImage), matching: find.byType(Image));
