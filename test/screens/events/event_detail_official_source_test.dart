@@ -117,6 +117,35 @@ void main() {
     expect(source.licenseUrl, isNull);
   });
 
+  test(
+      'a sparse public revision preserves omitted detail and clears supplied nulls',
+      () {
+    final old = KubusEvent.fromJson({
+      ..._event,
+      'description': 'Detail-only notes',
+      'myRole': 'editor',
+      'host': {'id': 'host-1', 'displayName': 'Curator'},
+    });
+    final changed = KubusEvent.fromJson({
+      'id': old.id,
+      'title': 'A different date',
+      'starts_at': null,
+      'scheduleStatus': 'postponed',
+      'venue': null,
+      'locationProvenance': null,
+      'my_role': null,
+    }).mergePublicSummary(old);
+    expect(changed.title, 'A different date');
+    expect(changed.scheduleStatus, 'postponed');
+    expect(changed.startsAt, isNull);
+    expect(changed.venue, isNull);
+    expect(changed.locationProvenance, isNull);
+    expect(changed.sourceAttribution?.sourceUrl, Uri.parse(_sourceUrl));
+    expect(changed.description, 'Detail-only notes');
+    expect(changed.myRole, 'editor');
+    expect(changed.host?.displayName, 'Curator');
+  });
+
   testWidgets('programme opens the singleton and links to the official source',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
@@ -133,7 +162,9 @@ void main() {
         '/api/institutions/venue-1/events' => {
             'success': true,
             'institution': _venue,
-            'events': [_event],
+            'events': [
+              {..._event, 'scheduleStatus': 'postponed'}
+            ],
             'pagination': {'hasMore': false},
           },
         '/api/events/event-1' => {
@@ -141,6 +172,7 @@ void main() {
             'data': {
               'event': {
                 ..._event,
+                'scheduleStatus': 'cancelled',
                 'sourceAttribution': {
                   'label': 'Museum programme',
                   'sourceUrl': _sourceUrl,
@@ -185,6 +217,7 @@ void main() {
       final date = DateFormat.MMMd('sl').format(DateTime(2026, 12, 18));
       expect(find.text(date), findsOneWidget);
       expect(find.text('Test Museum'), findsOneWidget);
+      expect(find.text('Prestavljen'), findsOneWidget);
       await tester.tap(find.text(_title));
       await tester.pump();
 
@@ -227,6 +260,7 @@ void main() {
     );
     expect(find.text('$date · $time'), findsOneWidget);
     expect(find.text('Časovni pas dogodka · Europe/Ljubljana'), findsOneWidget);
+    expect(find.text('Odpovedan'), findsOneWidget);
     expect(find.text('Preverjeno prizorišče · Test Museum'), findsOneWidget);
     expect(find.text(_credit), findsOneWidget);
     expect(find.text('ODbL-1.0'), findsOneWidget);
@@ -244,6 +278,12 @@ void main() {
     await tester.pump();
     expect(launcher.launches,
         [(_sourceUrl, PreferredLaunchMode.externalApplication)]);
+    Navigator.of(detail).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(EventDetailScreen), findsNothing);
+    expect(find.text('Odpovedan'), findsOneWidget);
+    expect(find.text('Prestavljen'), findsNothing);
   });
 
   testWidgets('desktop hosted detail reads the singleton and keeps actions',

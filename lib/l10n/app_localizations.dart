@@ -26197,6 +26197,12 @@ abstract class AppLocalizations {
   /// **'Linked exhibitions'**
   String get eventDetailLinkedExhibitionsLabel;
 
+  /// Reported schedule state of an event. Unspecified states have no label.
+  ///
+  /// In en, this message translates to:
+  /// **'{status, select, scheduled{Scheduled} postponed{Postponed} cancelled{Cancelled} other{}}'**
+  String eventScheduleStatus(String status);
+
   /// No description provided for @eventDetailOfficialSource.
   ///
   /// In en, this message translates to:

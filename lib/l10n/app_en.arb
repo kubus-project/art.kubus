@@ -6380,6 +6380,11 @@
   "eventDetailInvitesLabel": "Invites",
   "eventDetailInvitesTooltip": "Share invite options",
   "eventDetailLinkedExhibitionsLabel": "Linked exhibitions",
+  "eventScheduleStatus": "{status, select, scheduled{Scheduled} postponed{Postponed} cancelled{Cancelled} other{}}",
+  "@eventScheduleStatus": {
+    "description": "Reported schedule state of an event. Unspecified states have no label.",
+    "placeholders": { "status": { "type": "String" } }
+  },
   "eventDetailOfficialSource": "Official source · {source}",
   "@eventDetailOfficialSource": {
     "placeholders": {

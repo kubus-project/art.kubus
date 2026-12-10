@@ -575,6 +575,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 final details = _EventDetailsCard(
                   event: event,
                   exhibitionsCount: exhibitions.length,
+                  showPublicationStatus: canManage,
                   publicEntry: isCanonicalPublicEntry,
                   publicDesktopLayout: isCanonicalPublicEntry && isWide,
                   publicCompactEntry: isCanonicalPublicEntry && !isWide,
@@ -700,6 +701,7 @@ class _EventDetailsCard extends StatelessWidget {
   const _EventDetailsCard({
     required this.event,
     required this.exhibitionsCount,
+    required this.showPublicationStatus,
     this.publicEntry = false,
     this.publicDesktopLayout = false,
     this.publicCompactEntry = false,
@@ -708,6 +710,7 @@ class _EventDetailsCard extends StatelessWidget {
 
   final KubusEvent event;
   final int exhibitionsCount;
+  final bool showPublicationStatus;
   final bool publicEntry;
   final bool publicDesktopLayout;
   final bool publicCompactEntry;
@@ -824,6 +827,9 @@ class _EventDetailsCard extends StatelessWidget {
       children: [
         DetailMetadataBlock(
           items: [
+            if (l10n.eventScheduleStatus(event.scheduleStatus ?? '')
+                case final label when label.isNotEmpty)
+              DetailMetaItem(icon: Icons.event_note_outlined, label: label),
             if (dateRange.isNotEmpty)
               DetailMetaItem(icon: Icons.schedule, label: dateRange),
             if (scheduleZone != null &&
@@ -844,7 +850,9 @@ class _EventDetailsCard extends StatelessWidget {
                 icon: Icons.link,
                 label: l10n.eventDetailOfficialSource(sourceLabel),
               ),
-            if (!publicEntry && (event.status ?? '').trim().isNotEmpty)
+            if (!publicEntry &&
+                showPublicationStatus &&
+                (event.status ?? '').trim().isNotEmpty)
               DetailMetaItem(
                 icon: Icons.event_available_outlined,
                 label: _labelForStatus(l10n, event.status),

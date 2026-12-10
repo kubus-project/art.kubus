@@ -7,6 +7,7 @@ import '../models/exhibition.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/profile_package_mutation_tracker.dart';
+import '../services/public_entity_load_outcome.dart';
 import '../services/telemetry/contribution_type.dart';
 import '../services/telemetry/telemetry_service.dart';
 
@@ -33,12 +34,13 @@ class EventsProvider extends ChangeNotifier {
   /// [initialize] reloads it for the new account.
   void clearAccountScopedState() {
     _accountEpoch += 1;
-    _events.clear();
+    _listedIds.clear();
+    _programmes.clear();
     _byId.clear();
     _detailHydratedIds.clear();
     _exhibitionsByEventId.clear();
     _poapByEventId.clear();
-    _selected = null;
+    _selectedId = null;
     _initialized = false;
     _error = null;
     _isListLoading = false;
@@ -55,7 +57,8 @@ class EventsProvider extends ChangeNotifier {
     super.dispose();
   }
 
-  final List<KubusEvent> _events = <KubusEvent>[];
+  final Set<String> _listedIds = <String>{};
+  final Map<String, _InstitutionProgramme> _programmes = {};
   final Map<String, KubusEvent> _byId = <String, KubusEvent>{};
 
   /// Ids whose cached entry came from a detail endpoint rather than a list
@@ -78,11 +81,56 @@ class EventsProvider extends ChangeNotifier {
 
   String? _error;
   bool _initialized = false;
-  KubusEvent? _selected;
+  String? _selectedId;
 
-  List<KubusEvent> get events => List.unmodifiable(_events);
-  KubusEvent? get selectedEvent => _selected;
+  List<KubusEvent> get events =>
+      List.unmodifiable(_listedIds.map((id) => _byId[id]!));
+  KubusEvent? get selectedEvent => _byId[_selectedId];
   KubusEvent? eventById(String id) => _byId[id.trim()];
+
+  InstitutionProgrammeView? institutionProgramme(String institutionId) {
+    final programme = _programmes[institutionId];
+    if (programme == null) return null;
+    return (
+      events: [
+        for (final id in programme.ids)
+          if (_byId[id] case final event? when event.isPublished) event,
+      ],
+      state: programme.state,
+      nextOffset: programme.nextOffset,
+    );
+  }
+
+  Future<void> loadInstitutionProgramme(String institutionId,
+      {int offset = 0}) async {
+    final programme =
+        _programmes.putIfAbsent(institutionId, _InstitutionProgramme.new);
+    if (programme.state == ProgrammeLoadState.loading) return;
+    if (offset != 0 && offset != programme.nextOffset) return;
+    programme.state = ProgrammeLoadState.loading;
+    programme.nextOffset = offset == 0 ? null : offset;
+    notifyListeners();
+    try {
+      final page =
+          await _api.listInstitutionProgramme(institutionId, offset: offset);
+      if (_programmes[institutionId] != programme) return;
+      if (offset == 0 || page == null) programme.ids.clear();
+      if (page == null) {
+        programme.state = ProgrammeLoadState.unavailable;
+      } else {
+        for (final event in page.events) {
+          programme.ids.add(event.id);
+          _cacheSummary(event);
+        }
+        programme.state = ProgrammeLoadState.ready;
+      }
+      programme.nextOffset = page?.nextOffset;
+    } catch (_) {
+      if (_programmes[institutionId] != programme) return;
+      programme.state = ProgrammeLoadState.failed;
+    }
+    notifyListeners();
+  }
 
   /// Adds a public SSR presentation to the existing event cache without
   /// marking it detail-hydrated, so the detail endpoint still revalidates it.
@@ -114,7 +162,9 @@ class EventsProvider extends ChangeNotifier {
       'status': 'published',
     });
     if (event.id.trim().isNotEmpty && event.title.trim().isNotEmpty) {
-      _upsertEvent(event, notify: true, detailHydrated: false);
+      _listedIds.add(event.id);
+      _byId.putIfAbsent(event.id, () => event);
+      notifyListeners();
     }
   }
 
@@ -177,18 +227,10 @@ class EventsProvider extends ChangeNotifier {
       // The response belongs to an account that has since signed out.
       if (epoch != _accountEpoch) return;
       final next = raw.map((e) => KubusEvent.fromJson(e)).toList();
-      if (refresh) {
-        _events
-          ..clear()
-          ..addAll(next);
-        _byId
-          ..clear()
-          ..addEntries(next.map((e) => MapEntry(e.id, e)));
-        _detailHydratedIds.clear();
-      } else {
-        for (final ev in next) {
-          _upsertEvent(ev, notify: false, detailHydrated: false);
-        }
+      if (refresh) _listedIds.clear();
+      for (final event in next) {
+        _listedIds.add(event.id);
+        _cacheSummary(event);
       }
       notifyListeners();
     } catch (e) {
@@ -209,21 +251,26 @@ class EventsProvider extends ChangeNotifier {
       return _byId[id.trim()];
     }
 
+    final epoch = _accountEpoch;
     _setFlag(_Flag.detail, true);
     _error = null;
     try {
       final event = await _api.getEvent(id);
+      if (epoch != _accountEpoch) return null;
       if (event != null) {
-        _upsertEvent(event, notify: false, detailHydrated: true);
+        _cacheDetail(event);
         notifyListeners();
       }
       return event;
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      if (epoch == _accountEpoch) {
+        if (isEntityNotFoundError(e)) _forgetEvent(id);
+        _error = e.toString();
+        notifyListeners();
+      }
       rethrow;
     } finally {
-      _setFlag(_Flag.detail, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.detail, false);
     }
   }
 
@@ -235,11 +282,7 @@ class EventsProvider extends ChangeNotifier {
   }
 
   void selectEvent(String? eventId) {
-    if (eventId == null) {
-      _selected = null;
-    } else {
-      _selected = _byId[eventId];
-    }
+    _selectedId = _byId.containsKey(eventId) ? eventId : null;
     notifyListeners();
   }
 
@@ -260,8 +303,8 @@ class EventsProvider extends ChangeNotifier {
       // durable creation. In particular, it must not advance campaign
       // activation while an API rollout or malformed response is investigated.
       if (created != null && created.id.trim().isNotEmpty) {
-        _upsertEvent(created, notify: false, detailHydrated: true);
-        _selected = created;
+        _cacheDetail(created);
+        _selectedId = created.id;
         ProfilePackageMutationTracker.eventChanged(
           created,
           kind: ProfilePackageMutationKind.eventCreated,
@@ -309,12 +352,18 @@ class EventsProvider extends ChangeNotifier {
     try {
       final updated = await _api.updateEvent(id, updates);
       if (updated != null) {
-        _upsertEvent(updated, notify: false, detailHydrated: true);
-        if (_selected?.id == id) _selected = updated;
-        ProfilePackageMutationTracker.eventChanged(updated);
+        // The edit endpoint returns the edited row without the singleton's
+        // institution or source projection.
+        final previous = _byId[id];
+        final canonical =
+            previous == null ? updated : updated.mergePublicSummary(previous);
+        _byId[id] = canonical;
+        _listedIds.add(id);
+        ProfilePackageMutationTracker.eventChanged(canonical);
         notifyListeners();
+        return canonical;
       }
-      return updated;
+      return null;
     } catch (e) {
       _error = e.toString();
       notifyListeners();
@@ -330,12 +379,7 @@ class EventsProvider extends ChangeNotifier {
     try {
       await _api.deleteEvent(id);
       final previous = _byId[id];
-      _events.removeWhere((e) => e.id == id);
-      _byId.remove(id);
-      _detailHydratedIds.remove(id.trim());
-      _exhibitionsByEventId.remove(id);
-      _poapByEventId.remove(id);
-      if (_selected?.id == id) _selected = null;
+      _forgetEvent(id);
       if (previous != null) {
         ProfilePackageMutationTracker.eventChanged(
           previous,
@@ -496,27 +540,46 @@ class EventsProvider extends ChangeNotifier {
     }
   }
 
-  /// [detailHydrated] records whether [event] carries the detail payload.
-  /// `null` keeps whatever the cached entry was already marked as, for callers
-  /// that patch an existing record in place.
-  void _upsertEvent(
-    KubusEvent event, {
-    bool notify = true,
-    bool? detailHydrated,
-  }) {
+  // The public relation omits member fields. An overlapping page cannot
+  // replace a hydrated singleton or a more recent event mutation. A newer
+  // public revision can update the schedule while the detail is revalidated.
+  void _cacheSummary(KubusEvent summary) {
+    final id = summary.id;
+    final cached = _byId[id];
+    if (cached == null) {
+      _byId[id] = summary;
+      return;
+    }
+    final stamp = summary.updatedAt;
+    final priorStamp = cached.updatedAt;
+    if (stamp != null && priorStamp != null && stamp.isBefore(priorStamp)) {
+      return;
+    }
+    if (_detailHydratedIds.contains(id)) {
+      if (stamp == null || priorStamp == null || !stamp.isAfter(priorStamp)) {
+        return;
+      }
+      _detailHydratedIds.remove(id);
+    }
+    _byId[id] = summary.mergePublicSummary(cached);
+  }
+
+  void _cacheDetail(KubusEvent event) {
     _byId[event.id] = event;
-    if (detailHydrated == true) {
-      _detailHydratedIds.add(event.id.trim());
-    } else if (detailHydrated == false) {
-      _detailHydratedIds.remove(event.id.trim());
+    _listedIds.add(event.id);
+    _detailHydratedIds.add(event.id);
+  }
+
+  void _forgetEvent(String id) {
+    _listedIds.remove(id);
+    _byId.remove(id);
+    _detailHydratedIds.remove(id);
+    for (final programme in _programmes.values) {
+      programme.ids.remove(id);
     }
-    final idx = _events.indexWhere((e) => e.id == event.id);
-    if (idx >= 0) {
-      _events[idx] = event;
-    } else {
-      _events.add(event);
-    }
-    if (notify) notifyListeners();
+    _exhibitionsByEventId.remove(id);
+    _poapByEventId.remove(id);
+    if (_selectedId == id) _selectedId = null;
   }
 
   void _setFlag(_Flag flag, bool next) {
@@ -552,3 +615,17 @@ class EventsProvider extends ChangeNotifier {
 }
 
 enum _Flag { list, detail, mutating, relation, poapLoading, poapClaiming }
+
+enum ProgrammeLoadState { loading, ready, failed, unavailable }
+
+typedef InstitutionProgrammeView = ({
+  List<KubusEvent> events,
+  ProgrammeLoadState state,
+  int? nextOffset,
+});
+
+class _InstitutionProgramme {
+  final Set<String> ids = {};
+  ProgrammeLoadState state = ProgrammeLoadState.ready;
+  int? nextOffset;
+}
