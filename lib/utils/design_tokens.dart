@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 class KubusProductPalette {
   KubusProductPalette._();
 
+  static const Color offsetBlockLight = Color(0xFFC9CEC7);
+  static const Color offsetBlockDark = Color(0xFF3A4447);
+
   static const Color groundLight = Color(0xFFEAECE7);
   static const Color groundDark = Color(0xFF090C0E);
   static const Color surfaceLight = Color(0xFFF4F5F2);

@@ -98,6 +98,7 @@ class KubusMarkerOverlayCard extends StatelessWidget {
     this.onHorizontalDragEnd,
     this.maxWidth,
     this.maxHeight,
+    this.offsetBlockExtent = 6,
     this.fallbackFocusNode,
     this.onEscape,
   });
@@ -146,6 +147,7 @@ class KubusMarkerOverlayCard extends StatelessWidget {
   /// Optional sizing hints.
   final double? maxWidth;
   final double? maxHeight;
+  final double offsetBlockExtent;
 
   /// Where keyboard focus goes when a card opened from the keyboard closes and
   /// the control that opened it is gone (the map search field, for example).
@@ -344,69 +346,76 @@ class KubusMarkerOverlayCard extends StatelessWidget {
         key: const ValueKey<String>('marker_overlay_card_surface'),
         label: displayTitle,
         container: true,
-        child: Material(
-          color: Colors.transparent,
-          child: buildKubusMapGlassSurface(
-            context: context,
-            kind: KubusMapGlassSurfaceKind.panel,
-            overlayName: 'marker-overlay-card',
-            borderRadius: BorderRadius.circular(KubusRadius.lg),
-            tintBase: scheme.surface,
-            padding: const EdgeInsets.all(cardPadding),
-            border: Border.all(
-              color: baseColor.withValues(alpha: 0.35),
-              width: KubusSizes.hairline,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: baseColor.withValues(alpha: 0.18),
-                blurRadius: 20,
-                offset: const Offset(0, 12),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ColoredBox(
+                  key: const ValueKey<String>('marker_overlay_offset_block'),
+                  color: isDark
+                      ? KubusProductPalette.offsetBlockDark
+                      : KubusProductPalette.offsetBlockLight,
+                ),
               ),
-            ],
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildHeader(
-                  context: context,
-                  l10n: l10n,
-                  scheme: scheme,
-                  baseColor: baseColor,
-                  displayTitle: displayTitle,
-                  artwork: artwork,
-                  canPresentExhibition: canPresentExhibition,
-                  onTitleTap: resolvedTitleTap,
-                  titleFocusNode: entryFocusNode,
-                  linkedSubjectTypeLabel: linkedSubjectTypeLabel,
-                  linkedSubjectTitle: linkedSubjectTitle,
-                  linkedSubjectSubtitle: linkedSubjectSubtitle,
-                  placeText: placeText,
-                ),
-                const SizedBox(height: MarkerOverlayCardMetrics.sectionGap),
-                if (previewChildren.isNotEmpty)
-                  if (hasBoundedHeight)
-                    Flexible(fit: FlexFit.loose, child: previewContent)
-                  else
-                    previewContent,
-                const SizedBox(height: MarkerOverlayCardMetrics.sectionGap),
-                _buildFooter(
-                  baseColor: baseColor,
-                  actionFg: actionFg,
-                  scheme: scheme,
-                  stackCount: stackCount,
-                  stackIndex: stackIndex,
-                  actions: actions,
-                  onPrimaryAction: onPrimaryAction,
-                  onNextStacked: onNextStacked,
-                  onPreviousStacked: onPreviousStacked,
-                  onSelectStackIndex: onSelectStackIndex,
-                  primaryActionIcon: primaryActionIcon,
-                  primaryActionLabel: primaryActionLabel,
-                ),
-              ],
             ),
-          ),
+            Padding(
+              padding: EdgeInsets.only(
+                right: offsetBlockExtent,
+                bottom: offsetBlockExtent,
+              ),
+              child: Material(
+                color: scheme.surface,
+                child: Padding(
+                  padding: const EdgeInsets.all(cardPadding),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildHeader(
+                        context: context,
+                        l10n: l10n,
+                        scheme: scheme,
+                        baseColor: baseColor,
+                        displayTitle: displayTitle,
+                        artwork: artwork,
+                        canPresentExhibition: canPresentExhibition,
+                        onTitleTap: resolvedTitleTap,
+                        titleFocusNode: entryFocusNode,
+                        linkedSubjectTypeLabel: linkedSubjectTypeLabel,
+                        linkedSubjectTitle: linkedSubjectTitle,
+                        linkedSubjectSubtitle: linkedSubjectSubtitle,
+                        placeText: placeText,
+                      ),
+                      const SizedBox(
+                          height: MarkerOverlayCardMetrics.sectionGap),
+                      if (previewChildren.isNotEmpty)
+                        if (hasBoundedHeight)
+                          Flexible(fit: FlexFit.loose, child: previewContent)
+                        else
+                          previewContent,
+                      const SizedBox(
+                          height: MarkerOverlayCardMetrics.sectionGap),
+                      _buildFooter(
+                        baseColor: baseColor,
+                        actionFg: actionFg,
+                        scheme: scheme,
+                        stackCount: stackCount,
+                        stackIndex: stackIndex,
+                        actions: actions,
+                        onPrimaryAction: onPrimaryAction,
+                        onNextStacked: onNextStacked,
+                        onPreviousStacked: onPreviousStacked,
+                        onSelectStackIndex: onSelectStackIndex,
+                        primaryActionIcon: primaryActionIcon,
+                        primaryActionLabel: primaryActionLabel,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }
