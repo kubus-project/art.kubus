@@ -1,11 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/portfolio_entry.dart';
 import 'package:art_kubus/providers/portfolio_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/web3/artist/artist_portfolio_screen.dart';
+import 'package:art_kubus/screens/web3/artist/artist_studio_create_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,8 +20,10 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
+import '../support/qa_font_loader.dart';
 
 const String _createdAt = '2026-03-17T10:00:00.000Z';
+const _portfolioEvidenceKey = ValueKey<String>('studio-portfolio-evidence');
 
 /// Wallet-managed artwork record, as `/api/artworks?wallet=` returns it.
 Map<String, Object?> _record(String id, String title,
@@ -215,38 +222,54 @@ Future<PortfolioProvider> _pump(
   ThemeMode themeMode = ThemeMode.light,
   double textScale = 1,
   PortfolioProvider? provider,
+  bool phoneStudioComposition = false,
+  bool showNewWorkTile = false,
+  bool? exhibitionsEnabled,
+  bool disableAnimations = false,
   bool settle = true,
 }) async {
   final api = BackendApiService();
   api.setAuthTokenForTesting('test-token');
   api.setHttpClient(backend.client());
   final portfolio = provider ?? PortfolioProvider(api: api);
+  final themeProvider = ThemeProvider();
+  await themeProvider.setThemeMode(themeMode);
 
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
   await tester.pumpWidget(
-    ChangeNotifierProvider<PortfolioProvider>.value(
-      value: portfolio,
-      child: MaterialApp(
-        locale: locale,
-        themeMode: themeMode,
-        theme: ThemeData.light(useMaterial3: true),
-        darkTheme: ThemeData.dark(useMaterial3: true),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            size: size,
-            textScaler: TextScaler.linear(textScale),
+    ChangeNotifierProvider<ThemeProvider>.value(
+      value: themeProvider,
+      child: ChangeNotifierProvider<PortfolioProvider>.value(
+        value: portfolio,
+        child: MaterialApp(
+          locale: locale,
+          themeMode: themeMode,
+          theme: ThemeData.light(useMaterial3: true),
+          darkTheme: ThemeData.dark(useMaterial3: true),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              size: size,
+              textScaler: TextScaler.linear(textScale),
+              disableAnimations: disableAnimations,
+            ),
+            child: child!,
           ),
-          child: child!,
-        ),
-        home: Scaffold(
-          body: ArtistPortfolioScreen(
-            walletAddress: wallet,
-            onOpenEntry: (context, entry) async => _opened.add(entry),
+          home: Scaffold(
+            body: RepaintBoundary(
+              key: _portfolioEvidenceKey,
+              child: ArtistPortfolioScreen(
+                walletAddress: wallet,
+                onOpenEntry: (context, entry) async => _opened.add(entry),
+                phoneStudioComposition: phoneStudioComposition,
+                showNewWorkTile: showNewWorkTile,
+                exhibitionsEnabled: exhibitionsEnabled,
+              ),
+            ),
           ),
         ),
       ),
@@ -260,6 +283,17 @@ Future<PortfolioProvider> _pump(
   return portfolio;
 }
 
+Future<void> _writePortfolioCandidate(
+  WidgetTester tester,
+  String filename,
+) async {
+  if (Platform.environment['KUBUS_TEST_EVIDENCE_DIR'] == null) return;
+  await expectLater(
+    find.byKey(_portfolioEvidenceKey),
+    matchesGoldenFile('goldens/$filename'),
+  );
+}
+
 /// Card taps the screen handed to the spy instead of navigating.
 final List<PortfolioEntry> _opened = <PortfolioEntry>[];
 
@@ -269,6 +303,7 @@ AppLocalizations _l10n(WidgetTester tester) =>
 void main() {
   installEmptySecureStorage();
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -276,6 +311,28 @@ void main() {
   });
 
   group('classification and attribution', () {
+    testWidgets('phone gallery uses a two-column ramp and New work tile',
+        (tester) async {
+      final backend = _Backend(accounts: <String, _Account>{
+        'wallet-1': _owner,
+      });
+      await _pump(
+        tester,
+        backend: backend,
+        size: const Size(390, 844),
+        phoneStudioComposition: true,
+      );
+
+      expect(find.text('New work'), findsOneWidget);
+      expect(find.text(_l10n(tester).artistGalleryTitle), findsNothing);
+      final gallery = tester.widget<SliverGrid>(find.byType(SliverGrid));
+      expect(
+        (gallery.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount)
+            .crossAxisCount,
+        2,
+      );
+    });
+
     testWidgets(
         'authored and documented lists stay separate, with the documenter '
         'credited only as contributor', (tester) async {
@@ -640,6 +697,136 @@ void main() {
       // The collections section adds the type filter alongside status.
       expect(find.byWidgetPredicate((widget) => widget is DropdownButton),
           findsNWidgets(2));
+    });
+
+    testWidgets('phone filter sheet reacts to scope changes while open',
+        (tester) async {
+      final backend =
+          _Backend(accounts: <String, _Account>{'wallet-1': _owner});
+      await _pump(tester,
+          backend: backend,
+          size: const Size(390, 844),
+          phoneStudioComposition: true,
+          exhibitionsEnabled: true,
+          disableAnimations: true,
+          locale: const Locale('sl'),
+          themeMode: ThemeMode.dark);
+      await _writePortfolioCandidate(tester, 'portfolio-phone-dark-sl.png');
+      await tester.tap(find.byTooltip(_l10n(tester).mapShowFiltersTooltip));
+      await tester.pumpAndSettle();
+      expect(find.byWidgetPredicate((widget) => widget is DropdownButton),
+          findsOneWidget);
+      await tester.tap(
+          find.textContaining(_l10n(tester).artistPortfolioSectionCollections));
+      await tester.pumpAndSettle();
+      expect(find.byWidgetPredicate((widget) => widget is DropdownButton),
+          findsNWidgets(2));
+    });
+
+    testWidgets('desktop gallery staggers artwork cards on the shared grid',
+        (tester) async {
+      final backend = _Backend(accounts: <String, _Account>{
+        'wallet-1': _Account(
+          authored: <Map<String, Object?>>[
+            _scoped('a1', 'Own work'),
+            _scoped('a2', 'Draft work'),
+          ],
+          records: <Map<String, Object?>>[
+            _record('a1', 'Own work'),
+            _record('a2', 'Draft work'),
+          ],
+        ),
+      });
+      await _pump(tester,
+          backend: backend,
+          size: const Size(1440, 1856),
+          locale: const Locale('sl'),
+          disableAnimations: true,
+          themeMode: ThemeMode.dark,
+          showNewWorkTile: true);
+      await _writePortfolioCandidate(tester, 'portfolio-desktop-dark-sl.png');
+
+      final grid = tester.widget<SliverGrid>(find.byType(SliverGrid));
+      final delegate =
+          grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
+      expect(delegate.crossAxisCount, greaterThan(1));
+      expect(find.text('Own work'), findsOneWidget);
+      expect(find.text('Draft work'), findsOneWidget);
+      expect(find.text('Novo delo'), findsOneWidget);
+      final cards = find.byType(KubusEntityCard);
+      final first = tester.getTopLeft(cards.at(0));
+      final second = tester.getTopLeft(cards.at(1));
+      expect(second.dx, greaterThan(first.dx));
+      expect(second.dy - first.dy, closeTo(KubusSpacing.md, 1));
+    });
+
+    testWidgets('disabled exhibition type filter leaves other filters',
+        (tester) async {
+      final backend = _Backend(accounts: <String, _Account>{
+        'wallet-1': _Account(
+          authored: <Map<String, Object?>>[_scoped('a1', 'Own work')],
+          records: <Map<String, Object?>>[_record('a1', 'Own work')],
+          collections: <Map<String, Object?>>[
+            <String, Object?>{
+              'id': 'c1',
+              'name': 'Coll one',
+              'walletAddress': 'wallet-1',
+              'isPublic': true,
+              'createdAt': _createdAt,
+            },
+          ],
+        ),
+      });
+      final provider =
+          await _pump(tester, backend: backend, exhibitionsEnabled: false);
+      provider.setTypeFilter(PortfolioEntryType.exhibition);
+      final l10n = _l10n(tester);
+      await tester.tap(find.text(l10n.artistPortfolioSectionLabelWithCount(
+        l10n.artistPortfolioSectionCollections,
+        1,
+      )));
+      await tester.pumpAndSettle();
+      expect(find.byWidgetPredicate((widget) => widget is DropdownButton),
+          findsOneWidget);
+      expect(find.text('Coll one'), findsOneWidget);
+    });
+
+    testWidgets('exhibitions off keeps artwork creation usable',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var artworkOpens = 0;
+      var exhibitionOpens = 0;
+      for (final enabled in [false, true]) {
+        await tester.pumpWidget(MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ArtistStudioCreateScreen(
+              exhibitionsEnabled: enabled,
+              onOpenArtworkCreator: () => artworkOpens++,
+              onOpenExhibitionCreator: () => exhibitionOpens++,
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        final l10n = AppLocalizations.of(
+            tester.element(find.byType(ArtistStudioCreateScreen)))!;
+        final artwork = find.text(l10n.artistStudioCreateOptionArtworkTitle);
+        final exhibition = find.text(l10n.exhibitionCreatorAppBarTitle);
+        expect(artwork, findsOneWidget);
+        expect(find.text(l10n.artistStudioCreateOptionCollectionTitle),
+            findsOneWidget);
+        expect(find.text(l10n.manageMarkersTitle), findsOneWidget);
+        expect(exhibition, enabled ? findsOneWidget : findsNothing);
+        if (enabled) {
+          await tester.tap(exhibition);
+        } else {
+          await tester.tap(artwork);
+        }
+        expect(artworkOpens, 1);
+        expect(exhibitionOpens, enabled ? 1 : 0);
+      }
     });
   });
 

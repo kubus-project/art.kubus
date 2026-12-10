@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
@@ -8,13 +9,17 @@ import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/dao_provider.dart';
 import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/portfolio_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
+import 'package:art_kubus/screens/web3/artist/artist_portfolio_screen.dart';
+import 'package:art_kubus/screens/web3/artist/artist_studio_create_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -24,6 +29,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
 import '../support/verification_fixtures.dart';
 import '../support/account_session_fixture.dart';
+import '../support/qa_font_loader.dart';
+
+final GlobalKey _studioEvidenceKey = GlobalKey();
 
 class _TestSolanaWalletService extends SolanaWalletService {
   @override
@@ -56,7 +64,7 @@ UserProfile _buildUser({
   );
 }
 
-void _configureBackendApi() {
+void _configureBackendApi({bool populatedPortfolio = false}) {
   final api = BackendApiService();
   api.setAuthTokenForTesting(
     AccountSessionFixture.jwt(accountId: 'user-1', wallet: 'wallet-1'),
@@ -67,7 +75,44 @@ void _configureBackendApi() {
       final headers = const <String, String>{
         'content-type': 'application/json',
       };
-
+      if (path == '/api/art-markers/mine' ||
+          path == '/api/collections' ||
+          path == '/api/artworks' ||
+          path.startsWith('/api/profiles/')) {
+        final relationship = request.url.queryParameters['relationship'];
+        final authored = populatedPortfolio &&
+                path.startsWith('/api/profiles/') &&
+                relationship == 'authored'
+            ? <Object?>[
+                <String, Object?>{
+                  'id': 'studio-river-notes',
+                  'title': 'River notes',
+                  'artistName': 'Ana',
+                  'createdAt': '2026-03-17T10:00:00.000Z',
+                },
+                <String, Object?>{
+                  'id': 'studio-breath',
+                  'title': 'Breath',
+                  'artistName': 'Ana',
+                  'createdAt': '2026-03-17T10:00:00.000Z',
+                },
+              ]
+            : <Object?>[];
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'success': true,
+            'data': authored,
+            if (path.startsWith('/api/profiles/')) 'relationship': relationship,
+            'pagination': <String, Object?>{
+              'limit': 24,
+              'offset': 0,
+              'total': authored.length,
+            },
+          }),
+          200,
+          headers: headers,
+        );
+      }
       if (path == '/api/dao/proposals') {
         return http.Response(
             jsonEncode(<String, Object?>{'data': <Object?>[]}), 200,
@@ -111,15 +156,20 @@ Future<void> _pumpArtistStudio(
   WidgetTester tester, {
   required UserProfile user,
   required AccountVerificationProvider verification,
+  Size size = const Size(900, 2000),
+  Locale locale = const Locale('en'),
+  ThemeMode themeMode = ThemeMode.system,
+  bool populatedPortfolio = false,
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{
     'Artist Studio_onboarding_completed': true,
   });
-  _configureBackendApi();
-  await tester.binding.setSurfaceSize(const Size(900, 2000));
+  _configureBackendApi(populatedPortfolio: populatedPortfolio);
+  await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
   final themeProvider = ThemeProvider();
+  await themeProvider.setThemeMode(themeMode);
   final profileProvider = ProfileProvider()..setCurrentUser(user);
   final daoProvider =
       DAOProvider(solanaWalletService: _TestSolanaWalletService());
@@ -133,16 +183,36 @@ Future<void> _pumpArtistStudio(
         ChangeNotifierProvider<AccountVerificationProvider>.value(
           value: verification,
         ),
+        ChangeNotifierProvider<PortfolioProvider>(
+          create: (_) => PortfolioProvider(),
+        ),
         ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
         ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, theme, _) => MaterialApp(
+          locale: locale,
+          themeMode: themeMode,
           theme: theme.lightTheme,
           darkTheme: theme.darkTheme,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const ArtistStudio(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              size: size,
+              disableAnimations: true,
+            ),
+            child: child!,
+          ),
+          home: RepaintBoundary(
+            key: _studioEvidenceKey,
+            child: ColoredBox(
+              color: themeMode == ThemeMode.dark
+                  ? KubusProductPalette.groundDark
+                  : KubusProductPalette.groundLight,
+              child: const ArtistStudio(),
+            ),
+          ),
         ),
       ),
     ),
@@ -161,6 +231,7 @@ Future<void> _pumpInstitutionHub(
   SharedPreferences.setMockInitialValues(<String, Object>{
     'Institution Hub_onboarding_completed': true,
   });
+
   _configureBackendApi();
   await tester.binding.setSurfaceSize(const Size(900, 2000));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -206,8 +277,79 @@ Future<void> _pumpInstitutionHub(
 }
 
 void main() {
+  test('Studio tab indexes match pages with and without exhibitions', () {
+    expect(
+        artistStudioTabPageIndexes(
+            phoneComposition: false, exhibitionsEnabled: true),
+        <int>[0, 2, 3]);
+    expect(
+        artistStudioTabPageIndexes(
+            phoneComposition: false, exhibitionsEnabled: false),
+        <int>[0, 2]);
+    expect(
+        artistStudioTabPageIndexes(
+            phoneComposition: true, exhibitionsEnabled: false),
+        <int>[0, 2]);
+  });
+  testWidgets('dark Slovene populated Studio candidate fixture',
+      (tester) async {
+    await _pumpArtistStudio(
+      tester,
+      size: const Size(390, 844),
+      locale: const Locale('sl'),
+      themeMode: ThemeMode.dark,
+      populatedPortfolio: true,
+      user: _buildUser(isArtist: true, persona: 'creator'),
+      verification: await readyVerificationProvider(
+        verificationState(artist: true),
+      ),
+    );
+    expect(find.byType(ArtistStudio), findsOneWidget);
+    expect(find.text('River notes'), findsOneWidget);
+    expect(find.text('Breath'), findsOneWidget);
+    await expectLater(
+      find.byKey(_studioEvidenceKey),
+      matchesGoldenFile('goldens/artist-studio-phone-dark-sl.png'),
+    );
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('dark Slovene desktop Studio candidate fixture', (tester) async {
+    await _pumpArtistStudio(
+      tester,
+      size: const Size(1440, 1856),
+      locale: const Locale('sl'),
+      themeMode: ThemeMode.dark,
+      populatedPortfolio: true,
+      user: _buildUser(isArtist: true, persona: 'creator'),
+      verification: await readyVerificationProvider(
+        verificationState(artist: true),
+      ),
+    );
+    expect(find.byType(ArtistStudio), findsOneWidget);
+    expect(find.text('River notes'), findsOneWidget);
+    expect(find.text('Breath'), findsOneWidget);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ArtistStudio)),
+    )!;
+    expect(find.text(l10n.artistStudioTabCreate), findsNothing);
+    expect(find.text(l10n.artistStudioNewWorkLabel), findsOneWidget);
+    await expectLater(
+      find.byKey(_studioEvidenceKey),
+      matchesGoldenFile('goldens/artist-studio-desktop-dark-sl.png'),
+    );
+    await tester.tap(find.text(l10n.artistStudioNewWorkLabel));
+    await tester.pumpAndSettle();
+    expect(find.byType(ArtistStudioCreateScreen), findsOneWidget);
+    expect(
+        find.text(l10n.artistStudioCreateOptionArtworkTitle), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('studio-create-return')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ArtistPortfolioScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   installEmptySecureStorage();
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
 
   const walletRequiredReason =
       'Connect an approved artist wallet to request profile promotion.';
@@ -256,7 +398,7 @@ void main() {
     );
   });
 
-  testWidgets('approved artists see both mobile promotion entry points',
+  testWidgets('approved artists keep the Studio promotion action',
       (tester) async {
     await _pumpArtistStudio(
       tester,
@@ -273,10 +415,33 @@ void main() {
       find.byTooltip(l10n.artistStudioPromoteTooltip),
       findsOneWidget,
     );
-    expect(
-      find.text(l10n.artistStudioPromoteProfile),
-      findsOneWidget,
+  });
+
+  testWidgets(
+      'phone Studio keeps New work in the gallery and removes Create tab',
+      (tester) async {
+    await _pumpArtistStudio(
+      tester,
+      size: const Size(390, 844),
+      user: _buildUser(isArtist: true, persona: 'creator'),
+      verification: await readyVerificationProvider(
+        verificationState(artist: true),
+      ),
     );
+
+    final context = tester.element(find.byType(ArtistStudio));
+    final l10n = AppLocalizations.of(context)!;
+    expect(find.bySemanticsLabel('Studio.'), findsOneWidget);
+    expect(find.text(l10n.artistStudioTabGallery), findsOneWidget);
+    expect(find.text(l10n.artistStudioTabCreate), findsNothing);
+    expect(find.text(l10n.artistStudioNewWorkLabel), findsOneWidget);
+
+    if (Platform.environment['KUBUS_TEST_EVIDENCE_DIR'] != null) {
+      await expectLater(
+        find.byKey(_studioEvidenceKey),
+        matchesGoldenFile('goldens/artist-studio-phone-light-en.png'),
+      );
+    }
   });
 
   testWidgets(
@@ -313,7 +478,7 @@ void main() {
     final l10n = AppLocalizations.of(context)!;
 
     expect(find.text(l10n.artistStudioLockedTitle), findsNothing);
-    expect(find.text(l10n.artistStudioPromoteProfile), findsOneWidget);
+    expect(find.byTooltip(l10n.artistStudioPromoteTooltip), findsOneWidget);
   });
 
   testWidgets(
