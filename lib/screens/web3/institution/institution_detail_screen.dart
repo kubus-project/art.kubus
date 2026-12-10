@@ -39,6 +39,7 @@ import '../../../widgets/glass_components.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../../widgets/public_entity_takeover_ready.dart';
 import 'institution_claim_sheet.dart';
+import 'institution_programme.dart';
 import '../../../providers/activation_prompt_provider.dart';
 
 /// Minimum touch target of the photo-credit affordance.
@@ -1205,6 +1206,14 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
                       ),
                     'artworks': const GalleryPanel(fallback: SizedBox.shrink()),
                   })) ...[section, const SizedBox(height: KubusSpacing.lg)],
+                  if (AppConfig.enableEvents &&
+                      InstitutionNavigation.looksLikeInstitutionRecordId(
+                        widget.institutionId,
+                      ))
+                    InstitutionProgramme(
+                      key: ValueKey(widget.institutionId),
+                      institutionId: widget.institutionId.trim(),
+                    ),
                   if (publicLinkSections.isNotEmpty) ...[
                     PublicLinkBlocks(
                       sections: publicLinkSections,

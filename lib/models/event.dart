@@ -1,3 +1,8 @@
+import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
+
+import 'institution.dart';
+
 class UserSummaryDto {
   final String id;
   final String? username;
@@ -18,8 +23,11 @@ class UserSummaryDto {
       id: (json['id'] ?? json['userId'] ?? json['user_id'] ?? '').toString(),
       username: json['username']?.toString(),
       displayName: (json['displayName'] ?? json['display_name'])?.toString(),
-      avatarUrl: (json['avatarUrl'] ?? json['avatar_url'] ?? json['avatar'])?.toString(),
-      walletAddress: (json['walletAddress'] ?? json['wallet_address'] ?? json['wallet'])?.toString(),
+      avatarUrl: (json['avatarUrl'] ?? json['avatar_url'] ?? json['avatar'])
+          ?.toString(),
+      walletAddress:
+          (json['walletAddress'] ?? json['wallet_address'] ?? json['wallet'])
+              ?.toString(),
     );
   }
 
@@ -48,6 +56,112 @@ num? _toNum(dynamic value) {
   return num.tryParse(value.toString());
 }
 
+String? _optionalText(Object? value) {
+  if (value is! String || value.trim().isEmpty) return null;
+  return value.trim();
+}
+
+Uri? _externalUri(Object? value) {
+  final uri = Uri.tryParse(_optionalText(value) ?? '');
+  if (uri == null ||
+      (uri.scheme != 'http' && uri.scheme != 'https') ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty) {
+    return null;
+  }
+  return uri;
+}
+
+class EventSourceAttribution {
+  const EventSourceAttribution({this.label, this.sourceUrl});
+
+  final String? label;
+  final Uri? sourceUrl;
+
+  static EventSourceAttribution? fromJson(Object? value) {
+    if (value is! Map) return null;
+    final label = _optionalText(value['label']);
+    final url = _externalUri(value['sourceUrl']);
+    if (label == null && url == null) return null;
+    return EventSourceAttribution(label: label, sourceUrl: url);
+  }
+
+  Map<String, dynamic> toJson() => {
+        if (label != null) 'label': label,
+        if (sourceUrl != null) 'sourceUrl': sourceUrl.toString(),
+      };
+}
+
+class EventVenue {
+  const EventVenue({
+    this.id,
+    this.name,
+    this.publicUrl,
+    this.city,
+    this.country,
+  });
+
+  final String? id;
+  final String? name;
+  final Uri? publicUrl;
+  final String? city;
+  final String? country;
+
+  static EventVenue? fromJson(Object? value) {
+    if (value is! Map) return null;
+    return EventVenue(
+      id: _optionalText(value['id']),
+      name: _optionalText(value['name']),
+      publicUrl: _externalUri(value['publicUrl']),
+      city: _optionalText(value['city']),
+      country: _optionalText(value['country']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        if (id != null) 'id': id,
+        if (name != null) 'name': name,
+        if (publicUrl != null) 'publicUrl': publicUrl.toString(),
+        if (city != null) 'city': city,
+        if (country != null) 'country': country,
+      };
+}
+
+class EventLocationProvenance {
+  const EventLocationProvenance({
+    required this.kind,
+    this.institutionId,
+    this.dataSources = const [],
+  });
+
+  final String kind;
+  final String? institutionId;
+  final List<InstitutionDataSource> dataSources;
+
+  static EventLocationProvenance? fromJson(Object? value) {
+    if (value is! Map) return null;
+    final kind = _optionalText(value['kind']);
+    if (kind == null) return null;
+    return EventLocationProvenance(
+      kind: kind,
+      institutionId: _optionalText(value['institutionId']),
+      dataSources: InstitutionDataSource.listFromJson(
+        value['dataSources'],
+        useLicenseFallback: false,
+      ),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'kind': kind,
+        if (institutionId != null) 'institutionId': institutionId,
+        'dataSources': [
+          for (final source in dataSources)
+            source.toJson(useLicenseFallback: false),
+        ],
+      };
+}
+
 class KubusEvent {
   final String id;
   final String title;
@@ -65,6 +179,12 @@ class KubusEvent {
   final DateTime? updatedAt;
   final String? myRole; // viewer|editor|publisher|admin|owner (server-defined)
   final UserSummaryDto? host;
+  final EventSourceAttribution? sourceAttribution;
+  final String? timeZone;
+  final String? scheduleStatus;
+  final EventVenue? venue;
+  final EventLocationProvenance? locationProvenance;
+  final Set<String>? _responseFields;
 
   /// Program relation context, present when this event was loaded through an
   /// exhibition program (opening|artist_talk|guided_tour|workshop|...).
@@ -88,21 +208,49 @@ class KubusEvent {
     this.updatedAt,
     this.myRole,
     this.host,
+    this.sourceAttribution,
+    this.timeZone,
+    this.scheduleStatus,
+    this.venue,
+    this.locationProvenance,
     this.relationType,
     this.sortOrder = 0,
-  });
+    Set<String>? responseFields,
+  }) : _responseFields = responseFields;
 
   bool get isPublished => (status ?? '').toLowerCase() == 'published';
+
+  tz.Location? get scheduleLocation {
+    final name = timeZone;
+    if (name == null) return null;
+    if (!tz.timeZoneDatabase.isInitialized) tz_data.initializeTimeZones();
+    return tz.timeZoneDatabase.locations[name];
+  }
+
+  bool get hasVerifiedVenue =>
+      venue?.name != null &&
+      venue?.id != null &&
+      locationProvenance?.kind == 'verified_venue' &&
+      locationProvenance?.institutionId == venue?.id;
 
   factory KubusEvent.fromJson(Map<String, dynamic> json) {
     final hostRaw = json['host'];
     return KubusEvent(
+      responseFields: json.keys.map(_canonicalField).toSet(),
       id: (json['id'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
       description: json['description']?.toString(),
-      startsAt: _parseDateTime(json['startsAt'] ?? json['starts_at'] ?? json['startDate'] ?? json['start_date']),
-      endsAt: _parseDateTime(json['endsAt'] ?? json['ends_at'] ?? json['endDate'] ?? json['end_date']),
-      locationName: (json['locationName'] ?? json['location_name'] ?? json['location'])?.toString(),
+      startsAt: _parseDateTime(json['startsAt'] ??
+          json['starts_at'] ??
+          json['startDate'] ??
+          json['start_date']),
+      endsAt: _parseDateTime(json['endsAt'] ??
+          json['ends_at'] ??
+          json['endDate'] ??
+          json['end_date']),
+      locationName:
+          (json['locationName'] ?? json['location_name'] ?? json['location'])
+              ?.toString(),
       city: json['city']?.toString(),
       country: json['country']?.toString(),
       lat: (_toNum(json['lat'] ?? json['latitude']))?.toDouble(),
@@ -112,11 +260,75 @@ class KubusEvent {
       createdAt: _parseDateTime(json['createdAt'] ?? json['created_at']),
       updatedAt: _parseDateTime(json['updatedAt'] ?? json['updated_at']),
       myRole: (json['myRole'] ?? json['my_role'])?.toString(),
-      host: hostRaw is Map<String, dynamic> ? UserSummaryDto.fromJson(hostRaw) : null,
+      host: hostRaw is Map<String, dynamic>
+          ? UserSummaryDto.fromJson(hostRaw)
+          : null,
+      sourceAttribution: EventSourceAttribution.fromJson(
+        json['sourceAttribution'],
+      ),
+      timeZone: _optionalText(json['timeZone']),
+      scheduleStatus: _optionalText(json['scheduleStatus']),
+      venue: EventVenue.fromJson(json['venue']),
+      locationProvenance: EventLocationProvenance.fromJson(
+        json['locationProvenance'],
+      ),
       relationType: (json['relationType'] ?? json['relation_type'])?.toString(),
-      sortOrder: (_toNum(json['sortOrder'] ?? json['sort_order']))?.toInt() ?? 0,
+      sortOrder:
+          (_toNum(json['sortOrder'] ?? json['sort_order']))?.toInt() ?? 0,
     );
   }
+
+  // Only an explicitly supplied field can replace a cached fact. This also
+  // lets a new programme revision remove a date or venue by sending null.
+  KubusEvent mergePublicSummary(KubusEvent previous) {
+    final incoming = toJson();
+    final merged = previous.toJson();
+    var changed = false;
+    for (final name in _responseFields ?? incoming.keys) {
+      if (name == 'myRole' && myRole == null) continue;
+      if (name == 'host' && host == null) continue;
+      if (name == 'updatedAt' && updatedAt == null) continue;
+      if (_sameField(merged[name], incoming[name])) continue;
+      merged[name] = incoming[name];
+      changed = true;
+    }
+    return changed ? KubusEvent.fromJson(merged) : previous;
+  }
+
+  // Both sides are normalized model JSON. Nested source/venue records can
+  // have equal values even when two API calls allocated different maps.
+  static bool _sameField(Object? left, Object? right) {
+    if (left is Map && right is Map) {
+      return left.length == right.length &&
+          left.keys.every(
+            (key) =>
+                right.containsKey(key) && _sameField(left[key], right[key]),
+          );
+    }
+    if (left is List && right is List) {
+      if (left.length != right.length) return false;
+      for (var index = 0; index < left.length; index++) {
+        if (!_sameField(left[index], right[index])) return false;
+      }
+      return true;
+    }
+    return left == right;
+  }
+
+  static String _canonicalField(String field) => switch (field) {
+        'starts_at' || 'startDate' || 'start_date' => 'startsAt',
+        'ends_at' || 'endDate' || 'end_date' => 'endsAt',
+        'location' || 'location_name' => 'locationName',
+        'latitude' => 'lat',
+        'longitude' => 'lng',
+        'cover_url' => 'coverUrl',
+        'created_at' => 'createdAt',
+        'updated_at' => 'updatedAt',
+        'my_role' => 'myRole',
+        'relation_type' => 'relationType',
+        'sort_order' => 'sortOrder',
+        _ => field,
+      };
 
   Map<String, dynamic> toJson() {
     return {
@@ -136,6 +348,13 @@ class KubusEvent {
       'updatedAt': updatedAt?.toIso8601String(),
       'myRole': myRole,
       'host': host?.toJson(),
+      if (sourceAttribution != null)
+        'sourceAttribution': sourceAttribution!.toJson(),
+      if (timeZone != null) 'timeZone': timeZone,
+      if (scheduleStatus != null) 'scheduleStatus': scheduleStatus,
+      if (venue != null) 'venue': venue!.toJson(),
+      if (locationProvenance != null)
+        'locationProvenance': locationProvenance!.toJson(),
       if (relationType != null) 'relationType': relationType,
       'sortOrder': sortOrder,
     };
@@ -178,6 +397,11 @@ class KubusEvent {
       updatedAt: updatedAt ?? this.updatedAt,
       myRole: myRole ?? this.myRole,
       host: host ?? this.host,
+      sourceAttribution: sourceAttribution,
+      timeZone: timeZone,
+      scheduleStatus: scheduleStatus,
+      venue: venue,
+      locationProvenance: locationProvenance,
       relationType: relationType ?? this.relationType,
       sortOrder: sortOrder ?? this.sortOrder,
     );
@@ -220,7 +444,8 @@ class EventPoap {
       code: (json['code'] ?? '').toString(),
       title: (json['title'] ?? json['name'] ?? '').toString(),
       description: json['description']?.toString(),
-      iconUrl: (json['iconUrl'] ?? json['icon_url'] ?? json['icon'])?.toString(),
+      iconUrl:
+          (json['iconUrl'] ?? json['icon_url'] ?? json['icon'])?.toString(),
       rewardKub8: rewardRaw is num
           ? rewardRaw.toInt()
           : int.tryParse(rewardRaw.toString()) ?? 0,
@@ -295,8 +520,7 @@ class EventPoapStatus {
         eligibility?['linked_marker_count'] ??
         0;
 
-    final eventId =
-        (json['eventId'] ?? json['event_id'] ?? '').toString();
+    final eventId = (json['eventId'] ?? json['event_id'] ?? '').toString();
     return EventPoapStatus(
       eventId: eventId,
       eventStatus: (json['eventStatus'] ?? json['event_status'])?.toString(),
@@ -305,9 +529,11 @@ class EventPoapStatus {
           : EventPoap.fromJson(const {}, eventId: eventId),
       claimed: json['claimed'] == true,
       eligibilityState:
-          (eligibility?['state'] ?? eligibility?['eligibilityState'])?.toString(),
+          (eligibility?['state'] ?? eligibility?['eligibilityState'])
+              ?.toString(),
       eligibilityReason:
-          (eligibility?['reason'] ?? eligibility?['eligibilityReason'])?.toString(),
+          (eligibility?['reason'] ?? eligibility?['eligibilityReason'])
+              ?.toString(),
       canClaim: (eligibility?['canClaim'] == true) ||
           (eligibility?['can_claim'] == true),
       proofType:
@@ -321,8 +547,7 @@ class EventPoapStatus {
       latestAttendanceAt: _parseDateTime(
           latestAttendance?['attendedAt'] ?? latestAttendance?['attended_at']),
       unlockedAchievementsCount: unlockedRaw is List ? unlockedRaw.length : 0,
-      totalKub8Earned:
-          (_toNum(achievement?['totalKub8Earned']))?.toDouble(),
+      totalKub8Earned: (_toNum(achievement?['totalKub8Earned']))?.toDouble(),
     );
   }
 }

@@ -15250,6 +15250,38 @@ class AppLocalizationsSl extends AppLocalizations {
   String get eventDetailLinkedExhibitionsLabel => 'Povezane razstave';
 
   @override
+  String eventScheduleStatus(String status) {
+    String _temp0 = intl.Intl.selectLogic(
+      status,
+      {
+        'scheduled': 'Načrtovan',
+        'postponed': 'Prestavljen',
+        'cancelled': 'Odpovedan',
+        'other': '',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventDetailOfficialSource(String source) {
+    return 'Uradni vir · $source';
+  }
+
+  @override
+  String eventDetailScheduleTimeZone(String zone) {
+    return 'Časovni pas dogodka · $zone';
+  }
+
+  @override
+  String eventDetailVerifiedVenue(String venue) {
+    return 'Preverjeno prizorišče · $venue';
+  }
+
+  @override
+  String get eventDetailVenueDataLicence => 'Licenca podatkov o prizorišču';
+
+  @override
   String get eventDetailLinkedExhibitionsEmpty =>
       'Za ta dogodek še ni povezanih razstav.';
 

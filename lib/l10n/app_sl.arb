@@ -5995,6 +5995,11 @@
   "eventDetailInvitesLabel": "Povabila",
   "eventDetailInvitesTooltip": "Deli možnosti povabila",
   "eventDetailLinkedExhibitionsLabel": "Povezane razstave",
+  "eventScheduleStatus": "{status, select, scheduled{Načrtovan} postponed{Prestavljen} cancelled{Odpovedan} other{}}",
+  "eventDetailOfficialSource": "Uradni vir · {source}",
+  "eventDetailScheduleTimeZone": "Časovni pas dogodka · {zone}",
+  "eventDetailVerifiedVenue": "Preverjeno prizorišče · {venue}",
+  "eventDetailVenueDataLicence": "Licenca podatkov o prizorišču",
   "eventDetailLinkedExhibitionsEmpty": "Za ta dogodek še ni povezanih razstav.",
   "eventDetailLinkedExhibitionsSummary": "Povezane razstave: {count}",
   "@eventDetailLinkedExhibitionsSummary": {

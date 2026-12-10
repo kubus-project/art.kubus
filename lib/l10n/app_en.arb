@@ -6380,6 +6380,30 @@
   "eventDetailInvitesLabel": "Invites",
   "eventDetailInvitesTooltip": "Share invite options",
   "eventDetailLinkedExhibitionsLabel": "Linked exhibitions",
+  "eventScheduleStatus": "{status, select, scheduled{Scheduled} postponed{Postponed} cancelled{Cancelled} other{}}",
+  "@eventScheduleStatus": {
+    "description": "Reported schedule state of an event. Unspecified states have no label.",
+    "placeholders": { "status": { "type": "String" } }
+  },
+  "eventDetailOfficialSource": "Official source · {source}",
+  "@eventDetailOfficialSource": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "eventDetailScheduleTimeZone": "Schedule time zone · {zone}",
+  "@eventDetailScheduleTimeZone": {
+    "placeholders": {
+      "zone": { "type": "String" }
+    }
+  },
+  "eventDetailVerifiedVenue": "Verified venue · {venue}",
+  "@eventDetailVerifiedVenue": {
+    "placeholders": {
+      "venue": { "type": "String" }
+    }
+  },
+  "eventDetailVenueDataLicence": "Venue data licence",
   "eventDetailLinkedExhibitionsEmpty": "No exhibitions are linked to this event yet.",
   "eventDetailLinkedExhibitionsSummary": "Linked exhibitions: {count}",
   "@eventDetailLinkedExhibitionsSummary": {
