@@ -162,6 +162,50 @@ void main() {
   });
 
   testWidgets(
+      'the phone group card is flat: no chip, tile, border or radius, and its '
+      'actions are 48 px links', (tester) async {
+    final hub = await loadedHub(_api());
+    addTearDown(hub.dispose);
+    await tester.pumpWidget(_host(hub));
+    await tester.pumpAndSettle();
+
+    final cards = find.byType(CommunityGroupCard);
+    expect(cards, findsWidgets);
+    expect(
+        find.descendant(of: cards, matching: find.byType(Chip)), findsNothing);
+    expect(find.descendant(of: cards, matching: find.byType(ElevatedButton)),
+        findsNothing);
+    expect(find.descendant(of: cards, matching: find.byType(OutlinedButton)),
+        findsNothing);
+    for (final box in tester.widgetList<DecoratedBox>(
+      find.descendant(of: cards, matching: find.byType(DecoratedBox)),
+    )) {
+      final decoration = box.decoration;
+      if (decoration is! BoxDecoration) continue;
+      expect(decoration.border, isNull, reason: '$decoration');
+      expect(decoration.borderRadius, isNull, reason: '$decoration');
+      expect(decoration.gradient, isNull);
+    }
+    // Every action keeps its place and a 48 px target.
+    for (final label in [
+      _l10n.commonJoin,
+      _l10n.commonJoined,
+      _l10n.communityOpenGroupFeedButton,
+    ]) {
+      final action = find.ancestor(
+        of: find.text(label).first,
+        matching: find.byType(TextButton),
+      );
+      expect(action, findsWidgets, reason: label);
+      expect(tester.getSize(action.first).height, greaterThanOrEqualTo(48),
+          reason: label);
+    }
+    // The plain facts stay readable on their own.
+    expect(find.text(_l10n.commonPublic), findsWidgets);
+    expect(find.textContaining('member'), findsWidgets);
+  });
+
+  testWidgets(
       'a successful join moves the group under Your groups with the new member count',
       (tester) async {
     final hub = await loadedHub(_api());

@@ -1,0 +1,378 @@
+import 'package:flutter/material.dart';
+
+import '../../utils/design_tokens.dart';
+import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_square_title.dart';
+
+/// One of the four sections of the phone Feed.
+class CommunityFeedSection {
+  const CommunityFeedSection({
+    required this.label,
+    required this.index,
+  });
+
+  final String label;
+
+  /// The tab the section shows.
+  final int index;
+}
+
+/// The phone Feed's head, drawn as the approved Feed board: the slanted
+/// "Feed." title on the ramp at the top left, the actions over the ramp's low
+/// end at the top right, the four sections stacked under the actions, and the
+/// composer entry under the title.
+///
+/// Wide enough rooms keep the board's two columns. When large text or a
+/// narrow screen leaves too little room beside the sections, the same parts
+/// stack in the same order instead of overlapping.
+class CommunityFeedHeader extends StatefulWidget {
+  const CommunityFeedHeader({
+    super.key,
+    required this.title,
+    required this.sections,
+    required this.selectedIndex,
+    required this.onSelectSection,
+    required this.actions,
+    required this.composerLabel,
+    required this.onComposer,
+    this.search,
+    this.composerAvatar,
+  });
+
+  final String title;
+  final List<CommunityFeedSection> sections;
+  final int selectedIndex;
+  final ValueChanged<int> onSelectSection;
+
+  /// The icon actions (search, notifications, inbox, new post), in order.
+  final List<Widget> actions;
+  final String composerLabel;
+  final VoidCallback onComposer;
+
+  /// The search field, shown under the head while search is open.
+  final Widget? search;
+
+  /// The signed-in person's 34 px avatar beside the composer line; a guest
+  /// gets a plain grey square.
+  final Widget? composerAvatar;
+
+  @override
+  State<CommunityFeedHeader> createState() => _CommunityFeedHeaderState();
+}
+
+class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
+  static const double _gap = 12;
+  static const double _controlHeight = 48;
+  static const double _actionHeight = 48;
+
+  /// The narrowest left column (title and composer) the two-column head keeps.
+  /// The title shrinks to the room, so a narrow column only makes it smaller.
+  static const double _minLeftColumn = 120;
+
+  TextStyle _sectionStyle(BuildContext context, {required bool active}) {
+    final roles = KubusColorRoles.of(context);
+    return KubusTypography.content(
+      fontSize: 17,
+      fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+      height: 1.2,
+      color: active ? roles.ground : roles.foregroundMuted,
+    );
+  }
+
+  /// Measured widths by label set, text scale, language and the section
+  /// style's font. The head rebuilds on every tab animation tick, and the
+  /// measure lays out four paragraphs. The cache belongs to this head, not to
+  /// the class, so a font that loads later or a test that loads another font
+  /// never reads a width measured before.
+  final Map<String, double> _measured = <String, double>{};
+
+  double _sectionsWidth(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final style = _sectionStyle(context, active: true);
+    final cacheKey = [
+      for (final section in widget.sections) section.label,
+      style.fontFamily ?? '',
+      '${style.fontWeight?.value}',
+      scaler.scale(17).toStringAsFixed(3),
+      Localizations.maybeLocaleOf(context)?.toLanguageTag() ?? '',
+    ].join('\u0001');
+    final cached = _measured[cacheKey];
+    if (cached != null) return cached;
+    var widest = 0.0;
+    for (final section in widget.sections) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: section.label,
+          style: style,
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      if (width > widest) widest = width;
+    }
+    if (_measured.length > 32) _measured.clear();
+    return _measured[cacheKey] = widest + _gap * 2;
+  }
+
+  Widget _sectionControl(BuildContext context, CommunityFeedSection section) {
+    final roles = KubusColorRoles.of(context);
+    final active = section.index == widget.selectedIndex;
+    return Semantics(
+      button: true,
+      selected: active,
+      label: section.label,
+      excludeSemantics: true,
+      onTap: () => widget.onSelectSection(section.index),
+      // The fill is the Material under the ink, so the press splash and the
+      // focus highlight draw on top of it instead of behind an opaque box.
+      child: Material(
+        color: active ? roles.foreground : Colors.transparent,
+        child: InkWell(
+          onTap: () => widget.onSelectSection(section.index),
+          focusColor: roles.focus.withValues(alpha: 0.16),
+          splashColor: (active ? roles.ground : roles.foreground)
+              .withValues(alpha: 0.18),
+          highlightColor: (active ? roles.ground : roles.foreground)
+              .withValues(alpha: 0.10),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: _controlHeight),
+            padding: const EdgeInsets.symmetric(
+              horizontal: _gap,
+              vertical: KubusSpacing.sm,
+            ),
+            alignment: Alignment.centerRight,
+            child: Text(
+              section.label,
+              textAlign: TextAlign.right,
+              style: _sectionStyle(context, active: active),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionColumn(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (final section in widget.sections)
+          _sectionControl(context, section),
+      ],
+    );
+  }
+
+  Widget _composerEntry(BuildContext context) {
+    final roles = KubusColorRoles.of(context);
+    return Semantics(
+      button: true,
+      label: widget.composerLabel,
+      excludeSemantics: true,
+      onTap: widget.onComposer,
+      child: InkWell(
+        onTap: widget.onComposer,
+        focusColor: roles.focus.withValues(alpha: 0.16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 34,
+                height: 34,
+                child: widget.composerAvatar ??
+                    ColoredBox(
+                      color: roles.foregroundSubtle.withValues(alpha: 0.55),
+                    ),
+              ),
+              const SizedBox(width: KubusSpacing.sm),
+              Expanded(
+                child: Text(
+                  widget.composerLabel,
+                  style: KubusTypography.content(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    height: 1.25,
+                    color: roles.foregroundMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _actionsRow() => Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: widget.actions,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final stop = Theme.of(context).brightness == Brightness.dark
+        ? KubusProductPalette.appMemberDark
+        : KubusProductPalette.appMemberLight;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final sectionsWidth = _sectionsWidth(context);
+        final leftWidth = width - sectionsWidth - _gap;
+        // The board's two columns need room for the title and the composer
+        // line beside the sections; below that the parts stack.
+        final twoColumns = leftWidth >= _minLeftColumn;
+        Widget title(double maxWidth) => KubusSquareTitle(
+              title: widget.title,
+              stopColor: stop,
+              fontSize: 96,
+              // A long word or large text shrinks the squares to fit the
+              // column; only below this size does the plain title take over.
+              minFontSize: 40,
+              maxWidth: maxWidth,
+              descending: true,
+              scaleWithText: false,
+              fallbackStyle: KubusTextStyles.sectionTitle.copyWith(
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            );
+
+        final Widget body;
+        if (twoColumns) {
+          // The actions are the first child so reading and focus order is the
+          // same as in the stacked layout: actions, title, composer, sections.
+          // They sit above the title's ramp, so the Row never covers them.
+          body = Stack(
+            children: [
+              Positioned(top: 0, right: 0, child: _actionsRow()),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 21),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          title(leftWidth > 300 ? 300 : leftWidth),
+                          const SizedBox(height: KubusSpacing.xs),
+                          _composerEntry(context),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: _gap),
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      top: _actionHeight + KubusSpacing.sm,
+                    ),
+                    child: SizedBox(
+                      width: sectionsWidth,
+                      child: _sectionColumn(context),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        } else {
+          body = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Align(alignment: Alignment.centerRight, child: _actionsRow()),
+              title(width > 300 ? 300 : width),
+              const SizedBox(height: KubusSpacing.sm),
+              _composerEntry(context),
+              const SizedBox(height: KubusSpacing.sm),
+              Align(
+                alignment: Alignment.centerRight,
+                child: SizedBox(
+                  width: sectionsWidth,
+                  child: _sectionColumn(context),
+                ),
+              ),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            body,
+            if (widget.search != null) ...[
+              const SizedBox(height: KubusSpacing.sm),
+              widget.search!,
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// One icon action of the Feed head: 48 px hit area, a tooltip and spoken
+/// label, and an optional unread mark (an 8 px active square ringed in the
+/// page ground, as the island marks unread).
+class CommunityFeedActionButton extends StatelessWidget {
+  const CommunityFeedActionButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.unreadCount = 0,
+  });
+
+  final Widget icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final int unreadCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = KubusColorRoles.of(context);
+    return Semantics(
+      button: true,
+      label: tooltip,
+      value: unreadCount > 0 ? '$unreadCount' : null,
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: Tooltip(
+        message: tooltip,
+        child: InkWell(
+          onTap: onPressed,
+          focusColor: roles.focus.withValues(alpha: 0.16),
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [
+                icon,
+                if (unreadCount > 0)
+                  Positioned(
+                    top: 10,
+                    right: 8,
+                    child: Container(
+                      key: const ValueKey<String>('feed_unread_mark'),
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: roles.active,
+                        border: Border.all(color: roles.ground, width: 2),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

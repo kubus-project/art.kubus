@@ -209,6 +209,7 @@ class KubusIdentityAvatar extends StatefulWidget {
     bool showStatusIndicator = true,
     bool? isOnline,
     String? heroTag,
+    double cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
   }) =>
       KubusIdentityAvatar(
         key: key,
@@ -238,6 +239,7 @@ class KubusIdentityAvatar extends StatefulWidget {
         showStatusIndicator: showStatusIndicator,
         isOnline: isOnline,
         heroTag: heroTag,
+        cornerRadiusFactor: cornerRadiusFactor,
       );
 
   final String wallet;

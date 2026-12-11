@@ -1,77 +1,1445 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:art_kubus/community/art_discovery.dart';
+import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/core/shell_routes.dart';
+import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/models/exhibition.dart';
+import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/activation_prompt_provider.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/chat_provider.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/community_art_discovery_provider.dart';
+import 'package:art_kubus/providers/community_hub_provider.dart';
+import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
+import 'package:art_kubus/providers/map_deep_link_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/presence_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/screens/community/community_screen.dart';
+import 'package:art_kubus/screens/community/messages_screen.dart';
+import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/socket_service.dart';
+import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/widgets/app_loading.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/avatar_widget.dart';
+import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
+import 'package:art_kubus/widgets/community/community_feed_header.dart';
+import 'package:art_kubus/widgets/community/community_post_card.dart';
+import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
+import 'package:art_kubus/widgets/notifications/kubus_notifications_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/account_session_fixture.dart';
 import '../../support/product_surface_harness.dart';
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
   setUp(() {
-    // A signed-out visitor: the credential restore reads the platform store and
-    // preferences, and both need a double or it waits on a missing plugin.
+    // The block list and the legacy-record cleanup keep a pending read in a
+    // static between tests; one that began inside an earlier test's fake clock
+    // never completes, and a second signed-in test then waits on it for ever.
+    AccountIdentity.resetForTesting();
+    AccountIdentity.notifyListenersChanged();
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
     BackendApiService().resetCredentialStoreForTesting();
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    SocketService.debugDisableConnect = true;
   });
+
+  tearDown(() => SocketService.debugDisableConnect = false);
 
   for (final entry in <({Locale locale, double textScale})>[
     (locale: const Locale('en'), textScale: 1),
     (locale: const Locale('sl'), textScale: 1.8),
   ]) {
     testWidgets(
-      'four Community tabs fill a 320px phone in '
-      '${entry.locale.languageCode} at ${entry.textScale}x text',
+        'routed phone Feed renders and selects four vertical sections '
+        'in ${entry.locale.languageCode} at ${entry.textScale}x text',
+        (tester) async {
+      final errors = await _pumpCommunity(
+        tester,
+        size: Size(entry.textScale == 1 ? 390 : 320, 844),
+        locale: entry.locale,
+        textScale: entry.textScale,
+      );
+      final screen = find.byType(CommunityScreen);
+      expect(screen, findsOneWidget);
+      final l10n = AppLocalizations.of(tester.element(screen))!;
+      final title = tester.widget<KubusSquareTitle>(
+        find.descendant(of: screen, matching: find.byType(KubusSquareTitle)),
+      );
+      expect(title.title, l10n.commonFeed);
+
+      final names = [
+        l10n.communityForYouTab,
+        l10n.communityFollowingTab,
+        l10n.communityGroupsTab,
+        l10n.communityArtTab,
+      ];
+      final tabs = names.map(find.text).toList();
+      final rects = tabs.map(tester.getRect).toList();
+      // One column: the labels share their right edge and run downward.
+      for (var i = 1; i < rects.length; i++) {
+        expect(rects[i].right, closeTo(rects.first.right, 0.5));
+        expect(rects[i].top, greaterThan(rects[i - 1].top));
+      }
+      // The section column never lies over the title or the composer entry.
+      final titleRect = tester.getRect(
+        find.descendant(
+          of: screen,
+          matching: find.byWidget(title),
+        ),
+      );
+      final composerRect = tester.getRect(
+        find.text(l10n.communityFeedComposerEntry),
+      );
+      for (final rect in rects) {
+        expect(rect.overlaps(titleRect), isFalse);
+        expect(rect.overlaps(composerRect), isFalse);
+      }
+      expect(find.byTooltip(l10n.commonNotifications), findsOneWidget);
+      expect(find.byTooltip(l10n.messagesTitle), findsOneWidget);
+
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.byTooltip(l10n.commonSearch));
+      await tester.pump();
+      expect(find.byType(TextField), findsOneWidget);
+      // While search is open the same control is named Close.
+      expect(find.byTooltip(l10n.commonSearch), findsNothing);
+      await tester.tap(find.byTooltip(l10n.commonClose));
+      await tester.pump();
+      expect(find.byType(TextField), findsNothing);
+
+      // The tabs run in the board's order: For you, Following, Groups, Art.
+      // A guest lands on For you.
+      int selected() =>
+          tester.widget<TabBarView>(find.byType(TabBarView)).controller!.index;
+      expect(selected(), 0);
+      for (final position in <int>[1, 2, 3, 0]) {
+        await tester.tap(tabs[position]);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(selected(), position, reason: 'section ${names[position]}');
+      }
+      expect(errors, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('the active section is the ink-filled one and says so',
       (tester) async {
-        final previousOnError = FlutterError.onError;
-        final errors = await pumpProductSurface(
-          tester,
-          child: const CommunityScreen(),
-          size: const Size(320, 844),
-          locale: entry.locale,
-          textScale: entry.textScale,
-          settle: const Duration(milliseconds: 400),
-        );
-        FlutterError.onError = previousOnError;
+    final semantics = tester.ensureSemantics();
+    final errors = await _pumpCommunity(tester, size: const Size(390, 844));
+    final screen = find.byType(CommunityScreen);
+    final l10n = AppLocalizations.of(tester.element(screen))!;
+    final roles = KubusColorRoles.of(tester.element(screen));
 
-        final tabBar = tester.widget<TabBar>(find.byType(TabBar).first);
-        expect(tabBar.isScrollable, isFalse);
-        expect(tabBar.tabAlignment, TabAlignment.fill);
-        expect(tabBar.tabs, hasLength(4));
-        final tabTargets = find.descendant(
-          of: find.byType(TabBar).first,
-          matching: find.byType(InkWell),
-        );
-        final tabRects = tabTargets.evaluate().map(
-              (element) => tester.getRect(find.byWidget(element.widget)),
-            );
-        final widths = tabRects.map((rect) => rect.width).toList();
-        // Each Tab must be laid out by TabBar's equal-width segmented row.
-        expect(widths, hasLength(4));
-        for (var index = 1; index < widths.length; index++) {
-          expect(widths[index], closeTo(widths.first, 0.5),
-              reason: 'tab widths=$widths');
-        }
+    // The fill is the Material under the ink, so a press shows on top of it.
+    Color? fillOf(String label) {
+      final box = tester.widget<Material>(find
+          .ancestor(of: find.text(label), matching: find.byType(Material))
+          .first);
+      return box.color;
+    }
 
-        final context = tester.element(find.byType(CommunityScreen));
-        final l10n = AppLocalizations.of(context)!;
-        for (final label in <String>[
-          l10n.communityFollowingTab,
-          l10n.communityDiscoverTab,
-          l10n.communityGroupsTab,
-          l10n.communityArtTab,
-        ]) {
-          final text = tester.widget<Text>(find.text(label));
-          expect(text.maxLines, 2);
-          expect(text.overflow, isNot(TextOverflow.ellipsis));
-        }
-        expect(errors, isEmpty);
-        await tester.pumpWidget(const SizedBox());
-      },
+    // A guest starts on For you.
+    expect(fillOf(l10n.communityForYouTab), roles.foreground);
+    expect(fillOf(l10n.communityFollowingTab), Colors.transparent);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel(l10n.communityFollowingTab)),
+      isSemantics(isButton: true, isSelected: false),
     );
+    await tester.tap(find.text(l10n.communityFollowingTab));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(fillOf(l10n.communityFollowingTab), roles.foreground);
+    expect(fillOf(l10n.communityForYouTab), Colors.transparent);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel(l10n.communityFollowingTab)),
+      isSemantics(isButton: true, isSelected: true),
+    );
+    expect(errors, isEmpty);
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the + and the composer entry send a guest to the account gate',
+      (tester) async {
+    final errors = await _pumpCommunity(tester, size: const Size(390, 844));
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+    expect(find.byType(FloatingActionButton), findsNothing);
+
+    for (final opener in <Finder>[
+      find.byTooltip(l10n.communityFabNewPost),
+      find.text(l10n.communityFeedComposerEntry),
+    ]) {
+      await tester.tap(opener);
+      await tester.pumpAndSettle();
+      expect(
+          find.text('Create a free account to write a post'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+      expect(find.text('Create a free account to write a post'), findsNothing);
+    }
+    expect(errors, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('notifications and messages stay in the head and open',
+      (tester) async {
+    final errors = await _pumpCommunity(tester, size: const Size(390, 844));
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+    await tester.tap(find.byTooltip(l10n.messagesTitle));
+    await tester.pumpAndSettle();
+    expect(find.byType(MessagesScreen), findsOneWidget);
+    expect(errors, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  group('the routed Feed with posts', () {
+    testWidgets('a feed post is the flat post at 390 px, in English',
+        (tester) async {
+      final backend = _FakeBackend([_photoPost()]);
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: backend,
+      );
+      await _letFeedLoad(tester);
+      _expectFlatRoutedPost(tester, screenWidth: 390);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('a feed post is the flat post at 320 px, Slovene, 1.8x text',
+        (tester) async {
+      final backend = _FakeBackend([_photoPost()]);
+      final errors = await _pumpCommunity(
+        tester,
+        // Tall enough that the 1.8x head leaves the first post on screen.
+        size: const Size(320, 1800),
+        locale: const Locale('sl'),
+        textScale: 1.8,
+        backend: backend,
+      );
+      await _letFeedLoad(tester);
+      _expectFlatRoutedPost(tester, screenWidth: 320);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('dark theme: same head, same flat post, no errors',
+        (tester) async {
+      final backend = _FakeBackend([_photoPost()]);
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        brightness: Brightness.dark,
+        backend: backend,
+      );
+      await _letFeedLoad(tester);
+      final screen = find.byType(CommunityScreen);
+      final l10n = AppLocalizations.of(tester.element(screen))!;
+      final roles = KubusColorRoles.of(tester.element(screen));
+      expect(Theme.of(tester.element(screen)).brightness, Brightness.dark);
+      expect(find.byType(KubusSquareTitle), findsOneWidget);
+      final fill = tester.widget<Material>(find
+          .ancestor(
+            of: find.text(l10n.communityForYouTab),
+            matching: find.byType(Material),
+          )
+          .first);
+      expect(fill.color, roles.foreground);
+      _expectFlatRoutedPost(tester, screenWidth: 390);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    for (final width in <double>[768, 899]) {
+      testWidgets('at ${width.toInt()} px the post stays a sane column',
+          (tester) async {
+        final backend = _FakeBackend([_photoPost()]);
+        final errors = await _pumpCommunity(
+          tester,
+          size: Size(width, 1024),
+          backend: backend,
+        );
+        await _letFeedLoad(tester);
+        final media = find.byType(CommunityPostMediaCarousel);
+        expect(media, findsOneWidget);
+        final size = tester.getSize(media);
+        // Never wider than the 560 px column, never taller than it is wide,
+        // and centred instead of stretched to the screen.
+        expect(size.width, lessThanOrEqualTo(560));
+        expect(size.height, lessThanOrEqualTo(size.width));
+        expect(size.height, lessThan(700));
+        final centre = tester.getCenter(media).dx;
+        expect(centre, closeTo(width / 2, 1));
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
+
+    testWidgets('selecting a section loads it', (tester) async {
+      final backend = _FakeBackend([_photoPost()]);
+      final discovery = CommunityArtDiscoveryProvider();
+      final hub = CommunityHubProvider();
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: backend,
+        discovery: discovery,
+        hub: hub,
+      );
+      await _letFeedLoad(tester);
+      final screen = find.byType(CommunityScreen);
+      final l10n = AppLocalizations.of(tester.element(screen))!;
+      int selected() =>
+          tester.widget<TabBarView>(find.byType(TabBarView)).controller!.index;
+
+      // A guest starts on For you: the discover feed is the one loaded.
+      expect(selected(), 0);
+      expect(backend.postRequests.any((q) => q.contains('surface=discover')),
+          isTrue);
+      expect(backend.postRequests.any((q) => q.contains('surface=following')),
+          isFalse);
+
+      // Selecting Following by tap loads the following feed.
+      await tester.tap(find.text(l10n.communityFollowingTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await _letFeedLoad(tester);
+      expect(selected(), 1);
+      expect(backend.postRequests.any((q) => q.contains('surface=following')),
+          isTrue);
+
+      // Groups loads the groups; Art loads the art discovery.
+      expect(hub.groupsInitialized || hub.groupsLoading, isFalse);
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await _letFeedLoad(tester);
+      expect(selected(), 2);
+      expect(hub.groupsInitialized || hub.groupsLoading, isTrue,
+          reason: 'the Groups section asked the hub for its groups');
+      expect(discovery.loaded || discovery.loading, isFalse);
+      await tester.tap(find.text(l10n.communityArtTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await _letFeedLoad(tester);
+      expect(selected(), 3);
+      expect(discovery.loaded || discovery.loading, isTrue,
+          reason: 'the Art section asked for the art discovery');
+
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('a swipe loads the section it lands on, in the listed order',
+        (tester) async {
+      // No post: a photo's own carousel would take the horizontal drag.
+      final backend = _FakeBackend(const []);
+      final hub = CommunityHubProvider();
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: backend,
+        hub: hub,
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      int selected() =>
+          tester.widget<TabBarView>(find.byType(TabBarView)).controller!.index;
+      expect(selected(), 0);
+      expect(backend.postRequests.any((q) => q.contains('surface=following')),
+          isFalse);
+      expect(hub.groupsInitialized || hub.groupsLoading, isFalse);
+
+      // A left swipe from For you lands on Following, the section listed
+      // under it, and loads that feed.
+      await tester.drag(find.byType(TabBarView), const Offset(-250, 0));
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+      expect(selected(), 1);
+      expect(backend.postRequests.any((q) => q.contains('surface=following')),
+          isTrue,
+          reason: 'swiping to Following loaded the following feed');
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(l10n.communityFollowingTab)),
+        isSemantics(isButton: true, isSelected: true),
+      );
+      // The next swipe reaches Groups and loads the groups.
+      await tester.drag(find.byType(TabBarView), const Offset(-250, 0));
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+      expect(selected(), 2);
+      expect(hub.groupsInitialized || hub.groupsLoading, isTrue,
+          reason: 'swiping to Groups asked the hub for its groups');
+      // And a swipe back reaches Following again.
+      await tester.drag(find.byType(TabBarView), const Offset(250, 0));
+      await _settleTabs(tester);
+      expect(selected(), 1);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'the + offers what Groups and Art can add, behind the guest gate',
+        (tester) async {
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: _FakeBackend(const []),
+      );
+      await _letFeedLoad(tester);
+      final screen = find.byType(CommunityScreen);
+      final l10n = AppLocalizations.of(tester.element(screen))!;
+
+      Future<void> openOption(String section, String option) async {
+        await tester.tap(find.text(section));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.byTooltip(l10n.communityFabNewPost));
+        await _settleTabs(tester);
+        expect(find.byKey(ValueKey<String>('feed_add_$option')), findsOneWidget,
+            reason: '$section offers $option');
+        await tester.tap(find.byKey(ValueKey<String>('feed_add_$option')));
+        await _settleTabs(tester);
+        // A guest meets the account gate for every one of them.
+        expect(find.text('Not now'), findsOneWidget,
+            reason: '$option reaches the guest gate');
+        await tester.tap(find.text('Not now'));
+        await _settleTabs(tester);
+        expect(find.text('Not now'), findsNothing);
+      }
+
+      // Groups: create a group, post in a group.
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byTooltip(l10n.communityFabNewPost));
+      await _settleTabs(tester);
+      expect(
+          find.byKey(
+              ValueKey<String>('feed_add_${l10n.communityFabGroupPost}')),
+          findsOneWidget);
+      expect(
+          find.byKey(
+              ValueKey<String>('feed_add_${l10n.communityFabCreateGroup}')),
+          findsOneWidget);
+      await tester.tap(find
+          .byKey(ValueKey<String>('feed_add_${l10n.communityFabGroupPost}')));
+      await _settleTabs(tester);
+      expect(find.text('Not now'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await _settleTabs(tester);
+
+      // Art: art drop and review.
+      await openOption(l10n.communityArtTab, l10n.communityFabArtDrop);
+      await openOption(l10n.communityArtTab, l10n.communityFabPostReview);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('unread notifications and messages mark their icons',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: _FakeBackend(const []),
+        notifications: _UnreadNotifications(notifications: 2, messages: 5),
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      expect(find.byKey(const ValueKey<String>('feed_unread_mark')),
+          findsNWidgets(2));
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(l10n.commonNotifications)),
+        isSemantics(isButton: true, value: '2'),
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(l10n.messagesTitle)),
+        isSemantics(isButton: true, value: '5'),
+      );
+      // The search and + icons carry no mark.
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(l10n.commonSearch)),
+        isSemantics(isButton: true, value: ''),
+      );
+      expect(errors, isEmpty);
+      semantics.dispose();
+      await _closeFeed(tester);
+    });
+
+    testWidgets('closing search clears the query', (tester) async {
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: _FakeBackend(const []),
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.byTooltip(l10n.commonSearch));
+      await tester.pump();
+      // The search icon opens the field with the keyboard up.
+      expect(_searchFieldHasFocus(tester), isTrue);
+      await tester.enterText(find.byType(TextField), 'mural');
+      await tester.pump();
+      expect(find.text('mural'), findsOneWidget);
+      // The head's search icon is now a close, and says so: it ends the search.
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(l10n.commonClose)),
+        isSemantics(isButton: true),
+      );
+      await tester.tap(find.byTooltip(l10n.commonClose));
+      await tester.pump();
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.byTooltip(l10n.commonSearch));
+      await tester.pump();
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller?.text ?? '', isEmpty,
+          reason: 'the earlier query is gone');
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'the composer entry shows the signed-in person, a guest a square; a '
+        'signed-in like reaches the backend', (tester) async {
+      final guestErrors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: _FakeBackend(const []),
+      );
+      await _letFeedLoad(tester);
+      expect(find.byType(KubusIdentityAvatar), findsNothing);
+      expect(guestErrors, isEmpty);
+      await _closeFeed(tester);
+
+      final collab = CollabProvider();
+      final chat = _SilentChat();
+      final backend = _FakeBackend([_photoPost()]);
+      try {
+        final errors = await _pumpCommunity(
+          tester,
+          size: const Size(390, 1500),
+          backend: backend,
+          signedIn: _owner(),
+          collab: collab,
+          chat: chat,
+        );
+        await _letFeedLoad(tester);
+        final avatar = find.descendant(
+          of: find.byType(CommunityFeedHeader),
+          matching: find.byType(KubusIdentityAvatar),
+        );
+        expect(avatar, findsOneWidget);
+        expect(tester.getSize(avatar), const Size(34, 34));
+        _expectSquareAvatar(tester, avatar);
+        // A signed-in person lands on Following.
+        expect(
+          tester.widget<TabBarView>(find.byType(TabBarView)).controller!.index,
+          1,
+        );
+        expect(errors, isEmpty);
+        // A signed-in like reaches the backend and fills the heart.
+        for (var i = 0;
+            i < 40 && find.byType(CommunityPostCard).evaluate().isEmpty;
+            i++) {
+          await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 100)));
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        final heart = inCard(find.byIcon(Icons.favorite_border));
+        expect(heart, findsOneWidget);
+        await tester.tap(heart);
+        // The like settles through real async work: wait for it, bounded.
+        for (var i = 0;
+            i < 40 && inCard(find.byIcon(Icons.favorite)).evaluate().isEmpty;
+            i++) {
+          await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 50)));
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(backend.writes.any((w) => w.contains('like')), isTrue,
+            reason: 'the like was sent: ${backend.writes}');
+        expect(inCard(find.byIcon(Icons.favorite)), findsOneWidget);
+      } finally {
+        collab.stopInvitePolling();
+        await _closeFeed(tester);
+        SocketService().disconnect();
+        await tester.pump(const Duration(seconds: 1));
+        chat.dispose();
+      }
+    });
+  });
+
+  group('the routed Feed keeps its functions', () {
+    Future<AppLocalizations> openFeed(
+      WidgetTester tester, {
+      _FakeBackend? backend,
+      List<NavigatorObserver> observers = const <NavigatorObserver>[],
+    }) async {
+      final errors = await _pumpCommunity(
+        tester,
+        // Tall, so the post's whole action row is on screen.
+        size: const Size(390, 1500),
+        backend: backend ?? _FakeBackend([_photoPost()]),
+        observers: observers,
+      );
+      await _letFeedLoad(tester);
+      expect(errors, isEmpty);
+      return AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+    }
+
+    testWidgets('like asks a guest to sign in', (tester) async {
+      await openFeed(tester);
+      await tester.tap(inCard(find.byIcon(Icons.favorite_border)));
+      await _settleTabs(tester);
+      expect(find.text('Not now'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await _settleTabs(tester);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('save asks a guest to sign in', (tester) async {
+      await openFeed(tester);
+      await tester.tap(inCard(find.byIcon(Icons.bookmark_border)));
+      await _settleTabs(tester);
+      expect(find.text('Not now'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await _settleTabs(tester);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('comments open inline under the post', (tester) async {
+      await openFeed(tester);
+      CommunityPostCard card() =>
+          tester.widget<CommunityPostCard>(find.byType(CommunityPostCard));
+      expect(card().commentsExpanded, isFalse);
+      await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(card().commentsExpanded, isTrue);
+      expect(card().inlineComments, isNotNull);
+      await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(card().commentsExpanded, isFalse);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('repost opens the repost sheet', (tester) async {
+      final l10n = await openFeed(tester);
+      // The sheet's header row overflows by a few pixels under the test
+      // font (community_screen_p5.dart, untouched by this change): only its
+      // opening and its Cancel are asserted.
+      final handler = FlutterError.onError;
+      FlutterError.onError = (_) {};
+      await tester.tap(inCard(find.byIcon(Icons.repeat)));
+      await _settleTabs(tester);
+      FlutterError.onError = handler;
+      // The sheet's title and its confirm button both read Repost.
+      expect(find.text(l10n.postDetailRepostButton), findsWidgets);
+      expect(find.text(l10n.commonCancel), findsOneWidget);
+      await tester.tap(find.text(l10n.commonCancel));
+      await _settleTabs(tester);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('the overflow menu opens the post options', (tester) async {
+      final l10n = await openFeed(tester);
+      final menu = find.byTooltip(
+          MaterialLocalizations.of(tester.element(find.byType(CommunityScreen)))
+              .showMenuTooltip);
+      expect(menu, findsOneWidget);
+      await tester.tap(menu);
+      await _settleTabs(tester);
+      expect(find.text(l10n.profileMoreOptionsTitle), findsOneWidget);
+      expect(find.text(l10n.postDetailMoreOptionsReportAction), findsOneWidget);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('the author opens their profile', (tester) async {
+      final observer = _PushCounter();
+      await openFeed(tester, observers: [observer]);
+      final before = observer.pushes;
+      // The pushed profile screen needs a real backend: only the push is
+      // asserted, and whatever it draws afterwards is not under test.
+      final handler = FlutterError.onError;
+      FlutterError.onError = (_) {};
+      await tester.tap(find.text('Ana Umetnica'));
+      await tester.pump(const Duration(milliseconds: 100));
+      FlutterError.onError = handler;
+      expect(observer.pushes, greaterThan(before));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets(
+        'tapping a #tag filters the Feed through a visible search that can '
+        'be closed', (tester) async {
+      final tagged = <String, dynamic>{
+        ..._photoPost(id: 'post-tagged'),
+        'content': 'A mural on the riverside wall.',
+        'tags': <String>['mural'],
+      };
+      final other = <String, dynamic>{
+        ..._photoPost(id: 'post-other'),
+        'authorName': 'Bor Slikar',
+        'content': 'Studio notes from the weekend.',
+        'imageUrl': null,
+      };
+      final l10n =
+          await openFeed(tester, backend: _FakeBackend([tagged, other]));
+      expect(find.byType(CommunityPostCard), findsNWidgets(2));
+      // No search yet: the head says Search and there is no field.
+      expect(find.byType(TextField), findsNothing);
+      expect(find.byTooltip(l10n.commonSearch), findsOneWidget);
+
+      // Even after the search icon opened and closed the field once (which
+      // focused it), a tag tap opens it unfocused: no keyboard over the feed.
+      await tester.tap(find.byTooltip(l10n.commonSearch));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(_searchFieldHasFocus(tester), isTrue);
+      await tester.tap(find.byTooltip(l10n.commonClose));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(TextField), findsNothing);
+
+      await tester.tap(find.text('#mural'));
+      await tester.pump(const Duration(milliseconds: 300));
+      // The filter is a search the reader can see and end.
+      final field = find.byType(TextField);
+      expect(field, findsOneWidget);
+      expect(_searchFieldHasFocus(tester), isFalse);
+      expect(tester.widget<TextField>(field).controller?.text, '#mural');
+      expect(find.byTooltip(l10n.commonClose), findsOneWidget);
+      expect(find.byTooltip(l10n.commonSearch), findsNothing);
+      expect(find.text('Studio notes from the weekend.'), findsNothing);
+      expect(find.text('A mural on the riverside wall.'), findsOneWidget);
+
+      // Closing it clears the filter: the whole Feed is back.
+      await tester.tap(find.byTooltip(l10n.commonClose));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Studio notes from the weekend.'), findsOneWidget);
+      expect(find.text('A mural on the riverside wall.'), findsOneWidget);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'the composer entry writes a post on every section; the + keeps the '
+        'section\'s own options', (tester) async {
+      final l10n = await openFeed(tester, backend: _FakeBackend(const []));
+      for (final section in [
+        l10n.communityGroupsTab,
+        l10n.communityArtTab,
+      ]) {
+        await tester.tap(find.text(section));
+        await tester.pump(const Duration(milliseconds: 400));
+        await _settleTabs(tester);
+        await tester.tap(find.text(l10n.communityFeedComposerEntry));
+        await _settleTabs(tester);
+        // A guest meets the post gate, not the sheet of group/art options.
+        expect(
+            find.text('Create a free account to write a post'), findsOneWidget,
+            reason: '$section: "Share what you found" is a post');
+        expect(
+            find.byKey(
+                ValueKey<String>('feed_add_${l10n.communityFabGroupPost}')),
+            findsNothing);
+        expect(
+            find.byKey(
+                ValueKey<String>('feed_add_${l10n.communityFabArtDrop}')),
+            findsNothing);
+        await tester.tap(find.text('Not now'));
+        await _settleTabs(tester);
+        // The + still offers the section's options.
+        await tester.tap(find.byTooltip(l10n.communityFabNewPost));
+        await _settleTabs(tester);
+        expect(
+          find.byWidgetPredicate((w) =>
+              w.key is ValueKey<String> &&
+              (w.key as ValueKey<String>).value.startsWith('feed_add_')),
+          findsNWidgets(2),
+          reason: '$section: the + offers its two options',
+        );
+        await tester.tapAt(const Offset(10, 10)); // dismiss the sheet
+        await _settleTabs(tester);
+      }
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'leaving the Community place and coming back keeps the section, as '
+        'the shell\'s IndexedStack does; so does a pushed page and its back',
+        (tester) async {
+      final shown = ValueNotifier<int>(0);
+      addTearDown(shown.dispose);
+      final observer = _PushCounter();
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: _FakeBackend([_photoPost()]),
+        observers: [observer],
+        wrap: (feed) => ValueListenableBuilder<int>(
+          valueListenable: shown,
+          builder: (_, index, __) => IndexedStack(
+            index: index,
+            children: [feed, const SizedBox.expand()],
+          ),
+        ),
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      int selected() => tester
+          .widget<TabBarView>(find.byType(TabBarView, skipOffstage: false))
+          .controller!
+          .index;
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await _settleTabs(tester);
+      expect(selected(), 2);
+
+      // Another place of the shell, then back.
+      shown.value = 1;
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(CommunityScreen), findsNothing);
+      expect(find.byType(CommunityScreen, skipOffstage: false), findsOneWidget);
+      shown.value = 0;
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(CommunityScreen), findsOneWidget);
+      expect(selected(), 2, reason: 'Groups is still the selected section');
+
+      // A page pushed over the screen, then back.
+      final navigator =
+          Navigator.of(tester.element(find.byType(CommunityScreen)));
+      final before = observer.pushes;
+      unawaited(navigator.push(MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('pushed page')))));
+      await _settleTabs(tester);
+      expect(observer.pushes, greaterThan(before));
+      expect(find.text('pushed page'), findsOneWidget);
+      navigator.pop();
+      await _settleTabs(tester);
+      expect(find.text('pushed page'), findsNothing);
+      expect(selected(), 2);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'signing out and switching accounts update the head and keep the '
+        'Feed on screen', (tester) async {
+      final collab = CollabProvider();
+      final chat = _SilentChat();
+      final profile = ProfileProvider();
+      try {
+        final errors = await _pumpCommunity(
+          tester,
+          size: const Size(390, 1500),
+          backend: _FakeBackend([_photoPost()]),
+          signedIn: _owner(),
+          profile: profile,
+          collab: collab,
+          chat: chat,
+        );
+        await _letFeedLoad(tester);
+        final l10n =
+            AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+        Finder avatar() => find.descendant(
+              of: find.byType(CommunityFeedHeader),
+              matching: find.byType(KubusIdentityAvatar),
+            );
+        expect(avatar(), findsOneWidget);
+        expect(tester.widget<KubusIdentityAvatar>(avatar()).wallet,
+            'owner-wallet-1');
+
+        // Another account: the head follows it.
+        AccountSessionFixture.start(
+            accountId: 'user-owner-2', wallet: 'owner-wallet-2');
+        profile.setCurrentUser(_owner(suffix: '2'));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.widget<KubusIdentityAvatar>(avatar()).wallet,
+            'owner-wallet-2');
+
+        // Signed out: the head shows the guest square, the Feed stays, and
+        // writing asks for an account again.
+        // A real sign-out ends the session credential and clears the profile.
+        AccountSessionFixture.end();
+        profile.signOut();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(avatar(), findsNothing);
+        expect(find.byType(CommunityFeedHeader), findsOneWidget);
+        expect(find.text(l10n.communityForYouTab), findsOneWidget);
+        // The feeds reload for the new account state: the post is back.
+        await _letFeedLoadUntil(
+            tester, () => find.byType(CommunityPostCard).evaluate().isNotEmpty);
+        expect(find.byType(CommunityPostCard), findsOneWidget);
+        await tester.tap(find.text(l10n.communityFeedComposerEntry));
+        await _settleTabs(tester);
+        expect(
+            find.text('Create a free account to write a post'), findsOneWidget);
+        await tester.tap(find.text('Not now'));
+        await _settleTabs(tester);
+        expect(errors, isEmpty);
+      } finally {
+        collab.stopInvitePolling();
+        await _closeFeed(tester);
+        SocketService().disconnect();
+        await tester.pump(const Duration(seconds: 1));
+        chat.dispose();
+      }
+    });
+
+    testWidgets(
+        'the Art section is flat too: its post has no tile, border or '
+        'radius, and keeps View post, Group, share and the tag filter',
+        (tester) async {
+      // The Art section's own data: a discovery already loaded with one post
+      // (the screen asks the live sources only when nothing is loaded).
+      final discovery = CommunityArtDiscoveryProvider();
+      final now = DateTime.now();
+      await discovery.refresh(ArtDiscoverySources(
+        artFeed: (lat, lng, radius, {int limit = 30}) async => const [],
+        publicPosts: ({int limit = 30}) async => [
+          CommunityPost(
+            id: 'post-art',
+            authorIdentityData: ProfileIdentityData.fromCompactAuthor({
+              'displayName': 'Ana Umetnica',
+              'username': 'ana',
+              'walletAddress': 'w-ana',
+            }, fallbackLabel: 'x'),
+            content: 'A drop by the river.',
+            timestamp: now.subtract(const Duration(hours: 1)),
+            tags: const ['river'],
+          ),
+        ],
+        artworks: () async => const <Artwork>[],
+        exhibitions: (location, radius) async => const <Exhibition>[],
+        signals: () async => ArtDiscoverySignals.none,
+        selectedArea: () => null,
+        mapCenter: () => null,
+        deviceLocation: ({required bool prompt}) async => null,
+        savedLocation: () async => null,
+        saveLocation: (l) async {},
+        now: () => now,
+      ));
+      final observer = _PushCounter();
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 1500),
+        backend: _FakeBackend(const []),
+        discovery: discovery,
+        observers: [observer],
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.text(l10n.communityArtTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await _settleTabs(tester);
+      expect(errors, isEmpty);
+      expect(find.text('A drop by the river.'), findsWidgets);
+      // The Art section holds no rounded bordered box, gradient or shadow, and
+      // no filled button: plain lines and text links.
+      final art = find.byType(CommunityScreen);
+      for (final box in tester.widgetList<DecoratedBox>(
+        find.descendant(of: art, matching: find.byType(DecoratedBox)),
+      )) {
+        final decoration = box.decoration;
+        if (decoration is! BoxDecoration) continue;
+        expect(
+          decoration.border != null && decoration.borderRadius != null,
+          isFalse,
+          reason: 'a rounded bordered box: $decoration',
+        );
+        expect(decoration.gradient, isNull);
+        expect(decoration.boxShadow, isNull);
+      }
+      expect(find.byType(ElevatedButton), findsNothing);
+      expect(find.byType(OutlinedButton), findsNothing);
+      // Use my location is a text link here, not a bordered button.
+      expect(
+          find.text(l10n.communityArtDiscoveryUseMyLocation), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text(l10n.communityArtDiscoveryUseMyLocation),
+          matching: find.byType(TextButton),
+        ),
+        findsOneWidget,
+      );
+      // The functions of the old card: both links, share, the tag.
+      final viewPost = find.text(l10n.communityViewPostButton);
+      expect(viewPost, findsOneWidget);
+      expect(find.text(l10n.commonGroup), findsOneWidget);
+      expect(find.byTooltip(l10n.commonShare), findsWidgets);
+      expect(
+          tester
+              .getSize(find
+                  .ancestor(of: viewPost, matching: find.byType(TextButton))
+                  .first)
+              .height,
+          greaterThanOrEqualTo(48));
+      // The tag filters the Feed through the visible search field.
+      await tester.tap(find.text('#river'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.widget<TextField>(find.byType(TextField)).controller?.text,
+          '#river');
+      await tester.tap(find.byTooltip(l10n.commonClose));
+      await tester.pump(const Duration(milliseconds: 300));
+      // View post opens the post.
+      final handler = FlutterError.onError;
+      FlutterError.onError = (_) {};
+      final before = observer.pushes;
+      await tester.tap(viewPost);
+      await tester.pump(const Duration(milliseconds: 200));
+      FlutterError.onError = handler;
+      expect(observer.pushes, greaterThan(before));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('the bell opens the notifications', (tester) async {
+      final l10n = await openFeed(tester);
+      // The sheet itself raises a layout assertion under the test harness
+      // (kubus_notifications_sheet.dart:52, an Expanded in a glass panel; the
+      // file is not part of this change): only its opening is asserted.
+      final handler = FlutterError.onError;
+      FlutterError.onError = (_) {};
+      await tester.tap(find.byTooltip(l10n.commonNotifications));
+      // The sheet opens once the activity list has been asked for.
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 300)));
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      await _settleTabs(tester);
+      // A failing expect hangs while the handler is swallowing: restore it.
+      FlutterError.onError = handler;
+      // skipOffstage: false, because the sheet's failed layout leaves a
+      // viewport the default finder cannot walk.
+      expect(
+        find
+            .byType(KubusNotificationsSheet, skipOffstage: false)
+            .evaluate()
+            .length,
+        1,
+      );
+      FlutterError.onError = (_) {};
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+      FlutterError.onError = handler;
+    });
+
+    testWidgets('loading, then empty: each has its own state', (tester) async {
+      final backend = _FakeBackend(const [])..hold = Completer<void>();
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: backend,
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byType(AppLoading), findsWidgets,
+          reason: 'the Feed shows its loading state while the posts load');
+      backend.hold!.complete();
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      expect(find.byType(AppLoading), findsNothing);
+      expect(find.text(l10n.communityDiscoverEmptyTitle), findsOneWidget);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'a failed load shows the empty state and pull to refresh '
+        'brings the posts back', (tester) async {
+      final backend = _FakeBackend([_photoPost()])..failPosts = true;
+      await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: backend,
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      expect(find.byType(CommunityPostCard), findsNothing);
+      expect(find.text(l10n.communityDiscoverEmptyTitle), findsOneWidget);
+      final failedRequests = backend.postRequests.length;
+      // The server is back: a pull on the list asks again.
+      backend.failPosts = false;
+      await tester.fling(
+          find.byType(SingleChildScrollView).first, const Offset(0, 400), 1000);
+      await tester.pump();
+      await _letFeedLoad(tester);
+      await _letFeedLoad(tester);
+      expect(backend.postRequests.length, greaterThan(failedRequests));
+      expect(find.byType(CommunityPostCard), findsOneWidget);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('pull to refresh on a Feed with posts asks the backend again',
+        (tester) async {
+      final backend = _FakeBackend([_photoPost()]);
+      await openFeed(tester, backend: backend);
+      final before = backend.postRequests.length;
+      await tester.fling(
+          find.byType(ListView).first, const Offset(0, 400), 1000);
+      await tester.pump();
+      await _letFeedLoad(tester);
+      await _letFeedLoad(tester);
+      expect(backend.postRequests.length, greaterThan(before));
+      expect(find.byType(CommunityPostCard), findsOneWidget);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'the whole Feed list is flat: the contribution entry, the posts and '
+        'the banner carry no rounded bordered box, gradient or glow',
+        (tester) async {
+      final l10n = await openFeed(tester);
+      final screen = find.byType(CommunityScreen);
+      // A guest is offered Join: the entry is the flat link.
+      final link = find.byKey(const ValueKey<String>('contribution_flat_link'));
+      expect(link, findsOneWidget);
+      expect(find.text(l10n.contributionJoin), findsOneWidget);
+      expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
+      // Nothing under the Feed (head, entry, posts) is a rounded bordered
+      // box, a gradient or a shadowed surface.
+      for (final box in tester.widgetList<DecoratedBox>(
+        find.descendant(of: screen, matching: find.byType(DecoratedBox)),
+      )) {
+        final decoration = box.decoration;
+        if (decoration is! BoxDecoration) continue;
+        expect(
+          decoration.border != null && decoration.borderRadius != null,
+          isFalse,
+          reason: 'a rounded bordered box: $decoration',
+        );
+        expect(decoration.gradient, isNull);
+        expect(decoration.boxShadow, isNull);
+      }
+      for (final tile in tester.widgetList<Material>(
+        find.descendant(of: screen, matching: find.byType(Material)),
+      )) {
+        // A transparent ink area draws nothing; only a filled one is a box.
+        if (tile.color == null || tile.color!.a == 0) continue;
+        final shape = tile.shape;
+        expect(
+          shape is RoundedRectangleBorder &&
+              shape.borderRadius != BorderRadius.zero,
+          isFalse,
+          reason: 'a rounded Material: $tile',
+        );
+        expect(tile.borderRadius, isNull, reason: '$tile');
+      }
+      // The entry still does its job: Join reaches the account gate.
+      await tester.tap(link);
+      await _settleTabs(tester);
+      expect(find.text('Not now'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await _settleTabs(tester);
+      await _closeFeed(tester);
+    });
+  });
+
+  group('the desktop Community keeps its own layout across the breakpoint', () {
+    // DesktopBreakpoints.isDesktop: width >= 900.
+    for (final width in <double>[900, 1440]) {
+      testWidgets('at ${width.toInt()} px', (tester) async {
+        final errors = await _pumpCommunity(tester, size: Size(width, 900));
+        expect(find.byType(CommunityScreen), findsNothing);
+        final desktop = find.byType(DesktopCommunityScreen);
+        expect(desktop, findsOneWidget);
+        final l10n = AppLocalizations.of(tester.element(desktop))!;
+        expect(
+            find.descendant(
+                of: desktop,
+                matching: find.text(l10n.desktopCommunityHeaderSubtitle)),
+            findsOneWidget);
+        expect(find.byType(CommunityFeedHeader), findsNothing);
+        // Known, not caused by the phone Feed: the desktop layout overflows
+        // by 8-42 px in four rows at exactly 900 px (its own, untouched
+        // files). This is the exact set; a fifth error, or one anywhere else,
+        // fails, and so does fixing one of the four (update the list then).
+        final where = [
+          for (final e in errors)
+            RegExp(r'desktop_community_screen_p\d\.dart:\d+')
+                    .firstMatch(e)
+                    ?.group(0) ??
+                e,
+        ]..sort();
+        expect(
+          where,
+          width == 900
+              ? [
+                  'desktop_community_screen_p2.dart:225',
+                  'desktop_community_screen_p3.dart:1294',
+                  'desktop_community_screen_p5.dart:1084',
+                  'desktop_community_screen_p5.dart:868',
+                ]
+              : isEmpty,
+        );
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    testWidgets('at 899 px the phone Feed takes over', (tester) async {
+      final errors = await _pumpCommunity(tester, size: const Size(899, 900));
+      expect(find.byType(DesktopCommunityScreen), findsNothing);
+      expect(find.byType(CommunityScreen), findsOneWidget);
+      expect(find.byType(CommunityFeedHeader), findsOneWidget);
+      expect(errors, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+}
+
+/// What the feed asks the backend for, and what it answers. Only the community
+/// posts route answers; every other route is a 404, as in the other feed tests.
+class _FakeBackend {
+  _FakeBackend(this.posts);
+
+  List<Map<String, dynamic>> posts;
+  final List<String> postRequests = <String>[];
+  final List<String> writes = <String>[];
+
+  /// While set, the posts route waits for it (the loading state).
+  Completer<void>? hold;
+
+  /// While true, the posts route answers 500 (the failed-load state).
+  bool failPosts = false;
+
+  Future<http.Response> handle(http.Request request) async {
+    if (request.method != 'GET') {
+      writes.add('${request.method} ${request.url.path}');
+      return http.Response(
+        jsonEncode(
+            <String, dynamic>{'success': true, 'data': <String, dynamic>{}}),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    if (request.url.path == '/api/community/posts') {
+      postRequests.add(request.url.query);
+      if (hold != null) await hold!.future;
+      if (failPosts) return http.Response('{"success":false}', 500);
+      return http.Response(
+        jsonEncode(<String, dynamic>{'success': true, 'data': posts}),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    return http.Response('{}', 404);
+  }
+}
+
+Map<String, dynamic> _photoPost({String id = 'post-1'}) => <String, dynamic>{
+      'id': id,
+      'authorId': 'user-1',
+      'authorName': 'Ana Umetnica',
+      'content': 'A mural on the riverside wall.',
+      'createdAt': DateTime.now()
+          .subtract(const Duration(hours: 2))
+          .toUtc()
+          .toIso8601String(),
+      'likeCount': 3,
+      'commentCount': 1,
+      'imageUrl': 'https://example.test/uploads/mural.jpg',
+    };
+
+UserProfile _owner({String suffix = '1'}) => UserProfile(
+      id: 'user-owner-$suffix',
+      userId: 'user-owner-$suffix',
+      walletAddress: 'owner-wallet-$suffix',
+      username: 'ana_kovac',
+      displayName: 'Ana Kovac',
+      bio: '',
+      avatar: '',
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+
+/// Chat is not under test: a signed-in feed would open a live socket.
+class _SilentChat extends ChatProvider {
+  @override
+  Future<void> initialize({String? initialWallet}) async {}
+}
+
+class _UnreadNotifications extends NotificationProvider {
+  _UnreadNotifications({required this.notifications, required this.messages});
+
+  final int notifications;
+  final int messages;
+
+  @override
+  int get unreadCount => notifications;
+
+  @override
+  int get messageUnreadCount => messages;
+}
+
+/// Lets the fake client's answers (which complete outside the test clock)
+/// land and the feed draw them.
+Future<void> _letFeedLoad(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// Lets the fake client's answers land until [done] holds (bounded), for
+/// screens that reload after a change and so need more than one round.
+Future<void> _letFeedLoadUntil(
+    WidgetTester tester, bool Function() done) async {
+  for (var i = 0; i < 60 && !done(); i++) {
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// Lets a tab change finish. The Art section keeps a loading animation going,
+/// so this pumps a fixed time instead of waiting for the frame queue to empty.
+Future<void> _settleTabs(WidgetTester tester) async {
+  for (var i = 0; i < 8; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// Tears the screen down and lets the debounce timers it started run out.
+Future<void> _closeFeed(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 1));
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(const Duration(seconds: 1));
+}
+
+/// The one post of the routed Feed is the flat post: no card, full-width
+/// media, counts beside the icons.
+void _expectFlatRoutedPost(WidgetTester tester, {required double screenWidth}) {
+  final card = find.byType(CommunityPostCard);
+  expect(card, findsOneWidget);
+  expect(tester.widget<CommunityPostCard>(card).flatFeed, isTrue);
+  // No rounded bordered card, no gradient.
+  for (final box in tester.widgetList<DecoratedBox>(
+    find.descendant(of: card, matching: find.byType(DecoratedBox)),
+  )) {
+    final decoration = box.decoration;
+    if (decoration is! BoxDecoration) continue;
+    expect(
+        decoration.border != null && decoration.borderRadius != null, isFalse);
+    expect(decoration.gradient, isNull);
+  }
+  // The media runs the whole column: the screen minus the 21 px gutters.
+  final media = find.byType(CommunityPostMediaCarousel);
+  expect(media, findsOneWidget);
+  expect(tester.getSize(media).width, screenWidth - 42);
+  // The like count sits beside its icon, on the same row.
+  final heart =
+      find.descendant(of: card, matching: find.byIcon(Icons.favorite_border));
+  final count = find.descendant(of: card, matching: find.text('3'));
+  expect(count, findsOneWidget);
+  expect(tester.getTopLeft(count).dx,
+      greaterThan(tester.getTopRight(heart).dx - 1));
+  expect((tester.getCenter(count).dy - tester.getCenter(heart).dy).abs(),
+      lessThan(8));
+}
+
+Future<List<String>> _pumpCommunity(
+  WidgetTester tester, {
+  required Size size,
+  Locale locale = const Locale('en'),
+  double textScale = 1,
+  Brightness brightness = Brightness.light,
+  _FakeBackend? backend,
+  CommunityArtDiscoveryProvider? discovery,
+  CommunityHubProvider? hub,
+  NotificationProvider? notifications,
+  UserProfile? signedIn,
+  CollabProvider? collab,
+  ChatProvider? chat,
+  ProfileProvider? profile,
+  Widget Function(Widget feed)? wrap,
+  List<NavigatorObserver> observers = const <NavigatorObserver>[],
+}) async {
+  if (backend != null) {
+    BackendApiService().setHttpClient(MockClient(backend.handle));
+    addTearDown(() => BackendApiService().setHttpClient(http.Client()));
+  }
+  final handler = FlutterError.onError;
+  final errors = await pumpProductSurface(
+    tester,
+    child: wrap == null
+        ? Builder(builder: ShellRoutes.builders[ShellRoutes.community]!)
+        : wrap(Builder(builder: ShellRoutes.builders[ShellRoutes.community]!)),
+    size: size,
+    locale: locale,
+    textScale: textScale,
+    brightness: brightness,
+    signedInProfile: signedIn,
+    profileProvider: profile,
+    navigatorObservers: observers,
+    extraProviders: [
+      if (collab != null)
+        ChangeNotifierProvider<CollabProvider>.value(value: collab),
+      if (chat != null) ChangeNotifierProvider<ChatProvider>.value(value: chat),
+      ChangeNotifierProvider(
+          create: (_) => discovery ?? CommunityArtDiscoveryProvider()),
+      if (hub != null)
+        ChangeNotifierProvider<CommunityHubProvider>.value(value: hub),
+      if (notifications != null)
+        ChangeNotifierProvider<NotificationProvider>.value(
+            value: notifications),
+      ChangeNotifierProvider(create: (_) => DeferredOnboardingProvider()),
+      ChangeNotifierProvider(create: (_) => PresenceProvider()),
+      ChangeNotifierProvider(create: (_) => MapDeepLinkProvider()),
+      ChangeNotifierProvider(create: (_) => ActivationPromptProvider()),
+      ChangeNotifierProvider(create: (_) => PublicEntityTakeoverProvider()),
+    ],
+    settle: const Duration(milliseconds: 600),
+  );
+  FlutterError.onError = handler;
+  return errors;
+}
+
+/// Whether the Feed's search field holds the keyboard focus.
+bool _searchFieldHasFocus(WidgetTester tester) =>
+    tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus;
+
+/// Contract 7.6: squares have no radius, avatars included.
+void _expectSquareAvatar(WidgetTester tester, Finder avatar) {
+  final shape =
+      find.descendant(of: avatar, matching: find.byType(AvatarWidget));
+  expect(shape, findsOneWidget);
+  expect(tester.widget<AvatarWidget>(shape).cornerRadiusFactor, 0);
+  for (final clip in tester.widgetList<ClipRRect>(
+      find.descendant(of: avatar, matching: find.byType(ClipRRect)))) {
+    expect(clip.borderRadius, BorderRadius.zero);
+  }
+}
+
+/// [finder] inside the Feed's post card.
+Finder inCard(Finder finder) =>
+    find.descendant(of: find.byType(CommunityPostCard), matching: finder);
+
+class _PushCounter extends NavigatorObserver {
+  int pushes = 0;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushes++;
   }
 }

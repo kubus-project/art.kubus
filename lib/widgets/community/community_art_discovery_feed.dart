@@ -34,6 +34,7 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
     this.matches,
     this.padding = const EdgeInsets.all(KubusSpacing.lg),
     this.maxContentWidth,
+    this.flat = false,
   });
 
   /// Builds the card for a post entry.
@@ -53,6 +54,11 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
   /// Reading column cap for wide layouts.
   final double? maxContentWidth;
 
+  /// The phone Feed's flat look: entries are plain lines on the ground with
+  /// full-width square covers, no tile, border or radius, and the reason is a
+  /// plain content line instead of an icon and a mono caption.
+  final bool flat;
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<CommunityArtDiscoveryProvider>();
@@ -67,7 +73,11 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
     }
 
     final children = <Widget>[
-      _DiscoveryHeader(provider: provider, onUseMyLocation: onUseMyLocation),
+      _DiscoveryHeader(
+        provider: provider,
+        onUseMyLocation: onUseMyLocation,
+        flat: flat,
+      ),
       const SizedBox(height: KubusSpacing.md),
       if (provider.error != null && provider.allItems.isEmpty)
         EmptyStateCard(
@@ -103,17 +113,26 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
         for (final item in shown)
           Padding(
             padding: const EdgeInsets.only(bottom: KubusSpacing.lg),
-            child: _DiscoveryEntry(item: item, postBuilder: postBuilder),
+            child: _DiscoveryEntry(
+              item: item,
+              postBuilder: postBuilder,
+              flat: flat,
+            ),
           ),
       if (provider.hasMoreMatching(matches))
         Padding(
           padding: const EdgeInsets.only(bottom: KubusSpacing.lg),
           child: Center(
-            child: KubusButton(
-              onPressed: provider.loadMore,
-              label: l10n.communityArtDiscoveryLoadMore,
-              variant: KubusButtonVariant.secondary,
-            ),
+            child: flat
+                ? _FlatLink(
+                    onPressed: provider.loadMore,
+                    label: l10n.communityArtDiscoveryLoadMore,
+                  )
+                : KubusButton(
+                    onPressed: provider.loadMore,
+                    label: l10n.communityArtDiscoveryLoadMore,
+                    variant: KubusButtonVariant.secondary,
+                  ),
           ),
         ),
       if (provider.loading)
@@ -154,10 +173,12 @@ class _DiscoveryHeader extends StatelessWidget {
   const _DiscoveryHeader({
     required this.provider,
     required this.onUseMyLocation,
+    this.flat = false,
   });
 
   final CommunityArtDiscoveryProvider provider;
   final Future<void> Function() onUseMyLocation;
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
@@ -196,12 +217,18 @@ class _DiscoveryHeader extends StatelessWidget {
           const SizedBox(height: KubusSpacing.sm),
           Align(
             alignment: Alignment.centerLeft,
-            child: KubusButton(
-              onPressed: provider.loading ? null : onUseMyLocation,
-              label: l10n.communityArtDiscoveryUseMyLocation,
-              icon: Icons.near_me_outlined,
-              variant: KubusButtonVariant.secondary,
-            ),
+            child: flat
+                ? _FlatLink(
+                    onPressed: provider.loading ? null : onUseMyLocation,
+                    label: l10n.communityArtDiscoveryUseMyLocation,
+                    icon: Icons.near_me_outlined,
+                  )
+                : KubusButton(
+                    onPressed: provider.loading ? null : onUseMyLocation,
+                    label: l10n.communityArtDiscoveryUseMyLocation,
+                    icon: Icons.near_me_outlined,
+                    variant: KubusButtonVariant.secondary,
+                  ),
           ),
         ],
       ],
@@ -238,9 +265,10 @@ IconData _reasonIcon(ArtDiscoveryReason reason) => switch (reason) {
     };
 
 class _ReasonLabel extends StatelessWidget {
-  const _ReasonLabel({required this.item});
+  const _ReasonLabel({required this.item, this.flat = false});
 
   final ArtDiscoveryItem item;
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
@@ -250,6 +278,23 @@ class _ReasonLabel extends StatelessWidget {
     final text = distance != null && item.reason == ArtDiscoveryReason.nearby
         ? '${_reasonLabel(l10n, item.reason)} · ${l10n.commonDistanceKmAway(distance < 10 ? distance.toStringAsFixed(1) : distance.round().toString())}'
         : _reasonLabel(l10n, item.reason);
+    if (flat) {
+      // Content type, no icon, no mono caption.
+      return Padding(
+        padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: KubusTypography.content(
+            fontSize: 13,
+            fontWeight: FontWeight.w400,
+            height: 1.3,
+            color: roles.foregroundMuted,
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
       child: Row(
@@ -278,9 +323,14 @@ class _ReasonLabel extends StatelessWidget {
 }
 
 class _DiscoveryEntry extends StatelessWidget {
-  const _DiscoveryEntry({required this.item, required this.postBuilder});
+  const _DiscoveryEntry({
+    required this.item,
+    required this.postBuilder,
+    this.flat = false,
+  });
 
   final ArtDiscoveryItem item;
+  final bool flat;
   final Widget Function(BuildContext context, CommunityPost post) postBuilder;
 
   @override
@@ -290,14 +340,14 @@ class _DiscoveryEntry extends StatelessWidget {
       case ArtDiscoveryKind.post:
         body = postBuilder(context, item.post!);
       case ArtDiscoveryKind.artwork:
-        body = _ArtworkCard(artwork: item.artwork!);
+        body = _ArtworkCard(artwork: item.artwork!, flat: flat);
       case ArtDiscoveryKind.exhibition:
-        body = _ExhibitionCard(exhibition: item.exhibition!);
+        body = _ExhibitionCard(exhibition: item.exhibition!, flat: flat);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ReasonLabel(item: item),
+        _ReasonLabel(item: item, flat: flat),
         body,
       ],
     );
@@ -305,10 +355,15 @@ class _DiscoveryEntry extends StatelessWidget {
 }
 
 class _CoverImage extends StatelessWidget {
-  const _CoverImage({required this.url, required this.label});
+  const _CoverImage({
+    required this.url,
+    required this.label,
+    this.flat = false,
+  });
 
   final String? url;
   final String label;
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
@@ -317,7 +372,8 @@ class _CoverImage extends StatelessWidget {
       maxWidth: MediaUrlResolver.cardMaxWidth,
     );
     return ClipRRect(
-      borderRadius: BorderRadius.circular(KubusRadius.surface),
+      borderRadius:
+          flat ? BorderRadius.zero : BorderRadius.circular(KubusRadius.surface),
       child: AspectRatio(
         aspectRatio: 16 / 9,
         child: KubusCachedImage(
@@ -332,9 +388,10 @@ class _CoverImage extends StatelessWidget {
 }
 
 class _ArtworkCard extends StatelessWidget {
-  const _ArtworkCard({required this.artwork});
+  const _ArtworkCard({required this.artwork, this.flat = false});
 
   final Artwork artwork;
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
@@ -342,13 +399,14 @@ class _ArtworkCard extends StatelessWidget {
     return Semantics(
       button: true,
       label: '${artwork.title}, ${artwork.artist}',
-      child: KubusCard(
+      child: _EntryFrame(
+        flat: flat,
         onTap: () => openArtwork(context, artwork.id, source: 'art_discovery'),
-        padding: const EdgeInsets.all(KubusSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _CoverImage(url: artwork.imageUrl, label: artwork.title),
+            _CoverImage(
+                url: artwork.imageUrl, label: artwork.title, flat: flat),
             const SizedBox(height: KubusSpacing.sm),
             Text(
               artwork.title,
@@ -377,9 +435,10 @@ class _ArtworkCard extends StatelessWidget {
 }
 
 class _ExhibitionCard extends StatelessWidget {
-  const _ExhibitionCard({required this.exhibition});
+  const _ExhibitionCard({required this.exhibition, this.flat = false});
 
   final Exhibition exhibition;
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
@@ -405,7 +464,8 @@ class _ExhibitionCard extends StatelessWidget {
     return Semantics(
       button: true,
       label: exhibition.title,
-      child: KubusCard(
+      child: _EntryFrame(
+        flat: flat,
         // Shell-aware: the desktop shell keeps its sidebar and header, mobile
         // keeps a normal route.
         onTap: () => CreatorShellNavigation.openExhibitionDetailWorkspace(
@@ -413,12 +473,15 @@ class _ExhibitionCard extends StatelessWidget {
           exhibitionId: exhibition.id,
           initialExhibition: exhibition,
         ),
-        padding: const EdgeInsets.all(KubusSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if ((exhibition.coverUrl ?? '').trim().isNotEmpty) ...[
-              _CoverImage(url: exhibition.coverUrl, label: exhibition.title),
+              _CoverImage(
+                url: exhibition.coverUrl,
+                label: exhibition.title,
+                flat: flat,
+              ),
               const SizedBox(height: KubusSpacing.sm),
             ],
             Text(
@@ -444,5 +507,60 @@ class _ExhibitionCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// The tile around an artwork or exhibition entry: a [KubusCard] on desktop, a
+/// plain tappable area (no fill, border or radius) in the phone Feed.
+class _EntryFrame extends StatelessWidget {
+  const _EntryFrame({
+    required this.flat,
+    required this.onTap,
+    required this.child,
+  });
+
+  final bool flat;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (flat) return InkWell(onTap: onTap, child: child);
+    return KubusCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(KubusSpacing.md),
+      child: child,
+    );
+  }
+}
+
+/// A text link with a 48 px target for the phone Feed: no border, fill or
+/// radius, in the active colour.
+class _FlatLink extends StatelessWidget {
+  const _FlatLink({required this.onPressed, required this.label, this.icon});
+
+  final VoidCallback? onPressed;
+  final String label;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = KubusColorRoles.of(context);
+    final style = TextButton.styleFrom(
+      foregroundColor: Theme.of(context).colorScheme.primary,
+      disabledForegroundColor: roles.foregroundMuted,
+      minimumSize: const Size(48, 48),
+      padding: const EdgeInsets.only(right: KubusSpacing.md),
+      shape: const RoundedRectangleBorder(),
+      textStyle: KubusTypography.textTheme.labelLarge,
+    );
+    return icon == null
+        ? TextButton(onPressed: onPressed, style: style, child: Text(label))
+        : TextButton.icon(
+            onPressed: onPressed,
+            style: style,
+            icon: Icon(icon, size: 18),
+            label: Text(label),
+          );
   }
 }

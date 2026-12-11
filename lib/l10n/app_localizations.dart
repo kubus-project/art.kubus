@@ -1419,6 +1419,42 @@ abstract class AppLocalizations {
   /// **'Feed'**
   String get commonFeed;
 
+  /// The composer entry under the Feed title.
+  ///
+  /// In en, this message translates to:
+  /// **'Share what you found'**
+  String get communityFeedComposerEntry;
+
+  /// The Feed section of posts picked for the reader.
+  ///
+  /// In en, this message translates to:
+  /// **'For you'**
+  String get communityForYouTab;
+
+  /// Note on a pinned post in the Feed.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned'**
+  String get communityPostPinnedNote;
+
+  /// Note on a post pinned to one surface of the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned {surface}'**
+  String communityPostPinnedOnSurface(Object surface);
+
+  /// Note on a promoted post in the Feed.
+  ///
+  /// In en, this message translates to:
+  /// **'Promoted'**
+  String get communityPostPromotedNote;
+
+  /// The link under an event post in the Feed that opens the event.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the event'**
+  String get communityOpenEventAction;
+
   /// No description provided for @commonGroup.
   ///
   /// In en, this message translates to:
@@ -17948,12 +17984,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Following'**
   String get communityFollowingTab;
-
-  /// No description provided for @communityDiscoverTab.
-  ///
-  /// In en, this message translates to:
-  /// **'Discover'**
-  String get communityDiscoverTab;
 
   /// No description provided for @communityGroupsTab.
   ///

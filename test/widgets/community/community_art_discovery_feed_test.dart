@@ -7,6 +7,7 @@ import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/widgets/community/community_art_discovery_feed.dart';
+import 'package:art_kubus/widgets/kubus_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -51,6 +52,7 @@ Future<CommunityArtDiscoveryProvider> _pump(
   List<Artwork> artworks = const [],
   Size physicalSize = const Size(900, 3000),
   double devicePixelRatio = 1,
+  bool flat = false,
 }) async {
   tester.view.physicalSize = physicalSize;
   tester.view.devicePixelRatio = devicePixelRatio;
@@ -65,6 +67,7 @@ Future<CommunityArtDiscoveryProvider> _pump(
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: CommunityArtDiscoveryFeed(
+            flat: flat,
             postBuilder: (context, post) =>
                 SizedBox(height: 24, child: Text(post.content)),
             onRefresh: () async {},
@@ -107,6 +110,52 @@ void main() {
     expect(resized.width, greaterThan(0));
     expect(resized.width, lessThanOrEqualTo(1170));
     expect(resized.height, isNull);
+  });
+
+  testWidgets(
+      'the flat feed draws entries as plain lines: no card, square cover, no '
+      'icon or mono caption on the reason', (tester) async {
+    final artworks = [
+      Artwork(
+        id: 'discovery-artwork',
+        title: 'Light study',
+        artist: 'Mira',
+        description: '',
+        imageUrl: 'https://cdn.example.com/discovery-artwork.png',
+        position: const LatLng(0, 0),
+        rewards: 0,
+        createdAt: _now,
+      ),
+    ];
+    await _pump(tester, artworks: artworks);
+    expect(find.byType(KubusCard), findsOneWidget,
+        reason: 'the default look keeps its card (desktop)');
+    expect(
+      tester.widget<ClipRRect>(find.byType(ClipRRect).first).borderRadius,
+      isNot(BorderRadius.zero),
+    );
+
+    await _pump(tester, artworks: artworks, flat: true);
+    expect(find.byType(KubusCard), findsNothing);
+    expect(find.text('Light study'), findsOneWidget);
+    expect(find.text('Mira'), findsOneWidget);
+    for (final clip in tester.widgetList<ClipRRect>(find.byType(ClipRRect))) {
+      expect(clip.borderRadius, BorderRadius.zero);
+    }
+    // The entry still opens its artwork: it is a tappable area.
+    expect(
+      find.ancestor(
+          of: find.text('Light study'), matching: find.byType(InkWell)),
+      findsOneWidget,
+    );
+    // The reason is a plain content line: no icon, no Space Mono.
+    final reasons = tester.widgetList<Text>(find.byWidgetPredicate(
+        (w) => w is Text && (w.style?.fontSize == 13) && w.maxLines == 1));
+    expect(reasons, isNotEmpty);
+    for (final reason in reasons) {
+      expect(reason.style?.fontFamily ?? '', isNot(contains('Mono')));
+    }
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the only match, ranked last, is shown and needs no paging', (
