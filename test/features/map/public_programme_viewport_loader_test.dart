@@ -898,6 +898,31 @@ void main() {
       });
     });
 
+    test('a debounce wait that has not fired yet is cancelled', () {
+      fakeAsync((async) {
+        var measured = 0;
+        var attempts = 0;
+        final loader = PublicProgrammeViewportLoader(
+          fetch: (_, __) async {
+            attempts += 1;
+            return const <PublicVenueProjection>[];
+          },
+          onLoaded: (_) {},
+        );
+        loader.scheduleLoad(() async {
+          measured += 1;
+          return bounds;
+        });
+        async.elapse(const Duration(milliseconds: 100));
+        loader.suspend();
+        async.elapse(const Duration(seconds: 1));
+        async.flushMicrotasks();
+        expect(measured, 0, reason: 'the hidden map is not measured');
+        expect(attempts, 0);
+        loader.dispose();
+      });
+    });
+
     test('a read on the wire is dropped and what was read is forgotten',
         () async {
       final response = Completer<List<PublicVenueProjection>>();

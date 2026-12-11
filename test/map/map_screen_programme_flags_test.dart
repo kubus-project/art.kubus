@@ -1235,4 +1235,125 @@ void main() {
       size: const Size(1280, 900),
     );
   });
+
+  // The map stays mounted while hidden by a pushed route, another tab or a
+  // hidden browser tab. Only the screens' own resume schedules the read on
+  // return here (no lifecycle `resumed` is involved for route and tab).
+  Future<void> verifyReturn(
+    WidgetTester tester, {
+    required Widget mapScreen,
+    required Type screenType,
+    required Size size,
+    required void Function(dynamic state) hide,
+    required void Function(dynamic state) show,
+  }) async {
+    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    final dynamic state = tester.state(find.byType(screenType));
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[_venueMarker]);
+    var reads = 0;
+    state.debugProgrammeFetchForTest =
+        (GeoBounds bounds, ProgrammeReadControl read) async {
+      reads += 1;
+      return <PublicVenueProjection>[
+        _venue([_event(1)]),
+      ];
+    };
+    var ahead = Duration.zero;
+    state.debugProgrammeClockForTest = () => DateTime.now().add(ahead);
+    state.debugVisibleBoundsForTest = viewport;
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 1);
+
+    // An idle is waiting when the map is hidden: it never reads.
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 100));
+    hide(state);
+    await tester.pump(const Duration(milliseconds: 500));
+    ahead = const Duration(hours: 3);
+    await tester.pump(const Duration(minutes: 6));
+    expect(reads, 1, reason: 'hidden: nothing is read');
+    expect(
+        state.debugMarkerFlagKeysForTest,
+        <String, String>{
+          _venueMarkerId: 'e',
+        },
+        reason: 'hidden: the tracker does not tick');
+
+    show(state);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 2, reason: 'exactly one read on return');
+    expect(
+        state.debugMarkerFlagKeysForTest,
+        <String, String>{
+          _venueMarkerId: '',
+        },
+        reason: 'the flags are recomputed on return');
+    await tester.pump(const Duration(seconds: 90));
+    expect(reads, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
+  for (final isDesktop in <bool>[false, true]) {
+    final name = isDesktop ? 'desktop' : 'mobile';
+    final size = isDesktop ? const Size(1280, 900) : const Size(420, 820);
+    final screen = isDesktop ? desktopScreen : mobileScreen;
+    final type = isDesktop ? DesktopMapScreen : MapScreen;
+
+    testWidgets('$name: a route over the map pauses and resumes programme work',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetPhysicalSize);
+      await verifyReturn(
+        tester,
+        mapScreen: screen,
+        screenType: type,
+        size: size,
+        hide: (dynamic state) => state.didPushNext(),
+        show: (dynamic state) => state.didPopNext(),
+      );
+    });
+
+    testWidgets('$name: a hidden browser tab pauses and resumes programme work',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetPhysicalSize);
+      await verifyReturn(
+        tester,
+        mapScreen: screen,
+        screenType: type,
+        size: size,
+        hide: (dynamic state) =>
+            state.debugHandleLifecycleForTest(AppLifecycleState.hidden),
+        show: (dynamic state) =>
+            state.debugHandleLifecycleForTest(AppLifecycleState.resumed),
+      );
+    });
+  }
+
+  testWidgets('mobile: another tab pauses and resumes programme work',
+      (tester) async {
+    const size = Size(420, 820);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.resetPhysicalSize);
+    void switchTab(int index) => Provider.of<MainTabProvider>(
+          tester.element(find.byType(MapScreen)),
+          listen: false,
+        ).setIndex(index);
+    await verifyReturn(
+      tester,
+      mapScreen: mobileScreen,
+      screenType: MapScreen,
+      size: size,
+      hide: (dynamic state) => switchTab(1),
+      show: (dynamic state) => switchTab(0),
+    );
+  });
 }

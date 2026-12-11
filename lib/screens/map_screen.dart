@@ -2406,8 +2406,9 @@ class _MapScreenState extends State<MapScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _lastLifecycleState = state;
-    _isAppForeground = state != AppLifecycleState.paused &&
-        state != AppLifecycleState.inactive;
+    // Only `resumed` is foreground: on the web a hidden browser tab reports
+    // `hidden`, which must stop the polling as `paused` and `inactive` do.
+    _isAppForeground = state == AppLifecycleState.resumed;
     _handleActiveStateChanged();
     // Timers do not run while the app is suspended: what the clock did to the
     // programme flags in the meantime is applied now.
@@ -3864,8 +3865,8 @@ class _MapScreenState extends State<MapScreen>
     _timer?.cancel();
     _perf.timerStopped('location_timer');
     // Only start when app is in foreground
-    if (_lastLifecycleState == AppLifecycleState.paused ||
-        _lastLifecycleState == AppLifecycleState.inactive) {
+    if (_lastLifecycleState != null &&
+        _lastLifecycleState != AppLifecycleState.resumed) {
       return;
     }
     if (!_pollingEnabled) return;
