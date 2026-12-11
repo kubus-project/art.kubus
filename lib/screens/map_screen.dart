@@ -114,6 +114,7 @@ import '../features/map/session/kubus_map_session_memory.dart';
 import '../features/map/shared/map_marker_lod.dart';
 import '../features/map/shared/map_marker_regroup_gate.dart';
 import '../features/map/nearby/nearby_art_controller.dart';
+import '../features/map/nearby/public_programme_flag_tracker.dart';
 import '../features/map/nearby/public_programme_flags.dart';
 import '../features/map/nearby/public_programme_viewport_loader.dart';
 import '../features/map/tutorial/map_tutorial_coordinator.dart';
@@ -248,9 +249,13 @@ class _MapScreenState extends State<MapScreen>
   // public_programme_flags.dart). Applied to the loaded markers only inside
   // the visible-marker computation; the loaded marker list itself is not
   // touched, so a viewport refresh can never lose or duplicate a flag.
-  Map<String, ProgrammeFlags> _programmeFlags = const <String, ProgrammeFlags>{};
+  Map<String, ProgrammeFlags> _programmeFlags =
+      const <String, ProgrammeFlags>{};
   final ProgrammeFlagDecorator _programmeFlagDecorator =
       ProgrammeFlagDecorator();
+  // Recomputes the flags from the loaded venues as the clock passes the start
+  // or end of a programme, and decides what a failed read does to them.
+  late final ProgrammeFlagsTracker _programmeFlagsTracker;
   late final PublicProgrammeViewportLoader _programmeViewportLoader;
   late final MapMarkerLinkedSubjectCoordinator _linkedSubjectCoordinator;
   late final MapUiStateCoordinator _mapUiStateCoordinator;
@@ -695,19 +700,30 @@ class _MapScreenState extends State<MapScreen>
   @override
   void initState() {
     super.initState();
+    _programmeFlagsTracker = ProgrammeFlagsTracker(
+      includeEvents: () => AppConfig.isFeatureEnabled('events'),
+      includeExhibitions: () => AppConfig.isFeatureEnabled('exhibitions'),
+      onChanged: _applyProgrammeFlags,
+    );
     _programmeViewportLoader = PublicProgrammeViewportLoader(
-      fetch: BackendApiService().getPublicVenueProjectionsInBounds,
+      fetch: (bounds) => BackendApiService().getPublicVenueProjectionsInBounds(
+        bounds,
+        isSuperseded: () => _programmeViewportLoader.isSuperseded(bounds),
+      ),
       onLoading: () {
         if (_programmeVenues.isEmpty) return;
         _safeSetState(() => _programmeVenues = const []);
       },
       onLoaded: (venues) {
         _safeSetState(() => _programmeVenues = venues);
-        _applyProgrammeVenues(venues);
+        _programmeFlagsTracker.update(venues);
       },
-      onFailure: (error) => AppConfig.debugPrint(
-        'MapScreen: nearby programme read failed: $error',
-      ),
+      onFailure: (error) {
+        AppConfig.debugPrint(
+          'MapScreen: nearby programme read failed: $error',
+        );
+        _programmeFlagsTracker.recordFailure();
+      },
     );
     final fallbackService = PublicFallbackService();
     _lastObservedIpfsFallbackMode = fallbackService.isIpfsFallbackMode;
@@ -2255,6 +2271,8 @@ class _MapScreenState extends State<MapScreen>
 
   @override
   void dispose() {
+    _programmeViewportLoader.dispose();
+    _programmeFlagsTracker.dispose();
     PublicFallbackService().removeListener(_handlePublicFallbackModeChanged);
     PublicEntryNavigation.instance.release(_publicMarkerUrlClaim);
     _publicMarkerUrlClaim = null;
@@ -4757,7 +4775,7 @@ class _MapScreenState extends State<MapScreen>
     _queueMarkerRefresh(fromGesture: !wasProgrammatic);
     // The settled viewport's programme is read whether or not the nearby panel
     // is open: it also decides the flags on the institution markers.
-    unawaited(_loadProgrammeVenuesForViewport());
+    _scheduleProgrammeVenueLoad();
     if (_styleInitialized) {
       _queueMarkerVisualRefreshForZoom(_lastZoom);
       // Close-level covers are chosen from what the settled viewport holds,
@@ -4784,18 +4802,12 @@ class _MapScreenState extends State<MapScreen>
     _safeSetState(() {});
   }
 
-  /// Flags the institution markers of the settled viewport's venues with their
-  /// programme. Replaces the previous flags wholesale: a venue that left the
-  /// read, or lost its programme, loses its flags.
-  void _applyProgrammeVenues(List<PublicVenueProjection> venues) {
+  /// The programme flags changed (a read, the clock, or a failure): redraw the
+  /// institution markers. Replaces the previous flags wholesale: a venue that
+  /// left the read, or lost its programme, loses its flags.
+  void _applyProgrammeFlags(Map<String, ProgrammeFlags> flags) {
     if (!mounted) return;
-    final next = programmeFlagsByVenueMarker(
-      venues,
-      includeEvents: AppConfig.isFeatureEnabled('events'),
-      includeExhibitions: AppConfig.isFeatureEnabled('exhibitions'),
-    );
-    if (programmeFlagMapsEqual(_programmeFlags, next)) return;
-    _programmeFlags = next;
+    _programmeFlags = flags;
     _applyVisibleMarkers();
     unawaited(
       _syncMapMarkersSafe(themeProvider: context.read<ThemeProvider>()),
@@ -4804,7 +4816,11 @@ class _MapScreenState extends State<MapScreen>
 
   @visibleForTesting
   void debugApplyProgrammeVenuesForTest(List<PublicVenueProjection> venues) =>
-      _applyProgrammeVenues(venues);
+      _programmeFlagsTracker.update(venues);
+
+  @visibleForTesting
+  void debugRecordProgrammeFailureForTest() =>
+      _programmeFlagsTracker.recordFailure();
 
   @visibleForTesting
   Map<String, String> get debugMarkerFlagKeysForTest => <String, String>{
@@ -4816,6 +4832,17 @@ class _MapScreenState extends State<MapScreen>
     final bounds = await _getVisibleGeoBounds();
     if (!mounted || bounds == null) return;
     await _programmeViewportLoader.load(bounds);
+  }
+
+  /// Camera idles come in bursts (a fling, a zoom, a recentre), so the
+  /// programme read waits for the camera to have been still for a moment.
+  /// Programmatic moves are not skipped: a search, a deep link or the first
+  /// recentre lands somewhere new and its institutions need their flags.
+  void _scheduleProgrammeVenueLoad() {
+    _programmeViewportLoader.scheduleLoad(() async {
+      if (!mounted) return null;
+      return _getVisibleGeoBounds();
+    });
   }
 
   int _clusterGridLevelForZoom(double zoom) =>

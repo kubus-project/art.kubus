@@ -18,7 +18,7 @@ String _uuid(int n) =>
 /// institution marker, flagged, and nothing else.
 void main() {
   late KubusMapController controller;
-  final now = DateTime.utc(2026, 12, 11, 12);
+  final now = DateTime(2026, 12, 11, 12);
 
   PublicVenueProjection venue(List<Map<String, Object?>> items) {
     final parsed = PublicVenueProjection.fromJson(
@@ -40,7 +40,8 @@ void main() {
         'id': _uuid(n),
         'type': 'event',
         'title': 'Event $n',
-        'startsAt': '2099-12-12T19:00:00Z',
+        'startsAt': DateTime(2026, 12, 11, 10).toUtc().toIso8601String(),
+        'scheduleStatus': 'scheduled',
       };
 
   Map<String, Object?> exhibition(int n) => <String, Object?>{
@@ -49,6 +50,7 @@ void main() {
         'title': 'Exhibition $n',
         'startsOn': '2026-11-20',
         'endsOn': '2099-01-07',
+        'scheduleStatus': 'scheduled',
       };
 
   final institution = ArtMarker(

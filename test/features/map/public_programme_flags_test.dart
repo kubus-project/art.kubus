@@ -18,21 +18,38 @@ const _otherMarkerId = '8d2e7b1a-4c33-4f0b-8a55-9e6f1c2d3a44';
 String _uuid(int n) =>
     '00000000-0000-4000-8000-${n.toRadixString(16).padLeft(12, '0')}';
 
-Map<String, Object?> _event(int n, {String start = '2099-12-12T19:00:00Z'}) =>
+/// The fixtures' "now" is local noon on 11 December 2026. Local on purpose:
+/// flags are decided in the device's time zone, and the tests must not depend
+/// on the machine's.
+final _now = DateTime(2026, 12, 11, 12);
+
+String _local(int day, int hour, [int minute = 0]) =>
+    DateTime(2026, 12, day, hour, minute).toUtc().toIso8601String();
+
+/// By default an event that began this morning and is still running.
+Map<String, Object?> _event(int n, {String? start, String? end}) =>
     <String, Object?>{
       'id': _uuid(n),
       'type': 'event',
       'title': 'Event $n',
-      'startsAt': start,
+      'startsAt': start ?? _local(11, 10),
+      'endsAt': end,
+      'scheduleStatus': 'scheduled',
     };
 
-Map<String, Object?> _exhibition(int n, {String endsOn = '2099-01-07'}) =>
+/// By default an exhibition that opened on 20 November and runs far ahead.
+Map<String, Object?> _exhibition(
+  int n, {
+  String startsOn = '2026-11-20',
+  String endsOn = '2099-01-07',
+}) =>
     <String, Object?>{
       'id': _uuid(n),
       'type': 'exhibition',
       'title': 'Exhibition $n',
-      'startsOn': '2026-11-20',
+      'startsOn': startsOn,
       'endsOn': endsOn,
+      'scheduleStatus': 'scheduled',
     };
 
 PublicVenueProjection _venue(
@@ -72,14 +89,15 @@ ArtMarker _marker(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final now = DateTime.utc(2026, 12, 11, 12);
+  final now = _now;
 
   setUp(() => SharedPreferences.setMockInitialValues(const <String, Object>{}));
 
   group('projection carries the schedule', () {
     test('instants, civil dates and the schedule status are read', () {
       final venue = _venue([
-        _event(1)..['scheduleStatus'] = 'Cancelled',
+        _event(1, start: '2099-12-12T19:00:00Z')
+          ..['scheduleStatus'] = 'Cancelled',
         _exhibition(2),
       ]);
       expect(venue.items[0].startsAt, DateTime.utc(2099, 12, 12, 19));
@@ -138,7 +156,7 @@ void main() {
     test('ended and cancelled items do not count', () {
       final result = flags([
         _venue([
-          _event(1, start: '2026-12-11T08:00:00Z'), // over (8 + 3 h)
+          _event(1, start: _local(11, 8)), // over (8 + 3 h)
           _event(2)..['scheduleStatus'] = 'cancelled',
           _exhibition(3, endsOn: '2026-12-10'), // closed yesterday
         ]),
@@ -147,7 +165,7 @@ void main() {
 
       final running = flags([
         _venue([
-          _event(1, start: '2026-12-11T10:00:00Z'), // still running
+          _event(1, start: _local(11, 10)), // still running
           _exhibition(3, endsOn: '2026-12-11'), // closes today
         ]),
       ]);
@@ -180,6 +198,127 @@ void main() {
       expect(third, isEmpty);
       expect(programmeFlagMapsEqual(first, first), isTrue);
       expect(programmeFlagMapsEqual(first, second), isFalse);
+    });
+  });
+
+  group('only items that are going ahead count (status allowlist)', () {
+    Map<String, ProgrammeFlags> flags(List<Map<String, Object?>> items) =>
+        programmeFlagsByVenueMarker([_venue(items)], now: now);
+
+    test('scheduled and published count', () {
+      expect(flags([_event(1)..['scheduleStatus'] = 'scheduled']), isNotEmpty);
+      expect(flags([_event(1)..['scheduleStatus'] = 'published']), isNotEmpty);
+      expect(flags([_exhibition(2)..['scheduleStatus'] = 'Scheduled']),
+          isNotEmpty);
+    });
+
+    test('everything else does not, including a status nobody knows', () {
+      for (final status in const [
+        'cancelled',
+        'canceled',
+        'withdrawn',
+        'postponed',
+        'draft',
+        'archived',
+        'hidden',
+        'new_date_to_be_announced',
+        'date_to_be_announced',
+        'rescheduled',
+        'something-new',
+        '',
+      ]) {
+        expect(
+          flags([_event(1)..['scheduleStatus'] = status]),
+          isEmpty,
+          reason: 'event "$status"',
+        );
+        expect(
+          flags([_exhibition(2)..['scheduleStatus'] = status]),
+          isEmpty,
+          reason: 'exhibition "$status"',
+        );
+      }
+    });
+
+    test('an item without any status is unknown and does not count', () {
+      expect(flags([_event(1)..remove('scheduleStatus')]), isEmpty);
+      expect(flags([_exhibition(2)..remove('scheduleStatus')]), isEmpty);
+    });
+  });
+
+  group('a flag means happening now, in the device local time', () {
+    Map<String, ProgrammeFlags> flagsAt(
+      DateTime at,
+      List<Map<String, Object?>> items,
+    ) =>
+        programmeFlagsByVenueMarker([_venue(items)], now: at);
+
+    test('an exhibition that has not opened yet gives no flag', () {
+      final show = _exhibition(1, startsOn: '2026-12-12', endsOn: '2027-02-01');
+      expect(flagsAt(DateTime(2026, 12, 11, 23, 59), [show]), isEmpty);
+      expect(flagsAt(DateTime(2026, 12, 12), [show])[_venueMarkerId]?.key, 'x',
+          reason: 'it opens at the start of its first local day');
+    });
+
+    test('an exhibition on its last day still shows until local midnight', () {
+      final show = _exhibition(1, startsOn: '2026-11-01', endsOn: '2026-12-11');
+      expect(
+        flagsAt(DateTime(2026, 12, 11, 23, 59, 59), [show])[_venueMarkerId]
+            ?.key,
+        'x',
+      );
+      expect(flagsAt(DateTime(2026, 12, 12), [show]), isEmpty);
+    });
+
+    test('an event later today flags from the start of its day', () {
+      final evening = _event(1, start: _local(11, 20));
+      expect(
+          flagsAt(DateTime(2026, 12, 11, 0, 30), [evening])[_venueMarkerId]
+              ?.key,
+          'e');
+      expect(
+          flagsAt(DateTime(2026, 12, 11, 12), [evening])[_venueMarkerId]?.key,
+          'e');
+      // ...and ends with its assumed duration after the start (20:00 + 3 h).
+      expect(
+          flagsAt(DateTime(2026, 12, 11, 22, 59), [evening])[_venueMarkerId]
+              ?.key,
+          'e');
+      expect(flagsAt(DateTime(2026, 12, 11, 23), [evening]), isEmpty);
+    });
+
+    test('an event tomorrow gives no flag today', () {
+      final tomorrow = _event(1, start: _local(12, 19));
+      expect(flagsAt(DateTime(2026, 12, 11, 23, 59), [tomorrow]), isEmpty);
+      expect(flagsAt(DateTime(2026, 12, 12), [tomorrow])[_venueMarkerId]?.key,
+          'e');
+    });
+
+    test('an event with an end runs until that end', () {
+      final long = _event(1, start: _local(11, 9), end: _local(11, 22, 30));
+      expect(flagsAt(DateTime(2026, 12, 11, 22, 29), [long]), isNotEmpty);
+      expect(flagsAt(DateTime(2026, 12, 11, 22, 30), [long]), isEmpty);
+    });
+
+    test('the next boundary is the nearest start or end', () {
+      final venue = _venue([
+        _event(1, start: _local(11, 20)),
+        _exhibition(2, startsOn: '2026-12-12', endsOn: '2027-02-01'),
+        _event(3, start: _local(11, 8)), // over already
+        _event(4, start: _local(11, 15))..['scheduleStatus'] = 'cancelled',
+      ]);
+      // From noon: the 20:00 event is flagged from the start of the day (past),
+      // so what is next is its end at 23:00, before tomorrow's opening.
+      expect(nextProgrammeBoundary([venue], now: DateTime(2026, 12, 11, 12)),
+          DateTime(2026, 12, 11, 23));
+      expect(nextProgrammeBoundary([venue], now: DateTime(2026, 12, 11, 23)),
+          DateTime(2026, 12, 12));
+      expect(
+          nextProgrammeBoundary(
+            [_venue(const [])],
+            now: DateTime(2026, 12, 11, 12),
+          ),
+          isNull);
     });
   });
 
