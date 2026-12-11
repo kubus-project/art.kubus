@@ -4848,10 +4848,26 @@ class _MapScreenState extends State<MapScreen>
     if (_programmeVenues.isEmpty && venues.isEmpty) return;
     if (_mapUiStateCoordinator.value.contextSurface ==
         MapContextSurface.nearby) {
+      _programmeVenuesRebuilds += 1;
       _safeSetState(() => _programmeVenues = venues);
     } else {
       _programmeVenues = venues;
     }
+  }
+
+  int _programmeVenuesRebuilds = 0;
+
+  /// How often a programme read rebuilt the screen. For tests.
+  @visibleForTesting
+  int get debugProgrammeVenuesRebuildsForTest => _programmeVenuesRebuilds;
+
+  /// Opens the nearby panel as a user would. For tests.
+  @visibleForTesting
+  void debugOpenNearbyPanelForTest() {
+    _mapUiStateCoordinator.openSurface(
+      MapContextSurface.nearby,
+      intent: MapSurfaceTransitionIntent.suspendCurrent,
+    );
   }
 
   /// A venue read to use in place of the backend's, for tests.

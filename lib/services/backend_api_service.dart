@@ -10397,6 +10397,11 @@ class BackendApiService
   @visibleForTesting
   int get debugPublicVenueCeilingHits => _publicVenueCeilingHits;
 
+  /// What a viewport's span may exceed the route limits by before it counts as
+  /// world scale: a span that is exactly the limit on paper is often a few ulps
+  /// over it once computed.
+  static const double _publicVenueSpanTolerance = 1e-9;
+
   /// Reads the public programme venues inside one settled viewport, following
   /// the route's pages until it is exhausted or [publicVenueMaxPages] is hit.
   /// World scale views are deliberately rejected to prevent a global scan.
@@ -10425,8 +10430,10 @@ class BackendApiService
         bounds.east < -180 ||
         bounds.east > 180 ||
         longitudeSpan <= 0 ||
-        bounds.north - bounds.south > kPublicVenueMaxLatitudeSpan ||
-        longitudeSpan > kPublicVenueMaxLongitudeSpan) {
+        bounds.north - bounds.south >
+            kPublicVenueMaxLatitudeSpan + _publicVenueSpanTolerance ||
+        longitudeSpan >
+            kPublicVenueMaxLongitudeSpan + _publicVenueSpanTolerance) {
       return const [];
     }
     final venues = <PublicVenueProjection>[];

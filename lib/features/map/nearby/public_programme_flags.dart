@@ -106,16 +106,15 @@ bool _isHappening(PublicVenueItemProjection item, DateTime now) {
   if (!_hasCountableStatus(item)) return false;
   final window = _windowOf(item);
   if (window == null) return false;
-  final start = window.start;
   final end = window.end;
-  return (start == null || !now.isBefore(start)) &&
-      (end == null || now.isBefore(end));
+  return !now.isBefore(window.start) && (end == null || now.isBefore(end));
 }
 
 /// When [item] is happening: from [start] (inclusive) to [end] (exclusive),
-/// either of which is null when open. Null when nothing about its time is
-/// known, so it cannot be said to be happening.
-({DateTime? start, DateTime? end})? _windowOf(PublicVenueItemProjection item) {
+/// which is null when open. Null when no start is known: a programme item
+/// flags from its start, so one that does not say when it begins cannot be said
+/// to be happening (an end alone, months ahead, must not flag today).
+({DateTime start, DateTime? end})? _windowOf(PublicVenueItemProjection item) {
   DateTime? start;
   DateTime? end;
   if (item.type == 'exhibition') {
@@ -141,7 +140,7 @@ bool _isHappening(PublicVenueItemProjection item, DateTime now) {
     }
     end = item.endsAt ?? startsAt?.add(kProgrammeEventAssumedDuration);
   }
-  if (start == null && end == null) return null;
+  if (start == null) return null;
   return (start: start, end: end);
 }
 
