@@ -349,9 +349,9 @@ void main() {
         _event(2, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 12)),
       ]),
     ]);
-    expect(h.tracker.institutionProgrammeIds, {_uuid(1), _uuid(2)});
+    expect(h.tracker.institutionProgrammeIds.keys, {_uuid(1), _uuid(2)});
     await h.advance(const Duration(minutes: 61));
-    expect(h.tracker.institutionProgrammeIds, {_uuid(2)});
+    expect(h.tracker.institutionProgrammeIds.keys, {_uuid(2)});
     expect(h.changes, hasLength(2),
         reason: 'the first event\'s own marker is back, so the map redraws');
     h.tracker.dispose();

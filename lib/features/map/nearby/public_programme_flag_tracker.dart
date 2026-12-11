@@ -41,7 +41,7 @@ class ProgrammeFlagsTracker {
   final bool Function() _includeExhibitions;
 
   Map<String, ProgrammeFlags> _flags = const <String, ProgrammeFlags>{};
-  Set<String> _institutionProgrammeIds = const <String>{};
+  Map<String, String> _institutionProgrammeIds = const <String, String>{};
   DateTime? _lastReadAt;
   List<PublicVenueProjection> _venues = const <PublicVenueProjection>[];
   Timer? _clockTimer;
@@ -51,9 +51,10 @@ class ProgrammeFlagsTracker {
   /// The flags as of the last recompute.
   Map<String, ProgrammeFlags> get flags => _flags;
 
-  /// The ids of the programme items counted in [flags]: their own markers, if
-  /// any, are left off the map.
-  Set<String> get institutionProgrammeIds => _institutionProgrammeIds;
+  /// The ids of the programme items counted in [flags], each with the id of
+  /// the institution marker carrying its flag: their own markers, if any, are
+  /// left off the map.
+  Map<String, String> get institutionProgrammeIds => _institutionProgrammeIds;
 
   /// Whether the last successful read is older than [maxInterval] (or there has
   /// been none): what the flags say may have moved on without the map knowing.
@@ -134,8 +135,13 @@ class ProgrammeFlagsTracker {
     if (redraw) _onChanged(next);
   }
 
-  static bool _sameIds(Set<String> a, Set<String> b) =>
-      a.length == b.length && a.containsAll(b);
+  static bool _sameIds(Map<String, String> a, Map<String, String> b) {
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (b[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
 
   void _scheduleClock(DateTime now) {
     _clockTimer?.cancel();

@@ -647,11 +647,11 @@ void main() {
       ]);
       expect(
         programmeCountedItemIds([venue], now: now),
-        {_uuid(1), _uuid(3)},
+        {_uuid(1): _venueMarkerId, _uuid(3): _venueMarkerId},
       );
       expect(
         programmeCountedItemIds([venue], now: now, includeEvents: false),
-        {_uuid(3)},
+        {_uuid(3): _venueMarkerId},
       );
     });
 
@@ -681,6 +681,48 @@ void main() {
         'artwork-of-it',
       ]);
       expect(input, hasLength(6), reason: 'the loaded list is never edited');
+    });
+
+    test('a pinned programme marker stays: the open card does not close', () {
+      final venue = _venue([_event(1)]);
+      final ids = programmeCountedItemIds([venue], now: now);
+      final input = <ArtMarker>[
+        _marker(_venueMarkerId, ArtMarkerType.institution),
+        programmeMarker('event-marker', ArtMarkerType.event, _uuid(1)),
+      ];
+      final flags = programmeFlagsByVenueMarker([venue], now: now);
+      expect(
+        ProgrammeFlagDecorator()
+            .apply(input, flags, institutionProgrammeIds: ids)
+            .map((m) => m.id),
+        [_venueMarkerId],
+      );
+      expect(
+        ProgrammeFlagDecorator().apply(
+          input,
+          flags,
+          institutionProgrammeIds: ids,
+          keepIds: {'event-marker'},
+        ).map((m) => m.id),
+        [_venueMarkerId, 'event-marker'],
+      );
+    });
+
+    test('a programme marker stays when its institution marker is not loaded',
+        () {
+      final venue = _venue([_event(1)]);
+      final ids = programmeCountedItemIds([venue], now: now);
+      final input = <ArtMarker>[
+        _marker('other-institution', ArtMarkerType.institution),
+        programmeMarker('event-marker', ArtMarkerType.event, _uuid(1)),
+      ];
+      final result = ProgrammeFlagDecorator().apply(
+        input,
+        programmeFlagsByVenueMarker([venue], now: now),
+        institutionProgrammeIds: ids,
+      );
+      expect(result.map((m) => m.id), ['other-institution', 'event-marker'],
+          reason: 'with no flag to carry it the programme keeps its marker');
     });
 
     test('with no counted item every marker stays', () {

@@ -621,6 +621,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       // The failed reads have run out and the flags are gone: read again
       // without waiting for the camera to move.
       onExpired: _scheduleProgrammeVenueLoad,
+      now: () => debugProgrammeClockForTest?.call() ?? DateTime.now(),
     );
     _programmeViewportLoader = PublicProgrammeViewportLoader(
       fetch: (bounds, read) =>
@@ -1788,6 +1789,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     GeoBounds bounds,
     ProgrammeReadControl read,
   )? debugProgrammeFetchForTest;
+
+  /// The clock the programme flags read, in place of the real one, for tests.
+  @visibleForTesting
+  DateTime Function()? debugProgrammeClockForTest;
 
   /// A viewport to report in place of the platform map's, for tests.
   @visibleForTesting
@@ -5489,6 +5494,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         _artMarkers,
         _programmeFlags,
         institutionProgrammeIds: _programmeFlagsTracker.institutionProgrammeIds,
+        keepIds: pinnedIds,
       ),
       context: KubusMapFilterContext(
         state: _filterState,
