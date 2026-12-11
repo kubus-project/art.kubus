@@ -804,7 +804,7 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get communityPostCategoryArtDrop => 'Novo delo';
+  String get communityPostCategoryArtDrop => 'Umetnina';
 
   @override
   String get communityPostCategoryArDrop => 'V AR';
@@ -10474,7 +10474,9 @@ class AppLocalizationsSl extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count novih objav',
-      one: '1 novo objavo',
+      few: '$count nove objave',
+      two: '$count novi objavi',
+      one: '$count novo objavo',
     );
     return 'Pokaži $_temp0';
   }
@@ -10759,7 +10761,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get communityComposerCategoryArtDropDescription =>
-      'Deli novo umetnino ali zbirko';
+      'Deli umetnino s skupnostjo';
 
   @override
   String get communityComposerCategoryArtReviewLabel => 'Ocena umetnine';

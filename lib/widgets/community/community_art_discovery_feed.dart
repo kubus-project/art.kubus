@@ -94,9 +94,11 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
           child: Center(
             child: Text(
               l10n.commonNoResultsFound,
-              style: KubusTypography.textTheme.bodyMedium?.copyWith(
-                color: KubusColorRoles.of(context).foregroundMuted,
-              ),
+              style: flat
+                  ? _flatMetaStyle(context)
+                  : KubusTypography.textTheme.bodyMedium?.copyWith(
+                      color: KubusColorRoles.of(context).foregroundMuted,
+                    ),
             ),
           ),
         )
@@ -209,9 +211,11 @@ class _DiscoveryHeader extends StatelessWidget {
           location == null
               ? subtitle
               : '$subtitle · ${l10n.communityArtDiscoveryWithin(l10n.commonDistanceKm(provider.radiusKm.round().toString()))}',
-          style: KubusTypography.textTheme.bodySmall?.copyWith(
-            color: roles.foregroundMuted,
-          ),
+          style: flat
+              ? _flatMetaStyle(context)
+              : KubusTypography.textTheme.bodySmall?.copyWith(
+                  color: roles.foregroundMuted,
+                ),
         ),
         if (!usingDevice) ...[
           const SizedBox(height: KubusSpacing.sm),
@@ -286,12 +290,7 @@ class _ReasonLabel extends StatelessWidget {
           text,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: KubusTypography.content(
-            fontSize: 13,
-            fontWeight: FontWeight.w400,
-            height: 1.3,
-            color: roles.foregroundMuted,
-          ),
+          style: _flatMetaStyle(context),
         ),
       );
     }
@@ -422,9 +421,11 @@ class _ArtworkCard extends StatelessWidget {
                 artwork.artist,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: KubusTypography.textTheme.bodySmall?.copyWith(
-                  color: roles.foregroundMuted,
-                ),
+                style: flat
+                    ? _flatMetaStyle(context)
+                    : KubusTypography.textTheme.bodySmall?.copyWith(
+                        color: roles.foregroundMuted,
+                      ),
               ),
             ],
           ],
@@ -498,9 +499,11 @@ class _ExhibitionCard extends StatelessWidget {
                 meta,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: KubusTypography.textTheme.bodySmall?.copyWith(
-                  color: roles.foregroundMuted,
-                ),
+                style: flat
+                    ? _flatMetaStyle(context)
+                    : KubusTypography.textTheme.bodySmall?.copyWith(
+                        color: roles.foregroundMuted,
+                      ),
               ),
             ],
           ],
@@ -553,7 +556,10 @@ class _FlatLink extends StatelessWidget {
       minimumSize: const Size(48, 48),
       padding: const EdgeInsets.only(right: KubusSpacing.md),
       shape: const RoundedRectangleBorder(),
-      textStyle: KubusTypography.textTheme.labelLarge,
+      textStyle: KubusTypography.content(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+      ),
     );
     return icon == null
         ? TextButton(onPressed: onPressed, style: style, child: Text(label))
@@ -565,3 +571,12 @@ class _FlatLink extends StatelessWidget {
           );
   }
 }
+
+/// The phone Feed's small text: no text below 15 px (contract 4.2), the muted
+/// role, as the flat post's meta lines.
+TextStyle _flatMetaStyle(BuildContext context) => KubusTypography.content(
+      fontSize: 15,
+      fontWeight: FontWeight.w400,
+      height: 1.45,
+      color: KubusColorRoles.of(context).foregroundMuted,
+    );

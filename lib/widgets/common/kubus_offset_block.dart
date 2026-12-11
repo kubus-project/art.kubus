@@ -33,6 +33,10 @@ class KubusOffsetBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     return Stack(
       clipBehavior: Clip.none,
+      // The object gets the constraints the block's parent gives, unchanged:
+      // a tight width stays tight, so a short child (a one-line hint in the
+      // search panel) still fills it and the block keeps the object's size.
+      fit: StackFit.passthrough,
       children: [
         Positioned(
           left: extent,

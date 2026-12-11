@@ -37,7 +37,13 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       commentsExpanded: commentsExpanded,
       mediaBeforeCaption: true,
       inlineComments: commentsExpanded ? _buildInlineComments(post) : null,
-      pinnedSurfaceName: _desktopPinnedSurfaceName,
+      // The screen names its own sections, so the note does not depend on
+      // where the screen is hosted (the card's desktop-shell default uses the
+      // same words).
+      pinnedSurfaceName: (surfaceId) => desktopCommunityPinnedSurfaceName(
+        AppLocalizations.of(context)!,
+        surfaceId,
+      ),
     );
   }
 
@@ -1486,15 +1492,4 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       },
     );
   }
-
-  /// The desktop section a post is pinned to, by the backend's surface id, in
-  /// this screen's own words ("Pinned: Discover"); null for an id without a
-  /// desktop section. The screen names its own sections, so this does not
-  /// depend on where it is hosted (the card's desktop-shell default uses the
-  /// same words).
-  String? _desktopPinnedSurfaceName(String surfaceId) =>
-      desktopCommunityPinnedSurfaceName(
-        AppLocalizations.of(context)!,
-        surfaceId,
-      );
 }

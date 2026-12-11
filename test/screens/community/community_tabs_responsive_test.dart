@@ -5,6 +5,7 @@ import 'package:art_kubus/community/art_discovery.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/models/community_group.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -32,13 +33,18 @@ import 'package:art_kubus/widgets/app_loading.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
+import 'package:art_kubus/widgets/community/community_art_discovery_feed.dart';
 import 'package:art_kubus/widgets/community/community_feed_header.dart';
+import 'package:art_kubus/widgets/community/community_group_card.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
+import 'package:art_kubus/widgets/search/kubus_general_search.dart';
 import 'package:art_kubus/widgets/search/kubus_search_bar.dart';
+import 'package:art_kubus/widgets/search/kubus_search_result.dart';
 import 'package:art_kubus/widgets/notifications/kubus_notifications_sheet.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -999,6 +1005,21 @@ void main() {
             timestamp: now.subtract(const Duration(hours: 1)),
             tags: const ['river'],
           ),
+          CommunityPost(
+            id: 'post-art-group',
+            authorIdentityData: ProfileIdentityData.fromCompactAuthor({
+              'displayName': 'Bor Slikar',
+              'username': 'bor',
+              'walletAddress': 'w-bor',
+            }, fallbackLabel: 'x'),
+            content: 'A wall the group found.',
+            timestamp: now.subtract(const Duration(hours: 2)),
+            group: const CommunityGroupReference(
+              id: 'g-river',
+              name: 'River walkers',
+            ),
+            location: const CommunityLocation(name: 'Cukrarna'),
+          ),
         ],
         artworks: () async => const <Artwork>[],
         exhibitions: (location, radius) async => const <Exhibition>[],
@@ -1054,18 +1075,56 @@ void main() {
         ),
         findsOneWidget,
       );
-      // The functions of the old card: both links, share, the tag.
+      // The functions of the old card: both links, share, the tag. Group is
+      // there only on the post in a group: a post without one has no dead
+      // link.
       final viewPost = find.text(l10n.communityViewPostButton);
-      expect(viewPost, findsOneWidget);
-      expect(find.text(l10n.commonGroup), findsOneWidget);
+      expect(viewPost, findsNWidgets(2));
+      final groupLink = find.text(l10n.commonGroup);
+      expect(groupLink, findsOneWidget);
+      final riverPost = find.byKey(const ValueKey<String>('art_post_post-art'));
+      final groupPost =
+          find.byKey(const ValueKey<String>('art_post_post-art-group'));
+      expect(
+          find.descendant(of: groupPost, matching: groupLink), findsOneWidget);
+      expect(find.descendant(of: riverPost, matching: groupLink), findsNothing,
+          reason: 'a post without a group shows no Group link');
+      expect(
+          find.descendant(
+              of: riverPost, matching: find.text(l10n.communityViewPostButton)),
+          findsOneWidget);
       expect(find.byTooltip(l10n.commonShare), findsWidgets);
       expect(
           tester
               .getSize(find
-                  .ancestor(of: viewPost, matching: find.byType(TextButton))
+                  .ancestor(
+                      of: viewPost.first, matching: find.byType(TextButton))
                   .first)
               .height,
           greaterThanOrEqualTo(48));
+      // No text below 15 px (contract 4.2), and the links in the active role
+      // as the Feed's own links.
+      final roles =
+          KubusColorRoles.of(tester.element(find.byType(CommunityScreen)));
+      _expectTextAtLeast15(tester, find.byType(CommunityArtDiscoveryFeed));
+      for (final link in <Finder>[viewPost.first, groupLink]) {
+        expect(
+            tester
+                .widget<TextButton>(find
+                    .ancestor(of: link, matching: find.byType(TextButton))
+                    .first)
+                .style!
+                .foregroundColor!
+                .resolve(<WidgetState>{}),
+            roles.active);
+      }
+      // The place icon of a post is the muted role, not the accent.
+      expect(
+          tester
+              .widget<Icon>(find.descendant(
+                  of: groupPost, matching: find.byIcon(Icons.place)))
+              .color,
+          roles.foregroundMuted);
       // The tag filters the Feed through the visible search field.
       await tester.tap(find.text('#river'));
       await tester.pump(const Duration(milliseconds: 300));
@@ -1077,7 +1136,7 @@ void main() {
       final handler = FlutterError.onError;
       FlutterError.onError = (_) {};
       final before = observer.pushes;
-      await tester.tap(viewPost);
+      await tester.tap(viewPost.first);
       await tester.pump(const Duration(milliseconds: 200));
       FlutterError.onError = handler;
       expect(observer.pushes, greaterThan(before));
@@ -1241,11 +1300,28 @@ void main() {
       final input = find.descendant(of: bar, matching: find.byType(TextField));
       expect(tester.widget<TextField>(input).cursorColor, roles.focus);
 
-      // Typing opens the results: the family's floating sheet under the flat
-      // field, square, with no hairline, standing on the 6/6 offset block.
-      await tester.enterText(input, 'mu');
+      // One letter shows the hint: the panel is still as wide as the field,
+      // and the block stands at the panel's own size, not past its edge.
+      await tester.enterText(input, 'm');
       await tester.pump(const Duration(milliseconds: 300));
       final panel = find.byKey(const ValueKey<String>('search_results_panel'));
+      expect(panel, findsOneWidget);
+      // The field's own target, which the panel follows and whose width it
+      // reports (the text editor inside holds a narrower one of its own).
+      final fieldTarget = find
+          .ancestor(of: bar, matching: find.byType(CompositedTransformTarget))
+          .first;
+      final hintBlock =
+          find.byKey(const ValueKey<String>('search_results_offset_block'));
+      expect(tester.getSize(panel).width, tester.getSize(fieldTarget).width,
+          reason: 'a short hint must not shrink the panel');
+      expect(tester.getSize(hintBlock), tester.getSize(panel));
+      _expectTextAtLeast15(tester, panel);
+
+      // Typing on opens the results: the family's floating sheet under the
+      // flat field, square, with no hairline, standing on the 6/6 offset block.
+      await tester.enterText(input, 'mu');
+      await tester.pump(const Duration(milliseconds: 300));
       expect(panel, findsOneWidget);
       final panelShape = tester.widget<Material>(panel).shape;
       expect(panelShape, isA<RoundedRectangleBorder>());
@@ -1300,6 +1376,250 @@ void main() {
       expect(groupField.decoration!.filled, isFalse);
       expect(groupField.cursorColor, roles.focus,
           reason: 'the same cursor as the Feed search and the comment field');
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'on a wide phone Feed the one-letter hint keeps the panel at the '
+        "field's width, the block at the panel's size", (tester) async {
+      // At 820 px the field is wider than the hint line, so a panel that
+      // shrank to its text would show here (at 390 px the hint wraps and
+      // fills the field either way).
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(820, 1000),
+        backend: _FakeBackend(const []),
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.byTooltip(l10n.commonSearch));
+      await tester.pump(const Duration(milliseconds: 300));
+      final bar = find.descendant(
+          of: find.byType(CommunityFeedHeader),
+          matching: find.byType(KubusSearchBar));
+      await tester.enterText(
+          find.descendant(of: bar, matching: find.byType(TextField)), 'm');
+      await tester.pump(const Duration(milliseconds: 300));
+      final panel = find.byKey(const ValueKey<String>('search_results_panel'));
+      expect(panel, findsOneWidget);
+      final fieldTarget = find
+          .ancestor(of: bar, matching: find.byType(CompositedTransformTarget))
+          .first;
+      final fieldWidth = tester.getSize(fieldTarget).width;
+      expect(fieldWidth, greaterThan(500));
+      expect(tester.getSize(panel).width, fieldWidth,
+          reason: 'a short hint must not shrink the panel');
+      final block =
+          find.byKey(const ValueKey<String>('search_results_offset_block'));
+      expect(tester.getSize(block), tester.getSize(panel));
+      expect(tester.getTopLeft(block) - tester.getTopLeft(panel),
+          const Offset(6, 6));
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'the Feed search results are flat rows: content headings with no '
+        'rule, a square avatar, a square tile with no border, no text below '
+        '15 px', (tester) async {
+      final backend = _FakeBackend(const [])
+        ..suggestions = <Map<String, dynamic>>[
+          <String, dynamic>{
+            'type': 'profile',
+            'label': 'Mura Kos',
+            'id': 'wallet-mura',
+            'walletAddress': 'wallet-mura',
+          },
+          <String, dynamic>{
+            'type': 'artwork',
+            'label': 'Mural by the river',
+            'id': 'art-mural',
+          },
+        ];
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: backend,
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.byTooltip(l10n.commonSearch));
+      await tester.pump(const Duration(milliseconds: 300));
+      final input = find.descendant(
+          of: find.byType(CommunityFeedHeader),
+          matching: find.byType(TextField));
+      await tester.enterText(input, 'mu');
+      final panel = find.byKey(const ValueKey<String>('search_results_panel'));
+      await _letFeedLoadUntil(
+          tester,
+          () => find
+              .descendant(of: panel, matching: find.text('Mura Kos'))
+              .evaluate()
+              .isNotEmpty);
+      expect(find.descendant(of: panel, matching: find.text('Mura Kos')),
+          findsOneWidget);
+      expect(
+          find.descendant(of: panel, matching: find.text('Mural by the river')),
+          findsOneWidget);
+
+      // Headings are content type in sentence case, in the ink role; no
+      // Space Mono caption, no upper case, no rule between the groups.
+      final roles = KubusColorRoles.of(tester.element(panel));
+      for (final label in <String>[
+        l10n.communitySearchTypeArtworks,
+        l10n.communitySearchTypeProfiles,
+      ]) {
+        final heading = find.descendant(of: panel, matching: find.text(label));
+        expect(heading, findsOneWidget, reason: label);
+        final style = tester.widget<Text>(heading).style!;
+        expect(style.fontFamily, isNot(KubusTypography.structuralFamily));
+        expect(style.fontFamily, KubusTypography.contentFamily);
+        expect(style.color, roles.foreground);
+      }
+      expect(
+          find.descendant(
+              of: panel,
+              matching:
+                  find.text(l10n.communitySearchTypeProfiles.toUpperCase())),
+          findsNothing);
+      for (final container in tester.widgetList<Container>(
+          find.descendant(of: panel, matching: find.byType(Container)))) {
+        final decoration = container.decoration;
+        if (decoration is! BoxDecoration) continue;
+        expect(decoration.border, isNull, reason: 'no rule or hairline');
+        expect(decoration.borderRadius ?? BorderRadius.zero, BorderRadius.zero,
+            reason: 'square');
+      }
+
+      // The profile's avatar is a square; the artwork's tile is a square
+      // with no border.
+      final leadings = find.descendant(
+          of: panel, matching: find.byType(KubusSearchResultLeading));
+      // The two served results, and any app screen whose name matches.
+      expect(leadings, findsAtLeastNWidgets(2));
+      for (final leading
+          in tester.widgetList<KubusSearchResultLeading>(leadings)) {
+        expect(leading.flat, isTrue);
+      }
+      final avatar = find.descendant(
+          of: panel, matching: find.byType(KubusIdentityAvatar));
+      expect(avatar, findsOneWidget);
+      _expectSquareAvatar(tester, avatar);
+      final artworkLeading = find.byWidgetPredicate((w) =>
+          w is KubusSearchResultLeading &&
+          w.result.kind == KubusSearchResultKind.artwork);
+      final tile = tester.widget<Container>(find
+          .descendant(of: artworkLeading, matching: find.byType(Container))
+          .first);
+      final tileDecoration = tile.decoration! as BoxDecoration;
+      expect(tileDecoration.borderRadius, isNull);
+      expect(tileDecoration.border, isNull);
+
+      _expectTextAtLeast15(tester, panel);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'the Groups section is content type at 15 px or more in the colour '
+        'roles, with its links in the active role', (tester) async {
+      final backend = _FakeBackend(const [])
+        ..groups = <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'g-river',
+            'name': 'River walkers',
+            'description': 'We walk the river and look at the walls.',
+            'isPublic': true,
+            'ownerWallet': '',
+            'memberCount': 4,
+            'isMember': false,
+            'isOwner': false,
+            'latestPost': <String, dynamic>{
+              'id': 'gp-1',
+              'content': 'A new mural under the bridge.',
+              'createdAt': DateTime.now()
+                  .subtract(const Duration(hours: 3))
+                  .toUtc()
+                  .toIso8601String(),
+            },
+          },
+        ];
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 1500),
+        backend: backend,
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await _letFeedLoadUntil(
+          tester, () => find.byType(CommunityGroupCard).evaluate().isNotEmpty);
+      await _settleTabs(tester);
+      final roles =
+          KubusColorRoles.of(tester.element(find.byType(CommunityScreen)));
+
+      // The directory head: the colour roles, no scheme colour with an alpha.
+      final header =
+          find.byKey(const ValueKey<String>('group_directory_header'));
+      expect(header, findsOneWidget);
+      expect(
+          tester
+              .widget<Icon>(find.descendant(
+                  of: header, matching: find.byIcon(Icons.groups_2_outlined)))
+              .color,
+          roles.foreground);
+      expect(
+          tester
+              .widget<Text>(find.descendant(
+                  of: header,
+                  matching: find.text(l10n.communityGroupsDirectoryTitle)))
+              .style!
+              .color,
+          roles.foreground);
+      expect(
+          tester
+              .widget<Text>(find.descendant(
+                  of: header,
+                  matching:
+                      find.text(l10n.communityGroupsDirectoryDescription)))
+              .style!
+              .color,
+          roles.foregroundMuted);
+      _expectTextAtLeast15(tester, header);
+
+      // The group: every line at 15 px or more; the links in the active role.
+      final card = find.byType(CommunityGroupCard);
+      expect(card, findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('River walkers')),
+          findsOneWidget);
+      expect(
+          find.descendant(
+              of: card, matching: find.text('A new mural under the bridge.')),
+          findsOneWidget);
+      _expectTextAtLeast15(tester, card);
+      for (final label in <String>[
+        l10n.commonJoin,
+        l10n.communityOpenGroupFeedButton,
+      ]) {
+        final link = find.ancestor(
+          of: find.descendant(of: card, matching: find.text(label)),
+          matching: find.byType(TextButton),
+        );
+        expect(link, findsOneWidget, reason: label);
+        expect(
+            tester
+                .widget<TextButton>(link)
+                .style!
+                .foregroundColor!
+                .resolve(<WidgetState>{}),
+            roles.active,
+            reason: label);
+      }
+      expect(errors, isEmpty);
       await _closeFeed(tester);
     });
 
@@ -1581,8 +1901,10 @@ void main() {
         expect(find.byType(CommunityFeedHeader), findsNothing);
         // Known, not caused by the phone Feed: the desktop layout overflows
         // by 8-42 px in four rows at exactly 900 px (its own, untouched
-        // files). This is the exact set; a fifth error, or one anywhere else,
+        // rows). This is the exact set; a fifth error, or one anywhere else,
         // fails, and so does fixing one of the four (update the list then).
+        // The p3 row is the same Row as before; the inlined pinned-name
+        // wiring above it moved it from line 1295 to 1301.
         final where = [
           for (final e in errors)
             RegExp(r'desktop_community_screen_p\d\.dart:\d+')
@@ -1595,7 +1917,7 @@ void main() {
           width == 900
               ? [
                   'desktop_community_screen_p2.dart:225',
-                  'desktop_community_screen_p3.dart:1295',
+                  'desktop_community_screen_p3.dart:1301',
                   'desktop_community_screen_p5.dart:1084',
                   'desktop_community_screen_p5.dart:868',
                 ]
@@ -1617,6 +1939,10 @@ void main() {
         phoneNote: 'Pripeto: Zate',
       ),
     ]) {
+      // These assert the screen's own wiring (`pinnedSurfaceName` on the
+      // desktop Community card) only: the harness has no `DesktopShellScope`,
+      // so the card's shell default is off here and cannot hide a missing
+      // wiring. The shell default has its own test in the card's file.
       testWidgets(
           'a post pinned to discover names the desktop tab '
           '(${entry.locale.languageCode})', (tester) async {
@@ -1681,6 +2007,12 @@ class _FakeBackend {
   /// When set, the comments route of every post answers these.
   List<Map<String, dynamic>>? comments;
 
+  /// When set, the search suggestions route answers these.
+  List<Map<String, dynamic>>? suggestions;
+
+  /// When set, the groups route answers these.
+  List<Map<String, dynamic>>? groups;
+
   Future<http.Response> handle(http.Request request) async {
     if (request.method != 'GET') {
       writes.add('${request.method} ${request.url.path}');
@@ -1697,6 +2029,20 @@ class _FakeBackend {
       if (failPosts) return http.Response('{"success":false}', 500);
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': posts}),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    if (suggestions != null && request.url.path == '/api/search/suggestions') {
+      return http.Response(
+        jsonEncode(<String, dynamic>{'success': true, 'data': suggestions}),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    if (groups != null && request.url.path == '/api/groups') {
+      return http.Response(
+        jsonEncode(<String, dynamic>{'success': true, 'data': groups}),
         200,
         headers: const {'content-type': 'application/json'},
       );
@@ -1897,6 +2243,36 @@ void _expectSquareAvatar(WidgetTester tester, Finder avatar) {
       find.descendant(of: avatar, matching: find.byType(ClipRRect)))) {
     expect(clip.borderRadius, BorderRadius.zero);
   }
+}
+
+/// Contract 4.2: no text below 15 px. Every paragraph of text under [scope]
+/// (icons aside: their glyph is a paragraph too) has a base size of 15 or
+/// more, its spans included.
+void _expectTextAtLeast15(WidgetTester tester, Finder scope) {
+  final paragraphs =
+      find.descendant(of: scope, matching: find.byType(RichText));
+  var checked = 0;
+  for (final element in paragraphs.evaluate()) {
+    // An icon's glyph and an avatar's initials are pictures, not reading text.
+    if (element.findAncestorWidgetOfExactType<Icon>() != null ||
+        element.findAncestorWidgetOfExactType<AvatarWidget>() != null) {
+      continue;
+    }
+    final paragraph = element.renderObject! as RenderParagraph;
+    final root = paragraph.text;
+    expect(root.style?.fontSize, isNotNull,
+        reason: 'no size on "${root.toPlainText()}"');
+    root.visitChildren((span) {
+      final size = span.style?.fontSize;
+      if (size != null) {
+        expect(size, greaterThanOrEqualTo(15),
+            reason: '"${root.toPlainText()}" is $size px');
+      }
+      return true;
+    });
+    checked++;
+  }
+  expect(checked, greaterThan(0), reason: 'no text found under $scope');
 }
 
 /// Controls are square (contract 7.6): the icon button's ink is a square, not

@@ -149,12 +149,20 @@ void main() {
           of: find.text('Light study'), matching: find.byType(InkWell)),
       findsOneWidget,
     );
-    // The reason is a plain content line: no icon, no Space Mono.
+    // The reason is a plain content line: no icon, no Space Mono, at 15 px
+    // like every line of the flat feed (contract 4.2: no text below 15 px).
     final reasons = tester.widgetList<Text>(find.byWidgetPredicate(
-        (w) => w is Text && (w.style?.fontSize == 13) && w.maxLines == 1));
+        (w) => w is Text && (w.style?.fontSize == 15) && w.maxLines == 1));
     expect(reasons, isNotEmpty);
     for (final reason in reasons) {
       expect(reason.style?.fontFamily ?? '', isNot(contains('Mono')));
+    }
+    for (final text in tester.widgetList<Text>(find.descendant(
+        of: find.byType(CommunityArtDiscoveryFeed),
+        matching: find.byType(Text)))) {
+      final size = text.style?.fontSize;
+      if (size == null) continue;
+      expect(size, greaterThanOrEqualTo(15), reason: '"${text.data}"');
     }
     expect(tester.takeException(), isNull);
   });

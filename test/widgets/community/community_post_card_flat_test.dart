@@ -859,6 +859,8 @@ void main() {
             .whereType<String>()
             .toList();
         for (final known in <String>[
+          'Artwork',
+          'Umetnina',
           'New work',
           'Novo delo',
           'In AR',
@@ -884,11 +886,13 @@ void main() {
           'the post kind is a localised noun in sentence case; an unknown '
           'kind shows nothing', (tester) async {
         // Plain words, the same meaning in both languages: no "drop" jargon.
+        // The same noun as the composer's picker ("Share artwork" /
+        // "Deli umetnino"), which sets this kind too.
         await _pump(tester, _post(category: 'art_drop'));
-        expect(categoryLine(tester), 'New work');
+        expect(categoryLine(tester), 'Artwork');
         await _pump(tester, _post(category: 'art_drop'),
             locale: const Locale('sl'));
-        expect(categoryLine(tester), 'Novo delo');
+        expect(categoryLine(tester), 'Umetnina');
         await _pump(tester, _post(category: 'ar_drop'));
         expect(categoryLine(tester), 'In AR');
         await _pump(tester, _post(category: 'ar_drop'),
