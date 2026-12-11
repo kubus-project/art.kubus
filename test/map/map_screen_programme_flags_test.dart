@@ -171,15 +171,17 @@ void main() {
       _venueMarkerId: '',
     });
 
-    // One failed read keeps the flags, a second in a row clears them.
+    // A failed read keeps the flags, and so does a second one in a row (the
+    // loader's own retry); only the cycle running out clears them.
     state.debugApplyProgrammeVenuesForTest(<PublicVenueProjection>[
       _venue([_event(1)]),
     ]);
     state.debugRecordProgrammeFailureForTest();
+    state.debugRecordProgrammeFailureForTest();
     expect(state.debugMarkerFlagKeysForTest, <String, String>{
       _venueMarkerId: 'e',
     });
-    state.debugRecordProgrammeFailureForTest();
+    await tester.pump(const Duration(minutes: 5, seconds: 1));
     expect(state.debugMarkerFlagKeysForTest, <String, String>{
       _venueMarkerId: '',
     });
@@ -247,7 +249,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(requested, hasLength(2), reason: 'the area is already covered');
 
-    // Two failed reads in a row clear the flags; one does not.
+    // Failed reads keep the flags for one cycle after the first, however many
+    // follow; then they go.
     failing = true;
     state.debugVisibleBoundsForTest = farther;
     state.debugHandleCameraIdleForTest();
@@ -260,9 +263,19 @@ void main() {
     state.debugHandleCameraIdleForTest();
     await tester.pump(const Duration(milliseconds: 500));
     expect(requested, hasLength(4));
-    expect(state.debugMarkerFlagKeysForTest, <String, String>{
-      _venueMarkerId: '',
-    });
+    expect(
+        state.debugMarkerFlagKeysForTest,
+        <String, String>{
+          _venueMarkerId: 'e',
+        },
+        reason: 'a second failure does not blank the map');
+    await tester.pump(const Duration(minutes: 5));
+    expect(
+        state.debugMarkerFlagKeysForTest,
+        <String, String>{
+          _venueMarkerId: '',
+        },
+        reason: 'one cycle after the first failure');
 
     // A good read flags again, and a read still waiting when the screen goes
     // leaves no timer behind (the framework fails the test on one).
@@ -313,6 +326,50 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(reads, 2, reason: 'the camera never moved, the read came back');
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: 'e',
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
+  // Zooming in from a view the read refuses (wider than its limits) must still
+  // read the place zoomed in to.
+  Future<void> verifyWideThenCity(
+    WidgetTester tester, {
+    required Widget mapScreen,
+    required Type screenType,
+    required Size size,
+  }) async {
+    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    final dynamic state = tester.state(find.byType(screenType));
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[_venueMarker]);
+    final requested = <GeoBounds>[];
+    state.debugProgrammeFetchForTest =
+        (GeoBounds bounds, ProgrammeReadControl read) async {
+      requested.add(bounds);
+      return <PublicVenueProjection>[
+        _venue([_event(1)]),
+      ];
+    };
+
+    state.debugVisibleBoundsForTest =
+        const GeoBounds(south: 35, west: -10, north: 60, east: 30);
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(requested, isEmpty, reason: 'the read would be refused: no request');
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: '',
+    });
+
+    state.debugVisibleBoundsForTest = viewport;
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(requested, hasLength(1),
+        reason: 'the city inside the wide view is read');
     expect(state.debugMarkerFlagKeysForTest, <String, String>{
       _venueMarkerId: 'e',
     });
@@ -449,6 +506,32 @@ void main() {
     tester.view.physicalSize = const Size(1280, 900);
     addTearDown(tester.view.resetPhysicalSize);
     await verifyReadPath(
+      tester,
+      mapScreen: desktopScreen,
+      screenType: DesktopMapScreen,
+      size: const Size(1280, 900),
+    );
+  });
+
+  testWidgets('mobile: zooming in from a view too wide to read reads',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyWideThenCity(
+      tester,
+      mapScreen: mobileScreen,
+      screenType: MapScreen,
+      size: const Size(420, 820),
+    );
+  });
+
+  testWidgets('desktop: zooming in from a view too wide to read reads',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyWideThenCity(
       tester,
       mapScreen: desktopScreen,
       screenType: DesktopMapScreen,

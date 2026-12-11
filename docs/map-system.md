@@ -123,33 +123,34 @@ return navigation must not restart an unrelated entrance animation.
 ### Programme flags
 
 The settled viewport's public venue read (`/api/public-map/venues`) shows an
-institution's events and exhibitions as flags on its own marker, not as markers of
-their own. A flag means "happening now", in the device's local time:
+institution's events and exhibitions as flags on its own marker, not as markers of their
+own. A flag means "happening now", in the device's local time:
 `public_programme_flags.dart` counts an exhibition from the start of its first local day
 (`startsOn`) to the end of its last (`endsOn`), and an event from the start of the local
 day it begins on until its end (`endsAt`, else its start plus three hours). A programme
-that has not started, is over, or says no start at all (an end alone) gives no flag. Only items whose `scheduleStatus` is
-`scheduled` or `published` count (an allowlist; cancelled, withdrawn, postponed, draft,
-archived, unknown and missing statuses do not). One small flag in the exhibition colour
-when there is an exhibition, one in the event colour when there is an event, exhibition
-first, drawn by `ArtMarkerCubeIconRenderer` as a pole and a flat slanted pennant above
-the badge (the exhibition pennant is swallow-tailed, the event pennant cut straight, so
-the type is not told by colour alone; no gradient or shadow; the image gains
-transparent headroom on top, the body keeps its place). The flag state is part of every badge icon id and of the renderer's
-cache key, so a venue that gains or loses programme redraws and no stale icon is reused;
-the sync engine rebuilds every feature from the marker list on each pass and writes the
-source when the payload (which carries the icon id) differs, so a flag-only change
-re-renders the marker. The flags reach the badge in `ArtMarker.programmeFlags`, a field that
+that has not started, is over, or says no start at all (an end alone) gives no flag.
+Only items whose `scheduleStatus` is `scheduled` or `published` count (an allowlist;
+cancelled, withdrawn, postponed, draft, archived, unknown and missing statuses do not).
+One small flag in the exhibition colour when there is an exhibition, one in the event
+colour when there is an event, exhibition first, drawn by `ArtMarkerCubeIconRenderer` as
+a pole and a flat slanted pennant above the badge (the exhibition pennant is
+swallow-tailed, the event pennant cut straight, so the type is not told by colour alone;
+no gradient or shadow; the image gains transparent headroom on top, the body keeps its
+place). The flag state is part of every badge icon id and of the renderer's cache key,
+so a venue that gains or loses programme redraws and no stale icon is reused; the sync
+engine rebuilds every feature from the marker list on each pass and writes the source
+when the payload (which carries the icon id) differs, so a flag-only change re-renders
+the marker. The flags reach the badge in `ArtMarker.programmeFlags`, a field that
 `ArtMarker.fromMap`/`toMap` never read or write (a payload cannot claim a programme
-through its metadata), set by `ProgrammeFlagDecorator` in the screen's
-visible-marker computation; the loaded marker list is not touched, so a viewport refresh
-can never lose or double a flag, and no marker, source or renderer is added. The marker
-stays at the true venue coordinates; selection, the programme control (whose accessible
-name says "On now: ..." with the counts of what the flags stand for, else what the
-programme holds) and `handleProgrammeTap` are unchanged. The far dot stays plain.
-Events and exhibitions that are not at an institution are ordinary event and exhibition
-markers (coral and violet: `KubusColorRoles.exhibition`, #673ab7 light and #b39ddb dark,
-kept apart from the street-art amber and the achievement gold).
+through its metadata), set by `ProgrammeFlagDecorator` in the screen's visible-marker
+computation; the loaded marker list is not touched, so a viewport refresh can never lose
+or double a flag, and no marker, source or renderer is added. The marker stays at the
+true venue coordinates; selection, the programme control (whose accessible name says "On
+now: ..." with the counts of what the flags stand for, else what the programme holds)
+and `handleProgrammeTap` are unchanged. The far dot stays plain. Events and exhibitions
+that are not at an institution are ordinary event and exhibition markers (coral and
+violet: `KubusColorRoles.exhibition`, #673ab7 light and #b39ddb dark, kept apart from
+the street-art amber and the achievement gold).
 
 How the read is made cheap and the flags kept true:
 
@@ -158,10 +159,13 @@ How the read is made cheap and the flags kept true:
   search or deep link lands somewhere new and needs its flags. A request that a newer
   one has replaced is dropped before it is sent, and a paged fetch stops between pages
   (`ProgrammeReadControl.isSuperseded`, bound to the request, not to its area).
-- The read covers the viewport plus 35 percent on each side (held to the route's
-  20 x 30 degree limit, with a hair to spare so rounding can never put the request over
-  it, and the service tolerates 1e-9 of it); a viewport inside the area of the last
-  complete read costs no request. A read that hit the page ceiling is never taken as
+- The read covers the viewport plus 35 percent on each side (held to the route's 20 x 30
+  degree limit, with a hair to spare so rounding can never put the request over it, and
+  the service tolerates 1e-9 of it); a viewport inside the area of the last complete
+  read costs no request. A viewport wider than the route's limits is never sent and
+  never counted as read (`isPublicVenueBoundsReadable`, one test shared by the service
+  guard and the loader): the flags are cleared, as at world scale, and a view zoomed in
+  inside it is read like any other. A read that hit the page ceiling is never taken as
   covering anything, but it is remembered for 60 seconds for its own area, so a pan
   inside a very dense area is not read again on every settle. The nearby panel lists the
   programme of the wider read area, not of the exact viewport (owner-visible, kept on
@@ -169,17 +173,21 @@ How the read is made cheap and the flags kept true:
   settled read only while the nearby panel is open.
 - A failed read is retried by the loader itself, with no camera move: after 15 seconds,
   then 60 seconds, through the same debounced path and with the viewport as it is then.
-  Then it waits for the next idle. A new idle or load replaces a waiting retry and starts
-  the count again; a read that succeeds ends it.
+  Then it waits for the next idle. A new idle or load replaces a waiting retry and
+  starts the count again; a read that succeeds ends it. A failure does not push back an
+  idle that is already waiting: that one reads the newer view sooner than a retry would.
+  An error thrown by the receiver of a read (a rebuild) is logged, not taken as a failed
+  read.
 - `getPublicVenueProjectionsInBounds` follows the route's pages (200 each) up to five
   pages (1000 venues). Hitting that ceiling is counted (`debugPublicVenueCeilingHits`)
   and logged once in debug; venues beyond it get no flags in that viewport.
 - `ProgrammeFlagsTracker` recomputes the flags from the loaded venues, with no request,
-  at the next instant a programme starts or ends and at least every five minutes. A
-  failed read keeps the flags once (a dropped connection must not blank the map) for at
-  most one more cycle; a second failure in a row, or that cycle ending without a good
-  read, clears them. The screens also recompute when the app resumes from the
-  background, where timers have not run.
+  at the next instant a programme starts or ends and at least every five minutes. Failed
+  reads keep the flags (a dropped connection must not blank the map) for one cycle of
+  five minutes counted from the first failure; later failures, the loader's retries
+  among them, neither restart nor shorten it, and a good read ends it. When it runs out
+  without a good read the flags are cleared. The screens also recompute when the app
+  resumes from the background, where timers have not run.
 
 `assets/markers/` holds an older design export (pre-violet exhibition badge, no flagged
 variants). It is a reference only, nothing in `lib/` or `pubspec.yaml` reads it, and it

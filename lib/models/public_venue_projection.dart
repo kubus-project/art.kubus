@@ -1,3 +1,4 @@
+import '../utils/geo_bounds.dart';
 import 'event.dart';
 
 /// The largest area one public venue read accepts: the route rejects a wider
@@ -5,6 +6,23 @@ import 'event.dart';
 /// requests to it.
 const double kPublicVenueMaxLatitudeSpan = 20;
 const double kPublicVenueMaxLongitudeSpan = 30;
+
+/// What a viewport's span may exceed the route limits by before it counts as
+/// world scale: a span that is exactly the limit on paper is often a few ulps
+/// over it once computed.
+const double kPublicVenueSpanTolerance = 1e-9;
+
+/// Whether the public venue read answers [bounds]: both spans inside the
+/// route's limits (a dateline crossing counts its true width). The service
+/// guard and the viewport loader both ask this, so they cannot drift apart.
+bool isPublicVenueBoundsReadable(GeoBounds bounds) {
+  final longitudeSpan = bounds.crossesDateline
+      ? 360 - bounds.west + bounds.east
+      : bounds.east - bounds.west;
+  return bounds.north - bounds.south <=
+          kPublicVenueMaxLatitudeSpan + kPublicVenueSpanTolerance &&
+      longitudeSpan <= kPublicVenueMaxLongitudeSpan + kPublicVenueSpanTolerance;
+}
 
 /// Read-only public map projection for one institution venue.
 class PublicVenueProjection {
