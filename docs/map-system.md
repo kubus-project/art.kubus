@@ -124,20 +124,43 @@ return navigation must not restart an unrelated entrance animation.
 
 The settled viewport's public venue read (`/api/public-map/venues`) shows an
 institution's events and exhibitions as flags on its own marker, not as markers of
-their own. `public_programme_flags.dart` counts each venue's current items (ended and
-cancelled ones do not count): one small flag in the exhibition colour when there is an
-exhibition, one in the event colour when there is an event, exhibition first, drawn by
-`ArtMarkerCubeIconRenderer` as a pole and a flat slanted pennant above the badge (no
-gradient or shadow; the image gains transparent headroom on top, the body keeps its
-place). The flag state is part of every badge icon id and of the renderer's cache key,
-so a venue that gains or loses programme redraws and no stale icon is reused. The
-flags reach the badge as marker metadata added in the screen's visible-marker
-computation; the loaded marker list is not touched, so a viewport refresh can never
-lose or double a flag, and no marker, source or renderer is added. The marker stays at
-the true venue coordinates; selection, the programme control (whose accessible name
-gives the counts) and `handleProgrammeTap` are unchanged. The far dot stays plain.
-Events and exhibitions that are not at an institution are ordinary event and
-exhibition markers (coral and violet: `KubusColorRoles.exhibition`, #673ab7 light and #b39ddb dark, kept apart from the street-art amber and the achievement gold).
+their own. A flag means "happening now", in the device's local time:
+`public_programme_flags.dart` counts an exhibition from the start of its first local day
+(`startsOn`) to the end of its last (`endsOn`), and an event from the start of the local
+day it begins on until its end (`endsAt`, else its start plus three hours). A programme
+that has not started or is over gives no flag. Only items whose `scheduleStatus` is
+`scheduled` or `published` count (an allowlist; cancelled, withdrawn, postponed, draft,
+archived, unknown and missing statuses do not). One small flag in the exhibition colour
+when there is an exhibition, one in the event colour when there is an event, exhibition
+first, drawn by `ArtMarkerCubeIconRenderer` as a pole and a flat slanted pennant above
+the badge (no gradient or shadow; the image gains transparent headroom on top, the body
+keeps its place). The flag state is part of every badge icon id and of the renderer's
+cache key, so a venue that gains or loses programme redraws and no stale icon is reused;
+the sync engine rebuilds every feature from the marker list on each pass and writes the
+source when the payload (which carries the icon id) differs, so a flag-only change
+re-renders the marker. The flags reach the badge as marker metadata added in the screen's
+visible-marker computation; the loaded marker list is not touched, so a viewport refresh
+can never lose or double a flag, and no marker, source or renderer is added. The marker
+stays at the true venue coordinates; selection, the programme control (whose accessible
+name gives the counts) and `handleProgrammeTap` are unchanged. The far dot stays plain.
+Events and exhibitions that are not at an institution are ordinary event and exhibition
+markers (coral and violet: `KubusColorRoles.exhibition`, #673ab7 light and #b39ddb dark,
+kept apart from the street-art amber and the achievement gold).
+
+How the read is made cheap and the flags kept true:
+
+- Camera idles are debounced (`PublicProgrammeViewportLoader.scheduleLoad`, 400 ms after
+  the last idle); a burst is one request. Programmatic moves are not skipped, because a
+  search or deep link lands somewhere new and needs its flags. A request that a newer
+  one has replaced is dropped before it is sent (`isSuperseded`, checked between pages).
+- `getPublicVenueProjectionsInBounds` follows the route's pages (200 each) up to five
+  pages (1000 venues). Hitting that ceiling is counted (`debugPublicVenueCeilingHits`)
+  and logged once in debug; venues beyond it get no flags in that viewport.
+- `ProgrammeFlagsTracker` recomputes the flags from the loaded venues, with no request,
+  at the next instant a programme starts or ends and at least every five minutes. A
+  failed read keeps the flags once (a dropped connection must not blank the map) for at
+  most one more cycle; a second failure in a row, or that cycle ending without a good
+  read, clears them.
 
 ## Cover and media work
 

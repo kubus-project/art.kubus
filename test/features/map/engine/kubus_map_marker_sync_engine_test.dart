@@ -6,6 +6,7 @@ import 'package:art_kubus/features/map/controller/kubus_map_controller.dart';
 import 'package:art_kubus/features/map/engine/kubus_map_marker_sync_engine.dart';
 import 'package:art_kubus/features/map/engine/kubus_marker_cover_loader.dart';
 import 'package:art_kubus/features/map/map_layers_manager.dart';
+import 'package:art_kubus/features/map/nearby/public_programme_flags.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/map_marker_overview.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -589,5 +590,76 @@ void main() {
       reason: 'the old same-epoch feature build must not overwrite newer data',
     );
     engine.dispose();
+  });
+
+  testWidgets(
+      'a change of programme flags alone re-renders the marker with the '
+      'flagged icon', (tester) async {
+    final manager = _FakeLayersManager();
+    final controller = _FakeMapController();
+    final state = _FakeMapState(
+      registeredMapImages: <String>{},
+      manager: manager,
+    );
+    final host = _FakeHost(mapController: controller, mapState: state)
+      ..zoom = 16;
+    final theme = ThemeProvider();
+    await tester
+        .pumpWidget(_testApp(theme, (context) => host.context = context));
+    final engine = KubusMapMarkerSyncEngine(host);
+    addTearDown(engine.dispose);
+
+    final plain = ArtMarker(
+      id: 'institution-1',
+      name: 'Institution',
+      description: '',
+      position: const LatLng(46.056946, 14.505751),
+      type: ArtMarkerType.institution,
+      createdAt: DateTime.utc(2026, 10, 13),
+      createdBy: 'wallet-1',
+    );
+    KubusRenderedMarker rendered(ArtMarker marker) => KubusRenderedMarker(
+          marker: marker,
+          position: marker.position,
+          entryScale: 1,
+          entryOpacity: 1,
+          entrySerial: 0,
+          sameCoordinateKey: '46.056946,14.505751',
+          isSpiderfied: false,
+        );
+    Map<String, dynamic> lastFeature() =>
+        (manager.markerCollections.last['features']! as List)
+            .cast<Map<String, dynamic>>()
+            .single['properties'] as Map<String, dynamic>;
+
+    state.rendered
+      ..clear()
+      ..add(rendered(plain));
+    await tester.runAsync(() => engine.syncMarkers(themeProvider: theme));
+    final before = Map<String, dynamic>.of(lastFeature());
+    expect(before['icon'].toString(), isNot(contains('_fl')));
+
+    // Only the flag state differs; id, position and every other field match.
+    final flagged = ProgrammeFlagDecorator().apply(
+      <ArtMarker>[plain],
+      <String, ProgrammeFlags>{
+        'institution-1': const ProgrammeFlags(exhibitions: 1, events: 1),
+      },
+    ).single;
+    state.rendered
+      ..clear()
+      ..add(rendered(flagged));
+    await tester.runAsync(() => engine.syncMarkers(themeProvider: theme));
+    final after = lastFeature();
+
+    expect(manager.markerCollections, hasLength(2),
+        reason: 'the flag change is written to the source');
+    expect(after['markerId'], before['markerId']);
+    expect(after['icon'], isNot(before['icon']));
+    expect(after['icon'].toString(), contains('_flxe'));
+    expect(after['iconSelected'].toString(), contains('_flxe'));
+    expect(controller.addedImageIds, contains(after['icon']));
+    expect(controller.addedImageIds, contains(after['iconSelected']));
+    expect(host.registeredMapImages, contains(after['icon']));
   });
 }

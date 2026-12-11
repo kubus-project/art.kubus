@@ -10382,11 +10382,31 @@ class BackendApiService
     return venues.length == 1 ? venues.single : null;
   }
 
-  /// Reads at most 200 public programme venues inside one settled viewport.
+  /// Public programme venues read per request (the route's maximum).
+  static const int publicVenuePageSize = 200;
+
+  /// Most pages one viewport read follows: 5 x 200 = 1000 venues. A viewport
+  /// holding more than this is cut here, and says so once in debug output.
+  static const int publicVenueMaxPages = 5;
+
+  int _publicVenueCeilingHits = 0;
+  bool _publicVenueCeilingLogged = false;
+
+  /// How often a viewport read stopped at [publicVenueMaxPages] with venues
+  /// left over (so flags for the rest are missing). For tests and debugging.
+  @visibleForTesting
+  int get debugPublicVenueCeilingHits => _publicVenueCeilingHits;
+
+  /// Reads the public programme venues inside one settled viewport, following
+  /// the route's pages until it is exhausted or [publicVenueMaxPages] is hit.
   /// World scale views are deliberately rejected to prevent a global scan.
+  ///
+  /// [isSuperseded] is asked before each further page: a viewport that has
+  /// since been replaced stops costing requests.
   Future<List<PublicVenueProjection>> getPublicVenueProjectionsInBounds(
-    GeoBounds bounds,
-  ) async {
+    GeoBounds bounds, {
+    bool Function()? isSuperseded,
+  }) async {
     final longitudeSpan = bounds.crossesDateline
         ? 360 - bounds.west + bounds.east
         : bounds.east - bounds.west;
@@ -10406,36 +10426,73 @@ class BackendApiService
         longitudeSpan > 30) {
       return const [];
     }
-    final uri = Uri.parse('$baseUrl/api/public-map/venues').replace(
-      queryParameters: <String, String>{
-        'minLat': '${bounds.south}',
-        'maxLat': '${bounds.north}',
-        'minLng': '${bounds.west}',
-        'maxLng': '${bounds.east}',
-        'limit': '200',
-        'offset': '0',
-      },
-    );
-    final response = await _get(uri,
-        includeAuth: false, headers: _getHeaders(includeAuth: false));
-    if (response.statusCode != 200) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
+    final venues = <PublicVenueProjection>[];
+    final seenMarkers = <String>{};
+    var offset = 0;
+    for (var page = 0; page < publicVenueMaxPages; page++) {
+      if (page > 0 && (isSuperseded?.call() ?? false)) return venues;
+      final uri = Uri.parse('$baseUrl/api/public-map/venues').replace(
+        queryParameters: <String, String>{
+          'minLat': '${bounds.south}',
+          'maxLat': '${bounds.north}',
+          'minLng': '${bounds.west}',
+          'maxLng': '${bounds.east}',
+          'limit': '$publicVenuePageSize',
+          'offset': '$offset',
+        },
       );
+      final response = await _get(uri,
+          includeAuth: false, headers: _getHeaders(includeAuth: false));
+      if (response.statusCode != 200) {
+        throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: uri.path,
+          body: response.body,
+        );
+      }
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map ||
+          decoded['data'] is! Map ||
+          decoded['data']['venues'] is! List) {
+        throw BackendApiRequestException(
+          statusCode: 502,
+          path: uri.path,
+          body: response.body,
+        );
+      }
+      final data = decoded['data'] as Map;
+      final received = data['venues'] as List;
+      for (final venue in PublicVenueProjection.listFromJson(received)) {
+        if (seenMarkers.add(venue.markerId)) venues.add(venue);
+      }
+      final pagination = data['pagination'];
+      final bool hasMore;
+      final int nextOffset;
+      if (pagination is Map && pagination['hasMore'] is bool) {
+        hasMore = pagination['hasMore'] as bool;
+        final next = pagination['nextOffset'];
+        nextOffset = next is int ? next : offset + publicVenuePageSize;
+      } else {
+        // A response without pagination: a full page may have more behind it.
+        hasMore = received.length >= publicVenuePageSize;
+        nextOffset = offset + publicVenuePageSize;
+      }
+      if (!hasMore || received.isEmpty) return venues;
+      if (nextOffset <= offset) return venues;
+      offset = nextOffset;
+      if (page == publicVenueMaxPages - 1) {
+        _publicVenueCeilingHits += 1;
+        if (!_publicVenueCeilingLogged) {
+          _publicVenueCeilingLogged = true;
+          AppConfig.debugPrint(
+            'BackendApiService: public venue read stopped at '
+            '$publicVenueMaxPages pages (${venues.length} venues); venues '
+            'beyond that get no programme flags in this viewport.',
+          );
+        }
+      }
     }
-    final decoded = jsonDecode(response.body);
-    if (decoded is! Map ||
-        decoded['data'] is! Map ||
-        decoded['data']['venues'] is! List) {
-      throw BackendApiRequestException(
-        statusCode: 502,
-        path: uri.path,
-        body: response.body,
-      );
-    }
-    return PublicVenueProjection.listFromJson(decoded['data']['venues']);
+    return venues;
   }
 
   /// Create exhibition

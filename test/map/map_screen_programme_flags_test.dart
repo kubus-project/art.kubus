@@ -1,6 +1,6 @@
-@TestOn('browser')
-library;
-
+// Runs in the plain VM suite: both map screens mount without a platform map
+// view, so the screen wiring (programme tracker -> decorator -> visible
+// markers) has a test that CI and a developer machine can both run.
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/public_venue_projection.dart';
@@ -82,19 +82,33 @@ PublicVenueProjection _venue(List<Map<String, Object?>> items) {
   return venue;
 }
 
+// A flag means happening now, so the fixtures are relative to the real clock:
+// an event that began a minute ago and an exhibition that opened last week.
 Map<String, Object?> _event(int n) => <String, Object?>{
       'id': _uuid(n),
       'type': 'event',
       'title': 'Event $n',
-      'startsAt': '2099-12-12T19:00:00Z',
+      'startsAt': DateTime.now()
+          .subtract(const Duration(minutes: 1))
+          .toUtc()
+          .toIso8601String(),
+      'endsAt': DateTime.now()
+          .add(const Duration(hours: 2))
+          .toUtc()
+          .toIso8601String(),
+      'scheduleStatus': 'scheduled',
     };
 
 Map<String, Object?> _exhibition(int n) => <String, Object?>{
       'id': _uuid(n),
       'type': 'exhibition',
       'title': 'Exhibition $n',
-      'startsOn': '2026-11-20',
+      'startsOn': DateTime.now()
+          .subtract(const Duration(days: 7))
+          .toIso8601String()
+          .substring(0, 10),
       'endsOn': '2099-01-07',
+      'scheduleStatus': 'scheduled',
     };
 
 final _venueMarker = ArtMarker(
@@ -144,6 +158,27 @@ void main() {
     ]);
     expect(state.debugMarkerFlagKeysForTest, <String, String>{
       _venueMarkerId: 'e',
+    });
+
+    // A venue whose programme is only withdrawn gets no flag.
+    state.debugApplyProgrammeVenuesForTest(<PublicVenueProjection>[
+      _venue([_event(1)..['scheduleStatus'] = 'withdrawn']),
+    ]);
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: '',
+    });
+
+    // One failed read keeps the flags, a second in a row clears them.
+    state.debugApplyProgrammeVenuesForTest(<PublicVenueProjection>[
+      _venue([_event(1)]),
+    ]);
+    state.debugRecordProgrammeFailureForTest();
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: 'e',
+    });
+    state.debugRecordProgrammeFailureForTest();
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: '',
     });
 
     // A read without the venue removes the flag and nothing else.

@@ -1,0 +1,194 @@
+import 'package:art_kubus/features/map/nearby/public_programme_flag_tracker.dart';
+import 'package:art_kubus/models/public_venue_projection.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _institutionId = '0349804d-9f7c-4ed9-8089-6597d56ed972';
+const _venueMarkerId = '2426988a-d8d3-46bc-a299-c5d3eeb4dab2';
+
+String _uuid(int n) =>
+    '00000000-0000-4000-8000-${n.toRadixString(16).padLeft(12, '0')}';
+
+PublicVenueProjection _venue(List<Map<String, Object?>> items) {
+  final venue = PublicVenueProjection.fromJson(
+    <String, Object?>{
+      'markerId': _venueMarkerId,
+      'institutionId': _institutionId,
+      'name': 'Synthetic venue',
+      'lat': 47.793987,
+      'lng': 13.0562463,
+      'items': items,
+    },
+    expectedInstitutionId: _institutionId,
+  );
+  if (venue == null) throw StateError('fixture venue was rejected');
+  return venue;
+}
+
+Map<String, Object?> _event(int n, DateTime start, {DateTime? end}) =>
+    <String, Object?>{
+      'id': _uuid(n),
+      'type': 'event',
+      'title': 'Event $n',
+      'startsAt': start.toUtc().toIso8601String(),
+      'endsAt': end?.toUtc().toIso8601String(),
+      'scheduleStatus': 'scheduled',
+    };
+
+/// The tracker with a clock the test moves by hand. Timers run on the test's
+/// fake time, so a test advances both together.
+class _Harness {
+  _Harness(WidgetTester tester, this.clock) : _tester = tester {
+    tracker = ProgrammeFlagsTracker(
+      now: () => clock,
+      onChanged: (flags) =>
+          changes.add(flags.map((k, v) => MapEntry(k, v.key))),
+    );
+  }
+
+  final WidgetTester _tester;
+  DateTime clock;
+  late final ProgrammeFlagsTracker tracker;
+  final List<Map<String, String>> changes = <Map<String, String>>[];
+
+  String get key => tracker.flags[_venueMarkerId]?.key ?? '';
+
+  Future<void> advance(Duration by) async {
+    clock = clock.add(by);
+    await _tester.pump(by);
+  }
+}
+
+void main() {
+  testWidgets('a flag drops when its event ends, with no new read',
+      (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    h.tracker.update([
+      _venue([
+        _event(1, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 11, 13)),
+      ]),
+    ]);
+    expect(h.key, 'e');
+    expect(h.changes, hasLength(1));
+
+    await h.advance(const Duration(minutes: 30));
+    expect(h.key, 'e');
+    expect(h.changes, hasLength(1), reason: 'nothing changed, nothing redrawn');
+
+    await h.advance(const Duration(minutes: 31));
+    expect(h.key, '', reason: 'ended at 13:00 while the map stayed open');
+    expect(h.changes, hasLength(2));
+    expect(h.changes.last, isEmpty);
+    h.tracker.dispose();
+  });
+
+  testWidgets('a flag appears when a programme opens, at its boundary',
+      (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 23, 0));
+    h.tracker.update([
+      _venue([_event(1, DateTime(2026, 12, 12, 19))]),
+    ]);
+    expect(h.key, '');
+    // Local midnight is the boundary; the timer is due at most 5 minutes out
+    // and re-aims itself until it gets there.
+    for (var i = 0; i < 14; i++) {
+      await h.advance(const Duration(minutes: 5));
+    }
+    expect(h.clock.isAfter(DateTime(2026, 12, 12)), isTrue);
+    expect(h.key, 'e');
+    h.tracker.dispose();
+  });
+
+  testWidgets('the clock timer wakes at most every five minutes',
+      (tester) async {
+    var clock = DateTime(2026, 12, 11, 12);
+    var recomputes = 0;
+    final tracker = ProgrammeFlagsTracker(
+      now: () => clock,
+      // Asked once per recompute, so it counts them.
+      includeEvents: () {
+        recomputes += 1;
+        return true;
+      },
+      onChanged: (_) {},
+    );
+    // The only boundary is days away.
+    tracker.update([
+      _venue([
+        _event(1, DateTime(2026, 12, 11, 9), end: DateTime(2026, 12, 14)),
+      ]),
+    ]);
+    expect(recomputes, 1);
+    for (var i = 1; i <= 3; i++) {
+      clock = clock.add(const Duration(minutes: 5));
+      await tester.pump(const Duration(minutes: 5));
+      expect(recomputes, 1 + i, reason: 'a wake-up every five minutes');
+    }
+    expect(tracker.flags[_venueMarkerId]?.key, 'e');
+    tracker.dispose();
+  });
+
+  testWidgets('a failed read keeps the flags once, then clears them',
+      (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    h.tracker.update([
+      _venue(
+          [_event(1, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 12))]),
+    ]);
+    expect(h.key, 'e');
+
+    h.tracker.recordFailure();
+    expect(h.key, 'e', reason: 'one dropped read does not blank the map');
+
+    h.tracker.recordFailure();
+    expect(h.key, '', reason: 'a second failure in a row clears them');
+    h.tracker.dispose();
+  });
+
+  testWidgets('a failure not followed by a read clears after one more cycle',
+      (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    h.tracker.update([
+      _venue(
+          [_event(1, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 12))]),
+    ]);
+    h.tracker.recordFailure();
+    await h.advance(const Duration(minutes: 4));
+    expect(h.key, 'e');
+    await h.advance(const Duration(minutes: 1, seconds: 1));
+    expect(h.key, '', reason: 'stale flags do not outlive one more cycle');
+    h.tracker.dispose();
+  });
+
+  testWidgets('a successful read after a failure resets the count',
+      (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    final venues = [
+      _venue(
+          [_event(1, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 12))]),
+    ];
+    h.tracker.update(venues);
+    h.tracker.recordFailure();
+    h.tracker.update(venues);
+    h.tracker.recordFailure();
+    expect(h.key, 'e', reason: 'the failures were not consecutive');
+    await h.advance(const Duration(minutes: 4));
+    h.tracker.update(venues);
+    await h.advance(const Duration(minutes: 3));
+    expect(h.key, 'e', reason: 'the success cancelled the pending clear');
+    h.tracker.dispose();
+  });
+
+  testWidgets('dispose stops the timers', (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    h.tracker.update([
+      _venue([
+        _event(1, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 11, 13))
+      ]),
+    ]);
+    h.tracker.recordFailure();
+    h.tracker.dispose();
+    await h.advance(const Duration(hours: 2));
+    expect(h.changes, hasLength(1));
+    h.tracker.dispose();
+  });
+}

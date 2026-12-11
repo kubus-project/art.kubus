@@ -65,24 +65,41 @@ extension ArtMarkerProgrammeFlags on ArtMarker {
 /// happening for this long after it begins.
 const Duration kProgrammeEventAssumedDuration = Duration(hours: 3);
 
+/// The schedule statuses the public venue read emits for items that are going
+/// ahead. The backend's vocabulary is `scheduled`, `postponed` and `cancelled`
+/// (events) plus `new_date_to_be_announced` and friends (exhibitions); the read
+/// itself already leaves out the last three. This is an allowlist on purpose:
+/// a withdrawn, postponed, draft, archived or unknown status, or a missing
+/// one, never flags an institution.
+const Set<String> kProgrammeCountableStatuses = <String>{
+  'scheduled',
+  'published',
+};
+
 /// The flags of every venue in [venues], by the id of its institution marker.
-/// A venue with nothing current in its programme is left out.
+/// A venue with nothing happening in its programme is left out.
 ///
-/// Ended and cancelled items do not count, and neither does a type whose
-/// feature is switched off.
+/// A flag means "happening now", in the device's local time:
+///  * an exhibition counts from the start of its first day (`startsOn`) to the
+///    end of its last day (`endsOn`), both civil dates in local time;
+///  * an event counts from the start of the local day it begins on until its
+///    end (`endsAt`, else its start plus [kProgrammeEventAssumedDuration]);
+///  * a programme that has not started, or is over, gives no flag;
+///  * only items whose status is in [kProgrammeCountableStatuses] count, and
+///    neither does a type whose feature is switched off.
 Map<String, ProgrammeFlags> programmeFlagsByVenueMarker(
   Iterable<PublicVenueProjection> venues, {
   DateTime? now,
   bool includeEvents = true,
   bool includeExhibitions = true,
 }) {
-  final clock = (now ?? DateTime.now()).toUtc();
+  final clock = now ?? DateTime.now();
   final result = <String, ProgrammeFlags>{};
   for (final venue in venues) {
     var exhibitions = 0;
     var events = 0;
     for (final item in venue.items) {
-      if (!_isCurrent(item, clock)) continue;
+      if (!_isHappening(item, clock)) continue;
       if (item.type == 'exhibition') {
         if (includeExhibitions) exhibitions += 1;
       } else if (includeEvents) {
@@ -102,6 +119,31 @@ Map<String, ProgrammeFlags> programmeFlagsByVenueMarker(
   return Map<String, ProgrammeFlags>.unmodifiable(result);
 }
 
+/// The next instant after [now] at which a flag of [venues] starts or ends, or
+/// null when none will. The map re-reads the flags then, without a request.
+DateTime? nextProgrammeBoundary(
+  Iterable<PublicVenueProjection> venues, {
+  DateTime? now,
+}) {
+  final clock = now ?? DateTime.now();
+  DateTime? next;
+  void consider(DateTime? at) {
+    if (at == null || !at.isAfter(clock)) return;
+    if (next == null || at.isBefore(next!)) next = at;
+  }
+
+  for (final venue in venues) {
+    for (final item in venue.items) {
+      if (!_hasCountableStatus(item)) continue;
+      final window = _windowOf(item);
+      if (window == null) continue;
+      consider(window.start);
+      consider(window.end);
+    }
+  }
+  return next;
+}
+
 bool programmeFlagMapsEqual(
   Map<String, ProgrammeFlags> a,
   Map<String, ProgrammeFlags> b,
@@ -114,24 +156,43 @@ bool programmeFlagMapsEqual(
   return true;
 }
 
-bool _isCurrent(PublicVenueItemProjection item, DateTime now) {
-  if (item.scheduleStatus == 'cancelled' || item.scheduleStatus == 'canceled') {
-    return false;
-  }
-  final end = _endOf(item);
-  return end == null || end.isAfter(now);
+bool _hasCountableStatus(PublicVenueItemProjection item) =>
+    kProgrammeCountableStatuses.contains(item.scheduleStatus);
+
+bool _isHappening(PublicVenueItemProjection item, DateTime now) {
+  if (!_hasCountableStatus(item)) return false;
+  final window = _windowOf(item);
+  if (window == null) return false;
+  final start = window.start;
+  final end = window.end;
+  return (start == null || !now.isBefore(start)) &&
+      (end == null || now.isBefore(end));
 }
 
-/// The first instant at which [item] is over, or null when it cannot be told.
-DateTime? _endOf(PublicVenueItemProjection item) {
-  final endsAt = item.endsAt;
-  if (endsAt != null) return endsAt;
-  final endsOn = item.endsOn;
-  if (endsOn != null) return endsOn.add(const Duration(days: 1));
-  if (item.type == 'event' && item.startsAt != null) {
-    return item.startsAt!.add(kProgrammeEventAssumedDuration);
+/// When [item] is happening: from [start] (inclusive) to [end] (exclusive),
+/// either of which is null when open. Null when nothing about its time is
+/// known, so it cannot be said to be happening.
+({DateTime? start, DateTime? end})? _windowOf(PublicVenueItemProjection item) {
+  DateTime? start;
+  DateTime? end;
+  if (item.type == 'exhibition') {
+    final startsOn = item.startsOn;
+    final endsOn = item.endsOn;
+    start = startsOn != null
+        ? DateTime(startsOn.year, startsOn.month, startsOn.day)
+        : item.startsAt;
+    end = endsOn != null
+        ? DateTime(endsOn.year, endsOn.month, endsOn.day + 1)
+        : item.endsAt;
+  } else {
+    final startsAt = item.startsAt?.toLocal();
+    if (startsAt != null) {
+      start = DateTime(startsAt.year, startsAt.month, startsAt.day);
+    }
+    end = item.endsAt ?? startsAt?.add(kProgrammeEventAssumedDuration);
   }
-  return null;
+  if (start == null && end == null) return null;
+  return (start: start, end: end);
 }
 
 /// Puts [ProgrammeFlags] on the institution markers of a loaded marker list.

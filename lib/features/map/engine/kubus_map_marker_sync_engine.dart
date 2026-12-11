@@ -9,7 +9,6 @@ import 'package:provider/provider.dart';
 
 import '../../../config/config.dart';
 import '../../../models/art_marker.dart';
-import '../nearby/public_programme_flags.dart';
 import '../../../models/map_marker_overview.dart';
 import '../../../providers/artwork_provider.dart';
 import '../../../providers/themeprovider.dart';
@@ -25,6 +24,7 @@ import '../../../widgets/map/kubus_map_marker_features.dart';
 import '../../../widgets/map/kubus_map_marker_geojson_builder.dart';
 import '../../../widgets/map/kubus_map_marker_rendering.dart';
 import '../controller/kubus_map_controller.dart';
+import '../nearby/public_programme_flags.dart';
 import '../shared/map_cluster_transition.dart';
 import '../shared/map_marker_collision_config.dart';
 import '../shared/map_marker_lod.dart';
