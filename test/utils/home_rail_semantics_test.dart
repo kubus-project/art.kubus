@@ -44,7 +44,7 @@ void main() {
             roles.statCoral);
         expect(
             HomeRailSemantics.accentFor(PromotionEntityType.exhibition, roles),
-            roles.achievementGold);
+            roles.exhibition);
       });
     }
 

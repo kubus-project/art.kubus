@@ -7614,6 +7614,26 @@
   },
   "studioNotionPractice": "Practice",
   "institutionNotionProgramme": "Programme",
+  "venueProgrammeExhibitionsCount": "{count, plural, =1{1 exhibition} other{{count} exhibitions}}",
+  "@venueProgrammeExhibitionsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "venueProgrammeEventsCount": "{count, plural, =1{1 event} other{{count} events}}",
+  "@venueProgrammeEventsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "venueProgrammeOnNow": "On now: {summary}",
+  "@venueProgrammeOnNow": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
   "dashboardNotionNumbers": "Numbers",
   "dashboardNotionInfrastructure": "Infrastructure",
   "dashboardNumbersCaption": "Counts from art.kubus activity on your public profile.",

@@ -1,4 +1,28 @@
+import '../utils/geo_bounds.dart';
 import 'event.dart';
+
+/// The largest area one public venue read accepts: the route rejects a wider
+/// box than this instead of scanning the world. The client holds its own
+/// requests to it.
+const double kPublicVenueMaxLatitudeSpan = 20;
+const double kPublicVenueMaxLongitudeSpan = 30;
+
+/// What a viewport's span may exceed the route limits by before it counts as
+/// world scale: a span that is exactly the limit on paper is often a few ulps
+/// over it once computed.
+const double kPublicVenueSpanTolerance = 1e-9;
+
+/// Whether the public venue read answers [bounds]: both spans inside the
+/// route's limits (a dateline crossing counts its true width). The service
+/// guard and the viewport loader both ask this, so they cannot drift apart.
+bool isPublicVenueBoundsReadable(GeoBounds bounds) {
+  final longitudeSpan = bounds.crossesDateline
+      ? 360 - bounds.west + bounds.east
+      : bounds.east - bounds.west;
+  return bounds.north - bounds.south <=
+          kPublicVenueMaxLatitudeSpan + kPublicVenueSpanTolerance &&
+      longitudeSpan <= kPublicVenueMaxLongitudeSpan + kPublicVenueSpanTolerance;
+}
 
 /// Read-only public map projection for one institution venue.
 class PublicVenueProjection {
@@ -84,12 +108,29 @@ class PublicVenueItemProjection {
     required this.type,
     required this.title,
     this.sourceAttribution,
+    this.startsAt,
+    this.endsAt,
+    this.startsOn,
+    this.endsOn,
+    this.scheduleStatus,
   });
 
   final String id;
   final String type;
   final String title;
   final EventSourceAttribution? sourceAttribution;
+
+  /// Instants (UTC) for timed items. Events carry these.
+  final DateTime? startsAt;
+  final DateTime? endsAt;
+
+  /// Civil dates (UTC midnight of the calendar day) for date-only items.
+  /// Exhibitions carry these instead of instants.
+  final DateTime? startsOn;
+  final DateTime? endsOn;
+
+  /// Publisher schedule state such as `scheduled` or `cancelled`.
+  final String? scheduleStatus;
 
   static PublicVenueItemProjection? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -109,8 +150,31 @@ class PublicVenueItemProjection {
       title: title,
       sourceAttribution:
           EventSourceAttribution.fromJson(raw['sourceAttribution']),
+      startsAt: _instant(raw['startsAt']),
+      endsAt: _instant(raw['endsAt']),
+      startsOn: _civilDate(raw['startsOn']),
+      endsOn: _civilDate(raw['endsOn']),
+      scheduleStatus: _text(raw['scheduleStatus'])?.toLowerCase(),
     );
   }
+}
+
+DateTime? _instant(Object? value) {
+  final text = _text(value);
+  if (text == null) return null;
+  return DateTime.tryParse(text)?.toUtc();
+}
+
+DateTime? _civilDate(Object? value) {
+  final text = _text(value);
+  if (text == null) return null;
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
+  if (match == null) return null;
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final day = int.parse(match.group(3)!);
+  final parsed = DateTime.utc(year, month, day);
+  return parsed.month == month && parsed.day == day ? parsed : null;
 }
 
 String? _text(Object? value) =>

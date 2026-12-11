@@ -31058,6 +31058,24 @@ abstract class AppLocalizations {
   /// **'Programme'**
   String get institutionNotionProgramme;
 
+  /// No description provided for @venueProgrammeExhibitionsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 exhibition} other{{count} exhibitions}}'**
+  String venueProgrammeExhibitionsCount(num count);
+
+  /// No description provided for @venueProgrammeEventsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 event} other{{count} events}}'**
+  String venueProgrammeEventsCount(num count);
+
+  /// No description provided for @venueProgrammeOnNow.
+  ///
+  /// In en, this message translates to:
+  /// **'On now: {summary}'**
+  String venueProgrammeOnNow(String summary);
+
   /// No description provided for @dashboardNotionNumbers.
   ///
   /// In en, this message translates to:
