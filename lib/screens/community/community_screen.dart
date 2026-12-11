@@ -4,6 +4,7 @@ import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 // NOTE: use_build_context_synchronously lint handled per-instance; avoid file-level ignore
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -146,10 +147,20 @@ class _CommunityScreenState extends State<CommunityScreen>
   bool _communitySearchAutofocus = false;
 
   // The family gutter.
-  double get _feedHorizontalInset => 21;
+  static const double _feedGutter = 21;
 
   // The widest the Feed column grows: 560 px of post plus the two gutters.
   static const double _feedColumnMaxWidth = 602;
+
+  // On a screen wider than the column (tablet width, up to the desktop
+  // breakpoint) the extra room is split into two side margins. They are
+  // padding inside the head and inside each section's own scroll view, not a
+  // box around the scroll views, so a drag, a pull to refresh or a section
+  // swipe that starts in a margin works as it does over the content.
+  // Measured in [build] from the room the Feed is given.
+  double _feedColumnExtraInset = 0;
+
+  double get _feedHorizontalInset => _feedGutter + _feedColumnExtraInset;
 
   static const int _tabCount = 4;
 
@@ -466,13 +477,15 @@ class _CommunityScreenState extends State<CommunityScreen>
                       // The Feed is a phone column: on a tablet-width screen
                       // (up to the desktop breakpoint) it keeps a readable
                       // width in the middle instead of stretching its media.
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            maxWidth: _feedColumnMaxWidth,
-                          ),
-                          child: NestedScrollView(
+                      // The scroll views keep the full width (see
+                      // [_feedColumnExtraInset]); only their content is inset.
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          _feedColumnExtraInset = math.max(
+                            0.0,
+                            (constraints.maxWidth - _feedColumnMaxWidth) / 2,
+                          );
+                          return NestedScrollView(
                             controller: _feedScrollController,
                             headerSliverBuilder: (
                               BuildContext context,
@@ -491,8 +504,8 @@ class _CommunityScreenState extends State<CommunityScreen>
                                 _buildArtTab(),
                               ],
                             ),
-                          ),
-                        ),
+                          );
+                        },
                       ),
                     ),
                   );

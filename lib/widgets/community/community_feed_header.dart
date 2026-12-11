@@ -88,11 +88,23 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
 
   double _sectionsWidth(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
-    final style = _sectionStyle(context, active: true);
+    // A label is drawn in either weight (the selected one bold), so the
+    // column is as wide as the widest label in the wider of the two. The Text
+    // that draws it merges the ambient text style (the theme's letter
+    // spacing), so the measure does too.
+    final ambient = DefaultTextStyle.of(context).style;
+    final styles = [
+      ambient.merge(_sectionStyle(context, active: true)),
+      ambient.merge(_sectionStyle(context, active: false)),
+    ];
     final cacheKey = [
       for (final section in widget.sections) section.label,
-      style.fontFamily ?? '',
-      '${style.fontWeight?.value}',
+      for (final style in styles) ...[
+        style.fontFamily ?? '',
+        '${style.fontWeight?.value}',
+        '${style.letterSpacing}',
+        '${style.wordSpacing}',
+      ],
       scaler.scale(17).toStringAsFixed(3),
       Localizations.maybeLocaleOf(context)?.toLanguageTag() ?? '',
     ].join('\u0001');
@@ -100,21 +112,25 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
     if (cached != null) return cached;
     var widest = 0.0;
     for (final section in widget.sections) {
-      final painter = TextPainter(
-        text: TextSpan(
-          text: section.label,
-          style: style,
-        ),
-        textDirection: Directionality.of(context),
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      final width = painter.width;
-      painter.dispose();
-      if (width > widest) widest = width;
+      for (final style in styles) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: section.label,
+            style: style,
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout();
+        final width = painter.width;
+        painter.dispose();
+        if (width > widest) widest = width;
+      }
     }
     if (_measured.length > 32) _measured.clear();
-    return _measured[cacheKey] = widest + _gap * 2;
+    // Rounded up with a pixel to spare: a label laid out in exactly its own
+    // measured width can wrap its last letter ("Followin / g").
+    return _measured[cacheKey] = widest.ceilToDouble() + 1 + _gap * 2;
   }
 
   Widget _sectionControl(BuildContext context, CommunityFeedSection section) {
@@ -255,7 +271,11 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
                 children: [
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.only(top: 21),
+                      // 13 px, not 21: with 21 the Slovene head ("Objave.",
+                      // the wider title) ended at 286 px on a 390x844 phone,
+                      // over contract 7.6's third (281). The falling ramp
+                      // still clears the 48 px actions over its low end.
+                      padding: const EdgeInsets.only(top: 13),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

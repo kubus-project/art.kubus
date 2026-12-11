@@ -246,6 +246,72 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('at 390 px like, comment, repost, share and save are one row',
+        (tester) async {
+      await _pump(
+        tester,
+        _post(
+          media: const ['https://example.test/uploads/a.jpg'],
+          likes: 24,
+          comments: 3,
+          reposts: 2,
+        ),
+      );
+      double rowOf(IconData icon) => tester
+          .getCenter(find.descendant(of: _card, matching: find.byIcon(icon)))
+          .dy;
+      final row = rowOf(Icons.favorite_border);
+      for (final icon in <IconData>[
+        Icons.comment_outlined,
+        Icons.repeat,
+        Icons.share_outlined,
+        Icons.bookmark_border,
+      ]) {
+        expect(rowOf(icon), closeTo(row, 0.5), reason: '$icon');
+      }
+      // Share follows repost; save keeps the right edge.
+      Offset centreOf(IconData icon) => tester
+          .getCenter(find.descendant(of: _card, matching: find.byIcon(icon)));
+      expect(centreOf(Icons.share_outlined).dx,
+          greaterThan(centreOf(Icons.repeat).dx));
+      expect(centreOf(Icons.bookmark_border).dx,
+          greaterThan(centreOf(Icons.share_outlined).dx));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'at 320 px a share that does not fit starts the next line at the '
+        'left, not alone in the middle', (tester) async {
+      await _pump(
+        tester,
+        _post(
+          media: const ['https://example.test/uploads/a.jpg'],
+          likes: 24,
+          comments: 3,
+          reposts: 2,
+        ),
+        size: const Size(320, 844),
+      );
+      final like = tester.getRect(find.descendant(
+          of: _card, matching: find.byIcon(Icons.favorite_border)));
+      final share = tester.getRect(find.descendant(
+          of: _card, matching: find.byIcon(Icons.share_outlined)));
+      final repost = tester.getRect(
+          find.descendant(of: _card, matching: find.byIcon(Icons.repeat)));
+      if ((share.center.dy - repost.center.dy).abs() < 0.5) {
+        // On the repost's line, right after it.
+        expect(share.left, greaterThan(repost.right));
+      } else {
+        // Wrapped alone: it starts the line, where the like starts its own.
+        expect(share.left, closeTo(like.left, 0.5));
+      }
+      // Save stays on the first line, level with the like.
+      final save = tester.getRect(find.descendant(
+          of: _card, matching: find.byIcon(Icons.bookmark_border)));
+      expect(save.center.dy, closeTo(like.center.dy, 0.5));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('several photos keep their counter and swipe', (tester) async {
       await _pump(
         tester,
@@ -337,15 +403,14 @@ void main() {
           ],
         ),
       );
-      // The place reads once, as its own line (it opens the map); the
-      // context line carries who and when.
-      expect(find.textContaining('Cukrarna'), findsOneWidget);
-      expect(find.textContaining('@ana'), findsOneWidget);
+      // The place leads the context line (the board's "at Cukrarna") and
+      // keeps its own line, the one that opens the map.
+      expect(find.text('Cukrarna'), findsOneWidget);
       await tester.tap(find.textContaining('Field of Light'));
       await tester.pump();
       await tester.tap(find.text('#mural'));
       await tester.pump();
-      await tester.tap(find.textContaining('Cukrarna'));
+      await tester.tap(find.text('Cukrarna'));
       await tester.pump();
       expect(
           calls.log,
@@ -538,13 +603,86 @@ void main() {
         promotion: const PromotionMetadata(isPromoted: true),
       );
       await _pump(tester, post, locale: const Locale('sl'));
-      expect(find.text('Pripeto: discover'), findsOneWidget);
+      // The feed's id is never shown: the reader sees the section's name.
+      expect(find.text('Pripeto: Zate'), findsOneWidget);
+      expect(find.textContaining('discover'), findsNothing);
       expect(find.text('Izpostavljeno'), findsOneWidget);
       expect(find.text('Promoted'), findsNothing);
       await _pump(tester, post);
-      expect(find.text('Pinned discover'), findsOneWidget);
+      expect(find.text('Pinned: For you'), findsOneWidget);
       expect(find.text('Promoted'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    for (final pin in <({String? surface, String en, String sl})>[
+      (surface: 'following', en: 'Pinned: Following', sl: 'Pripeto: Spremljam'),
+      (surface: 'art', en: 'Pinned: Art', sl: 'Pripeto: Umetnost'),
+      // An id the app does not know, or none: the plain note.
+      (surface: 'home', en: 'Pinned', sl: 'Pripeto'),
+      (surface: null, en: 'Pinned', sl: 'Pripeto'),
+    ]) {
+      testWidgets('a post pinned to ${pin.surface} reads "${pin.en}"',
+          (tester) async {
+        final post = CommunityPost(
+          id: 'p-pin-${pin.surface}',
+          authorName: 'Ana Kos',
+          authorUsername: 'ana',
+          content: 'Words only.',
+          timestamp: DateTime.now().subtract(const Duration(hours: 1)),
+          feedPin:
+              CommunityFeedPinMetadata(isPinned: true, surface: pin.surface),
+        );
+        await _pump(tester, post);
+        expect(find.text(pin.en), findsOneWidget);
+        if (pin.surface != null) {
+          expect(find.textContaining(pin.surface!), findsNothing);
+        }
+        await _pump(tester, post, locale: const Locale('sl'));
+        expect(find.text(pin.sl), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    group('the context line under the author', () {
+      String contextOf(WidgetTester tester) => tester
+          .widget<Text>(find.byKey(const ValueKey<String>('flat_post_context')))
+          .data!;
+
+      testWidgets('a post with a place says where: "at Cukrarna", then when',
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        final post = _post(
+          location:
+              const CommunityLocation(name: 'Cukrarna', lat: 46.05, lng: 14.5),
+        );
+        await _pump(tester, post);
+        expect(contextOf(tester), startsWith('at Cukrarna \u00b7 '));
+        // The place replaces the handle there; the author still opens the
+        // profile (the header test covers the tap).
+        expect(contextOf(tester), isNot(contains('@ana')));
+        expect(find.bySemanticsLabel(RegExp(r'Place: Cukrarna, ')),
+            findsOneWidget);
+        // Slovene shows the name alone: a preposition would need the name's
+        // case ("v Cukrarni", "na Metelkovi"), which the app cannot know.
+        await _pump(tester, post, locale: const Locale('sl'));
+        expect(contextOf(tester), startsWith('Cukrarna \u00b7 '));
+        expect(
+            find.bySemanticsLabel(RegExp(r'Kraj: Cukrarna, ')), findsOneWidget);
+        semantics.dispose();
+      });
+
+      testWidgets('a post without a named place keeps the handle',
+          (tester) async {
+        await _pump(tester, _post());
+        expect(contextOf(tester), startsWith('@ana \u00b7 '));
+        // Coordinates alone are not a place name.
+        await _pump(
+          tester,
+          _post(location: const CommunityLocation(lat: 46.05, lng: 14.5)),
+        );
+        expect(contextOf(tester), startsWith('@ana \u00b7 '));
+        expect(tester.takeException(), isNull);
+      });
     });
 
     testWidgets('the linked work is spoken with what kind of thing it opens',
