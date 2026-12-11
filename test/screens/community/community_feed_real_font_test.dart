@@ -23,6 +23,7 @@ import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/widgets/community/community_feed_header.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/contextual_contribution_card.dart';
+import 'package:art_kubus/widgets/empty_state_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -181,6 +182,23 @@ void main() {
             'mu');
         await _land(tester);
         expect(find.text('Mura Kos'), findsOneWidget);
+        await _write(output!, name, tester, errors);
+        await _close(tester);
+      });
+    }
+
+    // The empty Feed: the contribution entry and the flat empty state.
+    for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+      final width = locale.languageCode == 'sl' ? 320.0 : 390.0;
+      final name = 'empty-${locale.languageCode}-${width.toInt()}x844-light';
+      testWidgets(name, (tester) async {
+        final errors = await _pumpFeed(
+          tester,
+          size: Size(width, 844),
+          locale: locale,
+        );
+        await _land(tester);
+        expect(find.byType(EmptyStateCard), findsOneWidget);
         await _write(output!, name, tester, errors);
         await _close(tester);
       });

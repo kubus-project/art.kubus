@@ -38,7 +38,7 @@ class CommunityGroupCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
 
-    if (_isMobile) return _buildFlat(context, scheme, l10n);
+    if (_isMobile) return _buildFlat(context, l10n);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -171,11 +171,7 @@ class CommunityGroupCard extends StatelessWidget {
 
   /// The phone Feed's Groups section: plain lines on the ground, no tile,
   /// border, radius, chip or fill. Controls are text links with a 48 px target.
-  Widget _buildFlat(
-    BuildContext context,
-    ColorScheme scheme,
-    AppLocalizations l10n,
-  ) {
+  Widget _buildFlat(BuildContext context, AppLocalizations l10n) {
     final roles = KubusColorRoles.of(context);
     final canToggle = !(group.isOwner ||
         isMembershipActionInFlight ||

@@ -17,6 +17,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_action_tile.dart';
 import '../common/kubus_family_brand.dart';
+import '../inline_loading.dart';
 
 enum ContributionCardAction { join, document, artwork, exhibition, application }
 
@@ -204,14 +205,29 @@ class _ContextualContributionCardState
     return Padding(
       padding: const EdgeInsets.only(bottom: KubusSpacing.md),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // The flat entry is the Feed's first row, so it reads at the Feed's
+        // sizes (contract 4.2: no text below 15 px) in the colour roles.
         Text(l10n.contributionHeadline,
-            style: Theme.of(context).textTheme.titleMedium),
+            style: widget.flat
+                ? KubusTypography.content(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
+                    color: roles.foreground,
+                  )
+                : Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: KubusSpacing.xs),
         Text(l10n.contributionBody,
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
-                ?.copyWith(color: roles.foregroundMuted)),
+            style: widget.flat
+                ? KubusTypography.content(
+                    fontSize: 15,
+                    height: 1.45,
+                    color: roles.foregroundMuted,
+                  )
+                : Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: roles.foregroundMuted)),
         const SizedBox(height: KubusSpacing.sm),
         if (widget.flat)
           _FlatContributionLink(
@@ -263,13 +279,15 @@ class _FlatContributionLink extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (loading)
-                SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: roles.active,
-                  ),
+                // The family's loading tiles, square (contract 7.6).
+                InlineLoading(
+                  key: const ValueKey<String>('contribution_flat_loading'),
+                  width: 20,
+                  height: 20,
+                  shape: BoxShape.rectangle,
+                  borderRadius: BorderRadius.zero,
+                  tileSize: 3,
+                  color: roles.active,
                 )
               else
                 Icon(Icons.add, size: 20, color: roles.active),

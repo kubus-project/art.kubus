@@ -100,6 +100,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     return Container(
+      key: const ValueKey<String>('group_error_banner'),
       padding: const EdgeInsets.all(KubusSpacing.md),
       margin: const EdgeInsets.only(bottom: KubusSpacing.sm + 4),
       // A square block: no radius.
@@ -111,13 +112,25 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
           Expanded(
             child: Text(
               message,
-              style: KubusTypography.textTheme.bodyMedium?.copyWith(
-                color: scheme.onErrorContainer,
+              // Contract 4.2: no text below 15 px.
+              style: KubusTypography.content(
+                fontSize: 15,
                 fontWeight: FontWeight.w600,
+                color: scheme.onErrorContainer,
               ),
             ),
           ),
+          // A square control with a 48 px target (contract 7.6), its label
+          // at 15 px.
           TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              shape: const RoundedRectangleBorder(),
+              textStyle: KubusTypography.content(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             onPressed: () => _ensureGroupsLoaded(force: true),
             child: Text(l10n.commonRetry),
           ),
@@ -337,8 +350,9 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                 ],
               ),
             ),
-          // Two text links in a Wrap: they are wider than a phone column
-          // together at large text sizes.
+          // The post's text links (View post, and Group for a post in a
+          // group) in a Wrap: together they are wider than a phone column at
+          // large text sizes.
           Wrap(
             runSpacing: KubusSpacing.xs,
             children: [
