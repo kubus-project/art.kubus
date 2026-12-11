@@ -128,7 +128,9 @@ own. A flag means "happening now", in the device's local time:
 `public_programme_flags.dart` counts an exhibition from the start of its first local day
 (`startsOn`) to the end of its last (`endsOn`), and an event from the start of the local
 day it begins on until its end (`endsAt`, else its start plus three hours). A programme
-that has not started, is over, or says no start at all (an end alone) gives no flag.
+that has not started, is over, or says no start at all (an end alone) gives no flag. An
+exhibition that carries no official dates (instants only) is timed by the local days its
+instants fall on, the same way.
 Only items whose `scheduleStatus` is `scheduled` or `published` count (an allowlist;
 cancelled, withdrawn, postponed, draft, archived, unknown and missing statuses do not).
 One small flag in the exhibition colour when there is an exhibition, one in the event
@@ -148,8 +150,11 @@ or double a flag, and no marker, source or renderer is added. The marker stays a
 true venue coordinates; selection, the programme control (whose accessible name says "On
 now: ..." with the counts of what the flags stand for, else what the programme holds)
 and `handleProgrammeTap` are unchanged. The far dot stays plain. Events and exhibitions
-that are not at an institution are ordinary event and exhibition markers (coral and
-violet: `KubusColorRoles.exhibition`, #673ab7 light and #b39ddb dark, kept apart from
+that are not at an institution are ordinary event and exhibition markers; a creator's own
+event or exhibition marker whose `subjectId` is a programme item currently counted at a
+held venue is left off the map by `ProgrammeFlagDecorator` (`institutionProgrammeIds`),
+so that programme shows only as the flag. The colours are coral and
+violet (`KubusColorRoles.exhibition`, #673ab7 light and #b39ddb dark, kept apart from
 the street-art amber and the achievement gold).
 
 How the read is made cheap and the flags kept true:
@@ -186,8 +191,10 @@ How the read is made cheap and the flags kept true:
   reads keep the flags (a dropped connection must not blank the map) for one cycle of
   five minutes counted from the first failure; later failures, the loader's retries
   among them, neither restart nor shorten it, and a good read ends it. When it runs out
-  without a good read the flags are cleared. The screens also recompute when the app
-  resumes from the background, where timers have not run.
+  without a good read the flags are cleared and the screen reads the viewport again
+  (`onExpired`), so a connection that comes back needs no camera move. The screens also
+  recompute when the app resumes from the background, where timers have not run, and
+  read again there when the last good read is older than five minutes.
 
 `assets/markers/` holds an older design export (pre-violet exhibition badge, no flagged
 variants). It is a reference only, nothing in `lib/` or `pubspec.yaml` reads it, and it

@@ -44,6 +44,7 @@ class _Harness {
       now: () => clock,
       onChanged: (flags) =>
           changes.add(flags.map((k, v) => MapEntry(k, v.key))),
+      onExpired: () => expired += 1,
     );
   }
 
@@ -51,6 +52,7 @@ class _Harness {
   DateTime clock;
   late final ProgrammeFlagsTracker tracker;
   final List<Map<String, String>> changes = <Map<String, String>>[];
+  int expired = 0;
 
   String get key => tracker.flags[_venueMarkerId]?.key ?? '';
 
@@ -287,6 +289,71 @@ void main() {
     h.tracker.dispose();
     await h.advance(const Duration(hours: 2));
     expect(h.changes, hasLength(1));
+    h.tracker.dispose();
+  });
+
+  testWidgets('the owner is told when the failure cycle clears the flags',
+      (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    h.tracker.update([
+      _venue(
+          [_event(1, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 12))]),
+    ]);
+    h.tracker.recordFailure();
+    await h.advance(const Duration(minutes: 4));
+    expect(h.expired, 0, reason: 'the flags are still being kept');
+    await h.advance(const Duration(minutes: 1, seconds: 1));
+    expect(h.key, '');
+    expect(h.expired, 1, reason: 'it can read again without a camera move');
+    h.tracker.dispose();
+  });
+
+  testWidgets('nobody is told when a read ends the cycle or it never ran',
+      (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    final venues = [
+      _venue(
+          [_event(1, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 12))]),
+    ];
+    h.tracker.update(venues);
+    h.tracker.recordFailure();
+    await h.advance(const Duration(minutes: 2));
+    h.tracker.update(venues);
+    await h.advance(const Duration(minutes: 10));
+    expect(h.expired, 0);
+    h.tracker.dispose();
+  });
+
+  testWidgets('a read is stale after one interval, and when there was none',
+      (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    expect(h.tracker.isStale, isTrue, reason: 'nothing has been read yet');
+    h.tracker.update([
+      _venue(
+          [_event(1, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 12))]),
+    ]);
+    expect(h.tracker.isStale, isFalse);
+    await h.advance(const Duration(minutes: 4));
+    expect(h.tracker.isStale, isFalse);
+    await h.advance(const Duration(minutes: 1, seconds: 1));
+    expect(h.tracker.isStale, isTrue);
+    h.tracker.dispose();
+  });
+
+  testWidgets('the counted ids follow the clock and redraw when they change',
+      (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    h.tracker.update([
+      _venue([
+        _event(1, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 11, 13)),
+        _event(2, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 12)),
+      ]),
+    ]);
+    expect(h.tracker.institutionProgrammeIds, {_uuid(1), _uuid(2)});
+    await h.advance(const Duration(minutes: 61));
+    expect(h.tracker.institutionProgrammeIds, {_uuid(2)});
+    expect(h.changes, hasLength(2),
+        reason: 'the first event\'s own marker is back, so the map redraws');
     h.tracker.dispose();
   });
 }

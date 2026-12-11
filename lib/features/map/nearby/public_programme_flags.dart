@@ -99,6 +99,29 @@ bool programmeFlagMapsEqual(
   return true;
 }
 
+/// The ids of the events and exhibitions that count as happening now at the
+/// venues in [venues], under the same rules as [programmeFlagsByVenueMarker].
+/// Such a programme shows as a flag on its institution, so a marker of its own
+/// for the same event or exhibition is left off the map.
+Set<String> programmeCountedItemIds(
+  Iterable<PublicVenueProjection> venues, {
+  DateTime? now,
+  bool includeEvents = true,
+  bool includeExhibitions = true,
+}) {
+  final clock = now ?? DateTime.now();
+  final ids = <String>{};
+  for (final venue in venues) {
+    for (final item in venue.items) {
+      if (!_isHappening(item, clock)) continue;
+      final isExhibition = item.type == 'exhibition';
+      if (isExhibition ? !includeExhibitions : !includeEvents) continue;
+      ids.add(item.id.toLowerCase());
+    }
+  }
+  return Set<String>.unmodifiable(ids);
+}
+
 bool _hasCountableStatus(PublicVenueItemProjection item) =>
     kProgrammeCountableStatuses.contains(item.scheduleStatus);
 
@@ -118,14 +141,23 @@ bool _isHappening(PublicVenueItemProjection item, DateTime now) {
   DateTime? start;
   DateTime? end;
   if (item.type == 'exhibition') {
+    // The official dates are civil dates. An exhibition that has none is timed
+    // by the local days its instants fall on, so it flags from the start of
+    // its first local day to the end of its last local day, like the others.
     final startsOn = item.startsOn;
     final endsOn = item.endsOn;
+    final startsAt = item.startsAt?.toLocal();
+    final endsAt = item.endsAt?.toLocal();
     start = startsOn != null
         ? DateTime(startsOn.year, startsOn.month, startsOn.day)
-        : item.startsAt;
+        : (startsAt == null
+            ? null
+            : DateTime(startsAt.year, startsAt.month, startsAt.day));
     end = endsOn != null
         ? DateTime(endsOn.year, endsOn.month, endsOn.day + 1)
-        : item.endsAt;
+        : (endsAt == null
+            ? null
+            : DateTime(endsAt.year, endsAt.month, endsAt.day + 1));
     // An exhibition that says when it opened but never when it closes is not
     // taken to run forever: the flag lasts the day it opens, as an event's
     // does. (The venue read never sends one that has started; this guards
@@ -154,6 +186,11 @@ bool _isHappening(PublicVenueItemProjection item, DateTime now) {
 /// flag state: an unchanged marker keeps the same instance from one apply to
 /// the next, which keeps selection and entrance bookkeeping from treating
 /// every refresh as new data.
+///
+/// A creator's own marker of type event or exhibition whose subject is a
+/// programme item that currently counts at a held venue is left out of the
+/// result: that programme shows as a flag on its institution, and only a
+/// programme that is not at an institution keeps its own marker.
 class ProgrammeFlagDecorator {
   final Map<String, _Decorated> _cache = <String, _Decorated>{};
   List<ArtMarker>? _lastResult;
@@ -161,11 +198,13 @@ class ProgrammeFlagDecorator {
   /// [markers] with the flags of [flagsByMarkerId] applied to the institution
   /// markers they name. Returns [markers] itself when nothing is flagged, and
   /// the previous result itself when it would hold the very same markers again
-  /// (so a downstream identity check sees no change).
+  /// (so a downstream identity check sees no change). [institutionProgrammeIds]
+  /// are the ids from [programmeCountedItemIds].
   List<ArtMarker> apply(
     List<ArtMarker> markers,
-    Map<String, ProgrammeFlags> flagsByMarkerId,
-  ) {
+    Map<String, ProgrammeFlags> flagsByMarkerId, {
+    Set<String> institutionProgrammeIds = const <String>{},
+  }) {
     if (flagsByMarkerId.isEmpty) {
       _cache.clear();
       _lastResult = null;
@@ -175,6 +214,11 @@ class ProgrammeFlagDecorator {
     final alive = <String>{};
     final result = <ArtMarker>[];
     for (final marker in markers) {
+      if (institutionProgrammeIds.isNotEmpty &&
+          _isInstitutionProgrammeMarker(marker, institutionProgrammeIds)) {
+        flagged = true;
+        continue;
+      }
       final flags = flagsByMarkerId[marker.id];
       if (flags == null ||
           flags.isEmpty ||
@@ -203,6 +247,15 @@ class ProgrammeFlagDecorator {
     final previous = _lastResult;
     if (previous != null && _sameInstances(previous, result)) return previous;
     return _lastResult = result;
+  }
+
+  static bool _isInstitutionProgrammeMarker(ArtMarker marker, Set<String> ids) {
+    if (marker.type != ArtMarkerType.event &&
+        marker.type != ArtMarkerType.exhibition) {
+      return false;
+    }
+    final subject = marker.subjectId;
+    return subject != null && ids.contains(subject.toLowerCase());
   }
 
   static bool _sameInstances(List<ArtMarker> a, List<ArtMarker> b) {

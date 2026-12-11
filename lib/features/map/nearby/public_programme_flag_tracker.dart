@@ -15,16 +15,18 @@ import 'public_programme_flags.dart';
 /// dropped connection must not blank the map), but only for one [maxInterval]
 /// counted from the first failure: further failures, retries included, do not
 /// restart or shorten it, and when it runs out without a successful read the
-/// flags are cleared. A flag the map can no longer vouch for is worse than a
-/// missing one.
+/// flags are cleared (and [onExpired] is told, so the map can read again). A
+/// flag the map can no longer vouch for is worse than a missing one.
 class ProgrammeFlagsTracker {
   ProgrammeFlagsTracker({
     required void Function(Map<String, ProgrammeFlags> flags) onChanged,
+    void Function()? onExpired,
     DateTime Function()? now,
     bool Function()? includeEvents,
     bool Function()? includeExhibitions,
     this.maxInterval = const Duration(minutes: 5),
   })  : _onChanged = onChanged,
+        _onExpired = onExpired,
         _now = now ?? DateTime.now,
         _includeEvents = includeEvents ?? (() => true),
         _includeExhibitions = includeExhibitions ?? (() => true);
@@ -33,11 +35,14 @@ class ProgrammeFlagsTracker {
   final Duration maxInterval;
 
   final void Function(Map<String, ProgrammeFlags> flags) _onChanged;
+  final void Function()? _onExpired;
   final DateTime Function() _now;
   final bool Function() _includeEvents;
   final bool Function() _includeExhibitions;
 
   Map<String, ProgrammeFlags> _flags = const <String, ProgrammeFlags>{};
+  Set<String> _institutionProgrammeIds = const <String>{};
+  DateTime? _lastReadAt;
   List<PublicVenueProjection> _venues = const <PublicVenueProjection>[];
   Timer? _clockTimer;
   Timer? _failureTimer;
@@ -46,12 +51,24 @@ class ProgrammeFlagsTracker {
   /// The flags as of the last recompute.
   Map<String, ProgrammeFlags> get flags => _flags;
 
+  /// The ids of the programme items counted in [flags]: their own markers, if
+  /// any, are left off the map.
+  Set<String> get institutionProgrammeIds => _institutionProgrammeIds;
+
+  /// Whether the last successful read is older than [maxInterval] (or there has
+  /// been none): what the flags say may have moved on without the map knowing.
+  bool get isStale {
+    final readAt = _lastReadAt;
+    return readAt == null || _now().difference(readAt) > maxInterval;
+  }
+
   /// A read succeeded: [venues] are what the settled viewport holds.
   void update(List<PublicVenueProjection> venues) {
     if (_disposed) return;
     _failureTimer?.cancel();
     _failureTimer = null;
     _venues = venues;
+    _lastReadAt = _now();
     _recompute();
   }
 
@@ -65,6 +82,7 @@ class ProgrammeFlagsTracker {
     _failureTimer = Timer(maxInterval, () {
       _failureTimer = null;
       _clear();
+      if (!_disposed) _onExpired?.call();
     });
   }
 
@@ -86,22 +104,38 @@ class ProgrammeFlagsTracker {
     _failureTimer?.cancel();
     _failureTimer = null;
     _venues = const <PublicVenueProjection>[];
+    _lastReadAt = null;
     _recompute();
   }
 
   void _recompute() {
     final now = _now();
+    final includeEvents = _includeEvents();
+    final includeExhibitions = _includeExhibitions();
     final next = programmeFlagsByVenueMarker(
       _venues,
       now: now,
-      includeEvents: _includeEvents(),
-      includeExhibitions: _includeExhibitions(),
+      includeEvents: includeEvents,
+      includeExhibitions: includeExhibitions,
+    );
+    final ids = programmeCountedItemIds(
+      _venues,
+      now: now,
+      includeEvents: includeEvents,
+      includeExhibitions: includeExhibitions,
     );
     _scheduleClock(now);
-    if (programmeFlagMapsEqual(_flags, next)) return;
+    // A count that changes means an item started or ended, and that item's own
+    // marker, if the feed has one, comes back or goes: so the ids count too.
+    final redraw = !programmeFlagMapsEqual(_flags, next) ||
+        !_sameIds(_institutionProgrammeIds, ids);
     _flags = next;
-    _onChanged(next);
+    _institutionProgrammeIds = ids;
+    if (redraw) _onChanged(next);
   }
+
+  static bool _sameIds(Set<String> a, Set<String> b) =>
+      a.length == b.length && a.containsAll(b);
 
   void _scheduleClock(DateTime now) {
     _clockTimer?.cancel();

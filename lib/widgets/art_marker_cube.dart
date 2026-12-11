@@ -1197,16 +1197,6 @@ class ArtMarkerCubeIconRenderer {
           );
         }
 
-        if (flagged) {
-          paintProgrammeFlags(
-            canvas,
-            bodyBounds: _buildBadgePath(shape, center, bodySize).getBounds(),
-            exhibitionColor: exhibitionFlagColor,
-            eventColor: eventFlagColor,
-            isDark: isDark,
-          );
-        }
-
         // Body: the expressive face (field, wash, cropped ghost glyph, rim).
         // A cover replaces the glyph; the rim and field stay around it.
         final bodyPath = _buildBadgePath(shape, center, bodySize);
@@ -1280,6 +1270,35 @@ class ArtMarkerCubeIconRenderer {
             baseColor: baseColor,
             roles: roles,
           );
+        }
+
+        if (flagged) {
+          // Over the glow and the signal ring, so a pole is never cut by them,
+          // but not over the body: the poles stand behind it.
+          canvas.save();
+          canvas.clipPath(
+            Path.combine(
+              ui.PathOperation.difference,
+              Path()
+                ..addRect(
+                  Rect.fromLTRB(
+                    -100,
+                    -100,
+                    logicalSize.width + 100,
+                    logicalSize.height + 100,
+                  ),
+                ),
+              _buildBadgePath(shape, center, bodySize),
+            ),
+          );
+          paintProgrammeFlags(
+            canvas,
+            bodyBounds: _buildBadgePath(shape, center, bodySize).getBounds(),
+            exhibitionColor: exhibitionFlagColor,
+            eventColor: eventFlagColor,
+            isDark: isDark,
+          );
+          canvas.restore();
         }
 
         if (showPromotionStar) {
