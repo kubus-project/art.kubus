@@ -476,6 +476,137 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   }
 
+  // The reads ran out and the flags went: the screen reads again by itself,
+  // with no camera move and no resume.
+  Future<void> verifyExpiryReads(
+    WidgetTester tester, {
+    required Widget mapScreen,
+    required Type screenType,
+    required Size size,
+  }) async {
+    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    final dynamic state = tester.state(find.byType(screenType));
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[_venueMarker]);
+    var reads = 0;
+    var failing = false;
+    state.debugProgrammeFetchForTest =
+        (GeoBounds bounds, ProgrammeReadControl read) async {
+      reads += 1;
+      if (failing) throw StateError('offline');
+      return <PublicVenueProjection>[
+        _venue([_event(1)]),
+      ];
+    };
+    state.debugVisibleBoundsForTest = viewport;
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 1);
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: 'e',
+    });
+
+    // The camera moves out of the read area while offline, then rests.
+    failing = true;
+    state.debugVisibleBoundsForTest = farther;
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(reads, 2);
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump(const Duration(seconds: 60));
+    expect(reads, 4, reason: 'the two retries ran and failed');
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: 'e',
+    });
+
+    // Back online. Nothing touches the map; the cycle runs out and the read
+    // that follows brings the flag back.
+    failing = false;
+    await tester.pump(const Duration(minutes: 3, seconds: 45));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 5, reason: 'one read when the flags were cleared');
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: 'e',
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
+  // Coming back to an app that never completed a read reads the viewport.
+  Future<void> verifyResumeReads(
+    WidgetTester tester, {
+    required Widget mapScreen,
+    required Type screenType,
+    required Size size,
+  }) async {
+    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    final dynamic state = tester.state(find.byType(screenType));
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[_venueMarker]);
+    var reads = 0;
+    state.debugProgrammeFetchForTest =
+        (GeoBounds bounds, ProgrammeReadControl read) async {
+      reads += 1;
+      return <PublicVenueProjection>[
+        _venue([_event(1)]),
+      ];
+    };
+    state.debugVisibleBoundsForTest = viewport;
+    state.debugHandleLifecycleForTest(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 1, reason: 'no read had been made: resume makes one');
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: 'e',
+    });
+    state.debugHandleLifecycleForTest(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 1, reason: 'a fresh read is not read again');
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
+  // A programme that is flagged on its institution has no marker of its own.
+  Future<void> verifyProgrammeMarkerHidden(
+    WidgetTester tester, {
+    required Widget mapScreen,
+    required Type screenType,
+    required Size size,
+  }) async {
+    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    final dynamic state = tester.state(find.byType(screenType));
+    final eventMarker = ArtMarker(
+      id: 'event-marker',
+      name: 'Event marker',
+      description: '',
+      position: const ll.LatLng(46.0569, 14.5058),
+      type: ArtMarkerType.event,
+      createdAt: DateTime.utc(2026, 12, 11),
+      createdBy: 'synthetic-test',
+      metadata: <String, dynamic>{'subjectId': _uuid(1)},
+    );
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[_venueMarker, eventMarker]);
+    expect(state.debugMarkerSourceInputIdsForTest, contains('event-marker'));
+
+    state.debugApplyProgrammeVenuesForTest(<PublicVenueProjection>[
+      _venue([_event(1)]),
+    ]);
+    expect(state.debugMarkerSourceInputIdsForTest, <String>[_venueMarkerId],
+        reason: 'the event shows as a flag on its institution');
+
+    state.debugApplyProgrammeVenuesForTest(<PublicVenueProjection>[
+      _venue([_event(2)]),
+    ]);
+    expect(state.debugMarkerSourceInputIdsForTest, contains('event-marker'),
+        reason: 'a programme that is not the one at the institution stays');
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
   const mobileScreen = MapScreen(
     initialCenter: ll.LatLng(46.0569, 14.5058),
     initialZoom: 16,
@@ -639,6 +770,88 @@ void main() {
         initialZoom: 16,
         autoFollow: false,
       ),
+      screenType: DesktopMapScreen,
+      size: const Size(1280, 900),
+    );
+  });
+
+  testWidgets(
+      'mobile: when the flags are cleared after failed reads the screen reads again',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyExpiryReads(
+      tester,
+      mapScreen: mobileScreen,
+      screenType: MapScreen,
+      size: const Size(420, 820),
+    );
+  });
+
+  testWidgets(
+      'desktop: when the flags are cleared after failed reads the screen reads again',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyExpiryReads(
+      tester,
+      mapScreen: desktopScreen,
+      screenType: DesktopMapScreen,
+      size: const Size(1280, 900),
+    );
+  });
+
+  testWidgets('mobile: resuming with no read made reads the viewport',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyResumeReads(
+      tester,
+      mapScreen: mobileScreen,
+      screenType: MapScreen,
+      size: const Size(420, 820),
+    );
+  });
+
+  testWidgets('desktop: resuming with no read made reads the viewport',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyResumeReads(
+      tester,
+      mapScreen: desktopScreen,
+      screenType: DesktopMapScreen,
+      size: const Size(1280, 900),
+    );
+  });
+
+  testWidgets(
+      'mobile: a programme flagged on its institution has no marker of its own',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyProgrammeMarkerHidden(
+      tester,
+      mapScreen: mobileScreen,
+      screenType: MapScreen,
+      size: const Size(420, 820),
+    );
+  });
+
+  testWidgets(
+      'desktop: a programme flagged on its institution has no marker of its own',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyProgrammeMarkerHidden(
+      tester,
+      mapScreen: desktopScreen,
       screenType: DesktopMapScreen,
       size: const Size(1280, 900),
     );

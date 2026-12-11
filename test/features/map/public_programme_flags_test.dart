@@ -573,6 +573,130 @@ void main() {
     });
   });
 
+  group('an exhibition without official dates is timed by local days', () {
+    PublicVenueProjection venueOf(DateTime? startsAt, DateTime? endsAt) =>
+        PublicVenueProjection(
+          markerId: _venueMarkerId,
+          institutionId: _institutionId,
+          name: 'v',
+          latitude: 47.79,
+          longitude: 13.05,
+          items: <PublicVenueItemProjection>[
+            PublicVenueItemProjection(
+              id: _uuid(1),
+              type: 'exhibition',
+              title: 'Instants only',
+              startsAt: startsAt?.toUtc(),
+              endsAt: endsAt?.toUtc(),
+              scheduleStatus: 'scheduled',
+            ),
+          ],
+        );
+
+    bool flagged(PublicVenueProjection venue, DateTime at) =>
+        programmeFlagsByVenueMarker([venue], now: at).isNotEmpty;
+
+    test('flags from the start of the first local day to the end of the last',
+        () {
+      final venue = venueOf(
+        DateTime(2026, 12, 11, 18),
+        DateTime(2026, 12, 20, 10),
+      );
+      expect(flagged(venue, DateTime(2026, 12, 10, 23, 59, 59)), isFalse);
+      expect(flagged(venue, DateTime(2026, 12, 11, 9)), isTrue,
+          reason: 'the first local day counts from its start');
+      expect(flagged(venue, DateTime(2026, 12, 20, 11)), isTrue,
+          reason: 'the last local day counts to its end');
+      expect(flagged(venue, DateTime(2026, 12, 20, 23, 59, 59)), isTrue);
+      expect(flagged(venue, DateTime(2026, 12, 21)), isFalse);
+    });
+
+    test('a start just after local midnight is its own local day', () {
+      // 12 Dec 00:30 local is still 11 Dec in UTC in a zone ahead of it.
+      final venue = venueOf(DateTime(2026, 12, 12, 0, 30), null);
+      expect(flagged(venue, DateTime(2026, 12, 12, 0, 40)), isTrue,
+          reason: 'the opening day is not shifted onto the day before');
+      expect(flagged(venue, DateTime(2026, 12, 12, 23, 59)), isTrue);
+      expect(flagged(venue, DateTime(2026, 12, 13)), isFalse);
+      expect(
+        nextProgrammeBoundary([venue], now: DateTime(2026, 12, 11, 12)),
+        DateTime(2026, 12, 12),
+      );
+    });
+  });
+
+  group('a programme at an institution has no marker of its own', () {
+    ArtMarker programmeMarker(String id, ArtMarkerType type, String subject) =>
+        ArtMarker(
+          id: id,
+          name: id,
+          description: '',
+          position: const LatLng(47.793987, 13.0562463),
+          type: type,
+          createdAt: DateTime.utc(2026, 1, 1),
+          createdBy: 'test',
+          metadata: <String, dynamic>{'subjectId': subject},
+        );
+
+    test('counted items are listed, and only those', () {
+      final venue = _venue([
+        _event(1),
+        _event(2, start: _local(12, 10)),
+        _exhibition(3),
+        _event(4)..['scheduleStatus'] = 'cancelled',
+      ]);
+      expect(
+        programmeCountedItemIds([venue], now: now),
+        {_uuid(1), _uuid(3)},
+      );
+      expect(
+        programmeCountedItemIds([venue], now: now, includeEvents: false),
+        {_uuid(3)},
+      );
+    });
+
+    test('an event or exhibition marker for a counted item is left off', () {
+      final venue = _venue([_event(1), _exhibition(2)]);
+      final ids = programmeCountedItemIds([venue], now: now);
+      final keep = <ArtMarker>[
+        _marker(_venueMarkerId, ArtMarkerType.institution),
+        _marker('street', ArtMarkerType.streetArt),
+        programmeMarker('elsewhere', ArtMarkerType.event, _uuid(99)),
+        programmeMarker('artwork-of-it', ArtMarkerType.artwork, _uuid(1)),
+      ];
+      final input = <ArtMarker>[
+        ...keep,
+        programmeMarker('event-marker', ArtMarkerType.event, _uuid(1)),
+        programmeMarker('show-marker', ArtMarkerType.exhibition, _uuid(2)),
+      ];
+      final result = ProgrammeFlagDecorator().apply(
+        input,
+        programmeFlagsByVenueMarker([venue], now: now),
+        institutionProgrammeIds: ids,
+      );
+      expect(result.map((m) => m.id), [
+        _venueMarkerId,
+        'street',
+        'elsewhere',
+        'artwork-of-it',
+      ]);
+      expect(input, hasLength(6), reason: 'the loaded list is never edited');
+    });
+
+    test('with no counted item every marker stays', () {
+      final markers = <ArtMarker>[
+        programmeMarker('event-marker', ArtMarkerType.event, _uuid(1)),
+      ];
+      expect(
+        ProgrammeFlagDecorator().apply(
+          markers,
+          const <String, ProgrammeFlags>{},
+        ),
+        same(markers),
+      );
+    });
+  });
+
   group('the icon changes with the flag state', () {
     String base(String flagKey, {bool dark = false}) =>
         MapMarkerIconIds.markerBase(

@@ -197,6 +197,13 @@ class PublicProgrammeViewportLoader {
     _requestId += 1;
   }
 
+  /// Forgets what has been read, so the next idle or load reads again (a read
+  /// on its way is left to finish). The flags the map holds are not touched.
+  void invalidate() {
+    _loadedBounds = null;
+    _forgetTruncated();
+  }
+
   void _forgetTruncated() {
     _truncatedTimer?.cancel();
     _truncatedTimer = null;
@@ -253,13 +260,13 @@ class PublicProgrammeViewportLoader {
     _inFlightBounds = bounds;
     _loadedBounds = null;
     _forgetTruncated();
-    _onLoading?.call();
+    _notifyReceiver('onLoading', () => _onLoading?.call());
     final List<PublicVenueProjection> venues;
     try {
       venues = await _fetch(bounds, read);
     } catch (error) {
       if (requestId == _requestId) {
-        _onFailure?.call(error);
+        _notifyReceiver('onFailure', () => _onFailure?.call(error));
         _scheduleRetry(resolveViewport);
       }
       return false;
@@ -279,14 +286,18 @@ class PublicProgrammeViewportLoader {
     return true;
   }
 
-  /// A throw in the receiver is the receiver's fault, not a failed read: it is
-  /// logged and nothing else (no failure report, no retry).
-  void _notifyLoaded(List<PublicVenueProjection> venues) {
+  void _notifyLoaded(List<PublicVenueProjection> venues) =>
+      _notifyReceiver('onLoaded', () => _onLoaded(venues));
+
+  /// A throw in a receiver is the receiver's fault, not a failed read: it is
+  /// logged and nothing else (no failure report, no skipped retry, no area
+  /// left marked as in flight).
+  void _notifyReceiver(String name, void Function() call) {
     try {
-      _onLoaded(venues);
+      call();
     } catch (error) {
       AppConfig.debugPrint(
-        'PublicProgrammeViewportLoader: onLoaded threw: $error',
+        'PublicProgrammeViewportLoader: $name threw: $error',
       );
     }
   }

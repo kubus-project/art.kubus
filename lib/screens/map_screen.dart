@@ -704,6 +704,9 @@ class _MapScreenState extends State<MapScreen>
       includeEvents: () => AppConfig.isFeatureEnabled('events'),
       includeExhibitions: () => AppConfig.isFeatureEnabled('exhibitions'),
       onChanged: _applyProgrammeFlags,
+      // The failed reads have run out and the flags are gone: read again
+      // without waiting for the camera to move.
+      onExpired: _scheduleProgrammeVenueLoad,
     );
     _programmeViewportLoader = PublicProgrammeViewportLoader(
       fetch: (bounds, read) =>
@@ -2405,7 +2408,7 @@ class _MapScreenState extends State<MapScreen>
     _handleActiveStateChanged();
     // Timers do not run while the app is suspended: what the clock did to the
     // programme flags in the meantime is applied now.
-    if (state == AppLifecycleState.resumed) _programmeFlagsTracker.refresh();
+    if (state == AppLifecycleState.resumed) _refreshProgrammeAfterResume();
     super.didChangeAppLifecycleState(state);
   }
 
@@ -4892,6 +4895,16 @@ class _MapScreenState extends State<MapScreen>
   List<PublicVenueProjection> get debugProgrammeVenuesForTest =>
       _programmeVenues;
 
+  /// Back in the foreground: apply what the clock did meanwhile, and when the
+  /// last read is older than the tracker's interval read again, as the area it
+  /// covered may have a programme it did not have.
+  void _refreshProgrammeAfterResume() {
+    _programmeFlagsTracker.refresh();
+    if (!_programmeFlagsTracker.isStale) return;
+    _programmeViewportLoader.invalidate();
+    _scheduleProgrammeVenueLoad();
+  }
+
   Future<void> _loadProgrammeVenuesForViewport() async {
     final bounds = await _getVisibleGeoBounds();
     if (!mounted || bounds == null) return;
@@ -6978,7 +6991,11 @@ class _MapScreenState extends State<MapScreen>
         if (marker.id.startsWith(kSearchTemporaryMarkerPrefix)) marker.id,
     };
     return filterVisibleMapMarkers(
-      markers: _programmeFlagDecorator.apply(_artMarkers, _programmeFlags),
+      markers: _programmeFlagDecorator.apply(
+        _artMarkers,
+        _programmeFlags,
+        institutionProgrammeIds: _programmeFlagsTracker.institutionProgrammeIds,
+      ),
       context: KubusMapFilterContext(
         state: _filterState,
         query: _mapSearchController.state.query,
