@@ -3,6 +3,16 @@ part of '../community_screen.dart';
 // Extracted from community_screen.dart (godfile split). Same library:
 // private state access is intact. setState is routed through
 // the State's _applyState shim.
+
+/// Controls are square (contract 7.6): an icon button's hover, focus and press
+/// ink is a square, not Material's circle.
+const WidgetStatePropertyAll<OutlinedBorder> _squareButtonShape =
+    WidgetStatePropertyAll<OutlinedBorder>(RoundedRectangleBorder());
+
+/// The style of every icon button beside the Feed's flat controls.
+const ButtonStyle _squareIconButtonStyle =
+    ButtonStyle(shape: _squareButtonShape);
+
 extension _CommunityScreenStatePart2 on _CommunityScreenState {
   Widget _buildGroupDirectoryHeader() {
     final scheme = Theme.of(context).colorScheme;
@@ -60,6 +70,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       controller: _groupSearchController,
       onChanged: _onGroupSearchChanged,
       style: kubusFlatFieldTextStyle(context),
+      cursorColor: KubusColorRoles.of(context).focus,
       // The family's flat field, the same as the Feed's search: square, one
       // ink edge, no fill.
       decoration: kubusFlatFieldDecoration(
@@ -69,6 +80,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
         suffixIcon: query.isNotEmpty
             ? IconButton(
                 tooltip: l10n.communityClearSearchTooltip,
+                style: _squareIconButtonStyle,
                 onPressed: () {
                   _groupSearchController.clear();
                   _onGroupSearchChanged('');
@@ -240,6 +252,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
             ),
             trailing: IconButton(
               tooltip: l10n.commonShare,
+              style: _squareIconButtonStyle,
               onPressed: () {
                 ShareService().showShareSheet(
                   context,
@@ -501,10 +514,6 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
           height: 1.4,
           color: color,
         );
-    final squareShape = WidgetStatePropertyAll<OutlinedBorder>(
-      const RoundedRectangleBorder(),
-    );
-
     Widget buildComment(Comment comment, {required int depth}) {
       final isReply = depth > 0;
       final leftInset = (depth * 21.0).clamp(0.0, 42.0);
@@ -601,7 +610,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                       horizontal: KubusSpacing.sm,
                     ),
                     textStyle: lineStyle(roles.active, weight: FontWeight.w700),
-                  ).copyWith(shape: squareShape),
+                  ).copyWith(shape: _squareButtonShape),
                   onPressed: () {
                     _applyState(() {
                       _inlineReplyToCommentIds[post.id] = comment.id;
@@ -675,7 +684,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                     tooltip: l10n.commonCancel,
                     constraints:
                         const BoxConstraints(minWidth: 48, minHeight: 48),
-                    style: ButtonStyle(shape: squareShape),
+                    style: _squareIconButtonStyle,
                     onPressed: () {
                       _applyState(() {
                         _inlineReplyToCommentIds.remove(post.id);
@@ -712,7 +721,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                   onPressed: submitInlineComment,
                   constraints:
                       const BoxConstraints(minWidth: 48, minHeight: 48),
-                  style: ButtonStyle(shape: squareShape),
+                  style: _squareIconButtonStyle,
                   icon: Icon(Icons.send_rounded, color: roles.active),
                 ),
               ],

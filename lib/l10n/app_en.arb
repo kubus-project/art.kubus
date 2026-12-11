@@ -421,17 +421,13 @@
       "place": {}
     }
   },
-  "communityPostCategoryArtDrop": "Art drop",
+  "communityPostCategoryArtDrop": "New work",
   "@communityPostCategoryArtDrop": {
-    "description": "The kind of a post that shares a new artwork, exhibition or collection (category art_drop), shown above the post."
+    "description": "The kind of a post that shares an artwork (category art_drop), shown above the post. The app sets this kind when a post starts from an artwork's share action or from the Art section's add button. Plain words, no 'drop' jargon."
   },
-  "communityPostCategoryArDrop": "AR drop",
+  "communityPostCategoryArDrop": "In AR",
   "@communityPostCategoryArDrop": {
-    "description": "The kind of a post that places an artwork in AR (category ar_drop), shown above the post."
-  },
-  "communityPostCategoryReview": "Review",
-  "@communityPostCategoryReview": {
-    "description": "The kind of a post that reviews something (category review), shown above the post."
+    "description": "The kind of a post that places an artwork in AR (category ar_drop), shown above the post. Keep 'AR' as is; no 'drop' jargon."
   },
   "communityPostCategoryAnnouncement": "Announcement",
   "@communityPostCategoryAnnouncement": {

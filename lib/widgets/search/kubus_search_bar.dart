@@ -340,13 +340,16 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
     final style = _resolveStyle(theme);
 
     final hasText = _controller.text.isNotEmpty;
+    // The flat family field draws its quiet icons in the muted role, the same
+    // colour the plain flat field (`kubusFlatFieldDecoration`) gives them.
+    final idleIconColor = style.flat
+        ? KubusColorRoles.of(context).foregroundMuted
+        : scheme.onSurface.withValues(alpha: 0.5);
 
     final leading = widget.leading ??
         Icon(
           Icons.search,
-          color: _isFocused
-              ? style.focusedBorderColor
-              : scheme.onSurface.withValues(alpha: 0.5),
+          color: _isFocused ? style.focusedBorderColor : idleIconColor,
         );
 
     Widget? trailing;
@@ -357,10 +360,15 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
     } else if (widget.showClearButton && hasText) {
       trailing = IconButton(
         tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
-        icon: Icon(
-          Icons.clear,
-          color: scheme.onSurface.withValues(alpha: 0.5),
-        ),
+        // A flat field's controls are square, not Material's round ink.
+        style: style.flat
+            ? const ButtonStyle(
+                shape: WidgetStatePropertyAll<OutlinedBorder>(
+                  RoundedRectangleBorder(),
+                ),
+              )
+            : null,
+        icon: Icon(Icons.clear, color: idleIconColor),
         onPressed: widget.enabled ? _handleClear : null,
       );
     }
@@ -383,7 +391,12 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
       onTap: widget.onTap,
       onChanged: _emitChanged,
       onSubmitted: widget.onSubmitted,
-      style: style.textStyle?.copyWith(color: scheme.onSurface),
+      // The flat field keeps its own ink text and the focus-role cursor, as
+      // the group search and the comment field do.
+      style: style.flat
+          ? style.textStyle
+          : style.textStyle?.copyWith(color: scheme.onSurface),
+      cursorColor: style.flat ? style.focusedBorderColor : null,
       decoration: InputDecoration(
         hintText: widget.hintText,
         hintStyle: style.hintStyle,

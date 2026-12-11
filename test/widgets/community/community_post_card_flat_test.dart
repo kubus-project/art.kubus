@@ -3,6 +3,7 @@ import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/community_subject.dart';
 import 'package:art_kubus/providers/community_subject_provider.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
@@ -52,6 +53,19 @@ CommunityPost _post({
       location: location,
       tags: tags,
       subjects: subjects,
+    );
+
+/// The desktop shell around a surface, as the desktop app hosts every screen.
+Widget _desktopShell(Widget child) => DesktopShellScope(
+      pushScreen: (_) {},
+      popScreen: () {},
+      navigateToRoute: (_) {},
+      openNotifications: () {},
+      openFunctionsPanel: (_, {Widget? content}) {},
+      setFunctionsPanelContent: (_) {},
+      closeFunctionsPanel: () {},
+      canPop: false,
+      child: child,
     );
 
 class _Calls {
@@ -836,7 +850,7 @@ void main() {
       });
     });
 
-    group('review round 5', () {
+    group('post kind, share width and pinned names', () {
       String? categoryLine(WidgetTester tester) {
         final texts = tester
             .widgetList<Text>(
@@ -845,10 +859,17 @@ void main() {
             .whereType<String>()
             .toList();
         for (final known in <String>[
-          'Art drop',
-          'Nova umetnina',
+          'New work',
+          'Novo delo',
+          'In AR',
+          'V AR',
           'Art review',
           'Ocena umetnine',
+          'Review',
+          'Ocena',
+          'Art drop',
+          'Nova umetnina',
+          'AR drop',
           'AR Drop',
           'Art Review',
           'Mystery Kind',
@@ -862,12 +883,25 @@ void main() {
       testWidgets(
           'the post kind is a localised noun in sentence case; an unknown '
           'kind shows nothing', (tester) async {
+        // Plain words, the same meaning in both languages: no "drop" jargon.
         await _pump(tester, _post(category: 'art_drop'));
-        expect(categoryLine(tester), 'Art drop');
+        expect(categoryLine(tester), 'New work');
         await _pump(tester, _post(category: 'art_drop'),
             locale: const Locale('sl'));
-        expect(categoryLine(tester), 'Nova umetnina');
+        expect(categoryLine(tester), 'Novo delo');
+        await _pump(tester, _post(category: 'ar_drop'));
+        expect(categoryLine(tester), 'In AR');
+        await _pump(tester, _post(category: 'ar_drop'),
+            locale: const Locale('sl'));
+        expect(categoryLine(tester), 'V AR');
         await _pump(tester, _post(category: 'art_review'),
+            locale: const Locale('sl'));
+        expect(categoryLine(tester), 'Ocena umetnine');
+        // The Art section's review button sets `review`: the same noun as
+        // the composer's art review, not a second one beside it.
+        await _pump(tester, _post(category: 'review'));
+        expect(categoryLine(tester), 'Art review');
+        await _pump(tester, _post(category: 'review'),
             locale: const Locale('sl'));
         expect(categoryLine(tester), 'Ocena umetnine');
         await _pump(tester, _post(category: 'mystery_kind'));
@@ -902,6 +936,8 @@ void main() {
         Future<void> pumpClassic(
           Locale locale, {
           String? Function(String)? names,
+          bool inDesktopShell = false,
+          bool passNames = true,
         }) async {
           tester.view.physicalSize = const Size(1200, 900);
           tester.view.devicePixelRatio = 1;
@@ -918,25 +954,22 @@ void main() {
                 home: Builder(
                   builder: (context) {
                     final l10n = AppLocalizations.of(context)!;
-                    return Scaffold(
+                    final scaffold = Scaffold(
                       body: SingleChildScrollView(
                         child: CommunityPostCard(
                           post: post,
                           accentColor: KubusColorRoles.light.active,
                           onOpenPostDetail: (_) {},
                           mediaBeforeCaption: true,
-                          pinnedSurfaceName: names ??
-                              (id) => switch (id) {
-                                    'discover' =>
-                                      l10n.desktopCommunityTabDiscover,
-                                    'following' =>
-                                      l10n.desktopCommunityTabFollowing,
-                                    'art' => l10n.desktopCommunityTabArt,
-                                    _ => null,
-                                  },
+                          pinnedSurfaceName: !passNames
+                              ? null
+                              : names ??
+                                  (id) => desktopCommunityPinnedSurfaceName(
+                                      l10n, id),
                         ),
                       ),
                     );
+                    return inDesktopShell ? _desktopShell(scaffold) : scaffold;
                   },
                 ),
               ),
@@ -954,6 +987,19 @@ void main() {
         // A section the screen does not have reads as the plain note.
         await pumpClassic(const Locale('en'), names: (_) => null);
         expect(find.text('Pinned'), findsOneWidget);
+
+        // A desktop surface that passes no words (profile, post detail)
+        // still names the desktop section, because it is in the desktop
+        // shell; the same card outside the shell (the phone) keeps the
+        // phone's words.
+        await pumpClassic(const Locale('en'),
+            passNames: false, inDesktopShell: true);
+        expect(find.text('Pinned: Discover'), findsOneWidget);
+        await pumpClassic(const Locale('sl'),
+            passNames: false, inDesktopShell: true);
+        expect(find.text('Pripeto: Odkrij'), findsOneWidget);
+        await pumpClassic(const Locale('en'), passNames: false);
+        expect(find.text('Pinned: For you'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     });

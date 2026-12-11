@@ -26,6 +26,7 @@ import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dar
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/app_loading.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
@@ -1236,6 +1237,51 @@ void main() {
           findsNothing);
       expect(find.descendant(of: head, matching: find.byType(LiquidGlassPanel)),
           findsNothing);
+      // Its cursor is the focus role, as in the group and comment fields.
+      final input = find.descendant(of: bar, matching: find.byType(TextField));
+      expect(tester.widget<TextField>(input).cursorColor, roles.focus);
+
+      // Typing opens the results: the family's floating sheet under the flat
+      // field, square, with no hairline, standing on the 6/6 offset block.
+      await tester.enterText(input, 'mu');
+      await tester.pump(const Duration(milliseconds: 300));
+      final panel = find.byKey(const ValueKey<String>('search_results_panel'));
+      expect(panel, findsOneWidget);
+      final panelShape = tester.widget<Material>(panel).shape;
+      expect(panelShape, isA<RoundedRectangleBorder>());
+      final square = panelShape! as RoundedRectangleBorder;
+      expect(square.borderRadius, BorderRadius.zero);
+      expect(square.side, BorderSide.none, reason: 'no hairline');
+      final block =
+          find.byKey(const ValueKey<String>('search_results_offset_block'));
+      expect(block, findsOneWidget);
+      expect(tester.widget<ColoredBox>(block).color,
+          KubusProductPalette.offsetBlockLight);
+      final panelRect = tester.getRect(panel);
+      final blockRect = tester.getRect(block);
+      expect(blockRect.left - panelRect.left, 6);
+      expect(blockRect.top - panelRect.top, 6);
+      expect(blockRect.size, panelRect.size);
+
+      // The clear control beside the field is square, in the muted role.
+      final clear = find.ancestor(
+        of: find.byTooltip(
+            MaterialLocalizations.of(tester.element(bar)).deleteButtonTooltip),
+        matching: find.byType(IconButton),
+      );
+      expect(clear, findsOneWidget);
+      _expectSquareInk(tester, clear);
+      expect((tester.widget<IconButton>(clear).icon as Icon).color,
+          roles.foregroundMuted);
+
+      // Without focus, the search icon is the muted role, the same colour
+      // the group field gives its icon.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump(const Duration(milliseconds: 300));
+      final searchIcon = tester.widget<Icon>(
+          find.descendant(of: bar, matching: find.byIcon(Icons.search)));
+      expect(searchIcon.color, roles.foregroundMuted);
+
       await tester.tap(find.byTooltip(l10n.commonClose));
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -1252,6 +1298,33 @@ void main() {
       expect(edge.borderSide.width, style.borderWidth);
       expect(edge.borderSide.color, style.borderColor);
       expect(groupField.decoration!.filled, isFalse);
+      expect(groupField.cursorColor, roles.focus,
+          reason: 'the same cursor as the Feed search and the comment field');
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'the group search, while it holds a query, clears it with a square '
+        'control', (tester) async {
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: _FakeBackend(const []),
+        hub: _SearchingHub('mural'),
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await _settleTabs(tester);
+      final clear = find.ancestor(
+        of: find.byTooltip(l10n.communityClearSearchTooltip),
+        matching: find.byType(IconButton),
+      );
+      expect(clear, findsOneWidget);
+      _expectSquareInk(tester, clear);
+      expect(errors, isEmpty);
       await _closeFeed(tester);
     });
 
@@ -1313,6 +1386,13 @@ void main() {
       _expectSquareAvatar(tester, avatar);
       // The Art column starts on the Feed's 21 px gutter, like the head.
       expect(tester.getTopLeft(avatar).dx, 21);
+      // Its share control is square, as every control beside the flat posts.
+      final share = find.ancestor(
+        of: find.byTooltip(l10n.commonShare),
+        matching: find.byType(IconButton),
+      );
+      expect(share, findsOneWidget);
+      _expectSquareInk(tester, share);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
     });
@@ -1522,6 +1602,53 @@ void main() {
               : isEmpty,
         );
         await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    for (final entry in <({Locale locale, String note, String phoneNote})>[
+      (
+        locale: const Locale('en'),
+        note: 'Pinned: Discover',
+        phoneNote: 'Pinned: For you',
+      ),
+      (
+        locale: const Locale('sl'),
+        note: 'Pripeto: Odkrij',
+        phoneNote: 'Pripeto: Zate',
+      ),
+    ]) {
+      testWidgets(
+          'a post pinned to discover names the desktop tab '
+          '(${entry.locale.languageCode})', (tester) async {
+        final backend = _FakeBackend([
+          <String, dynamic>{
+            ..._photoPost(id: 'post-pinned'),
+            'feedPin': <String, dynamic>{
+              'isPinned': true,
+              'surface': 'discover',
+            },
+          },
+        ]);
+        await _pumpCommunity(
+          tester,
+          size: const Size(1440, 1000),
+          locale: entry.locale,
+          backend: backend,
+        );
+        await _letFeedLoadUntil(
+          tester,
+          () => find.byType(CommunityPostCard).evaluate().isNotEmpty,
+        );
+        final desktop = find.byType(DesktopCommunityScreen);
+        expect(desktop, findsOneWidget);
+        final card = find.descendant(
+            of: desktop, matching: find.byType(CommunityPostCard));
+        expect(card, findsWidgets);
+        expect(find.descendant(of: card, matching: find.text(entry.note)),
+            findsOneWidget);
+        expect(find.descendant(of: card, matching: find.text(entry.phoneNote)),
+            findsNothing);
+        await _closeFeed(tester);
       });
     }
 
@@ -1770,6 +1897,29 @@ void _expectSquareAvatar(WidgetTester tester, Finder avatar) {
       find.descendant(of: avatar, matching: find.byType(ClipRRect)))) {
     expect(clip.borderRadius, BorderRadius.zero);
   }
+}
+
+/// Controls are square (contract 7.6): the icon button's ink is a square, not
+/// Material's circle.
+void _expectSquareInk(WidgetTester tester, Finder iconButton) {
+  final shape = tester
+      .widget<IconButton>(iconButton)
+      .style
+      ?.shape
+      ?.resolve(<WidgetState>{WidgetState.hovered});
+  expect(shape, isA<RoundedRectangleBorder>(),
+      reason: 'a default IconButton draws a round highlight');
+  expect((shape! as RoundedRectangleBorder).borderRadius, BorderRadius.zero);
+}
+
+/// A hub that already holds a group search query.
+class _SearchingHub extends CommunityHubProvider {
+  _SearchingHub(this.query);
+
+  final String query;
+
+  @override
+  String get currentGroupSearchQuery => query;
 }
 
 /// [finder] inside the Feed's post card.

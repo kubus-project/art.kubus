@@ -338,6 +338,7 @@ class _FlatPostNotes extends StatelessWidget {
             note(
               Icons.push_pin_outlined,
               _pinnedNoteLabel(
+                context,
                 l10n,
                 post.feedPin.surface,
                 surfaceName: surfaceName,

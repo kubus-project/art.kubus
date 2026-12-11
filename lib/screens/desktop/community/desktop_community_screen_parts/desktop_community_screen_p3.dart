@@ -1489,10 +1489,12 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
 
   /// The desktop section a post is pinned to, by the backend's surface id, in
   /// this screen's own words ("Pinned: Discover"); null for an id without a
-  /// desktop section.
-  String? _desktopPinnedSurfaceName(String surfaceId) {
-    const pinSurfaces = <String>{'discover', 'following', 'art'};
-    if (!pinSurfaces.contains(surfaceId)) return null;
-    return _tabLabel(AppLocalizations.of(context)!, surfaceId);
-  }
+  /// desktop section. The screen names its own sections, so this does not
+  /// depend on where it is hosted (the card's desktop-shell default uses the
+  /// same words).
+  String? _desktopPinnedSurfaceName(String surfaceId) =>
+      desktopCommunityPinnedSurfaceName(
+        AppLocalizations.of(context)!,
+        surfaceId,
+      );
 }

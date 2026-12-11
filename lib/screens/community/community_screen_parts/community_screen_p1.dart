@@ -798,10 +798,13 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       onSubmitted: (_) => _communitySearchController.onSubmitted(),
       trailingBuilder: (context, query) {
         if (query.trim().isEmpty) return const SizedBox.shrink();
-        final scheme = Theme.of(context).colorScheme;
         return IconButton(
           tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
-          icon: Icon(Icons.close, color: scheme.onSurfaceVariant),
+          style: _squareIconButtonStyle,
+          icon: Icon(
+            Icons.close,
+            color: KubusColorRoles.of(context).foregroundMuted,
+          ),
           onPressed: () =>
               _communitySearchController.clearQueryWithContext(context),
         );

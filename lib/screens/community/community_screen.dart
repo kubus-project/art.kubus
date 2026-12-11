@@ -529,6 +529,10 @@ class _CommunityScreenState extends State<CommunityScreen>
                 )!
                     .communitySearchEmptyNoResults,
                 maxWidth: 520,
+                // The family's floating sheet under the flat field: square,
+                // no hairline, on the offset block.
+                panelRadius: 0,
+                flat: true,
                 onResultTap: (result) {
                   unawaited(_handleCommunitySearchResultTap(result));
                 },
