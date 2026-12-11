@@ -6995,13 +6995,8 @@ class _MapScreenState extends State<MapScreen>
       for (final marker in _artMarkers)
         if (marker.id.startsWith(kSearchTemporaryMarkerPrefix)) marker.id,
     };
-    return filterVisibleMapMarkers(
-      markers: _programmeFlagDecorator.apply(
-        _artMarkers,
-        _programmeFlags,
-        institutionProgrammeIds: _programmeFlagsTracker.institutionProgrammeIds,
-        keepIds: pinnedIds,
-      ),
+    final visible = filterVisibleMapMarkers(
+      markers: _artMarkers,
       context: KubusMapFilterContext(
         state: _filterState,
         query: _mapSearchController.state.query,
@@ -7017,6 +7012,14 @@ class _MapScreenState extends State<MapScreen>
           defaultMarkerIsArCapable(marker) ||
           (artworkFor(marker)?.arEnabled ?? false),
       alwaysIncludeMarkerIds: pinnedIds.isEmpty ? null : pinnedIds,
+    );
+    // Flags are applied after the filters: a programme marker is left out only
+    // when the institution marker that carries its flag is itself drawn.
+    return _programmeFlagDecorator.apply(
+      visible,
+      _programmeFlags,
+      institutionProgrammeIds: _programmeFlagsTracker.institutionProgrammeIds,
+      keepIds: pinnedIds,
     );
   }
 
@@ -7049,6 +7052,12 @@ class _MapScreenState extends State<MapScreen>
     }
 
     unawaited(_loadArtMarkers(force: true));
+  }
+
+  @visibleForTesting
+  void debugSetFilterStateForTest(KubusMapFilterState next) {
+    _safeSetState(() => _filterState = next);
+    _applyVisibleMarkers();
   }
 
   @visibleForTesting

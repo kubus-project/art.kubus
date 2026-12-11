@@ -154,7 +154,7 @@ that are not at an institution are ordinary event and exhibition markers; a crea
 event or exhibition marker whose `subjectId` is a programme item currently counted at a
 held venue is left off the map by `ProgrammeFlagDecorator` (`institutionProgrammeIds`),
 so that programme shows only as the flag. It is left off only while the institution
-marker that carries the flag is in the same marker list, and never when it is the
+marker that carries the flag is in the list the map draws (after the user's filters), and never when it is the
 selected or deep-linked marker (`keepIds`). The colours are coral and
 violet (`KubusColorRoles.exhibition`, #673ab7 light and #b39ddb dark, kept apart from
 the street-art amber and the achievement gold).
