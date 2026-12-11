@@ -730,6 +730,131 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   }
 
+  // A hidden map (app in the background, or a route over it) does no
+  // programme work: an idle schedules nothing, a failed read is not retried,
+  // and the flags tracker does not tick. Visible again, the viewport is read
+  // once and the flags are recomputed.
+  Future<void> verifyHiddenMapIsQuiet(
+    WidgetTester tester, {
+    required Widget mapScreen,
+    required Type screenType,
+    required Size size,
+  }) async {
+    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    final dynamic state = tester.state(find.byType(screenType));
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[_venueMarker]);
+    var reads = 0;
+    state.debugProgrammeFetchForTest =
+        (GeoBounds bounds, ProgrammeReadControl read) async {
+      reads += 1;
+      return <PublicVenueProjection>[
+        _venue([_event(1)]),
+      ];
+    };
+    var ahead = Duration.zero;
+    state.debugProgrammeClockForTest = () => DateTime.now().add(ahead);
+    state.debugVisibleBoundsForTest = viewport;
+
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 1);
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: 'e',
+    });
+
+    // An idle that is waiting when the map is hidden never reads.
+    state.debugVisibleBoundsForTest = elsewhere;
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 100));
+    state.debugHandleLifecycleForTest(AppLifecycleState.paused);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 1, reason: 'the waiting idle was cancelled');
+
+    // An idle that arrives while it is hidden reads nothing either.
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 1, reason: 'a hidden map schedules no read');
+
+    // The clock moves on and the tracker's own timers would run out: nothing
+    // is recomputed or redrawn while hidden.
+    ahead = const Duration(hours: 3);
+    await tester.pump(const Duration(minutes: 6));
+    expect(reads, 1);
+    expect(
+        state.debugMarkerFlagKeysForTest,
+        <String, String>{
+          _venueMarkerId: 'e',
+        },
+        reason: 'the tracker does not tick while hidden');
+
+    // Visible again: the flags catch up at once, and the viewport is read
+    // once (the resume refresh and the resume itself are one read).
+    state.debugHandleLifecycleForTest(AppLifecycleState.resumed);
+    expect(
+        state.debugMarkerFlagKeysForTest,
+        <String, String>{
+          _venueMarkerId: '',
+        },
+        reason: 'the flags are recomputed on return');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 2, reason: 'exactly one read on return');
+    await tester.pump(const Duration(seconds: 90));
+    expect(reads, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
+  // The retries of a failed read do not run behind another screen.
+  Future<void> verifyHiddenMapDoesNotRetry(
+    WidgetTester tester, {
+    required Widget mapScreen,
+    required Type screenType,
+    required Size size,
+  }) async {
+    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    final dynamic state = tester.state(find.byType(screenType));
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[_venueMarker]);
+    var reads = 0;
+    var failing = true;
+    state.debugProgrammeFetchForTest =
+        (GeoBounds bounds, ProgrammeReadControl read) async {
+      reads += 1;
+      if (failing) throw StateError('offline');
+      return <PublicVenueProjection>[
+        _venue([_event(1)]),
+      ];
+    };
+    state.debugVisibleBoundsForTest = viewport;
+
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 1, reason: 'the first read failed; a retry is waiting');
+
+    state.debugHandleLifecycleForTest(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump(const Duration(seconds: 60));
+    await tester.pump(const Duration(minutes: 5));
+    expect(reads, 1, reason: 'no retry while hidden');
+
+    failing = false;
+    state.debugHandleLifecycleForTest(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 2, reason: 'one read on return');
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: 'e',
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
   const mobileScreen = MapScreen(
     initialCenter: ll.LatLng(46.0569, 14.5058),
     initialZoom: 16,
@@ -1054,6 +1179,56 @@ void main() {
     tester.view.physicalSize = const Size(1280, 900);
     addTearDown(tester.view.resetPhysicalSize);
     await verifyProgrammeMarkerStaysWhenHostFiltered(
+      tester,
+      mapScreen: desktopScreen,
+      screenType: DesktopMapScreen,
+      size: const Size(1280, 900),
+    );
+  });
+
+  testWidgets('mobile: a hidden map reads and ticks nothing', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyHiddenMapIsQuiet(
+      tester,
+      mapScreen: mobileScreen,
+      screenType: MapScreen,
+      size: const Size(420, 820),
+    );
+  });
+
+  testWidgets('desktop: a hidden map reads and ticks nothing', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyHiddenMapIsQuiet(
+      tester,
+      mapScreen: desktopScreen,
+      screenType: DesktopMapScreen,
+      size: const Size(1280, 900),
+    );
+  });
+
+  testWidgets('mobile: a hidden map does not retry a failed read',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyHiddenMapDoesNotRetry(
+      tester,
+      mapScreen: mobileScreen,
+      screenType: MapScreen,
+      size: const Size(420, 820),
+    );
+  });
+
+  testWidgets('desktop: a hidden map does not retry a failed read',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyHiddenMapDoesNotRetry(
       tester,
       mapScreen: desktopScreen,
       screenType: DesktopMapScreen,

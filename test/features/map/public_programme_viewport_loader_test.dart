@@ -4,6 +4,7 @@ import 'package:art_kubus/features/map/nearby/public_programme_viewport_loader.d
 import 'package:art_kubus/models/public_venue_projection.dart';
 import 'package:art_kubus/utils/geo_bounds.dart';
 import 'package:art_kubus/utils/map_viewport_utils.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -827,6 +828,99 @@ void main() {
       expect(control.isSuperseded, isTrue);
       gate.complete();
       await pending;
+    });
+  });
+
+  group('suspended while the map is hidden', () {
+    test('schedules, sends and retries nothing, then reads once on resume', () {
+      fakeAsync((async) {
+        var attempts = 0;
+        var failing = true;
+        var failures = 0;
+        final loader = PublicProgrammeViewportLoader(
+          fetch: (_, __) async {
+            attempts += 1;
+            if (failing) throw StateError('offline');
+            return const <PublicVenueProjection>[];
+          },
+          onLoaded: (_) {},
+          onFailure: (_) => failures += 1,
+        );
+        Future<GeoBounds?> viewport() async => bounds;
+
+        // A failed read has a retry waiting; hiding the map cancels it.
+        loader.scheduleLoad(viewport);
+        async.elapse(const Duration(seconds: 1));
+        expect(attempts, 1);
+        expect(failures, 1);
+        loader.suspend();
+        expect(loader.isSuspended, isTrue);
+        async.elapse(const Duration(minutes: 5));
+        expect(attempts, 1, reason: 'no retry while suspended');
+
+        // Nothing is scheduled or loaded while suspended.
+        loader.scheduleLoad(viewport);
+        async.elapse(const Duration(minutes: 1));
+        unawaited(loader.load(bounds));
+        async.flushMicrotasks();
+        expect(attempts, 1);
+
+        // Back: one read of the viewport, however often it was asked for.
+        failing = false;
+        expect(loader.resume(), isTrue);
+        expect(loader.resume(), isFalse);
+        loader.scheduleLoad(viewport);
+        loader.scheduleLoad(viewport);
+        async.elapse(const Duration(seconds: 1));
+        expect(attempts, 2);
+        loader.dispose();
+      });
+    });
+
+    test('a debounce wait or a measurement under way is cancelled', () {
+      fakeAsync((async) {
+        var attempts = 0;
+        final measuring = Completer<GeoBounds?>();
+        final loader = PublicProgrammeViewportLoader(
+          fetch: (_, __) async {
+            attempts += 1;
+            return const <PublicVenueProjection>[];
+          },
+          onLoaded: (_) {},
+        );
+        loader.scheduleLoad(() => measuring.future);
+        async.elapse(const Duration(seconds: 1));
+        loader.suspend();
+        measuring.complete(bounds);
+        async.flushMicrotasks();
+        expect(attempts, 0);
+        loader.dispose();
+      });
+    });
+
+    test('a read on the wire is dropped and what was read is forgotten',
+        () async {
+      final response = Completer<List<PublicVenueProjection>>();
+      var attempts = 0;
+      var loaded = 0;
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (_, __) {
+          attempts += 1;
+          return attempts == 1
+              ? response.future
+              : Future.value(const <PublicVenueProjection>[]);
+        },
+        onLoaded: (_) => loaded += 1,
+      );
+      final first = loader.load(bounds);
+      loader.suspend();
+      response.complete(const <PublicVenueProjection>[]);
+      expect(await first, isFalse);
+      expect(loaded, 0, reason: 'a hidden map takes no result');
+      loader.resume();
+      expect(await loader.load(bounds), isTrue,
+          reason: 'the area is read again, not taken as covered');
+      expect(attempts, 2);
     });
   });
 }
