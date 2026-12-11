@@ -22,6 +22,7 @@ import 'community_post_media_carousel.dart';
 import '../common/kubus_focus_ring.dart';
 import '../../models/pending_action_intent.dart';
 import '../../providers/pending_action_provider.dart';
+import '../../screens/desktop/desktop_shell_scope.dart';
 import 'post_like_settlement.dart';
 
 part 'community_post_card_flat.dart';
@@ -282,6 +283,7 @@ class CommunityPostCard extends StatelessWidget {
                               context,
                               icon: Icons.push_pin_outlined,
                               label: _pinnedNoteLabel(
+                                context,
                                 l10n,
                                 post.feedPin.surface,
                                 surfaceName: pinnedSurfaceName,
@@ -486,19 +488,44 @@ class _OpenPostSurface extends StatelessWidget {
   }
 }
 
+/// The desktop Community section a post is pinned to, by the backend's
+/// surface id, in the desktop tabs' own words ("Discover", "Following",
+/// "Art"); null for an id without a desktop section.
+String? desktopCommunityPinnedSurfaceName(
+  AppLocalizations l10n,
+  String surfaceId,
+) =>
+    switch (surfaceId) {
+      'discover' => l10n.desktopCommunityTabDiscover,
+      'following' => l10n.desktopCommunityTabFollowing,
+      'art' => l10n.desktopCommunityTabArt,
+      _ => null,
+    };
+
 /// The pinned note of a post. The backend names the feed a post is pinned to
 /// by an id (`discover`, `following`, `art`); a reader sees that feed's own
 /// section name on the screen they are on ("Pinned: For you" on the phone,
-/// "Pinned: Discover" on desktop through [surfaceName]), never the raw id. An
-/// id the screen has no section for reads as plain "Pinned".
+/// "Pinned: Discover" on desktop), never the raw id. A screen can pass its own
+/// words through [surfaceName]; without them, a card inside the desktop shell
+/// (profile, post detail, any desktop surface) uses the desktop section names
+/// and a phone card the phone's. An id the screen has no section for reads as
+/// plain "Pinned".
 String _pinnedNoteLabel(
+  BuildContext context,
   AppLocalizations? l10n,
   String? surface, {
   String? Function(String surfaceId)? surfaceName,
 }) {
   final id = (surface ?? '').trim().toLowerCase();
-  final name = surfaceName != null
-      ? (id.isEmpty ? null : surfaceName(id))
+  final onDesktop =
+      context.getInheritedWidgetOfExactType<DesktopShellScope>() != null;
+  final names = surfaceName ??
+      (onDesktop && l10n != null
+          ? (String surfaceId) =>
+              desktopCommunityPinnedSurfaceName(l10n, surfaceId)
+          : null);
+  final name = names != null
+      ? (id.isEmpty ? null : names(id))
       : switch (id) {
           'discover' => l10n?.communityForYouTab ?? 'For you',
           'following' => l10n?.communityFollowingTab ?? 'Following',
@@ -571,7 +598,9 @@ String? communityPostCategoryLabel(AppLocalizations? l10n, String category) {
     'art_drop' => l10n.communityPostCategoryArtDrop,
     'ar_drop' => l10n.communityPostCategoryArDrop,
     'art_review' => l10n.communityComposerCategoryArtReviewLabel,
-    'review' => l10n.communityPostCategoryReview,
+    // The Art section's review button sets `review`, the composer
+    // `art_review`: both are a review of art and read as the same noun.
+    'review' => l10n.communityComposerCategoryArtReviewLabel,
     'event' => l10n.commonEvent,
     'question' => l10n.communityComposerCategoryQuestionLabel,
     'announcement' => l10n.communityPostCategoryAnnouncement,

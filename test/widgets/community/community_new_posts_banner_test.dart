@@ -108,4 +108,20 @@ void main() {
     final label = tester.widget<Text>(find.text('3 new posts'));
     expect(label.style?.fontFamily, KubusTypography.contentFamily);
   });
+
+  testWidgets(
+      'centred as the Feed centres it, the button itself sits on the '
+      'screen\'s centre line; the block does not push it left', (tester) async {
+    await pump(tester);
+    final ink = find.descendant(
+      of: find.byType(CommunityNewPostsBanner),
+      matching: find.byType(Material),
+    );
+    final screenWidth =
+        tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    expect(tester.getCenter(ink).dx, screenWidth / 2);
+    // The banner's own box is the button alone.
+    expect(tester.getSize(find.byType(CommunityNewPostsBanner)),
+        tester.getSize(ink));
+  });
 }

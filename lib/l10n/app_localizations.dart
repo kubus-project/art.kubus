@@ -1467,23 +1467,17 @@ abstract class AppLocalizations {
   /// **'Place: {place}'**
   String communityPostContextPlaceLabel(Object place);
 
-  /// The kind of a post that shares a new artwork, exhibition or collection (category art_drop), shown above the post.
+  /// The kind of a post that shares an artwork (category art_drop), shown above the post. The app sets this kind when a post starts from an artwork's share action or from the Art section's add button. Plain words, no 'drop' jargon.
   ///
   /// In en, this message translates to:
-  /// **'Art drop'**
+  /// **'New work'**
   String get communityPostCategoryArtDrop;
 
-  /// The kind of a post that places an artwork in AR (category ar_drop), shown above the post.
+  /// The kind of a post that places an artwork in AR (category ar_drop), shown above the post. Keep 'AR' as is; no 'drop' jargon.
   ///
   /// In en, this message translates to:
-  /// **'AR drop'**
+  /// **'In AR'**
   String get communityPostCategoryArDrop;
-
-  /// The kind of a post that reviews something (category review), shown above the post.
-  ///
-  /// In en, this message translates to:
-  /// **'Review'**
-  String get communityPostCategoryReview;
 
   /// The kind of a post that announces something (category announcement), shown above the post.
   ///

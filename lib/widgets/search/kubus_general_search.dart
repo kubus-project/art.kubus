@@ -9,6 +9,7 @@ import '../../utils/media_url_resolver.dart';
 import '../identity/kubus_identity_avatar.dart';
 import '../map/kubus_map_glass_surface.dart';
 import '../common/kubus_cached_image.dart';
+import '../common/kubus_offset_block.dart';
 import '../map_overlay_blocker.dart';
 import 'kubus_search_bar.dart';
 import 'kubus_search_controller.dart';
@@ -246,6 +247,7 @@ class KubusSearchResultsOverlay extends StatelessWidget {
     this.useMapGlassSurface = false,
     this.enableBlur,
     this.panelRadius,
+    this.flat = false,
   });
 
   final KubusSearchController controller;
@@ -283,6 +285,11 @@ class KubusSearchResultsOverlay extends StatelessWidget {
   /// unrelated surface hanging off a rectangular input. Defaults to the panel
   /// token ([KubusRadius.lg]).
   final double? panelRadius;
+
+  /// The family's flat panel (the phone Feed): square, no hairline, the raised
+  /// surface standing on the 6/6 offset block of a floating object. Desktop and
+  /// the map keep the default panel.
+  final bool flat;
 
   /// The secondary line of a result row. An artwork names its recorded artist
   /// or says the author is unknown, never the uploader. A collection names its
@@ -352,6 +359,7 @@ class KubusSearchResultsOverlay extends StatelessWidget {
                     ),
                     child: _KubusDropdownSurface(
                       panelRadius: resolvedPanelRadius,
+                      flat: flat,
                       child: Builder(
                         builder: (context) {
                           if (trimmed.length < controller.config.minChars) {
@@ -518,15 +526,39 @@ class KubusSearchResultsOverlay extends StatelessWidget {
 /// single hairline rule everywhere, including over the live map: map chips,
 /// labels and markers must never show through result text. It carries no
 /// shadow, in line with the flat map chrome (one surface level, one rule).
+///
+/// The [flat] panel is the family's floating sheet on a phone: square, no
+/// hairline, standing on the solid offset block instead.
 class _KubusDropdownSurface extends StatelessWidget {
-  const _KubusDropdownSurface({required this.panelRadius, required this.child});
+  const _KubusDropdownSurface({
+    required this.panelRadius,
+    required this.child,
+    this.flat = false,
+  });
 
   final BorderRadius panelRadius;
+  final bool flat;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
+    if (flat) {
+      return KubusOffsetBlock(
+        blockKey: const ValueKey<String>('search_results_offset_block'),
+        child: Material(
+          key: const ValueKey<String>('search_results_panel'),
+          color: roles.surfaceRaised,
+          elevation: 0,
+          shape: const RoundedRectangleBorder(),
+          clipBehavior: Clip.hardEdge,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: KubusSpacing.xs),
+            child: child,
+          ),
+        ),
+      );
+    }
     return Material(
       color: roles.surfaceRaised,
       elevation: 0,
