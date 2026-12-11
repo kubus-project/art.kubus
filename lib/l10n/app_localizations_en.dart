@@ -17950,6 +17950,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String venueProgrammeOnNow(String summary) {
+    return 'On now: $summary';
+  }
+
+  @override
   String get dashboardNotionNumbers => 'Numbers';
 
   @override

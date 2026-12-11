@@ -10402,10 +10402,13 @@ class BackendApiService
   /// World scale views are deliberately rejected to prevent a global scan.
   ///
   /// [isSuperseded] is asked before each further page: a viewport that has
-  /// since been replaced stops costing requests.
+  /// since been replaced stops costing requests. [onTruncated] is called when
+  /// the read stops at [publicVenueMaxPages] with venues left over, so the
+  /// caller does not take the result as complete.
   Future<List<PublicVenueProjection>> getPublicVenueProjectionsInBounds(
     GeoBounds bounds, {
     bool Function()? isSuperseded,
+    void Function()? onTruncated,
   }) async {
     final longitudeSpan = bounds.crossesDateline
         ? 360 - bounds.west + bounds.east
@@ -10422,8 +10425,8 @@ class BackendApiService
         bounds.east < -180 ||
         bounds.east > 180 ||
         longitudeSpan <= 0 ||
-        bounds.north - bounds.south > 20 ||
-        longitudeSpan > 30) {
+        bounds.north - bounds.south > kPublicVenueMaxLatitudeSpan ||
+        longitudeSpan > kPublicVenueMaxLongitudeSpan) {
       return const [];
     }
     final venues = <PublicVenueProjection>[];
@@ -10481,6 +10484,7 @@ class BackendApiService
       if (nextOffset <= offset) return venues;
       offset = nextOffset;
       if (page == publicVenueMaxPages - 1) {
+        onTruncated?.call();
         _publicVenueCeilingHits += 1;
         if (!_publicVenueCeilingLogged) {
           _publicVenueCeilingLogged = true;

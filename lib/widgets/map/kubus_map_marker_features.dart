@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
-import '../../features/map/nearby/public_programme_flags.dart';
 import '../../models/art_marker.dart';
 import '../../models/map_marker_overview.dart';
 import '../../features/map/controller/kubus_map_controller.dart';

@@ -173,6 +173,42 @@ void main() {
       });
 
       testWidgets(
+          'the exhibition pennant is swallow-tailed and the event pennant '
+          'straight, so type does not rest on colour alone', (tester) async {
+        final violet = subject('exhibition', dark);
+        final coral = subject('event', dark);
+        int count(
+          ({int width, int height, ByteData data}) img,
+          Color color,
+        ) {
+          final r = (color.r * 255).round();
+          final g = (color.g * 255).round();
+          final b = (color.b * 255).round();
+          var n = 0;
+          for (var y = 0; y < 32; y++) {
+            for (var x = 0; x < img.width; x++) {
+              final i = (y * img.width + x) * 4;
+              if (img.data.getUint8(i + 3) == 255 &&
+                  img.data.getUint8(i) == r &&
+                  img.data.getUint8(i + 1) == g &&
+                  img.data.getUint8(i + 2) == b) {
+                n++;
+              }
+            }
+          }
+          return n;
+        }
+
+        final x = await decode(
+            tester, await render(tester, dark: dark, exhibition: true));
+        final e =
+            await decode(tester, await render(tester, dark: dark, event: true));
+        // Both pennants are 13 x 10 px; the notch takes about 22 px from one.
+        expect(count(e, coral) - count(x, violet), greaterThan(12),
+            reason: 'the exhibition pennant has a notch cut into its free end');
+      });
+
+      testWidgets(
           'each flag state is a different image, and a repeat is the '
           'same one', (tester) async {
         final images = <String, Uint8List>{

@@ -1,5 +1,6 @@
 import 'package:latlong2/latlong.dart';
 
+import 'programme_flags.dart';
 import 'promotion.dart';
 import '../providers/storage_provider.dart';
 import '../utils/artwork_media_resolver.dart';
@@ -67,6 +68,12 @@ class ArtMarker {
   final bool isActive; // Published/active (draft markers are inactive)
   final PromotionMetadata promotion;
 
+  /// What the map has attached to this institution marker from the venue's
+  /// published programme. Deliberately not part of [toMap] or [fromMap] and not
+  /// derived from [metadata]: it is set only by the map's own decorator, so a
+  /// marker payload cannot claim a programme for itself.
+  final ProgrammeFlags programmeFlags;
+
   const ArtMarker({
     required this.id,
     required this.name,
@@ -98,6 +105,7 @@ class ArtMarker {
     this.isPublic = true,
     this.isActive = true,
     this.promotion = PromotionMetadata.none,
+    this.programmeFlags = ProgrammeFlags.none,
   });
 
   /// Convenience getter for map visuals
@@ -315,6 +323,7 @@ class ArtMarker {
     bool? isPublic,
     bool? isActive,
     PromotionMetadata? promotion,
+    ProgrammeFlags? programmeFlags,
   }) {
     return ArtMarker(
       id: id ?? this.id,
@@ -347,6 +356,7 @@ class ArtMarker {
       isPublic: isPublic ?? this.isPublic,
       isActive: isActive ?? this.isActive,
       promotion: promotion ?? this.promotion,
+      programmeFlags: programmeFlags ?? this.programmeFlags,
     );
   }
 

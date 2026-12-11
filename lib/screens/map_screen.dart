@@ -706,16 +706,11 @@ class _MapScreenState extends State<MapScreen>
       onChanged: _applyProgrammeFlags,
     );
     _programmeViewportLoader = PublicProgrammeViewportLoader(
-      fetch: (bounds) => BackendApiService().getPublicVenueProjectionsInBounds(
-        bounds,
-        isSuperseded: () => _programmeViewportLoader.isSuperseded(bounds),
-      ),
-      onLoading: () {
-        if (_programmeVenues.isEmpty) return;
-        _safeSetState(() => _programmeVenues = const []);
-      },
+      fetch: (bounds, read) =>
+          (debugProgrammeFetchForTest ?? _fetchProgrammeVenues)(bounds, read),
+      onLoading: () => _setProgrammeVenues(const []),
       onLoaded: (venues) {
-        _safeSetState(() => _programmeVenues = venues);
+        _setProgrammeVenues(venues);
         _programmeFlagsTracker.update(venues);
       },
       onFailure: (error) {
@@ -2408,6 +2403,9 @@ class _MapScreenState extends State<MapScreen>
     _isAppForeground = state != AppLifecycleState.paused &&
         state != AppLifecycleState.inactive;
     _handleActiveStateChanged();
+    // Timers do not run while the app is suspended: what the clock did to the
+    // programme flags in the meantime is applied now.
+    if (state == AppLifecycleState.resumed) _programmeFlagsTracker.refresh();
     super.didChangeAppLifecycleState(state);
   }
 
@@ -3087,6 +3085,8 @@ class _MapScreenState extends State<MapScreen>
   }
 
   Future<GeoBounds?> _getVisibleGeoBounds() async {
+    final override = debugVisibleBoundsForTest;
+    if (override != null) return override;
     final controller = _mapController;
     if (controller == null) return null;
     try {
@@ -4750,7 +4750,13 @@ class _MapScreenState extends State<MapScreen>
   }
 
   void _handleCameraIdle() {
-    if (!mounted || _mapController == null) return;
+    if (!mounted) return;
+    // The settled viewport's programme is read whether or not the nearby panel
+    // is open: it also decides the flags on the institution markers. This
+    // comes first because it needs no platform view: it measures the viewport
+    // itself once its wait is over.
+    _scheduleProgrammeVenueLoad();
+    if (_mapController == null) return;
     final wasProgrammatic = _kubusMapController.programmaticCameraMove;
     if (wasProgrammatic) _mapEngagement.resetBaseline();
     // The move handler throttles `_lastZoom`, so the final frame of a fast move
@@ -4773,9 +4779,6 @@ class _MapScreenState extends State<MapScreen>
     _cameraIsMoving = _kubusMapController.cameraIsMoving;
 
     _queueMarkerRefresh(fromGesture: !wasProgrammatic);
-    // The settled viewport's programme is read whether or not the nearby panel
-    // is open: it also decides the flags on the institution markers.
-    _scheduleProgrammeVenueLoad();
     if (_styleInitialized) {
       _queueMarkerVisualRefreshForZoom(_lastZoom);
       // Close-level covers are chosen from what the settled viewport holds,
@@ -4827,6 +4830,51 @@ class _MapScreenState extends State<MapScreen>
         for (final rendered in _kubusMapController.buildRenderedMarkers())
           rendered.marker.id: rendered.marker.programmeFlags.key,
       };
+
+  Future<List<PublicVenueProjection>> _fetchProgrammeVenues(
+    GeoBounds bounds,
+    ProgrammeReadControl read,
+  ) =>
+      BackendApiService().getPublicVenueProjectionsInBounds(
+        bounds,
+        isSuperseded: () => read.isSuperseded,
+        onTruncated: read.markTruncated,
+      );
+
+  /// Holds the venues of the last read. Only the nearby panel shows them, so
+  /// the screen is rebuilt for them only while that panel is up; a panel that
+  /// opens later reads what is held.
+  void _setProgrammeVenues(List<PublicVenueProjection> venues) {
+    if (_programmeVenues.isEmpty && venues.isEmpty) return;
+    if (_mapUiStateCoordinator.value.contextSurface ==
+        MapContextSurface.nearby) {
+      _safeSetState(() => _programmeVenues = venues);
+    } else {
+      _programmeVenues = venues;
+    }
+  }
+
+  /// A venue read to use in place of the backend's, for tests.
+  @visibleForTesting
+  Future<List<PublicVenueProjection>> Function(
+    GeoBounds bounds,
+    ProgrammeReadControl read,
+  )? debugProgrammeFetchForTest;
+
+  /// A viewport to report in place of the platform map's, for tests.
+  @visibleForTesting
+  GeoBounds? debugVisibleBoundsForTest;
+
+  @visibleForTesting
+  void debugHandleCameraIdleForTest() => _handleCameraIdle();
+
+  @visibleForTesting
+  void debugHandleLifecycleForTest(AppLifecycleState state) =>
+      didChangeAppLifecycleState(state);
+
+  @visibleForTesting
+  List<PublicVenueProjection> get debugProgrammeVenuesForTest =>
+      _programmeVenues;
 
   Future<void> _loadProgrammeVenuesForViewport() async {
     final bounds = await _getVisibleGeoBounds();

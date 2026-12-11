@@ -18143,6 +18143,11 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
+  String venueProgrammeOnNow(String summary) {
+    return 'Zdaj: $summary';
+  }
+
+  @override
   String get dashboardNotionNumbers => 'Številke';
 
   @override

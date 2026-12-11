@@ -959,9 +959,11 @@ class ArtMarkerCubeIconRenderer {
     required Color? eventColor,
     required bool isDark,
   }) {
-    final flags = <Color>[
-      if (exhibitionColor != null) exhibitionColor,
-      if (eventColor != null) eventColor,
+    // The exhibition pennant is swallow-tailed and the event pennant is cut
+    // straight, so the two read apart by shape and not by colour alone.
+    final flags = <({Color color, bool swallowTail})>[
+      if (exhibitionColor != null) (color: exhibitionColor, swallowTail: true),
+      if (eventColor != null) (color: eventColor, swallowTail: false),
     ];
     if (flags.isEmpty) return;
 
@@ -970,6 +972,7 @@ class ArtMarkerCubeIconRenderer {
     const clothWidth = 13.0;
     const clothHeight = 10.0;
     const clothLean = 3.0;
+    const notchDepth = 4.5;
     const outline = 1.1;
     final ink = (isDark
             ? MarkerCubePalette.glyphDarkMode
@@ -984,12 +987,18 @@ class ArtMarkerCubeIconRenderer {
 
     for (var i = 0; i < flags.length; i++) {
       final x = xs[i];
-      final color = flags[i];
+      final color = flags[i].color;
+      final left = x + poleWidth / 2;
+      final right = left + clothWidth;
       final cloth = Path()
-        ..moveTo(x + poleWidth / 2, topY)
-        ..lineTo(x + poleWidth / 2 + clothWidth, topY + clothLean)
-        ..lineTo(x + poleWidth / 2 + clothWidth, topY + clothLean + clothHeight)
-        ..lineTo(x + poleWidth / 2, topY + clothHeight)
+        ..moveTo(left, topY)
+        ..lineTo(right, topY + clothLean);
+      if (flags[i].swallowTail) {
+        cloth.lineTo(right - notchDepth, topY + clothLean + clothHeight / 2);
+      }
+      cloth
+        ..lineTo(right, topY + clothLean + clothHeight)
+        ..lineTo(left, topY + clothHeight)
         ..close();
       final pole =
           Rect.fromLTRB(x - poleWidth / 2, topY, x + poleWidth / 2, footY);

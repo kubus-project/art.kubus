@@ -1,6 +1,7 @@
 // Runs in the plain VM suite: both map screens mount without a platform map
 // view, so the screen wiring (programme tracker -> decorator -> visible
 // markers) has a test that CI and a developer machine can both run.
+import 'package:art_kubus/features/map/nearby/public_programme_viewport_loader.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/public_venue_projection.dart';
@@ -19,7 +20,9 @@ import 'package:art_kubus/providers/tile_providers.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
 import 'package:art_kubus/screens/map_screen.dart';
+import 'package:art_kubus/utils/geo_bounds.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:provider/provider.dart';
@@ -190,6 +193,199 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
   }
+
+  const viewport = GeoBounds(south: 45.9, west: 14.3, north: 46.2, east: 14.7);
+  const elsewhere = GeoBounds(south: 47, west: 16, north: 47.3, east: 16.4);
+  const farther = GeoBounds(south: 48, west: 17, north: 48.3, east: 17.4);
+
+  // The real path: the camera settles, the screen schedules its read, the
+  // read reaches the flags; and the screen leaves nothing running behind it.
+  Future<void> verifyReadPath(
+    WidgetTester tester, {
+    required Widget mapScreen,
+    required Type screenType,
+    required Size size,
+  }) async {
+    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final dynamic state = tester.state(find.byType(screenType));
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[_venueMarker]);
+    final requested = <GeoBounds>[];
+    var failing = false;
+    state.debugProgrammeFetchForTest =
+        (GeoBounds bounds, ProgrammeReadControl read) async {
+      requested.add(bounds);
+      if (failing) throw StateError('offline');
+      return <PublicVenueProjection>[
+        _venue([_event(1)]),
+      ];
+    };
+    state.debugVisibleBoundsForTest = viewport;
+
+    // One idle makes exactly one read, after the debounce, and it flags.
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(requested, isEmpty, reason: 'still inside the debounce window');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(requested, hasLength(1));
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: 'e',
+    });
+
+    // A burst of idles is one read; one inside the area read already is none.
+    state.debugVisibleBoundsForTest = elsewhere;
+    for (var i = 0; i < 4; i++) {
+      state.debugHandleCameraIdleForTest();
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(requested, hasLength(2));
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(requested, hasLength(2), reason: 'the area is already covered');
+
+    // Two failed reads in a row clear the flags; one does not.
+    failing = true;
+    state.debugVisibleBoundsForTest = farther;
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(requested, hasLength(3));
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: 'e',
+    });
+    state.debugVisibleBoundsForTest = viewport;
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(requested, hasLength(4));
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: '',
+    });
+
+    // A good read flags again, and a read still waiting when the screen goes
+    // leaves no timer behind (the framework fails the test on one).
+    failing = false;
+    state.debugVisibleBoundsForTest = elsewhere;
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: 'e',
+    });
+    state.debugVisibleBoundsForTest = farther;
+    state.debugHandleCameraIdleForTest();
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
+  // Timers do not run while an app is suspended; on resume the flags catch up
+  // with the clock. The event below ends two seconds after it is read, the
+  // test lets that pass on the real clock while the fake timers stand still.
+  Future<void> verifyResume(
+    WidgetTester tester, {
+    required Widget mapScreen,
+    required Type screenType,
+    required Size size,
+  }) async {
+    // Real time passes in this test, so the compass stream the screen opens
+    // gets its (empty) answer instead of a missing plugin.
+    const compass = MethodChannel('hemanthraj/flutter_compass');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(compass, (_) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(compass, null));
+    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    final dynamic state = tester.state(find.byType(screenType));
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[_venueMarker]);
+    final shortEvent = _event(1)
+      ..['endsAt'] = DateTime.now()
+          .add(const Duration(seconds: 2))
+          .toUtc()
+          .toIso8601String();
+    state.debugApplyProgrammeVenuesForTest(<PublicVenueProjection>[
+      _venue([shortEvent]),
+    ]);
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: 'e',
+    });
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 2500)),
+    );
+    expect(
+        state.debugMarkerFlagKeysForTest,
+        <String, String>{
+          _venueMarkerId: 'e',
+        },
+        reason: 'no timer has run: the app was suspended');
+    state.debugHandleLifecycleForTest(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: '',
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
+  const mobileScreen = MapScreen(
+    initialCenter: ll.LatLng(46.0569, 14.5058),
+    initialZoom: 16,
+    autoFollow: false,
+  );
+  const desktopScreen = DesktopMapScreen(
+    initialCenter: ll.LatLng(46.0569, 14.5058),
+    initialZoom: 16,
+    autoFollow: false,
+  );
+
+  testWidgets('mobile: a settled camera reads, flags, and cleans up',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyReadPath(
+      tester,
+      mapScreen: mobileScreen,
+      screenType: MapScreen,
+      size: const Size(420, 820),
+    );
+  });
+
+  testWidgets('desktop: a settled camera reads, flags, and cleans up',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyReadPath(
+      tester,
+      mapScreen: desktopScreen,
+      screenType: DesktopMapScreen,
+      size: const Size(1280, 900),
+    );
+  });
+
+  testWidgets('mobile: resuming the app recomputes the flags', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyResume(
+      tester,
+      mapScreen: mobileScreen,
+      screenType: MapScreen,
+      size: const Size(420, 820),
+    );
+  });
+
+  testWidgets('desktop: resuming the app recomputes the flags', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyResume(
+      tester,
+      mapScreen: desktopScreen,
+      screenType: DesktopMapScreen,
+      size: const Size(1280, 900),
+    );
+  });
 
   testWidgets('mobile map flags the institution marker, adds no marker',
       (tester) async {

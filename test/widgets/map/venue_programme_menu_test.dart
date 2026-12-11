@@ -1,4 +1,6 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/public_venue_projection.dart';
 import 'package:art_kubus/widgets/map/overlays/venue_programme_menu.dart';
@@ -156,6 +158,80 @@ void main() {
         find.byTooltip('Program · 2 razstavi, 3 dogodki'),
         findsOneWidget,
       );
+    });
+
+    group('says what is on now, as the flags do', () {
+      PublicVenueItemProjection scheduled(
+        int n,
+        String type, {
+        DateTime? startsAt,
+        DateTime? endsAt,
+        DateTime? startsOn,
+        DateTime? endsOn,
+        String status = 'scheduled',
+      }) =>
+          PublicVenueItemProjection(
+            id: '66666666-6666-4666-8666-${n.toString().padLeft(12, '0')}',
+            type: type,
+            title: 'Scheduled $n',
+            startsAt: startsAt,
+            endsAt: endsAt,
+            startsOn: startsOn,
+            endsOn: endsOn,
+            scheduleStatus: status,
+          );
+
+      final clock = DateTime(2026, 12, 11, 12);
+      final items = <PublicVenueItemProjection>[
+        scheduled(1, 'exhibition',
+            startsOn: DateTime.utc(2026, 11, 20),
+            endsOn: DateTime.utc(2099, 1, 7)),
+        scheduled(2, 'event',
+            startsAt: DateTime(2026, 12, 11, 10),
+            endsAt: DateTime(2026, 12, 11, 14)),
+        // Next month: in the programme, not on now.
+        scheduled(3, 'event', startsAt: DateTime(2027, 1, 20, 19)),
+        scheduled(4, 'event',
+            startsAt: DateTime(2026, 12, 11, 10),
+            endsAt: DateTime(2026, 12, 11, 14),
+            status: 'cancelled'),
+      ];
+
+      PublicVenueProjection venueOf(List<PublicVenueItemProjection> items) =>
+          PublicVenueProjection(
+            markerId: venue.markerId,
+            institutionId: venue.institutionId,
+            name: venue.name,
+            latitude: venue.latitude,
+            longitude: venue.longitude,
+            items: items,
+          );
+
+      test('only what a flag stands for is counted (en)', () {
+        final l10n = AppLocalizationsEn();
+        expect(
+          venueProgrammeSummary(l10n, venueOf(items), now: clock),
+          'On now: 1 exhibition, 1 event',
+          reason: 'the event next month and the cancelled one are not on now',
+        );
+      });
+
+      test('Slovene says the same (sl)', () {
+        final l10n = AppLocalizationsSl();
+        expect(
+          venueProgrammeSummary(l10n, venueOf(items), now: clock),
+          'Zdaj: 1 razstava, 1 dogodek',
+        );
+      });
+
+      test('a venue with nothing on now says what its programme holds', () {
+        final l10n = AppLocalizationsEn();
+        expect(
+          venueProgrammeSummary(l10n, venueOf([items[2]]), now: clock),
+          '1 event',
+          reason: 'no flag stands on the map, so nothing is claimed as on now',
+        );
+      });
     });
   });
 }
