@@ -130,6 +130,33 @@ void main() {
     expect(observed.url.queryParameters['limit'], '200');
   });
 
+  test('a span that is the limit up to rounding is read; a real excess is not',
+      () async {
+    var requests = 0;
+    BackendApiService().setHttpClient(MockClient((_) async {
+      requests += 1;
+      return http.Response(
+          jsonEncode({
+            'data': {'venues': []}
+          }),
+          200);
+    }));
+    // 20.000000000000004 degrees of latitude: the limit, as floating point
+    // computes it.
+    await BackendApiService().getPublicVenueProjectionsInBounds(
+      const GeoBounds(
+          south: -33.37, west: 0, north: -33.37 + 20.000000000000004, east: 30),
+    );
+    expect(requests, 1, reason: 'rounding alone must not skip the read');
+    await BackendApiService().getPublicVenueProjectionsInBounds(
+      const GeoBounds(south: 30, west: 0, north: 50.01, east: 30),
+    );
+    await BackendApiService().getPublicVenueProjectionsInBounds(
+      const GeoBounds(south: 30, west: 0, north: 50, east: 30.01),
+    );
+    expect(requests, 1, reason: 'a real excess is still world scale');
+  });
+
   test('viewport read surfaces temporary HTTP failures for caller retry',
       () async {
     BackendApiService().setHttpClient(MockClient((_) async =>

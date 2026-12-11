@@ -300,6 +300,33 @@ void main() {
       expect(flagsAt(DateTime(2026, 12, 11, 22, 30), [long]), isEmpty);
     });
 
+    test('an item with an end but no start is not known to be happening', () {
+      // An end alone, months ahead, must not flag today.
+      final endOnlyEvent = _event(1, end: _local(11, 22))..['startsAt'] = null;
+      final endOnlyExhibition = _exhibition(2, endsOn: '2099-01-07')
+        ..remove('startsOn');
+      final endAtOnlyExhibition = _exhibition(3)
+        ..remove('startsOn')
+        ..remove('endsOn')
+        ..['endsAt'] = _local(12, 18);
+      final venue = _venue([
+        endOnlyEvent,
+        endOnlyExhibition,
+        endAtOnlyExhibition,
+      ]);
+      expect(venue.items[0].startsAt, isNull);
+      expect(venue.items[1].startsOn, isNull);
+      expect(flagsAt(DateTime(2026, 12, 11, 12), [endOnlyEvent]), isEmpty);
+      expect(flagsAt(DateTime(2026, 12, 11, 12), [endOnlyExhibition]), isEmpty);
+      expect(
+          flagsAt(DateTime(2026, 12, 11, 12), [endAtOnlyExhibition]), isEmpty);
+      expect(
+        nextProgrammeBoundary([venue], now: DateTime(2026, 12, 11, 12)),
+        isNull,
+        reason: 'a window with no start has no boundary to wait for',
+      );
+    });
+
     test('the next boundary is the nearest start or end', () {
       final venue = _venue([
         _event(1, start: _local(11, 20)),

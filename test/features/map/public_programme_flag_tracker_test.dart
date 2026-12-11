@@ -199,12 +199,24 @@ void main() {
 
   testWidgets('a failure with nothing held starts no timer', (tester) async {
     final h = _Harness(tester, DateTime(2026, 12, 11, 12));
-    h.tracker.recordFailure();
+    // Disposed only after the framework's end-of-test check: a timer the one
+    // failure had started would still be pending then, and fail the test.
+    addTearDown(h.tracker.dispose);
     h.tracker.recordFailure();
     expect(h.key, '');
     expect(h.changes, isEmpty);
-    // testWidgets fails on a pending timer: none may be left running here.
-    h.tracker.dispose();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('a second failure with nothing held changes nothing',
+      (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    addTearDown(h.tracker.dispose);
+    h.tracker.recordFailure();
+    h.tracker.recordFailure();
+    await tester.pump(const Duration(minutes: 10));
+    expect(h.key, '');
+    expect(h.changes, isEmpty);
   });
 
   testWidgets('dispose stops the timers', (tester) async {

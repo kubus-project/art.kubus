@@ -128,14 +128,14 @@ their own. A flag means "happening now", in the device's local time:
 `public_programme_flags.dart` counts an exhibition from the start of its first local day
 (`startsOn`) to the end of its last (`endsOn`), and an event from the start of the local
 day it begins on until its end (`endsAt`, else its start plus three hours). A programme
-that has not started or is over gives no flag. Only items whose `scheduleStatus` is
+that has not started, is over, or says no start at all (an end alone) gives no flag. Only items whose `scheduleStatus` is
 `scheduled` or `published` count (an allowlist; cancelled, withdrawn, postponed, draft,
 archived, unknown and missing statuses do not). One small flag in the exhibition colour
 when there is an exhibition, one in the event colour when there is an event, exhibition
 first, drawn by `ArtMarkerCubeIconRenderer` as a pole and a flat slanted pennant above
 the badge (the exhibition pennant is swallow-tailed, the event pennant cut straight, so
-the type is not told by colour alone; no gradient or shadow; the image gains transparent headroom on top, the body
-keeps its place). The flag state is part of every badge icon id and of the renderer's
+the type is not told by colour alone; no gradient or shadow; the image gains
+transparent headroom on top, the body keeps its place). The flag state is part of every badge icon id and of the renderer's
 cache key, so a venue that gains or loses programme redraws and no stale icon is reused;
 the sync engine rebuilds every feature from the marker list on each pass and writes the
 source when the payload (which carries the icon id) differs, so a flag-only change
@@ -159,10 +159,18 @@ How the read is made cheap and the flags kept true:
   one has replaced is dropped before it is sent, and a paged fetch stops between pages
   (`ProgrammeReadControl.isSuperseded`, bound to the request, not to its area).
 - The read covers the viewport plus 35 percent on each side (held to the route's
-  20 x 30 degree limit); a viewport inside the area of the last complete read costs no
-  request. A read that hit the page ceiling is never taken as covering anything. The
-  nearby panel therefore lists the programme of that slightly wider area. The map
-  screens rebuild for a settled read only while the nearby panel is open.
+  20 x 30 degree limit, with a hair to spare so rounding can never put the request over
+  it, and the service tolerates 1e-9 of it); a viewport inside the area of the last
+  complete read costs no request. A read that hit the page ceiling is never taken as
+  covering anything, but it is remembered for 60 seconds for its own area, so a pan
+  inside a very dense area is not read again on every settle. The nearby panel lists the
+  programme of the wider read area, not of the exact viewport (owner-visible, kept on
+  purpose: a pan inside the area refreshes nothing). The map screens rebuild for a
+  settled read only while the nearby panel is open.
+- A failed read is retried by the loader itself, with no camera move: after 15 seconds,
+  then 60 seconds, through the same debounced path and with the viewport as it is then.
+  Then it waits for the next idle. A new idle or load replaces a waiting retry and starts
+  the count again; a read that succeeds ends it.
 - `getPublicVenueProjectionsInBounds` follows the route's pages (200 each) up to five
   pages (1000 venues). Hitting that ceiling is counted (`debugPublicVenueCeilingHits`)
   and logged once in debug; venues beyond it get no flags in that viewport.

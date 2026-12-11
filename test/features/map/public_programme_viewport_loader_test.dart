@@ -126,23 +126,95 @@ void main() {
           return const <PublicVenueProjection>[];
         },
         onLoaded: (_) {},
+        truncatedMemory: Duration.zero,
       );
       expect(await loader.load(bounds), isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
       expect(await loader.load(bounds), isTrue,
-          reason: 'a truncated read is retried, not remembered');
+          reason: 'once the short memory is over, a truncated read is retried');
       expect(requests, 2);
+      loader.dispose();
+    });
+
+    testWidgets('a truncated read is remembered for a minute for its own area',
+        (tester) async {
+      var requests = 0;
+      var loaded = 0;
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (_, read) async {
+          requests += 1;
+          read.markTruncated();
+          return const <PublicVenueProjection>[];
+        },
+        onLoaded: (_) => loaded += 1,
+      );
+      expect(await loader.load(bounds), isTrue);
+      const nudged =
+          GeoBounds(south: 45.95, west: 14.35, north: 46.25, east: 14.75);
+      expect(await loader.load(nudged), isFalse,
+          reason: 'a pan inside a truncated read costs no request');
+      expect(requests, 1);
+      expect(loaded, 1);
+      await tester.pump(const Duration(seconds: 59));
+      expect(await loader.load(nudged), isFalse);
+      expect(requests, 1);
+      await tester.pump(const Duration(seconds: 2));
+      expect(await loader.load(nudged), isTrue,
+          reason: 'after the minute it reads again');
+      expect(requests, 2);
+      // An area it does not cover reads at once.
+      expect(await loader.load(farAway), isTrue);
+      expect(requests, 3);
+      loader.dispose();
     });
 
     test('the margin never takes the request past the route limits', () {
       const wide = GeoBounds(south: 40, west: 0, north: 58, east: 26);
       final area = padded(wide);
       expect(area.north - area.south,
-          lessThanOrEqualTo(kPublicVenueMaxLatitudeSpan + 1e-9));
+          lessThanOrEqualTo(kPublicVenueMaxLatitudeSpan));
       expect(area.east - area.west,
-          lessThanOrEqualTo(kPublicVenueMaxLongitudeSpan + 1e-9));
+          lessThanOrEqualTo(kPublicVenueMaxLongitudeSpan));
       expect(MapViewportUtils.containsBounds(area, wide), isTrue);
       const full = GeoBounds(south: 30, west: 0, north: 50, east: 30);
       expect(padded(full), full, reason: 'already at the limit: no margin');
+    });
+
+    test('rounding never takes a padded span over the limit', () {
+      // Known offenders: the pad is exactly (limit - span) / 2 per side on
+      // paper, and the sum came out a few ulps over in floating point.
+      for (final (south, north) in const [(-33.37, -21.595), (51.5, 66.4)]) {
+        final area = padded(
+          GeoBounds(south: south, west: 0, north: north, east: 10),
+        );
+        expect(area.north - area.south,
+            lessThanOrEqualTo(kPublicVenueMaxLatitudeSpan),
+            reason: 'south $south north $north');
+      }
+      var checked = 0;
+      for (var span = 14.0; span <= 20.0; span += 0.0173) {
+        for (var south = -60.0; south <= 60.0; south += 7.3171) {
+          final area = padded(
+            GeoBounds(south: south, west: 0, north: south + span, east: 10),
+          );
+          expect(area.north - area.south,
+              lessThanOrEqualTo(kPublicVenueMaxLatitudeSpan),
+              reason: 'south $south span $span');
+          checked += 1;
+        }
+      }
+      for (var span = 21.0; span <= 30.0; span += 0.0191) {
+        for (var west = -120.0; west <= 120.0; west += 9.1337) {
+          final area = padded(
+            GeoBounds(south: 10, west: west, north: 15, east: west + span),
+          );
+          expect(area.east - area.west,
+              lessThanOrEqualTo(kPublicVenueMaxLongitudeSpan),
+              reason: 'west $west span $span');
+          checked += 1;
+        }
+      }
+      expect(checked, greaterThan(5000));
     });
 
     test('latitudes and longitudes stay on the globe', () {
@@ -224,6 +296,182 @@ void main() {
       loader.dispose();
       await tester.pump(const Duration(seconds: 1));
       expect(requests, 0);
+    });
+  });
+
+  group('a failed read is retried without waiting for the camera', () {
+    testWidgets('after 15 s, then 60 s, then it stops', (tester) async {
+      var requests = 0;
+      var failures = 0;
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (_, __) async {
+          requests += 1;
+          throw StateError('offline');
+        },
+        onLoaded: (_) {},
+        onFailure: (_) => failures += 1,
+      );
+      var measured = 0;
+      loader.scheduleLoad(() async {
+        measured += 1;
+        return bounds;
+      });
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(requests, 1);
+      await tester.pump(const Duration(seconds: 14));
+      expect(requests, 1, reason: 'not before 15 s');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(requests, 2, reason: 'first retry');
+      await tester.pump(const Duration(seconds: 59));
+      expect(requests, 2);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(requests, 3, reason: 'second retry');
+      await tester.pump(const Duration(minutes: 10));
+      expect(requests, 3, reason: 'then it waits for the next idle');
+      expect(failures, 3);
+      expect(measured, 3, reason: 'each retry measures the viewport anew');
+      loader.dispose();
+    });
+
+    testWidgets('a retry that succeeds ends the cycle and counts anew',
+        (tester) async {
+      var requests = 0;
+      var failing = true;
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (_, __) async {
+          requests += 1;
+          if (failing) throw StateError('offline');
+          return const <PublicVenueProjection>[];
+        },
+        onLoaded: (_) {},
+      );
+      loader.scheduleLoad(() async => bounds);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(requests, 1);
+      failing = false;
+      await tester.pump(const Duration(seconds: 15));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(requests, 2);
+      await tester.pump(const Duration(minutes: 5));
+      expect(requests, 2, reason: 'a read that succeeded schedules nothing');
+      loader.dispose();
+    });
+
+    testWidgets('a new idle replaces a waiting retry and starts the count over',
+        (tester) async {
+      final areas = <GeoBounds>[];
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (area, __) async {
+          areas.add(area);
+          throw StateError('offline');
+        },
+        onLoaded: (_) {},
+      );
+      loader.scheduleLoad(() async => bounds);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(areas, hasLength(1));
+      await tester.pump(const Duration(seconds: 10));
+      loader.scheduleLoad(() async => farAway);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(areas, [padded(bounds), padded(farAway)],
+          reason: 'the idle read the new place; the old retry is gone');
+      await tester.pump(const Duration(seconds: 15));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(areas, hasLength(3), reason: 'the new read has its own retries');
+      expect(areas.last, padded(farAway));
+      loader.dispose();
+    });
+
+    testWidgets('dispose drops a waiting retry', (tester) async {
+      var requests = 0;
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (_, __) async {
+          requests += 1;
+          throw StateError('offline');
+        },
+        onLoaded: (_) {},
+      );
+      loader.scheduleLoad(() async => bounds);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      loader.dispose();
+      await tester.pump(const Duration(minutes: 5));
+      expect(requests, 1);
+    });
+
+    testWidgets('a failure of a superseded read schedules no retry',
+        (tester) async {
+      final first = Completer<List<PublicVenueProjection>>();
+      var requests = 0;
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (area, _) {
+          requests += 1;
+          return area == padded(bounds)
+              ? first.future
+              : Future.value(const <PublicVenueProjection>[]);
+        },
+        onLoaded: (_) {},
+      );
+      final stale = loader.load(bounds);
+      await tester.runAsync(() => loader.load(farAway));
+      first.completeError(StateError('late failure'));
+      await tester.runAsync(() => stale);
+      await tester.pump(const Duration(minutes: 5));
+      expect(requests, 2);
+      loader.dispose();
+    });
+  });
+
+  group('a scheduled load whose viewport is still being measured', () {
+    testWidgets('does not read when a newer idle arrived meanwhile',
+        (tester) async {
+      final areas = <GeoBounds>[];
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (area, _) async {
+          areas.add(area);
+          return const <PublicVenueProjection>[];
+        },
+        onLoaded: (_) {},
+      );
+      final measuring = Completer<GeoBounds?>();
+      loader.scheduleLoad(() => measuring.future);
+      await tester.pump(const Duration(milliseconds: 400));
+      loader.scheduleLoad(() async => farAway);
+      measuring.complete(bounds);
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(areas, [padded(farAway)],
+          reason:
+              'the stale measurement is dropped, only the newer idle reads');
+      loader.dispose();
+    });
+
+    testWidgets('does not read when an immediate load came meanwhile',
+        (tester) async {
+      final areas = <GeoBounds>[];
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (area, _) async {
+          areas.add(area);
+          return const <PublicVenueProjection>[];
+        },
+        onLoaded: (_) {},
+      );
+      final measuring = Completer<GeoBounds?>();
+      loader.scheduleLoad(() => measuring.future);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => loader.load(farAway));
+      measuring.complete(bounds);
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(areas, [padded(farAway)],
+          reason: 'the immediate load made the measured one stale');
+      loader.dispose();
     });
   });
 

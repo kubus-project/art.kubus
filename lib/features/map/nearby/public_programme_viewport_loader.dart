@@ -39,9 +39,19 @@ class ProgrammeReadControl {
 /// last complete read costs no request at all. A read that stopped short
 /// ([ProgrammeReadControl.markTruncated]) is never taken as covering anything.
 ///
+/// A read that stopped short is remembered for [truncatedMemory] only, for the
+/// area it asked about: a pan inside it costs nothing for that minute, instead
+/// of up to five requests on every settle. It still never counts as a complete
+/// read.
+///
 /// A request that a newer one has superseded is dropped before it is sent, and
 /// a paged fetch can stop between pages ([ProgrammeReadControl.isSuperseded]).
 /// A request already on the wire cannot be cancelled; its result is ignored.
+///
+/// A failed read is retried without waiting for the camera to move: after
+/// [retryDelays] in turn (15 s, then 60 s), through the same debounced path
+/// and with the viewport as it is then, and then it waits for the next idle. A
+/// new idle or load starts the count again; a read that succeeds ends it.
 class PublicProgrammeViewportLoader {
   PublicProgrammeViewportLoader({
     required Future<List<PublicVenueProjection>> Function(
@@ -51,10 +61,18 @@ class PublicProgrammeViewportLoader {
     required void Function(List<PublicVenueProjection> venues) onLoaded,
     void Function()? onLoading,
     void Function(Object error)? onFailure,
+    this.retryDelays = defaultRetryDelays,
+    this.truncatedMemory = defaultTruncatedMemory,
   })  : _fetch = fetch,
         _onLoaded = onLoaded,
         _onLoading = onLoading,
         _onFailure = onFailure;
+
+  /// The waits before each retry of a failed read; none after the last.
+  final List<Duration> retryDelays;
+
+  /// How long a truncated read is remembered for the area it asked about.
+  final Duration truncatedMemory;
 
   final Future<List<PublicVenueProjection>> Function(
     GeoBounds bounds,
@@ -67,21 +85,37 @@ class PublicProgrammeViewportLoader {
   /// How long a settled camera is waited for before the programme is read.
   static const Duration defaultDebounce = Duration(milliseconds: 400);
 
+  /// The waits before the first and the second retry of a failed read.
+  static const List<Duration> defaultRetryDelays = <Duration>[
+    Duration(seconds: 15),
+    Duration(seconds: 60),
+  ];
+
+  /// How long a read that stopped short is remembered.
+  static const Duration defaultTruncatedMemory = Duration(seconds: 60);
+
   /// How much of the viewport's width and height is added on each side.
   static const double viewportPadding = 0.35;
 
+  /// Smaller than the route's limit by this much, so floating point rounding
+  /// can never take a padded side over it (the route rejects any excess).
+  static const double _limitSlack = 1e-6;
+
   Timer? _debounceTimer;
+  Timer? _truncatedTimer;
   int _scheduleSerial = 0;
+  int _retryAttempt = 0;
   bool _disposed = false;
 
   GeoBounds? _loadedBounds;
+  GeoBounds? _truncatedBounds;
   GeoBounds? _inFlightBounds;
   int _requestId = 0;
 
   /// [viewport] with its margin: [viewportPadding] on each side, held to what
   /// the venue read accepts ([kPublicVenueMaxLatitudeSpan] and
-  /// [kPublicVenueMaxLongitudeSpan]). A viewport that already fills the limit
-  /// is read as it is. A dateline crossing is left alone, as the marker load
+  /// [kPublicVenueMaxLongitudeSpan]), with a hair to spare for rounding. A
+  /// viewport that already fills the limit is read as it is. A dateline crossing is left alone, as the marker load
   /// leaves it.
   static GeoBounds paddedViewport(GeoBounds viewport) {
     if (viewport.crossesDateline) return viewport;
@@ -92,14 +126,14 @@ class PublicProgrammeViewportLoader {
       0.0,
       math.min(
         latSpan * viewportPadding,
-        (kPublicVenueMaxLatitudeSpan - latSpan) / 2,
+        (kPublicVenueMaxLatitudeSpan - latSpan) / 2 - _limitSlack,
       ),
     );
     final lngPad = math.max(
       0.0,
       math.min(
         lngSpan * viewportPadding,
-        (kPublicVenueMaxLongitudeSpan - lngSpan) / 2,
+        (kPublicVenueMaxLongitudeSpan - lngSpan) / 2 - _limitSlack,
       ),
     );
     return GeoBounds(
@@ -118,6 +152,14 @@ class PublicProgrammeViewportLoader {
     Future<GeoBounds?> Function() resolveViewport, {
     Duration debounce = defaultDebounce,
   }) {
+    _retryAttempt = 0;
+    _schedule(resolveViewport, debounce);
+  }
+
+  void _schedule(
+    Future<GeoBounds?> Function() resolveViewport,
+    Duration debounce,
+  ) {
     if (_disposed) return;
     _debounceTimer?.cancel();
     final serial = ++_scheduleSerial;
@@ -125,7 +167,7 @@ class PublicProgrammeViewportLoader {
       _debounceTimer = null;
       final viewport = await resolveViewport();
       if (_disposed || serial != _scheduleSerial || viewport == null) return;
-      await load(viewport);
+      await _load(viewport, resolveViewport);
     });
   }
 
@@ -133,13 +175,28 @@ class PublicProgrammeViewportLoader {
     _disposed = true;
     _debounceTimer?.cancel();
     _debounceTimer = null;
+    _forgetTruncated();
     _requestId += 1;
+  }
+
+  void _forgetTruncated() {
+    _truncatedTimer?.cancel();
+    _truncatedTimer = null;
+    _truncatedBounds = null;
   }
 
   /// Reads the programme of [viewport] now, unless the last complete read (or
   /// the one on its way) already covers it. True when a read finished and was
   /// taken.
-  Future<bool> load(GeoBounds viewport) async {
+  Future<bool> load(GeoBounds viewport) {
+    _retryAttempt = 0;
+    return _load(viewport, () async => viewport);
+  }
+
+  Future<bool> _load(
+    GeoBounds viewport,
+    Future<GeoBounds?> Function() resolveViewport,
+  ) async {
     if (_disposed) return false;
     // An immediate load makes a waiting scheduled one redundant.
     _debounceTimer?.cancel();
@@ -147,6 +204,11 @@ class PublicProgrammeViewportLoader {
     _scheduleSerial += 1;
     final loaded = _loadedBounds;
     if (loaded != null && MapViewportUtils.containsBounds(loaded, viewport)) {
+      return false;
+    }
+    final truncated = _truncatedBounds;
+    if (truncated != null &&
+        MapViewportUtils.containsBounds(truncated, viewport)) {
       return false;
     }
     final inFlight = _inFlightBounds;
@@ -161,19 +223,37 @@ class PublicProgrammeViewportLoader {
     );
     _inFlightBounds = bounds;
     _loadedBounds = null;
+    _forgetTruncated();
     _onLoading?.call();
     try {
       final venues = await _fetch(bounds, read);
       if (requestId != _requestId) return false;
-      // A read that stopped short is shown but not remembered as covering.
-      if (!read.truncated) _loadedBounds = bounds;
+      _retryAttempt = 0;
+      if (read.truncated) {
+        // Shown, but not covering: remembered for a short while only.
+        _truncatedBounds = bounds;
+        _truncatedTimer = Timer(truncatedMemory, _forgetTruncated);
+      } else {
+        _loadedBounds = bounds;
+      }
       _onLoaded(venues);
       return true;
     } catch (error) {
-      if (requestId == _requestId) _onFailure?.call(error);
+      if (requestId == _requestId) {
+        _onFailure?.call(error);
+        _scheduleRetry(resolveViewport);
+      }
       return false;
     } finally {
       if (requestId == _requestId) _inFlightBounds = null;
     }
+  }
+
+  /// A failed read tries again after the next of [retryDelays], with the
+  /// viewport as it is by then; any idle or load in between replaces it.
+  void _scheduleRetry(Future<GeoBounds?> Function() resolveViewport) {
+    if (_disposed || _retryAttempt >= retryDelays.length) return;
+    _schedule(resolveViewport, retryDelays[_retryAttempt]);
+    _retryAttempt += 1;
   }
 }

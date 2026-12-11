@@ -278,6 +278,99 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   }
 
+  // A read that failed is tried again by itself, with no camera move.
+  Future<void> verifyRetry(
+    WidgetTester tester, {
+    required Widget mapScreen,
+    required Type screenType,
+    required Size size,
+  }) async {
+    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    final dynamic state = tester.state(find.byType(screenType));
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[_venueMarker]);
+    var reads = 0;
+    var failing = true;
+    state.debugProgrammeFetchForTest =
+        (GeoBounds bounds, ProgrammeReadControl read) async {
+      reads += 1;
+      if (failing) throw StateError('offline');
+      return <PublicVenueProjection>[
+        _venue([_event(1)]),
+      ];
+    };
+    state.debugVisibleBoundsForTest = viewport;
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(reads, 1);
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: '',
+    });
+    failing = false;
+    await tester.pump(const Duration(seconds: 14));
+    expect(reads, 1, reason: 'not before 15 s');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(reads, 2, reason: 'the camera never moved, the read came back');
+    expect(state.debugMarkerFlagKeysForTest, <String, String>{
+      _venueMarkerId: 'e',
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
+  // The programme venues only matter to the nearby panel, so a settled read
+  // rebuilds the screen only while that panel is up.
+  Future<void> verifyRebuilds(
+    WidgetTester tester, {
+    required Widget mapScreen,
+    required Type screenType,
+    required Size size,
+  }) async {
+    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    final dynamic state = tester.state(find.byType(screenType));
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[_venueMarker]);
+    // The test font is wider than the real one, so the panel's header row
+    // overflows here (a layout detail of the panel, not what this test is
+    // about). Only that report is let through; anything else still fails.
+    final onError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (details.exceptionAsString().contains('overflowed')) return;
+      onError?.call(details);
+    };
+    addTearDown(() => FlutterError.onError = onError);
+    state.debugProgrammeFetchForTest =
+        (GeoBounds bounds, ProgrammeReadControl read) async =>
+            <PublicVenueProjection>[
+              _venue([_event(1)]),
+            ];
+
+    state.debugVisibleBoundsForTest = viewport;
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(state.debugProgrammeVenuesForTest, hasLength(1),
+        reason: 'the read arrived');
+    expect(state.debugProgrammeVenuesRebuildsForTest, 0,
+        reason: 'no panel is up: nothing to rebuild');
+
+    state.debugOpenNearbyPanelForTest();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final before = state.debugProgrammeVenuesRebuildsForTest as int;
+    state.debugVisibleBoundsForTest = elsewhere;
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(state.debugProgrammeVenuesForTest, hasLength(1));
+    expect(state.debugProgrammeVenuesRebuildsForTest, greaterThan(before),
+        reason: 'the panel is up: it shows the read');
+    FlutterError.onError = onError;
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
   // Timers do not run while an app is suspended; on resume the flags catch up
   // with the clock. The event below ends two seconds after it is read, the
   // test lets that pass on the real clock while the fake timers stand still.
@@ -356,6 +449,56 @@ void main() {
     tester.view.physicalSize = const Size(1280, 900);
     addTearDown(tester.view.resetPhysicalSize);
     await verifyReadPath(
+      tester,
+      mapScreen: desktopScreen,
+      screenType: DesktopMapScreen,
+      size: const Size(1280, 900),
+    );
+  });
+
+  testWidgets('mobile: a read rebuilds the screen only with the panel up',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyRebuilds(
+      tester,
+      mapScreen: mobileScreen,
+      screenType: MapScreen,
+      size: const Size(420, 820),
+    );
+  });
+
+  testWidgets('desktop: a read rebuilds the screen only with the panel up',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyRebuilds(
+      tester,
+      mapScreen: desktopScreen,
+      screenType: DesktopMapScreen,
+      size: const Size(1280, 900),
+    );
+  });
+
+  testWidgets('mobile: a failed read comes back by itself', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyRetry(
+      tester,
+      mapScreen: mobileScreen,
+      screenType: MapScreen,
+      size: const Size(420, 820),
+    );
+  });
+
+  testWidgets('desktop: a failed read comes back by itself', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyRetry(
       tester,
       mapScreen: desktopScreen,
       screenType: DesktopMapScreen,
