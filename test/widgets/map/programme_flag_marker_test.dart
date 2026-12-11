@@ -285,6 +285,36 @@ void main() {
             lessThan(dist(goldMean, violet)));
       });
 
+      testWidgets('the pole stands behind the body: the body face is untouched',
+          (tester) async {
+        const headroom = 24;
+        const poleX = 24; // one flag: its pole is 4 px left of the centre (28)
+        final plain = await decode(tester, await render(tester, dark: dark));
+        final flagged = await decode(
+          tester,
+          await render(tester, dark: dark, exhibition: true),
+        );
+        int px(({int width, int height, ByteData data}) img, int x, int y,
+                int c) =>
+            img.data.getUint8((y * img.width + x) * 4 + c);
+
+        // The pole is planted 9 px into the body, so these rows hold it in the
+        // flagged badge; the body face there must be the plain badge's own.
+        for (final bodyY in const [14, 16, 18]) {
+          for (var c = 0; c < 4; c++) {
+            expect(
+              px(flagged, poleX, bodyY + headroom, c),
+              px(plain, poleX, bodyY, c),
+              reason: 'body pixel ($poleX,$bodyY) channel $c is not painted '
+                  'over by the pole',
+            );
+          }
+        }
+        // Above the body the same column is the pole itself.
+        expect(px(flagged, poleX, 28, 3), greaterThan(240));
+        expect(px(plain, poleX, 28 - headroom, 3), lessThan(100));
+      });
+
       testWidgets('the selected badge carries the flags too', (tester) async {
         final gold = subject('exhibition', dark);
         final img = await decode(

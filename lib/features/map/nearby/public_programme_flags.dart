@@ -102,24 +102,25 @@ bool programmeFlagMapsEqual(
 /// The ids of the events and exhibitions that count as happening now at the
 /// venues in [venues], under the same rules as [programmeFlagsByVenueMarker].
 /// Such a programme shows as a flag on its institution, so a marker of its own
-/// for the same event or exhibition is left off the map.
-Set<String> programmeCountedItemIds(
+/// for the same event or exhibition is left off the map. The result maps each
+/// item id to the id of the institution marker that carries its flag.
+Map<String, String> programmeCountedItemIds(
   Iterable<PublicVenueProjection> venues, {
   DateTime? now,
   bool includeEvents = true,
   bool includeExhibitions = true,
 }) {
   final clock = now ?? DateTime.now();
-  final ids = <String>{};
+  final ids = <String, String>{};
   for (final venue in venues) {
     for (final item in venue.items) {
       if (!_isHappening(item, clock)) continue;
       final isExhibition = item.type == 'exhibition';
       if (isExhibition ? !includeExhibitions : !includeEvents) continue;
-      ids.add(item.id.toLowerCase());
+      ids[item.id.toLowerCase()] = venue.markerId;
     }
   }
-  return Set<String>.unmodifiable(ids);
+  return Map<String, String>.unmodifiable(ids);
 }
 
 bool _hasCountableStatus(PublicVenueItemProjection item) =>
@@ -189,8 +190,11 @@ bool _isHappening(PublicVenueItemProjection item, DateTime now) {
 ///
 /// A creator's own marker of type event or exhibition whose subject is a
 /// programme item that currently counts at a held venue is left out of the
-/// result: that programme shows as a flag on its institution, and only a
-/// programme that is not at an institution keeps its own marker.
+/// result when the institution marker that carries its flag is in the list:
+/// that programme shows as a flag on its institution, and only a programme that
+/// is not at an institution keeps its own marker. A marker named in `keepIds`
+/// (the selected one, a deep-link target) is never left out, so the card the
+/// user has open does not close under them.
 class ProgrammeFlagDecorator {
   final Map<String, _Decorated> _cache = <String, _Decorated>{};
   List<ArtMarker>? _lastResult;
@@ -199,11 +203,13 @@ class ProgrammeFlagDecorator {
   /// markers they name. Returns [markers] itself when nothing is flagged, and
   /// the previous result itself when it would hold the very same markers again
   /// (so a downstream identity check sees no change). [institutionProgrammeIds]
-  /// are the ids from [programmeCountedItemIds].
+  /// is the result of [programmeCountedItemIds]; [keepIds] are marker ids that
+  /// are never left out.
   List<ArtMarker> apply(
     List<ArtMarker> markers,
     Map<String, ProgrammeFlags> flagsByMarkerId, {
-    Set<String> institutionProgrammeIds = const <String>{},
+    Map<String, String> institutionProgrammeIds = const <String, String>{},
+    Set<String> keepIds = const <String>{},
   }) {
     if (flagsByMarkerId.isEmpty) {
       _cache.clear();
@@ -213,9 +219,19 @@ class ProgrammeFlagDecorator {
     var flagged = false;
     final alive = <String>{};
     final result = <ArtMarker>[];
+    // A programme marker is left out only for a flag that can be seen: its
+    // host institution marker must be in this very list.
+    final hosts = institutionProgrammeIds.isEmpty
+        ? const <String>{}
+        : <String>{
+            for (final marker in markers)
+              if (marker.type == ArtMarkerType.institution) marker.id,
+          };
     for (final marker in markers) {
       if (institutionProgrammeIds.isNotEmpty &&
-          _isInstitutionProgrammeMarker(marker, institutionProgrammeIds)) {
+          !keepIds.contains(marker.id) &&
+          _isInstitutionProgrammeMarker(
+              marker, institutionProgrammeIds, hosts)) {
         flagged = true;
         continue;
       }
@@ -249,13 +265,19 @@ class ProgrammeFlagDecorator {
     return _lastResult = result;
   }
 
-  static bool _isInstitutionProgrammeMarker(ArtMarker marker, Set<String> ids) {
+  static bool _isInstitutionProgrammeMarker(
+    ArtMarker marker,
+    Map<String, String> hostByItemId,
+    Set<String> hostMarkerIds,
+  ) {
     if (marker.type != ArtMarkerType.event &&
         marker.type != ArtMarkerType.exhibition) {
       return false;
     }
     final subject = marker.subjectId;
-    return subject != null && ids.contains(subject.toLowerCase());
+    if (subject == null) return false;
+    final host = hostByItemId[subject.toLowerCase()];
+    return host != null && hostMarkerIds.contains(host);
   }
 
   static bool _sameInstances(List<ArtMarker> a, List<ArtMarker> b) {

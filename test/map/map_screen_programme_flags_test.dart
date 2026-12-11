@@ -569,6 +569,52 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   }
 
+  // An area already read is read again on resume only when that read is older
+  // than the tracker's interval: a programme published meanwhile must show.
+  Future<void> verifyResumeRereads(
+    WidgetTester tester, {
+    required Widget mapScreen,
+    required Type screenType,
+    required Size size,
+  }) async {
+    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    final dynamic state = tester.state(find.byType(screenType));
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[_venueMarker]);
+    var reads = 0;
+    state.debugProgrammeFetchForTest =
+        (GeoBounds bounds, ProgrammeReadControl read) async {
+      reads += 1;
+      return <PublicVenueProjection>[
+        _venue([_event(1)]),
+      ];
+    };
+    // The timers stand still in a widget test; the clock the flags read does
+    // not, so the time the app spent suspended is put on it.
+    var suspended = Duration.zero;
+    state.debugProgrammeClockForTest = () => DateTime.now().add(suspended);
+    state.debugVisibleBoundsForTest = viewport;
+    state.debugHandleCameraIdleForTest();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 1);
+
+    suspended = const Duration(minutes: 1);
+    state.debugHandleLifecycleForTest(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 1, reason: 'a read one minute old is not read again');
+
+    suspended = const Duration(minutes: 6);
+    state.debugHandleLifecycleForTest(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(reads, 2,
+        reason: 'the area was read, but long ago: it is read once more');
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
   // A programme that is flagged on its institution has no marker of its own.
   Future<void> verifyProgrammeMarkerHidden(
     WidgetTester tester, {
@@ -822,6 +868,33 @@ void main() {
     tester.view.physicalSize = const Size(1280, 900);
     addTearDown(tester.view.resetPhysicalSize);
     await verifyResumeReads(
+      tester,
+      mapScreen: desktopScreen,
+      screenType: DesktopMapScreen,
+      size: const Size(1280, 900),
+    );
+  });
+
+  testWidgets('mobile: resuming after a long time rereads an area already read',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyResumeRereads(
+      tester,
+      mapScreen: mobileScreen,
+      screenType: MapScreen,
+      size: const Size(420, 820),
+    );
+  });
+
+  testWidgets(
+      'desktop: resuming after a long time rereads an area already read',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyResumeRereads(
       tester,
       mapScreen: desktopScreen,
       screenType: DesktopMapScreen,

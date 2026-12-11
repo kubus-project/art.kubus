@@ -153,7 +153,9 @@ and `handleProgrammeTap` are unchanged. The far dot stays plain. Events and exhi
 that are not at an institution are ordinary event and exhibition markers; a creator's own
 event or exhibition marker whose `subjectId` is a programme item currently counted at a
 held venue is left off the map by `ProgrammeFlagDecorator` (`institutionProgrammeIds`),
-so that programme shows only as the flag. The colours are coral and
+so that programme shows only as the flag. It is left off only while the institution
+marker that carries the flag is in the same marker list, and never when it is the
+selected or deep-linked marker (`keepIds`). The colours are coral and
 violet (`KubusColorRoles.exhibition`, #673ab7 light and #b39ddb dark, kept apart from
 the street-art amber and the achievement gold).
 
@@ -192,7 +194,8 @@ How the read is made cheap and the flags kept true:
   five minutes counted from the first failure; later failures, the loader's retries
   among them, neither restart nor shorten it, and a good read ends it. When it runs out
   without a good read the flags are cleared and the screen reads the viewport again
-  (`onExpired`), so a connection that comes back needs no camera move. The screens also
+  (`onExpired`), so a connection that comes back within about a minute of that read needs no camera
+  move; after that a camera move or a resume reads again. The screens also
   recompute when the app resumes from the background, where timers have not run, and
   read again there when the last good read is older than five minutes.
 
