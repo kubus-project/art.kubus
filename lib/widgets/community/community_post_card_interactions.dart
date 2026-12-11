@@ -11,8 +11,9 @@ String _actionLabel(Iterable<String?> parts) =>
 /// 48 px square hit area (the mobile minimum; a 44 px target missed it on a
 /// phone). Persistent relationship actions (like, save) pass
 /// [toggled]; one-shot actions (comment, repost, share) leave it `null` so
-/// they never announce a toggle state. Counts live in [_PostStatsLine], so an
-/// action never has to share its hit area with a count.
+/// they never announce a toggle state. The card draws counts in
+/// [_PostStatsLine], so an action never shares its hit area with a count; the
+/// flat Feed shows each count beside its icon as a separate target instead.
 class _InteractionButton extends StatefulWidget {
   const _InteractionButton({
     required this.icon,

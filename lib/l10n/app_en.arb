@@ -380,6 +380,33 @@
   },
   "shareMessageFailedToast": "Failed to send message.",
   "commonFeed": "Feed",
+  "communityFeedComposerEntry": "Share what you found",
+  "@communityFeedComposerEntry": {
+    "description": "The composer entry under the Feed title."
+  },
+  "communityForYouTab": "For you",
+  "@communityForYouTab": {
+    "description": "The Feed section of posts picked for the reader."
+  },
+  "communityPostPinnedNote": "Pinned",
+  "@communityPostPinnedNote": {
+    "description": "Note on a pinned post in the Feed."
+  },
+  "communityPostPinnedOnSurface": "Pinned {surface}",
+  "@communityPostPinnedOnSurface": {
+    "description": "Note on a post pinned to one surface of the app.",
+    "placeholders": {
+      "surface": {}
+    }
+  },
+  "communityPostPromotedNote": "Promoted",
+  "@communityPostPromotedNote": {
+    "description": "Note on a promoted post in the Feed."
+  },
+  "communityOpenEventAction": "Open the event",
+  "@communityOpenEventAction": {
+    "description": "The link under an event post in the Feed that opens the event."
+  },
   "commonGroup": "Group",
   "commonImage": "Image",
   "commonCoverImage": "Cover image",
@@ -4256,7 +4283,6 @@
   "communityDiscoverFeedUnavailableToast": "Discover feed is unavailable. Please try again later.",
   "communityScreenTitle": "Community",
   "communityFollowingTab": "Following",
-  "communityDiscoverTab": "Discover",
   "communityGroupsTab": "Groups",
   "communityArtTab": "Art",
   "communityFeedEmptyTitle": "No posts yet",

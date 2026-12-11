@@ -114,6 +114,7 @@ class CommunityPostMediaCarousel extends StatefulWidget {
     this.onOpenMedia,
     this.compact = false,
     this.stageAspectRatio = kCommunityMediaStageAspect,
+    this.squareCorners = false,
   });
 
   final List<String> mediaUrls;
@@ -123,6 +124,9 @@ class CommunityPostMediaCarousel extends StatefulWidget {
 
   final bool compact;
   final double stageAspectRatio;
+
+  /// Draws the stage without rounded corners (the flat phone Feed).
+  final bool squareCorners;
 
   /// Poster probes started since the last reset. Tests read it to prove that a
   /// layout which cannot show a poster never downloads one.
@@ -447,7 +451,9 @@ class _CommunityPostMediaCarouselState
 
     final stage = sizedStage(
       ClipRRect(
-        borderRadius: BorderRadius.circular(KubusRadius.md),
+        borderRadius: widget.squareCorners
+            ? BorderRadius.zero
+            : BorderRadius.circular(KubusRadius.md),
         child: Stack(
           fit: StackFit.expand,
           children: [

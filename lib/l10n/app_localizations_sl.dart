@@ -774,6 +774,26 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonFeed => 'Objave';
 
   @override
+  String get communityFeedComposerEntry => 'Deli svojo najdbo';
+
+  @override
+  String get communityForYouTab => 'Zate';
+
+  @override
+  String get communityPostPinnedNote => 'Pripeto';
+
+  @override
+  String communityPostPinnedOnSurface(Object surface) {
+    return 'Pripeto: $surface';
+  }
+
+  @override
+  String get communityPostPromotedNote => 'Izpostavljeno';
+
+  @override
+  String get communityOpenEventAction => 'Odpri dogodek';
+
+  @override
   String get commonGroup => 'Skupina';
 
   @override
@@ -10402,9 +10422,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get communityFollowingTab => 'Spremljam';
-
-  @override
-  String get communityDiscoverTab => 'Odkrij';
 
   @override
   String get communityGroupsTab => 'Skupine';

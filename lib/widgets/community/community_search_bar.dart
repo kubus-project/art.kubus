@@ -14,6 +14,7 @@ class CommunitySearchBar extends StatelessWidget {
     this.trailingBuilder,
     this.width,
     this.height = KubusHeaderMetrics.searchBarHeight,
+    this.autofocus = false,
   });
 
   final KubusSearchController controller;
@@ -23,6 +24,7 @@ class CommunitySearchBar extends StatelessWidget {
   final Widget Function(BuildContext context, String query)? trailingBuilder;
   final double? width;
   final double height;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -30,6 +32,7 @@ class CommunitySearchBar extends StatelessWidget {
       controller: controller,
       hintText: hintText,
       semanticsLabel: semanticsLabel,
+      autofocus: autofocus,
       onSubmitted: onSubmitted,
       trailingBuilder: trailingBuilder,
     );

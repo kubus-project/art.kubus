@@ -774,6 +774,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonFeed => 'Feed';
 
   @override
+  String get communityFeedComposerEntry => 'Share what you found';
+
+  @override
+  String get communityForYouTab => 'For you';
+
+  @override
+  String get communityPostPinnedNote => 'Pinned';
+
+  @override
+  String communityPostPinnedOnSurface(Object surface) {
+    return 'Pinned $surface';
+  }
+
+  @override
+  String get communityPostPromotedNote => 'Promoted';
+
+  @override
+  String get communityOpenEventAction => 'Open the event';
+
+  @override
   String get commonGroup => 'Group';
 
   @override
@@ -10301,9 +10321,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityFollowingTab => 'Following';
-
-  @override
-  String get communityDiscoverTab => 'Discover';
 
   @override
   String get communityGroupsTab => 'Groups';

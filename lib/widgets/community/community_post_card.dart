@@ -1,5 +1,6 @@
 import 'package:art_kubus/models/community_group.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 
@@ -12,6 +13,8 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
+import '../../utils/profile_package_prefetcher.dart';
+import '../identity/kubus_identity_avatar.dart';
 import '../profile_identity_summary.dart';
 import 'community_post_caption.dart';
 import 'community_post_token_chip.dart';
@@ -21,6 +24,7 @@ import '../../models/pending_action_intent.dart';
 import '../../providers/pending_action_provider.dart';
 import 'post_like_settlement.dart';
 
+part 'community_post_card_flat.dart';
 part 'community_post_card_interactions.dart';
 part 'community_post_card_metadata.dart';
 part 'community_post_card_secondary.dart';
@@ -49,6 +53,7 @@ class CommunityPostCard extends StatelessWidget {
     this.commentsExpanded = false,
     this.expandCaption = false,
     this.mediaBeforeCaption = false,
+    this.flatFeed = false,
     this.inlineComments,
   });
 
@@ -81,10 +86,15 @@ class CommunityPostCard extends StatelessWidget {
   /// feed truncation never applies to the full post.
   final bool expandCaption;
   final bool mediaBeforeCaption;
+
+  /// The phone Feed's flat post (no card, full-width media, counts beside the
+  /// action icons). Other surfaces keep the card.
+  final bool flatFeed;
   final Widget? inlineComments;
 
   @override
   Widget build(BuildContext context) {
+    if (flatFeed) return _FlatPostCard(card: this);
     final l10n = AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -264,15 +274,18 @@ class CommunityPostCard extends StatelessWidget {
                               context,
                               icon: Icons.push_pin_outlined,
                               label: post.feedPin.surface == null
-                                  ? 'Pinned'
-                                  : 'Pinned ${post.feedPin.surface}',
+                                  ? (l10n?.communityPostPinnedNote ?? 'Pinned')
+                                  : (l10n?.communityPostPinnedOnSurface(
+                                          post.feedPin.surface!) ??
+                                      'Pinned ${post.feedPin.surface}'),
                               color: scheme.tertiary,
                             ),
                           if (post.promotion.isPromoted)
                             _buildMetaBadge(
                               context,
                               icon: Icons.auto_awesome,
-                              label: 'Promoted',
+                              label:
+                                  l10n?.communityPostPromotedNote ?? 'Promoted',
                               color: accentColor,
                             ),
                         ],
@@ -577,6 +590,8 @@ String _subjectTypeLabel(
       return localized.commonCollection;
     case 'institution':
       return localized.commonInstitution;
+    case 'event':
+      return localized.commonEvent;
     default:
       return localized.commonDetails;
   }

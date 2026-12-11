@@ -17,7 +17,6 @@ import '../../utils/search_suggestions.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/app_loading.dart';
-import '../../widgets/topbar_icon.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/keyboard_inset_padding.dart';
 import '../../widgets/empty_state_card.dart';
@@ -89,7 +88,8 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/community_subject_navigation.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
-import '../../widgets/common/kubus_screen_header.dart';
+import '../../widgets/community/community_feed_header.dart';
+import '../../widgets/community/community_new_posts_banner.dart';
 import '../../widgets/community/contextual_contribution_card.dart';
 import '../../widgets/community/community_search_actions.dart';
 import '../../widgets/community/community_search_bar.dart';
@@ -140,8 +140,24 @@ class _CommunityScreenState extends State<CommunityScreen>
   int _lastHandledComposerOpenNonce = 0;
 
   late TabController _tabController;
+  bool _communitySearchVisible = false;
+  // The keyboard rises only when the search icon opened the field; a #tag tap
+  // opens it unfocused so the keyboard does not cover the filtered feed.
+  bool _communitySearchAutofocus = false;
+
+  // The family gutter.
+  double get _feedHorizontalInset => 21;
+
+  // The widest the Feed column grows: 560 px of post plus the two gutters.
+  static const double _feedColumnMaxWidth = 602;
 
   static const int _tabCount = 4;
+
+  // The tabs run in the order the Feed head lists its sections.
+  int get _tabForYou => 0;
+  int get _tabFollowing => 1;
+  int get _tabGroups => 2;
+  int get _tabArt => 3;
 
   // Community data
   List<CommunityPost> _communityPosts = [];
@@ -202,9 +218,6 @@ class _CommunityScreenState extends State<CommunityScreen>
   bool _communityReloadInFlight = false;
   bool _combinedFeedLoadInFlight = false;
 
-  // Expandable FAB state
-  bool _isFabExpanded = false;
-
   @override
   void initState() {
     super.initState();
@@ -220,7 +233,7 @@ class _CommunityScreenState extends State<CommunityScreen>
     _tabController = TabController(
       length: _tabCount,
       vsync: this,
-      initialIndex: isSignedIn ? 0 : 1,
+      initialIndex: isSignedIn ? _tabFollowing : _tabForYou,
     );
     _groupSearchController = TextEditingController();
     _communitySearchController = KubusSearchController(
@@ -244,16 +257,18 @@ class _CommunityScreenState extends State<CommunityScreen>
     _startInitialCommunityLoad();
 
     // Listen for tab changes to load appropriate content
+    var lastTab = _tabController.index;
     _tabController.addListener(() {
-      if (!_tabController.indexIsChanging) return;
       final idx = _tabController.index;
-      if (idx == 0) {
+      if (idx == lastTab) return;
+      lastTab = idx;
+      if (idx == _tabFollowing) {
         _activateFeed(CommunityFeedType.following);
-      } else if (idx == 1) {
+      } else if (idx == _tabForYou) {
         _activateFeed(CommunityFeedType.discover);
-      } else if (idx == 2) {
+      } else if (idx == _tabGroups) {
         _ensureGroupsLoaded();
-      } else if (idx == 3) {
+      } else if (idx == _tabArt) {
         _ensureArtFeedLoaded();
       }
     });
@@ -448,22 +463,35 @@ class _CommunityScreenState extends State<CommunityScreen>
                     opacity: _fadeAnimation,
                     child: SlideTransition(
                       position: _slideAnimation,
-                      child: NestedScrollView(
-                        controller: _feedScrollController,
-                        headerSliverBuilder:
-                            (BuildContext context, bool innerBoxIsScrolled) {
-                          return [
-                            SliverToBoxAdapter(child: _buildAppBar()),
-                          ];
-                        },
-                        body: TabBarView(
-                          controller: _tabController,
-                          children: [
-                            _buildFeedTab(),
-                            _buildDiscoverTab(),
-                            _buildGroupsTab(),
-                            _buildArtTab(),
-                          ],
+                      // The Feed is a phone column: on a tablet-width screen
+                      // (up to the desktop breakpoint) it keeps a readable
+                      // width in the middle instead of stretching its media.
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: _feedColumnMaxWidth,
+                          ),
+                          child: NestedScrollView(
+                            controller: _feedScrollController,
+                            headerSliverBuilder: (
+                              BuildContext context,
+                              bool innerBoxIsScrolled,
+                            ) {
+                              return [
+                                SliverToBoxAdapter(child: _buildAppBar()),
+                              ];
+                            },
+                            body: TabBarView(
+                              controller: _tabController,
+                              children: [
+                                _buildDiscoverTab(),
+                                _buildFeedTab(),
+                                _buildGroupsTab(),
+                                _buildArtTab(),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -489,17 +517,6 @@ class _CommunityScreenState extends State<CommunityScreen>
             ],
           ),
         ),
-      ),
-      floatingActionButton: AnimatedBuilder(
-        animation: _tabController,
-        builder: (_, __) {
-          return Padding(
-            padding: const EdgeInsets.only(
-              bottom: KubusLayout.mainBottomNavBarHeight,
-            ),
-            child: _buildFloatingActionButton(),
-          );
-        },
       ),
     );
     return CommunityComposeIntentResumer(

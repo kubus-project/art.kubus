@@ -1,18 +1,89 @@
 part of 'community_post_card.dart';
 
+/// The previews of the subjects a post links, from the subject provider, the
+/// reference's own fields or the post's artwork, with a type label as the last
+/// resort. Watches the provider, so call it from a build method.
+List<CommunitySubjectPreview> _resolvePostSubjectPreviews(
+  BuildContext context,
+  CommunityPost post,
+) {
+  final l10n = AppLocalizations.of(context);
+  final subjectProvider = context.watch<CommunitySubjectProvider>();
+  final subjectPreviews = <CommunitySubjectPreview>[];
+  for (final subjectRef in _resolveSubjectRefs(post)) {
+    var preview = subjectProvider.previewFor(subjectRef);
+    if (preview != null &&
+        preview.startsAt == null &&
+        subjectRef.startsAt != null) {
+      // The reference carried the start before the provider resolved it.
+      preview = CommunitySubjectPreview(
+        ref: preview.ref,
+        title: preview.title,
+        subtitle: preview.subtitle,
+        imageUrl: preview.imageUrl,
+        startsAt: subjectRef.startsAt,
+        startsAtHasTime: subjectRef.startsAtHasTime,
+        venue: preview.venue ?? subjectRef.venue,
+      );
+    }
+    if (preview == null && (subjectRef.title ?? '').trim().isNotEmpty) {
+      preview = CommunitySubjectPreview(
+        ref: subjectRef,
+        title: subjectRef.title!.trim(),
+        subtitle: subjectRef.subtitle ?? subjectRef.ownerName,
+        imageUrl: MediaUrlResolver.resolveDisplayUrl(subjectRef.imageUrl),
+        startsAt: subjectRef.startsAt,
+        startsAtHasTime: subjectRef.startsAtHasTime,
+        venue: subjectRef.venue,
+      );
+    }
+    if (preview == null &&
+        subjectRef.normalizedType == 'artwork' &&
+        post.artwork != null) {
+      preview = CommunitySubjectPreview(
+        ref: subjectRef,
+        title: post.artwork!.title,
+        imageUrl: MediaUrlResolver.resolveDisplayUrl(post.artwork!.imageUrl),
+      );
+    }
+    subjectPreviews.add(
+      preview ??
+          CommunitySubjectPreview(
+            ref: subjectRef,
+            title: _subjectTypeLabel(context, subjectRef.normalizedType, l10n),
+          ),
+    );
+  }
+  return subjectPreviews;
+}
+
 class _PostMetadataSection extends StatelessWidget {
   const _PostMetadataSection({
     required this.post,
     required this.accentColor,
+    this.flat = false,
     this.onTagTap,
     this.onMentionTap,
     this.onOpenLocation,
     this.onOpenGroup,
     this.onOpenSubject,
+    this.excludeSubjectKey,
+    this.resolvedPreviews,
   });
 
   final CommunityPost post;
   final Color accentColor;
+
+  /// A linked subject the caller already draws itself (the Feed's event post
+  /// draws its own event and its "Open the event" link).
+  final String? excludeSubjectKey;
+
+  /// The post's subject previews when the caller has already resolved them in
+  /// this build; unset, the section resolves them itself.
+  final List<CommunitySubjectPreview>? resolvedPreviews;
+
+  /// The flat phone Feed's plain lines instead of tinted boxes.
+  final bool flat;
   final ValueChanged<String>? onTagTap;
   final ValueChanged<String>? onMentionTap;
   final ValueChanged<CommunityLocation>? onOpenLocation;
@@ -22,44 +93,27 @@ class _PostMetadataSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context);
-    final subjectProvider = context.watch<CommunitySubjectProvider>();
-    final subjectRefs = _resolveSubjectRefs(post);
-    final subjectPreviews = <CommunitySubjectPreview>[];
-    for (final subjectRef in subjectRefs) {
-      var preview = subjectProvider.previewFor(subjectRef);
-      if (preview == null && (subjectRef.title ?? '').trim().isNotEmpty) {
-        preview = CommunitySubjectPreview(
-          ref: subjectRef,
-          title: subjectRef.title!.trim(),
-          subtitle: subjectRef.subtitle ?? subjectRef.ownerName,
-          imageUrl: MediaUrlResolver.resolveDisplayUrl(subjectRef.imageUrl),
-        );
-      }
-      if (preview == null &&
-          subjectRef.normalizedType == 'artwork' &&
-          post.artwork != null) {
-        preview = CommunitySubjectPreview(
-          ref: subjectRef,
-          title: post.artwork!.title,
-          imageUrl: MediaUrlResolver.resolveDisplayUrl(post.artwork!.imageUrl),
-        );
-      }
-      if (preview != null) {
-        subjectPreviews.add(preview);
-      } else {
-        subjectPreviews.add(CommunitySubjectPreview(
-          ref: subjectRef,
-          title: _subjectTypeLabel(context, subjectRef.normalizedType, l10n),
-        ));
-      }
-    }
+    final subjectPreviews =
+        (resolvedPreviews ?? _resolvePostSubjectPreviews(context, post))
+            .where((preview) => preview.ref.key != excludeSubjectKey)
+            .toList();
     final hasMetadata = post.tags.isNotEmpty ||
         post.mentions.isNotEmpty ||
         post.location != null ||
         subjectPreviews.isNotEmpty ||
         post.group != null;
     if (!hasMetadata) return const SizedBox.shrink();
+    if (flat) {
+      return _FlatPostMetadata(
+        post: post,
+        subjectPreviews: subjectPreviews,
+        onTagTap: onTagTap,
+        onMentionTap: onMentionTap,
+        onOpenLocation: onOpenLocation,
+        onOpenGroup: onOpenGroup,
+        onOpenSubject: onOpenSubject,
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
