@@ -160,9 +160,11 @@ coral and violet (`KubusColorRoles.exhibition`, #673ab7 light and #b39ddb dark, 
 apart from the street-art amber and the achievement gold).
 
 While the map is hidden (another tab or route over it, or the app in the background:
-`_pollingEnabled` false) the programme work stands still in both map screens:
+`_pollingEnabled` false; only the `resumed` lifecycle state counts as foreground, so a
+hidden browser tab stops it too) the programme work stands still in both map screens:
 `PublicProgrammeViewportLoader.suspend()` cancels the waiting idle, any retry and the
-measuring of the viewport, drops a read on the wire and forgets what was read, and
+measuring of the viewport, drops a read on the wire (the page already being fetched
+still completes, its result is ignored) and forgets what was read, and
 `ProgrammeFlagsTracker.suspend()` stops its clock and failure timers and reports nothing,
 so no hidden redraw happens. When the map is visible again the tracker recomputes from the
 venues it holds and the screen reads the current viewport once.

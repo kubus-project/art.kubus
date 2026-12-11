@@ -2170,8 +2170,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _isAppForeground = state != AppLifecycleState.paused &&
-        state != AppLifecycleState.inactive;
+    // Only `resumed` is foreground: on the web a hidden browser tab reports
+    // `hidden`, which must stop the polling as `paused` and `inactive` do.
+    _isAppForeground = state == AppLifecycleState.resumed;
     _handleActiveStateChanged();
     // Timers do not run while the app is suspended: what the clock did to the
     // programme flags in the meantime is applied now.
