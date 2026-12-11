@@ -1,6 +1,7 @@
 // Runs in the plain VM suite: both map screens mount without a platform map
 // view, so the screen wiring (programme tracker -> decorator -> visible
 // markers) has a test that CI and a developer machine can both run.
+import 'package:art_kubus/features/map/filters/map_filter_state.dart';
 import 'package:art_kubus/features/map/nearby/public_programme_viewport_loader.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
@@ -14,6 +15,7 @@ import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/marker_management_provider.dart';
 import 'package:art_kubus/providers/navigation_provider.dart';
 import 'package:art_kubus/providers/presence_provider.dart';
+import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/task_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/tile_providers.dart';
@@ -47,6 +49,7 @@ Widget _wrapWithProviders({
       ),
       ChangeNotifierProvider(create: (_) => MarkerManagementProvider()),
       ChangeNotifierProvider(create: (_) => PresenceProvider()),
+      ChangeNotifierProvider(create: (_) => SavedItemsProvider()),
       Provider<TileProviders>(
         create: (context) => TileProviders(context.read<ThemeProvider>()),
         dispose: (_, value) => value.dispose(),
@@ -653,6 +656,80 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   }
 
+  ArtMarker programmeEventMarker() => ArtMarker(
+        id: 'event-marker',
+        name: 'Event marker',
+        description: '',
+        position: const ll.LatLng(46.0569, 14.5058),
+        type: ArtMarkerType.event,
+        createdAt: DateTime.utc(2026, 12, 11),
+        createdBy: 'synthetic-test',
+        metadata: <String, dynamic>{'subjectId': _uuid(1)},
+      );
+
+  // The marker the user has open is never taken off the map for a flag: the
+  // screen passes the selection to the decorator (keepIds).
+  Future<void> verifySelectedProgrammeMarkerStays(
+    WidgetTester tester, {
+    required Widget mapScreen,
+    required Type screenType,
+    required Size size,
+  }) async {
+    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    final dynamic state = tester.state(find.byType(screenType));
+    final eventMarker = programmeEventMarker();
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[_venueMarker, eventMarker]);
+    state.kubusMapController.selectMarker(eventMarker);
+    expect(state.kubusMapController.selectedMarkerId, 'event-marker');
+
+    state.debugApplyProgrammeVenuesForTest(<PublicVenueProjection>[
+      _venue([_event(1)]),
+    ]);
+    expect(state.debugMarkerSourceInputIdsForTest, contains('event-marker'),
+        reason: 'the selected programme marker is not taken from under the '
+            'open card');
+    expect(state.debugMarkerSourceInputIdsForTest, contains(_venueMarkerId));
+    // The selection's pressed-feedback timer runs out before teardown.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
+  // A programme marker is left out for a flag only when the flag is drawn: with
+  // the institutions layer off the host marker is filtered away, so the event
+  // marker has to stay.
+  Future<void> verifyProgrammeMarkerStaysWhenHostFiltered(
+    WidgetTester tester, {
+    required Widget mapScreen,
+    required Type screenType,
+    required Size size,
+  }) async {
+    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    final dynamic state = tester.state(find.byType(screenType));
+    state.debugSetLoadedMarkersForTest(
+        <ArtMarker>[_venueMarker, programmeEventMarker()]);
+    state.debugApplyProgrammeVenuesForTest(<PublicVenueProjection>[
+      _venue([_event(1)]),
+    ]);
+    expect(state.debugMarkerSourceInputIdsForTest, <String>[_venueMarkerId],
+        reason: 'host drawn: the programme shows as its flag');
+
+    state.debugSetFilterStateForTest(KubusMapFilterState(
+      visibleContentLayers: <ArtMarkerType>{ArtMarkerType.event},
+    ));
+    expect(state.debugMarkerSourceInputIdsForTest, <String>['event-marker'],
+        reason: 'the host marker is filtered away, so no flag can be seen: '
+            'the programme keeps its own marker');
+
+    state.debugSetFilterStateForTest(KubusMapFilterState.defaults());
+    expect(state.debugMarkerSourceInputIdsForTest, <String>[_venueMarkerId],
+        reason: 'with the host drawn again the flag replaces the marker');
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
   const mobileScreen = MapScreen(
     initialCenter: ll.LatLng(46.0569, 14.5058),
     initialZoom: 16,
@@ -923,6 +1000,60 @@ void main() {
     tester.view.physicalSize = const Size(1280, 900);
     addTearDown(tester.view.resetPhysicalSize);
     await verifyProgrammeMarkerHidden(
+      tester,
+      mapScreen: desktopScreen,
+      screenType: DesktopMapScreen,
+      size: const Size(1280, 900),
+    );
+  });
+
+  testWidgets('mobile: a selected programme marker stays on the map',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifySelectedProgrammeMarkerStays(
+      tester,
+      mapScreen: mobileScreen,
+      screenType: MapScreen,
+      size: const Size(420, 820),
+    );
+  });
+
+  testWidgets('desktop: a selected programme marker stays on the map',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifySelectedProgrammeMarkerStays(
+      tester,
+      mapScreen: desktopScreen,
+      screenType: DesktopMapScreen,
+      size: const Size(1280, 900),
+    );
+  });
+
+  testWidgets(
+      'mobile: a programme marker stays when its institution is filtered away',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 820);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyProgrammeMarkerStaysWhenHostFiltered(
+      tester,
+      mapScreen: mobileScreen,
+      screenType: MapScreen,
+      size: const Size(420, 820),
+    );
+  });
+
+  testWidgets(
+      'desktop: a programme marker stays when its institution is filtered away',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    await verifyProgrammeMarkerStaysWhenHostFiltered(
       tester,
       mapScreen: desktopScreen,
       screenType: DesktopMapScreen,
