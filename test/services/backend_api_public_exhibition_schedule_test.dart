@@ -211,11 +211,38 @@ void main() {
         );
       }));
       final before = BackendApiService().debugPublicVenueCeilingHits;
+      var truncated = 0;
       final result =
-          await BackendApiService().getPublicVenueProjectionsInBounds(area);
+          await BackendApiService().getPublicVenueProjectionsInBounds(
+        area,
+        onTruncated: () => truncated += 1,
+      );
       expect(requests, BackendApiService.publicVenueMaxPages);
       expect(result, hasLength(1000));
       expect(BackendApiService().debugPublicVenueCeilingHits, before + 1);
+      expect(truncated, 1, reason: 'the caller is told the read stopped short');
+    });
+
+    test('a read that ends by itself is not reported as truncated', () async {
+      BackendApiService().setHttpClient(MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'venues': venues(0, 3),
+              'pagination': {'hasMore': false, 'nextOffset': null},
+            },
+          }),
+          200,
+        );
+      }));
+      var truncated = 0;
+      final result =
+          await BackendApiService().getPublicVenueProjectionsInBounds(
+        area,
+        onTruncated: () => truncated += 1,
+      );
+      expect(result, hasLength(3));
+      expect(truncated, 0);
     });
 
     test('a superseded viewport stops asking for further pages', () async {

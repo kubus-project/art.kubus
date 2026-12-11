@@ -7626,6 +7626,14 @@
       "count": {}
     }
   },
+  "venueProgrammeOnNow": "On now: {summary}",
+  "@venueProgrammeOnNow": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
   "dashboardNotionNumbers": "Numbers",
   "dashboardNotionInfrastructure": "Infrastructure",
   "dashboardNumbersCaption": "Counts from art.kubus activity on your public profile.",

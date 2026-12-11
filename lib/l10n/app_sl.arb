@@ -7552,6 +7552,14 @@
       "count": {}
     }
   },
+  "venueProgrammeOnNow": "Zdaj: {summary}",
+  "@venueProgrammeOnNow": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
   "dashboardNotionNumbers": "Številke",
   "dashboardNotionInfrastructure": "Infrastruktura",
   "dashboardNumbersCaption": "Števila iz dejavnosti na vašem javnem profilu art.kubus.",

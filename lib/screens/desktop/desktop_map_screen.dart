@@ -620,16 +620,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       onChanged: _applyProgrammeFlags,
     );
     _programmeViewportLoader = PublicProgrammeViewportLoader(
-      fetch: (bounds) => BackendApiService().getPublicVenueProjectionsInBounds(
-        bounds,
-        isSuperseded: () => _programmeViewportLoader.isSuperseded(bounds),
-      ),
-      onLoading: () {
-        if (_programmeVenues.isEmpty) return;
-        _safeSetState(() => _programmeVenues = const []);
-      },
+      fetch: (bounds, read) =>
+          (debugProgrammeFetchForTest ?? _fetchProgrammeVenues)(bounds, read),
+      onLoading: () => _setProgrammeVenues(const []),
       onLoaded: (venues) {
-        _safeSetState(() => _programmeVenues = venues);
+        _setProgrammeVenues(venues);
         _programmeFlagsTracker.update(venues);
       },
       onFailure: (error) {
@@ -1703,6 +1698,96 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           rendered.marker.id: rendered.marker.programmeFlags.key,
       };
 
+  /// The map settled. The viewport's programme is read whether or not the
+  /// nearby panel is open: it also decides the flags on the institution
+  /// markers.
+  void _handleCameraIdle() {
+    if (!mounted) return;
+    // This comes first because it needs no platform view: it measures the
+    // viewport itself once its wait is over.
+    _scheduleProgrammeVenueLoad();
+    if (_mapController == null) return;
+    final wasProgrammatic = _kubusMapController.programmaticCameraMove;
+    if (wasProgrammatic) _mapEngagement.resetBaseline();
+    _kubusMapController.handleCameraIdle(
+      fromProgrammaticMove: wasProgrammatic,
+    );
+    if (_kubusMapController.hasCameraFrame) {
+      _sessionMemory?.rememberCamera(
+        _kubusMapController.camera.center,
+        _kubusMapController.camera.zoom,
+      );
+    }
+    if (_styleInitialized) {
+      _queueMarkerVisualRefreshForZoom(_cameraZoom);
+      // Close-level covers are chosen from what the settled viewport
+      // holds, so a pan that ends at cover scale re-plans
+      // (and prefetches) them once.
+      if (KubusMarkerLod.plansCoversAt(
+        _cameraZoom,
+        hasSelection: _kubusMapController.selectedMarkerId != null,
+      )) {
+        _requestMarkerVisualSync();
+      }
+      unawaited(_renderCoordinator.updateRenderMode());
+    }
+    if (_isNearbyPanelOpen && _userLocation == null) {
+      final nextAnchor = _effectiveCenter;
+      final currentAnchor = _nearbySidebarAnchor;
+      final anchorChanged = currentAnchor == null ||
+          (currentAnchor.latitude - nextAnchor.latitude).abs() > 0.000001 ||
+          (currentAnchor.longitude - nextAnchor.longitude).abs() > 0.000001;
+      if (anchorChanged) {
+        _safeSetState(() => _nearbySidebarAnchor = nextAnchor);
+      }
+    }
+    _queueMarkerRefresh(fromGesture: false);
+  }
+
+  Future<List<PublicVenueProjection>> _fetchProgrammeVenues(
+    GeoBounds bounds,
+    ProgrammeReadControl read,
+  ) =>
+      BackendApiService().getPublicVenueProjectionsInBounds(
+        bounds,
+        isSuperseded: () => read.isSuperseded,
+        onTruncated: read.markTruncated,
+      );
+
+  /// Holds the venues of the last read. Only the nearby panel shows them, so
+  /// the screen is rebuilt for them only while that panel is up; a panel that
+  /// opens later reads what is held.
+  void _setProgrammeVenues(List<PublicVenueProjection> venues) {
+    if (_programmeVenues.isEmpty && venues.isEmpty) return;
+    if (_isNearbyPanelOpen) {
+      _safeSetState(() => _programmeVenues = venues);
+    } else {
+      _programmeVenues = venues;
+    }
+  }
+
+  /// A venue read to use in place of the backend's, for tests.
+  @visibleForTesting
+  Future<List<PublicVenueProjection>> Function(
+    GeoBounds bounds,
+    ProgrammeReadControl read,
+  )? debugProgrammeFetchForTest;
+
+  /// A viewport to report in place of the platform map's, for tests.
+  @visibleForTesting
+  GeoBounds? debugVisibleBoundsForTest;
+
+  @visibleForTesting
+  void debugHandleCameraIdleForTest() => _handleCameraIdle();
+
+  @visibleForTesting
+  void debugHandleLifecycleForTest(AppLifecycleState state) =>
+      didChangeAppLifecycleState(state);
+
+  @visibleForTesting
+  List<PublicVenueProjection> get debugProgrammeVenuesForTest =>
+      _programmeVenues;
+
   Future<void> _loadProgrammeVenuesForViewport() async {
     final bounds = await _getVisibleGeoBounds();
     if (!mounted || bounds == null) return;
@@ -2033,6 +2118,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _isAppForeground = state != AppLifecycleState.paused &&
         state != AppLifecycleState.inactive;
     _handleActiveStateChanged();
+    // Timers do not run while the app is suspended: what the clock did to the
+    // programme flags in the meantime is applied now.
+    if (state == AppLifecycleState.resumed) _programmeFlagsTracker.refresh();
     super.didChangeAppLifecycleState(state);
   }
 
@@ -2551,6 +2639,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       _markerSyncEngine.syncMarkers(themeProvider: themeProvider);
 
   Future<GeoBounds?> _getVisibleGeoBounds() async {
+    final override = debugVisibleBoundsForTest;
+    if (override != null) return override;
     final controller = _mapController;
     if (controller == null) return null;
     try {
@@ -3155,50 +3245,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               _lastCameraZoomBucket = bucket;
             }
           },
-          onCameraIdle: () {
-            if (_mapController == null) return;
-            // The settled viewport's programme is read whether or not the
-            // nearby panel is open: it also decides the flags on the
-            // institution markers.
-            _scheduleProgrammeVenueLoad();
-            final wasProgrammatic = _kubusMapController.programmaticCameraMove;
-            if (wasProgrammatic) _mapEngagement.resetBaseline();
-            _kubusMapController.handleCameraIdle(
-              fromProgrammaticMove: wasProgrammatic,
-            );
-            if (_kubusMapController.hasCameraFrame) {
-              _sessionMemory?.rememberCamera(
-                _kubusMapController.camera.center,
-                _kubusMapController.camera.zoom,
-              );
-            }
-            if (_styleInitialized) {
-              _queueMarkerVisualRefreshForZoom(_cameraZoom);
-              // Close-level covers are chosen from what the settled viewport
-              // holds, so a pan that ends at cover scale re-plans
-              // (and prefetches) them once.
-              if (KubusMarkerLod.plansCoversAt(
-                _cameraZoom,
-                hasSelection: _kubusMapController.selectedMarkerId != null,
-              )) {
-                _requestMarkerVisualSync();
-              }
-              unawaited(_renderCoordinator.updateRenderMode());
-            }
-            if (_isNearbyPanelOpen && _userLocation == null) {
-              final nextAnchor = _effectiveCenter;
-              final currentAnchor = _nearbySidebarAnchor;
-              final anchorChanged = currentAnchor == null ||
-                  (currentAnchor.latitude - nextAnchor.latitude).abs() >
-                      0.000001 ||
-                  (currentAnchor.longitude - nextAnchor.longitude).abs() >
-                      0.000001;
-              if (anchorChanged) {
-                _safeSetState(() => _nearbySidebarAnchor = nextAnchor);
-              }
-            }
-            _queueMarkerRefresh(fromGesture: false);
-          },
+          onCameraIdle: _handleCameraIdle,
           onMapClick: (dynamic point, _) {
             if (_isCreateMarkerPanelOpen) return;
             unawaited(_markerInteractionController.handleMapClick(point));

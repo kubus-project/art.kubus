@@ -406,6 +406,146 @@ void main() {
     });
   });
 
+  group('a marker cannot claim a programme for itself', () {
+    test('flag-looking metadata on a marker, however it arrives, is inert', () {
+      const forged = <String, dynamic>{
+        'programmeExhibitionCount': 3,
+        'programmeEventCount': 3,
+      };
+      final fromMap = ArtMarker.fromMap(<String, dynamic>{
+        'id': _venueMarkerId,
+        'name': 'Forged',
+        'description': '',
+        'latitude': 47.79,
+        'longitude': 13.05,
+        'markerType': 'institution',
+        'metadata': forged,
+        'createdAt': DateTime.utc(2026, 1, 1).toIso8601String(),
+        'createdBy': 'test',
+      });
+      expect(fromMap.programmeFlags.isEmpty, isTrue);
+      final direct = ArtMarker(
+        id: _venueMarkerId,
+        name: 'Forged',
+        description: '',
+        position: const LatLng(47.79, 13.05),
+        type: ArtMarkerType.institution,
+        createdAt: DateTime.utc(2026, 1, 1),
+        createdBy: 'test',
+        metadata: forged,
+      );
+      expect(direct.programmeFlags.isEmpty, isTrue);
+      expect(direct.programmeFlags.key, '');
+    });
+
+    test('the decorator does not take a forged marker as flagged', () {
+      final forged = ArtMarker(
+        id: _venueMarkerId,
+        name: 'Forged',
+        description: '',
+        position: const LatLng(47.79, 13.05),
+        type: ArtMarkerType.institution,
+        createdAt: DateTime.utc(2026, 1, 1),
+        createdBy: 'test',
+        metadata: const <String, dynamic>{
+          'programmeEventCount': 3,
+          'programmeExhibitionCount': 1,
+        },
+      );
+      final loaded = <ArtMarker>[forged];
+      final result = ProgrammeFlagDecorator()
+          .apply(loaded, const <String, ProgrammeFlags>{});
+      expect(result, same(loaded));
+      expect(result.single.programmeFlags.isEmpty, isTrue);
+    });
+
+    test('the real flags are carried by copies and survive a copy, not a map',
+        () {
+      final flagged = _marker(_venueMarkerId, ArtMarkerType.institution)
+          .copyWith(programmeFlags: const ProgrammeFlags(events: 1));
+      expect(flagged.programmeFlags.key, 'e');
+      expect(flagged.copyWith(name: 'renamed').programmeFlags.key, 'e');
+      expect(flagged.toMap().toString(), isNot(contains('programme')));
+      expect(ArtMarker.fromMap(flagged.toMap()).programmeFlags.isEmpty, isTrue);
+    });
+  });
+
+  group('the decorated list is stable when nothing changed', () {
+    final institution = _marker(_venueMarkerId, ArtMarkerType.institution);
+    final artwork = _marker('artwork-1', ArtMarkerType.artwork);
+
+    test('a new input list of the same markers gives the same result list', () {
+      final decorator = ProgrammeFlagDecorator();
+      final flags = <String, ProgrammeFlags>{
+        _venueMarkerId: const ProgrammeFlags(events: 1),
+      };
+      final a = decorator.apply(<ArtMarker>[institution, artwork], flags);
+      final b = decorator.apply(<ArtMarker>[institution, artwork], flags);
+      expect(identical(a, b), isTrue,
+          reason: 'downstream identity checks see no change');
+    });
+
+    test('a changed flag, marker or list gives a new result list', () {
+      final decorator = ProgrammeFlagDecorator();
+      final a = decorator.apply(<ArtMarker>[
+        institution,
+        artwork
+      ], {
+        _venueMarkerId: const ProgrammeFlags(events: 1),
+      });
+      final changedFlag = decorator.apply(<ArtMarker>[
+        institution,
+        artwork
+      ], {
+        _venueMarkerId: const ProgrammeFlags(exhibitions: 1),
+      });
+      expect(identical(a, changedFlag), isFalse);
+      expect(changedFlag.first.programmeFlags.key, 'x');
+      final fewer = decorator.apply(<ArtMarker>[
+        institution
+      ], {
+        _venueMarkerId: const ProgrammeFlags(exhibitions: 1),
+      });
+      expect(identical(changedFlag, fewer), isFalse);
+      expect(fewer, hasLength(1));
+    });
+  });
+
+  group('an exhibition that never says when it closes', () {
+    test('keeps its flag for the day it opens, not for ever', () {
+      final venue = PublicVenueProjection(
+        markerId: _venueMarkerId,
+        institutionId: _institutionId,
+        name: 'v',
+        latitude: 47.79,
+        longitude: 13.05,
+        items: <PublicVenueItemProjection>[
+          PublicVenueItemProjection(
+            id: _uuid(1),
+            type: 'exhibition',
+            title: 'Open ended',
+            startsOn: DateTime.utc(2026, 12, 11),
+            scheduleStatus: 'scheduled',
+          ),
+        ],
+      );
+      expect(
+        programmeFlagsByVenueMarker([venue], now: DateTime(2026, 12, 11, 12))
+            .keys,
+        [_venueMarkerId],
+      );
+      expect(
+        programmeFlagsByVenueMarker([venue], now: DateTime(2026, 12, 12, 0, 1)),
+        isEmpty,
+        reason: 'no end known: the flag does not outlive its opening day',
+      );
+      expect(
+        nextProgrammeBoundary([venue], now: DateTime(2026, 12, 11, 12)),
+        DateTime(2026, 12, 12),
+      );
+    });
+  });
+
   group('the icon changes with the flag state', () {
     String base(String flagKey, {bool dark = false}) =>
         MapMarkerIconIds.markerBase(

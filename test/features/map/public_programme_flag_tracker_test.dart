@@ -178,6 +178,35 @@ void main() {
     h.tracker.dispose();
   });
 
+  testWidgets('refresh at a later clock drops what ended while suspended',
+      (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    h.tracker.update([
+      _venue([
+        _event(1, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 11, 13))
+      ]),
+    ]);
+    expect(h.key, 'e');
+    // The app was suspended: the clock moved, the timers did not run.
+    h.clock = DateTime(2026, 12, 11, 18);
+    h.tracker.refresh();
+    expect(h.key, '', reason: 'a resume applies the clock at once');
+    expect(h.changes, hasLength(2));
+    h.tracker.refresh();
+    expect(h.changes, hasLength(2), reason: 'nothing changed, nothing redrawn');
+    h.tracker.dispose();
+  });
+
+  testWidgets('a failure with nothing held starts no timer', (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    h.tracker.recordFailure();
+    h.tracker.recordFailure();
+    expect(h.key, '');
+    expect(h.changes, isEmpty);
+    // testWidgets fails on a pending timer: none may be left running here.
+    h.tracker.dispose();
+  });
+
   testWidgets('dispose stops the timers', (tester) async {
     final h = _Harness(tester, DateTime(2026, 12, 11, 12));
     h.tracker.update([

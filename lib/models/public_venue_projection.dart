@@ -1,5 +1,11 @@
 import 'event.dart';
 
+/// The largest area one public venue read accepts: the route rejects a wider
+/// box than this instead of scanning the world. The client holds its own
+/// requests to it.
+const double kPublicVenueMaxLatitudeSpan = 20;
+const double kPublicVenueMaxLongitudeSpan = 30;
+
 /// Read-only public map projection for one institution venue.
 class PublicVenueProjection {
   const PublicVenueProjection({

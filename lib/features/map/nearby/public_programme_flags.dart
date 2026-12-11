@@ -1,65 +1,8 @@
-import 'package:flutter/foundation.dart';
-
 import '../../../models/art_marker.dart';
+import '../../../models/programme_flags.dart';
 import '../../../models/public_venue_projection.dart';
 
-/// What a venue's published programme looks like on its institution marker:
-/// a small flag in the exhibition colour when it holds at least one exhibition
-/// and one in the event colour when it holds at least one event.
-///
-/// The map draws no separate marker for an event or an exhibition that takes
-/// place at an institution. The flags sit on the institution's own marker, at
-/// the venue's true coordinates, and the programme itself stays in the
-/// institution card and the nearby panel.
-@immutable
-class ProgrammeFlags {
-  const ProgrammeFlags({this.exhibitions = 0, this.events = 0});
-
-  static const ProgrammeFlags none = ProgrammeFlags();
-
-  final int exhibitions;
-  final int events;
-
-  bool get hasExhibition => exhibitions > 0;
-  bool get hasEvent => events > 0;
-  bool get isEmpty => !hasExhibition && !hasEvent;
-
-  /// What distinguishes one drawing of the badge from another: `x` for the
-  /// exhibition flag, `e` for the event flag (exhibition first), empty for
-  /// neither. Counts are deliberately not part of it: the drawing does not
-  /// change when a venue gains a second event.
-  String get key => '${hasExhibition ? 'x' : ''}${hasEvent ? 'e' : ''}';
-
-  @override
-  bool operator ==(Object other) =>
-      other is ProgrammeFlags &&
-      other.exhibitions == exhibitions &&
-      other.events == events;
-
-  @override
-  int get hashCode => Object.hash(exhibitions, events);
-
-  @override
-  String toString() => 'ProgrammeFlags(exhibitions: $exhibitions, '
-      'events: $events)';
-}
-
-const String _exhibitionCountKey = 'programmeExhibitionCount';
-const String _eventCountKey = 'programmeEventCount';
-
-extension ArtMarkerProgrammeFlags on ArtMarker {
-  /// The programme flags the map screen attached to this marker.
-  ProgrammeFlags get programmeFlags {
-    final meta = metadata;
-    if (meta == null) return ProgrammeFlags.none;
-    final exhibitions = meta[_exhibitionCountKey];
-    final events = meta[_eventCountKey];
-    return ProgrammeFlags(
-      exhibitions: exhibitions is int && exhibitions > 0 ? exhibitions : 0,
-      events: events is int && events > 0 ? events : 0,
-    );
-  }
-}
+export '../../../models/programme_flags.dart';
 
 /// Allowance for an event that publishes only a start: it counts as still
 /// happening for this long after it begins.
@@ -184,6 +127,13 @@ bool _isHappening(PublicVenueItemProjection item, DateTime now) {
     end = endsOn != null
         ? DateTime(endsOn.year, endsOn.month, endsOn.day + 1)
         : item.endsAt;
+    // An exhibition that says when it opened but never when it closes is not
+    // taken to run forever: the flag lasts the day it opens, as an event's
+    // does. (The venue read never sends one that has started; this guards
+    // stale or hand-fed data.)
+    if (end == null && start != null) {
+      end = DateTime(start.year, start.month, start.day + 1);
+    }
   } else {
     final startsAt = item.startsAt?.toLocal();
     if (startsAt != null) {
@@ -198,25 +148,31 @@ bool _isHappening(PublicVenueItemProjection item, DateTime now) {
 /// Puts [ProgrammeFlags] on the institution markers of a loaded marker list.
 ///
 /// A flagged marker is a copy of the loaded one carrying the counts in its
-/// metadata, so the icon pipeline, the sync engine and the filters see the
+/// private `programmeFlags` field (never read from or written to the wire
+/// shape, so a marker cannot claim a programme through its own metadata), so
+/// the icon pipeline, the sync engine and the filters see the
 /// state through the marker alone. Copies are remembered per source marker and
 /// flag state: an unchanged marker keeps the same instance from one apply to
 /// the next, which keeps selection and entrance bookkeeping from treating
 /// every refresh as new data.
 class ProgrammeFlagDecorator {
   final Map<String, _Decorated> _cache = <String, _Decorated>{};
+  List<ArtMarker>? _lastResult;
 
   /// [markers] with the flags of [flagsByMarkerId] applied to the institution
-  /// markers they name. Returns [markers] itself when nothing is flagged.
+  /// markers they name. Returns [markers] itself when nothing is flagged, and
+  /// the previous result itself when it would hold the very same markers again
+  /// (so a downstream identity check sees no change).
   List<ArtMarker> apply(
     List<ArtMarker> markers,
     Map<String, ProgrammeFlags> flagsByMarkerId,
   ) {
     if (flagsByMarkerId.isEmpty) {
       _cache.clear();
+      _lastResult = null;
       return markers;
     }
-    var changed = false;
+    var flagged = false;
     final alive = <String>{};
     final result = <ArtMarker>[];
     for (final marker in markers) {
@@ -228,27 +184,34 @@ class ProgrammeFlagDecorator {
         continue;
       }
       alive.add(marker.id);
+      flagged = true;
       final cached = _cache[marker.id];
       if (cached != null &&
           identical(cached.source, marker) &&
           cached.flags == flags) {
         result.add(cached.decorated);
-        changed = true;
         continue;
       }
-      final decorated = marker.copyWith(
-        metadata: <String, dynamic>{
-          ...?marker.metadata,
-          if (flags.hasExhibition) _exhibitionCountKey: flags.exhibitions,
-          if (flags.hasEvent) _eventCountKey: flags.events,
-        },
-      );
+      final decorated = marker.copyWith(programmeFlags: flags);
       _cache[marker.id] = _Decorated(marker, flags, decorated);
       result.add(decorated);
-      changed = true;
     }
     _cache.removeWhere((id, _) => !alive.contains(id));
-    return changed ? result : markers;
+    if (!flagged) {
+      _lastResult = null;
+      return markers;
+    }
+    final previous = _lastResult;
+    if (previous != null && _sameInstances(previous, result)) return previous;
+    return _lastResult = result;
+  }
+
+  static bool _sameInstances(List<ArtMarker> a, List<ArtMarker> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!identical(a[i], b[i])) return false;
+    }
+    return true;
   }
 }
 

@@ -59,6 +59,8 @@ class ProgrammeFlagsTracker {
   /// A read failed. See the class comment for what happens to the flags.
   void recordFailure() {
     if (_disposed) return;
+    // With no venues held there is nothing to keep or to clear.
+    if (_venues.isEmpty) return;
     _failures += 1;
     if (_failures >= 2) {
       _clear();

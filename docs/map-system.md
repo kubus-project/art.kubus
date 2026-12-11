@@ -133,16 +133,20 @@ that has not started or is over gives no flag. Only items whose `scheduleStatus`
 archived, unknown and missing statuses do not). One small flag in the exhibition colour
 when there is an exhibition, one in the event colour when there is an event, exhibition
 first, drawn by `ArtMarkerCubeIconRenderer` as a pole and a flat slanted pennant above
-the badge (no gradient or shadow; the image gains transparent headroom on top, the body
+the badge (the exhibition pennant is swallow-tailed, the event pennant cut straight, so
+the type is not told by colour alone; no gradient or shadow; the image gains transparent headroom on top, the body
 keeps its place). The flag state is part of every badge icon id and of the renderer's
 cache key, so a venue that gains or loses programme redraws and no stale icon is reused;
 the sync engine rebuilds every feature from the marker list on each pass and writes the
 source when the payload (which carries the icon id) differs, so a flag-only change
-re-renders the marker. The flags reach the badge as marker metadata added in the screen's
+re-renders the marker. The flags reach the badge in `ArtMarker.programmeFlags`, a field that
+`ArtMarker.fromMap`/`toMap` never read or write (a payload cannot claim a programme
+through its metadata), set by `ProgrammeFlagDecorator` in the screen's
 visible-marker computation; the loaded marker list is not touched, so a viewport refresh
 can never lose or double a flag, and no marker, source or renderer is added. The marker
 stays at the true venue coordinates; selection, the programme control (whose accessible
-name gives the counts) and `handleProgrammeTap` are unchanged. The far dot stays plain.
+name says "On now: ..." with the counts of what the flags stand for, else what the
+programme holds) and `handleProgrammeTap` are unchanged. The far dot stays plain.
 Events and exhibitions that are not at an institution are ordinary event and exhibition
 markers (coral and violet: `KubusColorRoles.exhibition`, #673ab7 light and #b39ddb dark,
 kept apart from the street-art amber and the achievement gold).
@@ -152,7 +156,13 @@ How the read is made cheap and the flags kept true:
 - Camera idles are debounced (`PublicProgrammeViewportLoader.scheduleLoad`, 400 ms after
   the last idle); a burst is one request. Programmatic moves are not skipped, because a
   search or deep link lands somewhere new and needs its flags. A request that a newer
-  one has replaced is dropped before it is sent (`isSuperseded`, checked between pages).
+  one has replaced is dropped before it is sent, and a paged fetch stops between pages
+  (`ProgrammeReadControl.isSuperseded`, bound to the request, not to its area).
+- The read covers the viewport plus 35 percent on each side (held to the route's
+  20 x 30 degree limit); a viewport inside the area of the last complete read costs no
+  request. A read that hit the page ceiling is never taken as covering anything. The
+  nearby panel therefore lists the programme of that slightly wider area. The map
+  screens rebuild for a settled read only while the nearby panel is open.
 - `getPublicVenueProjectionsInBounds` follows the route's pages (200 each) up to five
   pages (1000 venues). Hitting that ceiling is counted (`debugPublicVenueCeilingHits`)
   and logged once in debug; venues beyond it get no flags in that viewport.
@@ -160,7 +170,12 @@ How the read is made cheap and the flags kept true:
   at the next instant a programme starts or ends and at least every five minutes. A
   failed read keeps the flags once (a dropped connection must not blank the map) for at
   most one more cycle; a second failure in a row, or that cycle ending without a good
-  read, clears them.
+  read, clears them. The screens also recompute when the app resumes from the
+  background, where timers have not run.
+
+`assets/markers/` holds an older design export (pre-violet exhibition badge, no flagged
+variants). It is a reference only, nothing in `lib/` or `pubspec.yaml` reads it, and it
+does not show the current markers.
 
 ## Cover and media work
 
