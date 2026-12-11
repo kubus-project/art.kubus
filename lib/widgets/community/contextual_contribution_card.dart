@@ -16,6 +16,7 @@ import '../../utils/creator_shell_navigation.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_action_tile.dart';
+import '../common/kubus_family_brand.dart';
 
 enum ContributionCardAction { join, document, artwork, exhibition, application }
 
@@ -274,16 +275,20 @@ class _FlatContributionLink extends StatelessWidget {
                 Icon(Icons.add, size: 20, color: roles.active),
               const SizedBox(width: KubusSpacing.sm),
               Flexible(
-                child: Text(
-                  label,
-                  style: KubusTypography.content(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
-                    color: roles.active,
-                  ).copyWith(
-                    decoration: TextDecoration.underline,
-                    decorationColor: roles.active,
+                // "Join art.kubus": kubus bold italic, "art." regular, as
+                // the family brand rule sets every visible brand name.
+                child: Text.rich(
+                  KubusFamilyBrandText.span(
+                    label,
+                    style: KubusTypography.content(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      height: 1.25,
+                      color: roles.active,
+                    ).copyWith(
+                      decoration: TextDecoration.underline,
+                      decorationColor: roles.active,
+                    ),
                   ),
                 ),
               ),

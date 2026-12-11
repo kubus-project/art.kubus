@@ -6,6 +6,7 @@ import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/community/community_art_discovery_feed.dart';
 import 'package:art_kubus/widgets/kubus_card.dart';
 import 'package:flutter/material.dart';
@@ -189,6 +190,28 @@ void main() {
     final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
     expect(provider.visibleItems((i) => true), hasLength(12));
     expect(find.text(l10n.communityArtDiscoveryLoadMore), findsOneWidget);
+  });
+
+  testWidgets(
+      'the flat feed\'s links take the family link colour, as the Feed\'s '
+      'other links', (tester) async {
+    await _pump(
+      tester,
+      flat: true,
+      matches: (item) => item.post!.content.contains('post'),
+    );
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+    final link = find.ancestor(
+      of: find.text(l10n.communityArtDiscoveryLoadMore),
+      matching: find.byType(TextButton),
+    );
+    expect(link, findsOneWidget);
+    final colour = tester
+        .widget<TextButton>(link)
+        .style!
+        .foregroundColor!
+        .resolve(<WidgetState>{});
+    expect(colour, KubusColorRoles.of(tester.element(link)).active);
   });
 
   testWidgets('a search with no match says so instead of going blank', (

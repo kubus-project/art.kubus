@@ -804,6 +804,24 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
+  String get communityPostCategoryArtDrop => 'Nova umetnina';
+
+  @override
+  String get communityPostCategoryArDrop => 'AR umetnina';
+
+  @override
+  String get communityPostCategoryReview => 'Ocena';
+
+  @override
+  String get communityPostCategoryAnnouncement => 'Obvestilo';
+
+  @override
+  String get communityPostCategorySuggestion => 'Predlog';
+
+  @override
+  String get communityPostCategoryPoll => 'Anketa';
+
+  @override
   String get commonGroup => 'Skupina';
 
   @override

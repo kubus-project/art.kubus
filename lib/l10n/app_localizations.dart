@@ -1437,7 +1437,7 @@ abstract class AppLocalizations {
   /// **'Pinned'**
   String get communityPostPinnedNote;
 
-  /// Note on a post pinned to one surface of the app.
+  /// Note on a post pinned to one section of the Feed. {surface} is that section's name as the reader sees it (For you, Following, Art; on desktop Discover, Following, Art). Keep the colon form so the name needs no case.
   ///
   /// In en, this message translates to:
   /// **'Pinned: {surface}'**
@@ -1466,6 +1466,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Place: {place}'**
   String communityPostContextPlaceLabel(Object place);
+
+  /// The kind of a post that shares a new artwork, exhibition or collection (category art_drop), shown above the post.
+  ///
+  /// In en, this message translates to:
+  /// **'Art drop'**
+  String get communityPostCategoryArtDrop;
+
+  /// The kind of a post that places an artwork in AR (category ar_drop), shown above the post.
+  ///
+  /// In en, this message translates to:
+  /// **'AR drop'**
+  String get communityPostCategoryArDrop;
+
+  /// The kind of a post that reviews something (category review), shown above the post.
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get communityPostCategoryReview;
+
+  /// The kind of a post that announces something (category announcement), shown above the post.
+  ///
+  /// In en, this message translates to:
+  /// **'Announcement'**
+  String get communityPostCategoryAnnouncement;
+
+  /// The kind of a post that suggests something (category suggestion), shown above the post.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggestion'**
+  String get communityPostCategorySuggestion;
+
+  /// The kind of a post that asks people to vote (category poll), shown above the post.
+  ///
+  /// In en, this message translates to:
+  /// **'Poll'**
+  String get communityPostCategoryPoll;
 
   /// No description provided for @commonGroup.
   ///

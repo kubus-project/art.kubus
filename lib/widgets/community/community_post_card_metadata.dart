@@ -75,7 +75,7 @@ class _PostMetadataSection extends StatelessWidget {
   final Color accentColor;
 
   /// A linked subject the caller already draws itself (the Feed's event post
-  /// draws its own event and its "Open the event" link).
+  /// draws its own event and its "Open event" link).
   final String? excludeSubjectKey;
 
   /// The post's subject previews when the caller has already resolved them in

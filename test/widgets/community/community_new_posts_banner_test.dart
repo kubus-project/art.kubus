@@ -1,3 +1,4 @@
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/community/community_new_posts_banner.dart';
 import 'package:flutter/material.dart';
@@ -84,5 +85,27 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(tester.getSize(find.byType(CommunityNewPostsBanner)).height,
         greaterThanOrEqualTo(48));
+  });
+
+  testWidgets(
+      'it floats, so it stands on the solid offset block: 6 px right and '
+      'down, the offset colour, the button\'s size; its label is Sofia Sans',
+      (tester) async {
+    await pump(tester);
+    final block = find.byKey(const ValueKey<String>('new_posts_offset_block'));
+    expect(block, findsOneWidget);
+    expect(tester.widget<ColoredBox>(block).color,
+        KubusProductPalette.offsetBlockLight);
+    final ink = find.descendant(
+      of: find.byType(CommunityNewPostsBanner),
+      matching: find.byType(Material),
+    );
+    final button = tester.getRect(ink);
+    final offset = tester.getRect(block);
+    expect(offset.left - button.left, 6);
+    expect(offset.top - button.top, 6);
+    expect(offset.size, button.size);
+    final label = tester.widget<Text>(find.text('3 new posts'));
+    expect(label.style?.fontFamily, KubusTypography.contentFamily);
   });
 }

@@ -33,9 +33,11 @@ CommunityPost _post({
   int likes = 12,
   int comments = 3,
   int reposts = 2,
+  String category = 'post',
 }) =>
     CommunityPost(
       id: id,
+      category: category,
       authorName: 'Ana Kos',
       authorUsername: 'ana',
       content: content,
@@ -741,7 +743,7 @@ void main() {
 
       testWidgets(
           'draws the day as a big numeral, the title, time and venue, the '
-          'cover and an Open the event link', (tester) async {
+          'cover and an Open event link', (tester) async {
         final calls = await _pump(tester, eventPost(startsAt: start));
         final l10n = AppLocalizations.of(tester.element(_card))!;
         expect(find.byKey(const ValueKey<String>('flat_event_block')),
@@ -830,6 +832,128 @@ void main() {
             findsNothing);
         // The ordinary linked line, in the active colour.
         expect(find.textContaining('Bodies of Water'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    });
+
+    group('review round 5', () {
+      String? categoryLine(WidgetTester tester) {
+        final texts = tester
+            .widgetList<Text>(
+                find.descendant(of: _card, matching: find.byType(Text)))
+            .map((t) => t.data)
+            .whereType<String>()
+            .toList();
+        for (final known in <String>[
+          'Art drop',
+          'Nova umetnina',
+          'Art review',
+          'Ocena umetnine',
+          'AR Drop',
+          'Art Review',
+          'Mystery Kind',
+          'mystery_kind',
+        ]) {
+          if (texts.contains(known)) return known;
+        }
+        return null;
+      }
+
+      testWidgets(
+          'the post kind is a localised noun in sentence case; an unknown '
+          'kind shows nothing', (tester) async {
+        await _pump(tester, _post(category: 'art_drop'));
+        expect(categoryLine(tester), 'Art drop');
+        await _pump(tester, _post(category: 'art_drop'),
+            locale: const Locale('sl'));
+        expect(categoryLine(tester), 'Nova umetnina');
+        await _pump(tester, _post(category: 'art_review'),
+            locale: const Locale('sl'));
+        expect(categoryLine(tester), 'Ocena umetnine');
+        await _pump(tester, _post(category: 'mystery_kind'));
+        expect(categoryLine(tester), isNull,
+            reason: 'an id the app does not know is not shown');
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('share is a 48 px button of its own, with no count',
+          (tester) async {
+        await _pump(tester, _post(reposts: 0));
+        final share = find.descendant(
+            of: _card, matching: find.byIcon(Icons.share_outlined));
+        final button =
+            find.ancestor(of: share, matching: find.byType(InkWell)).first;
+        expect(tester.getSize(button), const Size(48, 48));
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets(
+          'the classic card (desktop) names the pinned section with the '
+          'words its screen passes', (tester) async {
+        final post = CommunityPost(
+          id: 'p-pin-desktop',
+          authorName: 'Ana Kos',
+          authorUsername: 'ana',
+          content: 'Words only.',
+          timestamp: DateTime.now().subtract(const Duration(hours: 1)),
+          feedPin: const CommunityFeedPinMetadata(
+              isPinned: true, surface: 'discover'),
+        );
+        Future<void> pumpClassic(
+          Locale locale, {
+          String? Function(String)? names,
+        }) async {
+          tester.view.physicalSize = const Size(1200, 900);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.pumpWidget(
+            ChangeNotifierProvider<CommunitySubjectProvider>(
+              create: (_) => CommunitySubjectProvider(),
+              child: MaterialApp(
+                locale: locale,
+                supportedLocales: AppLocalizations.supportedLocales,
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                theme: ThemeData(extensions: const [KubusColorRoles.light]),
+                home: Builder(
+                  builder: (context) {
+                    final l10n = AppLocalizations.of(context)!;
+                    return Scaffold(
+                      body: SingleChildScrollView(
+                        child: CommunityPostCard(
+                          post: post,
+                          accentColor: KubusColorRoles.light.active,
+                          onOpenPostDetail: (_) {},
+                          mediaBeforeCaption: true,
+                          pinnedSurfaceName: names ??
+                              (id) => switch (id) {
+                                    'discover' =>
+                                      l10n.desktopCommunityTabDiscover,
+                                    'following' =>
+                                      l10n.desktopCommunityTabFollowing,
+                                    'art' => l10n.desktopCommunityTabArt,
+                                    _ => null,
+                                  },
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+        }
+
+        await pumpClassic(const Locale('en'));
+        expect(find.text('Pinned: Discover'), findsOneWidget);
+        expect(find.textContaining('For you'), findsNothing);
+        await pumpClassic(const Locale('sl'));
+        expect(find.text('Pripeto: Odkrij'), findsOneWidget);
+        expect(find.textContaining('Zate'), findsNothing);
+        // A section the screen does not have reads as the plain note.
+        await pumpClassic(const Locale('en'), names: (_) => null);
+        expect(find.text('Pinned'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     });

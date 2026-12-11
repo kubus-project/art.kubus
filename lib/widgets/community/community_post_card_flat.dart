@@ -31,7 +31,7 @@ class _FlatPostCard extends StatelessWidget {
     final isRepost = post.postType == 'repost';
     // An event post (a linked event that carries its start) is drawn as the
     // board's event: a big date numeral, the title, time and venue, the cover
-    // and an "Open the event" link.
+    // and an "Open event" link.
     final previews =
         isRepost ? null : _resolvePostSubjectPreviews(context, post);
     final event =
@@ -44,6 +44,8 @@ class _FlatPostCard extends StatelessWidget {
     }
     final hasMedia = !isRepost && mediaUrls.isNotEmpty;
     final hasCaption = post.content.trim().isNotEmpty;
+    final categoryLabel =
+        communityPostCategoryLabel(AppLocalizations.of(context), post.category);
     // A post with media leads with the art; a post of words leads with them.
     final captionStyle = KubusTypography.content(
       fontSize: hasMedia || isRepost ? 15 : 17,
@@ -81,11 +83,17 @@ class _FlatPostCard extends StatelessWidget {
             children: [
               _FlatPostHeader(card: card),
               if (post.feedPin.isPinned || post.promotion.isPromoted)
-                _FlatPostNotes(post: post),
+                _FlatPostNotes(
+                  post: post,
+                  surfaceName: card.pinnedSurfaceName,
+                ),
               if (event != null)
                 _FlatEventBlock(event: event)
-              else if (post.category.isNotEmpty && post.category != 'post')
-                _FlatPostCategory(category: post.category),
+              else if (categoryLabel != null)
+                _FlatPostCategory(
+                  category: post.category,
+                  label: categoryLabel,
+                ),
               if (hasMedia) ...[
                 SizedBox(
                   height: event != null ? KubusSpacing.lg : KubusSpacing.sm,
@@ -297,9 +305,10 @@ class _FlatPostHeader extends StatelessWidget {
 
 /// Pinned / promoted notes: plain words with an icon, no tinted pill.
 class _FlatPostNotes extends StatelessWidget {
-  const _FlatPostNotes({required this.post});
+  const _FlatPostNotes({required this.post, this.surfaceName});
 
   final CommunityPost post;
+  final String? Function(String surfaceId)? surfaceName;
 
   @override
   Widget build(BuildContext context) {
@@ -328,7 +337,11 @@ class _FlatPostNotes extends StatelessWidget {
           if (post.feedPin.isPinned)
             note(
               Icons.push_pin_outlined,
-              _pinnedNoteLabel(l10n, post.feedPin.surface),
+              _pinnedNoteLabel(
+                l10n,
+                post.feedPin.surface,
+                surfaceName: surfaceName,
+              ),
             ),
           if (post.promotion.isPromoted)
             note(
@@ -341,11 +354,13 @@ class _FlatPostNotes extends StatelessWidget {
   }
 }
 
-/// The post's kind (AR drop, review, event...) as a plain line.
+/// The post's kind (AR drop, review, event...) as a plain line, in the
+/// reader's language ([communityPostCategoryLabel]).
 class _FlatPostCategory extends StatelessWidget {
-  const _FlatPostCategory({required this.category});
+  const _FlatPostCategory({required this.category, required this.label});
 
   final String category;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -359,7 +374,7 @@ class _FlatPostCategory extends StatelessWidget {
           const SizedBox(width: KubusSpacing.xs),
           Flexible(
             child: Text(
-              _formatCategoryLabel(category),
+              label,
               style: KubusTypography.content(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
@@ -463,18 +478,14 @@ class _FlatActionRow extends StatelessWidget {
                 countLabel: l10n?.communityPostRepostsCount(post.shareCount),
                 onCount: card.onShowReposts,
               ),
-              // In a Row like the others: on its own in the Wrap the
-              // button's centred icon took the whole line and dropped share
-              // under the row.
-              counted(
-                button: _InteractionButton(
-                  icon: Icons.share_outlined,
-                  semanticLabel: l10n?.commonShare ?? '',
-                  onTap: card.onShare,
-                  color: roles.foreground,
-                  accentColor: accent,
-                ),
-                count: 0,
+              // Share has no count. The button keeps its own 48 px width in
+              // the Wrap (its icon is centred with widthFactor 1).
+              _InteractionButton(
+                icon: Icons.share_outlined,
+                semanticLabel: l10n?.commonShare ?? '',
+                onTap: card.onShare,
+                color: roles.foreground,
+                accentColor: accent,
               ),
             ],
           ),
@@ -788,7 +799,7 @@ class _FlatEventBlock extends StatelessWidget {
   }
 }
 
-/// The "Open the event" link of an event post: a calendar icon and the label
+/// The "Open event" link of an event post: a calendar icon and the label
 /// in the active blue, 48 px tall.
 class _FlatOpenEventLink extends StatelessWidget {
   const _FlatOpenEventLink({required this.onTap});
@@ -798,8 +809,8 @@ class _FlatOpenEventLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
-    final label = AppLocalizations.of(context)?.communityOpenEventAction ??
-        'Open the event';
+    final label =
+        AppLocalizations.of(context)?.communityOpenEventAction ?? 'Open event';
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 48),
       child: Row(

@@ -55,6 +55,7 @@ class CommunityPostCard extends StatelessWidget {
     this.mediaBeforeCaption = false,
     this.flatFeed = false,
     this.inlineComments,
+    this.pinnedSurfaceName,
   });
 
   final CommunityPost post;
@@ -91,6 +92,13 @@ class CommunityPostCard extends StatelessWidget {
   /// action icons). Other surfaces keep the card.
   final bool flatFeed;
   final Widget? inlineComments;
+
+  /// The name the caller's screen gives the feed a post is pinned to, by the
+  /// backend's surface id (`discover`, `following`, `art`); null for an id it
+  /// has no section for. The desktop Community names its sections differently
+  /// from the phone Feed ("Discover" there, "For you" here). Unset, the phone
+  /// Feed's section names are used.
+  final String? Function(String surfaceId)? pinnedSurfaceName;
 
   @override
   Widget build(BuildContext context) {
@@ -276,6 +284,7 @@ class CommunityPostCard extends StatelessWidget {
                               label: _pinnedNoteLabel(
                                 l10n,
                                 post.feedPin.surface,
+                                surfaceName: pinnedSurfaceName,
                               ),
                               color: scheme.tertiary,
                             ),
@@ -325,8 +334,8 @@ class CommunityPostCard extends StatelessWidget {
                       Divider(color: scheme.outline.withValues(alpha: 0.5)),
                       const SizedBox(height: KubusSpacing.sm),
                     ],
-                    if (post.category.isNotEmpty &&
-                        post.category != 'post') ...[
+                    if (communityPostCategoryLabel(l10n, post.category)
+                        case final categoryLabel?) ...[
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: KubusSpacing.sm + KubusSpacing.xxs,
@@ -348,7 +357,7 @@ class CommunityPostCard extends StatelessWidget {
                             const SizedBox(
                                 width: KubusSpacing.xs + KubusSpacing.xxs),
                             Text(
-                              _formatCategoryLabel(post.category),
+                              categoryLabel,
                               style: KubusTextStyles.navMetaLabel.copyWith(
                                 fontWeight: FontWeight.w600,
                                 color: accentColor,
@@ -479,16 +488,23 @@ class _OpenPostSurface extends StatelessWidget {
 
 /// The pinned note of a post. The backend names the feed a post is pinned to
 /// by an id (`discover`, `following`, `art`); a reader sees that feed's own
-/// section name ("Pinned: For you" / "Pripeto: Zate"), never the raw id. An id
-/// the app does not know reads as plain "Pinned".
-String _pinnedNoteLabel(AppLocalizations? l10n, String? surface) {
+/// section name on the screen they are on ("Pinned: For you" on the phone,
+/// "Pinned: Discover" on desktop through [surfaceName]), never the raw id. An
+/// id the screen has no section for reads as plain "Pinned".
+String _pinnedNoteLabel(
+  AppLocalizations? l10n,
+  String? surface, {
+  String? Function(String surfaceId)? surfaceName,
+}) {
   final id = (surface ?? '').trim().toLowerCase();
-  final name = switch (id) {
-    'discover' => l10n?.communityForYouTab ?? 'For you',
-    'following' => l10n?.communityFollowingTab ?? 'Following',
-    'art' => l10n?.communityArtTab ?? 'Art',
-    _ => null,
-  };
+  final name = surfaceName != null
+      ? (id.isEmpty ? null : surfaceName(id))
+      : switch (id) {
+          'discover' => l10n?.communityForYouTab ?? 'For you',
+          'following' => l10n?.communityFollowingTab ?? 'Following',
+          'art' => l10n?.communityArtTab ?? 'Art',
+          _ => null,
+        };
   if (name == null) return l10n?.communityPostPinnedNote ?? 'Pinned';
   return l10n?.communityPostPinnedOnSurface(name) ?? 'Pinned: $name';
 }
@@ -546,31 +562,23 @@ IconData _getCategoryIcon(String category) {
   }
 }
 
-String _formatCategoryLabel(String category) {
-  switch (category.toLowerCase()) {
-    case 'ar_drop':
-    case 'art_drop':
-      return 'AR Drop';
-    case 'art_review':
-      return 'Art Review';
-    case 'event':
-      return 'Event';
-    case 'poll':
-      return 'Poll';
-    case 'question':
-      return 'Question';
-    case 'announcement':
-      return 'Announcement';
-    case 'review':
-      return 'Review';
-    default:
-      return category
-          .replaceAll('_', ' ')
-          .split(' ')
-          .map((w) =>
-              w.isNotEmpty ? '${w[0].toUpperCase()}${w.substring(1)}' : w)
-          .join(' ');
-  }
+/// The kind of a post (its backend category id) as a localised noun in
+/// sentence case: "Art review" / "Ocena umetnine". A plain post and an id the
+/// app does not know have no label (null): the raw id is never shown.
+String? communityPostCategoryLabel(AppLocalizations? l10n, String category) {
+  if (l10n == null) return null;
+  return switch (category.trim().toLowerCase()) {
+    'art_drop' => l10n.communityPostCategoryArtDrop,
+    'ar_drop' => l10n.communityPostCategoryArDrop,
+    'art_review' => l10n.communityComposerCategoryArtReviewLabel,
+    'review' => l10n.communityPostCategoryReview,
+    'event' => l10n.commonEvent,
+    'question' => l10n.communityComposerCategoryQuestionLabel,
+    'announcement' => l10n.communityPostCategoryAnnouncement,
+    'suggestion' => l10n.communityPostCategorySuggestion,
+    'poll' => l10n.communityPostCategoryPoll,
+    _ => null,
+  };
 }
 
 List<CommunitySubjectRef> _resolveSubjectRefs(CommunityPost post) {

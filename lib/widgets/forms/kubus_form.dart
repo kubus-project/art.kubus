@@ -94,6 +94,58 @@ InputDecoration kubusFieldDecoration(
   );
 }
 
+/// The edge of the family field (draft boards: a square field with one 2 px
+/// ink edge, no fill, no radius).
+const double kubusFlatFieldEdgeWidth = 2;
+
+/// The family's flat field for a plain [TextField] on the ground (the phone
+/// Feed's group search and comment field): square, no fill, one 2 px ink edge
+/// that turns to the focus role with focus. The Feed's search bar draws the
+/// same field through `KubusSearchBarStyle.flat`.
+InputDecoration kubusFlatFieldDecoration(
+  BuildContext context, {
+  String? hintText,
+  Widget? prefixIcon,
+  Widget? suffixIcon,
+}) {
+  final roles = KubusColorRoles.of(context);
+  OutlineInputBorder edge(Color color) => OutlineInputBorder(
+        borderRadius: BorderRadius.zero,
+        borderSide: BorderSide(color: color, width: kubusFlatFieldEdgeWidth),
+      );
+  return InputDecoration(
+    filled: false,
+    isDense: true,
+    hintText: hintText,
+    hintStyle: KubusTypography.content(
+      fontSize: 17,
+      height: 1.35,
+      color: roles.foregroundMuted,
+    ),
+    prefixIcon: prefixIcon,
+    prefixIconColor: roles.foregroundMuted,
+    prefixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+    suffixIcon: suffixIcon,
+    suffixIconColor: roles.foregroundMuted,
+    suffixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
+    border: edge(roles.foreground),
+    enabledBorder: edge(roles.foreground),
+    disabledBorder: edge(roles.foregroundMuted),
+    focusedBorder: edge(roles.focus),
+    errorBorder: edge(roles.error),
+    focusedErrorBorder: edge(roles.error),
+  );
+}
+
+/// Text typed into the family's flat field.
+TextStyle kubusFlatFieldTextStyle(BuildContext context) =>
+    KubusTypography.content(
+      fontSize: 17,
+      height: 1.35,
+      color: KubusColorRoles.of(context).foreground,
+    );
+
 /// Content text style for values typed into a field.
 TextStyle kubusFieldTextStyle(BuildContext context, {bool enabled = true}) {
   final roles = KubusColorRoles.of(context);

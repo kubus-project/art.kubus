@@ -804,6 +804,24 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get communityPostCategoryArtDrop => 'Art drop';
+
+  @override
+  String get communityPostCategoryArDrop => 'AR drop';
+
+  @override
+  String get communityPostCategoryReview => 'Review';
+
+  @override
+  String get communityPostCategoryAnnouncement => 'Announcement';
+
+  @override
+  String get communityPostCategorySuggestion => 'Suggestion';
+
+  @override
+  String get communityPostCategoryPoll => 'Poll';
+
+  @override
   String get commonGroup => 'Group';
 
   @override
