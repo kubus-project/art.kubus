@@ -57,6 +57,12 @@ class ProgrammeReadControl {
 /// [retryDelays] in turn (15 s, then 60 s), through the same debounced path
 /// and with the viewport as it is then, and then it waits for the next idle. A
 /// new idle or load starts the count again; a read that succeeds ends it.
+///
+/// While the map is hidden (another tab or route on top, or the app in the
+/// background) the loader is [suspend]ed: it schedules nothing, sends nothing
+/// and retries nothing, a read on the wire is dropped, and what was read is
+/// forgotten. [resume] lifts that; the screen then schedules one read of the
+/// viewport it finds.
 class PublicProgrammeViewportLoader {
   PublicProgrammeViewportLoader({
     required Future<List<PublicVenueProjection>> Function(
@@ -111,6 +117,7 @@ class PublicProgrammeViewportLoader {
   int _scheduleSerial = 0;
   int _retryAttempt = 0;
   bool _disposed = false;
+  bool _suspended = false;
 
   /// A scheduled idle (or retry) is waiting or being measured, and has not yet
   /// reached [_load]. A failing read must not push such an idle back.
@@ -166,6 +173,7 @@ class PublicProgrammeViewportLoader {
     Future<GeoBounds?> Function() resolveViewport, {
     Duration debounce = defaultDebounce,
   }) {
+    if (_disposed || _suspended) return;
     _retryAttempt = 0;
     _schedule(resolveViewport, debounce);
   }
@@ -174,19 +182,48 @@ class PublicProgrammeViewportLoader {
     Future<GeoBounds?> Function() resolveViewport,
     Duration debounce,
   ) {
-    if (_disposed) return;
+    if (_disposed || _suspended) return;
     _debounceTimer?.cancel();
     final serial = ++_scheduleSerial;
     _scheduledPending = true;
     _debounceTimer = Timer(debounce, () async {
       _debounceTimer = null;
       final viewport = await resolveViewport();
-      if (_disposed || serial != _scheduleSerial) return;
+      if (_disposed || _suspended || serial != _scheduleSerial) return;
       // This idle is done with, whether or not it has a viewport to read.
       _scheduledPending = false;
       if (viewport == null) return;
       await _load(viewport, resolveViewport);
     });
+  }
+
+  /// Whether the loader is suspended (see the class comment).
+  bool get isSuspended => _suspended;
+
+  /// The map is hidden: stops everything. A waiting idle, a pending retry and
+  /// the wait of a viewport being measured are cancelled; a read on the wire is
+  /// treated as superseded and its result ignored; what was read is forgotten,
+  /// so [resume] followed by a schedule reads again. Safe to call repeatedly.
+  void suspend() {
+    if (_disposed || _suspended) return;
+    _suspended = true;
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
+    _scheduleSerial += 1;
+    _scheduledPending = false;
+    _retryAttempt = 0;
+    _requestId += 1;
+    _inFlightBounds = null;
+    _loadedBounds = null;
+    _forgetTruncated();
+  }
+
+  /// The map is visible again. True when the loader had been suspended, so the
+  /// caller knows to schedule the one read of the current viewport.
+  bool resume() {
+    if (_disposed || !_suspended) return false;
+    _suspended = false;
+    return true;
   }
 
   void dispose() {
@@ -214,6 +251,7 @@ class PublicProgrammeViewportLoader {
   /// the one on its way) already covers it. True when a read finished and was
   /// taken.
   Future<bool> load(GeoBounds viewport) {
+    if (_disposed || _suspended) return Future<bool>.value(false);
     _retryAttempt = 0;
     return _load(viewport, () async => viewport);
   }
@@ -222,7 +260,7 @@ class PublicProgrammeViewportLoader {
     GeoBounds viewport,
     Future<GeoBounds?> Function() resolveViewport,
   ) async {
-    if (_disposed) return false;
+    if (_disposed || _suspended) return false;
     // An immediate load makes a waiting scheduled one redundant.
     _debounceTimer?.cancel();
     _debounceTimer = null;
@@ -307,7 +345,7 @@ class PublicProgrammeViewportLoader {
   /// is set when an idle is already waiting: that one reads the newer view
   /// sooner than a retry would.
   void _scheduleRetry(Future<GeoBounds?> Function() resolveViewport) {
-    if (_disposed || _scheduledPending) return;
+    if (_disposed || _suspended || _scheduledPending) return;
     if (_retryAttempt >= retryDelays.length) return;
     _schedule(resolveViewport, retryDelays[_retryAttempt]);
     _retryAttempt += 1;

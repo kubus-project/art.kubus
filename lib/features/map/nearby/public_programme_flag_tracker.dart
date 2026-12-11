@@ -17,6 +17,10 @@ import 'public_programme_flags.dart';
 /// restart or shorten it, and when it runs out without a successful read the
 /// flags are cleared (and [onExpired] is told, so the map can read again). A
 /// flag the map can no longer vouch for is worse than a missing one.
+///
+/// While the map is hidden the tracker is [suspend]ed: no timer runs and
+/// nothing is reported, so a hidden map redraws no marker. [resume] recomputes
+/// from the venues held and re-arms what was cancelled.
 class ProgrammeFlagsTracker {
   ProgrammeFlagsTracker({
     required void Function(Map<String, ProgrammeFlags> flags) onChanged,
@@ -46,7 +50,9 @@ class ProgrammeFlagsTracker {
   List<PublicVenueProjection> _venues = const <PublicVenueProjection>[];
   Timer? _clockTimer;
   Timer? _failureTimer;
+  DateTime? _failureStartedAt;
   bool _disposed = false;
+  bool _suspended = false;
 
   /// The flags as of the last recompute.
   Map<String, ProgrammeFlags> get flags => _flags;
@@ -65,9 +71,10 @@ class ProgrammeFlagsTracker {
 
   /// A read succeeded: [venues] are what the settled viewport holds.
   void update(List<PublicVenueProjection> venues) {
-    if (_disposed) return;
+    if (_disposed || _suspended) return;
     _failureTimer?.cancel();
     _failureTimer = null;
+    _failureStartedAt = null;
     _venues = venues;
     _lastReadAt = _now();
     _recompute();
@@ -75,12 +82,17 @@ class ProgrammeFlagsTracker {
 
   /// A read failed. See the class comment for what happens to the flags.
   void recordFailure() {
-    if (_disposed) return;
+    if (_disposed || _suspended) return;
     // With no venues held there is nothing to keep or to clear.
     if (_venues.isEmpty) return;
     // The first failure starts the clock; later ones leave it running.
     if (_failureTimer != null) return;
-    _failureTimer = Timer(maxInterval, () {
+    _failureStartedAt = _now();
+    _armFailureTimer(maxInterval);
+  }
+
+  void _armFailureTimer(Duration after) {
+    _failureTimer = Timer(after, () {
       _failureTimer = null;
       _clear();
       if (!_disposed) _onExpired?.call();
@@ -89,7 +101,41 @@ class ProgrammeFlagsTracker {
 
   /// Recomputes from the venues already held, at the current time.
   void refresh() {
-    if (_disposed) return;
+    if (_disposed || _suspended) return;
+    _recompute();
+  }
+
+  /// Whether the tracker is suspended (see the class comment).
+  bool get isSuspended => _suspended;
+
+  /// The map is hidden: stops both timers and reports nothing until [resume].
+  /// The start of a failure cycle is kept, so hiding the map does not extend
+  /// the time flags may be kept after a failed read. Safe to call repeatedly.
+  void suspend() {
+    if (_disposed || _suspended) return;
+    _suspended = true;
+    _clockTimer?.cancel();
+    _clockTimer = null;
+    _failureTimer?.cancel();
+    _failureTimer = null;
+  }
+
+  /// The map is visible again: recomputes from the venues held (what the clock
+  /// did meanwhile is applied) and re-arms the timers. A failure cycle that ran
+  /// out while hidden clears the flags now; the screen reads again on resume,
+  /// so [onExpired] is not called for it.
+  void resume() {
+    if (_disposed || !_suspended) return;
+    _suspended = false;
+    final startedAt = _failureStartedAt;
+    if (startedAt != null) {
+      final left = maxInterval - _now().difference(startedAt);
+      if (left <= Duration.zero) {
+        _clear();
+        return;
+      }
+      _armFailureTimer(left);
+    }
     _recompute();
   }
 
@@ -104,6 +150,7 @@ class ProgrammeFlagsTracker {
   void _clear() {
     _failureTimer?.cancel();
     _failureTimer = null;
+    _failureStartedAt = null;
     _venues = const <PublicVenueProjection>[];
     _lastReadAt = null;
     _recompute();

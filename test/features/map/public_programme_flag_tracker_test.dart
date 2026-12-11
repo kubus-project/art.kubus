@@ -356,4 +356,72 @@ void main() {
         reason: 'the first event\'s own marker is back, so the map redraws');
     h.tracker.dispose();
   });
+
+  testWidgets(
+      'suspended: no timer ticks and nothing is reported; resume '
+      'recomputes', (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    h.tracker.update([
+      _venue([
+        _event(1, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 11, 13)),
+      ]),
+    ]);
+    expect(h.key, 'e');
+    final reported = h.changes.length;
+    h.tracker.suspend();
+    expect(h.tracker.isSuspended, isTrue);
+
+    await h.advance(const Duration(hours: 2));
+    expect(h.key, 'e', reason: 'the clock timer does not run while hidden');
+    expect(h.changes, hasLength(reported));
+    h.tracker.refresh();
+    h.tracker.update([
+      _venue([_event(2, DateTime(2026, 12, 11, 10))]),
+    ]);
+    expect(h.changes, hasLength(reported), reason: 'a hidden map is not told');
+
+    h.tracker.resume();
+    expect(h.key, '', reason: 'the event ended meanwhile');
+    expect(h.changes, hasLength(reported + 1));
+    h.tracker.dispose();
+  });
+
+  testWidgets('suspended: a failure cycle keeps its start and does not tick',
+      (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    h.tracker.update([
+      _venue([
+        _event(1, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 12)),
+      ]),
+    ]);
+    h.tracker.recordFailure();
+    await h.advance(const Duration(minutes: 2));
+    h.tracker.suspend();
+    await h.advance(const Duration(minutes: 10));
+    expect(h.key, 'e', reason: 'the cycle does not run out while hidden');
+    expect(h.expired, 0);
+
+    // Back after the cycle should have run out: the flags go, the screen's
+    // own read on return replaces the expiry callback.
+    h.tracker.resume();
+    expect(h.key, '');
+    expect(h.expired, 0);
+
+    // Back within the cycle: the rest of it is kept.
+    h.tracker.update([
+      _venue([
+        _event(1, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 12)),
+      ]),
+    ]);
+    h.tracker.recordFailure();
+    await h.advance(const Duration(minutes: 2));
+    h.tracker.suspend();
+    await h.advance(const Duration(minutes: 1));
+    h.tracker.resume();
+    expect(h.key, 'e');
+    await h.advance(const Duration(minutes: 2, seconds: 1));
+    expect(h.key, '');
+    expect(h.expired, 1);
+    h.tracker.dispose();
+  });
 }

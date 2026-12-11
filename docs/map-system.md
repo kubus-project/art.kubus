@@ -159,6 +159,14 @@ and never when it is the selected or deep-linked marker (`keepIds`). The colours
 coral and violet (`KubusColorRoles.exhibition`, #673ab7 light and #b39ddb dark, kept
 apart from the street-art amber and the achievement gold).
 
+While the map is hidden (another tab or route over it, or the app in the background:
+`_pollingEnabled` false) the programme work stands still in both map screens:
+`PublicProgrammeViewportLoader.suspend()` cancels the waiting idle, any retry and the
+measuring of the viewport, drops a read on the wire and forgets what was read, and
+`ProgrammeFlagsTracker.suspend()` stops its clock and failure timers and reports nothing,
+so no hidden redraw happens. When the map is visible again the tracker recomputes from the
+venues it holds and the screen reads the current viewport once.
+
 How the read is made cheap and the flags kept true:
 
 - Camera idles are debounced (`PublicProgrammeViewportLoader.scheduleLoad`, 400 ms after

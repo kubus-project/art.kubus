@@ -1819,7 +1819,27 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _scheduleProgrammeVenueLoad();
   }
 
+  /// The map is hidden (another tab or route on top, or the app in the
+  /// background): the programme read waits and the flags stand still. Nothing
+  /// is scheduled, sent, retried or redrawn until the map is visible again.
+  void _suspendProgramme() {
+    _programmeViewportLoader.suspend();
+    _programmeFlagsTracker.suspend();
+  }
+
+  /// The map is visible again: the flags are recomputed from the venues held
+  /// and the viewport is read once.
+  void _resumeProgramme() {
+    if (!_programmeViewportLoader.resume()) return;
+    _programmeFlagsTracker.resume();
+    _scheduleProgrammeVenueLoad();
+  }
+
   Future<void> _loadProgrammeVenuesForViewport() async {
+    if (!_pollingEnabled) {
+      _suspendProgramme();
+      return;
+    }
     final bounds = await _getVisibleGeoBounds();
     if (!mounted || bounds == null) return;
     await _programmeViewportLoader.load(bounds);
@@ -1830,6 +1850,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   /// Programmatic moves are not skipped: a search, a deep link or the first
   /// recentre lands somewhere new and its institutions need their flags.
   void _scheduleProgrammeVenueLoad() {
+    if (!_pollingEnabled) {
+      _suspendProgramme();
+      return;
+    }
     _programmeViewportLoader.scheduleLoad(() async {
       if (!mounted) return null;
       return _getVisibleGeoBounds();
@@ -2230,8 +2254,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   void _handleActiveStateChanged() {
     if (_pollingEnabled) {
       _resumePolling();
+      _resumeProgramme();
     } else {
       _pausePolling();
+      _suspendProgramme();
     }
     _renderCoordinator.updateAmbientTicker();
   }
