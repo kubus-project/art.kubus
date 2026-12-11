@@ -155,7 +155,7 @@ test('branch deployments have isolated sources, environments, and concurrency', 
   assert.match(development, /\bworkflow_dispatch:/);
   assert.match(development, /test "\$SOURCE_REF" = refs\/heads\/dev/);
   assert.doesNotMatch(development, /\bpull_request:|\bpull_request_target:/);
-  assert.match(development, /group:\s*deploy-development/);
+  assert.match(development, /group:\s*\$\{\{ inputs\.community_smoke_only && 'smoke-community-development' \|\| 'deploy-development' \}\}/);
   assert.match(development, /environment_name:\s*development-web/);
   assert.doesNotMatch(development, /production-web|branches:\s*\n\s*- master/);
   assert.doesNotMatch(development, /secrets:\s*inherit/);
@@ -165,6 +165,23 @@ test('branch deployments have isolated sources, environments, and concurrency', 
   assert.match(production, /environment_name:\s*production-web/);
   assert.doesNotMatch(production, /development-web|branches:\s*\n\s*- dev/);
   assert.doesNotMatch(production, /secrets:\s*inherit/);
+});
+
+test('the protected Community browser smoke runs separately after promotion or by itself', () => {
+  const development = workflow('deploy-development.yml');
+  const smoke = development.split('\n  community-smoke:\n')[1];
+  assert.match(development, /source:\n[^\n]*\n\s*if:\s*\$\{\{ !inputs\.community_smoke_only \}\}/);
+  assert.match(development, /build:[\s\S]*?needs: source[\s\S]*?deploy:[\s\S]*?needs: \[source, build\]/);
+  assert.match(smoke, /needs: deploy\s+if: >-\s+\$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/dev' &&/);
+  assert.match(smoke, /github\.event_name == 'workflow_dispatch' && inputs\.community_smoke_only/);
+  assert.match(smoke, /needs\.deploy\.result == 'success' && needs\.deploy\.outputs\.promoted_sha != ''/);
+  assert.match(smoke, /environment:\s+name: development-web\s+deployment: false/);
+  assert.match(smoke, /QA_EXPECTED_DEPLOYED_SHA: \$\{\{ inputs\.community_smoke_only && inputs\.expected_deployed_sha \|\| needs\.deploy\.outputs\.promoted_sha \}\}/);
+  assert.match(smoke, /QA_EXPECTED_MAIN_SHA256: \$\{\{ needs\.deploy\.outputs\.main_sha256 \}\}/);
+  assert.match(smoke, /QA_EXPECTED_BOOTSTRAP_SHA256: \$\{\{ needs\.deploy\.outputs\.bootstrap_sha256 \}\}/);
+  assert.match(smoke, /community_development_smoke\.mjs/);
+  assert.doesNotMatch(smoke, /secrets\.SFTP_|deploy-web-artifact|storageState|trace\.zip|\/etc\/hosts/);
+  assert.match(deployAction(), /Finalize successful promotion[\s\S]*?id: promoted_dev\s*if:\s*\$\{\{ steps\.source_current\.outputs\.stale == 'false' && inputs\.logical_environment == 'development' \}\}/);
 });
 
 test('privileged deployment preserves SHA, stale-head, host, smoke, and rollback gates', () => {

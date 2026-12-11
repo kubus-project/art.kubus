@@ -36,6 +36,16 @@ inputs:
   public_takeover_url: { required: false }
   public_takeover_missing_url: { required: false }
   public_contract_artwork_id: { required: false }
+outputs:
+  promoted_dev_sha:
+    description: Source SHA of a finalized development promotion
+    value: ${{ steps.promoted_dev.outputs.sha }}
+  promoted_dev_main_sha256:
+    description: SHA-256 of the Flutter main script in the promoted development artifact
+    value: ${{ steps.artifact_identity.outputs.main_sha256 }}
+  promoted_dev_bootstrap_sha256:
+    description: SHA-256 of the Flutter bootstrap in the promoted development artifact
+    value: ${{ steps.artifact_identity.outputs.bootstrap_sha256 }}
 runs:
   using: composite
   steps:
@@ -94,6 +104,7 @@ runs:
         path: build/web
 
     - name: Verify provenance, checksums, and package archive
+      id: artifact_identity
       if: steps.source_current.outputs.stale != 'true'
       shell: bash
       env:
@@ -110,6 +121,11 @@ runs:
         test "$(jq -r '.environment' build/web/kubus-deployment-metadata.json)" = "$LOGICAL_ENVIRONMENT"
         test "$(jq -r '.artifact' build/web/kubus-deployment-metadata.json)" = "$ARTIFACT_NAME"
         (cd build/web && sha256sum -c SHA256SUMS)
+        if [ "$LOGICAL_ENVIRONMENT" = development ]; then
+          main_sha256="$(sha256sum build/web/main.dart.js | cut -d ' ' -f 1)"
+          bootstrap_sha256="$(sha256sum build/web/flutter_bootstrap.js | cut -d ' ' -f 1)"
+          printf 'main_sha256=%s\nbootstrap_sha256=%s\n' "$main_sha256" "$bootstrap_sha256" >> "$GITHUB_OUTPUT"
+        fi
         mkdir -p deployment
         archive="art-kubus-web-$SOURCE_SHA.tar.gz"
         tar -C build/web -czf "deployment/$archive" .
@@ -473,3 +489,11 @@ runs:
       if: ${{ always() && steps.source_current.outputs.stale != 'true' && inputs.use_ssh_smoke_egress == 'true' }}
       shell: bash
       run: bash scripts/deploy/close_smoke_ssh_egress.sh
+
+    - name: Record the finalized development artifact identity
+      id: promoted_dev
+      if: ${{ steps.source_current.outputs.stale == 'false' && inputs.logical_environment == 'development' }}
+      shell: bash
+      env:
+        SOURCE_SHA: ${{ inputs.source_sha }}
+      run: printf 'sha=%s\n' "$SOURCE_SHA" >> "$GITHUB_OUTPUT"
