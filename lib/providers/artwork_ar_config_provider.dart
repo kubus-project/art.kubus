@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 
 import '../config/config.dart';
@@ -28,7 +27,8 @@ class ArtworkArConfigProvider extends ChangeNotifier {
   final BackendApiService _api;
   final Map<String, ArtworkArConfigState> _byArtworkId = {};
 
-  ArtworkArConfigProvider({BackendApiService? api}) : _api = api ?? BackendApiService();
+  ArtworkArConfigProvider({BackendApiService? api})
+      : _api = api ?? BackendApiService();
 
   ArtworkArConfigState stateFor(String artworkId) {
     final id = artworkId.trim();
@@ -98,7 +98,7 @@ class ArtworkArConfigProvider extends ChangeNotifier {
 
   Future<void> autogenerateMarker({
     required String artworkId,
-    required String walletAddress,
+    required String? walletAddress,
     String? subjectColor,
     int? markerSizePx,
     bool regenerate = false,
@@ -125,7 +125,8 @@ class ArtworkArConfigProvider extends ChangeNotifier {
       state.config = ArConfig.fromJson(data);
       state.markerMode = state.config!.markerMode;
     } catch (e) {
-      AppConfig.debugPrint('ArtworkArConfigProvider.autogenerateMarker failed: $e');
+      AppConfig.debugPrint(
+          'ArtworkArConfigProvider.autogenerateMarker failed: $e');
       state.error = 'Failed to generate marker.';
     } finally {
       state.isLoading = false;
@@ -135,7 +136,7 @@ class ArtworkArConfigProvider extends ChangeNotifier {
 
   Future<void> uploadMarker({
     required String artworkId,
-    required String walletAddress,
+    required String? walletAddress,
   }) async {
     final state = stateFor(artworkId);
     final bytes = state.pendingUploadBytes;
@@ -182,7 +183,7 @@ class ArtworkArConfigProvider extends ChangeNotifier {
 
   Future<void> finalize({
     required String artworkId,
-    required String walletAddress,
+    required String? walletAddress,
   }) async {
     final state = stateFor(artworkId);
     final arConfigId = state.config?.id.trim();
@@ -211,4 +212,3 @@ class ArtworkArConfigProvider extends ChangeNotifier {
     }
   }
 }
-

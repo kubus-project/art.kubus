@@ -86,7 +86,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
   }
 
   Widget _buildUserSection(AppLocalizations l10n) {
-    final web3Provider = Provider.of<Web3Provider>(context);
+    final web3Provider = Provider.of<Web3Provider?>(context);
     final walletProvider = Provider.of<WalletProvider>(context);
     final profileProvider = Provider.of<ProfileProvider>(context);
     final access = WalletSessionAccessSnapshot.fromProviders(
@@ -126,7 +126,8 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                   ),
                 ),
                 const SizedBox(height: KubusSpacing.xxs),
-                if (walletProvider.hasWalletIdentity) ...[
+                if (web3Provider != null &&
+                    walletProvider.hasWalletIdentity) ...[
                   Text(
                     web3Provider.formatAddress(
                       walletProvider.currentWalletAddress ?? '',
@@ -150,7 +151,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                         color: roles.warning,
                       ),
                     ),
-                ] else
+                ] else if (AppConfig.web3Enabled)
                   Text(
                     l10n.settingsNoWalletConnected,
                     style: textTheme.bodySmall?.copyWith(
@@ -648,6 +649,14 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                 ],
               ),
             ),
+            if (AppConfig.isFeatureEnabled('availabilityNodes'))
+              _buildSettingsTile(
+                _availabilityNodeNavTitle(context),
+                _availabilityNodeNavSubtitle(context),
+                Icons.dns_outlined,
+                onTap: () => Navigator.of(context)
+                    .pushNamed('/wallet/availability-node'),
+              ),
             // Developer Tools Section (Debug Mode Only)
             if (kDebugMode) const SizedBox(height: 24),
             if (kDebugMode)
@@ -1031,14 +1040,6 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
           Icons.history,
           onTap: () => _showTransactionHistoryDialog(),
         ),
-        if (AppConfig.isFeatureEnabled('availabilityNodes'))
-          _buildSettingsTile(
-            _availabilityNodeNavTitle(context),
-            _availabilityNodeNavSubtitle(context),
-            Icons.dns_outlined,
-            onTap: () =>
-                Navigator.of(context).pushNamed('/wallet/availability-node'),
-          ),
         _buildSettingsTile(
           l10n.settingsBackupSettingsTileTitle,
           _walletBackupSummary(l10n),
@@ -1089,7 +1090,9 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
   }
 
   Widget _buildSecuritySection(AppLocalizations l10n) {
-    final canShowBiometricsToggle = _hasPin && _biometricsSupported;
+    final canShowBiometricsToggle = AppConfig.web3Enabled
+        ? _hasPin && _biometricsSupported
+        : _biometricsSupported;
     return _buildSection(
       l10n.settingsSecurityPrivacySectionTitle,
       [
@@ -1121,7 +1124,9 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
               activeThumbColor: KubusColorRoles.of(context).active,
             ),
           )
-        else if (_hasPin && !_biometricsSupported)
+        else if (AppConfig.web3Enabled
+            ? _hasPin && !_biometricsSupported
+            : !_biometricsSupported)
           _buildSettingsTile(
             l10n.settingsBiometricTileTitle,
             l10n.settingsBiometricUnavailableToast,

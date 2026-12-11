@@ -1111,6 +1111,7 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final canMint = canManage &&
+        AppConfig.web3Enabled &&
         AppConfig.isFeatureEnabled('web3') &&
         AppConfig.isFeatureEnabled('nftMinting');
 
@@ -1557,7 +1558,7 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
             ? l10n.exhibitionDetailAttendanceAlreadyCheckedIn
             : l10n.exhibitionDetailAttendanceConfirmedToast,
       ];
-      if (awarded != null && awarded > 0) {
+      if (AppConfig.web3Enabled && awarded != null && awarded > 0) {
         parts.add(
           l10n.exhibitionDetailAttendanceRewardPending(
             awarded.toStringAsFixed(awarded % 1 == 0 ? 0 : 1),
@@ -2420,6 +2421,7 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
   }
 
   Future<void> _showMintNFTDialog(Artwork artwork) async {
+    if (!AppConfig.web3Enabled) return;
     final profileProvider = context.read<ProfileProvider>();
     final walletProvider = context.read<WalletProvider>();
     final canProceed = await WalletActionGuard.ensureSignerAccess(
@@ -2615,6 +2617,7 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
     required double royaltyPercentage,
     required CollectibleType type,
   }) async {
+    if (!AppConfig.web3Enabled) return;
     final walletProvider = context.read<WalletProvider>();
     final profileProvider = context.read<ProfileProvider>();
     final canProceed = await WalletActionGuard.ensureSignerAccess(

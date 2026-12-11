@@ -5,6 +5,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/stored_wallet_address.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_backup_protection_screen.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/kubus_card.dart';
@@ -60,6 +61,7 @@ class _WalletBackupBannerCardState extends State<WalletBackupBannerCard> {
   // The wallet whose recovery phrase needs backing up: wallet custody on this
   // device, not account identity, so it resolves without a live session.
   Future<String?> _resolveWalletAddress() async {
+    if (!AppConfig.web3Enabled) return null;
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
@@ -73,13 +75,7 @@ class _WalletBackupBannerCardState extends State<WalletBackupBannerCard> {
     if (fromSession.isNotEmpty) return fromSession;
 
     final prefs = await SharedPreferences.getInstance();
-    final fallback = (prefs.getString(PreferenceKeys.walletAddress) ??
-            prefs.getString('wallet_address') ??
-            prefs.getString('walletAddress') ??
-            prefs.getString('wallet') ??
-            '')
-        .trim();
-    return fallback.isEmpty ? null : fallback;
+    return StoredWalletAddress.read(prefs);
   }
 
   Future<void> _load() async {

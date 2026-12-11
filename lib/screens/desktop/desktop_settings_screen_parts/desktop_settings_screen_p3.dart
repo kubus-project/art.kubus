@@ -205,8 +205,10 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
                     onChanged: (value) =>
                         _applyState(() => _twoFactorAuth = value),
                   ),
-                  if (_hasPin) const Divider(height: 32),
-                  if (_hasPin && _biometricsSupported)
+                  if (!AppConfig.web3Enabled || _hasPin)
+                    const Divider(height: 32),
+                  if ((!AppConfig.web3Enabled || _hasPin) &&
+                      _biometricsSupported)
                     _buildToggleSetting(
                       l10n.settingsBiometricTileTitle,
                       l10n.settingsBiometricTileSubtitle,
@@ -217,7 +219,7 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
                         _toggleBiometric(value);
                       },
                     )
-                  else if (_hasPin && !_biometricsSupported)
+                  else if (!AppConfig.web3Enabled || _hasPin)
                     _buildSettingsRow(
                       l10n.settingsBiometricTileTitle,
                       l10n.settingsBiometricUnavailableToast,
@@ -374,14 +376,15 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
                     accent: KubusColorRoles.of(context).web3InstitutionAccent,
                     titleMaxLines: 2,
                   ),
-                  KubusStatCard(
-                    title: l10n.achievementsStatKub8Earned,
-                    value: kub8Earned.toString(),
-                    icon: Icons.token,
-                    layout: KubusStatCardLayout.centered,
-                    accent: KubusColorRoles.of(context).web3MarketplaceAccent,
-                    titleMaxLines: 2,
-                  ),
+                  if (AppConfig.web3Enabled)
+                    KubusStatCard(
+                      title: l10n.achievementsStatKub8Earned,
+                      value: kub8Earned.toString(),
+                      icon: Icons.token,
+                      layout: KubusStatCardLayout.centered,
+                      accent: KubusColorRoles.of(context).web3MarketplaceAccent,
+                      titleMaxLines: 2,
+                    ),
                 ],
               ),
               const SizedBox(height: KubusSpacing.xl),
@@ -434,7 +437,7 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
                           0;
                       final progressLabel = !unlocked
                           ? '$progress/$required'
-                          : backendReward > 0
+                          : AppConfig.web3Enabled && backendReward > 0
                               ? '+${backendReward.round()} KUB8'
                               : l10n.achievementUnlockedLabel;
                       final roomyCard = cardWidth >= 280;

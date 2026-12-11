@@ -307,10 +307,14 @@ void _chatProviderBindAuthContext(
 }) {
   try {
     if (profileProvider != null) provider._identityOwner = profileProvider;
-    final profileWallet =
-        WalletUtils.normalize(profileProvider?.currentUser?.walletAddress);
-    final wallet = WalletUtils.normalize(walletAddress);
-    final resolvedWallet = profileWallet.isNotEmpty ? profileWallet : wallet;
+    var resolvedWallet = '';
+    if (AppConfig.web3Enabled) {
+      final profileWallet =
+          WalletUtils.normalize(profileProvider?.currentUser?.walletAddress);
+      resolvedWallet = profileWallet.isNotEmpty
+          ? profileWallet
+          : WalletUtils.normalize(walletAddress);
+    }
     final signedIn = isSignedIn ?? (profileProvider?.isSignedIn ?? false);
     final resolvedAccountId =
         (accountId ?? profileProvider?.currentUser?.accountId ?? '').trim();

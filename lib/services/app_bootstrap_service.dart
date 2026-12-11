@@ -50,7 +50,8 @@ class AppBootstrapService {
     final artworkProvider = context.read<ArtworkProvider>();
     final navigationProvider = context.read<NavigationProvider>();
     final walletProvider = context.read<WalletProvider>();
-    final web3Provider = context.read<Web3Provider>();
+    final web3Provider =
+        AppConfig.web3Enabled ? context.read<Web3Provider>() : null;
     final cacheProvider = context.read<CacheProvider>();
     final savedItemsProvider = context.read<SavedItemsProvider>();
     final collectiblesProvider = context.read<CollectiblesProvider>();
@@ -167,7 +168,7 @@ class AppBootstrapService {
       }
     }
 
-    if (shouldLoadWeb3) {
+    if (shouldLoadWeb3 && web3Provider != null) {
       p1.add(
         _runTask(
           'web3_provider',

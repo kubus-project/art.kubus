@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../config/api_keys.dart';
+import '../config/build_features.dart';
 import '../utils/wallet_utils.dart';
 import 'browser_solana_wallet_service.dart';
 import 'external_wallet_modal_connector.dart';
@@ -21,7 +22,15 @@ class ExternalWalletConnectionResult {
 }
 
 class ExternalWalletSignerService {
-  ExternalWalletSignerService._();
+  @visibleForTesting
+  static int debugConstructionCount = 0;
+
+  ExternalWalletSignerService._() {
+    assert(() {
+      debugConstructionCount += 1;
+      return true;
+    }());
+  }
 
   static final ExternalWalletSignerService instance =
       ExternalWalletSignerService._();
@@ -29,7 +38,6 @@ class ExternalWalletSignerService {
   static const String callbackScheme = kExternalWalletCallbackScheme;
   static const String callbackHost = kExternalWalletCallbackHost;
   static const String callbackUri = kExternalWalletCallbackUri;
-  static const String _solanaNamespace = 'solana';
 
   BrowserSolanaWalletService _browserWalletService =
       createBrowserSolanaWalletService();
@@ -349,16 +357,16 @@ class ExternalWalletSignerService {
   }
 
   String _solanaChainId() {
+    if (!BuildFeatures.web3Enabled) return '';
     final fromConnector = (_modalConnector?.solanaChainId() ?? '').trim();
     if (fromConnector.isNotEmpty) return fromConnector;
 
     final currentNetwork = ApiKeys.defaultSolanaNetwork.toLowerCase();
-    final cluster = switch (currentNetwork) {
-      'mainnet' || 'mainnet-beta' => '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
-      'testnet' => '4uhcVJyU9pJkvQyS88uRDiswHXSCkY3z',
-      _ => 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1',
+    return switch (currentNetwork) {
+      'mainnet' || 'mainnet-beta' => ApiKeys.solanaMainnetChainId,
+      'testnet' => ApiKeys.solanaTestnetChainId,
+      _ => ApiKeys.solanaDevnetChainId,
     };
-    return '$_solanaNamespace:$cluster';
   }
 
   String _extractSignature(dynamic result) {

@@ -221,8 +221,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   }
 
   List<_SettingsItem> _settingsItems(AppLocalizations l10n) => [
-        _SettingsItem(l10n.settingsWalletSectionTitle,
-            Icons.account_balance_wallet_outlined, 0),
+        if (AppConfig.web3Enabled)
+          _SettingsItem(l10n.settingsWalletSectionTitle,
+              Icons.account_balance_wallet_outlined, 0),
         _SettingsItem(
             l10n.settingsAppearanceSectionTitle, Icons.palette_outlined, 1),
         _SettingsItem(l10n.permissionsNotificationsTitle,
@@ -439,6 +440,7 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   }
 
   Widget _buildMainContent(ThemeProvider themeProvider, bool isLarge) {
+    final selectedContent = _buildSelectedContent(themeProvider);
     return CustomScrollView(
       slivers: [
         if (!isLarge) SliverToBoxAdapter(child: _buildCompactSettingsMenu()),
@@ -447,10 +449,11 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
           child: _buildHeader(themeProvider),
         ),
 
-        // Content based on selected setting
-        SliverFillRemaining(
-          child: _buildSelectedContent(themeProvider),
-        ),
+        // Appearance has a natural height and scrolls with the header.
+        if (_selectedSettingsIndex == 1)
+          SliverToBoxAdapter(child: selectedContent)
+        else
+          SliverFillRemaining(child: selectedContent),
       ],
     );
   }
@@ -608,7 +611,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   Widget _buildSelectedContent(ThemeProvider themeProvider) {
     switch (_selectedSettingsIndex) {
       case 0:
-        return _buildWalletSettings(themeProvider);
+        return AppConfig.web3Enabled
+            ? _buildWalletSettings(themeProvider)
+            : _buildAppearanceSettings(themeProvider);
       case 1:
         return _buildAppearanceSettings(themeProvider);
       case 2:
@@ -628,7 +633,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
       case 9:
         return _buildDangerZoneSettings();
       default:
-        return _buildWalletSettings(themeProvider);
+        return AppConfig.web3Enabled
+            ? _buildWalletSettings(themeProvider)
+            : _buildAppearanceSettings(themeProvider);
     }
   }
 

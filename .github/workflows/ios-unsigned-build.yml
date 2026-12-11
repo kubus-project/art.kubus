@@ -94,6 +94,7 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Prepare build configuration
         env:
+          KUBUS_BUILD_PROFILE: web
           KUBUS_BACKEND_URL: ${{ vars.KUBUS_BACKEND_URL }}
           KUBUS_GOOGLE_CLIENT_ID: ${{ vars.KUBUS_GOOGLE_CLIENT_ID }}
           KUBUS_GOOGLE_WEB_CLIENT_ID: ${{ vars.KUBUS_GOOGLE_WEB_CLIENT_ID }}

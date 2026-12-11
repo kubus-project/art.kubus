@@ -1,3 +1,4 @@
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -115,7 +116,8 @@ class ArtistVerificationPanel extends StatelessWidget {
 
     return KubusStatusPanel(
       title: l10n.verificationArtistCardTitle,
-      description: l10n.verificationArtistCardSubtitle,
+      description:
+          AppConfig.web3Enabled ? l10n.verificationArtistCardSubtitle : null,
       statusLabel: statusLabel,
       tone: tone,
       isLoading: provider.isLoading,

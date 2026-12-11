@@ -99,6 +99,7 @@ class _OnboardingWalletConnectStepState
   }
 
   Future<_AccountLinkSnapshot?> _captureAccountSnapshot() async {
+    if (!AppConfig.web3Enabled) return null;
     final backendApi = BackendApiService();
     final sessionEpoch = backendApi.authSessionEpoch;
     final userId = await _resolveCurrentUserId();

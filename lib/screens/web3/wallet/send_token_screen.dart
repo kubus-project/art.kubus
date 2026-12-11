@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
-import 'package:solana/solana.dart' show Ed25519HDPublicKey;
+import 'package:kubus_web3_runtime/solana.dart' show Ed25519HDPublicKey;
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../providers/profile_provider.dart';
@@ -1330,6 +1330,20 @@ class _SendTokenScreenState extends State<SendTokenScreen>
         amount: amount,
         toAddress: toAddress,
       );
+      if (result == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(
+            content: Text(
+              walletProvider.lastError ??
+                  'Wallet is unavailable in this build.',
+            ),
+            backgroundColor: Theme.of(context).colorScheme.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
 
       await walletProvider.refreshData();
 

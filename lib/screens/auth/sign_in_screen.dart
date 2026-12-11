@@ -586,6 +586,7 @@ class _SignInScreenState extends State<SignInScreen> {
     int initialStep = 0,
     String? requiredWalletAddress,
   }) async {
+    if (!AppConfig.web3Enabled) return;
     if (_walletFlowOpening) {
       await _walletFlowCompleter?.future;
       return;
@@ -674,11 +675,15 @@ class _SignInScreenState extends State<SignInScreen> {
 
     return AuthEntryShell(
       title: l10n.authSignInTitle,
-      subtitle: l10n.authSignInSubtitle,
+      subtitle: AppConfig.web3Enabled
+          ? l10n.authSignInSubtitle
+          : l10n.authStoreSubtitle,
       heroIcon: Icons.login_rounded,
       allowMobilePageScroll: false,
       highlights: [
-        l10n.authHighlightSignInMethods,
+        AppConfig.web3Enabled
+            ? l10n.authHighlightSignInMethods
+            : l10n.authStoreMethodsHighlight,
         l10n.authHighlightNoFees,
         l10n.authHighlightControl,
       ],
@@ -744,7 +749,7 @@ class _SignInScreenState extends State<SignInScreen> {
       embedded: widget.embedded,
       modalReauth: false,
       requiresWalletBackup: false,
-      requiresWalletSetup: widget.requiresWalletSetup,
+      requiresWalletSetup: AppConfig.web3Enabled && widget.requiresWalletSetup,
       requirements: widget.requirements,
       presentation: presentation,
       onBeforeSavedItemsSync:
@@ -805,7 +810,9 @@ class _SignInScreenState extends State<SignInScreen> {
           ),
           const SizedBox(height: KubusSpacing.xs),
           Text(
-            l10n.authSignInSubtitle,
+            AppConfig.web3Enabled
+                ? l10n.authSignInSubtitle
+                : l10n.authStoreSubtitle,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurface.withValues(alpha: 0.66),
                   height: 1.45,

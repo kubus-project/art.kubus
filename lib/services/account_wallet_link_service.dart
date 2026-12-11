@@ -141,6 +141,11 @@ class AccountWalletLinkService {
     String? originalRefreshToken,
     WalletSessionSyncProvidersPayload? providers,
   }) async {
+    if (!AppConfig.web3Enabled) {
+      throw const AccountWalletLinkStateException(
+        'Wallet linking is unavailable in this build.',
+      );
+    }
     final walletProvider = providers?.walletProvider;
     final generation = walletProvider?.beginAccountWalletLink();
     try {

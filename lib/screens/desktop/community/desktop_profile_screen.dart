@@ -22,6 +22,7 @@ import '../../../providers/stats_provider.dart';
 import '../../../providers/community_interactions_provider.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../services/profile_package_service.dart';
+import '../../../services/stored_wallet_address.dart';
 import '../../../services/account_identity.dart';
 import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart';
@@ -81,6 +82,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     with TickerProviderStateMixin {
   late AnimationController _animationController;
   Future<List<CommunityPost>>? _postsFuture;
+  String _postsAccountId = '';
   bool _didScheduleDataFetch = false;
   bool _artistDataRequested = false;
   bool _artistDataLoading = false;
@@ -134,6 +136,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     _handleAccountIdentityChanged();
     if (!_didScheduleDataFetch) {
       _didScheduleDataFetch = true;
+      if (!AppConfig.web3Enabled) _postsAccountId = _currentPostsAccountId;
       _postsFuture = _loadUserPosts();
       try {
         Future(() async {
@@ -175,6 +178,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   void _handleAccountIdentityChanged() {
+    _reloadStorePostsIfAccountChanged();
     final identity = AccountIdentity.accountKey;
     if (identity == _artistDataIdentity) return;
     _artistDataIdentity = identity;
@@ -802,7 +806,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     required bool useDesktopBoard,
   }) {
     final user = profileProvider.currentUser;
-    final web3Provider = Provider.of<Web3Provider>(context);
+    final web3Provider = Provider.of<Web3Provider?>(context);
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
     final coverImageUrl = MediaUrlResolver.resolveDisplayUrl(user?.coverImage);
@@ -874,9 +878,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                         color: roles.foregroundSubtle,
                       ),
                     ),
-                    if (web3Provider.hasWalletIdentity)
+                    if (web3Provider?.hasWalletIdentity ?? false)
                       Text(
-                        web3Provider.formatAddress(web3Provider.walletAddress),
+                        web3Provider!.formatAddress(web3Provider.walletAddress),
                         style: KubusTextStyles.detailCaption.copyWith(
                           fontFamily: 'RobotoMono',
                           color: roles.foregroundSubtle,
@@ -1927,36 +1931,62 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   Future<String?> _resolveCurrentWallet() async {
+    if (!AppConfig.web3Enabled) return null;
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
     final wallet = profileProvider.currentUser?.walletAddress;
     if (wallet != null && wallet.isNotEmpty) return wallet;
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('wallet_address');
+    return StoredWalletAddress.read(prefs);
   }
 
-  Future<List<CommunityPost>> _loadUserPosts({String? walletOverride}) async {
-    final wallet = walletOverride ?? await _resolveCurrentWallet();
-    if (!mounted) return [];
-    if (wallet == null || wallet.isEmpty) return [];
+  String get _currentPostsAccountId =>
+      _listenedProfileProvider?.currentUser?.accountId?.trim() ?? '';
+
+  void _reloadStorePostsIfAccountChanged() {
+    if (AppConfig.web3Enabled || !mounted || !_didScheduleDataFetch) return;
+    final accountId = _currentPostsAccountId;
+    if (_postsAccountId == accountId) return;
+    setState(() {
+      _postsAccountId = accountId;
+      _postsFuture = _loadUserPosts();
+    });
+  }
+
+  Future<List<CommunityPost>> _loadUserPosts() async {
+    final api = BackendApiService();
+    final accountId = AppConfig.web3Enabled ? '' : _currentPostsAccountId;
+    final epoch = api.authSessionEpoch;
+    final wallet = AppConfig.web3Enabled ? await _resolveCurrentWallet() : null;
+    bool isCurrentAccount() =>
+        AppConfig.web3Enabled ||
+        (epoch == api.authSessionEpoch && _currentPostsAccountId == accountId);
+    if (!mounted ||
+        !isCurrentAccount() ||
+        (AppConfig.web3Enabled
+            ? (wallet == null || wallet.isEmpty)
+            : accountId.isEmpty)) {
+      return [];
+    }
     try {
       final savedItemsProvider = context.read<SavedItemsProvider>();
-      final posts = await BackendApiService().getCommunityPosts(
-        page: 1,
-        limit: 50,
-        authorWallet: wallet,
-      );
+      final posts = AppConfig.web3Enabled
+          ? await api.getCommunityPosts(
+              page: 1, limit: 50, authorWallet: wallet)
+          : await CommunityService.loadAccountPosts(accountId);
+      if (!mounted || !isCurrentAccount()) return [];
       await CommunityService.loadSavedInteractions(
         posts,
         savedItemsProvider: savedItemsProvider,
+        isCurrentAccount: AppConfig.web3Enabled ? null : isCurrentAccount,
       );
-      if (mounted) {
-        context
-            .read<CommunityInteractionsProvider>()
-            .hydratePostsFromServer(posts);
-      }
+      if (!mounted || !isCurrentAccount()) return [];
+      context
+          .read<CommunityInteractionsProvider>()
+          .hydratePostsFromServer(posts);
       return posts;
     } catch (e) {
+      if (!mounted || !isCurrentAccount()) return [];
       debugPrint('Error loading user posts: $e');
       rethrow;
     }
@@ -2105,9 +2135,10 @@ class _ProfileScreenState extends State<ProfileScreen>
   Future<void> _refreshProfileAfterEdit() async {
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
-    final web3Provider = Provider.of<Web3Provider>(context, listen: false);
-    final wallet = web3Provider.walletAddress.trim();
-    final hasWallet = web3Provider.hasWalletIdentity && wallet.isNotEmpty;
+    final web3Provider = Provider.of<Web3Provider?>(context, listen: false);
+    final wallet = (web3Provider?.walletAddress ?? '').trim();
+    final hasWallet =
+        (web3Provider?.hasWalletIdentity ?? false) && wallet.isNotEmpty;
     // A wallet is optional: an email/Google account reloads by its session.
     if (!hasWallet && !profileProvider.isSignedIn) {
       return;
@@ -2159,6 +2190,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   void _handleProfilePreferencesChanged() {
     if (!mounted) return;
+    _reloadStorePostsIfAccountChanged();
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
     final nextShowStatus = profileProvider.preferences.showActivityStatus;

@@ -10,13 +10,17 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../config/build_features.dart';
+
 /// Deep-link scheme/host used for wallet-return callbacks. Shared here so
 /// both the signer service and the deferred Reown implementation can
 /// reference them without importing each other.
-const String kExternalWalletCallbackScheme = 'artkubus';
-const String kExternalWalletCallbackHost = 'walletconnect';
+const String kExternalWalletCallbackScheme =
+    BuildFeatures.web3Enabled ? 'artkubus' : '';
+const String kExternalWalletCallbackHost =
+    BuildFeatures.web3Enabled ? 'walletconnect' : '';
 const String kExternalWalletCallbackUri =
-    '$kExternalWalletCallbackScheme://$kExternalWalletCallbackHost';
+    BuildFeatures.web3Enabled ? 'artkubus://walletconnect' : '';
 
 /// Snapshot of the connected modal session (solana namespace).
 class ExternalWalletModalSession {

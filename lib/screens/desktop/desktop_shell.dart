@@ -25,6 +25,7 @@ import '../../services/contextual_auth_gate.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_labs_feature.dart';
+import '../../features/web3/web3_entry_gate.dart';
 import '../../widgets/glass_components.dart';
 import 'desktop_home_screen.dart';
 import 'desktop_map_screen.dart';
@@ -178,7 +179,7 @@ class _DesktopShellState extends State<DesktopShell>
   bool? _lastNotificationsViewActive;
   bool? _lastProfileViewActive;
 
-  static final List<DesktopNavItem> _signedInNavItems = [
+  static final List<DesktopNavItem> _allSignedInNavItems = [
     DesktopNavItem(
       icon: Icons.home_outlined,
       activeIcon: Icons.home,
@@ -236,6 +237,14 @@ class _DesktopShellState extends State<DesktopShell>
       labsFeature: KubusLabsFeature.node,
     ),
   ];
+
+  static List<DesktopNavItem> get _signedInNavItems {
+    if (Web3EntryGate.enabled) return _allSignedInNavItems;
+    return _allSignedInNavItems
+        .where((item) => Web3EntryGate.canOpenRoute(item.route))
+        .where((item) => item.labsFeature?.isAvailable != false)
+        .toList(growable: false);
+  }
 
   /// In-shell route for the kubus Node dashboard.
   static const String _nodeRoute = '/kubus-node';
@@ -332,12 +341,14 @@ class _DesktopShellState extends State<DesktopShell>
 
   /// Navigate to a specific route within the shell (clears screen stack)
   void _navigateToRoute(String route) {
+    final targetRoute = Web3EntryGate.canOpenRoute(route) ? route : '/home';
     if (route != _activeRoute || _screenStack.isNotEmpty) {
       PublicEntryNavigation.instance.recordShellRouteNavigation(
         ShellRouteNavigation.forward,
       );
     }
-    final leavingExplore = _activeRoute == '/explore' && route != '/explore';
+    final leavingExplore =
+        _activeRoute == '/explore' && targetRoute != '/explore';
     if (leavingExplore) {
       _deactivateExploreTutorial(reason: 'desktop-shell-route-change');
       if (_functionsPanel == DesktopFunctionsPanel.exploreNearby) {
@@ -345,7 +356,7 @@ class _DesktopShellState extends State<DesktopShell>
       }
     }
     setState(() {
-      _activeRoute = route;
+      _activeRoute = targetRoute;
       _screenStack.clear();
       if (!_dispatchingInitialCanonicalEntry) {
         _canonicalPublicEntryTarget = null;
@@ -568,6 +579,9 @@ class _DesktopShellState extends State<DesktopShell>
   }
 
   Widget _buildCurrentScreen(String route) {
+    if (!Web3EntryGate.canOpenRoute(route)) {
+      return const DesktopHomeScreen();
+    }
     switch (route) {
       case '/explore':
         final camera = widget.initialMapCamera;
@@ -1197,6 +1211,7 @@ class _DesktopShellState extends State<DesktopShell>
   }
 
   void _handleWalletTap(bool isSignedIn) {
+    if (!Web3EntryGate.canOpenRoute(_walletRoute)) return;
     if (!isSignedIn) {
       unawaited(_activateWeb3Capability());
       return;

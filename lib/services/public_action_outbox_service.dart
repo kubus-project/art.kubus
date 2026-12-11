@@ -155,7 +155,12 @@ class PublicActionOutboxService extends ChangeNotifier {
         signerWallet == resolvedWallet;
   }
 
+  @visibleForTesting
+  bool get hasSignerBindingForTesting =>
+      _walletService != null && _walletAddressResolver != null;
+
   Future<void> initialize() {
+    if (!AppConfig.web3Enabled) return Future<void>.value();
     final existing = _initializeFuture;
     if (existing != null) return existing;
 
@@ -181,6 +186,7 @@ class PublicActionOutboxService extends ChangeNotifier {
     required SolanaWalletService walletService,
     required String? Function() walletAddressResolver,
   }) {
+    if (!AppConfig.web3Enabled) return;
     _walletService = walletService;
     _walletAddressResolver = walletAddressResolver;
   }
@@ -188,6 +194,9 @@ class PublicActionOutboxService extends ChangeNotifier {
   Future<PublicQueuedActionRecord> enqueueSignedAction(
     PublicActionDraftPayload draft,
   ) async {
+    if (!AppConfig.web3Enabled) {
+      throw StateError('Signed public actions are unavailable in this build.');
+    }
     await initialize();
     _assertSupported(draft.actionType, draft.entityType);
     final entityId = draft.entityId.trim();
@@ -254,6 +263,13 @@ class PublicActionOutboxService extends ChangeNotifier {
   }
 
   Future<PublicActionFlushResultRecord> flush() async {
+    if (!AppConfig.web3Enabled) {
+      return PublicActionFlushResultRecord(
+        sentCount: 0,
+        removedCount: 0,
+        remainingCount: _queuedActionCount,
+      );
+    }
     if (_fallbackService.mode == AppRuntimeMode.ipfsFallback) {
       return PublicActionFlushResultRecord(
         sentCount: 0,
@@ -513,7 +529,8 @@ class PublicActionOutboxService extends ChangeNotifier {
   }
 
   void _scheduleFlushIfWritable() {
-    if (_queuedActionCount <= 0 ||
+    if (!AppConfig.web3Enabled ||
+        _queuedActionCount <= 0 ||
         _fallbackService.mode == AppRuntimeMode.ipfsFallback) {
       return;
     }

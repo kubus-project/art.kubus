@@ -35,8 +35,9 @@ class _AchievementsPageState extends State<AchievementsPage> {
     try {
       await context.read<TaskProvider>().refreshAchievementsForCurrentUser();
       if (!mounted) return;
-      setState(() =>
-          _totalTokens = context.read<TaskProvider>().totalKub8Earned.round());
+      setState(() => _totalTokens = AppConfig.web3Enabled
+          ? context.read<TaskProvider>().totalKub8Earned.round()
+          : 0);
     } catch (e) {
       AppConfig.debugPrint('AchievementsPage: refresh failed: $e');
       if (!mounted) return;
@@ -57,7 +58,36 @@ class _AchievementsPageState extends State<AchievementsPage> {
         progress.achievementId: progress,
     };
 
-    final achievements = taskProvider.achievementDefinitions;
+    final achievements = taskProvider.achievementDefinitions.where((item) {
+      if (AppConfig.web3Enabled) return true;
+      final copy = '${item.title} ${item.description}'.toLowerCase();
+      const blockedTerms = <String>[
+        'wallet',
+        'denarnic',
+        'solana',
+        'devnet',
+        'mainnet',
+        'testnet',
+        'nft',
+        'token',
+        'žeton',
+        'kub8',
+        'mint',
+        'dao',
+        'governance',
+        'upravljanje',
+        'treasury',
+        'zakladnic',
+        'marketplace',
+        'tržnic',
+        'walletconnect',
+        'recovery phrase',
+        'obnovitvena fraza',
+        'seed phrase',
+        'semenska fraza',
+      ];
+      return !blockedTerms.any(copy.contains);
+    }).toList(growable: false);
 
     final completedCount = achievements.where((achievement) {
       final progress = progressById[achievement.code];
@@ -88,7 +118,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
     final roles = KubusColorRoles.of(context);
     final total = achievements.length;
 
-    // Record of participation: a progress hero, four counts and a
+    // Record of participation: a progress hero, available counts and a
     // readable list. Identity lives in the progress hero and the counts;
     // the list itself stays calm.
     return Scaffold(
@@ -189,7 +219,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
   }) {
     final roles = KubusColorRoles.of(context);
     // Each count keeps its meaning's colour and symbol: discovery teal,
-    // AR blue, events coral, KUB8 rewards gold.
+    // AR blue, events coral. Wallet rewards appear only in the web profile.
     final stats = <(String, String, IconData, Color)>[
       (
         l10n.desktopSettingsAchievementsStatArtworksDiscovered,
@@ -209,16 +239,19 @@ class _AchievementsPageState extends State<AchievementsPage> {
         Icons.event_available_outlined,
         roles.statCoral,
       ),
-      (
-        l10n.achievementsStatKub8Earned,
-        _isLoadingTokens ? '…' : _totalTokens.toString(),
-        Icons.toll_outlined,
-        roles.achievementGold,
-      ),
+      if (AppConfig.web3Enabled)
+        (
+          l10n.achievementsStatKub8Earned,
+          _isLoadingTokens ? '…' : _totalTokens.toString(),
+          Icons.toll_outlined,
+          roles.achievementGold,
+        ),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 720 ? 4 : 2;
+        final columns = constraints.maxWidth >= 720
+            ? stats.length
+            : (stats.length > 2 ? 2 : stats.length);
         final cellWidth =
             (constraints.maxWidth - KubusSpacing.sm * (columns - 1)) / columns;
         return Wrap(
@@ -294,11 +327,10 @@ class _AchievementsPageState extends State<AchievementsPage> {
         achievement.requiredCount > 0 ? achievement.requiredCount : 1;
     final isUnlocked =
         progress.isCompleted || progress.currentProgress >= required;
-    // Name KUB8 only when this achievement actually carries a KUB8 reward.
     final l10n = AppLocalizations.of(context)!;
     final progressLabel = !isUnlocked
         ? '${progress.currentProgress}/$required'
-        : achievement.kub8Reward > 0
+        : AppConfig.web3Enabled && achievement.kub8Reward > 0
             ? '+${achievement.kub8Reward.round()} KUB8'
             : l10n.achievementUnlockedLabel;
     final description = achievement.description.trim();
