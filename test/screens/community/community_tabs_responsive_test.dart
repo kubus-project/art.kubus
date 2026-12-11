@@ -38,6 +38,9 @@ import 'package:art_kubus/widgets/community/community_feed_header.dart';
 import 'package:art_kubus/widgets/community/community_group_card.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
+import 'package:art_kubus/widgets/community/contextual_contribution_card.dart';
+import 'package:art_kubus/widgets/empty_state_card.dart';
+import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/search/kubus_general_search.dart';
 import 'package:art_kubus/widgets/search/kubus_search_bar.dart';
@@ -1624,6 +1627,88 @@ void main() {
     });
 
     testWidgets(
+        'the Groups error banner and its Retry, the empty Groups state and '
+        'the end-of-directory line are flat at 15 px or more', (tester) async {
+      final backend = _FakeBackend(const [])..failGroups = true;
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 1500),
+        backend: backend,
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      final banner = find.byKey(const ValueKey<String>('group_error_banner'));
+      await _letFeedLoadUntil(tester, () => banner.evaluate().isNotEmpty);
+      await _settleTabs(tester);
+      expect(banner, findsOneWidget);
+
+      // The banner: a square block, every line at 15 px or more, and a
+      // square Retry with a 48 px target.
+      _expectTextAtLeast15(tester, banner);
+      final retry = find.descendant(
+        of: banner,
+        matching: find.ancestor(
+          of: find.text(l10n.commonRetry),
+          matching: find.byType(TextButton),
+        ),
+      );
+      expect(retry, findsOneWidget);
+      final retryStyle = tester.widget<TextButton>(retry).style!;
+      for (final states in <Set<WidgetState>>[
+        <WidgetState>{},
+        <WidgetState>{WidgetState.hovered},
+        <WidgetState>{WidgetState.pressed},
+      ]) {
+        final shape = retryStyle.shape!.resolve(states);
+        expect(shape, isA<RoundedRectangleBorder>());
+        expect(
+            (shape! as RoundedRectangleBorder).borderRadius, BorderRadius.zero);
+      }
+      expect(retryStyle.textStyle!.resolve(<WidgetState>{})!.fontSize, 15);
+      expect(tester.getSize(retry).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(retry).width, greaterThanOrEqualTo(48));
+
+      // No groups came back: the empty state under it is flat too.
+      _expectFlatEmptyState(tester);
+
+      // The server is back with a short (last) page: Retry loads it and the
+      // directory ends with its line at 15 px in the muted role.
+      backend
+        ..failGroups = false
+        ..groups = <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'g-river',
+            'name': 'River walkers',
+            'description': 'We walk the river and look at the walls.',
+            'isPublic': true,
+            'ownerWallet': '',
+            'memberCount': 4,
+            'isMember': false,
+            'isOwner': false,
+          },
+        ];
+      await tester.tap(retry);
+      final endLine = find.byKey(const ValueKey<String>('group_directory_end'));
+      await _letFeedLoadUntil(tester, () => endLine.evaluate().isNotEmpty);
+      await _settleTabs(tester);
+      expect(banner, findsNothing);
+      expect(find.byType(CommunityGroupCard), findsOneWidget);
+      expect(endLine, findsOneWidget);
+      _expectTextAtLeast15(tester, endLine);
+      final endText = tester.widget<Text>(endLine);
+      expect(endText.style!.fontFamily, KubusTypography.contentFamily);
+      expect(
+          endText.style!.color,
+          KubusColorRoles.of(tester.element(find.byType(CommunityScreen)))
+              .foregroundMuted);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
         'the group search, while it holds a query, clears it with a square '
         'control', (tester) async {
       final errors = await _pumpCommunity(
@@ -1765,6 +1850,10 @@ void main() {
           AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
       expect(find.byType(AppLoading), findsNothing);
       expect(find.text(l10n.communityDiscoverEmptyTitle), findsOneWidget);
+      // The empty state is flat on the ground at the Feed's sizes, and so is
+      // the contribution entry above it.
+      _expectFlatEmptyState(tester);
+      _expectTextAtLeast15(tester, find.byType(ContextualContributionCard));
       expect(errors, isEmpty);
       await _closeFeed(tester);
     });
@@ -1783,6 +1872,7 @@ void main() {
           AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
       expect(find.byType(CommunityPostCard), findsNothing);
       expect(find.text(l10n.communityDiscoverEmptyTitle), findsOneWidget);
+      _expectFlatEmptyState(tester);
       final failedRequests = backend.postRequests.length;
       // The server is back: a pull on the list asks again.
       backend.failPosts = false;
@@ -1822,6 +1912,20 @@ void main() {
       expect(link, findsOneWidget);
       expect(find.text(l10n.contributionJoin), findsOneWidget);
       expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
+      // The entry is the Feed's first row: its headline and body read at the
+      // Feed's sizes (contract 4.2) in the content family and colour roles.
+      final entry = find.byType(ContextualContributionCard);
+      _expectTextAtLeast15(tester, entry);
+      final entryRoles = KubusColorRoles.of(tester.element(entry));
+      final headline = tester.widget<Text>(find.descendant(
+          of: entry, matching: find.text(l10n.contributionHeadline)));
+      expect(headline.style!.fontFamily, KubusTypography.contentFamily);
+      expect(headline.style!.color, entryRoles.foreground);
+      final body = tester.widget<Text>(find.descendant(
+          of: entry, matching: find.text(l10n.contributionBody)));
+      expect(body.style!.fontFamily, KubusTypography.contentFamily);
+      expect(body.style!.fontSize, 15);
+      expect(body.style!.color, entryRoles.foregroundMuted);
       // "kubus" in "Join art.kubus" is bold italic (the family brand rule);
       // the words and the spoken name are unchanged.
       final label = tester
@@ -1878,6 +1982,20 @@ void main() {
       await tester.tap(link);
       await _settleTabs(tester);
       expect(find.text('Not now'), findsOneWidget);
+      // While the gate is open the link shows the family's square loading
+      // tiles, not Material's round spinner.
+      final loading =
+          find.byKey(const ValueKey<String>('contribution_flat_loading'));
+      expect(loading, findsOneWidget);
+      expect(tester.widget(loading), isA<InlineLoading>());
+      expect(
+          find.descendant(
+              of: link, matching: find.byType(CircularProgressIndicator)),
+          findsNothing);
+      for (final clip in tester.widgetList<ClipRRect>(
+          find.descendant(of: loading, matching: find.byType(ClipRRect)))) {
+        expect(clip.borderRadius, BorderRadius.zero);
+      }
       await tester.tap(find.text('Not now'));
       await _settleTabs(tester);
       await _closeFeed(tester);
@@ -2013,6 +2131,9 @@ class _FakeBackend {
   /// When set, the groups route answers these.
   List<Map<String, dynamic>>? groups;
 
+  /// While true, the groups route answers 500 (the Groups error banner).
+  bool failGroups = false;
+
   Future<http.Response> handle(http.Request request) async {
     if (request.method != 'GET') {
       writes.add('${request.method} ${request.url.path}');
@@ -2039,6 +2160,9 @@ class _FakeBackend {
         200,
         headers: const {'content-type': 'application/json'},
       );
+    }
+    if (failGroups && request.url.path == '/api/groups') {
+      return http.Response('{"success":false}', 500);
     }
     if (groups != null && request.url.path == '/api/groups') {
       return http.Response(
@@ -2273,6 +2397,35 @@ void _expectTextAtLeast15(WidgetTester tester, Finder scope) {
     checked++;
   }
   expect(checked, greaterThan(0), reason: 'no text found under $scope');
+}
+
+/// The Feed's one empty or error state is flat: no fill, border or radius
+/// behind it, the title in the content family at 17/600 and every line at
+/// 15 px or more.
+void _expectFlatEmptyState(WidgetTester tester) {
+  final empty = find.byType(EmptyStateCard);
+  expect(empty, findsOneWidget);
+  expect(tester.widget<EmptyStateCard>(empty).flat, isTrue);
+  for (final box in tester.widgetList<DecoratedBox>(
+      find.descendant(of: empty, matching: find.byType(DecoratedBox)))) {
+    final decoration = box.decoration;
+    if (decoration is! BoxDecoration) continue;
+    expect(decoration.border, isNull, reason: 'a bordered box: $decoration');
+    expect(
+      decoration.borderRadius == null ||
+          decoration.borderRadius == BorderRadius.zero,
+      isTrue,
+      reason: 'a rounded box: $decoration',
+    );
+    expect(decoration.color, isNull, reason: 'a filled box: $decoration');
+  }
+  final card = tester.widget<EmptyStateCard>(empty);
+  final title = tester.widget<Text>(
+      find.descendant(of: empty, matching: find.text(card.title)));
+  expect(title.style!.fontFamily, KubusTypography.contentFamily);
+  expect(title.style!.fontSize, 17);
+  expect(title.style!.fontWeight, FontWeight.w600);
+  _expectTextAtLeast15(tester, empty);
 }
 
 /// Controls are square (contract 7.6): the icon button's ink is a square, not

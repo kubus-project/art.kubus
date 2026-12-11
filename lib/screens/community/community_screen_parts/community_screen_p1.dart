@@ -978,6 +978,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                     height: MediaQuery.of(context).size.height * 0.6,
                     width: double.infinity,
                     child: EmptyStateCard(
+                      flat: true,
                       icon: emptyIcon,
                       title: hasQuery ? l10n.commonNoResultsFound : emptyTitle,
                       description: hasQuery
@@ -1071,6 +1072,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
               Padding(
                 padding: const EdgeInsets.only(top: KubusSpacing.xl),
                 child: EmptyStateCard(
+                  flat: true,
                   icon: Icons.groups_outlined,
                   title: l10n.communityGroupsEmptyTitle,
                   description: hub.currentGroupSearchQuery.isEmpty
@@ -1106,10 +1108,11 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                 child: Center(
                   child: Text(
                     l10n.communityGroupsEndOfDirectory,
-                    style: KubusTypography.textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.6),
+                    key: const ValueKey<String>('group_directory_end'),
+                    style: KubusTypography.content(
+                      fontSize: 15,
+                      height: 1.45,
+                      color: KubusColorRoles.of(context).foregroundMuted,
                     ),
                   ),
                 ),

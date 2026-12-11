@@ -16,6 +16,12 @@ class EmptyStateCard extends StatelessWidget {
   final VoidCallback? onAction;
   final String? semanticsLabel;
 
+  /// The phone Feed's flat state: the same icon, words and action on the
+  /// ground, with no fill, border or radius, the title in Sofia Sans 17/600
+  /// and the description at 15 px (contract 4.2). Other screens keep the
+  /// surface with its hairline.
+  final bool flat;
+
   const EmptyStateCard({
     super.key,
     this.icon = Icons.info_outline,
@@ -25,6 +31,7 @@ class EmptyStateCard extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.semanticsLabel,
+    this.flat = false,
   });
 
   @override
@@ -60,19 +67,32 @@ class EmptyStateCard extends StatelessWidget {
                 Text(
                   title,
                   textAlign: TextAlign.center,
-                  style: KubusTextStyles.sectionTitle.copyWith(
-                    color: roles.foreground,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: flat
+                      ? KubusTypography.content(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                          color: roles.foreground,
+                        )
+                      : KubusTextStyles.sectionTitle.copyWith(
+                          color: roles.foreground,
+                          fontWeight: FontWeight.w700,
+                        ),
                 ),
                 const SizedBox(height: KubusSpacing.xs + KubusSpacing.xxs),
                 Text(
                   description,
                   textAlign: TextAlign.center,
-                  style: KubusTypography.textTheme.bodyMedium?.copyWith(
-                    color: roles.foregroundMuted,
-                    height: 1.4,
-                  ),
+                  style: flat
+                      ? KubusTypography.content(
+                          fontSize: 15,
+                          height: 1.45,
+                          color: roles.foregroundMuted,
+                        )
+                      : KubusTypography.textTheme.bodyMedium?.copyWith(
+                          color: roles.foregroundMuted,
+                          height: 1.4,
+                        ),
                 ),
                 if (showAction && onAction != null && actionLabel != null) ...[
                   const SizedBox(height: KubusSpacing.md),
@@ -116,14 +136,18 @@ class EmptyStateCard extends StatelessWidget {
               vertical: KubusSpacing.lg,
               horizontal: KubusSpacing.md,
             ),
-            decoration: BoxDecoration(
-              color: roles.surface,
-              borderRadius: radius,
-              border: Border.all(
-                color: roles.rule,
-                width: KubusSizes.hairline,
-              ),
-            ),
+            // The flat state keeps the same padding (and so the same inset
+            // sums above) and draws nothing behind its content.
+            decoration: flat
+                ? null
+                : BoxDecoration(
+                    color: roles.surface,
+                    borderRadius: radius,
+                    border: Border.all(
+                      color: roles.rule,
+                      width: KubusSizes.hairline,
+                    ),
+                  ),
             child: content,
           ),
         );

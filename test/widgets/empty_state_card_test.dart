@@ -1,4 +1,5 @@
 import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/empty_state_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,5 +61,48 @@ void main() {
     )));
     expect(tester.getSize(find.byType(EmptyStateCard)).height, 400);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'the flat state draws no fill, border or radius and reads at 15 px or '
+      'more; the default keeps its surface', (tester) async {
+    final semantics = tester.ensureSemantics();
+    Iterable<BoxDecoration> decorations() => tester
+        .widgetList<DecoratedBox>(find.descendant(
+            of: find.byType(EmptyStateCard),
+            matching: find.byType(DecoratedBox)))
+        .map((box) => box.decoration)
+        .whereType<BoxDecoration>();
+
+    await tester.pumpWidget(host(const Center(
+      child: EmptyStateCard(
+        flat: true,
+        title: 'No posts yet',
+        description: 'Follow people to see their posts here.',
+      ),
+    )));
+    expect(decorations(), isEmpty);
+    final title = tester.widget<Text>(find.text('No posts yet'));
+    expect(title.style!.fontFamily, KubusTypography.contentFamily);
+    expect(title.style!.fontSize, 17);
+    expect(title.style!.fontWeight, FontWeight.w600);
+    final description = tester
+        .widget<Text>(find.text('Follow people to see their posts here.'));
+    expect(description.style!.fontFamily, KubusTypography.contentFamily);
+    expect(description.style!.fontSize, 15);
+    // Still announced as one live region.
+    expect(
+      find.bySemanticsLabel(
+          'No posts yet. Follow people to see their posts here.'),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(host(const Center(
+      child: EmptyStateCard(title: 'No records', description: 'None yet.'),
+    )));
+    final surface = decorations().single;
+    expect(surface.border, isNotNull);
+    expect(surface.borderRadius, isNot(BorderRadius.zero));
+    semantics.dispose();
   });
 }
