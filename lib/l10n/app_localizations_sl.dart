@@ -18117,6 +18117,32 @@ class AppLocalizationsSl extends AppLocalizations {
   String get institutionNotionProgramme => 'Program';
 
   @override
+  String venueProgrammeExhibitionsCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count razstav',
+      few: '$count razstave',
+      two: '$count razstavi',
+      one: '$count razstava',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String venueProgrammeEventsCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count dogodkov',
+      few: '$count dogodki',
+      two: '$count dogodka',
+      one: '$count dogodek',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get dashboardNotionNumbers => 'Številke';
 
   @override

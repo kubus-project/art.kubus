@@ -88,4 +88,74 @@ void main() {
           findsOneWidget);
     });
   }
+
+  group('the programme control names what the map flags stand for', () {
+    PublicVenueItemProjection item(int n, String type) =>
+        PublicVenueItemProjection(
+          id: '55555555-5555-4555-8555-${n.toString().padLeft(12, '0')}',
+          type: type,
+          title: 'Item $n',
+        );
+
+    PublicVenueProjection venueWith(List<PublicVenueItemProjection> items) =>
+        PublicVenueProjection(
+          markerId: venue.markerId,
+          institutionId: venue.institutionId,
+          name: venue.name,
+          latitude: venue.latitude,
+          longitude: venue.longitude,
+          items: items,
+        );
+
+    testWidgets('1 exhibition and 2 events, exhibitions first (en)',
+        (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: VenueProgrammeMenu(
+            institutionId: venue.institutionId,
+            markerId: venue.markerId,
+            load: (_) async => venueWith(
+              [item(1, 'event'), item(2, 'exhibition'), item(3, 'event')],
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(
+        find.byTooltip('Programme · 1 exhibition, 2 events'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Slovene plurals follow the count (sl)', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('sl'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: VenueProgrammeMenu(
+            institutionId: venue.institutionId,
+            markerId: venue.markerId,
+            load: (_) async => venueWith(
+              [
+                item(1, 'exhibition'),
+                item(2, 'exhibition'),
+                item(3, 'event'),
+                item(4, 'event'),
+                item(5, 'event'),
+              ],
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(
+        find.byTooltip('Program · 2 razstavi, 3 dogodki'),
+        findsOneWidget,
+      );
+    });
+  });
 }

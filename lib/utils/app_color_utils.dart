@@ -271,7 +271,7 @@ class AppColorUtils {
   // --------------------------------------------------------------------------
 
   /// Dedicated color for Exhibition markers (theme-aware when roles are provided).
-  static const Color exhibitionColor = KubusColors.achievementGoldDark;
+  static const Color exhibitionColor = KubusColors.exhibitionDark;
 
   /// Dedicated color for Event markers (fallback)
   static const Color eventColor = KubusColors.accentOrangeDark;
@@ -291,7 +291,7 @@ class AppColorUtils {
     KubusColorRoles? roles,
   }) {
     final resolvedRoles = roles;
-    final exhibitionAccent = resolvedRoles?.achievementGold ?? exhibitionColor;
+    final exhibitionAccent = resolvedRoles?.exhibition ?? exhibitionColor;
     final eventAccent = resolvedRoles?.statCoral ?? eventColor;
     final streetArtAccent = resolvedRoles?.statAmber ?? streetArtColor;
     final institutionAccent = resolvedRoles?.statGreen ?? institutionColor;

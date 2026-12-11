@@ -46,6 +46,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     required this.statPurple,
     required this.statBlue,
     required this.achievementGold,
+    required this.exhibition,
     required this.artistStudioRed,
   });
 
@@ -118,6 +119,10 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
 
   /// Achievement/reward gold accent
   final Color achievementGold;
+
+  /// Exhibitions: their markers, flags, cards and chips. Violet in both themes,
+  /// apart from the street-art amber and the event coral.
+  final Color exhibition;
 
   /// Artist Studio red accent
   final Color artistStudioRed;
@@ -288,6 +293,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     statPurple: KubusColors.primaryVariantDark,
     statBlue: KubusColors.accentBlue,
     achievementGold: KubusColors.achievementGoldDark,
+    exhibition: KubusColors.exhibitionDark,
     artistStudioRed: KubusColors.errorDark,
   );
 
@@ -328,6 +334,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     statBlue: KubusColors.accentBlue,
     statPurple: KubusColors.primaryVariantLight,
     achievementGold: KubusColors.achievementGoldLight,
+    exhibition: KubusColors.exhibitionLight,
     artistStudioRed: KubusColors.error,
   );
 
@@ -375,6 +382,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     Color? statPurple,
     Color? statBlue,
     Color? achievementGold,
+    Color? exhibition,
     Color? artistStudioRed,
   }) {
     return KubusColorRoles(
@@ -413,6 +421,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
       statPurple: statPurple ?? this.statPurple,
       statBlue: statBlue ?? this.statBlue,
       achievementGold: achievementGold ?? this.achievementGold,
+      exhibition: exhibition ?? this.exhibition,
       artistStudioRed: artistStudioRed ?? this.artistStudioRed,
     );
   }
@@ -459,6 +468,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
       statPurple: Color.lerp(statPurple, other.statPurple, t)!,
       statBlue: Color.lerp(statBlue, other.statBlue, t)!,
       achievementGold: Color.lerp(achievementGold, other.achievementGold, t)!,
+      exhibition: Color.lerp(exhibition, other.exhibition, t)!,
       artistStudioRed: Color.lerp(artistStudioRed, other.artistStudioRed, t)!,
     );
   }

@@ -84,12 +84,29 @@ class PublicVenueItemProjection {
     required this.type,
     required this.title,
     this.sourceAttribution,
+    this.startsAt,
+    this.endsAt,
+    this.startsOn,
+    this.endsOn,
+    this.scheduleStatus,
   });
 
   final String id;
   final String type;
   final String title;
   final EventSourceAttribution? sourceAttribution;
+
+  /// Instants (UTC) for timed items. Events carry these.
+  final DateTime? startsAt;
+  final DateTime? endsAt;
+
+  /// Civil dates (UTC midnight of the calendar day) for date-only items.
+  /// Exhibitions carry these instead of instants.
+  final DateTime? startsOn;
+  final DateTime? endsOn;
+
+  /// Publisher schedule state such as `scheduled` or `cancelled`.
+  final String? scheduleStatus;
 
   static PublicVenueItemProjection? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -109,8 +126,31 @@ class PublicVenueItemProjection {
       title: title,
       sourceAttribution:
           EventSourceAttribution.fromJson(raw['sourceAttribution']),
+      startsAt: _instant(raw['startsAt']),
+      endsAt: _instant(raw['endsAt']),
+      startsOn: _civilDate(raw['startsOn']),
+      endsOn: _civilDate(raw['endsOn']),
+      scheduleStatus: _text(raw['scheduleStatus'])?.toLowerCase(),
     );
   }
+}
+
+DateTime? _instant(Object? value) {
+  final text = _text(value);
+  if (text == null) return null;
+  return DateTime.tryParse(text)?.toUtc();
+}
+
+DateTime? _civilDate(Object? value) {
+  final text = _text(value);
+  if (text == null) return null;
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
+  if (match == null) return null;
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final day = int.parse(match.group(3)!);
+  final parsed = DateTime.utc(year, month, day);
+  return parsed.month == month && parsed.day == day ? parsed : null;
 }
 
 String? _text(Object? value) =>

@@ -45,7 +45,7 @@ class KubusEntitySemantics {
       case KubusEntityKind.event:
         return roles.statCoral;
       case KubusEntityKind.exhibition:
-        return roles.achievementGold;
+        return roles.exhibition;
       case KubusEntityKind.profile:
         return roles.statBlue;
       case KubusEntityKind.institution:

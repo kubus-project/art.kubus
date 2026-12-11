@@ -152,6 +152,7 @@ import '../../widgets/search/kubus_search_controller.dart';
 import '../../widgets/search/kubus_search_result.dart';
 import '../../widgets/map/panels/kubus_detail_panel.dart';
 import '../../features/map/nearby/nearby_art_controller.dart';
+import '../../features/map/nearby/public_programme_flags.dart';
 import '../../features/map/nearby/public_programme_viewport_loader.dart';
 import '../../widgets/map/nearby/kubus_nearby_art_panel.dart';
 import '../map_core/map_marker_interaction_controller.dart';
@@ -268,6 +269,13 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   late final MapDataCoordinator _mapDataCoordinator;
   late final NearbyArtController _nearbyArtController;
   List<PublicVenueProjection> _programmeVenues = const [];
+  // What each venue's programme looks like on its institution marker (see
+  // public_programme_flags.dart). Applied to the loaded markers only inside
+  // the visible-marker computation; the loaded marker list itself is not
+  // touched, so a viewport refresh can never lose or duplicate a flag.
+  Map<String, ProgrammeFlags> _programmeFlags = const <String, ProgrammeFlags>{};
+  final ProgrammeFlagDecorator _programmeFlagDecorator =
+      ProgrammeFlagDecorator();
   late final PublicProgrammeViewportLoader _programmeViewportLoader;
   late final MapMarkerLinkedSubjectCoordinator _linkedSubjectCoordinator;
   late final MapUiStateCoordinator _mapUiStateCoordinator;
@@ -603,8 +611,14 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     super.initState();
     _programmeViewportLoader = PublicProgrammeViewportLoader(
       fetch: BackendApiService().getPublicVenueProjectionsInBounds,
-      onLoading: () => _safeSetState(() => _programmeVenues = const []),
-      onLoaded: (venues) => _safeSetState(() => _programmeVenues = venues),
+      onLoading: () {
+        if (_programmeVenues.isEmpty) return;
+        _safeSetState(() => _programmeVenues = const []);
+      },
+      onLoaded: (venues) {
+        _safeSetState(() => _programmeVenues = venues);
+        _applyProgrammeVenues(venues);
+      },
       onFailure: (error) => AppConfig.debugPrint(
         'DesktopMapScreen: nearby programme read failed: $error',
       ),
@@ -1646,6 +1660,34 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     // the map Stack (see build → AnimatedPositioned). We no longer push it
     // into the DesktopShell's functions sidebar so the map stays full width.
   }
+
+  /// Flags the institution markers of the settled viewport's venues with their
+  /// programme. Replaces the previous flags wholesale: a venue that left the
+  /// read, or lost its programme, loses its flags.
+  void _applyProgrammeVenues(List<PublicVenueProjection> venues) {
+    if (!mounted) return;
+    final next = programmeFlagsByVenueMarker(
+      venues,
+      includeEvents: AppConfig.isFeatureEnabled('events'),
+      includeExhibitions: AppConfig.isFeatureEnabled('exhibitions'),
+    );
+    if (programmeFlagMapsEqual(_programmeFlags, next)) return;
+    _programmeFlags = next;
+    _applyVisibleMarkers();
+    unawaited(
+      _syncMapMarkersSafe(themeProvider: context.read<ThemeProvider>()),
+    );
+  }
+
+  @visibleForTesting
+  void debugApplyProgrammeVenuesForTest(List<PublicVenueProjection> venues) =>
+      _applyProgrammeVenues(venues);
+
+  @visibleForTesting
+  Map<String, String> get debugMarkerFlagKeysForTest => <String, String>{
+        for (final rendered in _kubusMapController.buildRenderedMarkers())
+          rendered.marker.id: rendered.marker.programmeFlags.key,
+      };
 
   Future<void> _loadProgrammeVenuesForViewport() async {
     final bounds = await _getVisibleGeoBounds();
@@ -3088,9 +3130,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           },
           onCameraIdle: () {
             if (_mapController == null) return;
-            if (_isNearbyPanelOpen) {
-              unawaited(_loadProgrammeVenuesForViewport());
-            }
+            // The settled viewport's programme is read whether or not the
+            // nearby panel is open: it also decides the flags on the
+            // institution markers.
+            unawaited(_loadProgrammeVenuesForViewport());
             final wasProgrammatic = _kubusMapController.programmaticCameraMove;
             if (wasProgrammatic) _mapEngagement.resetBaseline();
             _kubusMapController.handleCameraIdle(
@@ -4007,7 +4050,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     }
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
-    final exhibitionAccent = AppColorUtils.exhibitionColor;
+    final exhibitionAccent = KubusColorRoles.of(context).exhibition;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // Format date range
@@ -5342,7 +5385,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       if (_directTargetMarkerId != null) _directTargetMarkerId!,
     };
     return filterVisibleMapMarkers(
-      markers: _artMarkers,
+      markers: _programmeFlagDecorator.apply(_artMarkers, _programmeFlags),
       context: KubusMapFilterContext(
         state: _filterState,
         query: _mapSearchController.state.query,

@@ -7,6 +7,22 @@ import '../../../services/backend_api_service.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../common/programme_source_credit.dart';
 
+/// "1 exhibition, 2 events": what the venue's flags on the map stand for, in
+/// the flags' own order (exhibitions first). It is the accessible name of the
+/// programme control, so a person who cannot see the flags hears the same.
+String venueProgrammeSummary(
+  AppLocalizations l10n,
+  PublicVenueProjection venue,
+) {
+  final exhibitions =
+      venue.items.where((item) => item.type == 'exhibition').length;
+  final events = venue.items.length - exhibitions;
+  return <String>[
+    if (exhibitions > 0) l10n.venueProgrammeExhibitionsCount(exhibitions),
+    if (events > 0) l10n.venueProgrammeEventsCount(events),
+  ].join(', ');
+}
+
 /// Opens the published programme for the particular institution pin the visitor selected.
 class VenueProgrammeMenu extends StatefulWidget {
   const VenueProgrammeMenu({
@@ -71,8 +87,8 @@ class _VenueProgrammeMenuState extends State<VenueProgrammeMenu> {
           }
           final l10n = AppLocalizations.of(context)!;
           return PopupMenuButton<PublicVenueItemProjection>(
-            tooltip:
-                '${l10n.institutionNotionProgramme} · ${venue.items.length}',
+            tooltip: '${l10n.institutionNotionProgramme} · '
+                '${venueProgrammeSummary(l10n, venue)}',
             icon: const Icon(Icons.event_outlined),
             onSelected: _open,
             itemBuilder: (context) => [
