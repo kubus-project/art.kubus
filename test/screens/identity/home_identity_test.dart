@@ -4,6 +4,7 @@ import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/widgets/artist_badge.dart';
+import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -31,6 +32,7 @@ void main() {
     WidgetTester tester, {
     required bool desktop,
     required bool signedIn,
+    bool institution = false,
     RecordingStatsProvider? stats,
   }) async {
     // pumpProductSurface collects render errors through FlutterError.onError; a
@@ -46,7 +48,8 @@ void main() {
         tester,
         child: child,
         size: size,
-        signedInProfile: qaOwner(isArtist: true),
+        signedInProfile:
+            qaOwner(isArtist: !institution, isInstitution: institution),
         extraProviders: [
           ...heldWalletProviders(qaOwner().walletAddress),
           if (stats != null)
@@ -95,12 +98,31 @@ void main() {
         expect(find.text(l10n.homeNoStatsAvailableTitle), findsNothing);
         expect(stats.requestedEntityIds, contains(qaOwner().walletAddress),
             reason: 'the signed-in wallet is queried for its stats');
-        // Artists get the working dashboard before the quick actions.
+        // Boards 012/049 keep recent activity before numbers. Discovery and
+        // Follow still come before the role's working controls.
+        expect(dy(find.byType(HomeFollowingSection)),
+            lessThan(dy(find.text(statsTitle))));
+        if (!desktop) {
+          expect(dy(find.text(l10n.homeRecentActivityTitle)),
+              lessThan(dy(find.text(statsTitle))));
+        }
         expect(
           dy(find.text(statsTitle)),
           lessThan(dy(find.text(l10n.homeQuickActionsTitle))),
-          reason: 'dashboard-first layout for an artist',
+          reason: 'an artist reaches their working stats before quick actions',
         );
+      });
+
+      testWidgets('a live institution keeps its working stats ahead of actions',
+          (tester) async {
+        final stats = RecordingStatsProvider();
+        await pumpHome(tester,
+            desktop: desktop, signedIn: true, institution: true, stats: stats);
+        expect(stats.requestedEntityIds, contains(qaOwner().walletAddress));
+        expect(dy(find.byType(HomeFollowingSection)),
+            lessThan(dy(find.text(statsTitle))));
+        expect(dy(find.text(statsTitle)),
+            lessThan(dy(find.text(l10n.homeQuickActionsTitle))));
       });
 
       testWidgets('after a forced sign-out shows no artist badge',

@@ -73,6 +73,7 @@ import '../widgets/common/kubus_stat_card.dart';
 import '../widgets/detail/shared_section_widgets.dart';
 import '../providers/main_tab_provider.dart';
 import '../widgets/home/home_discovery_intro.dart';
+import '../widgets/home/home_following_section.dart';
 import '../widgets/home/home_promotion_rail.dart';
 import '../widgets/search/kubus_general_search.dart';
 import '../widgets/search/kubus_search_config.dart';
@@ -552,13 +553,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       );
     }
 
-    // Persona-aware hierarchy: artists and institutions get their working
-    // dashboard first (stats, then quick actions); art lovers get discovery
-    // rails first with quick actions directly after them.
-    final currentUser = context.read<ProfileProvider>().currentUser;
-    final dashboardFirst = (currentUser?.isArtist ?? false) ||
-        (currentUser?.isInstitution ?? false);
-
     sections.add(
       animated(
         HomeDiscoveryIntro(
@@ -568,10 +562,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       ),
     );
     sections.add(SizedBox(height: spacing));
-    if (!dashboardFirst) {
-      sections.add(animated(_buildHomeRails()));
-      sections.add(SizedBox(height: spacing));
-    }
+    // The cultural sections come first for every account. The working controls
+    // below still give artists and institutions their account stats first.
+    sections.add(animated(_buildHomeRails()));
+    sections.add(SizedBox(height: spacing));
+    sections.add(
+      animated(
+        HomeFollowingSection(
+          onOpenCommunity: () => context.read<MainTabProvider>().setIndex(2),
+        ),
+      ),
+    );
+    sections.add(SizedBox(height: spacing));
     if (desktopGuidedLayout) {
       sections.add(
         animated(
@@ -605,22 +607,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ),
         ),
       );
-    } else if (dashboardFirst) {
-      sections.add(animated(_buildStatsCards()));
-      sections.add(SizedBox(height: spacing));
-      sections.add(animated(_buildQuickActions()));
-      sections.add(SizedBox(height: spacing));
-      sections.add(animated(_buildRecentActivity()));
     } else {
-      sections.add(animated(_buildQuickActions()));
-      sections.add(SizedBox(height: spacing));
-      sections.add(animated(_buildRecentActivity()));
-      sections.add(SizedBox(height: spacing));
-      sections.add(animated(_buildStatsCards()));
-    }
-    if (dashboardFirst) {
-      sections.add(SizedBox(height: spacing));
-      sections.add(animated(_buildHomeRails()));
+      final user = context.watch<ProfileProvider>().currentUser;
+      final prioritizesStats =
+          user?.isArtist == true || user?.isInstitution == true;
+      final accountSections = [
+        if (!prioritizesStats) _buildQuickActions,
+        _buildRecentActivity,
+        _buildStatsCards,
+        if (prioritizesStats) _buildQuickActions,
+      ];
+      for (final (index, buildSection) in accountSections.indexed) {
+        if (index > 0) sections.add(SizedBox(height: spacing));
+        sections.add(animated(buildSection()));
+      }
     }
     // Wallet, marketplace and governance are infrastructure: offered after
     // the cultural content, never as the landing experience.

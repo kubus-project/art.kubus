@@ -35,6 +35,7 @@ import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/home/home_discovery_intro.dart';
+import '../../widgets/home/home_following_section.dart';
 import '../../widgets/home/home_promotion_rail.dart';
 import '../../widgets/profile_identity_summary.dart';
 import '../../utils/app_animations.dart';
@@ -604,12 +605,15 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
     );
   }
 
-  bool get _dashboardFirst {
-    final user = context.read<ProfileProvider>().currentUser;
-    return (user?.isArtist ?? false) || (user?.isInstitution ?? false);
-  }
-
   Widget _buildMainContent(AppAnimationTheme animationTheme) {
+    final user = context.watch<ProfileProvider>().currentUser;
+    final prioritizesStats =
+        user?.isArtist == true || user?.isInstitution == true;
+    final accountSections = [
+      if (!prioritizesStats) (_buildQuickActions, DetailSpacing.xxl),
+      (_buildStatsGrid, 56.0),
+      if (prioritizesStats) (_buildQuickActions, DetailSpacing.xxl),
+    ];
     return AnimatedBuilder(
       animation: _animationController,
       builder: (context, child) {
@@ -649,55 +653,33 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
                   ),
                 ),
 
-                // Persona-aware hierarchy: artists/institutions get their
-                // working dashboard first (stats, quick actions, then
-                // discovery); art lovers get discovery rails first with
-                // quick actions directly after them.
-                if (_dashboardFirst) ...[
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
-                          DetailSpacing.xxl, DetailSpacing.xxl),
-                      child: Builder(builder: _buildStatsGrid),
+                // Discovery and Following precede the account controls for
+                // every signed-in role and for guests.
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
+                        DetailSpacing.xxl, DetailSpacing.xxl),
+                    child: _buildHomeRails(),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
+                        DetailSpacing.xxl, DetailSpacing.xxl),
+                    child: HomeFollowingSection(
+                      onOpenCommunity: () => DesktopShellScope.of(context)
+                          ?.navigateToRoute('/community'),
                     ),
                   ),
+                ),
+                for (final (buildSection, bottomPadding) in accountSections)
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
-                          DetailSpacing.xxl, DetailSpacing.xxl),
-                      child: Builder(builder: _buildQuickActions),
+                      padding: EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
+                          DetailSpacing.xxl, bottomPadding),
+                      child: Builder(builder: buildSection),
                     ),
                   ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                          DetailSpacing.xxl, 0, DetailSpacing.xxl, 56),
-                      child: _buildHomeRails(),
-                    ),
-                  ),
-                ] else ...[
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
-                          DetailSpacing.xxl, DetailSpacing.xxl),
-                      child: _buildHomeRails(),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(DetailSpacing.xxl, 0,
-                          DetailSpacing.xxl, DetailSpacing.xxl),
-                      child: Builder(builder: _buildQuickActions),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                          DetailSpacing.xxl, 0, DetailSpacing.xxl, 56),
-                      child: Builder(builder: _buildStatsGrid),
-                    ),
-                  ),
-                ],
 
                 // Support / Donate
                 SliverToBoxAdapter(

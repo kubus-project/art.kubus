@@ -1720,6 +1720,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonFollowing => 'Slediš';
 
   @override
+  String get homeInstitutionUnfollow => 'Prenehaj slediti';
+
+  @override
   String get onboardingFlowTitle => 'Hitra nastavitev';
 
   @override
@@ -20293,6 +20296,71 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get spatialDraftUploadRemoveBody =>
       'Želiš iz zasebnega osnutka odstraniti model in vse že naložene dele?';
+
+  @override
+  String get homeFollowingPostsSectionTitle => 'Novo od oseb, ki jim slediš';
+
+  @override
+  String get homeFollowingTitle => 'Sledim';
+
+  @override
+  String get homeFollowingEventsSectionTitle =>
+      'Dogodki ustanov, ki jim slediš';
+
+  @override
+  String get homeFollowingGuestDescription =>
+      'Prijavi se za ogled objav in dogodkov oseb ter ustanov, ki jim slediš.';
+
+  @override
+  String get homeFollowingPostsEmptyTitle =>
+      'Ni objav ustvarjalcev, ki jim slediš';
+
+  @override
+  String get homeFollowingPostsEmptyDescription =>
+      'Sledi umetnikom in ustvarjalcem, da se njihove objave prikažejo tukaj.';
+
+  @override
+  String get homeFollowingEventsEmptyTitle => 'V tem obdobju ni dogodkov';
+
+  @override
+  String get homeFollowingEventsEmptyDescription =>
+      'Dogodki ustanov, ki jim slediš, bodo prikazani tukaj, ko bodo na voljo.';
+
+  @override
+  String get homeFollowingPeriodAll => 'Vsi dogodki';
+
+  @override
+  String get homeFollowingPeriodThisWeek => 'Ta teden';
+
+  @override
+  String get homeFollowingPeriodOpening => 'Odprtja';
+
+  @override
+  String get homeFollowingPeriodClosing => 'Zaključki';
+
+  @override
+  String get homeFollowingPeriodOnNow => 'V teku';
+
+  @override
+  String get homeFollowingPeriodToday => 'Danes';
+
+  @override
+  String get homeFollowingPeriodUpcoming => 'Pozneje';
+
+  @override
+  String get homeFollowingPeriodPast => 'Pretekli';
+
+  @override
+  String get homeFollowingUnavailableTitle =>
+      'Spremljam ni bilo mogoče naložiti';
+
+  @override
+  String get homeFollowingUnavailableDescription =>
+      'Preveri povezavo in poskusi znova.';
+
+  @override
+  String get homeFollowingHiddenEventsDescription =>
+      'Dogodki ustanov trenutno niso na voljo.';
 
   @override
   String get artistStudioNewWorkLabel => 'Novo delo';

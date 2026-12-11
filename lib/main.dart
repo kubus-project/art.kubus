@@ -39,6 +39,7 @@ import 'providers/cache_provider.dart';
 import 'providers/saved_items_provider.dart';
 import 'providers/support_center_provider.dart';
 import 'providers/community_hub_provider.dart';
+import 'providers/home_following_provider.dart';
 import 'providers/community_art_discovery_provider.dart';
 import 'providers/community_comments_provider.dart';
 import 'providers/community_interactions_provider.dart';
@@ -630,6 +631,13 @@ class _AppLauncherState extends State<AppLauncher> {
                 },
               ),
               ChangeNotifierProvider(create: (context) => SavedItemsProvider()),
+              ChangeNotifierProxyProvider<AppRefreshProvider,
+                  HomeFollowingProvider>(
+                create: (context) => HomeFollowingProvider(),
+                update: (_, refresh, existing) =>
+                    (existing ?? HomeFollowingProvider())
+                      ..bindToRefresh(refresh),
+              ),
               ChangeNotifierProvider(
                 create: (context) => CommunitySubjectProvider(),
               ),

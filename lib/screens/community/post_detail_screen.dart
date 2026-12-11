@@ -56,7 +56,17 @@ import '../../utils/profile_identity_navigation.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../desktop/desktop_shell_scope.dart';
 
-enum PostDetailInitialAction { edit, delete, report, options }
+enum PostDetailInitialAction {
+  edit,
+  delete,
+  report,
+  options,
+  like,
+  comment,
+  repost,
+  share,
+  bookmark
+}
 
 class PostDetailScreen extends StatefulWidget {
   final CommunityPost? post;
@@ -111,7 +121,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     if (widget.post != null) {
       _post = widget.post;
       _loading = false;
-      _maybeRunInitialAction();
       _restoreCommentDraft(widget.post!.id);
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -132,6 +141,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               force: true,
             );
       });
+      _maybeRunInitialAction();
     } else if (widget.postId != null) {
       _fetchPost(widget.postId!);
     }
@@ -159,6 +169,21 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           break;
         case PostDetailInitialAction.options:
           _showPostOptionsMenu();
+          break;
+        case PostDetailInitialAction.like:
+          unawaited(_toggleLike());
+          break;
+        case PostDetailInitialAction.comment:
+          _commentFocusNode.requestFocus();
+          break;
+        case PostDetailInitialAction.repost:
+          _showRepostModal();
+          break;
+        case PostDetailInitialAction.share:
+          _showShareModal();
+          break;
+        case PostDetailInitialAction.bookmark:
+          unawaited(_toggleBookmark());
           break;
       }
     });

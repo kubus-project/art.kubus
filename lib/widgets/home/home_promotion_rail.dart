@@ -10,6 +10,7 @@ import '../../utils/media_url_resolver.dart';
 import '../identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_entity_card.dart';
 import '../../widgets/staggered_fade_slide.dart';
+import 'home_institution_actions.dart';
 
 typedef HomePromotionSubtitleBuilder = Widget? Function(
   BuildContext context,
@@ -69,8 +70,11 @@ class HomePromotionRailList extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final institutions =
+        items.first.entityType == PromotionEntityType.institution;
+    const actionsHeight = KubusSizes.iconActionSize;
     return SizedBox(
-      height: height,
+      height: height + (institutions ? actionsHeight : 0),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         // The hover lift and the contextual shadow live outside the card's own
@@ -82,20 +86,38 @@ class HomePromotionRailList extends StatelessWidget {
           child: Row(
             children: List<Widget>.generate(items.length, (index) {
               final item = items[index];
+              final tile = _HomePromotionRailCard(
+                item: item,
+                width: cardWidth,
+                profileAvatarRadius: profileAvatarRadius,
+                enableHover: enableHover,
+                onTap: onItemTap == null ? null : () => onItemTap!(item),
+                subtitle: subtitleBuilder?.call(context, item),
+                placeholderIcon: placeholderIconBuilder.call(item.entityType),
+                profileFallbackLabel: profileFallbackLabel,
+              );
               final card = Padding(
                 padding: EdgeInsets.only(
                   right: index == items.length - 1 ? 0 : cardSpacing,
                 ),
-                child: _HomePromotionRailCard(
-                  item: item,
-                  width: cardWidth,
-                  profileAvatarRadius: profileAvatarRadius,
-                  enableHover: enableHover,
-                  onTap: onItemTap == null ? null : () => onItemTap!(item),
-                  subtitle: subtitleBuilder?.call(context, item),
-                  placeholderIcon: placeholderIconBuilder.call(item.entityType),
-                  profileFallbackLabel: profileFallbackLabel,
-                ),
+                child: institutions
+                    ? SizedBox(
+                        width: cardWidth,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(height: height, child: tile),
+                            SizedBox(
+                              height: actionsHeight,
+                              child: HomeInstitutionActions(
+                                key: ValueKey(item.id),
+                                item: item,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : tile,
               );
 
               if (animation == null) {

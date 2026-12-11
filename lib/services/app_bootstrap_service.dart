@@ -13,6 +13,7 @@ import '../providers/collectibles_provider.dart';
 import '../providers/collab_provider.dart';
 import '../providers/events_provider.dart';
 import '../providers/exhibitions_provider.dart';
+import '../providers/home_following_provider.dart';
 import '../providers/institution_provider.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/notification_provider.dart';
@@ -53,6 +54,7 @@ class AppBootstrapService {
     final web3Provider = context.read<Web3Provider>();
     final cacheProvider = context.read<CacheProvider>();
     final savedItemsProvider = context.read<SavedItemsProvider>();
+    final homeFollowingProvider = context.read<HomeFollowingProvider>();
     final collectiblesProvider = context.read<CollectiblesProvider>();
     final eventsProvider = context.read<EventsProvider>();
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
@@ -91,6 +93,7 @@ class AppBootstrapService {
     final shouldLoadCommunity = AppConfig.enableUserProfiles;
 
     final p0 = <Future<void>>[
+      _runTask('home_following', homeFollowingProvider.initialize),
       _runTask('app_mode_refresh', appModeProvider.refreshMode),
       _runTask('cache', cacheProvider.initialize),
       _runTask('saved_items', savedItemsProvider.initialize),
