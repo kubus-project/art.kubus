@@ -120,6 +120,99 @@ budget. The regroup gate separates topology changes from visual-only LOD changes
 and uses hysteresis to absorb camera jitter. Equivalent data, cover completion or
 return navigation must not restart an unrelated entrance animation.
 
+### Programme flags
+
+The settled viewport's public venue read (`/api/public-map/venues`) shows an
+institution's events and exhibitions as flags on its own marker, not as markers of their
+own. A flag means "happening now", in the device's local time:
+`public_programme_flags.dart` counts an exhibition from the start of its first local day
+(`startsOn`) to the end of its last (`endsOn`), and an event from the start of the local
+day it begins on until its end (`endsAt`, else its start plus three hours). A programme
+that has not started, is over, or says no start at all (an end alone) gives no flag. An
+exhibition that carries no official dates (instants only) is timed by the local days its
+instants fall on, the same way.
+Only items whose `scheduleStatus` is `scheduled` or `published` count (an allowlist;
+cancelled, withdrawn, postponed, draft, archived, unknown and missing statuses do not).
+One small flag in the exhibition colour when there is an exhibition, one in the event
+colour when there is an event, exhibition first, drawn by `ArtMarkerCubeIconRenderer` as
+a pole and a flat slanted pennant above the badge (the exhibition pennant is
+swallow-tailed, the event pennant cut straight, so the type is not told by colour alone;
+no gradient or shadow; the image gains transparent headroom on top, the body keeps its
+place). The flag state is part of every badge icon id and of the renderer's cache key,
+so a venue that gains or loses programme redraws and no stale icon is reused; the sync
+engine rebuilds every feature from the marker list on each pass and writes the source
+when the payload (which carries the icon id) differs, so a flag-only change re-renders
+the marker. The flags reach the badge in `ArtMarker.programmeFlags`, a field that
+`ArtMarker.fromMap`/`toMap` never read or write (a payload cannot claim a programme
+through its metadata), set by `ProgrammeFlagDecorator` in the screen's visible-marker
+computation; the loaded marker list is not touched, so a viewport refresh can never lose
+or double a flag, and no marker, source or renderer is added. The marker stays at the
+true venue coordinates; selection, the programme control (whose accessible name says "On
+now: ..." with the counts of what the flags stand for, else what the programme holds)
+and `handleProgrammeTap` are unchanged. The far dot stays plain. Events and exhibitions
+that are not at an institution are ordinary event and exhibition markers; a creator's own
+event or exhibition marker whose `subjectId` is a programme item currently counted at a
+held venue is left off the map by `ProgrammeFlagDecorator` (`institutionProgrammeIds`),
+so that programme shows only as the flag. It is left off only while the institution
+marker that carries the flag is in the list the map draws (after the user's filters),
+and never when it is the selected or deep-linked marker (`keepIds`). The colours are
+coral and violet (`KubusColorRoles.exhibition`, #673ab7 light and #b39ddb dark, kept
+apart from the street-art amber and the achievement gold).
+
+While the map is hidden (another tab or route over it, or the app in the background:
+`_pollingEnabled` false; only the `resumed` lifecycle state counts as foreground, so a
+hidden browser tab stops it too) the programme work stands still in both map screens:
+`PublicProgrammeViewportLoader.suspend()` cancels the waiting idle, any retry and the
+measuring of the viewport, drops a read on the wire (the page already being fetched
+still completes, its result is ignored) and forgets what was read, and
+`ProgrammeFlagsTracker.suspend()` stops its clock and failure timers and reports nothing,
+so no hidden redraw happens. When the map is visible again the tracker recomputes from the
+venues it holds and the screen reads the current viewport once.
+
+How the read is made cheap and the flags kept true:
+
+- Camera idles are debounced (`PublicProgrammeViewportLoader.scheduleLoad`, 400 ms after
+  the last idle); a burst is one request. Programmatic moves are not skipped, because a
+  search or deep link lands somewhere new and needs its flags. A request that a newer
+  one has replaced is dropped before it is sent, and a paged fetch stops between pages
+  (`ProgrammeReadControl.isSuperseded`, bound to the request, not to its area).
+- The read covers the viewport plus 35 percent on each side (held to the route's 20 x 30
+  degree limit, with a hair to spare so rounding can never put the request over it, and
+  the service tolerates 1e-9 of it); a viewport inside the area of the last complete
+  read costs no request. A viewport wider than the route's limits is never sent and
+  never counted as read (`isPublicVenueBoundsReadable`, one test shared by the service
+  guard and the loader): the flags are cleared, as at world scale, and a view zoomed in
+  inside it is read like any other. A read that hit the page ceiling is never taken as
+  covering anything, but it is remembered for 60 seconds for its own area, so a pan
+  inside a very dense area is not read again on every settle. The nearby panel lists the
+  programme of the wider read area, not of the exact viewport (owner-visible, kept on
+  purpose: a pan inside the area refreshes nothing). The map screens rebuild for a
+  settled read only while the nearby panel is open.
+- A failed read is retried by the loader itself, with no camera move: after 15 seconds,
+  then 60 seconds, through the same debounced path and with the viewport as it is then.
+  Then it waits for the next idle. A new idle or load replaces a waiting retry and
+  starts the count again; a read that succeeds ends it. A failure does not push back an
+  idle that is already waiting: that one reads the newer view sooner than a retry would.
+  An error thrown by the receiver of a read (a rebuild) is logged, not taken as a failed
+  read.
+- `getPublicVenueProjectionsInBounds` follows the route's pages (200 each) up to five
+  pages (1000 venues). Hitting that ceiling is counted (`debugPublicVenueCeilingHits`)
+  and logged once in debug; venues beyond it get no flags in that viewport.
+- `ProgrammeFlagsTracker` recomputes the flags from the loaded venues, with no request,
+  at the next instant a programme starts or ends and at least every five minutes. Failed
+  reads keep the flags (a dropped connection must not blank the map) for one cycle of
+  five minutes counted from the first failure; later failures, the loader's retries
+  among them, neither restart nor shorten it, and a good read ends it. When it runs out
+  without a good read the flags are cleared and the screen reads the viewport again
+  (`onExpired`), so a connection that comes back within about a minute of that read needs no camera
+  move; after that a camera move or a resume reads again. The screens also
+  recompute when the app resumes from the background, where timers have not run, and
+  read again there when the last good read is older than five minutes.
+
+`assets/markers/` holds an older design export (pre-violet exhibition badge, no flagged
+variants). It is a reference only, nothing in `lib/` or `pubspec.yaml` reads it, and it
+does not show the current markers.
+
 ## Cover and media work
 
 `KubusMarkerCoverLoader` owns bounded downloads, resolved-URL/physical-size cache

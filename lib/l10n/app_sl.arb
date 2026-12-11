@@ -7540,6 +7540,26 @@
   },
   "studioNotionPractice": "Ustvarjanje",
   "institutionNotionProgramme": "Program",
+  "venueProgrammeExhibitionsCount": "{count, plural, one{{count} razstava} two{{count} razstavi} few{{count} razstave} other{{count} razstav}}",
+  "@venueProgrammeExhibitionsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "venueProgrammeEventsCount": "{count, plural, one{{count} dogodek} two{{count} dogodka} few{{count} dogodki} other{{count} dogodkov}}",
+  "@venueProgrammeEventsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "venueProgrammeOnNow": "Zdaj: {summary}",
+  "@venueProgrammeOnNow": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
   "dashboardNotionNumbers": "Številke",
   "dashboardNotionInfrastructure": "Infrastruktura",
   "dashboardNumbersCaption": "Števila iz dejavnosti na vašem javnem profilu art.kubus.",

@@ -130,6 +130,33 @@ void main() {
     expect(observed.url.queryParameters['limit'], '200');
   });
 
+  test('a span that is the limit up to rounding is read; a real excess is not',
+      () async {
+    var requests = 0;
+    BackendApiService().setHttpClient(MockClient((_) async {
+      requests += 1;
+      return http.Response(
+          jsonEncode({
+            'data': {'venues': []}
+          }),
+          200);
+    }));
+    // 20.000000000000004 degrees of latitude: the limit, as floating point
+    // computes it.
+    await BackendApiService().getPublicVenueProjectionsInBounds(
+      const GeoBounds(
+          south: -33.37, west: 0, north: -33.37 + 20.000000000000004, east: 30),
+    );
+    expect(requests, 1, reason: 'rounding alone must not skip the read');
+    await BackendApiService().getPublicVenueProjectionsInBounds(
+      const GeoBounds(south: 30, west: 0, north: 50.01, east: 30),
+    );
+    await BackendApiService().getPublicVenueProjectionsInBounds(
+      const GeoBounds(south: 30, west: 0, north: 50, east: 30.01),
+    );
+    expect(requests, 1, reason: 'a real excess is still world scale');
+  });
+
   test('viewport read surfaces temporary HTTP failures for caller retry',
       () async {
     BackendApiService().setHttpClient(MockClient((_) async =>
@@ -140,5 +167,155 @@ void main() {
       ),
       throwsA(isA<BackendApiRequestException>()),
     );
+  });
+
+  group('viewport venue read follows the pages', () {
+    const area = GeoBounds(south: 45.9, west: 14.3, north: 46.2, east: 14.7);
+
+    String uuid(int n) =>
+        '00000000-0000-4000-8000-${n.toRadixString(16).padLeft(12, '0')}';
+
+    List<Map<String, Object?>> venues(int from, int count) => [
+          for (var i = from; i < from + count; i++)
+            {
+              'markerId': uuid(i),
+              'institutionId': uuid(100000 + i),
+              'name': 'Venue $i',
+              'lat': 46.0,
+              'lng': 14.5,
+              'items': <Object?>[],
+            },
+        ];
+
+    test('a dense viewport is read page by page until it is exhausted',
+        () async {
+      final offsets = <String?>[];
+      BackendApiService().setHttpClient(MockClient((request) async {
+        final offset = int.parse(request.url.queryParameters['offset']!);
+        offsets.add(request.url.queryParameters['offset']);
+        expect(request.url.queryParameters['limit'], '200');
+        final last = offset >= 400;
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'venues': venues(offset, last ? 7 : 200),
+              'pagination': {
+                'limit': 200,
+                'offset': offset,
+                'hasMore': !last,
+                'nextOffset': last ? null : offset + 200,
+              },
+            },
+          }),
+          200,
+        );
+      }));
+      final result =
+          await BackendApiService().getPublicVenueProjectionsInBounds(area);
+      expect(offsets, ['0', '200', '400']);
+      expect(result, hasLength(407), reason: 'no venue is dropped');
+    });
+
+    test('the ceiling stops at five pages and is counted, not silent',
+        () async {
+      var requests = 0;
+      BackendApiService().setHttpClient(MockClient((request) async {
+        requests += 1;
+        final offset = int.parse(request.url.queryParameters['offset']!);
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'venues': venues(offset, 200),
+              'pagination': {
+                'limit': 200,
+                'offset': offset,
+                'hasMore': true,
+                'nextOffset': offset + 200,
+              },
+            },
+          }),
+          200,
+        );
+      }));
+      final before = BackendApiService().debugPublicVenueCeilingHits;
+      var truncated = 0;
+      final result =
+          await BackendApiService().getPublicVenueProjectionsInBounds(
+        area,
+        onTruncated: () => truncated += 1,
+      );
+      expect(requests, BackendApiService.publicVenueMaxPages);
+      expect(result, hasLength(1000));
+      expect(BackendApiService().debugPublicVenueCeilingHits, before + 1);
+      expect(truncated, 1, reason: 'the caller is told the read stopped short');
+    });
+
+    test('a read that ends by itself is not reported as truncated', () async {
+      BackendApiService().setHttpClient(MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'venues': venues(0, 3),
+              'pagination': {'hasMore': false, 'nextOffset': null},
+            },
+          }),
+          200,
+        );
+      }));
+      var truncated = 0;
+      final result =
+          await BackendApiService().getPublicVenueProjectionsInBounds(
+        area,
+        onTruncated: () => truncated += 1,
+      );
+      expect(result, hasLength(3));
+      expect(truncated, 0);
+    });
+
+    test('a superseded viewport stops asking for further pages', () async {
+      var requests = 0;
+      BackendApiService().setHttpClient(MockClient((request) async {
+        requests += 1;
+        final offset = int.parse(request.url.queryParameters['offset']!);
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'venues': venues(offset, 200),
+              'pagination': {
+                'limit': 200,
+                'offset': offset,
+                'hasMore': true,
+                'nextOffset': offset + 200,
+              },
+            },
+          }),
+          200,
+        );
+      }));
+      await BackendApiService().getPublicVenueProjectionsInBounds(
+        area,
+        isSuperseded: () => requests >= 2,
+      );
+      expect(requests, 2);
+    });
+
+    test('a response without pagination pages only while a page is full',
+        () async {
+      var requests = 0;
+      BackendApiService().setHttpClient(MockClient((request) async {
+        requests += 1;
+        final offset = int.parse(request.url.queryParameters['offset']!);
+        return http.Response(
+          jsonEncode({
+            'data': {'venues': venues(offset, offset == 0 ? 200 : 3)},
+          }),
+          200,
+        );
+      }));
+      final result =
+          await BackendApiService().getPublicVenueProjectionsInBounds(area);
+      expect(requests, 2);
+      expect(result, hasLength(203));
+    });
   });
 }

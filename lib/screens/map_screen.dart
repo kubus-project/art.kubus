@@ -114,6 +114,8 @@ import '../features/map/session/kubus_map_session_memory.dart';
 import '../features/map/shared/map_marker_lod.dart';
 import '../features/map/shared/map_marker_regroup_gate.dart';
 import '../features/map/nearby/nearby_art_controller.dart';
+import '../features/map/nearby/public_programme_flag_tracker.dart';
+import '../features/map/nearby/public_programme_flags.dart';
 import '../features/map/nearby/public_programme_viewport_loader.dart';
 import '../features/map/tutorial/map_tutorial_coordinator.dart';
 import 'events/event_detail_screen.dart';
@@ -243,6 +245,17 @@ class _MapScreenState extends State<MapScreen>
   late final MarkerVisualSyncCoordinator _markerVisualSyncCoordinator;
   late final NearbyArtController _nearbyArtController;
   List<PublicVenueProjection> _programmeVenues = const [];
+  // What each venue's programme looks like on its institution marker (see
+  // public_programme_flags.dart). Applied to the loaded markers only inside
+  // the visible-marker computation; the loaded marker list itself is not
+  // touched, so a viewport refresh can never lose or duplicate a flag.
+  Map<String, ProgrammeFlags> _programmeFlags =
+      const <String, ProgrammeFlags>{};
+  final ProgrammeFlagDecorator _programmeFlagDecorator =
+      ProgrammeFlagDecorator();
+  // Recomputes the flags from the loaded venues as the clock passes the start
+  // or end of a programme, and decides what a failed read does to them.
+  late final ProgrammeFlagsTracker _programmeFlagsTracker;
   late final PublicProgrammeViewportLoader _programmeViewportLoader;
   late final MapMarkerLinkedSubjectCoordinator _linkedSubjectCoordinator;
   late final MapUiStateCoordinator _mapUiStateCoordinator;
@@ -687,13 +700,29 @@ class _MapScreenState extends State<MapScreen>
   @override
   void initState() {
     super.initState();
+    _programmeFlagsTracker = ProgrammeFlagsTracker(
+      includeEvents: () => AppConfig.isFeatureEnabled('events'),
+      includeExhibitions: () => AppConfig.isFeatureEnabled('exhibitions'),
+      onChanged: _applyProgrammeFlags,
+      // The failed reads have run out and the flags are gone: read again
+      // without waiting for the camera to move.
+      onExpired: _scheduleProgrammeVenueLoad,
+      now: () => debugProgrammeClockForTest?.call() ?? DateTime.now(),
+    );
     _programmeViewportLoader = PublicProgrammeViewportLoader(
-      fetch: BackendApiService().getPublicVenueProjectionsInBounds,
-      onLoading: () => _safeSetState(() => _programmeVenues = const []),
-      onLoaded: (venues) => _safeSetState(() => _programmeVenues = venues),
-      onFailure: (error) => AppConfig.debugPrint(
-        'MapScreen: nearby programme read failed: $error',
-      ),
+      fetch: (bounds, read) =>
+          (debugProgrammeFetchForTest ?? _fetchProgrammeVenues)(bounds, read),
+      onLoading: () => _setProgrammeVenues(const []),
+      onLoaded: (venues) {
+        _setProgrammeVenues(venues);
+        _programmeFlagsTracker.update(venues);
+      },
+      onFailure: (error) {
+        AppConfig.debugPrint(
+          'MapScreen: nearby programme read failed: $error',
+        );
+        _programmeFlagsTracker.recordFailure();
+      },
     );
     final fallbackService = PublicFallbackService();
     _lastObservedIpfsFallbackMode = fallbackService.isIpfsFallbackMode;
@@ -1790,8 +1819,10 @@ class _MapScreenState extends State<MapScreen>
     if (_pollingEnabled) {
       _setMapViewMounted(true);
       _resumePolling();
+      _resumeProgramme();
     } else {
       _pausePolling();
+      _suspendProgramme();
       // Web: avoid tearing down/recreating the platform view during brief
       // tab/route visibility transitions. Frequent remove/create cycles can
       // trigger avoidable WebGL context loss bursts in Firefox.
@@ -2241,6 +2272,8 @@ class _MapScreenState extends State<MapScreen>
 
   @override
   void dispose() {
+    _programmeViewportLoader.dispose();
+    _programmeFlagsTracker.dispose();
     PublicFallbackService().removeListener(_handlePublicFallbackModeChanged);
     PublicEntryNavigation.instance.release(_publicMarkerUrlClaim);
     _publicMarkerUrlClaim = null;
@@ -2373,9 +2406,13 @@ class _MapScreenState extends State<MapScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _lastLifecycleState = state;
-    _isAppForeground = state != AppLifecycleState.paused &&
-        state != AppLifecycleState.inactive;
+    // Only `resumed` is foreground: on the web a hidden browser tab reports
+    // `hidden`, which must stop the polling as `paused` and `inactive` do.
+    _isAppForeground = state == AppLifecycleState.resumed;
     _handleActiveStateChanged();
+    // Timers do not run while the app is suspended: what the clock did to the
+    // programme flags in the meantime is applied now.
+    if (state == AppLifecycleState.resumed) _refreshProgrammeAfterResume();
     super.didChangeAppLifecycleState(state);
   }
 
@@ -3055,6 +3092,8 @@ class _MapScreenState extends State<MapScreen>
   }
 
   Future<GeoBounds?> _getVisibleGeoBounds() async {
+    final override = debugVisibleBoundsForTest;
+    if (override != null) return override;
     final controller = _mapController;
     if (controller == null) return null;
     try {
@@ -3826,8 +3865,8 @@ class _MapScreenState extends State<MapScreen>
     _timer?.cancel();
     _perf.timerStopped('location_timer');
     // Only start when app is in foreground
-    if (_lastLifecycleState == AppLifecycleState.paused ||
-        _lastLifecycleState == AppLifecycleState.inactive) {
+    if (_lastLifecycleState != null &&
+        _lastLifecycleState != AppLifecycleState.resumed) {
       return;
     }
     if (!_pollingEnabled) return;
@@ -4718,7 +4757,13 @@ class _MapScreenState extends State<MapScreen>
   }
 
   void _handleCameraIdle() {
-    if (!mounted || _mapController == null) return;
+    if (!mounted) return;
+    // The settled viewport's programme is read whether or not the nearby panel
+    // is open: it also decides the flags on the institution markers. This
+    // comes first because it needs no platform view: it measures the viewport
+    // itself once its wait is over.
+    _scheduleProgrammeVenueLoad();
+    if (_mapController == null) return;
     final wasProgrammatic = _kubusMapController.programmaticCameraMove;
     if (wasProgrammatic) _mapEngagement.resetBaseline();
     // The move handler throttles `_lastZoom`, so the final frame of a fast move
@@ -4741,10 +4786,6 @@ class _MapScreenState extends State<MapScreen>
     _cameraIsMoving = _kubusMapController.cameraIsMoving;
 
     _queueMarkerRefresh(fromGesture: !wasProgrammatic);
-    if (_mapUiStateCoordinator.value.contextSurface ==
-        MapContextSurface.nearby) {
-      unawaited(_loadProgrammeVenuesForViewport());
-    }
     if (_styleInitialized) {
       _queueMarkerVisualRefreshForZoom(_lastZoom);
       // Close-level covers are chosen from what the settled viewport holds,
@@ -4771,10 +4812,146 @@ class _MapScreenState extends State<MapScreen>
     _safeSetState(() {});
   }
 
+  /// The programme flags changed (a read, the clock, or a failure): redraw the
+  /// institution markers. Replaces the previous flags wholesale: a venue that
+  /// left the read, or lost its programme, loses its flags.
+  void _applyProgrammeFlags(Map<String, ProgrammeFlags> flags) {
+    if (!mounted) return;
+    _programmeFlags = flags;
+    _applyVisibleMarkers();
+    unawaited(
+      _syncMapMarkersSafe(themeProvider: context.read<ThemeProvider>()),
+    );
+  }
+
+  @visibleForTesting
+  void debugApplyProgrammeVenuesForTest(List<PublicVenueProjection> venues) =>
+      _programmeFlagsTracker.update(venues);
+
+  @visibleForTesting
+  void debugRecordProgrammeFailureForTest() =>
+      _programmeFlagsTracker.recordFailure();
+
+  @visibleForTesting
+  Map<String, String> get debugMarkerFlagKeysForTest => <String, String>{
+        for (final rendered in _kubusMapController.buildRenderedMarkers())
+          rendered.marker.id: rendered.marker.programmeFlags.key,
+      };
+
+  Future<List<PublicVenueProjection>> _fetchProgrammeVenues(
+    GeoBounds bounds,
+    ProgrammeReadControl read,
+  ) =>
+      BackendApiService().getPublicVenueProjectionsInBounds(
+        bounds,
+        isSuperseded: () => read.isSuperseded,
+        onTruncated: read.markTruncated,
+      );
+
+  /// Holds the venues of the last read. Only the nearby panel shows them, so
+  /// the screen is rebuilt for them only while that panel is up; a panel that
+  /// opens later reads what is held.
+  void _setProgrammeVenues(List<PublicVenueProjection> venues) {
+    if (_programmeVenues.isEmpty && venues.isEmpty) return;
+    if (_mapUiStateCoordinator.value.contextSurface ==
+        MapContextSurface.nearby) {
+      _programmeVenuesRebuilds += 1;
+      _safeSetState(() => _programmeVenues = venues);
+    } else {
+      _programmeVenues = venues;
+    }
+  }
+
+  int _programmeVenuesRebuilds = 0;
+
+  /// How often a programme read rebuilt the screen. For tests.
+  @visibleForTesting
+  int get debugProgrammeVenuesRebuildsForTest => _programmeVenuesRebuilds;
+
+  /// Opens the nearby panel as a user would. For tests.
+  @visibleForTesting
+  void debugOpenNearbyPanelForTest() {
+    _mapUiStateCoordinator.openSurface(
+      MapContextSurface.nearby,
+      intent: MapSurfaceTransitionIntent.suspendCurrent,
+    );
+  }
+
+  /// A venue read to use in place of the backend's, for tests.
+  @visibleForTesting
+  Future<List<PublicVenueProjection>> Function(
+    GeoBounds bounds,
+    ProgrammeReadControl read,
+  )? debugProgrammeFetchForTest;
+
+  /// The clock the programme flags read, in place of the real one, for tests.
+  @visibleForTesting
+  DateTime Function()? debugProgrammeClockForTest;
+
+  /// A viewport to report in place of the platform map's, for tests.
+  @visibleForTesting
+  GeoBounds? debugVisibleBoundsForTest;
+
+  @visibleForTesting
+  void debugHandleCameraIdleForTest() => _handleCameraIdle();
+
+  @visibleForTesting
+  void debugHandleLifecycleForTest(AppLifecycleState state) =>
+      didChangeAppLifecycleState(state);
+
+  @visibleForTesting
+  List<PublicVenueProjection> get debugProgrammeVenuesForTest =>
+      _programmeVenues;
+
+  /// Back in the foreground: apply what the clock did meanwhile, and when the
+  /// last read is older than the tracker's interval read again, as the area it
+  /// covered may have a programme it did not have.
+  void _refreshProgrammeAfterResume() {
+    _programmeFlagsTracker.refresh();
+    if (!_programmeFlagsTracker.isStale) return;
+    _programmeViewportLoader.invalidate();
+    _scheduleProgrammeVenueLoad();
+  }
+
+  /// The map is hidden (another tab or route on top, or the app in the
+  /// background): the programme read waits and the flags stand still. Nothing
+  /// is scheduled, sent, retried or redrawn until the map is visible again.
+  void _suspendProgramme() {
+    _programmeViewportLoader.suspend();
+    _programmeFlagsTracker.suspend();
+  }
+
+  /// The map is visible again: the flags are recomputed from the venues held
+  /// and the viewport is read once.
+  void _resumeProgramme() {
+    if (!_programmeViewportLoader.resume()) return;
+    _programmeFlagsTracker.resume();
+    _scheduleProgrammeVenueLoad();
+  }
+
   Future<void> _loadProgrammeVenuesForViewport() async {
+    if (!_pollingEnabled) {
+      _suspendProgramme();
+      return;
+    }
     final bounds = await _getVisibleGeoBounds();
     if (!mounted || bounds == null) return;
     await _programmeViewportLoader.load(bounds);
+  }
+
+  /// Camera idles come in bursts (a fling, a zoom, a recentre), so the
+  /// programme read waits for the camera to have been still for a moment.
+  /// Programmatic moves are not skipped: a search, a deep link or the first
+  /// recentre lands somewhere new and its institutions need their flags.
+  void _scheduleProgrammeVenueLoad() {
+    if (!_pollingEnabled) {
+      _suspendProgramme();
+      return;
+    }
+    _programmeViewportLoader.scheduleLoad(() async {
+      if (!mounted) return null;
+      return _getVisibleGeoBounds();
+    });
   }
 
   int _clusterGridLevelForZoom(double zoom) =>
@@ -6845,7 +7022,7 @@ class _MapScreenState extends State<MapScreen>
       for (final marker in _artMarkers)
         if (marker.id.startsWith(kSearchTemporaryMarkerPrefix)) marker.id,
     };
-    return filterVisibleMapMarkers(
+    final visible = filterVisibleMapMarkers(
       markers: _artMarkers,
       context: KubusMapFilterContext(
         state: _filterState,
@@ -6862,6 +7039,14 @@ class _MapScreenState extends State<MapScreen>
           defaultMarkerIsArCapable(marker) ||
           (artworkFor(marker)?.arEnabled ?? false),
       alwaysIncludeMarkerIds: pinnedIds.isEmpty ? null : pinnedIds,
+    );
+    // Flags are applied after the filters: a programme marker is left out only
+    // when the institution marker that carries its flag is itself drawn.
+    return _programmeFlagDecorator.apply(
+      visible,
+      _programmeFlags,
+      institutionProgrammeIds: _programmeFlagsTracker.institutionProgrammeIds,
+      keepIds: pinnedIds,
     );
   }
 
@@ -6894,6 +7079,12 @@ class _MapScreenState extends State<MapScreen>
     }
 
     unawaited(_loadArtMarkers(force: true));
+  }
+
+  @visibleForTesting
+  void debugSetFilterStateForTest(KubusMapFilterState next) {
+    _safeSetState(() => _filterState = next);
+    _applyVisibleMarkers();
   }
 
   @visibleForTesting

@@ -89,6 +89,10 @@ class KubusColors {
   static const Color accentTealLight = Color(0xFF00897B);
   static const Color achievementGoldDark = Color(0xFFFFD700);
   static const Color achievementGoldLight = Color(0xFFFFC107);
+  // Exhibitions are violet (owner, 2026-12-11): the former gold sat too close
+  // to the street-art amber. Achievements keep achievementGold.
+  static const Color exhibitionDark = Color(0xFFB39DDB);
+  static const Color exhibitionLight = Color(0xFF673AB7);
   static const Color accentBlue = Color(0xFF2979FF);
 
   // --- Semantic Colors ---

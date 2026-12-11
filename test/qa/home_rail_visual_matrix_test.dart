@@ -126,7 +126,7 @@ Color _accent(PromotionEntityType type, KubusColorRoles roles) {
     case PromotionEntityType.event:
       return roles.statCoral;
     case PromotionEntityType.exhibition:
-      return roles.achievementGold;
+      return roles.exhibition;
   }
 }
 

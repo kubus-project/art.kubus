@@ -188,7 +188,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
       SavedItemType.artwork => AppColorUtils.tealAccent,
       SavedItemType.event => AppColorUtils.blueAccent,
       SavedItemType.collection => AppColorUtils.orangeAccent,
-      SavedItemType.exhibition => AppColorUtils.amberAccent,
+      SavedItemType.exhibition => KubusColorRoles.of(context).exhibition,
       SavedItemType.communityPost => AppColorUtils.cyanAccent,
       SavedItemType.artist => AppColorUtils.pinkAccent,
       SavedItemType.institution => AppColorUtils.blueAccent,
@@ -637,7 +637,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
         l10n: l10n,
         itemTypeLabel: l10n.savedItemsExhibitionLabel,
         icon: AppColorUtils.exhibitionIcon,
-        accent: AppColorUtils.amberAccent,
+        accent: KubusColorRoles.of(context).exhibition,
       );
     }
 
@@ -653,7 +653,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
             exhibition: exhibitionsProvider.exhibitions
                 .where((exhibition) => exhibition.id == record.id)
                 .firstOrNull,
-            accent: AppColorUtils.amberAccent,
+            accent: KubusColorRoles.of(context).exhibition,
             onTap: () {
               final exhibition = exhibitionsProvider.exhibitions
                   .where((exhibition) => exhibition.id == record.id)
