@@ -48,7 +48,6 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
   Widget _buildGroupSearchField(CommunityHubProvider hub) {
     final l10n = AppLocalizations.of(context)!;
     final query = hub.currentGroupSearchQuery;
-    final scheme = Theme.of(context).colorScheme;
 
     if (_groupSearchController.text != query) {
       _groupSearchController.value = TextEditingValue(
@@ -60,10 +59,12 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     return TextField(
       controller: _groupSearchController,
       onChanged: _onGroupSearchChanged,
-      style: KubusTypography.inter(
-        color: scheme.onSurface,
-      ),
-      decoration: InputDecoration(
+      style: kubusFlatFieldTextStyle(context),
+      // The family's flat field, the same as the Feed's search: square, one
+      // ink edge, no fill.
+      decoration: kubusFlatFieldDecoration(
+        context,
+        hintText: l10n.communityGroupsSearchHint,
         prefixIcon: const Icon(Icons.search),
         suffixIcon: query.isNotEmpty
             ? IconButton(
@@ -75,31 +76,6 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                 icon: const Icon(Icons.clear),
               )
             : null,
-        hintText: l10n.communityGroupsSearchHint,
-        hintStyle: KubusTypography.inter(
-          color: scheme.onSurface.withValues(alpha: 0.56),
-        ),
-        // A plain field with a square underline: no fill, no radius.
-        filled: false,
-        border: UnderlineInputBorder(
-          borderSide: BorderSide(
-            color: scheme.onSurface.withValues(alpha: 0.4),
-            width: KubusSizes.hairline,
-          ),
-        ),
-        enabledBorder: UnderlineInputBorder(
-          borderSide: BorderSide(
-            color: scheme.onSurface.withValues(alpha: 0.4),
-            width: KubusSizes.hairline,
-          ),
-        ),
-        focusedBorder: UnderlineInputBorder(
-          borderSide: BorderSide(color: scheme.primary, width: 2),
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: KubusSpacing.md,
-          vertical: 0,
-        ),
       ),
     );
   }
@@ -151,10 +127,12 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
   Widget _buildArtTab() {
     final query = _communitySearchQuery.toLowerCase();
     return CommunityArtDiscoveryFeed(
+      // The Feed's own gutter, so Art lines up with the head and the other
+      // sections.
       padding: EdgeInsets.fromLTRB(
-        KubusSpacing.lg + _feedColumnExtraInset,
+        _feedHorizontalInset,
         KubusSpacing.lg,
-        KubusSpacing.lg + _feedColumnExtraInset,
+        _feedHorizontalInset,
         KubusSpacing.lg + KubusLayout.mainBottomNavBarHeight,
       ),
       flat: true,
@@ -216,6 +194,9 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     final roles = KubusColorRoles.of(context);
     final l10n = AppLocalizations.of(context)!;
     final media = communityPostMediaUrls(post);
+    // The post's kind in the reader's language; none for a plain post or an
+    // unknown id. Joined like the flat post's lines.
+    final categoryLabel = communityPostCategoryLabel(l10n, post.category);
     final muted = KubusTypography.textTheme.labelSmall?.copyWith(
       color: roles.foregroundMuted,
     );
@@ -239,6 +220,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
               avatarRadius: 22,
               allowFabricatedFallback: true,
               fetchMissingAvatar: false,
+              // Avatars are squares (contract 12).
+              cornerRadiusFactor: 0,
               onTap: () =>
                   openProfileIdentity(context, post.authorIdentityData),
               titleStyle: KubusTypography.textTheme.titleSmall?.copyWith(
@@ -248,7 +231,11 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
               subtitleStyle: muted,
             ),
             subtitle: Text(
-              '${_getTimeAgo(post.timestamp)} - ${post.category}',
+              [
+                _getTimeAgo(post.timestamp),
+                if (categoryLabel != null) categoryLabel,
+              ].join(' \u00b7 '),
+              key: const ValueKey<String>('art_post_subtitle'),
               style: muted,
             ),
             trailing: IconButton(
@@ -302,7 +289,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                             ? l10n.commonDistanceKmAway(
                                 post.distanceKm!.toStringAsFixed(1))
                             : null,
-                      ].whereType<String>().join(' - '),
+                      ].whereType<String>().join(' \u00b7 '),
                       style: muted,
                     ),
                   ),
@@ -452,8 +439,6 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       post.id,
       () => TextEditingController(),
     );
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
 
     Future<void> submitInlineComment() async {
       final text = controller.text.trim();
@@ -505,135 +490,132 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       }
     }
 
+    // The comments open inside a flat post, so they are drawn like it: plain
+    // rows on the ground, square avatars, no glass, box, radius or rule, and
+    // every control a 48 px target.
+    final roles = KubusColorRoles.of(context);
+    TextStyle lineStyle(Color color, {FontWeight weight = FontWeight.w400}) =>
+        KubusTypography.content(
+          fontSize: 15,
+          fontWeight: weight,
+          height: 1.4,
+          color: color,
+        );
+    final squareShape = WidgetStatePropertyAll<OutlinedBorder>(
+      const RoundedRectangleBorder(),
+    );
+
     Widget buildComment(Comment comment, {required int depth}) {
       final isReply = depth > 0;
-      final leftInset = (depth * 22.0).clamp(0.0, 44.0);
+      final leftInset = (depth * 21.0).clamp(0.0, 42.0);
       return Padding(
+        key: ValueKey<String>('inline_comment_${comment.id}'),
         padding: EdgeInsets.only(left: leftInset, bottom: KubusSpacing.sm),
-        child: LiquidGlassCard(
-          margin: EdgeInsets.zero,
-          padding: const EdgeInsets.all(KubusSpacing.sm),
-          borderRadius: BorderRadius.circular(KubusRadius.md),
-          backgroundColor:
-              scheme.surface.withValues(alpha: isReply ? 0.08 : 0.12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ProfileIdentitySummary(
-                      identity: comment.authorIdentityData,
-                      avatarRadius: isReply ? 12 : 14,
-                      allowFabricatedFallback: true,
-                      fetchMissingAvatar: false,
-                      onTap: () => openProfileIdentity(
-                        context,
-                        comment.authorIdentityData,
-                      ),
-                      titleStyle: KubusTextStyles.actionTileTitle.copyWith(
-                        fontSize: isReply ? 12 : 13,
-                        color: scheme.onSurface,
-                      ),
-                      subtitleStyle: KubusTextStyles.sectionSubtitle.copyWith(
-                        fontSize: isReply ? 11 : 12,
-                        color: scheme.onSurface.withValues(alpha: 0.62),
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.xxs),
-                    Text(
-                      comment.content,
-                      style: KubusTextStyles.sectionSubtitle.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.82),
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.xs),
-                    Row(
-                      children: [
-                        Tooltip(
-                          message: comment.isLiked
-                              ? l10n.commentUnlikeTooltip
-                              : l10n.commentLikeTooltip,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(KubusRadius.sm),
-                            onTap: () async {
-                              try {
-                                await context
-                                    .read<CommunityInteractionsProvider>()
-                                    .toggleCommentLike(
-                                      postId: post.id,
-                                      comment: comment,
-                                    );
-                                if (mounted) _applyState(() {});
-                              } catch (_) {
-                                if (!mounted) return;
-                                ScaffoldMessenger.of(context).showKubusSnackBar(
-                                  SnackBar(
-                                    content: Text(l10n
-                                        .postDetailUpdateCommentLikeFailedToast),
-                                  ),
-                                );
-                              }
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: KubusSpacing.xs,
-                                vertical: KubusSpacing.xxs,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    comment.isLiked
-                                        ? Icons.favorite
-                                        : Icons.favorite_border,
-                                    size: 15,
-                                    color: comment.isLiked
-                                        ? KubusColorRoles.of(context).likeAction
-                                        : scheme.onSurface
-                                            .withValues(alpha: 0.56),
-                                  ),
-                                  const SizedBox(width: KubusSpacing.xs),
-                                  Text(
-                                    '${comment.likeCount}',
-                                    style:
-                                        KubusTextStyles.compactBadge.copyWith(
-                                      color: scheme.onSurface
-                                          .withValues(alpha: 0.66),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: KubusSpacing.sm),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: KubusSpacing.sm,
-                            ),
-                          ),
-                          onPressed: () {
-                            _applyState(() {
-                              _inlineReplyToCommentIds[post.id] = comment.id;
-                              controller.text = '@${comment.authorName} ';
-                              controller.selection = TextSelection.collapsed(
-                                offset: controller.text.length,
-                              );
-                            });
-                          },
-                          child: Text(l10n.commonReply),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ProfileIdentitySummary(
+              identity: comment.authorIdentityData,
+              avatarRadius: isReply ? 12 : 14,
+              allowFabricatedFallback: true,
+              fetchMissingAvatar: false,
+              // Avatars are squares (contract 12).
+              cornerRadiusFactor: 0,
+              onTap: () => openProfileIdentity(
+                context,
+                comment.authorIdentityData,
               ),
-            ],
-          ),
+              titleStyle: lineStyle(roles.foreground, weight: FontWeight.w800),
+              subtitleStyle: lineStyle(roles.foregroundMuted),
+            ),
+            const SizedBox(height: KubusSpacing.xxs),
+            Text(comment.content, style: lineStyle(roles.foreground)),
+            Row(
+              children: [
+                Tooltip(
+                  message: comment.isLiked
+                      ? l10n.commentUnlikeTooltip
+                      : l10n.commentLikeTooltip,
+                  child: InkWell(
+                    key: ValueKey<String>('inline_comment_like_${comment.id}'),
+                    focusColor: roles.focus.withValues(alpha: 0.16),
+                    onTap: () async {
+                      try {
+                        await context
+                            .read<CommunityInteractionsProvider>()
+                            .toggleCommentLike(
+                              postId: post.id,
+                              comment: comment,
+                            );
+                        if (mounted) _applyState(() {});
+                      } catch (_) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showKubusSnackBar(
+                          SnackBar(
+                            content: Text(
+                                l10n.postDetailUpdateCommentLikeFailedToast),
+                          ),
+                        );
+                      }
+                    },
+                    child: ConstrainedBox(
+                      constraints:
+                          const BoxConstraints(minWidth: 48, minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: KubusSpacing.sm),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 24,
+                              child: Icon(
+                                comment.isLiked
+                                    ? Icons.favorite
+                                    : Icons.favorite_border,
+                                size: 20,
+                                color: comment.isLiked
+                                    ? roles.likeAction
+                                    : roles.foreground,
+                              ),
+                            ),
+                            const SizedBox(width: KubusSpacing.xs),
+                            Text(
+                              '${comment.likeCount}',
+                              style: lineStyle(
+                                roles.foreground,
+                                weight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: roles.active,
+                    minimumSize: const Size(48, 48),
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: KubusSpacing.sm,
+                    ),
+                    textStyle: lineStyle(roles.active, weight: FontWeight.w700),
+                  ).copyWith(shape: squareShape),
+                  onPressed: () {
+                    _applyState(() {
+                      _inlineReplyToCommentIds[post.id] = comment.id;
+                      controller.text = '@${comment.authorName} ';
+                      controller.selection = TextSelection.collapsed(
+                        offset: controller.text.length,
+                      );
+                    });
+                  },
+                  child: Text(l10n.commonReply),
+                ),
+              ],
+            ),
+          ],
         ),
       );
     }
@@ -654,9 +636,11 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
         final replyTarget = _inlineReplyToCommentIds[post.id];
 
         return Column(
+          key: ValueKey<String>('inline_comments_${post.id}'),
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Divider(color: scheme.outline.withValues(alpha: 0.18)),
+            // Space, not a rule, sets the comments apart from the post.
+            const SizedBox(height: KubusSpacing.sm),
             if (loading && comments.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: KubusSpacing.md),
@@ -665,21 +649,14 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
             else if (error != null && comments.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
-                child: Text(
-                  error,
-                  style: KubusTextStyles.sectionSubtitle.copyWith(
-                    color: scheme.error,
-                  ),
-                ),
+                child: Text(error, style: lineStyle(roles.error)),
               )
             else if (comments.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
                 child: Text(
                   l10n.postDetailNoCommentsDescription,
-                  style: KubusTextStyles.sectionSubtitle.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.62),
-                  ),
+                  style: lineStyle(roles.foregroundMuted),
                 ),
               )
             else
@@ -691,20 +668,21 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                   Expanded(
                     child: Text(
                       l10n.communityReplyingToCommentLabel,
-                      style: KubusTextStyles.compactBadge.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.62),
-                      ),
+                      style: lineStyle(roles.foregroundMuted),
                     ),
                   ),
                   IconButton(
-                    visualDensity: VisualDensity.compact,
+                    tooltip: l10n.commonCancel,
+                    constraints:
+                        const BoxConstraints(minWidth: 48, minHeight: 48),
+                    style: ButtonStyle(shape: squareShape),
                     onPressed: () {
                       _applyState(() {
                         _inlineReplyToCommentIds.remove(post.id);
                         controller.clear();
                       });
                     },
-                    icon: const Icon(Icons.close, size: 18),
+                    icon: Icon(Icons.close, size: 20, color: roles.foreground),
                   ),
                 ],
               ),
@@ -719,29 +697,23 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                     maxLines: 3,
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => submitInlineComment(),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                    decoration: InputDecoration(
-                      isDense: true,
+                    style: kubusFlatFieldTextStyle(context),
+                    cursorColor: roles.focus,
+                    // The family's flat field, as the Feed's search.
+                    decoration: kubusFlatFieldDecoration(
+                      context,
                       hintText: l10n.postDetailWriteCommentHint,
-                      hintStyle: TextStyle(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.56),
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(KubusRadius.md),
-                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: KubusSpacing.sm),
-                KubusIconActionButton(
+                IconButton(
                   tooltip: l10n.commonSend,
                   onPressed: submitInlineComment,
-                  icon: Icons.send_rounded,
+                  constraints:
+                      const BoxConstraints(minWidth: 48, minHeight: 48),
+                  style: ButtonStyle(shape: squareShape),
+                  icon: Icon(Icons.send_rounded, color: roles.active),
                 ),
               ],
             ),

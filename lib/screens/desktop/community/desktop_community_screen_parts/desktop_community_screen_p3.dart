@@ -37,6 +37,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       commentsExpanded: commentsExpanded,
       mediaBeforeCaption: true,
       inlineComments: commentsExpanded ? _buildInlineComments(post) : null,
+      pinnedSurfaceName: _desktopPinnedSurfaceName,
     );
   }
 
@@ -1484,5 +1485,14 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
         );
       },
     );
+  }
+
+  /// The desktop section a post is pinned to, by the backend's surface id, in
+  /// this screen's own words ("Pinned: Discover"); null for an id without a
+  /// desktop section.
+  String? _desktopPinnedSurfaceName(String surfaceId) {
+    const pinSurfaces = <String>{'discover', 'following', 'art'};
+    if (!pinSurfaces.contains(surfaceId)) return null;
+    return _tabLabel(AppLocalizations.of(context)!, surfaceId);
   }
 }

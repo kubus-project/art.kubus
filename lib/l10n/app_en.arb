@@ -394,7 +394,7 @@
   },
   "communityPostPinnedOnSurface": "Pinned: {surface}",
   "@communityPostPinnedOnSurface": {
-    "description": "Note on a post pinned to one surface of the app.",
+    "description": "Note on a post pinned to one section of the Feed. {surface} is that section's name as the reader sees it (For you, Following, Art; on desktop Discover, Following, Art). Keep the colon form so the name needs no case.",
     "placeholders": {
       "surface": {}
     }
@@ -420,6 +420,30 @@
     "placeholders": {
       "place": {}
     }
+  },
+  "communityPostCategoryArtDrop": "Art drop",
+  "@communityPostCategoryArtDrop": {
+    "description": "The kind of a post that shares a new artwork, exhibition or collection (category art_drop), shown above the post."
+  },
+  "communityPostCategoryArDrop": "AR drop",
+  "@communityPostCategoryArDrop": {
+    "description": "The kind of a post that places an artwork in AR (category ar_drop), shown above the post."
+  },
+  "communityPostCategoryReview": "Review",
+  "@communityPostCategoryReview": {
+    "description": "The kind of a post that reviews something (category review), shown above the post."
+  },
+  "communityPostCategoryAnnouncement": "Announcement",
+  "@communityPostCategoryAnnouncement": {
+    "description": "The kind of a post that announces something (category announcement), shown above the post."
+  },
+  "communityPostCategorySuggestion": "Suggestion",
+  "@communityPostCategorySuggestion": {
+    "description": "The kind of a post that suggests something (category suggestion), shown above the post."
+  },
+  "communityPostCategoryPoll": "Poll",
+  "@communityPostCategoryPoll": {
+    "description": "The kind of a post that asks people to vote (category poll), shown above the post."
   },
   "commonGroup": "Group",
   "commonImage": "Image",

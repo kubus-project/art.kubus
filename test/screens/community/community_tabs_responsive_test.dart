@@ -34,6 +34,8 @@ import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:art_kubus/widgets/community/community_feed_header.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
+import 'package:art_kubus/widgets/search/kubus_search_bar.dart';
 import 'package:art_kubus/widgets/notifications/kubus_notifications_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -1082,6 +1084,239 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
 
+    testWidgets(
+        'comments open as plain rows: square avatars, no glass, rule or '
+        'radius, the family field, and every control a 48 px target',
+        (tester) async {
+      final now = DateTime.now().toUtc();
+      final backend = _FakeBackend([_photoPost()])
+        ..comments = <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'c-1',
+            'authorId': 'user-2',
+            'authorName': 'Bor Slikar',
+            'content': 'Lovely light.',
+            'createdAt':
+                now.subtract(const Duration(minutes: 30)).toIso8601String(),
+            'likes': 2,
+          },
+          <String, dynamic>{
+            'id': 'c-2',
+            'parentCommentId': 'c-1',
+            'authorId': 'user-1',
+            'authorName': 'Ana Umetnica',
+            'content': 'Thank you!',
+            'createdAt':
+                now.subtract(const Duration(minutes: 10)).toIso8601String(),
+          },
+        ];
+      final l10n = await openFeed(tester, backend: backend);
+      await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+      await tester.pump(const Duration(milliseconds: 300));
+      await _letFeedLoadUntil(
+          tester,
+          () => find
+              .byKey(const ValueKey<String>('inline_comment_c-2'))
+              .evaluate()
+              .isNotEmpty);
+      final comments =
+          find.byKey(const ValueKey<String>('inline_comments_post-1'));
+      expect(comments, findsOneWidget);
+      expect(find.text('Lovely light.'), findsOneWidget);
+      expect(find.text('Thank you!'), findsOneWidget);
+      Finder inComments(Finder f) => find.descendant(of: comments, matching: f);
+
+      // No glass, blur or rule.
+      expect(inComments(find.byType(LiquidGlassCard)), findsNothing);
+      expect(inComments(find.byType(BackdropFilter)), findsNothing);
+      expect(inComments(find.byType(Divider)), findsNothing);
+      // No rounded corner anywhere in the comments.
+      for (final box in tester
+          .widgetList<DecoratedBox>(inComments(find.byType(DecoratedBox)))) {
+        final d = box.decoration;
+        if (d is BoxDecoration) {
+          expect(d.borderRadius ?? BorderRadius.zero, BorderRadius.zero,
+              reason: '$d');
+        }
+      }
+      for (final clip
+          in tester.widgetList<ClipRRect>(inComments(find.byType(ClipRRect)))) {
+        expect(clip.borderRadius, BorderRadius.zero);
+      }
+      for (final ink
+          in tester.widgetList<InkWell>(inComments(find.byType(InkWell)))) {
+        expect(ink.borderRadius ?? BorderRadius.zero, BorderRadius.zero);
+      }
+      for (final material
+          in tester.widgetList<Material>(inComments(find.byType(Material)))) {
+        expect(material.borderRadius, isNull);
+        final shape = material.shape;
+        if (shape is RoundedRectangleBorder) {
+          expect(shape.borderRadius, BorderRadius.zero, reason: '$material');
+        } else {
+          expect(shape == null || shape is RoundedRectangleBorder, isTrue,
+              reason: 'a rounded shape: $shape');
+        }
+      }
+      // Square avatars, one per comment.
+      final avatars = inComments(find.byType(KubusIdentityAvatar));
+      expect(avatars, findsNWidgets(2));
+      for (var i = 0; i < 2; i++) {
+        _expectSquareAvatar(tester, avatars.at(i));
+      }
+      // The comment field is the family's flat field: square, one 2 px edge.
+      final field =
+          tester.widget<TextField>(inComments(find.byType(TextField)));
+      for (final border in <InputBorder?>[
+        field.decoration!.enabledBorder,
+        field.decoration!.focusedBorder,
+      ]) {
+        expect(border, isA<OutlineInputBorder>());
+        expect((border! as OutlineInputBorder).borderRadius, BorderRadius.zero);
+        expect(border.borderSide.width, 2);
+      }
+      expect(field.decoration!.filled, isFalse);
+      // Every control is at least 48 x 48.
+      void expectTarget(Finder f) {
+        expect(f, findsOneWidget);
+        final size = tester.getSize(f);
+        expect(size.width, greaterThanOrEqualTo(48), reason: '$f $size');
+        expect(size.height, greaterThanOrEqualTo(48), reason: '$f $size');
+      }
+
+      expectTarget(
+          find.byKey(const ValueKey<String>('inline_comment_like_c-1')));
+      expectTarget(
+          find.byKey(const ValueKey<String>('inline_comment_like_c-2')));
+      final replies =
+          inComments(find.widgetWithText(TextButton, l10n.commonReply));
+      expect(replies, findsNWidgets(2));
+      for (var i = 0; i < 2; i++) {
+        final size = tester.getSize(replies.at(i));
+        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(48));
+      }
+      expectTarget(inComments(find.byTooltip(l10n.commonSend)));
+      // Reply still addresses the comment, and its cancel is a 48 px target.
+      await tester.tap(replies.first);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(field.controller!.text, '@Bor Slikar ');
+      expect(find.text(l10n.communityReplyingToCommentLabel), findsOneWidget);
+      final cancel = inComments(find.byTooltip(l10n.commonCancel));
+      expectTarget(cancel);
+      await tester.tap(cancel);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(l10n.communityReplyingToCommentLabel), findsNothing);
+      expect(field.controller!.text, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'the Feed search and the group search are the same flat field: '
+        'square, one 2 px ink edge, no glass or blur; search speaks "Search"',
+        (tester) async {
+      final l10n = await openFeed(tester);
+      await tester.tap(find.byTooltip(l10n.commonSearch));
+      await tester.pump(const Duration(milliseconds: 300));
+      final head = find.byType(CommunityFeedHeader);
+      final bar =
+          find.descendant(of: head, matching: find.byType(KubusSearchBar));
+      expect(bar, findsOneWidget);
+      final searchBar = tester.widget<KubusSearchBar>(bar);
+      expect(searchBar.semanticsLabel, l10n.commonSearch,
+          reason: 'a screen reader says Search, not an id');
+      final style = searchBar.style!;
+      expect(style.flat, isTrue);
+      expect(style.borderRadius, BorderRadius.zero);
+      expect(style.borderWidth, 2);
+      expect(style.blurSigma, isNull);
+      final roles = KubusColorRoles.of(tester.element(bar));
+      expect(style.borderColor, roles.foreground);
+      expect(find.descendant(of: head, matching: find.byType(BackdropFilter)),
+          findsNothing);
+      expect(find.descendant(of: head, matching: find.byType(LiquidGlassPanel)),
+          findsNothing);
+      await tester.tap(find.byTooltip(l10n.commonClose));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // Groups: the same field.
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await _settleTabs(tester);
+      final groupField = tester.widget<TextField>(find.byType(TextField));
+      expect(groupField.decoration!.hintText, l10n.communityGroupsSearchHint);
+      final edge = groupField.decoration!.enabledBorder;
+      expect(edge, isA<OutlineInputBorder>(),
+          reason: 'not an underline: a rule inside content');
+      expect((edge! as OutlineInputBorder).borderRadius, BorderRadius.zero);
+      expect(edge.borderSide.width, style.borderWidth);
+      expect(edge.borderSide.color, style.borderColor);
+      expect(groupField.decoration!.filled, isFalse);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'an Art post in Slovene: square avatar, its kind as a word with " · ", '
+        'the place joined the same way, on the Feed\'s gutter', (tester) async {
+      final discovery = CommunityArtDiscoveryProvider();
+      final now = DateTime.now();
+      await discovery.refresh(ArtDiscoverySources(
+        artFeed: (lat, lng, radius, {int limit = 30}) async => const [],
+        publicPosts: ({int limit = 30}) async => [
+          CommunityPost(
+            id: 'post-art-sl',
+            authorIdentityData: ProfileIdentityData.fromCompactAuthor({
+              'displayName': 'Ana Umetnica',
+              'username': 'ana',
+              'walletAddress': 'w-ana',
+            }, fallbackLabel: 'x'),
+            content: 'Nova stenska slika.',
+            timestamp: now.subtract(const Duration(hours: 1)),
+            category: 'art_drop',
+            location: const CommunityLocation(
+                name: 'Cukrarna', lat: 46.05, lng: 14.51),
+            distanceKm: 1.2,
+          ),
+        ],
+        artworks: () async => const <Artwork>[],
+        exhibitions: (location, radius) async => const <Exhibition>[],
+        signals: () async => ArtDiscoverySignals.none,
+        selectedArea: () => null,
+        mapCenter: () => null,
+        deviceLocation: ({required bool prompt}) async => null,
+        savedLocation: () async => null,
+        saveLocation: (l) async {},
+        now: () => now,
+      ));
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 1500),
+        locale: const Locale('sl'),
+        backend: _FakeBackend(const []),
+        discovery: discovery,
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.text(l10n.communityArtTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await _settleTabs(tester);
+      expect(errors, isEmpty);
+      final subtitle = tester
+          .widget<Text>(find.byKey(const ValueKey<String>('art_post_subtitle')))
+          .data!;
+      expect(subtitle, endsWith(' · ${l10n.communityPostCategoryArtDrop}'));
+      expect(subtitle, isNot(contains('art_drop')));
+      expect(find.textContaining('Cukrarna · '), findsOneWidget);
+      final avatar = find.byType(KubusIdentityAvatar);
+      expect(avatar, findsOneWidget);
+      _expectSquareAvatar(tester, avatar);
+      // The Art column starts on the Feed's 21 px gutter, like the head.
+      expect(tester.getTopLeft(avatar).dx, 21);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
     testWidgets('the bell opens the notifications', (tester) async {
       final l10n = await openFeed(tester);
       // The sheet itself raises a layout assertion under the test harness
@@ -1187,6 +1422,29 @@ void main() {
       expect(link, findsOneWidget);
       expect(find.text(l10n.contributionJoin), findsOneWidget);
       expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
+      // "kubus" in "Join art.kubus" is bold italic (the family brand rule);
+      // the words and the spoken name are unchanged.
+      final label = tester
+          .widgetList<RichText>(
+              find.descendant(of: link, matching: find.byType(RichText)))
+          .singleWhere((r) => r.text.toPlainText() == l10n.contributionJoin);
+      TextStyle? brandStyle;
+      label.text.visitChildren((span) {
+        if (span is TextSpan && span.text == 'kubus') brandStyle = span.style;
+        return true;
+      });
+      expect(brandStyle?.fontWeight, FontWeight.w800);
+      expect(brandStyle?.fontStyle, FontStyle.italic);
+      expect(
+        find.ancestor(
+          of: link,
+          matching: find.byWidgetPredicate((w) =>
+              w is Semantics &&
+              w.properties.button == true &&
+              w.properties.label == l10n.contributionJoin),
+        ),
+        findsOneWidget,
+      );
       // Nothing under the Feed (head, entry, posts) is a rounded bordered
       // box, a gradient or a shadowed surface.
       for (final box in tester.widgetList<DecoratedBox>(
@@ -1257,7 +1515,7 @@ void main() {
           width == 900
               ? [
                   'desktop_community_screen_p2.dart:225',
-                  'desktop_community_screen_p3.dart:1294',
+                  'desktop_community_screen_p3.dart:1295',
                   'desktop_community_screen_p5.dart:1084',
                   'desktop_community_screen_p5.dart:868',
                 ]
@@ -1293,6 +1551,9 @@ class _FakeBackend {
   /// While true, the posts route answers 500 (the failed-load state).
   bool failPosts = false;
 
+  /// When set, the comments route of every post answers these.
+  List<Map<String, dynamic>>? comments;
+
   Future<http.Response> handle(http.Request request) async {
     if (request.method != 'GET') {
       writes.add('${request.method} ${request.url.path}');
@@ -1309,6 +1570,15 @@ class _FakeBackend {
       if (failPosts) return http.Response('{"success":false}', 500);
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': posts}),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    if (comments != null &&
+        RegExp(r'^/api/community/posts/[^/]+/comments$')
+            .hasMatch(request.url.path)) {
+      return http.Response(
+        jsonEncode(<String, dynamic>{'success': true, 'data': comments}),
         200,
         headers: const {'content-type': 'application/json'},
       );

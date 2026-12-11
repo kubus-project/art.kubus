@@ -547,7 +547,8 @@ class _FlatLink extends StatelessWidget {
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
     final style = TextButton.styleFrom(
-      foregroundColor: Theme.of(context).colorScheme.primary,
+      // The family's link colour, as the Feed's other links.
+      foregroundColor: roles.active,
       disabledForegroundColor: roles.foregroundMuted,
       minimumSize: const Size(48, 48),
       padding: const EdgeInsets.only(right: KubusSpacing.md),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_focus_ring.dart';
+import '../forms/kubus_form.dart' show kubusFlatFieldEdgeWidth;
 import '../glass_components.dart';
 import '../map/kubus_map_glass_surface.dart';
 
@@ -25,7 +26,48 @@ class KubusSearchBarStyle {
     required this.suffixIconConstraints,
     this.textStyle,
     this.hintStyle,
+    this.flat = false,
   });
+
+  /// The family field of the draft boards: square, no fill but the ground,
+  /// no blur, one 2 px ink edge that turns to the focus role while the field
+  /// has focus ([kubusFlatFieldDecoration] draws the same field for a plain
+  /// `TextField`).
+  factory KubusSearchBarStyle.flat(KubusColorRoles roles) =>
+      KubusSearchBarStyle(
+        borderRadius: BorderRadius.zero,
+        backgroundColor: roles.ground,
+        borderColor: roles.foreground,
+        focusedBorderColor: roles.focus,
+        borderWidth: kubusFlatFieldEdgeWidth,
+        focusedBorderWidth: kubusFlatFieldEdgeWidth,
+        blurSigma: null,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 13),
+        boxShadow: null,
+        focusedBoxShadow: null,
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: KubusHeaderMetrics.actionHitArea,
+          minHeight: KubusHeaderMetrics.actionHitArea,
+        ),
+        suffixIconConstraints: const BoxConstraints(
+          minWidth: KubusHeaderMetrics.actionHitArea,
+          minHeight: KubusHeaderMetrics.actionHitArea,
+        ),
+        textStyle: KubusTypography.content(
+          fontSize: 17,
+          height: 1.35,
+          color: roles.foreground,
+        ),
+        hintStyle: KubusTypography.content(
+          fontSize: 17,
+          height: 1.35,
+          color: roles.foregroundMuted,
+        ),
+        flat: true,
+      );
+
+  /// Draws the field on the ground with no glass panel or blur under it.
+  final bool flat;
 
   final BorderRadius borderRadius;
   final Color backgroundColor;
@@ -369,7 +411,9 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
     // the fill and the hairline share one box. A DecoratedBox around the field
     // would size to the field's intrinsic height and leave a second outline
     // offset from the first.
-    final Widget surface = widget.useMapGlassSurface
+    // The flat family field has no glass panel: the box below paints its
+    // ground fill and its one edge.
+    final Widget surface = widget.useMapGlassSurface || style.flat
         ? Align(alignment: Alignment.centerLeft, child: textField)
         : LiquidGlassPanel(
             padding: EdgeInsets.zero,
@@ -405,7 +449,9 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
             duration: widget.animationDuration,
             curve: widget.animationCurve,
             decoration: BoxDecoration(
-              color: widget.useMapGlassSurface ? style.backgroundColor : null,
+              color: widget.useMapGlassSurface || style.flat
+                  ? style.backgroundColor
+                  : null,
               borderRadius: style.borderRadius,
               boxShadow: _isFocused ? style.focusedBoxShadow : style.boxShadow,
             ),

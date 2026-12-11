@@ -132,7 +132,12 @@ class _InteractionButtonState extends State<_InteractionButton> {
               focusColor: roles.focus.withValues(alpha: 0.16),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-                child: Center(child: Icon(icon, color: finalColor, size: 20)),
+                // widthFactor 1: in a Wrap (the flat Feed's row) the button
+                // keeps its 48 px instead of widening to the whole line.
+                child: Center(
+                  widthFactor: 1,
+                  child: Icon(icon, color: finalColor, size: 20),
+                ),
               ),
             ),
           ),

@@ -16,6 +16,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/widgets/community/community_feed_header.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
+import 'package:art_kubus/widgets/community/contextual_contribution_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -45,7 +46,9 @@ void main() {
 
   tearDown(() => SocketService.debugDisableConnect = false);
 
-  group('contract 7.6: the routed Feed head ends above one third of 844', () {
+  group(
+      'contract 7.6: the routed Feed head ends above one third of 844 and '
+      'content starts 34 px under it', () {
     // "A screen's title area stays under one third of a phone's height
     // (281 px of 844)." Measured from the top of the screen to the bottom of
     // the Feed head (title, composer line, sections, actions), as drawn on a
@@ -73,6 +76,15 @@ void main() {
           expect(lowest, lessThan(281),
               reason: 'head ${head.top}..${head.bottom}, composer '
                   '${composer.bottom}, sections ${lastSection.bottom}');
+          // "Content starts 34 px under the lowest square or the lowest
+          // corner element": the first content of the section is the
+          // contribution entry.
+          final content =
+              tester.getRect(find.byType(ContextualContributionCard)).top;
+          debugPrint('feed content ${locale.languageCode} ${width.toInt()}: '
+              'gap ${(content - lowest).toStringAsFixed(1)}');
+          expect(content - lowest, greaterThanOrEqualTo(34 - 0.01));
+          expect(content - lowest, lessThan(35));
           expect(errors, isEmpty);
           await _close(tester);
         });

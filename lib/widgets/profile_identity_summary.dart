@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/profile_identity_data.dart';
 import '../utils/profile_package_prefetcher.dart';
 import '../utils/user_profile_navigation.dart';
+import 'avatar_widget.dart';
 import 'identity/kubus_identity_avatar.dart';
 
 export '../models/profile_identity_data.dart';
@@ -27,6 +28,7 @@ class ProfileIdentitySummary extends StatelessWidget {
     this.titleSuffix,
     this.trailing,
     this.textAlign,
+    this.cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
   });
 
   final ProfileIdentityData identity;
@@ -41,6 +43,10 @@ class ProfileIdentitySummary extends StatelessWidget {
   final Widget? titleSuffix;
   final Widget? trailing;
   final TextAlign? textAlign;
+
+  /// The avatar's corner, as a share of its edge. The family's flat surfaces
+  /// pass 0: avatars are squares there.
+  final double cornerRadiusFactor;
 
   @override
   Widget build(BuildContext context) {
@@ -105,6 +111,7 @@ class ProfileIdentitySummary extends StatelessWidget {
                       allowFabricatedFallback: allowFabricatedFallback,
                       fetchMissingAvatar: fetchMissingAvatar,
                       enableProfileNavigation: enableProfileNavigation,
+                      cornerRadiusFactor: cornerRadiusFactor,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -140,6 +147,7 @@ class ProfileIdentitySummary extends StatelessWidget {
                     allowFabricatedFallback: allowFabricatedFallback,
                     fetchMissingAvatar: fetchMissingAvatar,
                     enableProfileNavigation: enableProfileNavigation,
+                    cornerRadiusFactor: cornerRadiusFactor,
                   ),
                   const SizedBox(height: 10),
                   _IdentityTextBlock(

@@ -677,7 +677,10 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
         _feedHorizontalInset,
         KubusSpacing.sm,
         _feedHorizontalInset,
-        KubusSpacing.sm,
+        // Contract 7.6: content starts 34 px under the lowest corner element.
+        // Every section's list starts KubusSpacing.lg (24) down, so the head
+        // keeps the other 10.
+        _CommunityScreenState._feedHeadContentGap - KubusSpacing.lg,
       ),
       child: AnimatedBuilder(
         animation: _tabController,
@@ -783,11 +786,15 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   }
 
   Widget _buildCommunitySearchBar() {
+    final l10n = AppLocalizations.of(context)!;
     return CommunitySearchBar(
       controller: _communitySearchController,
       autofocus: _communitySearchAutofocus,
-      semanticsLabel: 'community_search_input',
-      hintText: AppLocalizations.of(context)!.commonSearchHint,
+      // The family's flat field, the same as the group search.
+      flat: true,
+      // Spoken as "Search"; no QA tool reads an id here.
+      semanticsLabel: l10n.commonSearch,
+      hintText: l10n.commonSearchHint,
       onSubmitted: (_) => _communitySearchController.onSubmitted(),
       trailingBuilder: (context, query) {
         if (query.trim().isEmpty) return const SizedBox.shrink();
