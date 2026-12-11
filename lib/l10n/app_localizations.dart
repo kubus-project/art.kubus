@@ -1467,10 +1467,10 @@ abstract class AppLocalizations {
   /// **'Place: {place}'**
   String communityPostContextPlaceLabel(Object place);
 
-  /// The kind of a post that shares an artwork (category art_drop), shown above the post. The app sets this kind when a post starts from an artwork's share action or from the Art section's add button. Plain words, no 'drop' jargon.
+  /// The kind of a post that shares an artwork (category art_drop), shown above the post. The app sets this kind from three places: the composer's category picker ('Share artwork', communityComposerCategoryArtDropLabel), an artwork's share action, and the Art section's add button. Use the same noun as the composer's picker, so the picker and the post name the kind alike. Plain words, no 'drop' jargon.
   ///
   /// In en, this message translates to:
-  /// **'New work'**
+  /// **'Artwork'**
   String get communityPostCategoryArtDrop;
 
   /// The kind of a post that places an artwork in AR (category ar_drop), shown above the post. Keep 'AR' as is; no 'drop' jargon.
@@ -18561,10 +18561,10 @@ abstract class AppLocalizations {
   /// **'Share artwork'**
   String get communityComposerCategoryArtDropLabel;
 
-  /// No description provided for @communityComposerCategoryArtDropDescription.
+  /// Description of the composer's 'Share artwork' category (art_drop). The post then shows the kind communityPostCategoryArtDrop ('Artwork'), so this names an artwork only: exhibitions are announced through the Event category.
   ///
   /// In en, this message translates to:
-  /// **'Share a new artwork, exhibition, or collection'**
+  /// **'Share an artwork with the community'**
   String get communityComposerCategoryArtDropDescription;
 
   /// No description provided for @communityComposerCategoryArtReviewLabel.

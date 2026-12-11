@@ -15,18 +15,19 @@ const ButtonStyle _squareIconButtonStyle =
 
 extension _CommunityScreenStatePart2 on _CommunityScreenState {
   Widget _buildGroupDirectoryHeader() {
-    final scheme = Theme.of(context).colorScheme;
+    final roles = KubusColorRoles.of(context);
     final l10n = AppLocalizations.of(context)!;
 
     // Plain lines on the ground: no tile, fill, border or radius.
     return Padding(
+      key: const ValueKey<String>('group_directory_header'),
       padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
             Icons.groups_2_outlined,
-            color: scheme.primary,
+            color: roles.foreground,
             size: KubusHeaderMetrics.actionIcon,
           ),
           const SizedBox(width: KubusSpacing.md),
@@ -37,14 +38,17 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                 Text(
                   l10n.communityGroupsDirectoryTitle,
                   style: KubusTextStyles.sectionTitle.copyWith(
-                    color: scheme.onSurface,
+                    color: roles.foreground,
                   ),
                 ),
                 const SizedBox(height: KubusSpacing.xs),
+                // No text below 15 px (contract 4.2), in the muted role.
                 Text(
                   l10n.communityGroupsDirectoryDescription,
-                  style: KubusTextStyles.sectionSubtitle.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.72),
+                  style: KubusTypography.content(
+                    fontSize: 15,
+                    height: 1.45,
+                    color: roles.foregroundMuted,
                   ),
                 ),
               ],
@@ -202,25 +206,32 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
   /// The same functions as before: author, share, media and View post open the
   /// post, the group line opens the group, tags filter.
   Widget _buildArtPostCard(CommunityPost post) {
-    final themeProvider = Provider.of<ThemeProvider>(context, listen: false);
     final roles = KubusColorRoles.of(context);
     final l10n = AppLocalizations.of(context)!;
     final media = communityPostMediaUrls(post);
     // The post's kind in the reader's language; none for a plain post or an
     // unknown id. Joined like the flat post's lines.
     final categoryLabel = communityPostCategoryLabel(l10n, post.category);
-    final muted = KubusTypography.textTheme.labelSmall?.copyWith(
+    // The flat post's styles: no text below 15 px (contract 4.2), links in
+    // the active role.
+    final muted = KubusTypography.content(
+      fontSize: 15,
+      height: 1.45,
       color: roles.foregroundMuted,
     );
     final linkStyle = TextButton.styleFrom(
-      foregroundColor: themeProvider.accentColor,
+      foregroundColor: roles.active,
       minimumSize: const Size(48, 48),
       padding: const EdgeInsets.only(right: KubusSpacing.md),
       shape: const RoundedRectangleBorder(),
-      textStyle: KubusTypography.textTheme.labelLarge,
+      textStyle: KubusTypography.content(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+      ),
     );
 
     return Padding(
+      key: ValueKey<String>('art_post_${post.id}'),
       padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -236,7 +247,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
               cornerRadiusFactor: 0,
               onTap: () =>
                   openProfileIdentity(context, post.authorIdentityData),
-              titleStyle: KubusTypography.textTheme.titleSmall?.copyWith(
+              titleStyle: KubusTypography.content(
+                fontSize: 15,
                 fontWeight: FontWeight.w700,
                 color: roles.foreground,
               ),
@@ -279,8 +291,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
             padding: const EdgeInsets.only(top: KubusSpacing.md),
             child: Text(
               post.content,
-              style: KubusTypography.textTheme.bodyMedium?.copyWith(
-                height: 1.4,
+              // 15 under media, 17 for a post of words, as the flat post.
+              style: KubusTypography.content(
+                fontSize: media.isNotEmpty ? 15 : 17,
+                height: 1.45,
                 color: roles.foreground,
               ),
             ),
@@ -290,9 +304,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
               padding: const EdgeInsets.only(top: KubusSpacing.sm),
               child: Row(
                 children: [
-                  Icon(Icons.place,
-                      size: 18,
-                      color: themeProvider.accentColor.withValues(alpha: 0.9)),
+                  Icon(Icons.place, size: 18, color: roles.foregroundMuted),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -341,18 +353,18 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                 icon: const Icon(Icons.open_in_new, size: 18),
                 label: Text(l10n.communityViewPostButton),
               ),
-              TextButton.icon(
-                style: linkStyle,
-                onPressed: post.group != null
-                    // A post's author is not the group owner, so the summary
-                    // carries no owner (see the helper).
-                    ? () => _openGroupFeed(
-                          communityGroupSummaryFromReference(post.group!),
-                        )
-                    : null,
-                icon: const Icon(Icons.groups_2_outlined, size: 18),
-                label: Text(l10n.commonGroup),
-              ),
+              // Only a post in a group has a group to open: no dead link.
+              if (post.group != null)
+                TextButton.icon(
+                  style: linkStyle,
+                  // A post's author is not the group owner, so the summary
+                  // carries no owner (see the helper).
+                  onPressed: () => _openGroupFeed(
+                    communityGroupSummaryFromReference(post.group!),
+                  ),
+                  icon: const Icon(Icons.groups_2_outlined, size: 18),
+                  label: Text(l10n.commonGroup),
+                ),
             ],
           ),
         ],

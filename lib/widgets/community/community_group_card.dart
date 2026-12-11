@@ -180,10 +180,19 @@ class CommunityGroupCard extends StatelessWidget {
     final canToggle = !(group.isOwner ||
         isMembershipActionInFlight ||
         onToggleMembership == null);
-    final linkColor = canToggle ? accentColor : roles.foregroundMuted;
-    TextStyle muted() => KubusTypography.textTheme.bodySmall!.copyWith(
+    // Links take the active role, as the Feed's own links do (contract 4.2:
+    // no text below 15 px, so meta, body and links share the flat post's
+    // 15 px content styles).
+    final linkColor = canToggle ? roles.active : roles.foregroundMuted;
+    TextStyle muted() => KubusTypography.content(
+          fontSize: 15,
+          height: 1.45,
           color: roles.foregroundMuted,
         );
+    final linkStyle = KubusTypography.content(
+      fontSize: 15,
+      fontWeight: FontWeight.w600,
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: KubusSpacing.xl),
       child: Column(
@@ -208,9 +217,7 @@ class CommunityGroupCard extends StatelessWidget {
                       group.description?.isNotEmpty == true
                           ? group.description!
                           : l10n.communityGroupNoDescription,
-                      style: KubusTypography.textTheme.bodySmall?.copyWith(
-                        color: roles.foregroundMuted,
-                      ),
+                      style: muted(),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -230,7 +237,7 @@ class CommunityGroupCard extends StatelessWidget {
                   disabledForegroundColor: roles.foregroundMuted,
                   minimumSize: const Size(48, 48),
                   shape: const RoundedRectangleBorder(),
-                  textStyle: KubusTypography.textTheme.labelLarge,
+                  textStyle: linkStyle,
                 ),
               ),
             ],
@@ -260,7 +267,9 @@ class CommunityGroupCard extends StatelessWidget {
                   : '-',
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
-              style: KubusTypography.textTheme.bodySmall?.copyWith(
+              style: KubusTypography.content(
+                fontSize: 15,
+                height: 1.45,
                 color: roles.foreground,
               ),
             ),
@@ -276,11 +285,11 @@ class CommunityGroupCard extends StatelessWidget {
             icon: const Icon(Icons.forum_outlined, size: 18),
             label: Text(l10n.communityOpenGroupFeedButton),
             style: TextButton.styleFrom(
-              foregroundColor: accentColor,
+              foregroundColor: roles.active,
               minimumSize: const Size(48, 48),
               padding: EdgeInsets.zero,
               shape: const RoundedRectangleBorder(),
-              textStyle: KubusTypography.textTheme.labelLarge,
+              textStyle: linkStyle,
             ),
           ),
         ],

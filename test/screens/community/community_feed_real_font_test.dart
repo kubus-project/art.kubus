@@ -2,7 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:art_kubus/community/art_discovery.dart';
+import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/core/shell_routes.dart';
+import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/models/community_group.dart';
+import 'package:art_kubus/models/exhibition.dart';
+import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
@@ -149,13 +155,61 @@ void main() {
           posts: _posts(),
         );
         expect(find.byType(CommunityPostCard), findsWidgets);
-        final bytes = await _capture(tester);
-        final dir = Directory(output!)..createSync(recursive: true);
-        File('${dir.path}/${shot.name}.png').writeAsBytesSync(bytes);
-        File('${dir.path}/${shot.name}.errors.txt')
-            .writeAsStringSync(errors.join('\n'));
+        await _write(output!, shot.name, tester, errors);
         await _close(tester);
       });
+    }
+
+    // The open search panel with a profile and an artwork among the results.
+    for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+      final name = 'search-${locale.languageCode}-390x844-light';
+      testWidgets(name, (tester) async {
+        final errors = await _pumpFeed(
+          tester,
+          size: const Size(390, 844),
+          locale: locale,
+          posts: _posts(),
+        );
+        final l10n =
+            AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+        await tester.tap(find.byTooltip(l10n.commonSearch));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.enterText(
+            find.descendant(
+                of: find.byType(CommunityFeedHeader),
+                matching: find.byType(TextField)),
+            'mu');
+        await _land(tester);
+        expect(find.text('Mura Kos'), findsOneWidget);
+        await _write(output!, name, tester, errors);
+        await _close(tester);
+      });
+    }
+
+    // The Groups and Art sections.
+    for (final section in const <String>['groups', 'art']) {
+      for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+        final width = locale.languageCode == 'sl' ? 320.0 : 390.0;
+        final name =
+            '$section-${locale.languageCode}-${width.toInt()}x844-light';
+        testWidgets(name, (tester) async {
+          final errors = await _pumpFeed(
+            tester,
+            size: Size(width, 844),
+            locale: locale,
+            posts: _posts(),
+            discovery: section == 'art' ? await _artDiscovery() : null,
+          );
+          final l10n = AppLocalizations.of(
+              tester.element(find.byType(CommunityScreen)))!;
+          await tester.tap(find.text(section == 'art'
+              ? l10n.communityArtTab
+              : l10n.communityGroupsTab));
+          await _land(tester);
+          await _write(output!, name, tester, errors);
+          await _close(tester);
+        });
+      }
     }
   },
       skip: output == null || output.trim().isEmpty
@@ -195,6 +249,113 @@ List<Map<String, dynamic>> _posts() {
   ];
 }
 
+/// The search suggestions and groups the screenshot backend serves.
+const List<Map<String, dynamic>> _suggestions = <Map<String, dynamic>>[
+  <String, dynamic>{
+    'type': 'profile',
+    'label': 'Mura Kos',
+    'id': 'wallet-mura',
+    'walletAddress': 'wallet-mura',
+    'detail': '@mura',
+  },
+  <String, dynamic>{
+    'type': 'artwork',
+    'label': 'Mural by the river',
+    'id': 'art-mural',
+    'detail': 'Ana Umetnica',
+  },
+];
+
+List<Map<String, dynamic>> _groups() => <Map<String, dynamic>>[
+      <String, dynamic>{
+        'id': 'g-river',
+        'name': 'River walkers',
+        'description': 'We walk the river and look at the walls.',
+        'isPublic': true,
+        'ownerWallet': '',
+        'memberCount': 4,
+        'isMember': false,
+        'isOwner': false,
+        'latestPost': <String, dynamic>{
+          'id': 'gp-1',
+          'content': 'A new mural under the bridge.',
+          'createdAt': DateTime.now()
+              .subtract(const Duration(hours: 3))
+              .toUtc()
+              .toIso8601String(),
+        },
+      },
+    ];
+
+/// An Art section already loaded with two posts, one of them in a group.
+Future<CommunityArtDiscoveryProvider> _artDiscovery() async {
+  final discovery = CommunityArtDiscoveryProvider();
+  final now = DateTime.now();
+  await discovery.refresh(ArtDiscoverySources(
+    artFeed: (lat, lng, radius, {int limit = 30}) async => const [],
+    publicPosts: ({int limit = 30}) async => [
+      CommunityPost(
+        id: 'post-art',
+        authorIdentityData: ProfileIdentityData.fromCompactAuthor({
+          'displayName': 'Ana Umetnica',
+          'username': 'ana',
+          'walletAddress': 'w-ana',
+        }, fallbackLabel: 'x'),
+        content: 'A drop by the river.',
+        timestamp: now.subtract(const Duration(hours: 1)),
+        tags: const ['river'],
+        category: 'art_drop',
+      ),
+      CommunityPost(
+        id: 'post-art-group',
+        authorIdentityData: ProfileIdentityData.fromCompactAuthor({
+          'displayName': 'Bor Slikar',
+          'username': 'bor',
+          'walletAddress': 'w-bor',
+        }, fallbackLabel: 'x'),
+        content: 'A wall the group found.',
+        timestamp: now.subtract(const Duration(hours: 2)),
+        group: const CommunityGroupReference(
+          id: 'g-river',
+          name: 'River walkers',
+        ),
+        location: const CommunityLocation(name: 'Cukrarna'),
+      ),
+    ],
+    artworks: () async => const <Artwork>[],
+    exhibitions: (location, radius) async => const <Exhibition>[],
+    signals: () async => ArtDiscoverySignals.none,
+    selectedArea: () => null,
+    mapCenter: () => null,
+    deviceLocation: ({required bool prompt}) async => null,
+    savedLocation: () async => null,
+    saveLocation: (l) async {},
+    now: () => now,
+  ));
+  return discovery;
+}
+
+Future<void> _write(
+  String output,
+  String name,
+  WidgetTester tester,
+  List<String> errors,
+) async {
+  final bytes = await _capture(tester);
+  final dir = Directory(output)..createSync(recursive: true);
+  File('${dir.path}/$name.png').writeAsBytesSync(bytes);
+  File('${dir.path}/$name.errors.txt').writeAsStringSync(errors.join('\n'));
+}
+
+/// Lets the fake client's answers land and the screen settle.
+Future<void> _land(WidgetTester tester) async {
+  for (var i = 0; i < 8; i++) {
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 Future<List<String>> _pumpFeed(
   WidgetTester tester, {
   required Size size,
@@ -202,11 +363,27 @@ Future<List<String>> _pumpFeed(
   double textScale = 1,
   Brightness brightness = Brightness.light,
   List<Map<String, dynamic>> posts = const <Map<String, dynamic>>[],
+  CommunityArtDiscoveryProvider? discovery,
 }) async {
   BackendApiService().setHttpClient(MockClient((request) async {
     if (request.method == 'GET' && request.url.path == '/api/community/posts') {
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': posts}),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    if (request.method == 'GET' &&
+        request.url.path == '/api/search/suggestions') {
+      return http.Response(
+        jsonEncode(<String, dynamic>{'success': true, 'data': _suggestions}),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    if (request.method == 'GET' && request.url.path == '/api/groups') {
+      return http.Response(
+        jsonEncode(<String, dynamic>{'success': true, 'data': _groups()}),
         200,
         headers: const {'content-type': 'application/json'},
       );
@@ -223,7 +400,8 @@ Future<List<String>> _pumpFeed(
     textScale: textScale,
     brightness: brightness,
     extraProviders: [
-      ChangeNotifierProvider(create: (_) => CommunityArtDiscoveryProvider()),
+      ChangeNotifierProvider(
+          create: (_) => discovery ?? CommunityArtDiscoveryProvider()),
       ChangeNotifierProvider(create: (_) => DeferredOnboardingProvider()),
       ChangeNotifierProvider(create: (_) => PresenceProvider()),
       ChangeNotifierProvider(create: (_) => MapDeepLinkProvider()),

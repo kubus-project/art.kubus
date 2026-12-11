@@ -336,8 +336,8 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
 }
 
 /// One icon action of the Feed head: 48 px hit area, a tooltip and spoken
-/// label, and an optional unread mark (an 8 px active square ringed in the
-/// page ground, as the island marks unread).
+/// label, and an optional unread mark (a 10 px mark: a 6 px active square in a
+/// 2 px ring of the page ground, as the island marks unread).
 class CommunityFeedActionButton extends StatelessWidget {
   const CommunityFeedActionButton({
     super.key,

@@ -1,3 +1,4 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/community/community_new_posts_banner.dart';
@@ -123,5 +124,19 @@ void main() {
     // The banner's own box is the button alone.
     expect(tester.getSize(find.byType(CommunityNewPostsBanner)),
         tester.getSize(ink));
+  });
+
+  test('the Slovene banner counts with the dual and the plural', () {
+    final sl = lookupAppLocalizations(const Locale('sl'));
+    expect(sl.communityNewPostsBanner(1), 'Pokaži 1 novo objavo');
+    expect(sl.communityNewPostsBanner(2), 'Pokaži 2 novi objavi');
+    expect(sl.communityNewPostsBanner(3), 'Pokaži 3 nove objave');
+    expect(sl.communityNewPostsBanner(4), 'Pokaži 4 nove objave');
+    expect(sl.communityNewPostsBanner(5), 'Pokaži 5 novih objav');
+    expect(sl.communityNewPostsBanner(101), 'Pokaži 101 novo objavo');
+    expect(sl.communityNewPostsBanner(102), 'Pokaži 102 novi objavi');
+    final en = lookupAppLocalizations(const Locale('en'));
+    expect(en.communityNewPostsBanner(1), 'Show 1 new post');
+    expect(en.communityNewPostsBanner(2), 'Show 2 new posts');
   });
 }
