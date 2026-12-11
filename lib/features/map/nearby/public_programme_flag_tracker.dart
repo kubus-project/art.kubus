@@ -11,11 +11,12 @@ import 'public_programme_flags.dart';
 /// next instant one starts or ends, and at least every [maxInterval], without
 /// any request.
 ///
-/// It also decides what a failed read does to the flags. The first failure
-/// keeps them (a dropped connection must not blank the map) for at most one
-/// more [maxInterval]; a second failure in a row, or that interval running out
-/// without a successful read, clears them. A flag the map can no longer vouch
-/// for is worse than a missing one.
+/// It also decides what failed reads do to the flags. A failure keeps them (a
+/// dropped connection must not blank the map), but only for one [maxInterval]
+/// counted from the first failure: further failures, retries included, do not
+/// restart or shorten it, and when it runs out without a successful read the
+/// flags are cleared. A flag the map can no longer vouch for is worse than a
+/// missing one.
 class ProgrammeFlagsTracker {
   ProgrammeFlagsTracker({
     required void Function(Map<String, ProgrammeFlags> flags) onChanged,
@@ -40,7 +41,6 @@ class ProgrammeFlagsTracker {
   List<PublicVenueProjection> _venues = const <PublicVenueProjection>[];
   Timer? _clockTimer;
   Timer? _failureTimer;
-  int _failures = 0;
   bool _disposed = false;
 
   /// The flags as of the last recompute.
@@ -49,7 +49,6 @@ class ProgrammeFlagsTracker {
   /// A read succeeded: [venues] are what the settled viewport holds.
   void update(List<PublicVenueProjection> venues) {
     if (_disposed) return;
-    _failures = 0;
     _failureTimer?.cancel();
     _failureTimer = null;
     _venues = venues;
@@ -61,12 +60,8 @@ class ProgrammeFlagsTracker {
     if (_disposed) return;
     // With no venues held there is nothing to keep or to clear.
     if (_venues.isEmpty) return;
-    _failures += 1;
-    if (_failures >= 2) {
-      _clear();
-      return;
-    }
-    _failureTimer?.cancel();
+    // The first failure starts the clock; later ones leave it running.
+    if (_failureTimer != null) return;
     _failureTimer = Timer(maxInterval, () {
       _failureTimer = null;
       _clear();

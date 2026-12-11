@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import '../../../config/config.dart';
 import '../../../models/public_venue_projection.dart';
 import '../../../utils/geo_bounds.dart';
 import '../../../utils/map_viewport_utils.dart';
@@ -43,6 +44,10 @@ class ProgrammeReadControl {
 /// area it asked about: a pan inside it costs nothing for that minute, instead
 /// of up to five requests on every settle. It still never counts as a complete
 /// read.
+///
+/// A viewport the venue read refuses (wider than its limits, even without the
+/// margin) is never sent and never remembered as read: the flags are cleared,
+/// as at world scale, and a later viewport inside it is read like any other.
 ///
 /// A request that a newer one has superseded is dropped before it is sent, and
 /// a paged fetch can stop between pages ([ProgrammeReadControl.isSuperseded]).
@@ -107,16 +112,25 @@ class PublicProgrammeViewportLoader {
   int _retryAttempt = 0;
   bool _disposed = false;
 
+  /// A scheduled idle (or retry) is waiting or being measured, and has not yet
+  /// reached [_load]. A failing read must not push such an idle back.
+  bool _scheduledPending = false;
+
   GeoBounds? _loadedBounds;
   GeoBounds? _truncatedBounds;
   GeoBounds? _inFlightBounds;
   int _requestId = 0;
 
+  /// Whether the venue read answers [bounds] at all: the one test the service
+  /// guard also uses, so a box it would refuse is never taken as read here.
+  static bool isReadable(GeoBounds bounds) =>
+      isPublicVenueBoundsReadable(bounds);
+
   /// [viewport] with its margin: [viewportPadding] on each side, held to what
   /// the venue read accepts ([kPublicVenueMaxLatitudeSpan] and
   /// [kPublicVenueMaxLongitudeSpan]), with a hair to spare for rounding. A
-  /// viewport that already fills the limit is read as it is. A dateline crossing is left alone, as the marker load
-  /// leaves it.
+  /// viewport that already fills the limit is read as it is. A dateline crossing
+  /// is left alone, as the marker load leaves it.
   static GeoBounds paddedViewport(GeoBounds viewport) {
     if (viewport.crossesDateline) return viewport;
     final latSpan = viewport.north - viewport.south;
@@ -163,10 +177,14 @@ class PublicProgrammeViewportLoader {
     if (_disposed) return;
     _debounceTimer?.cancel();
     final serial = ++_scheduleSerial;
+    _scheduledPending = true;
     _debounceTimer = Timer(debounce, () async {
       _debounceTimer = null;
       final viewport = await resolveViewport();
-      if (_disposed || serial != _scheduleSerial || viewport == null) return;
+      if (_disposed || serial != _scheduleSerial) return;
+      // This idle is done with, whether or not it has a viewport to read.
+      _scheduledPending = false;
+      if (viewport == null) return;
       await _load(viewport, resolveViewport);
     });
   }
@@ -202,6 +220,7 @@ class PublicProgrammeViewportLoader {
     _debounceTimer?.cancel();
     _debounceTimer = null;
     _scheduleSerial += 1;
+    _scheduledPending = false;
     final loaded = _loadedBounds;
     if (loaded != null && MapViewportUtils.containsBounds(loaded, viewport)) {
       return false;
@@ -217,6 +236,16 @@ class PublicProgrammeViewportLoader {
       return false;
     }
     final bounds = paddedViewport(viewport);
+    if (!isReadable(bounds)) {
+      // Nothing is asked and nothing is remembered as read, so a view inside
+      // this one still gets its read. A read on its way is dropped.
+      _requestId += 1;
+      _inFlightBounds = null;
+      _loadedBounds = null;
+      _forgetTruncated();
+      _notifyLoaded(const <PublicVenueProjection>[]);
+      return false;
+    }
     final requestId = ++_requestId;
     final read = ProgrammeReadControl(
       () => _disposed || requestId != _requestId,
@@ -225,19 +254,9 @@ class PublicProgrammeViewportLoader {
     _loadedBounds = null;
     _forgetTruncated();
     _onLoading?.call();
+    final List<PublicVenueProjection> venues;
     try {
-      final venues = await _fetch(bounds, read);
-      if (requestId != _requestId) return false;
-      _retryAttempt = 0;
-      if (read.truncated) {
-        // Shown, but not covering: remembered for a short while only.
-        _truncatedBounds = bounds;
-        _truncatedTimer = Timer(truncatedMemory, _forgetTruncated);
-      } else {
-        _loadedBounds = bounds;
-      }
-      _onLoaded(venues);
-      return true;
+      venues = await _fetch(bounds, read);
     } catch (error) {
       if (requestId == _requestId) {
         _onFailure?.call(error);
@@ -247,12 +266,38 @@ class PublicProgrammeViewportLoader {
     } finally {
       if (requestId == _requestId) _inFlightBounds = null;
     }
+    if (requestId != _requestId) return false;
+    _retryAttempt = 0;
+    if (read.truncated) {
+      // Shown, but not covering: remembered for a short while only.
+      _truncatedBounds = bounds;
+      _truncatedTimer = Timer(truncatedMemory, _forgetTruncated);
+    } else {
+      _loadedBounds = bounds;
+    }
+    _notifyLoaded(venues);
+    return true;
+  }
+
+  /// A throw in the receiver is the receiver's fault, not a failed read: it is
+  /// logged and nothing else (no failure report, no retry).
+  void _notifyLoaded(List<PublicVenueProjection> venues) {
+    try {
+      _onLoaded(venues);
+    } catch (error) {
+      AppConfig.debugPrint(
+        'PublicProgrammeViewportLoader: onLoaded threw: $error',
+      );
+    }
   }
 
   /// A failed read tries again after the next of [retryDelays], with the
-  /// viewport as it is by then; any idle or load in between replaces it.
+  /// viewport as it is by then; any idle or load in between replaces it. None
+  /// is set when an idle is already waiting: that one reads the newer view
+  /// sooner than a retry would.
   void _scheduleRetry(Future<GeoBounds?> Function() resolveViewport) {
-    if (_disposed || _retryAttempt >= retryDelays.length) return;
+    if (_disposed || _scheduledPending) return;
+    if (_retryAttempt >= retryDelays.length) return;
     _schedule(resolveViewport, retryDelays[_retryAttempt]);
     _retryAttempt += 1;
   }

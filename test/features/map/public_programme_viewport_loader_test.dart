@@ -405,6 +405,63 @@ void main() {
       expect(requests, 1);
     });
 
+    testWidgets('a failure does not push a newer waiting idle back',
+        (tester) async {
+      final first = Completer<List<PublicVenueProjection>>();
+      final areas = <GeoBounds>[];
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (area, _) {
+          areas.add(area);
+          return area == padded(bounds)
+              ? first.future
+              : Future.value(const <PublicVenueProjection>[]);
+        },
+        onLoaded: (_) {},
+      );
+      loader.scheduleLoad(() async => bounds);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(areas, [padded(bounds)]);
+      await tester.pump(const Duration(milliseconds: 100));
+      loader.scheduleLoad(() async => farAway);
+      first.completeError(StateError('offline'));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(areas, [padded(bounds), padded(farAway)],
+          reason: 'the newer idle read 400 ms later, not 15 s');
+      loader.dispose();
+    });
+
+    testWidgets('a failure still retries when the newer idle loaded nothing',
+        (tester) async {
+      final first = Completer<List<PublicVenueProjection>>();
+      var requests = 0;
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (_, __) {
+          requests += 1;
+          return requests == 1
+              ? first.future
+              : Future.value(const <PublicVenueProjection>[]);
+        },
+        onLoaded: (_) {},
+      );
+      loader.scheduleLoad(() async => bounds);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      // An idle inside the area already on its way: it reads nothing.
+      loader.scheduleLoad(() async => bounds);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(requests, 1);
+      first.completeError(StateError('offline'));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(seconds: 15));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(requests, 2, reason: 'the retry is not lost');
+      loader.dispose();
+    });
+
     testWidgets('a failure of a superseded read schedules no retry',
         (tester) async {
       final first = Completer<List<PublicVenueProjection>>();
@@ -424,6 +481,114 @@ void main() {
       await tester.runAsync(() => stale);
       await tester.pump(const Duration(minutes: 5));
       expect(requests, 2);
+      loader.dispose();
+    });
+  });
+
+  group('a view the read refuses is never taken as read', () {
+    const wide = GeoBounds(south: 35, west: -10, north: 60, east: 30);
+
+    test('isReadable follows the route limits, dateline included', () {
+      expect(PublicProgrammeViewportLoader.isReadable(bounds), isTrue);
+      expect(PublicProgrammeViewportLoader.isReadable(wide), isFalse);
+      expect(
+        PublicProgrammeViewportLoader.isReadable(
+          const GeoBounds(south: 0, west: 0, north: 20, east: 30),
+        ),
+        isTrue,
+        reason: 'exactly the limits',
+      );
+      expect(
+        PublicProgrammeViewportLoader.isReadable(
+          const GeoBounds(south: 0, west: 0, north: 20.1, east: 30),
+        ),
+        isFalse,
+      );
+      expect(
+        PublicProgrammeViewportLoader.isReadable(
+          const GeoBounds(south: 0, west: 170, north: 5, east: -170),
+        ),
+        isTrue,
+        reason: 'a crossing 20 degrees wide',
+      );
+      expect(
+        PublicProgrammeViewportLoader.isReadable(
+          const GeoBounds(south: 0, west: 100, north: 5, east: -100),
+        ),
+        isFalse,
+        reason: 'a crossing 160 degrees wide',
+      );
+    });
+
+    test('a view inside a too wide one is read, not skipped as covered',
+        () async {
+      final requests = <GeoBounds>[];
+      final loads = <int>[];
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (area, _) async {
+          requests.add(area);
+          return const <PublicVenueProjection>[];
+        },
+        onLoaded: (venues) => loads.add(venues.length),
+      );
+      expect(await loader.load(wide), isFalse);
+      expect(requests, isEmpty, reason: 'a refused box costs no request');
+      expect(loads, [0], reason: 'the flags are cleared, as at world scale');
+      expect(await loader.load(bounds), isTrue);
+      expect(requests, [padded(bounds)]);
+    });
+
+    test('a wide view after a read clears it, and the place is read again',
+        () async {
+      final requests = <GeoBounds>[];
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (area, _) async {
+          requests.add(area);
+          return const <PublicVenueProjection>[];
+        },
+        onLoaded: (_) {},
+      );
+      expect(await loader.load(bounds), isTrue);
+      expect(await loader.load(wide), isFalse);
+      expect(await loader.load(bounds), isTrue);
+      expect(requests, hasLength(2));
+    });
+
+    test('a wide view drops the read on its way', () async {
+      final pending = Completer<List<PublicVenueProjection>>();
+      var loads = 0;
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (_, __) => pending.future,
+        onLoaded: (_) => loads += 1,
+      );
+      final first = loader.load(bounds);
+      expect(await loader.load(wide), isFalse);
+      expect(loads, 1, reason: 'the wide view cleared the flags');
+      pending.complete(const <PublicVenueProjection>[]);
+      expect(await first, isFalse);
+      expect(loads, 1, reason: 'the late answer is ignored');
+    });
+  });
+
+  group('what the receiver does is not the read', () {
+    testWidgets('a throw in onLoaded is no failed read and starts no retry',
+        (tester) async {
+      var requests = 0;
+      var failures = 0;
+      final loader = PublicProgrammeViewportLoader(
+        fetch: (_, __) async {
+          requests += 1;
+          return const <PublicVenueProjection>[];
+        },
+        onLoaded: (_) => throw StateError('rebuild failed'),
+        onFailure: (_) => failures += 1,
+      );
+      expect(await tester.runAsync(() => loader.load(bounds)), isTrue);
+      expect(failures, 0);
+      await tester.pump(const Duration(minutes: 5));
+      expect(requests, 1);
+      expect(await tester.runAsync(() => loader.load(bounds)), isFalse,
+          reason: 'the read was taken as made');
       loader.dispose();
     });
   });

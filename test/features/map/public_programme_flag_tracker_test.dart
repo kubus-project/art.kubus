@@ -1,5 +1,7 @@
 import 'package:art_kubus/features/map/nearby/public_programme_flag_tracker.dart';
+import 'package:art_kubus/features/map/nearby/public_programme_viewport_loader.dart';
 import 'package:art_kubus/models/public_venue_projection.dart';
+import 'package:art_kubus/utils/geo_bounds.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _institutionId = '0349804d-9f7c-4ed9-8089-6597d56ed972';
@@ -127,7 +129,7 @@ void main() {
     tracker.dispose();
   });
 
-  testWidgets('a failed read keeps the flags once, then clears them',
+  testWidgets('failed reads keep the flags for one cycle, however many',
       (tester) async {
     final h = _Harness(tester, DateTime(2026, 12, 11, 12));
     h.tracker.update([
@@ -139,8 +141,20 @@ void main() {
     h.tracker.recordFailure();
     expect(h.key, 'e', reason: 'one dropped read does not blank the map');
 
+    // The loader's own retries fail too, 15 s and 75 s later.
+    await h.advance(const Duration(seconds: 15));
     h.tracker.recordFailure();
-    expect(h.key, '', reason: 'a second failure in a row clears them');
+    expect(h.key, 'e', reason: 'a failed retry is not a reason to blank it');
+    await h.advance(const Duration(seconds: 60));
+    h.tracker.recordFailure();
+    expect(h.key, 'e');
+
+    // The clock started at the first failure and was not restarted: 5 minutes
+    // after it (not after the last one) the flags go.
+    await h.advance(const Duration(minutes: 3, seconds: 44));
+    expect(h.key, 'e', reason: 'still inside the first failure\'s cycle');
+    await h.advance(const Duration(seconds: 2));
+    expect(h.key, '', reason: 'one cycle after the first failure');
     h.tracker.dispose();
   });
 
@@ -159,7 +173,7 @@ void main() {
     h.tracker.dispose();
   });
 
-  testWidgets('a successful read after a failure resets the count',
+  testWidgets('a successful read after a failure ends its cycle',
       (tester) async {
     final h = _Harness(tester, DateTime(2026, 12, 11, 12));
     final venues = [
@@ -169,12 +183,55 @@ void main() {
     h.tracker.update(venues);
     h.tracker.recordFailure();
     h.tracker.update(venues);
+    await h.advance(const Duration(minutes: 4));
     h.tracker.recordFailure();
-    expect(h.key, 'e', reason: 'the failures were not consecutive');
+    await h.advance(const Duration(minutes: 2));
+    expect(h.key, 'e', reason: 'the later failure has a cycle of its own');
+    await h.advance(const Duration(minutes: 3, seconds: 1));
+    expect(h.key, '', reason: 'and it ran out');
+    h.tracker.update(venues);
+    h.tracker.recordFailure();
     await h.advance(const Duration(minutes: 4));
     h.tracker.update(venues);
     await h.advance(const Duration(minutes: 3));
     expect(h.key, 'e', reason: 'the success cancelled the pending clear');
+    h.tracker.dispose();
+  });
+
+  testWidgets('the loader\'s failed retries do not blank the flags early',
+      (tester) async {
+    final h = _Harness(tester, DateTime(2026, 12, 11, 12));
+    var failing = false;
+    final loader = PublicProgrammeViewportLoader(
+      fetch: (_, __) async {
+        if (failing) throw StateError('offline');
+        return [
+          _venue([
+            _event(1, DateTime(2026, 12, 11, 10), end: DateTime(2026, 12, 12))
+          ]),
+        ];
+      },
+      onLoaded: h.tracker.update,
+      onFailure: (_) => h.tracker.recordFailure(),
+    );
+    const area = GeoBounds(south: 45.9, west: 14.3, north: 46.2, east: 14.7);
+    const elsewhere = GeoBounds(south: 47, west: 16, north: 47.3, east: 16.4);
+    expect(await tester.runAsync(() => loader.load(area)), isTrue);
+    expect(h.key, 'e');
+    failing = true;
+    loader.scheduleLoad(() async => elsewhere);
+    await h.advance(const Duration(milliseconds: 400));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    expect(h.key, 'e', reason: 'the settled read failed: flags kept');
+    await h.advance(const Duration(seconds: 15));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    expect(h.key, 'e', reason: 'the first retry failed: still kept');
+    await h.advance(const Duration(seconds: 60));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    expect(h.key, 'e', reason: 'the second retry failed: still kept');
+    await h.advance(const Duration(minutes: 4));
+    expect(h.key, '', reason: 'one cycle after the first failure');
+    loader.dispose();
     h.tracker.dispose();
   });
 
