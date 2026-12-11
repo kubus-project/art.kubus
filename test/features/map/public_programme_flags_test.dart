@@ -1,0 +1,394 @@
+import 'package:art_kubus/features/map/nearby/public_programme_flags.dart';
+import 'package:art_kubus/models/art_marker.dart';
+import 'package:art_kubus/models/public_venue_projection.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/utils/app_color_utils.dart';
+import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/utils/map_marker_icon_ids.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _institutionId = '0349804d-9f7c-4ed9-8089-6597d56ed972';
+const _venueMarkerId = '2426988a-d8d3-46bc-a299-c5d3eeb4dab2';
+const _otherInstitutionId = '5c1c2a0e-6f56-4d8e-9b6a-3a1d7c0f2b11';
+const _otherMarkerId = '8d2e7b1a-4c33-4f0b-8a55-9e6f1c2d3a44';
+
+String _uuid(int n) =>
+    '00000000-0000-4000-8000-${n.toRadixString(16).padLeft(12, '0')}';
+
+Map<String, Object?> _event(int n, {String start = '2099-12-12T19:00:00Z'}) =>
+    <String, Object?>{
+      'id': _uuid(n),
+      'type': 'event',
+      'title': 'Event $n',
+      'startsAt': start,
+    };
+
+Map<String, Object?> _exhibition(int n, {String endsOn = '2099-01-07'}) =>
+    <String, Object?>{
+      'id': _uuid(n),
+      'type': 'exhibition',
+      'title': 'Exhibition $n',
+      'startsOn': '2026-11-20',
+      'endsOn': endsOn,
+    };
+
+PublicVenueProjection _venue(
+  List<Map<String, Object?>> items, {
+  String markerId = _venueMarkerId,
+  String institutionId = _institutionId,
+}) {
+  final venue = PublicVenueProjection.fromJson(
+    <String, Object?>{
+      'markerId': markerId,
+      'institutionId': institutionId,
+      'name': 'Synthetic venue',
+      'lat': 47.793987,
+      'lng': 13.0562463,
+      'items': items,
+    },
+    expectedInstitutionId: institutionId,
+  );
+  if (venue == null) throw StateError('fixture venue was rejected');
+  return venue;
+}
+
+ArtMarker _marker(
+  String id,
+  ArtMarkerType type, {
+  LatLng position = const LatLng(47.793987, 13.0562463),
+}) =>
+    ArtMarker(
+      id: id,
+      name: id,
+      description: '',
+      position: position,
+      type: type,
+      createdAt: DateTime.utc(2026, 1, 1),
+      createdBy: 'test',
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final now = DateTime.utc(2026, 12, 11, 12);
+
+  setUp(() => SharedPreferences.setMockInitialValues(const <String, Object>{}));
+
+  group('projection carries the schedule', () {
+    test('instants, civil dates and the schedule status are read', () {
+      final venue = _venue([
+        _event(1)..['scheduleStatus'] = 'Cancelled',
+        _exhibition(2),
+      ]);
+      expect(venue.items[0].startsAt, DateTime.utc(2099, 12, 12, 19));
+      expect(venue.items[0].scheduleStatus, 'cancelled');
+      expect(venue.items[1].startsOn, DateTime.utc(2026, 11, 20));
+      expect(venue.items[1].endsOn, DateTime.utc(2099, 1, 7));
+    });
+
+    test('an unreadable date is dropped without rejecting the item', () {
+      final venue = _venue([
+        _event(1, start: 'next tuesday'),
+        _exhibition(2, endsOn: '2026-02-31'),
+      ]);
+      expect(venue.items, hasLength(2));
+      expect(venue.items[0].startsAt, isNull);
+      expect(venue.items[1].endsOn, isNull);
+    });
+  });
+
+  group('flag state per venue', () {
+    Map<String, ProgrammeFlags> flags(
+      List<PublicVenueProjection> venues, {
+      bool includeEvents = true,
+      bool includeExhibitions = true,
+    }) =>
+        programmeFlagsByVenueMarker(
+          venues,
+          now: now,
+          includeEvents: includeEvents,
+          includeExhibitions: includeExhibitions,
+        );
+
+    test('exhibitions only, events only, both, and neither', () {
+      final result = flags([
+        _venue([_exhibition(1), _exhibition(2)]),
+        _venue(
+          [_event(3), _event(4), _event(5)],
+          markerId: _otherMarkerId,
+          institutionId: _otherInstitutionId,
+        ),
+      ]);
+      expect(result[_venueMarkerId]?.key, 'x');
+      expect(result[_venueMarkerId]?.exhibitions, 2);
+      expect(result[_otherMarkerId]?.key, 'e');
+      expect(result[_otherMarkerId]?.events, 3);
+
+      final both = flags([
+        _venue([_event(1), _exhibition(2)]),
+      ]);
+      expect(both[_venueMarkerId]?.key, 'xe', reason: 'exhibition first');
+
+      expect(flags([_venue(const [])]), isEmpty);
+      expect(ProgrammeFlags.none.key, '');
+    });
+
+    test('ended and cancelled items do not count', () {
+      final result = flags([
+        _venue([
+          _event(1, start: '2026-12-11T08:00:00Z'), // over (8 + 3 h)
+          _event(2)..['scheduleStatus'] = 'cancelled',
+          _exhibition(3, endsOn: '2026-12-10'), // closed yesterday
+        ]),
+      ]);
+      expect(result, isEmpty);
+
+      final running = flags([
+        _venue([
+          _event(1, start: '2026-12-11T10:00:00Z'), // still running
+          _exhibition(3, endsOn: '2026-12-11'), // closes today
+        ]),
+      ]);
+      expect(running[_venueMarkerId]?.key, 'xe');
+    });
+
+    test('a switched-off feature raises no flag of its type', () {
+      final venue = _venue([_event(1), _exhibition(2)]);
+      expect(flags([venue], includeEvents: false)[_venueMarkerId]?.key, 'x');
+      expect(
+        flags([venue], includeExhibitions: false)[_venueMarkerId]?.key,
+        'e',
+      );
+      expect(
+        flags([venue], includeEvents: false, includeExhibitions: false),
+        isEmpty,
+      );
+    });
+
+    test('a refresh recomputes the flags from the new read', () {
+      final first = flags([
+        _venue([_event(1)]),
+      ]);
+      final second = flags([
+        _venue([_event(1), _exhibition(2)]),
+      ]);
+      final third = flags([_venue(const [])]);
+      expect(first[_venueMarkerId]?.key, 'e');
+      expect(second[_venueMarkerId]?.key, 'xe');
+      expect(third, isEmpty);
+      expect(programmeFlagMapsEqual(first, first), isTrue);
+      expect(programmeFlagMapsEqual(first, second), isFalse);
+    });
+  });
+
+  group('the markers carry the flags, and no marker is added', () {
+    final institution = _marker(_venueMarkerId, ArtMarkerType.institution);
+    final other = _marker(
+      _otherMarkerId,
+      ArtMarkerType.institution,
+      position: const LatLng(46.05, 14.5),
+    );
+    final artwork = _marker('artwork-1', ArtMarkerType.artwork);
+
+    test('a venue with programme adds no marker, only flags on its own', () {
+      final decorator = ProgrammeFlagDecorator();
+      final loaded = <ArtMarker>[institution, other, artwork];
+      final flagged = decorator.apply(loaded, <String, ProgrammeFlags>{
+        _venueMarkerId: const ProgrammeFlags(exhibitions: 1, events: 2),
+      });
+      expect(flagged.map((m) => m.id), loaded.map((m) => m.id));
+      expect(flagged, hasLength(3));
+      expect(flagged[0].programmeFlags.key, 'xe');
+      expect(flagged[0].programmeFlags.events, 2);
+      expect(flagged[0].position, institution.position,
+          reason: 'the marker stays at the true venue coordinates');
+      expect(flagged[1], same(other));
+      expect(flagged[2], same(artwork));
+    });
+
+    test('only an institution marker takes a flag', () {
+      final decorator = ProgrammeFlagDecorator();
+      final loaded = <ArtMarker>[artwork];
+      final result = decorator.apply(loaded, <String, ProgrammeFlags>{
+        'artwork-1': const ProgrammeFlags(events: 1),
+      });
+      expect(result, same(loaded));
+      expect(result.single.programmeFlags.key, '');
+    });
+
+    test('an unchanged marker keeps its instance across refreshes', () {
+      final decorator = ProgrammeFlagDecorator();
+      final flags = <String, ProgrammeFlags>{
+        _venueMarkerId: const ProgrammeFlags(events: 1),
+      };
+      final a = decorator.apply(<ArtMarker>[institution], flags);
+      final b = decorator.apply(<ArtMarker>[institution], flags);
+      expect(identical(a.single, b.single), isTrue);
+    });
+
+    test('a refresh updates the flags and never leaves a stale one', () {
+      final decorator = ProgrammeFlagDecorator();
+      List<ArtMarker> apply(ProgrammeFlags? flags) => decorator.apply(
+            <ArtMarker>[institution],
+            <String, ProgrammeFlags>{
+              if (flags != null) _venueMarkerId: flags,
+            },
+          );
+      expect(
+        apply(const ProgrammeFlags(events: 1)).single.programmeFlags.key,
+        'e',
+      );
+      expect(
+        apply(const ProgrammeFlags(events: 1, exhibitions: 1))
+            .single
+            .programmeFlags
+            .key,
+        'xe',
+      );
+      expect(
+        apply(const ProgrammeFlags(exhibitions: 2)).single.programmeFlags.key,
+        'x',
+      );
+      final cleared = apply(null);
+      expect(cleared.single, same(institution));
+      expect(cleared.single.programmeFlags.key, '');
+    });
+
+    test('the loaded list is never edited', () {
+      final decorator = ProgrammeFlagDecorator();
+      final loaded = <ArtMarker>[institution];
+      decorator.apply(loaded, <String, ProgrammeFlags>{
+        _venueMarkerId: const ProgrammeFlags(events: 1),
+      });
+      expect(loaded.single, same(institution));
+      expect(institution.programmeFlags.key, '');
+    });
+  });
+
+  group('the icon changes with the flag state', () {
+    String base(String flagKey, {bool dark = false}) =>
+        MapMarkerIconIds.markerBase(
+          typeName: 'institution',
+          tierName: 'subtle',
+          isDark: dark,
+          flagKey: flagKey,
+        );
+
+    test('an unflagged id is what it always was', () {
+      expect(base(''), 'mk_institution_subtle_l_std');
+      expect(
+        MapMarkerIconIds.markerSelected(
+          typeName: 'institution',
+          tierName: 'subtle',
+          isDark: true,
+        ),
+        'mk_institution_subtle_sel_d_std',
+      );
+    });
+
+    test('each flag state, in each theme, is its own id', () {
+      final ids = <String>{
+        for (final key in const ['', 'x', 'e', 'xe'])
+          for (final dark in const [false, true]) base(key, dark: dark),
+      };
+      expect(ids, hasLength(8));
+    });
+
+    test('selected and cover ids carry the flag state too', () {
+      String selected(String key) => MapMarkerIconIds.markerSelected(
+            typeName: 'institution',
+            tierName: 'subtle',
+            isDark: false,
+            flagKey: key,
+          );
+      String cover(String key) => MapMarkerIconIds.markerCover(
+            markerId: _venueMarkerId,
+            coverHash: 7,
+            isDark: false,
+            selected: false,
+            flagKey: key,
+          );
+      expect({selected(''), selected('x'), selected('e'), selected('xe')},
+          hasLength(4));
+      expect({cover(''), cover('x'), cover('e'), cover('xe')}, hasLength(4));
+      expect(MapMarkerIconIds.isCover(cover('xe')), isTrue);
+    });
+
+    test('the flag state of a marker is the flag key of its icon', () {
+      final decorator = ProgrammeFlagDecorator();
+      final marker = decorator.apply(
+        <ArtMarker>[_marker(_venueMarkerId, ArtMarkerType.institution)],
+        <String, ProgrammeFlags>{
+          _venueMarkerId: const ProgrammeFlags(exhibitions: 1, events: 1),
+        },
+      ).single;
+      expect(
+        MapMarkerIconIds.markerBase(
+          typeName: marker.type.name,
+          tierName: marker.signalTier.name,
+          isDark: false,
+          flagKey: marker.programmeFlags.key,
+        ),
+        base('xe'),
+      );
+    });
+  });
+
+  group('event and exhibition are told apart', () {
+    ({ColorScheme scheme, KubusColorRoles roles}) theme(bool dark) {
+      final themes = ThemeProvider();
+      final data = dark ? themes.darkTheme : themes.lightTheme;
+      return (
+        scheme: data.colorScheme,
+        roles: data.extension<KubusColorRoles>()!,
+      );
+    }
+
+    for (final dark in const [false, true]) {
+      test('colour differs and follows the roles (${dark ? 'dark' : 'light'})',
+          () {
+        final t = theme(dark);
+        Color colorOf(String type) => AppColorUtils.markerSubjectColor(
+              markerType: type,
+              scheme: t.scheme,
+              roles: t.roles,
+            );
+        expect(colorOf('event'), isNot(colorOf('exhibition')));
+        expect(colorOf('event'), t.roles.statCoral);
+        expect(colorOf('exhibition'), t.roles.exhibition);
+      });
+
+      test(
+          'exhibition, street art and event are three different colours '
+          '(${dark ? 'dark' : 'light'})', () {
+        final t = theme(dark);
+        Color colorOf(String type) => AppColorUtils.markerSubjectColor(
+              markerType: type,
+              scheme: t.scheme,
+              roles: t.roles,
+            );
+        final exhibition = colorOf('exhibition');
+        final streetArt = colorOf('streetArt');
+        final event = colorOf('event');
+        expect(exhibition, isNot(streetArt));
+        expect(exhibition, isNot(event));
+        expect(streetArt, isNot(event));
+        // Owner 2026-12-11: violet, not the gold of the achievements.
+        expect(
+          exhibition,
+          dark ? const Color(0xFFB39DDB) : const Color(0xFF673AB7),
+        );
+        expect(exhibition, isNot(t.roles.achievementGold));
+      });
+    }
+
+    test('glyph differs', () {
+      expect(
+        AppColorUtils.markerSubjectIcon('event'),
+        isNot(AppColorUtils.markerSubjectIcon('exhibition')),
+      );
+    });
+  });
+}

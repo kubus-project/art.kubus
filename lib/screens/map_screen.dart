@@ -114,6 +114,7 @@ import '../features/map/session/kubus_map_session_memory.dart';
 import '../features/map/shared/map_marker_lod.dart';
 import '../features/map/shared/map_marker_regroup_gate.dart';
 import '../features/map/nearby/nearby_art_controller.dart';
+import '../features/map/nearby/public_programme_flags.dart';
 import '../features/map/nearby/public_programme_viewport_loader.dart';
 import '../features/map/tutorial/map_tutorial_coordinator.dart';
 import 'events/event_detail_screen.dart';
@@ -243,6 +244,13 @@ class _MapScreenState extends State<MapScreen>
   late final MarkerVisualSyncCoordinator _markerVisualSyncCoordinator;
   late final NearbyArtController _nearbyArtController;
   List<PublicVenueProjection> _programmeVenues = const [];
+  // What each venue's programme looks like on its institution marker (see
+  // public_programme_flags.dart). Applied to the loaded markers only inside
+  // the visible-marker computation; the loaded marker list itself is not
+  // touched, so a viewport refresh can never lose or duplicate a flag.
+  Map<String, ProgrammeFlags> _programmeFlags = const <String, ProgrammeFlags>{};
+  final ProgrammeFlagDecorator _programmeFlagDecorator =
+      ProgrammeFlagDecorator();
   late final PublicProgrammeViewportLoader _programmeViewportLoader;
   late final MapMarkerLinkedSubjectCoordinator _linkedSubjectCoordinator;
   late final MapUiStateCoordinator _mapUiStateCoordinator;
@@ -689,8 +697,14 @@ class _MapScreenState extends State<MapScreen>
     super.initState();
     _programmeViewportLoader = PublicProgrammeViewportLoader(
       fetch: BackendApiService().getPublicVenueProjectionsInBounds,
-      onLoading: () => _safeSetState(() => _programmeVenues = const []),
-      onLoaded: (venues) => _safeSetState(() => _programmeVenues = venues),
+      onLoading: () {
+        if (_programmeVenues.isEmpty) return;
+        _safeSetState(() => _programmeVenues = const []);
+      },
+      onLoaded: (venues) {
+        _safeSetState(() => _programmeVenues = venues);
+        _applyProgrammeVenues(venues);
+      },
       onFailure: (error) => AppConfig.debugPrint(
         'MapScreen: nearby programme read failed: $error',
       ),
@@ -4741,10 +4755,9 @@ class _MapScreenState extends State<MapScreen>
     _cameraIsMoving = _kubusMapController.cameraIsMoving;
 
     _queueMarkerRefresh(fromGesture: !wasProgrammatic);
-    if (_mapUiStateCoordinator.value.contextSurface ==
-        MapContextSurface.nearby) {
-      unawaited(_loadProgrammeVenuesForViewport());
-    }
+    // The settled viewport's programme is read whether or not the nearby panel
+    // is open: it also decides the flags on the institution markers.
+    unawaited(_loadProgrammeVenuesForViewport());
     if (_styleInitialized) {
       _queueMarkerVisualRefreshForZoom(_lastZoom);
       // Close-level covers are chosen from what the settled viewport holds,
@@ -4770,6 +4783,34 @@ class _MapScreenState extends State<MapScreen>
     }
     _safeSetState(() {});
   }
+
+  /// Flags the institution markers of the settled viewport's venues with their
+  /// programme. Replaces the previous flags wholesale: a venue that left the
+  /// read, or lost its programme, loses its flags.
+  void _applyProgrammeVenues(List<PublicVenueProjection> venues) {
+    if (!mounted) return;
+    final next = programmeFlagsByVenueMarker(
+      venues,
+      includeEvents: AppConfig.isFeatureEnabled('events'),
+      includeExhibitions: AppConfig.isFeatureEnabled('exhibitions'),
+    );
+    if (programmeFlagMapsEqual(_programmeFlags, next)) return;
+    _programmeFlags = next;
+    _applyVisibleMarkers();
+    unawaited(
+      _syncMapMarkersSafe(themeProvider: context.read<ThemeProvider>()),
+    );
+  }
+
+  @visibleForTesting
+  void debugApplyProgrammeVenuesForTest(List<PublicVenueProjection> venues) =>
+      _applyProgrammeVenues(venues);
+
+  @visibleForTesting
+  Map<String, String> get debugMarkerFlagKeysForTest => <String, String>{
+        for (final rendered in _kubusMapController.buildRenderedMarkers())
+          rendered.marker.id: rendered.marker.programmeFlags.key,
+      };
 
   Future<void> _loadProgrammeVenuesForViewport() async {
     final bounds = await _getVisibleGeoBounds();
@@ -6846,7 +6887,7 @@ class _MapScreenState extends State<MapScreen>
         if (marker.id.startsWith(kSearchTemporaryMarkerPrefix)) marker.id,
     };
     return filterVisibleMapMarkers(
-      markers: _artMarkers,
+      markers: _programmeFlagDecorator.apply(_artMarkers, _programmeFlags),
       context: KubusMapFilterContext(
         state: _filterState,
         query: _mapSearchController.state.query,

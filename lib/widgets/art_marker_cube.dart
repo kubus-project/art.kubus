@@ -128,6 +128,8 @@ class _MarkerPngCacheKey {
     required this.highlightColorValue,
     required this.legendaryRingValue,
     required this.pixelRatioKey,
+    this.exhibitionFlagValue = 0,
+    this.eventFlagValue = 0,
   });
 
   final int baseColorValue;
@@ -143,6 +145,11 @@ class _MarkerPngCacheKey {
   final int highlightColorValue;
   final int legendaryRingValue;
   final int pixelRatioKey;
+
+  /// Colour of the programme flag drawn on the badge, 0 when there is none.
+  /// A flagged and an unflagged badge are different images.
+  final int exhibitionFlagValue;
+  final int eventFlagValue;
 
   @override
   bool operator ==(Object other) {
@@ -160,7 +167,9 @@ class _MarkerPngCacheKey {
             other.shadowColorValue == shadowColorValue &&
             other.highlightColorValue == highlightColorValue &&
             other.legendaryRingValue == legendaryRingValue &&
-            other.pixelRatioKey == pixelRatioKey);
+            other.pixelRatioKey == pixelRatioKey &&
+            other.exhibitionFlagValue == exhibitionFlagValue &&
+            other.eventFlagValue == eventFlagValue);
   }
 
   @override
@@ -178,6 +187,8 @@ class _MarkerPngCacheKey {
         highlightColorValue,
         legendaryRingValue,
         pixelRatioKey,
+        exhibitionFlagValue,
+        eventFlagValue,
       );
 }
 
@@ -792,11 +803,19 @@ class ArtMarkerCubeIconRenderer {
     bool forceGlow = false,
     bool showPromotionStar = false,
     double pixelRatio = 2.0,
+    bool exhibitionFlag = false,
+    bool eventFlag = false,
   }) async {
     final style = CubeMarkerStyle.fromScheme(
       scheme: scheme,
       isDark: isDark,
       baseColor: baseColor,
+    );
+    final flags = _programmeFlagColors(
+      scheme: scheme,
+      roles: roles,
+      exhibition: exhibitionFlag,
+      event: eventFlag,
     );
 
     final key = _MarkerPngCacheKey(
@@ -813,6 +832,8 @@ class ArtMarkerCubeIconRenderer {
       highlightColorValue: style.highlightColor.toARGB32(),
       legendaryRingValue: roles.achievementGold.toARGB32(),
       pixelRatioKey: _pixelRatioKey(pixelRatio),
+      exhibitionFlagValue: flags.exhibition?.toARGB32() ?? 0,
+      eventFlagValue: flags.event?.toARGB32() ?? 0,
     );
 
     return _cachedFuture<_MarkerPngCacheKey>(
@@ -836,6 +857,8 @@ class ArtMarkerCubeIconRenderer {
           showPromotionStar: showPromotionStar,
           isDark: isDark,
           pixelRatio: pixelRatio,
+          exhibitionFlagColor: flags.exhibition,
+          eventFlagColor: flags.event,
         );
       },
     );
@@ -859,11 +882,19 @@ class ArtMarkerCubeIconRenderer {
     bool forceGlow = false,
     bool showPromotionStar = false,
     double pixelRatio = 2.0,
+    bool exhibitionFlag = false,
+    bool eventFlag = false,
   }) {
     final style = CubeMarkerStyle.fromScheme(
       scheme: scheme,
       isDark: isDark,
       baseColor: baseColor,
+    );
+    final flags = _programmeFlagColors(
+      scheme: scheme,
+      roles: roles,
+      exhibition: exhibitionFlag,
+      event: eventFlag,
     );
     final showGlow = forceGlow ||
         tier == ArtMarkerSignal.featured ||
@@ -881,7 +912,100 @@ class ArtMarkerCubeIconRenderer {
       isDark: isDark,
       pixelRatio: pixelRatio,
       cover: cover,
+      exhibitionFlagColor: flags.exhibition,
+      eventFlagColor: flags.event,
     );
+  }
+
+  /// Extra canvas above the badge that a flagged badge needs for its poles.
+  /// The bottom of the image, and so the body's place above its coordinate,
+  /// does not move: only transparent canvas is added on top.
+  static const double flagHeadroom = 24.0;
+
+  /// Height of the badge image: taller by [flagHeadroom] when it carries flags.
+  static double badgeImageHeight({required bool flagged}) =>
+      badgePngHeight + (flagged ? flagHeadroom : 0.0);
+
+  /// The colours of the programme flags, in the same roles the map uses for
+  /// event and exhibition markers, so a flag and the marker of its kind agree.
+  static ({Color? exhibition, Color? event}) _programmeFlagColors({
+    required ColorScheme scheme,
+    required KubusColorRoles roles,
+    required bool exhibition,
+    required bool event,
+  }) {
+    Color colorFor(String type) => AppColorUtils.markerSubjectColor(
+          markerType: type,
+          scheme: scheme,
+          roles: roles,
+        );
+    return (
+      exhibition: exhibition ? colorFor('exhibition') : null,
+      event: event ? colorFor('event') : null,
+    );
+  }
+
+  /// Paints the programme flags of a badge: for each, a thin pole planted in
+  /// the top of the body and a slanted-square pennant in the flag's colour.
+  ///
+  /// Flat fills only. A hairline of the map's ink keeps the flag legible on any
+  /// basemap. The exhibition flag stands first (left), the event flag after it.
+  /// Painted before the body, so the foot of each pole is under the badge.
+  @visibleForTesting
+  static void paintProgrammeFlags(
+    Canvas canvas, {
+    required Rect bodyBounds,
+    required Color? exhibitionColor,
+    required Color? eventColor,
+    required bool isDark,
+  }) {
+    final flags = <Color>[
+      if (exhibitionColor != null) exhibitionColor,
+      if (eventColor != null) eventColor,
+    ];
+    if (flags.isEmpty) return;
+
+    const poleHeight = 29.0;
+    const poleWidth = 1.7;
+    const clothWidth = 13.0;
+    const clothHeight = 10.0;
+    const clothLean = 3.0;
+    const outline = 1.1;
+    final ink = (isDark
+            ? MarkerCubePalette.glyphDarkMode
+            : MarkerCubePalette.glyphLightMode)
+        .withValues(alpha: 0.92);
+
+    final cx = bodyBounds.center.dx;
+    final xs =
+        flags.length == 1 ? <double>[cx - 4.0] : <double>[cx - 14.0, cx + 8.0];
+    final footY = bodyBounds.top + 9.0;
+    final topY = bodyBounds.top - (poleHeight - 9.0);
+
+    for (var i = 0; i < flags.length; i++) {
+      final x = xs[i];
+      final color = flags[i];
+      final cloth = Path()
+        ..moveTo(x + poleWidth / 2, topY)
+        ..lineTo(x + poleWidth / 2 + clothWidth, topY + clothLean)
+        ..lineTo(x + poleWidth / 2 + clothWidth, topY + clothLean + clothHeight)
+        ..lineTo(x + poleWidth / 2, topY + clothHeight)
+        ..close();
+      final pole =
+          Rect.fromLTRB(x - poleWidth / 2, topY, x + poleWidth / 2, footY);
+
+      // Hairline first, so the fill sits cleanly inside it.
+      final line = Paint()
+        ..color = ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = outline * 2
+        ..strokeJoin = StrokeJoin.round;
+      canvas.drawPath(cloth, line);
+      canvas.drawRect(pole.inflate(outline), Paint()..color = ink);
+
+      canvas.drawRect(pole, Paint()..color = _shiftLightness(color, -0.22));
+      canvas.drawPath(cloth, Paint()..color = color);
+    }
   }
 
   /// Width of the category-colour rim kept around a cover so photography never
@@ -1025,12 +1149,18 @@ class ArtMarkerCubeIconRenderer {
     required bool isDark,
     double pixelRatio = 2.0,
     ui.Image? cover,
+    Color? exhibitionFlagColor,
+    Color? eventFlagColor,
   }) async {
+    final flagged = exhibitionFlagColor != null || eventFlagColor != null;
     return _renderPng(
       width: badgePngWidth,
-      height: badgePngHeight,
+      height: badgeImageHeight(flagged: flagged),
       pixelRatio: pixelRatio,
       paint: (canvas, logicalSize) {
+        // The extra headroom of a flagged badge is above the body: drawing
+        // moves down by it, so the body keeps its place above the bottom edge.
+        if (flagged) canvas.translate(0, flagHeadroom);
         final center = Offset(logicalSize.width / 2, badgeBodyCenterY);
         const bodySize = badgeBodySize;
 
@@ -1055,6 +1185,16 @@ class ArtMarkerCubeIconRenderer {
             Paint()
               ..color = baseColor.withValues(alpha: forceGlow ? 0.42 : 0.30)
               ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+          );
+        }
+
+        if (flagged) {
+          paintProgrammeFlags(
+            canvas,
+            bodyBounds: _buildBadgePath(shape, center, bodySize).getBounds(),
+            exhibitionColor: exhibitionFlagColor,
+            eventColor: eventFlagColor,
+            isDark: isDark,
           );
         }
 

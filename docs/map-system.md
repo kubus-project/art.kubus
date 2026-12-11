@@ -120,6 +120,25 @@ budget. The regroup gate separates topology changes from visual-only LOD changes
 and uses hysteresis to absorb camera jitter. Equivalent data, cover completion or
 return navigation must not restart an unrelated entrance animation.
 
+### Programme flags
+
+The settled viewport's public venue read (`/api/public-map/venues`) shows an
+institution's events and exhibitions as flags on its own marker, not as markers of
+their own. `public_programme_flags.dart` counts each venue's current items (ended and
+cancelled ones do not count): one small flag in the exhibition colour when there is an
+exhibition, one in the event colour when there is an event, exhibition first, drawn by
+`ArtMarkerCubeIconRenderer` as a pole and a flat slanted pennant above the badge (no
+gradient or shadow; the image gains transparent headroom on top, the body keeps its
+place). The flag state is part of every badge icon id and of the renderer's cache key,
+so a venue that gains or loses programme redraws and no stale icon is reused. The
+flags reach the badge as marker metadata added in the screen's visible-marker
+computation; the loaded marker list is not touched, so a viewport refresh can never
+lose or double a flag, and no marker, source or renderer is added. The marker stays at
+the true venue coordinates; selection, the programme control (whose accessible name
+gives the counts) and `handleProgrammeTap` are unchanged. The far dot stays plain.
+Events and exhibitions that are not at an institution are ordinary event and
+exhibition markers (coral and violet: `KubusColorRoles.exhibition`, #673ab7 light and #b39ddb dark, kept apart from the street-art amber and the achievement gold).
+
 ## Cover and media work
 
 `KubusMarkerCoverLoader` owns bounded downloads, resolved-URL/physical-size cache

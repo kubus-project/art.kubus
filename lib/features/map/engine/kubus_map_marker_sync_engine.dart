@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import '../../../config/config.dart';
 import '../../../models/art_marker.dart';
+import '../nearby/public_programme_flags.dart';
 import '../../../models/map_marker_overview.dart';
 import '../../../providers/artwork_provider.dart';
 import '../../../providers/themeprovider.dart';
@@ -899,6 +900,7 @@ class KubusMapMarkerSyncEngine {
                 coverHash: (_coverUrlFor(byId[id]!) ?? '').hashCode,
                 isDark: isDark,
                 selected: false,
+                flagKey: byId[id]!.programmeFlags.key,
               ),
             ))
           if (_coverUrlFor(byId[id]!) case final url?) url,
@@ -913,12 +915,14 @@ class KubusMapMarkerSyncEngine {
         coverHash: hash,
         isDark: isDark,
         selected: false,
+        flagKey: marker.programmeFlags.key,
       );
       final selected = MapMarkerIconIds.markerCover(
         markerId: id,
         coverHash: hash,
         isDark: isDark,
         selected: true,
+        flagKey: marker.programmeFlags.key,
       );
       final isSelected = id == selectedId;
       final hasBase = host.registeredMapImages.contains(base);
@@ -1046,6 +1050,7 @@ class KubusMapMarkerSyncEngine {
             coverHash: hash,
             isDark: isDark,
             selected: selected,
+            flagKey: marker.programmeFlags.key,
           );
           if (host.registeredMapImages.contains(id)) return false;
           if (shouldAbort()) return false;
@@ -1065,6 +1070,8 @@ class KubusMapMarkerSyncEngine {
             forceGlow: selected,
             showPromotionStar: marker.isPromoted,
             pixelRatio: pixelRatio,
+            exhibitionFlag: marker.programmeFlags.hasExhibition,
+            eventFlag: marker.programmeFlags.hasEvent,
           );
           recordKubusCoverPhase(KubusCoverPhase.renderPng, renderWatch.elapsed);
           if (shouldAbort()) return false;

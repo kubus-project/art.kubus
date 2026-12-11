@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
+import '../../features/map/nearby/public_programme_flags.dart';
 import '../../models/art_marker.dart';
 import '../../models/map_marker_overview.dart';
 import '../../features/map/controller/kubus_map_controller.dart';
@@ -39,6 +40,7 @@ Future<Map<String, dynamic>> kubusMarkerFeatureFor({
 
   final typeName = marker.type.name;
   final tier = marker.signalTier;
+  final flags = marker.programmeFlags;
   final shape = ArtMapMarkerShape.forType(marker.type);
   final baseColor = resolveMarkerBaseColor(marker);
   final colorHex = MapLibreStyleUtils.hexRgb(baseColor);
@@ -47,12 +49,14 @@ Future<Map<String, dynamic>> kubusMarkerFeatureFor({
     tierName: tier.name,
     isDark: isDark,
     promoted: marker.isPromoted,
+    flagKey: flags.key,
   );
   final selectedIconId = MapMarkerIconIds.markerSelected(
     typeName: typeName,
     tierName: tier.name,
     isDark: isDark,
     promoted: marker.isPromoted,
+    flagKey: flags.key,
   );
 
   if (!registeredMapImages.contains(iconId)) {
@@ -67,6 +71,8 @@ Future<Map<String, dynamic>> kubusMarkerFeatureFor({
       forceGlow: false,
       showPromotionStar: marker.isPromoted,
       pixelRatio: pixelRatio,
+      exhibitionFlag: flags.hasExhibition,
+      eventFlag: flags.hasEvent,
     );
 
     if (shouldAbort()) return const <String, dynamic>{};
