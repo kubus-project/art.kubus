@@ -273,11 +273,10 @@ class CommunityPostCard extends StatelessWidget {
                             _buildMetaBadge(
                               context,
                               icon: Icons.push_pin_outlined,
-                              label: post.feedPin.surface == null
-                                  ? (l10n?.communityPostPinnedNote ?? 'Pinned')
-                                  : (l10n?.communityPostPinnedOnSurface(
-                                          post.feedPin.surface!) ??
-                                      'Pinned ${post.feedPin.surface}'),
+                              label: _pinnedNoteLabel(
+                                l10n,
+                                post.feedPin.surface,
+                              ),
                               color: scheme.tertiary,
                             ),
                           if (post.promotion.isPromoted)
@@ -476,6 +475,22 @@ class _OpenPostSurface extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The pinned note of a post. The backend names the feed a post is pinned to
+/// by an id (`discover`, `following`, `art`); a reader sees that feed's own
+/// section name ("Pinned: For you" / "Pripeto: Zate"), never the raw id. An id
+/// the app does not know reads as plain "Pinned".
+String _pinnedNoteLabel(AppLocalizations? l10n, String? surface) {
+  final id = (surface ?? '').trim().toLowerCase();
+  final name = switch (id) {
+    'discover' => l10n?.communityForYouTab ?? 'For you',
+    'following' => l10n?.communityFollowingTab ?? 'Following',
+    'art' => l10n?.communityArtTab ?? 'Art',
+    _ => null,
+  };
+  if (name == null) return l10n?.communityPostPinnedNote ?? 'Pinned';
+  return l10n?.communityPostPinnedOnSurface(name) ?? 'Pinned: $name';
 }
 
 String _timeAgo(

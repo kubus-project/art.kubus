@@ -784,14 +784,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String communityPostPinnedOnSurface(Object surface) {
-    return 'Pinned $surface';
+    return 'Pinned: $surface';
   }
 
   @override
   String get communityPostPromotedNote => 'Promoted';
 
   @override
-  String get communityOpenEventAction => 'Open the event';
+  String get communityOpenEventAction => 'Open event';
+
+  @override
+  String communityPostContextPlace(Object place) {
+    return 'at $place';
+  }
+
+  @override
+  String communityPostContextPlaceLabel(Object place) {
+    return 'Place: $place';
+  }
 
   @override
   String get commonGroup => 'Group';
@@ -10314,7 +10324,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityDiscoverFeedUnavailableToast =>
-      'Discover feed is unavailable. Please try again later.';
+      'Your feed is unavailable. Please try again later.';
 
   @override
   String get communityScreenTitle => 'Community';

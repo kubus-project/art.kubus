@@ -392,7 +392,7 @@
   "@communityPostPinnedNote": {
     "description": "Note on a pinned post in the Feed."
   },
-  "communityPostPinnedOnSurface": "Pinned {surface}",
+  "communityPostPinnedOnSurface": "Pinned: {surface}",
   "@communityPostPinnedOnSurface": {
     "description": "Note on a post pinned to one surface of the app.",
     "placeholders": {
@@ -403,9 +403,23 @@
   "@communityPostPromotedNote": {
     "description": "Note on a promoted post in the Feed."
   },
-  "communityOpenEventAction": "Open the event",
+  "communityOpenEventAction": "Open event",
   "@communityOpenEventAction": {
     "description": "The link under an event post in the Feed that opens the event."
+  },
+  "communityPostContextPlace": "at {place}",
+  "@communityPostContextPlace": {
+    "description": "The context line under a post's author when the post has a place (the place name as the person wrote it).",
+    "placeholders": {
+      "place": {}
+    }
+  },
+  "communityPostContextPlaceLabel": "Place: {place}",
+  "@communityPostContextPlaceLabel": {
+    "description": "Spoken label of the place in a post's context line.",
+    "placeholders": {
+      "place": {}
+    }
   },
   "commonGroup": "Group",
   "commonImage": "Image",
@@ -4280,7 +4294,7 @@
   "communityArtFeedLoadFailedError": "Unable to load the art feed.",
   "communityArtFeedLoadFailedToast": "Unable to load the art feed right now.",
   "communityFollowingFeedUnavailableToast": "Following feed is unavailable. Please try again later.",
-  "communityDiscoverFeedUnavailableToast": "Discover feed is unavailable. Please try again later.",
+  "communityDiscoverFeedUnavailableToast": "Your feed is unavailable. Please try again later.",
   "communityScreenTitle": "Community",
   "communityFollowingTab": "Following",
   "communityGroupsTab": "Groups",

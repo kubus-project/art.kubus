@@ -774,7 +774,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonFeed => 'Objave';
 
   @override
-  String get communityFeedComposerEntry => 'Deli svojo najdbo';
+  String get communityFeedComposerEntry => 'Deli svoje odkritje';
 
   @override
   String get communityForYouTab => 'Zate';
@@ -792,6 +792,16 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get communityOpenEventAction => 'Odpri dogodek';
+
+  @override
+  String communityPostContextPlace(Object place) {
+    return '$place';
+  }
+
+  @override
+  String communityPostContextPlaceLabel(Object place) {
+    return 'Kraj: $place';
+  }
 
   @override
   String get commonGroup => 'Skupina';
@@ -10415,7 +10425,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get communityDiscoverFeedUnavailableToast =>
-      'Vir Odkrij ni na voljo. Poskusi znova pozneje.';
+      'Tvoj vir trenutno ni na voljo. Poskusi znova pozneje.';
 
   @override
   String get communityScreenTitle => 'Skupnost';

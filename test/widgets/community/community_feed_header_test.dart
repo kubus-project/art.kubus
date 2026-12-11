@@ -202,7 +202,7 @@ void main() {
           final composer = tester.getRect(
               find.text('Share what you found').evaluate().isNotEmpty
                   ? find.text('Share what you found')
-                  : find.text('Deli svojo najdbo'));
+                  : find.text('Deli svoje odkritje'));
           expect(composer.bottom, lessThanOrEqualTo(head.bottom + 0.5));
         });
       }
@@ -244,6 +244,36 @@ void main() {
         final head = tester.getRect(find.byType(CommunityFeedHeader));
         expect(head.height, lessThan(844 * 0.75));
       });
+    }
+  });
+
+  group('every section label stays on one line', () {
+    // With the real fonts a label laid out in exactly its measured width
+    // wrapped its last letter ("Followin / g", "Spremlja / m").
+    for (final width in <double>[320, 390]) {
+      for (final locale in <Locale>[const Locale('en'), const Locale('sl')]) {
+        for (final selected in <int>[0, 1]) {
+          testWidgets(
+              '${locale.languageCode} at ${width.toInt()} px, section '
+              '$selected selected', (tester) async {
+            await _pump(tester,
+                width: width, locale: locale, selected: selected);
+            final l10n = AppLocalizations.of(
+                tester.element(find.byType(KubusSquareTitle)))!;
+            for (final label in [
+              l10n.communityForYouTab,
+              l10n.communityFollowingTab,
+              l10n.communityGroupsTab,
+              l10n.communityArtTab,
+            ]) {
+              // One line of 17 px text at a 1.2 line height.
+              expect(tester.getSize(find.text(label)).height,
+                  lessThan(17 * 1.2 * 1.5),
+                  reason: label);
+            }
+          });
+        }
+      }
     }
   });
 

@@ -1440,7 +1440,7 @@ abstract class AppLocalizations {
   /// Note on a post pinned to one surface of the app.
   ///
   /// In en, this message translates to:
-  /// **'Pinned {surface}'**
+  /// **'Pinned: {surface}'**
   String communityPostPinnedOnSurface(Object surface);
 
   /// Note on a promoted post in the Feed.
@@ -1452,8 +1452,20 @@ abstract class AppLocalizations {
   /// The link under an event post in the Feed that opens the event.
   ///
   /// In en, this message translates to:
-  /// **'Open the event'**
+  /// **'Open event'**
   String get communityOpenEventAction;
+
+  /// The context line under a post's author when the post has a place (the place name as the person wrote it).
+  ///
+  /// In en, this message translates to:
+  /// **'at {place}'**
+  String communityPostContextPlace(Object place);
+
+  /// Spoken label of the place in a post's context line.
+  ///
+  /// In en, this message translates to:
+  /// **'Place: {place}'**
+  String communityPostContextPlaceLabel(Object place);
 
   /// No description provided for @commonGroup.
   ///
@@ -17970,7 +17982,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityDiscoverFeedUnavailableToast.
   ///
   /// In en, this message translates to:
-  /// **'Discover feed is unavailable. Please try again later.'**
+  /// **'Your feed is unavailable. Please try again later.'**
   String get communityDiscoverFeedUnavailableToast;
 
   /// No description provided for @communityScreenTitle.

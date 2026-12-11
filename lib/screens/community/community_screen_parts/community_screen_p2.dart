@@ -151,10 +151,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
   Widget _buildArtTab() {
     final query = _communitySearchQuery.toLowerCase();
     return CommunityArtDiscoveryFeed(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
+        KubusSpacing.lg + _feedColumnExtraInset,
         KubusSpacing.lg,
-        KubusSpacing.lg,
-        KubusSpacing.lg,
+        KubusSpacing.lg + _feedColumnExtraInset,
         KubusSpacing.lg + KubusLayout.mainBottomNavBarHeight,
       ),
       flat: true,

@@ -960,15 +960,20 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                   ),
                   child: _buildContributionCard(),
                 ),
-                SizedBox(
-                  height: MediaQuery.of(context).size.height * 0.6,
-                  width: double.infinity,
-                  child: EmptyStateCard(
-                    icon: emptyIcon,
-                    title: hasQuery ? l10n.commonNoResultsFound : emptyTitle,
-                    description: hasQuery
-                        ? l10n.communitySearchEmptyNoResults
-                        : emptySubtitle,
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: _feedColumnExtraInset,
+                  ),
+                  child: SizedBox(
+                    height: MediaQuery.of(context).size.height * 0.6,
+                    width: double.infinity,
+                    child: EmptyStateCard(
+                      icon: emptyIcon,
+                      title: hasQuery ? l10n.commonNoResultsFound : emptyTitle,
+                      description: hasQuery
+                          ? l10n.communitySearchEmptyNoResults
+                          : emptySubtitle,
+                    ),
                   ),
                 ),
               ],

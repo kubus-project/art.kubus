@@ -195,14 +195,32 @@ class _FlatPostHeader extends StatelessWidget {
       openProfile();
     }
 
+    // The board's context line: where the post was made ("at Cukrarna"),
+    // then when. A post without a named place keeps the handle there, which
+    // tells two people with the same display name apart. The place line under
+    // the caption stays: it is the control that opens the map.
+    final place = (post.location?.name ?? '').trim();
     final handle = (identity.handle ?? '').trim();
-    // The place has its own line under the caption (it opens the map) and is
-    // not repeated here, so the context line carries who and when: the handle
-    // is what tells two people with the same display name apart.
-    final contextLine = [
-      if (handle.isNotEmpty) handle,
-      _timeAgo(context, post.timestamp, l10n),
-    ].join(' · ');
+    final when = _timeAgo(context, post.timestamp, l10n);
+    final String contextLine;
+    String? contextSemantics;
+    if (place.isNotEmpty) {
+      contextLine = [
+        l10n?.communityPostContextPlace(place) ?? 'at $place',
+        when,
+      ].join(' · ');
+      // Slovene shows the name alone (a preposition would need the name's
+      // case); the spoken form says what the name is in both languages.
+      contextSemantics = [
+        l10n?.communityPostContextPlaceLabel(place) ?? 'Place: $place',
+        when,
+      ].join(', ');
+    } else {
+      contextLine = [
+        if (handle.isNotEmpty) handle,
+        when,
+      ].join(' · ');
+    }
 
     return Row(
       children: [
@@ -244,6 +262,8 @@ class _FlatPostHeader extends StatelessWidget {
                             ),
                             Text(
                               contextLine,
+                              key: const ValueKey<String>('flat_post_context'),
+                              semanticsLabel: contextSemantics,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: KubusTypography.content(
@@ -308,11 +328,7 @@ class _FlatPostNotes extends StatelessWidget {
           if (post.feedPin.isPinned)
             note(
               Icons.push_pin_outlined,
-              post.feedPin.surface == null
-                  ? (l10n?.communityPostPinnedNote ?? 'Pinned')
-                  : (l10n?.communityPostPinnedOnSurface(
-                          post.feedPin.surface!) ??
-                      'Pinned ${post.feedPin.surface}'),
+              _pinnedNoteLabel(l10n, post.feedPin.surface),
             ),
           if (post.promotion.isPromoted)
             note(
@@ -389,7 +405,8 @@ class _FlatActionRow extends StatelessWidget {
     }
 
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      // Save stays on the first line when a narrow screen wraps share.
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
           child: Wrap(
@@ -446,12 +463,18 @@ class _FlatActionRow extends StatelessWidget {
                 countLabel: l10n?.communityPostRepostsCount(post.shareCount),
                 onCount: card.onShowReposts,
               ),
-              _InteractionButton(
-                icon: Icons.share_outlined,
-                semanticLabel: l10n?.commonShare ?? '',
-                onTap: card.onShare,
-                color: roles.foreground,
-                accentColor: accent,
+              // In a Row like the others: on its own in the Wrap the
+              // button's centred icon took the whole line and dropped share
+              // under the row.
+              counted(
+                button: _InteractionButton(
+                  icon: Icons.share_outlined,
+                  semanticLabel: l10n?.commonShare ?? '',
+                  onTap: card.onShare,
+                  color: roles.foreground,
+                  accentColor: accent,
+                ),
+                count: 0,
               ),
             ],
           ),

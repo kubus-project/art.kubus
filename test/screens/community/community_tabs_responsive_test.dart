@@ -293,6 +293,77 @@ void main() {
       });
     }
 
+    group('at 768 px the side margins act like the column', () {
+      // The column is 602 px in the middle; the margins (83 px each) belong
+      // to the section's own scroll view, so a gesture that starts there
+      // does what it does over the posts.
+      const margin = Offset(20, 700);
+
+      testWidgets('a vertical drag in the margin scrolls the feed',
+          (tester) async {
+        final backend = _FakeBackend([
+          for (var i = 1; i <= 3; i++) _photoPost(id: 'post-$i'),
+        ]);
+        final errors = await _pumpCommunity(
+          tester,
+          size: const Size(768, 1024),
+          backend: backend,
+        );
+        await _letFeedLoad(tester);
+        final first = find.byType(CommunityPostCard).first;
+        final before = tester.getTopLeft(first).dy;
+        await tester.dragFrom(margin, const Offset(0, -300));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.getTopLeft(first).dy, lessThan(before - 200));
+        // The head is inset by the same margin as the posts.
+        final head = tester.getRect(find.byType(CommunityFeedHeader));
+        expect(head.left, closeTo(83 + 21, 0.5));
+        expect(head.right, closeTo(768 - 83 - 21, 0.5));
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+      });
+
+      testWidgets('a pull in the margin refreshes the feed', (tester) async {
+        final backend = _FakeBackend([_photoPost()]);
+        final errors = await _pumpCommunity(
+          tester,
+          size: const Size(768, 1024),
+          backend: backend,
+        );
+        await _letFeedLoad(tester);
+        final before = backend.postRequests.length;
+        await tester.flingFrom(margin, const Offset(0, 400), 1000);
+        await tester.pump();
+        await _letFeedLoad(tester);
+        await _letFeedLoad(tester);
+        expect(backend.postRequests.length, greaterThan(before));
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+      });
+
+      testWidgets('a swipe in the margin changes the section', (tester) async {
+        final backend = _FakeBackend(const []);
+        final errors = await _pumpCommunity(
+          tester,
+          size: const Size(768, 1024),
+          backend: backend,
+        );
+        await _letFeedLoad(tester);
+        int selected() => tester
+            .widget<TabBarView>(find.byType(TabBarView))
+            .controller!
+            .index;
+        expect(selected(), 0);
+        // From the right margin, two thirds of the screen to the left.
+        await tester.dragFrom(const Offset(748, 700), const Offset(-500, 0));
+        await _settleTabs(tester);
+        await _letFeedLoad(tester);
+        expect(selected(), 1);
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+      });
+    });
+
     testWidgets('selecting a section loads it', (tester) async {
       final backend = _FakeBackend([_photoPost()]);
       final discovery = CommunityArtDiscoveryProvider();
