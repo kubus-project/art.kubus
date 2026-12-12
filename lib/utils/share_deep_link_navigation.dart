@@ -29,8 +29,7 @@ class ShareDeepLinkNavigation {
     ShareDeepLinkTarget target, {
     bool ensureShell = true,
   }) async {
-    if (target.type == ShareEntityType.nft &&
-        !AppConfig.allowsDestination('nft')) {
+    if (!AppConfig.allowsDestination(target)) {
       return;
     }
     StartupTrace.publicEntry('entity_navigation',

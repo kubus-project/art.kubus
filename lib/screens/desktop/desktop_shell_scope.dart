@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
+import '../../widgets/navigation/kubus_place.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -92,6 +93,7 @@ class DesktopShellScope extends InheritedWidget {
   final void Function(Widget screen) pushScreen;
   final VoidCallback popScreen;
   final void Function(String route) navigateToRoute;
+  final ValueChanged<KubusPlace>? openPlace;
   final VoidCallback openNotifications;
   final void Function(DesktopFunctionsPanel panel, {Widget? content})
       openFunctionsPanel;
@@ -106,6 +108,7 @@ class DesktopShellScope extends InheritedWidget {
     required this.pushScreen,
     required this.popScreen,
     required this.navigateToRoute,
+    this.openPlace,
     required this.openNotifications,
     required this.openFunctionsPanel,
     required this.setFunctionsPanelContent,

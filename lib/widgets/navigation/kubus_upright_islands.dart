@@ -45,75 +45,83 @@ class KubusUprightIslands extends StatelessWidget {
       for (final place in KubusPlace.beside)
         ...entries.where((entry) => entry.place == place),
     ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final height = constraints.maxHeight;
-        final squareTop =
-            height >= 700 ? KubusFamilySquare.top : KubusSpace.s21;
-        final from = squareTop +
-            KubusFamilySquare.size.height +
-            KubusOffsetBlock.desktopDepth +
-            KubusSpace.s21;
-        final free =
-            height - from - KubusSpace.s21 - KubusOffsetBlock.desktopDepth;
-        final second = KubusSpace.s21 +
-            2 * KubusIslandMetrics.edge +
-            beside.length * KubusIslandMetrics.cell;
-        final named = KubusIsland.uprightLength(context, main);
-        final bare = KubusIsland.uprightLength(context, main, showName: false);
-        final (showName, showSecond) = switch (free) {
-          _ when named + second <= free => (true, true),
-          _ when bare + second <= free => (false, true),
-          _ when named <= free => (true, false),
-          _ => (false, false),
-        };
-        final length = (showName ? named : bare) + (showSecond ? second : 0);
-        final rail = Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              left: 0,
-              top: squareTop,
-              child: onBack == null
-                  ? const KubusFamilySquare()
-                  : KubusBackSquare(onPressed: onBack!),
-            ),
-            Positioned(
-              left: 0,
-              top: math.max(from, (height - length) / 2),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  KubusIsland(
-                    axis: Axis.vertical,
-                    semanticLabel: l10n.mobileNavSemanticLabel,
-                    entries: main,
-                    showName: showName,
-                    onPressed: onPressed,
-                    onOpen: onOpen,
+    final media = MediaQuery.of(context);
+    return Padding(
+        padding: EdgeInsets.only(
+          top: media.viewPadding.top,
+          bottom: math.max(media.viewPadding.bottom, media.viewInsets.bottom),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final height = constraints.maxHeight;
+            final squareTop =
+                height >= 700 ? KubusFamilySquare.top : KubusSpace.s21;
+            final from = squareTop +
+                KubusFamilySquare.size.height +
+                KubusOffsetBlock.desktopDepth +
+                KubusSpace.s21;
+            final free =
+                height - from - KubusSpace.s21 - KubusOffsetBlock.desktopDepth;
+            final second = KubusSpace.s21 +
+                2 * KubusIslandMetrics.edge +
+                beside.length * KubusIslandMetrics.cell;
+            final named = KubusIsland.uprightLength(context, main);
+            final bare =
+                KubusIsland.uprightLength(context, main, showName: false);
+            final (showName, showSecond) = switch (free) {
+              _ when named + second <= free => (true, true),
+              _ when bare + second <= free => (false, true),
+              _ when named <= free => (true, false),
+              _ => (false, false),
+            };
+            final length =
+                (showName ? named : bare) + (showSecond ? second : 0);
+            final rail = Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: 0,
+                  top: squareTop,
+                  child: onBack == null
+                      ? const KubusFamilySquare()
+                      : KubusBackSquare(onPressed: onBack!),
+                ),
+                Positioned(
+                  left: 0,
+                  top: math.max(from, (height - length) / 2),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      KubusIsland(
+                        axis: Axis.vertical,
+                        semanticLabel: l10n.mobileNavSemanticLabel,
+                        entries: main,
+                        showName: showName,
+                        onPressed: onPressed,
+                        onOpen: onOpen,
+                      ),
+                      if (showSecond) ...[
+                        const SizedBox(height: KubusSpace.s21),
+                        KubusIsland(
+                          axis: Axis.vertical,
+                          semanticLabel: l10n.islandGroupYours,
+                          entries: beside,
+                          showName: false,
+                          onPressed: onPressed,
+                          onOpen: onOpen,
+                        ),
+                      ],
+                    ],
                   ),
-                  if (showSecond) ...[
-                    const SizedBox(height: KubusSpace.s21),
-                    KubusIsland(
-                      axis: Axis.vertical,
-                      semanticLabel: l10n.islandGroupYours,
-                      entries: beside,
-                      showName: false,
-                      onPressed: onPressed,
-                      onOpen: onOpen,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        );
-        if (free >= bare) return rail;
-        return SingleChildScrollView(
-          primary: false,
-          child: SizedBox(height: height + bare - free, child: rail),
-        );
-      },
-    );
+                ),
+              ],
+            );
+            if (free >= bare) return rail;
+            return SingleChildScrollView(
+              primary: false,
+              child: SizedBox(height: height + bare - free, child: rail),
+            );
+          },
+        ));
   }
 }

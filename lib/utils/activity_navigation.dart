@@ -6,7 +6,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../config/config.dart';
 import '../features/map/shared/map_screen_shared_helpers.dart';
 import '../models/recent_activity.dart';
-import '../providers/recent_activity_provider.dart';
+import '../screens/node/kubus_node_screen.dart';
 import '../providers/profile_provider.dart';
 import '../screens/community/post_detail_screen.dart';
 import '../screens/activity/saved_items_screen.dart';
@@ -30,7 +30,8 @@ class ActivityNavigation {
     BuildContext context,
     RecentActivity activity,
   ) async {
-    if (!isActivityAvailable(activity)) return false;
+    final destination = AppDestination.resolve(activity);
+    if (!AppConfig.allowsDestination(destination)) return false;
     // IMPORTANT:
     // Use the caller's BuildContext for DesktopShellScope lookups.
     // `NavigatorState.context` points at the Navigator widget above the shell,
@@ -39,302 +40,86 @@ class ActivityNavigation {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
     final metadata = Map<String, dynamic>.from(activity.metadata);
-    final actionUrl = activity.actionUrl ?? _string(metadata['actionUrl']);
-
-    if (await _handleActionUrl(context, navigator, actionUrl, metadata)) {
-      return true;
-    }
-
-    if (!context.mounted) {
-      return false;
-    }
-
-    switch (activity.category) {
-      case ActivityCategory.like:
-      case ActivityCategory.comment:
-      case ActivityCategory.share:
-      case ActivityCategory.mention:
-        final postId = _extractPostId(metadata);
+    final address = AppDestination.address(activity);
+    final id = address != null && address.pathSegments.length >= 2
+        ? address.pathSegments[1]
+        : null;
+    final query = address?.queryParameters ?? const <String, String>{};
+    switch (destination) {
+      case AppDestination.node:
+        final shell = DesktopShellScope.of(context);
+        if (shell != null) {
+          shell.navigateToRoute('/kubus-node');
+        } else {
+          await navigator
+              .push(MaterialPageRoute(builder: (_) => const KubusNodeScreen()));
+        }
+        return true;
+      case AppDestination.wallet:
+        await _openWallet(context, navigator);
+        return true;
+      case AppDestination.marketplace:
+        await _openMarketplace(context, navigator);
+        return true;
+      case AppDestination.marker:
+        if (id != null) {
+          await _openMarker(context, id);
+          if (context.mounted &&
+              (query['open']?.trim().toLowerCase() == 'claims' ||
+                  query['claims'] == '1')) {
+            await _openStreetArtClaims(context, id);
+          }
+          return true;
+        }
+      case AppDestination.post:
+      case AppDestination.comment:
+        final postId = destination == AppDestination.comment
+            ? _extractPostId(metadata) ?? query['postId'] ?? query['post_id']
+            : id ?? _extractPostId(metadata);
         if (postId != null) {
           await _openPost(context, navigator, postId);
           return true;
         }
-        break;
-      case ActivityCategory.discovery:
-      case ActivityCategory.nft:
-      case ActivityCategory.ar:
-        final artworkId = _extractArtworkId(metadata);
+      case AppDestination.mintedArtwork:
+      case AppDestination.artwork:
+        final artworkId = id ?? _extractArtworkId(metadata);
         if (artworkId != null) {
           await _openArtwork(context, navigator, artworkId);
           return true;
         }
-        break;
-      case ActivityCategory.reward:
-        if (!AppConfig.allowsDestination('wallet')) return false;
-        await _openWallet(context, navigator);
-        return true;
-      case ActivityCategory.follow:
-        final userId = _extractUserId(metadata);
-        if (userId != null) {
-          await _openUserProfile(context, navigator, userId);
+      case AppDestination.profile:
+        final user = id ?? _extractUserId(metadata);
+        if (user != null) {
+          await _openUserProfile(context, navigator, user);
           return true;
         }
-        break;
-      case ActivityCategory.save:
+      case AppDestination.saved:
         await _openCollections(context, navigator);
         return true;
-      case ActivityCategory.achievement:
+      case AppDestination.achievement:
         await _openAchievements(context, navigator);
         return true;
-      case ActivityCategory.system:
+      default:
         break;
     }
 
-    final fallback = _extractUserId(metadata) ??
-        _extractPostId(metadata) ??
-        _extractArtworkId(metadata);
-    if (fallback != null) {
-      if (!context.mounted) {
-        return false;
-      }
-      if (fallback == _extractUserId(metadata)) {
-        await _openUserProfile(context, navigator, fallback);
-        return true;
-      }
-      if (fallback == _extractPostId(metadata)) {
-        await _openPost(context, navigator, fallback);
-        return true;
-      }
-      if (fallback == _extractArtworkId(metadata)) {
-        await _openArtwork(context, navigator, fallback);
-        return true;
-      }
+    // Older entries may have an entity ID but no action URL.
+    if (!context.mounted) return false;
+    if (_extractUserId(metadata) case final user?) {
+      await _openUserProfile(context, navigator, user);
+      return true;
     }
-
+    if (_extractPostId(metadata) case final post?) {
+      await _openPost(context, navigator, post);
+      return true;
+    }
+    if (_extractArtworkId(metadata) case final artwork?) {
+      await _openArtwork(context, navigator, artwork);
+      return true;
+    }
     messenger.showKubusSnackBar(
       SnackBar(content: Text(l10n.activityNavigationUnableToOpenToast)),
     );
-    return false;
-  }
-
-  static Future<bool> _handleActionUrl(
-    BuildContext context,
-    NavigatorState navigator,
-    String? actionUrl,
-    Map<String, dynamic> metadata,
-  ) async {
-    if (actionUrl == null || actionUrl.isEmpty) {
-      return false;
-    }
-
-    final trimmed = actionUrl.trim();
-    if (trimmed.isEmpty) {
-      return false;
-    }
-
-    final lower = trimmed.toLowerCase();
-    if (lower.startsWith('app://')) {
-      return _openAppScheme(context, navigator, trimmed, metadata);
-    }
-
-    if (trimmed.startsWith('/')) {
-      return _openRelativePath(context, navigator, trimmed, metadata);
-    }
-
-    // Support relative paths without a leading slash (e.g. `profile/abc`).
-    return _openRelativePath(context, navigator, '/$trimmed', metadata);
-  }
-
-  static Future<bool> _openAppScheme(
-    BuildContext context,
-    NavigatorState navigator,
-    String url,
-    Map<String, dynamic> metadata,
-  ) async {
-    Uri? uri;
-    try {
-      uri = Uri.parse(url);
-    } catch (_) {
-      return false;
-    }
-
-    final target = uri.host.toLowerCase();
-    final segments =
-        uri.pathSegments.where((segment) => segment.isNotEmpty).toList();
-    final slug = segments.isNotEmpty ? segments.last : null;
-
-    // Attempt to normalize to a relative path (e.g. app://community/posts/123 -> /community/posts/123)
-    final host = uri.host;
-    final basePath = host.isEmpty ? uri.path : '/$host${uri.path}';
-    final normalizedPath = uri.hasQuery ? '$basePath?${uri.query}' : basePath;
-    if (await _openRelativePath(context, navigator, normalizedPath, metadata)) {
-      return true;
-    }
-
-    if (!context.mounted) {
-      return false;
-    }
-
-    switch (target) {
-      case 'posts':
-      case 'post':
-      case 'community':
-        final postId = slug ?? _extractPostId(metadata);
-        if (postId != null) {
-          await _openPost(context, navigator, postId);
-          return true;
-        }
-        break;
-      case 'artwork':
-      case 'artworks':
-        final artworkId = slug ?? _extractArtworkId(metadata);
-        if (artworkId != null) {
-          await _openArtwork(context, navigator, artworkId);
-          return true;
-        }
-        break;
-      case 'user':
-      case 'profile':
-        final userId = slug ?? _extractUserId(metadata);
-        if (userId != null) {
-          await _openUserProfile(context, navigator, userId);
-          return true;
-        }
-        break;
-      case 'rewards':
-      case 'wallet':
-        await _openWallet(context, navigator);
-        return true;
-      case 'collections':
-        await _openCollections(context, navigator);
-        return true;
-      case 'achievement':
-      case 'achievements':
-        await _openAchievements(context, navigator);
-        return true;
-      case 'trade':
-      case 'marketplace':
-        await _openMarketplace(context, navigator);
-        return true;
-    }
-    return false;
-  }
-
-  static Future<bool> _openRelativePath(
-    BuildContext context,
-    NavigatorState navigator,
-    String url,
-    Map<String, dynamic> metadata,
-  ) async {
-    Uri? uri;
-    try {
-      final normalized = url.startsWith('/') ? url : '/$url';
-      uri = Uri.parse(normalized);
-    } catch (_) {
-      return false;
-    }
-
-    final segments =
-        uri.pathSegments.where((segment) => segment.isNotEmpty).toList();
-    if (segments.isEmpty) {
-      return false;
-    }
-
-    final root = segments.first.toLowerCase();
-    final query = uri.queryParameters;
-
-    switch (root) {
-      case 'm':
-      case 'marker':
-      case 'markers':
-        if (segments.length >= 2) {
-          final markerId = segments[1];
-          final open = (query['open'] ?? '').toString().trim().toLowerCase();
-          final openClaims = open == 'claims' || query['claims'] == '1';
-
-          await _openMarker(context, markerId);
-          if (!context.mounted) {
-            return true;
-          }
-          if (openClaims) {
-            await _openStreetArtClaims(context, markerId);
-          }
-          return true;
-        }
-        break;
-      case 'community':
-        if (segments.length >= 2) {
-          final section = segments[1].toLowerCase();
-          if (section == 'posts' && segments.length >= 3) {
-            final postId = segments[2];
-            await _openPost(context, navigator, postId);
-            return true;
-          }
-          if (section == 'comments' && segments.length >= 3) {
-            final postId =
-                _extractPostId(metadata) ?? query['postId'] ?? query['post_id'];
-            if (postId != null) {
-              await _openPost(context, navigator, postId);
-              return true;
-            }
-          }
-          if ((section == 'profile' ||
-                  section == 'profiles' ||
-                  section == 'users') &&
-              segments.length >= 3) {
-            await _openUserProfile(context, navigator, segments[2]);
-            return true;
-          }
-        }
-        break;
-      case 'posts':
-      case 'post':
-        if (segments.length >= 2) {
-          await _openPost(context, navigator, segments[1]);
-          return true;
-        }
-        break;
-      case 'comments':
-        final postId =
-            _extractPostId(metadata) ?? query['postId'] ?? query['post_id'];
-        if (postId != null) {
-          await _openPost(context, navigator, postId);
-          return true;
-        }
-        break;
-      case 'artworks':
-      case 'artwork':
-        if (segments.length >= 2) {
-          await _openArtwork(context, navigator, segments[1]);
-          return true;
-        }
-        break;
-      case 'profile':
-      case 'profiles':
-      case 'users':
-      case 'user':
-        if (segments.length >= 2) {
-          await _openUserProfile(context, navigator, segments[1]);
-          return true;
-        }
-        break;
-      case 'wallet':
-      case 'rewards':
-        await _openWallet(context, navigator);
-        return true;
-      case 'collections':
-      case 'saved':
-        await _openCollections(context, navigator);
-        return true;
-      case 'achievement':
-      case 'achievements':
-        await _openAchievements(context, navigator);
-        return true;
-      case 'marketplace':
-      case 'trade':
-        await _openMarketplace(context, navigator);
-        return true;
-    }
     return false;
   }
 

@@ -1233,6 +1233,24 @@ class AppLocalizationsSl extends AppLocalizations {
       'Raziskuj umetnost in skupnost brez denarnice';
 
   @override
+  String get authStoreMethods => 'Prijavi se z e-pošto ali Googlom';
+
+  @override
+  String get authStoreDiscovery =>
+      'Odkrivaj umetnost, ustvarjalce in ustanove v svoji bližini.';
+
+  @override
+  String get authStoreCommunity => 'Sodeluj v skupnosti';
+
+  @override
+  String get settingsStoreSecurityNote =>
+      'Nujna varnostna obvestila o računu vedno prejemaš po e-pošti.';
+
+  @override
+  String get settingsStoreEssentialNote =>
+      'Ta sporočila varujejo tvoj račun in potrjujejo tvoja dejanja. Ne moreš jih izklopiti.';
+
+  @override
   String get authHighlightOnboardingOptions =>
       'Izberi e-pošto, Google ali denarnico';
 

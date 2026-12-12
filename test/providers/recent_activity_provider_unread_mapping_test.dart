@@ -1,3 +1,4 @@
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -45,14 +46,48 @@ void main() {
     expect(provider.activities.first.description, 'Alice: Nice artwork!');
   });
 
+  test('stored push payloads and server links use the same destinations',
+      () async {
+    final blocked = [
+      'app://rewards',
+      'app://trade/123',
+      'app:///wallet',
+      'app://auction/id',
+      'app://staking',
+      '/nfts/example'
+    ];
+    final allowed = ['app://wallet/availability-node', 'app://artwork/123'];
+    await storeInAppNotifications([
+      for (final (i, url) in [...blocked, ...allowed].indexed)
+        {
+          'id': 'link-$i',
+          'type': 'system',
+          'title': url,
+          'body': 'message',
+          'timestamp': hoursAgo(i + 1),
+          if (i.isEven)
+            'payload': {'actionUrl': url}
+          else
+            'data': {'action_url': url}
+        },
+    ]);
+    final provider = RecentActivityProvider();
+    await provider.refresh(force: true);
+    expect(provider.activities.map((a) => a.actionUrl),
+        unorderedEquals([if (AppConfig.enableWeb3) ...blocked, ...allowed]));
+  });
+
   test('explicit read flag still takes precedence for in-app notifications',
       () async {
     await storeInAppNotifications(<Map<String, dynamic>>[
       <String, dynamic>{
         'type': 'reward',
-        'title': 'Reward granted',
-        'body': '+10 KUB8',
-        'payload': <String, dynamic>{'amount': 10},
+        'title': 'Recognition recorded',
+        'body': 'New recognition',
+        'payload': <String, dynamic>{
+          'amount': 10,
+          'actionUrl': 'app://artwork/1'
+        },
         'timestamp': hoursAgo(1),
         'isRead': true,
       },
@@ -72,7 +107,7 @@ void main() {
       <String, dynamic>{
         'type': 'reward',
         'title': 'Recognition recorded',
-        'data': <String, dynamic>{'amount': 5},
+        'data': <String, dynamic>{'amount': 5, 'actionUrl': 'app://artwork/1'},
         'timestamp': hoursAgo(1),
       },
     ]);
@@ -107,6 +142,10 @@ void main() {
     final provider = RecentActivityProvider();
     await provider.refresh(force: true);
 
+    if (!AppConfig.enableWeb3) {
+      expect(provider.activities.single.description, 'Archive work');
+      return;
+    }
     expect(provider.activities.first.description, '+5 KUB8');
     expect(provider.activities[1].description, 'Archive work (+7 KUB8)');
     expect(provider.activities.last.description, '+3 KUB8');

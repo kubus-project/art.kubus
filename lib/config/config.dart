@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart' as foundation;
 
+import 'app_destination.dart';
+export 'app_destination.dart';
+
 /// Production-ready configuration for art.kubus app
 /// Manages feature flags, debug settings, and environment configuration
 class AppConfig {
@@ -512,34 +515,9 @@ class AppConfig {
   // HELPER METHODS
   // ===========================================
 
-  /// Build capability shared by route paths and persisted Home action keys.
-  /// The Node alias under /wallet is an independent workspace.
-  static bool allowsDestination(String destination, {bool? web3}) {
-    if (web3 ?? isFeatureEnabled('web3')) return true;
-    final path = destination.toLowerCase();
-    final key = path.startsWith('/') ? path.substring(1) : path;
-    if (key == 'wallet/availability-node') return true;
-    if (key.startsWith('en/collectibles/') ||
-        key.startsWith('sl/zbirateljski-predmeti/')) {
-      return false;
-    }
-    return !const {
-      'web3',
-      'wallet',
-      'connect-wallet',
-      'connect_wallet',
-      'wallet_connect',
-      'import-wallet',
-      'marketplace',
-      'dao',
-      'dao_hub',
-      'governance',
-      'editions',
-      'mint',
-      'nft',
-      'n',
-      'collectibles',
-    }.contains(key.split('/').first);
+  static bool allowsDestination(Object address, {bool? web3}) {
+    final destination = AppDestination.resolve(address);
+    return !destination.requiresWeb3 || (web3 ?? isFeatureEnabled('web3'));
   }
 
   /// Check if feature is enabled
@@ -576,7 +554,8 @@ class AppConfig {
       case 'multiAuth':
         return enableMultiAuthEntry;
       case 'walletBackupOnboarding':
-        return enableWalletBackupOnboarding;
+        return enableWalletBackupOnboarding &&
+            allowsDestination(AppDestination.wallet);
       case 'encryptedWalletBackup':
         return enableEncryptedWalletBackup;
       case 'walletBackupPasskeyWeb':

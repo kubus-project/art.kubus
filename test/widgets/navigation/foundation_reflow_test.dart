@@ -1,6 +1,7 @@
 import 'package:art_kubus/widgets/common/kubus_family_word.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
+import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_host.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
@@ -64,6 +65,11 @@ void main() {
     testWidgets(
         'preserve draft and selection through column changes, panel=$panel',
         (t) async {
+      const editor = KubusPage(
+          title: 'Edit',
+          place: KubusPlace.home,
+          side: [TextField(key: Key('side'))],
+          slivers: [SliverToBoxAdapter(child: TextField(key: Key('body')))]);
       final side = ValueNotifier<double>(0);
       addTearDown(side.dispose);
       await pumpWithIsland(
@@ -76,10 +82,12 @@ void main() {
                       valueListenable: side,
                       builder: (_, width, child) => Padding(
                           padding: EdgeInsets.only(right: width), child: child),
-                      child: page))
-              : page,
+                      child: editor))
+              : editor,
           size: const Size(1025, 800));
-      await t.enterText(find.byType(TextField), 'sample');
+      for (final name in ['body', 'side']) {
+        await t.enterText(find.byKey(Key(name)), name);
+      }
       for (final width in [1023.0, 850.0, 1025.0]) {
         if (panel) {
           side.value = 1025 - width;
@@ -87,9 +95,12 @@ void main() {
           t.view.physicalSize = Size(width, 800);
         }
         await t.pumpAndSettle();
-        final input = t.widget<EditableText>(find.byType(EditableText));
-        expect(input.controller.text, 'sample');
-        expect(input.controller.selection.baseOffset, 6);
+        for (final name in ['body', 'side']) {
+          final input = t.widget<EditableText>(find.descendant(
+              of: find.byKey(Key(name)), matching: find.byType(EditableText)));
+          expect(input.controller.text, name);
+          expect(input.controller.selection.baseOffset, name.length);
+        }
       }
     });
   }
@@ -156,7 +167,74 @@ void main() {
       expect((l.last + .05) / (l.first + .05), greaterThanOrEqualTo(3));
     });
   }
-  testWidgets('focused row stays above pinned family through resize and IME',
+  testWidgets('rail Tab stays within system padding and counts the IME once',
+      (t) async {
+    await pumpWithIsland(
+        t,
+        Stack(children: [
+          Positioned(
+              left: 21,
+              top: 0,
+              bottom: 0,
+              width: 56,
+              child: KubusUprightIslands(
+                  selected: {KubusPlace.home},
+                  onPressed: (_) {},
+                  onOpen: () {}))
+        ]),
+        size: const Size(920, 340),
+        insets: const EdgeInsets.only(top: 44, bottom: 34));
+    for (final ime in [0.0, 90.0]) {
+      t.view.viewInsets = FakeViewPadding(bottom: ime);
+      await t.pumpAndSettle();
+      final rail = find.descendant(
+          of: find.byType(KubusUprightIslands),
+          matching: find.byType(SingleChildScrollView));
+      final end = ime == 0 ? 306.0 : 250.0;
+      for (var i = 0; i < 6; i++) {
+        await t.sendKeyEvent(LogicalKeyboardKey.tab);
+        await t.pumpAndSettle();
+        final rect = FocusManager.instance.primaryFocus!.rect;
+        expect(rect.top, greaterThanOrEqualTo(44));
+        expect(rect.bottom, lessThanOrEqualTo(end));
+      }
+      expect(t.getBottomLeft(rail).dy, end);
+    }
+  });
+
+  testWidgets('Tab and reverse Tab reveal family links after wrap and resize',
+      (t) async {
+    await pumpWithIsland(t, const KubusFamilyPull(child: Scaffold()),
+        size: const Size(320, 250), textScale: 2);
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    for (final reverse in [false, true]) {
+      if (reverse) await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      for (var i = 0; i < 12; i++) {
+        await t.sendKeyEvent(LogicalKeyboardKey.tab);
+        await t.pumpAndSettle();
+        final prior = FocusManager.instance.primaryFocus;
+        t.view.physicalSize = Size(i == 5 ? 740 : 320, i.isEven ? 280 : 250);
+        await t.pumpAndSettle();
+        expect(FocusManager.instance.primaryFocus, same(prior));
+        final focus = FocusManager.instance.primaryFocus!.rect;
+        final view = t.getRect(find.byType(SingleChildScrollView));
+        expect(focus.top, greaterThanOrEqualTo(view.top - .1));
+        if (focus.width != 89) {
+          expect(focus.bottom, lessThanOrEqualTo(view.bottom + .1));
+        } else {
+          expect(focus.bottom, lessThanOrEqualTo(t.view.physicalSize.height));
+        }
+      }
+      if (reverse) await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    }
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.byType(KubusFamilyHeader), findsNothing);
+  });
+  testWidgets('focused row and family share a short viewport during IME close',
       (t) async {
     await pumpWithIsland(
         t,
@@ -170,13 +248,25 @@ void main() {
         textScale: 2);
     await t.tap(find.text('open'));
     await t.pumpAndSettle();
+    final link = find.byKey(const Key('family_app'));
+    await t.ensureVisible(link);
+    await t.pumpAndSettle();
+    expect(link.hitTestable(), findsOneWidget);
+    expect(t.takeException(), isNull);
     for (final width in [320.0, 1025.0, 1023.0, 390.0]) {
       t.view.physicalSize = Size(width, 600);
       t.view.viewInsets = const FakeViewPadding(bottom: 350);
       await t.pumpAndSettle();
       final family = t.getRect(find.byKey(const Key('family_app')));
       final focus = FocusManager.instance.primaryFocus!.rect;
-      expect(family.bottom, lessThanOrEqualTo(250));
+      final viewport = find.descendant(
+          of: find.byType(KubusIslandPanel),
+          matching: find.byType(SingleChildScrollView));
+      expect(
+          find.descendant(
+              of: viewport, matching: find.byKey(const Key('family_app'))),
+          findsOneWidget);
+      expect(focus.bottom, lessThanOrEqualTo(t.getBottomLeft(viewport).dy));
       expect(focus.top, greaterThanOrEqualTo(21));
       expect(focus.bottom, lessThanOrEqualTo(family.top));
       expect(
@@ -189,6 +279,39 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(KubusIslandPanel), findsNothing);
   });
+  testWidgets(
+      'open releases input and keeps a whole focused row during IME close',
+      (t) async {
+    await pumpWithIsland(
+        t,
+        const Scaffold(
+            body: TextField(),
+            bottomNavigationBar: KubusPhoneIsland(current: KubusPlace.profile)),
+        size: const Size(320, 480),
+        textScale: 2,
+        insets: const EdgeInsets.only(top: 24, bottom: 24));
+    await t.showKeyboard(find.byType(TextField));
+    await t.longPress(find.byKey(const Key('island_profile')));
+    await t.pumpAndSettle();
+    expect(t.testTextInput.isVisible, isFalse);
+    for (final b in [330.0, 300.0, 230.0, 0.0]) {
+      t.view.viewInsets = FakeViewPadding(bottom: b);
+      await t.pumpAndSettle();
+      final list = find.descendant(
+          of: find.byType(KubusIslandPanel),
+          matching: find.byType(SingleChildScrollView));
+      final rect = t.getRect(list);
+      final focus = FocusManager.instance.primaryFocus!.rect;
+      expect(rect.height, greaterThanOrEqualTo(44));
+      expect(focus.intersect(rect).height, closeTo(focus.height, .1));
+      expect(rect.bottom, lessThanOrEqualTo(480 - b));
+      expect(t.takeException(), isNull);
+    }
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(t.testTextInput.isVisible, isFalse);
+  });
+
   testWidgets(
       'short island shows half a row and keeps family pinned during scroll',
       (t) async {

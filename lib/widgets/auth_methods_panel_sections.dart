@@ -1,3 +1,4 @@
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/services/google_auth_service.dart';
@@ -82,6 +83,7 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
     final walletBorder = walletAccent.withValues(alpha: isDark ? 0.34 : 0.26);
     final methodGap = compactLayout ? KubusSpacing.sm : KubusSpacing.md;
 
+    final web3 = AppConfig.allowsDestination(AppDestination.wallet);
     final registerMethods = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -89,7 +91,9 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
           Text(
             showCompactEmailForm
                 ? l10n.authOrUseEmail
-                : l10n.authRegisterSubtitle,
+                : web3
+                    ? l10n.authRegisterSubtitle
+                    : l10n.authStoreMethods,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: colorScheme.onSurface,
                   fontWeight: FontWeight.w800,
@@ -97,9 +101,11 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
           ),
           const SizedBox(height: KubusSpacing.sm),
           Text(
-            showCompactEmailForm
-                ? l10n.authRegisterSubtitle
-                : l10n.authHighlightOptionalWeb3,
+            !web3
+                ? l10n.authStoreDiscovery
+                : showCompactEmailForm
+                    ? l10n.authRegisterSubtitle
+                    : l10n.authHighlightOptionalWeb3,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurface.withValues(alpha: 0.66),
                   height: 1.45,
@@ -344,8 +350,11 @@ class AuthMethodsPanelMethodDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final resolvedLabel =
-        label ?? AppLocalizations.of(context)!.authHighlightOptionalWeb3;
+    final l10n = AppLocalizations.of(context)!;
+    final resolvedLabel = label ??
+        (AppConfig.allowsDestination(AppDestination.wallet)
+            ? l10n.authHighlightOptionalWeb3
+            : l10n.commonOr);
 
     return Row(
       children: [

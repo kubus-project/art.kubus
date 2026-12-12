@@ -16,15 +16,8 @@ import '../services/user_action_service.dart';
 import 'notification_provider.dart';
 import '../utils/creator_display_format.dart';
 
-bool isActivityAvailable(RecentActivity activity) {
-  if (AppConfig.allowsDestination('web3')) return true;
-  if (activity.category == ActivityCategory.nft) return false;
-  final url =
-      activity.actionUrl ?? activity.metadata['actionUrl']?.toString() ?? '';
-  final uri = Uri.tryParse(url.trim().toLowerCase());
-  if (uri == null) return true;
-  return AppConfig.allowsDestination(uri.scheme == 'app' ? uri.host : uri.path);
-}
+bool isActivityAvailable(RecentActivity activity) =>
+    AppConfig.allowsDestination(activity);
 
 class RecentActivityProvider extends ChangeNotifier {
   RecentActivityProvider({
@@ -222,7 +215,10 @@ class RecentActivityProvider extends ChangeNotifier {
         _string(raw['interactionType']) ??
         _string(raw['eventType']) ??
         'system';
-    final data = _extractData(raw['data']);
+    final data = <String, dynamic>{
+      ..._extractData(raw['payload']),
+      ..._extractData(raw['data']),
+    };
     final customMetadata = _extractData(raw['metadata']);
     final sender = _extractData(raw['sender']);
 
@@ -439,7 +435,8 @@ class RecentActivityProvider extends ChangeNotifier {
       case ActivityCategory.reward:
         final amount =
             data['amount'] ?? data['rewards'] ?? data['rewardTokens'];
-        return hasExplicitKub8ActivityAmount(
+        return AppConfig.allowsDestination(AppDestination.wallet) &&
+                hasExplicitKub8ActivityAmount(
                   data,
                   isAchievement: false,
                   activityType: activityType,
@@ -473,11 +470,12 @@ class RecentActivityProvider extends ChangeNotifier {
         if (title == null || title.isEmpty) {
           return 'You unlocked a new achievement';
         }
-        if (!hasExplicitKub8ActivityAmount(
-          data,
-          isAchievement: true,
-          activityType: activityType,
-        )) {
+        if (!AppConfig.allowsDestination(AppDestination.wallet) ||
+            !hasExplicitKub8ActivityAmount(
+              data,
+              isAchievement: true,
+              activityType: activityType,
+            )) {
           return title;
         }
         final amount = data['rewardTokens'] ?? data['amount'];

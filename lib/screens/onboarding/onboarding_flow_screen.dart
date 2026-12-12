@@ -313,7 +313,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     return passkeyRecommendationAvailable;
   }
 
+  String _accountBody(AppLocalizations l10n) =>
+      AppConfig.allowsDestination(AppDestination.wallet)
+          ? l10n.onboardingFlowAccountBody
+          : l10n.authStoreMethods;
+
   bool get _accountRequiresWalletSetup {
+    if (!AppConfig.allowsDestination(AppDestination.wallet)) return false;
     // `walletConnect` is an explicit legacy/deep-link contract for the wallet
     // setup flow. Preserve it as an intentional capability request while
     // keeping ordinary account acquisition wallet-optional.
@@ -3131,7 +3137,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             Provider.of<ProfileProvider>(context, listen: false).heldProfile;
         content = _AccountStep(
           title: l10n.onboardingFlowAccountTitle,
-          body: l10n.onboardingFlowAccountBody,
+          body: _accountBody(l10n),
           verifyHint: l10n.onboardingFlowAccountVerifyHint,
           profileDisplayName: (_localProfileDraft['displayName'] ??
                   currentProfile?.displayName ??
@@ -3609,7 +3615,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                                 discoverBody:
                                     l10n.onboardingWelcomeDiscoverBody,
                                 createTitle: l10n.commonCreateAccount,
-                                createBody: l10n.onboardingFlowAccountBody,
+                                createBody: _accountBody(l10n),
                                 onSelectGuest: _selectGuestBranch,
                                 onSelectAccount: _selectAccountBranch,
                                 onSignIn: () {
@@ -3651,7 +3657,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                                 discoverBody:
                                     l10n.onboardingWelcomeDiscoverBody,
                                 createTitle: l10n.commonCreateAccount,
-                                createBody: l10n.onboardingFlowAccountBody,
+                                createBody: _accountBody(l10n),
                                 onSelectGuest: _selectGuestBranch,
                                 onSelectAccount: _selectAccountBranch,
                                 onSignIn: () {
@@ -3687,7 +3693,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                                 discoverBody:
                                     l10n.onboardingWelcomeDiscoverBody,
                                 createTitle: l10n.commonCreateAccount,
-                                createBody: l10n.onboardingFlowAccountBody,
+                                createBody: _accountBody(l10n),
                                 onSelectGuest: _selectGuestBranch,
                                 onSelectAccount: _selectAccountBranch,
                                 onSignIn: () {

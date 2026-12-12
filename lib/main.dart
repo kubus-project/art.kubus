@@ -1399,7 +1399,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     }
 
     final uri = Uri.tryParse(name) ?? Uri(path: name);
-    if (!AppConfig.allowsDestination(uri.path)) {
+    if (!AppConfig.allowsDestination(uri)) {
       return MaterialPageRoute(
         builder: (_) => const AppInitializer(),
         settings: const RouteSettings(name: '/'),
@@ -1550,7 +1550,8 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   List<Route<dynamic>> _generateInitialRoutes(String initialRoute) {
     var normalized = initialRoute.trim().isEmpty ? '/' : initialRoute.trim();
     var uri = Uri.tryParse(normalized) ?? Uri(path: normalized);
-    final isPublicDeepLink = const ShareDeepLinkParser().parse(uri) != null;
+    final isPublicDeepLink = AppConfig.allowsDestination(uri) &&
+        const ShareDeepLinkParser().parse(uri) != null;
     final startupBrowserRoute =
         PublicEntryNavigation.instance.takeStartupBrowserRouteFor(uri.path);
     if (isPublicDeepLink && startupBrowserRoute != null) {

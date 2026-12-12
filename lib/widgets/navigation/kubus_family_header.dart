@@ -54,7 +54,7 @@ Future<void> showKubusFamilyHeader(BuildContext context) async {
 
 /// The family: the four square words and the eyes of sentinel, each with one
 /// line under it. This product's square keeps its colour.
-class KubusFamilyHeader extends StatelessWidget {
+class KubusFamilyHeader extends StatefulWidget {
   const KubusFamilyHeader({super.key});
 
   static String lineOf(AppLocalizations l10n, KubusFamilyMember member) =>
@@ -67,6 +67,14 @@ class KubusFamilyHeader extends StatelessWidget {
       };
 
   @override
+  State<KubusFamilyHeader> createState() => _KubusFamilyHeaderState();
+}
+
+class _KubusFamilyHeaderState extends State<KubusFamilyHeader> {
+  final _keys = {
+    for (final member in KubusFamilyMember.values) member: GlobalKey()
+  };
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final grid = KubusGrid.of(context);
@@ -76,7 +84,8 @@ class KubusFamilyHeader extends StatelessWidget {
         KubusFamilyLink(
           member,
           cell: 4,
-          line: lineOf(l10n, member),
+          key: _keys[member],
+          line: KubusFamilyHeader.lineOf(l10n, member),
           onPressed: () => Navigator.of(context).pop(member),
         ),
     ];

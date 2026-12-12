@@ -77,8 +77,8 @@ class KubusPage extends StatefulWidget {
   @override
   State<KubusPage> createState() => _KubusPageState();
 
-  Widget _build(
-      BuildContext context, BoxConstraints constraints, GlobalKey contentKey) {
+  Widget _build(BuildContext context, BoxConstraints constraints,
+      GlobalKey contentKey, GlobalKey sideKey) {
     final media = MediaQuery.of(context);
     final uprightInset = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
     // A panel beside the page, or a small desktop window, can leave less than
@@ -100,6 +100,7 @@ class KubusPage extends StatefulWidget {
       context,
       grid,
       contentKey: contentKey,
+      sideKey: sideKey,
       top: media.padding.top +
           (phoneIsland
               ? KubusSpace.s8 + (isTab ? 0 : KubusSpace.s13)
@@ -159,6 +160,7 @@ class KubusPage extends StatefulWidget {
     BuildContext context,
     KubusGrid grid, {
     required GlobalKey contentKey,
+    required GlobalKey sideKey,
     required double top,
     required double bottom,
     required Widget? back,
@@ -184,6 +186,14 @@ class KubusPage extends StatefulWidget {
       sliver: SliverMainAxisGroup(key: contentKey, slivers: slivers),
     );
     final room = SliverToBoxAdapter(child: SizedBox(height: bottom));
+    final sideColumn = Column(
+      key: sideKey,
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: grid.isDesktop
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.stretch,
+      children: side,
+    );
 
     if (grid.isDesktop) {
       return CustomScrollView(
@@ -202,7 +212,7 @@ class KubusPage extends StatefulWidget {
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [heading, ...side],
+                      children: [heading, if (side.isNotEmpty) sideColumn],
                     ),
                   ),
                 ),
@@ -222,7 +232,7 @@ class KubusPage extends StatefulWidget {
         if (side.isNotEmpty)
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: grid.gutter),
-            sliver: SliverList.list(children: side),
+            sliver: SliverToBoxAdapter(child: sideColumn),
           ),
         content,
         room,
@@ -234,10 +244,11 @@ class KubusPage extends StatefulWidget {
 class _KubusPageState extends State<KubusPage> {
   // The reading column moves into a different sliver group at 1024.
   final _content = GlobalKey();
+  final _side = GlobalKey();
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) =>
-            widget._build(context, constraints, _content),
+            widget._build(context, constraints, _content, _side),
       );
 }

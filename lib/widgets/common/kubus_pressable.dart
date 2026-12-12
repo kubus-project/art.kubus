@@ -59,13 +59,38 @@ class KubusPressable extends StatefulWidget {
 
 class _KubusPressableState extends State<KubusPressable> {
   bool _focused = false;
+  bool _hasFocus = false;
+
+  // Directional traversal may wrap or the viewport may shrink around a
+  // stationary focus. Reveal either edge after the final layout.
+  void _reveal() {
+    if (!_hasFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_hasFocus) return;
+      final scroll = Scrollable.maybeOf(context)?.position;
+      if (scroll == null) return;
+      final box = context.findRenderObject()!;
+      scroll.ensureVisible(box,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+      scroll.ensureVisible(box,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_hasFocus) {
+      MediaQuery.maybeOf(context);
+      _reveal();
+    }
     final enabled = widget.onPressed != null;
     Widget control = FocusableActionDetector(
       enabled: enabled,
       focusNode: widget.focusNode,
+      onFocusChange: (focused) {
+        if (!mounted) return;
+        setState(() => _hasFocus = focused);
+      },
       mouseCursor:
           enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onShowFocusHighlight: (focused) => setState(() => _focused = focused),
