@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_flat_tap.dart';
 
 class CommunityPostTokenChip extends StatelessWidget {
   const CommunityPostTokenChip({
@@ -83,18 +84,12 @@ class CommunityPostTokenChip extends StatelessWidget {
         child: Align(widthFactor: 1, child: text),
       );
     }
-    return Semantics(
-      button: true,
-      label: label,
-      excludeSemantics: true,
-      onTap: onTap,
-      child: InkWell(
-        onTap: onTap,
-        focusColor: roles.focus.withValues(alpha: 0.16),
-        child: ConstrainedBox(
-          constraints: minTarget,
-          child: Align(widthFactor: 1, child: text),
-        ),
+    return KubusFlatTap(
+      onTap: onTap!,
+      semanticLabel: label,
+      child: ConstrainedBox(
+        constraints: minTarget,
+        child: Align(widthFactor: 1, child: text),
       ),
     );
   }

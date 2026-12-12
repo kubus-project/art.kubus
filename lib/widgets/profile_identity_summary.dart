@@ -4,6 +4,7 @@ import '../models/profile_identity_data.dart';
 import '../utils/profile_package_prefetcher.dart';
 import '../utils/user_profile_navigation.dart';
 import 'avatar_widget.dart';
+import 'common/kubus_flat_tap.dart';
 import 'identity/kubus_identity_avatar.dart';
 
 export '../models/profile_identity_data.dart';
@@ -50,7 +51,9 @@ class ProfileIdentitySummary extends StatelessWidget {
   final double cornerRadiusFactor;
 
   /// The least height of the tappable row. The flat surfaces pass 48, since a
-  /// small avatar beside a name without a handle is a 28 px target.
+  /// small avatar beside a name without a handle is a 28 px target. With it
+  /// the row is one flat button ([KubusFlatTap]): its name, tap and keyboard
+  /// focus are one node.
   final double minTapHeight;
 
   @override
@@ -100,6 +103,9 @@ class ProfileIdentitySummary extends StatelessWidget {
       });
     }
 
+    final flatTap =
+        minTapHeight > 0 && trailing == null && resolvedOnTap != null;
+
     final child = switch (layout) {
       ProfileIdentityLayout.row => Row(
           children: [
@@ -117,6 +123,7 @@ class ProfileIdentitySummary extends StatelessWidget {
                       fetchMissingAvatar: fetchMissingAvatar,
                       enableProfileNavigation: enableProfileNavigation,
                       cornerRadiusFactor: cornerRadiusFactor,
+                      speakInitials: !flatTap,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -153,6 +160,7 @@ class ProfileIdentitySummary extends StatelessWidget {
                     fetchMissingAvatar: fetchMissingAvatar,
                     enableProfileNavigation: enableProfileNavigation,
                     cornerRadiusFactor: cornerRadiusFactor,
+                    speakInitials: !flatTap,
                   ),
                   const SizedBox(height: 10),
                   _IdentityTextBlock(
@@ -179,24 +187,29 @@ class ProfileIdentitySummary extends StatelessWidget {
       return child;
     }
 
+    void open() {
+      if (usesBuiltInNavigation) {
+        prefetchHighIntent();
+      }
+      resolvedOnTap();
+    }
+
+    final body = minTapHeight > 0
+        ? ConstrainedBox(
+            constraints: BoxConstraints(minHeight: minTapHeight),
+            child: child,
+          )
+        : child;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: usesBuiltInNavigation ? (_) => prefetchHighIntent() : null,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          if (usesBuiltInNavigation) {
-            prefetchHighIntent();
-          }
-          resolvedOnTap();
-        },
-        child: minTapHeight > 0
-            ? ConstrainedBox(
-                constraints: BoxConstraints(minHeight: minTapHeight),
-                child: child,
-              )
-            : child,
-      ),
+      child: flatTap
+          ? KubusFlatTap(onTap: open, child: body)
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: open,
+              child: body,
+            ),
     );
   }
 }

@@ -43,7 +43,10 @@ class EmptyStateCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
     final radius = BorderRadius.circular(KubusRadius.surface);
-    final resolvedSemanticsLabel = semanticsLabel ?? '$title. $description';
+    // A search with no match has one thing to say; the flat state says it once.
+    final showDescription = !flat || description.trim() != title.trim();
+    final resolvedSemanticsLabel =
+        semanticsLabel ?? (showDescription ? '$title. $description' : title);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -71,6 +74,8 @@ class EmptyStateCard extends StatelessWidget {
                 const SizedBox(height: KubusSpacing.sm),
                 Text(
                   title,
+                  // The flat state's own node already speaks both lines.
+                  semanticsLabel: flat ? '' : null,
                   textAlign: TextAlign.center,
                   style: flat
                       ? KubusTextStyles.flatListHead.copyWith(
@@ -81,21 +86,24 @@ class EmptyStateCard extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                 ),
-                const SizedBox(height: KubusSpacing.xs + KubusSpacing.xxs),
-                Text(
-                  description,
-                  textAlign: TextAlign.center,
-                  style: flat
-                      ? KubusTypography.content(
-                          fontSize: 15,
-                          height: 1.45,
-                          color: roles.foregroundMuted,
-                        )
-                      : KubusTypography.textTheme.bodyMedium?.copyWith(
-                          color: roles.foregroundMuted,
-                          height: 1.4,
-                        ),
-                ),
+                if (showDescription) ...[
+                  const SizedBox(height: KubusSpacing.xs + KubusSpacing.xxs),
+                  Text(
+                    description,
+                    semanticsLabel: flat ? '' : null,
+                    textAlign: TextAlign.center,
+                    style: flat
+                        ? KubusTypography.content(
+                            fontSize: 15,
+                            height: 1.45,
+                            color: roles.foregroundMuted,
+                          )
+                        : KubusTypography.textTheme.bodyMedium?.copyWith(
+                            color: roles.foregroundMuted,
+                            height: 1.4,
+                          ),
+                  ),
+                ],
                 if (showAction && onAction != null && actionLabel != null) ...[
                   SizedBox(height: flat ? KubusSpacing.sm : KubusSpacing.md),
                   if (flat)

@@ -17,12 +17,13 @@ import '../../utils/community_search_results.dart';
 import '../../utils/search_suggestions.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../widgets/inline_loading.dart';
-import '../../widgets/app_loading.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/keyboard_inset_padding.dart';
+import '../../widgets/common/kubus_flat_link.dart';
+import '../../widgets/common/kubus_flat_tap.dart';
 import '../../widgets/empty_state_card.dart';
 import '../../widgets/forms/kubus_form.dart'
-    show kubusFlatFieldDecoration, kubusFlatFieldTextStyle;
+    show KubusFlatFieldNode, kubusFlatFieldDecoration, kubusFlatFieldTextStyle;
 import '../../widgets/profile_identity_summary.dart';
 import '../../widgets/community/community_compose_intent_resumer.dart';
 import '../../widgets/community/post_like_settlement.dart';

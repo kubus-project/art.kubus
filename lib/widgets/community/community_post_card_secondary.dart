@@ -27,7 +27,7 @@ class _RepostInnerCard extends StatelessWidget {
         ? () => openProfileIdentity(context, post.authorIdentityData)
         : () => onOpenProfileIdentity!(post.authorIdentityData);
 
-    if (flat) return _buildFlat(context, roles, openAuthorProfile);
+    if (flat) return _buildFlat(context, openAuthorProfile);
 
     return GestureDetector(
       onTap: () => onOpenPostDetail(post),
@@ -98,57 +98,20 @@ class _RepostInnerCard extends StatelessWidget {
 
   Widget _buildFlat(
     BuildContext context,
-    KubusColorRoles roles,
     VoidCallback openAuthorProfile,
   ) {
-    TextStyle line(Color color, {FontWeight weight = FontWeight.w400}) =>
-        KubusTypography.content(
-          fontSize: 15,
-          fontWeight: weight,
-          height: 1.25,
-          color: color,
-        );
     final mediaUrls = communityPostMediaUrls(post);
     return Padding(
       key: ValueKey<String>('flat_quote_${post.id}'),
       // The indent a reply has under its comment.
       padding: const EdgeInsets.only(left: 21, top: KubusSpacing.sm),
-      child: InkWell(
+      child: KubusFlatTap.around(
         onTap: () => onOpenPostDetail(post),
-        focusColor: roles.focus.withValues(alpha: 0.16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: ProfileIdentitySummary(
-                    identity: post.authorIdentityData,
-                    avatarRadius: 17,
-                    allowFabricatedFallback: true,
-                    fetchMissingAvatar: false,
-                    // Avatars are squares (contract 12).
-                    cornerRadiusFactor: 0,
-                    minTapHeight: 48,
-                    onTap: openAuthorProfile,
-                    titleStyle: line(
-                      roles.foreground,
-                      weight: FontWeight.w800,
-                    ),
-                    subtitleStyle: line(roles.foregroundMuted),
-                  ),
-                ),
-                const SizedBox(width: KubusSpacing.sm),
-                Text(
-                  _timeAgo(
-                    context,
-                    post.timestamp,
-                    AppLocalizations.of(context),
-                  ),
-                  style: line(roles.foregroundMuted),
-                ),
-              ],
-            ),
+            // The Feed post's own head: the name, then where and when.
+            _FlatPostAuthor(post: post, onTap: openAuthorProfile),
             if (post.content.trim().isNotEmpty) ...[
               const SizedBox(height: KubusSpacing.xs),
               CommunityPostCaption(
@@ -158,7 +121,7 @@ class _RepostInnerCard extends StatelessWidget {
                 style: KubusTypography.content(
                   fontSize: 15,
                   height: 1.45,
-                  color: roles.foreground,
+                  color: KubusColorRoles.of(context).foreground,
                 ),
               ),
             ],

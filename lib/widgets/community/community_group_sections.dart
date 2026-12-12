@@ -22,8 +22,14 @@ class CommunityGroupSections extends StatelessWidget {
   final List<CommunityGroupSummary> discoverableGroups;
   final Widget Function(CommunityGroupSummary group) cardBuilder;
 
-  /// The phone Feed's list heads: Sofia Sans 17/600. Desktop keeps its own.
+  /// The phone Feed's section heads: the phone h3, 21/800, set apart from the
+  /// 17/600 names under them by size and space. Desktop keeps its own.
   final bool flat;
+
+  /// 34 px (the group gap, contract 4.3) above a section head: the search
+  /// field over the first one leaves 16, a group card over the second one 32.
+  static const double _flatLeadGap = 34 - KubusSpacing.md;
+  static const double _flatSectionGap = 34 - KubusSpacing.xl;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +38,7 @@ class CommunityGroupSections extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (flat) const SizedBox(height: _flatLeadGap),
         if (joinedGroups.isNotEmpty) ...[
           _GroupSectionTitle(
             title: l10n.communityGroupsJoinedSectionTitle,
@@ -40,7 +47,7 @@ class CommunityGroupSections extends StatelessWidget {
           ...joinedGroups.map(cardBuilder),
         ],
         if (joinedGroups.isNotEmpty && discoverableGroups.isNotEmpty)
-          const SizedBox(height: KubusSpacing.md),
+          SizedBox(height: flat ? _flatSectionGap : KubusSpacing.md),
         if (discoverableGroups.isNotEmpty) ...[
           _GroupSectionTitle(
             title: l10n.communityGroupsDiscoverSectionTitle,
@@ -63,16 +70,21 @@ class _GroupSectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-      child: Text(
-        title,
-        style: flat
-            ? KubusTextStyles.flatListHead.copyWith(
-                color: KubusColorRoles.of(context).foreground,
-              )
-            : KubusTextStyles.sectionTitle.copyWith(
-                color: scheme.onSurface,
-              ),
+      // Heading to text is 21 px on the flat surfaces (contract 4.3).
+      padding: EdgeInsets.only(bottom: flat ? 21 : KubusSpacing.sm),
+      child: Semantics(
+        container: true,
+        header: true,
+        child: Text(
+          title,
+          style: flat
+              ? KubusTextStyles.flatSectionHead.copyWith(
+                  color: KubusColorRoles.of(context).foreground,
+                )
+              : KubusTextStyles.sectionTitle.copyWith(
+                  color: scheme.onSurface,
+                ),
+        ),
       ),
     );
   }

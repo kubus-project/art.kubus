@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_flat_tap.dart';
 import '../common/kubus_square_title.dart';
 
 /// One of the four sections of the phone Feed.
@@ -136,35 +137,29 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
   Widget _sectionControl(BuildContext context, CommunityFeedSection section) {
     final roles = KubusColorRoles.of(context);
     final active = section.index == widget.selectedIndex;
-    return Semantics(
-      button: true,
-      selected: active,
-      label: section.label,
-      excludeSemantics: true,
-      onTap: () => widget.onSelectSection(section.index),
-      // The fill is the Material under the ink, so the press splash and the
-      // focus highlight draw on top of it instead of behind an opaque box.
-      child: Material(
-        color: active ? roles.foreground : Colors.transparent,
-        child: InkWell(
-          onTap: () => widget.onSelectSection(section.index),
-          focusColor: roles.focus.withValues(alpha: 0.16),
-          splashColor: (active ? roles.ground : roles.foreground)
-              .withValues(alpha: 0.18),
-          highlightColor: (active ? roles.ground : roles.foreground)
-              .withValues(alpha: 0.10),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: _controlHeight),
-            padding: const EdgeInsets.symmetric(
-              horizontal: _gap,
-              vertical: KubusSpacing.sm,
-            ),
-            alignment: Alignment.centerRight,
-            child: Text(
-              section.label,
-              textAlign: TextAlign.right,
-              style: _sectionStyle(context, active: active),
-            ),
+    // The fill is the Material under the ink, so the press splash and the
+    // focus highlight draw on top of it instead of behind an opaque box.
+    return Material(
+      color: active ? roles.foreground : Colors.transparent,
+      child: KubusFlatTap(
+        onTap: () => widget.onSelectSection(section.index),
+        semanticLabel: section.label,
+        selected: active,
+        splashColor:
+            (active ? roles.ground : roles.foreground).withValues(alpha: 0.18),
+        highlightColor:
+            (active ? roles.ground : roles.foreground).withValues(alpha: 0.10),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: _controlHeight),
+          padding: const EdgeInsets.symmetric(
+            horizontal: _gap,
+            vertical: KubusSpacing.sm,
+          ),
+          alignment: Alignment.centerRight,
+          child: Text(
+            section.label,
+            textAlign: TextAlign.right,
+            style: _sectionStyle(context, active: active),
           ),
         ),
       ),
@@ -184,41 +179,35 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
 
   Widget _composerEntry(BuildContext context) {
     final roles = KubusColorRoles.of(context);
-    return Semantics(
-      button: true,
-      label: widget.composerLabel,
-      excludeSemantics: true,
+    return KubusFlatTap(
       onTap: widget.onComposer,
-      child: InkWell(
-        onTap: widget.onComposer,
-        focusColor: roles.focus.withValues(alpha: 0.16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              SizedBox(
-                width: 34,
-                height: 34,
-                child: widget.composerAvatar ??
-                    ColoredBox(
-                      color: roles.foregroundSubtle.withValues(alpha: 0.55),
-                    ),
-              ),
-              const SizedBox(width: KubusSpacing.sm),
-              Expanded(
-                child: Text(
-                  widget.composerLabel,
-                  style: KubusTypography.content(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w400,
-                    height: 1.25,
-                    color: roles.foregroundMuted,
+      semanticLabel: widget.composerLabel,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 34,
+              height: 34,
+              child: widget.composerAvatar ??
+                  ColoredBox(
+                    color: roles.foregroundSubtle.withValues(alpha: 0.55),
                   ),
+            ),
+            const SizedBox(width: KubusSpacing.sm),
+            Expanded(
+              child: Text(
+                widget.composerLabel,
+                style: KubusTypography.content(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w400,
+                  height: 1.25,
+                  color: roles.foregroundMuted,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -355,41 +344,37 @@ class CommunityFeedActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
-    return Semantics(
-      button: true,
-      label: tooltip,
-      value: unreadCount > 0 ? '$unreadCount' : null,
-      excludeSemantics: true,
-      onTap: onPressed,
-      child: Tooltip(
-        message: tooltip,
-        child: InkWell(
-          onTap: onPressed,
-          focusColor: roles.focus.withValues(alpha: 0.16),
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Stack(
-              alignment: Alignment.center,
-              clipBehavior: Clip.none,
-              children: [
-                icon,
-                if (unreadCount > 0)
-                  Positioned(
-                    top: 10,
-                    right: 8,
-                    child: Container(
-                      key: const ValueKey<String>('feed_unread_mark'),
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: roles.active,
-                        border: Border.all(color: roles.ground, width: 2),
-                      ),
+    return Tooltip(
+      message: tooltip,
+      // The button already speaks the same words.
+      excludeFromSemantics: true,
+      child: KubusFlatTap(
+        onTap: onPressed,
+        semanticLabel: tooltip,
+        semanticValue: unreadCount > 0 ? '$unreadCount' : null,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.none,
+            children: [
+              icon,
+              if (unreadCount > 0)
+                Positioned(
+                  top: 10,
+                  right: 8,
+                  child: Container(
+                    key: const ValueKey<String>('feed_unread_mark'),
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: roles.active,
+                      border: Border.all(color: roles.ground, width: 2),
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       ),

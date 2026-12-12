@@ -825,6 +825,8 @@ class KubusSearchResultLeading extends StatelessWidget {
           isVerified: result.authorRoles.isVerified,
           radius: 22,
           cornerRadiusFactor: flat ? 0 : AvatarWidget.defaultCornerRadiusFactor,
+          // The flat row's name stands beside it.
+          speakInitials: !flat,
           allowFabricatedFallback: true,
           enableProfileNavigation: false,
           showStatusIndicator: false,

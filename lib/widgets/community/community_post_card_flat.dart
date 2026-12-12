@@ -61,6 +61,7 @@ class _FlatPostCard extends StatelessWidget {
               top: hasMedia ? KubusSpacing.xs : KubusSpacing.sm,
             ),
             child: _OpenPostSurface(
+              flat: true,
               onTap: () => card.onOpenPostDetail(post),
               child: CommunityPostCaption(
                 text: post.content,
@@ -178,7 +179,6 @@ class _FlatPostHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final post = card.post;
     final identity = post.authorIdentityData;
-    final l10n = AppLocalizations.of(context);
     final roles = KubusColorRoles.of(context);
     final openProfile = card.onOpenProfileIdentity == null
         ? (card.onOpenAuthorProfile ??
@@ -205,93 +205,10 @@ class _FlatPostHeader extends StatelessWidget {
       openProfile();
     }
 
-    // The board's context line: where the post was made ("at Cukrarna"),
-    // then when. A post without a named place keeps the handle there, which
-    // tells two people with the same display name apart. The place line under
-    // the caption stays: it is the control that opens the map.
-    final place = (post.location?.name ?? '').trim();
-    final handle = (identity.handle ?? '').trim();
-    final when = _timeAgo(context, post.timestamp, l10n);
-    final String contextLine;
-    String? contextSemantics;
-    if (place.isNotEmpty) {
-      contextLine = [
-        l10n?.communityPostContextPlace(place) ?? 'at $place',
-        when,
-      ].join(' · ');
-      // Slovene shows the name alone (a preposition would need the name's
-      // case); the spoken form says what the name is in both languages.
-      contextSemantics = [
-        l10n?.communityPostContextPlaceLabel(place) ?? 'Place: $place',
-        when,
-      ].join(', ');
-    } else {
-      contextLine = [
-        if (handle.isNotEmpty) handle,
-        when,
-      ].join(' · ');
-    }
-
     return Row(
       children: [
         Expanded(
-          child: InkWell(
-            onTap: openAuthorProfile,
-            focusColor: roles.focus.withValues(alpha: 0.16),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: MergeSemantics(
-                child: Semantics(
-                  button: true,
-                  child: Row(
-                    children: [
-                      KubusIdentityAvatar.fromIdentity(
-                        identity,
-                        radius: 17,
-                        allowFabricatedFallback: true,
-                        fetchMissingAvatar: false,
-                        // Avatars are squares (contract 12).
-                        cornerRadiusFactor: 0,
-                      ),
-                      const SizedBox(width: 13),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              identity.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: KubusTypography.content(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                height: 1.25,
-                                color: roles.foreground,
-                              ),
-                            ),
-                            Text(
-                              contextLine,
-                              key: const ValueKey<String>('flat_post_context'),
-                              semanticsLabel: contextSemantics,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: KubusTypography.content(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w400,
-                                height: 1.25,
-                                color: roles.foregroundMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
+          child: _FlatPostAuthor(post: post, onTap: openAuthorProfile),
         ),
         if (card.onMoreOptions != null)
           IconButton(
@@ -305,6 +222,102 @@ class _FlatPostHeader extends StatelessWidget {
             icon: Icon(Icons.more_horiz, color: roles.foreground, size: 24),
           ),
       ],
+    );
+  }
+}
+
+/// Who wrote a post and where and when, as one 48 px button that opens their
+/// profile: the head of a Feed post and of a quoted one. The context stands
+/// under the name, never beside it, so large text shortens the context and not
+/// the name.
+class _FlatPostAuthor extends StatelessWidget {
+  const _FlatPostAuthor({required this.post, required this.onTap});
+
+  final CommunityPost post;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final identity = post.authorIdentityData;
+    final l10n = AppLocalizations.of(context);
+    final roles = KubusColorRoles.of(context);
+    // The board's context line: where the post was made ("at Cukrarna"),
+    // then when. A post without a named place keeps the handle there, which
+    // tells two people with the same display name apart. The place line under
+    // the caption stays: it is the control that opens the map.
+    final place = (post.location?.name ?? '').trim();
+    final handle = (identity.handle ?? '').trim();
+    final when = _timeAgo(context, post.timestamp, l10n);
+    final String contextLine;
+    String? contextSemantics;
+    if (place.isNotEmpty) {
+      contextLine = [
+        l10n?.communityPostContextPlace(place) ?? 'at $place',
+        when,
+      ].join(' \u00b7 ');
+      // Slovene shows the name alone (a preposition would need the name's
+      // case); the spoken form says what the name is in both languages.
+      contextSemantics = [
+        l10n?.communityPostContextPlaceLabel(place) ?? 'Place: $place',
+        when,
+      ].join(', ');
+    } else {
+      contextLine = [
+        if (handle.isNotEmpty) handle,
+        when,
+      ].join(' \u00b7 ');
+    }
+    return KubusFlatTap(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            KubusIdentityAvatar.fromIdentity(
+              identity,
+              radius: 17,
+              allowFabricatedFallback: true,
+              fetchMissingAvatar: false,
+              // Avatars are squares (contract 12).
+              cornerRadiusFactor: 0,
+              speakInitials: false,
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    identity.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: KubusTypography.content(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      height: 1.25,
+                      color: roles.foreground,
+                    ),
+                  ),
+                  Text(
+                    contextLine,
+                    key: const ValueKey<String>('flat_post_context'),
+                    semanticsLabel: contextSemantics,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: KubusTypography.content(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w400,
+                      height: 1.25,
+                      color: roles.foregroundMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -326,13 +339,16 @@ class _FlatPostNotes extends StatelessWidget {
       height: 1.25,
       color: roles.foregroundMuted,
     );
-    Widget note(IconData icon, String label) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: roles.foregroundMuted),
-            const SizedBox(width: KubusSpacing.xs),
-            Flexible(child: Text(label, style: style)),
-          ],
+    Widget note(IconData icon, String label) => Semantics(
+          container: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: roles.foregroundMuted),
+              const SizedBox(width: KubusSpacing.xs),
+              Flexible(child: Text(label, style: style)),
+            ],
+          ),
         );
     return Padding(
       padding: const EdgeInsets.only(top: KubusSpacing.xs),
@@ -374,23 +390,26 @@ class _FlatPostCategory extends StatelessWidget {
     final roles = KubusColorRoles.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: KubusSpacing.xs),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(_getCategoryIcon(category), size: 16, color: roles.active),
-          const SizedBox(width: KubusSpacing.xs),
-          Flexible(
-            child: Text(
-              label,
-              style: KubusTypography.content(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                height: 1.25,
-                color: roles.active,
+      child: Semantics(
+        container: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(_getCategoryIcon(category), size: 16, color: roles.active),
+            const SizedBox(width: KubusSpacing.xs),
+            Flexible(
+              child: Text(
+                label,
+                style: KubusTypography.content(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  height: 1.25,
+                  color: roles.active,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -437,6 +456,7 @@ class _FlatActionRow extends StatelessWidget {
               counted(
                 button: _InteractionButton(
                   square: true,
+                  iconNearEnd: true,
                   icon: post.isLiked ? Icons.favorite : Icons.favorite_border,
                   semanticLabel: _actionLabel([
                     l10n?.communityPostActionLike,
@@ -459,6 +479,7 @@ class _FlatActionRow extends StatelessWidget {
               counted(
                 button: _InteractionButton(
                   square: true,
+                  iconNearEnd: true,
                   icon: Icons.comment_outlined,
                   semanticLabel: _actionLabel([
                     l10n?.communityPostActionComment,
@@ -474,6 +495,7 @@ class _FlatActionRow extends StatelessWidget {
               counted(
                 button: _InteractionButton(
                   square: true,
+                  iconNearEnd: true,
                   icon: Icons.repeat,
                   semanticLabel: _actionLabel([
                     l10n?.communityRepostButtonLabel,
@@ -488,10 +510,11 @@ class _FlatActionRow extends StatelessWidget {
                 countLabel: l10n?.communityPostRepostsCount(post.shareCount),
                 onCount: card.onShowReposts,
               ),
-              // Share has no count. The button keeps its own 48 px width in
-              // the Wrap (its icon is centred with widthFactor 1).
+              // Share has no count. Its icon stands where the others' do, so
+              // it lines up under the first one when a narrow row wraps it.
               _InteractionButton(
                 square: true,
+                iconNearEnd: true,
                 icon: Icons.share_outlined,
                 semanticLabel: l10n?.commonShare ?? '',
                 onTap: card.onShare,
@@ -544,28 +567,22 @@ class _FlatCount extends StatelessWidget {
         color: roles.foreground,
       ),
     );
-    // A plain count needs no space of its own: the next icon is centred in its
-    // 48 px button. That room keeps the row on one line at 390 px beside the
-    // two 44 px count targets.
+    // A plain count needs no space of its own: the next icon stands
+    // 20 px into its button, more than twice the 8 px to this count's icon.
+    // That keeps the row on one line at 390 px beside the two 44 px targets.
     if (onTap == null) return ExcludeSemantics(child: text);
-    return Semantics(
-      button: true,
-      label: label,
-      excludeSemantics: true,
-      onTap: onTap,
-      child: InkWell(
-        onTap: onTap,
-        focusColor: roles.focus.withValues(alpha: 0.16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 44),
-          // The digits stay beside their icon, at the start of the target.
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            widthFactor: 1,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(end: KubusSpacing.sm),
-              child: text,
-            ),
+    return KubusFlatTap(
+      onTap: onTap!,
+      semanticLabel: label ?? '$count',
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48, minWidth: 44),
+        // The digits stay beside their icon, at the start of the target.
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          widthFactor: 1,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(end: KubusSpacing.sm),
+            child: text,
           ),
         ),
       ),
@@ -612,6 +629,7 @@ class _FlatPostMetadata extends StatelessWidget {
       VoidCallback? onTap,
       String? suffix,
       String? semanticLabel,
+      bool isMachineValue = false,
     }) {
       final row = ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
@@ -624,27 +642,28 @@ class _FlatPostMetadata extends StatelessWidget {
                 suffix == null ? text : '$text $suffix',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: line(color),
+                style: isMachineValue
+                    ? KubusTypography.structural(
+                        fontSize: 15,
+                        color: color,
+                        height: 1.3,
+                      )
+                    : line(color),
               ),
             ),
           ],
         ),
       );
-      if (onTap == null) return row;
-      return Semantics(
-        button: true,
-        label: semanticLabel ?? text,
-        excludeSemantics: true,
+      if (onTap == null) return Semantics(container: true, child: row);
+      return KubusFlatTap(
         onTap: onTap,
-        child: InkWell(
-          onTap: onTap,
-          focusColor: roles.focus.withValues(alpha: 0.16),
-          child: row,
-        ),
+        semanticLabel: semanticLabel ?? text,
+        child: row,
       );
     }
 
     final location = post.location;
+    final place = communityPostPlace(location);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -686,12 +705,11 @@ class _FlatPostMetadata extends StatelessWidget {
             color: roles.active,
             onTap: onOpenSubject == null ? null : () => onOpenSubject!(preview),
           ),
-        if (location != null &&
-            (location.name?.isNotEmpty == true || location.lat != null))
+        if (location != null && place != null)
           linkLine(
             icon: Icons.location_on_outlined,
-            text: location.name ??
-                '${location.lat!.toStringAsFixed(4)}, ${location.lng!.toStringAsFixed(4)}',
+            text: place.text,
+            isMachineValue: place.isCoordinates,
             suffix: post.distanceKm == null
                 ? null
                 : '\u00b7 ${post.distanceKm!.toStringAsFixed(1)} km',
@@ -851,17 +869,11 @@ class _FlatOpenEventLink extends StatelessWidget {
     if (onTap == null) return row;
     return Align(
       alignment: Alignment.centerLeft,
-      child: Semantics(
-        button: true,
-        label: label,
-        excludeSemantics: true,
-        onTap: onTap,
-        child: InkWell(
-          key: const ValueKey<String>('flat_open_event'),
-          onTap: onTap,
-          focusColor: roles.focus.withValues(alpha: 0.16),
-          child: row,
-        ),
+      child: KubusFlatTap(
+        inkKey: const ValueKey<String>('flat_open_event'),
+        onTap: onTap!,
+        semanticLabel: label,
+        child: row,
       ),
     );
   }

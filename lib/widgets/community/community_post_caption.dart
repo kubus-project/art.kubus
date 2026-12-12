@@ -95,8 +95,10 @@ class _CommunityPostCaptionState extends State<CommunityPostCaption> {
             else
               body,
             if (overflows)
-              Semantics(
-                button: true,
+              // Merged, so the expanded state sits on the control itself and
+              // not on the post around it.
+              MergeSemantics(
+                  child: Semantics(
                 expanded: _expanded,
                 child: TextButton(
                   onPressed: () => setState(() => _expanded = !_expanded),
@@ -121,7 +123,7 @@ class _CommunityPostCaptionState extends State<CommunityPostCaption> {
                     ),
                   ),
                 ),
-              ),
+              )),
           ],
         );
       },
