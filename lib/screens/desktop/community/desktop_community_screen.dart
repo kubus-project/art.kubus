@@ -75,6 +75,7 @@ import '../components/desktop_widgets.dart';
 import '../desktop_shell.dart';
 import '../../../widgets/community/community_expandable_fab.dart';
 import '../../../widgets/community/community_group_card.dart';
+import '../../../widgets/community/community_group_creation.dart';
 import '../../../widgets/community/community_group_picker_content.dart';
 import '../../../widgets/community/community_group_sections.dart';
 import '../../../widgets/community/community_likes_sheet.dart';
@@ -194,15 +195,6 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
 
   // Inline comments state (matching mobile behavior)
   final Set<String> _expandedCommentPostIds = <String>{};
-  bool _reloadOpenThreads = false;
-
-  void _reloadVisibleThreads() {
-    if (!_reloadOpenThreads || _tabController.index >= 2) return;
-    _reloadOpenThreads = false;
-    for (final id in _expandedCommentPostIds) {
-      unawaited(context.read<CommunityCommentsProvider>().loadComments(id));
-    }
-  }
 
   final Map<String, TextEditingController> _inlineCommentControllers =
       <String, TextEditingController>{};
@@ -246,31 +238,23 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       }
       setState(() {}); // refresh FAB options per tab like mobile
       _ensureActiveTabLoaded();
-      _reloadVisibleThreads();
     });
     final groupHub = context.read<CommunityHubProvider>();
     _groupSearchController =
         TextEditingController(text: groupHub.requestedGroupSearchQuery);
-    _stopGroupResetListener = groupHub.listenForAccountReset((fromGuest) {
+    _stopGroupResetListener = groupHub.listenForAccountReset(() {
       _groupSearchDebounce?.cancel();
       _groupSearchController.clear();
-      if (!fromGuest) {
-        for (final controller in _inlineCommentControllers.values) {
-          controller.clear();
-        }
-        _inlineReplyToCommentIds.clear();
+      _composeController.clear();
+      _tagController.clear();
+      _mentionController.clear();
+      _selectedLocation = null;
+      _selectedCategory = 'post';
+      _composerMedia.clear(accountChanged: true);
+      for (final controller in _inlineCommentControllers.values) {
+        controller.clear();
       }
-      // Let both account-scoped providers finish invalidating old requests.
-      scheduleMicrotask(() {
-        if (!mounted) return;
-        _reloadOpenThreads = _expandedCommentPostIds.isNotEmpty;
-        _reloadVisibleThreads();
-        if (_tabs[_tabController.index] == 'groups') {
-          if (!groupHub.groupsInitialized && !groupHub.groupsLoading) {
-            unawaited(groupHub.loadGroups(loadMore: false));
-          }
-        }
-      });
+      _inlineReplyToCommentIds.clear();
     });
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(

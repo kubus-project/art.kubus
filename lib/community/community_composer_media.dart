@@ -87,6 +87,10 @@ class CommunityComposerMediaItem {
   bool get isVideo => kind == CommunityComposerMediaKind.video;
 }
 
+class CommunityPublishCancelled implements Exception {
+  const CommunityPublishCancelled();
+}
+
 /// Ordered media for one Community post, shared by the mobile and desktop
 /// composers. Uploads run one at a time and stop at the first failure, so
 /// rate limits are not hammered and a retry resumes where it stopped.
@@ -236,8 +240,11 @@ class CommunityComposerMediaController extends ChangeNotifier {
     reorder(index, index + delta);
   }
 
-  void clear() {
-    if (isLocked) return;
+  int _session = 0;
+
+  void clear({bool accountChanged = false}) {
+    if (isLocked && !accountChanged) return;
+    if (accountChanged) _session++;
     _submissionKey = null;
     _publishError = null;
     _items.clear();
@@ -253,10 +260,12 @@ class CommunityComposerMediaController extends ChangeNotifier {
     if (_uploading) {
       throw StateError('A media upload is already in progress.');
     }
+    final session = _session;
     _uploading = true;
     notifyListeners();
     try {
       for (final item in List<CommunityComposerMediaItem>.of(_items)) {
+        if (session != _session) throw const CommunityPublishCancelled();
         if (item.status == CommunityComposerUploadStatus.uploaded) continue;
         item
           ..status = CommunityComposerUploadStatus.uploading
@@ -301,15 +310,19 @@ class CommunityComposerMediaController extends ChangeNotifier {
       throw StateError('A Community post is already being published.');
     }
     _publishError = null;
+    final session = _session;
     _publishing = true;
     notifyListeners();
     try {
       final mediaUrls = await uploadPending(upload);
+      if (session != _session) throw const CommunityPublishCancelled();
       final result = await submit(mediaUrls);
+      if (session != _session) throw const CommunityPublishCancelled();
       _items.clear();
       _submissionKey = null;
       return result;
     } catch (error) {
+      if (session != _session) throw const CommunityPublishCancelled();
       _publishError = error;
       rethrow;
     } finally {

@@ -199,11 +199,10 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
 
   Future<void> _loadInitialFeeds({
     bool force = false,
-    String? walletAddress,
   }) async {
     if (_combinedFeedLoadInFlight && !force) return;
     _combinedFeedLoadInFlight = true;
-    final resolvedWallet = walletAddress ?? _currentWalletAddress();
+    final resolvedWallet = _currentWalletAddress();
     final targetFollowing = _activeFeed == CommunityFeedType.following;
 
     if (mounted) {
@@ -409,35 +408,6 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     }
   }
 
-  Future<void> _reloadCommunityFeedsForWallet({
-    String? walletAddress,
-    bool force = false,
-  }) async {
-    if (_communityReloadInFlight) return;
-    _communityReloadInFlight = true;
-    try {
-      final normalized = walletAddress?.trim() ?? '';
-      if (normalized.isNotEmpty) {
-        try {
-          await BackendApiService().ensureAuthLoaded(walletAddress: normalized);
-        } catch (e) {
-          if (kDebugMode) {
-            debugPrint(
-              'CommunityScreen: ensureAuthLoaded failed for $normalized: $e',
-            );
-          }
-        }
-      }
-
-      await _loadInitialFeeds(
-        force: force,
-        walletAddress: normalized.isNotEmpty ? normalized : null,
-      );
-    } finally {
-      _communityReloadInFlight = false;
-    }
-  }
-
   void _onAppRefreshTriggered() {
     if (!mounted || _appRefreshProvider == null) return;
     final communityVersion = _appRefreshProvider!.communityVersion;
@@ -446,17 +416,9 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
         globalVersion != _lastGlobalRefreshVersion;
     _lastCommunityRefreshVersion = communityVersion;
     _lastGlobalRefreshVersion = globalVersion;
-    if (!shouldRefresh) return;
-    try {
-      _lastWalletAddress = Provider.of<WalletProvider>(
-        context,
-        listen: false,
-      ).currentWalletAddress;
-    } catch (_) {}
-    _reloadCommunityFeedsForWallet(
-      walletAddress: _lastWalletAddress,
-      force: true,
-    );
+    if (shouldRefresh && !_combinedFeedLoadInFlight) {
+      unawaited(_loadInitialFeeds(force: true));
+    }
   }
 
   void _startInitialCommunityLoad() {
@@ -627,38 +589,6 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
         }
       }
     } catch (_) {}
-  }
-
-  void _onWalletProviderChanged() async {
-    try {
-      final walletProvider = Provider.of<WalletProvider>(
-        context,
-        listen: false,
-      );
-      final currentWallet = walletProvider.currentWalletAddress ?? '';
-      final normalized = WalletUtils.normalize(currentWallet);
-      final previous = WalletUtils.normalize(_lastWalletAddress);
-      final hasChanged = previous != normalized;
-
-      if (hasChanged) {
-        _lastWalletAddress = normalized;
-        await _reloadCommunityFeedsForWallet(
-          walletAddress: normalized,
-          force: true,
-        );
-        return;
-      }
-
-      if (_communityPosts.isNotEmpty) {
-        context.read<CommunityInteractionsProvider>().hydratePostsFromServer(
-              _communityPosts,
-            );
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('CommunityScreen: wallet interaction refresh failed: $e');
-      }
-    }
   }
 
   Widget _buildAppBar() {
@@ -1086,6 +1016,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   Widget _buildGroupsTab() {
     return Consumer<CommunityHubProvider>(
       builder: (context, hub, _) {
+        hub.showDirectory();
         final l10n = AppLocalizations.of(context)!;
         if (!hub.groupsInitialized) {
           return _buildSectionLoading();

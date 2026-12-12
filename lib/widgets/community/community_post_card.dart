@@ -8,6 +8,7 @@ import '../../community/community_interactions.dart';
 import '../../community/community_post_media.dart';
 import '../../models/community_subject.dart';
 import '../../providers/community_subject_provider.dart';
+import '../../providers/community_interactions_provider.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -110,6 +111,7 @@ class CommunityPostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    context.watch<CommunityInteractionsProvider?>()?.observePost(post);
     if (flatFeed) return _FlatPostCard(card: this);
     final l10n = AppLocalizations.of(context);
     return LayoutBuilder(

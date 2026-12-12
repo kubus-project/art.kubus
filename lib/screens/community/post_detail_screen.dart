@@ -110,22 +110,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _stopAccountListener =
-        _readCommunityHub()?.listenForAccountReset((fromGuest) {
-      if (!fromGuest) {
-        _commentController.clear();
-        _replyToCommentId = null;
-        _replyToAuthorName = null;
-        final dialog = _commentDialog;
-        if (dialog != null && dialog.isCurrent) dialog.navigator?.pop();
-        setState(() {});
-      }
-      scheduleMicrotask(() {
-        final post = _post;
-        if (!mounted || post == null) return;
-        unawaited(
-            context.read<CommunityCommentsProvider>().loadComments(post.id));
-      });
+    _stopAccountListener = _readCommunityHub()?.listenForAccountReset(() {
+      _commentController.clear();
+      _replyToCommentId = null;
+      _replyToAuthorName = null;
+      final dialog = _commentDialog;
+      if (dialog != null && dialog.isCurrent) dialog.navigator?.pop();
+      setState(() {});
     });
     if (widget.post != null) {
       _post = widget.post;
@@ -2159,8 +2150,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                     final error = commentsProvider.errorForPost(
                                       post.id,
                                     );
-                                    final comments = commentsProvider
-                                        .commentsForPost(post.id);
+                                    final comments =
+                                        commentsProvider.visibleThread(post.id);
 
                                     final profile =
                                         Provider.of<ProfileProvider>(context);
@@ -2236,9 +2227,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                       final messenger = ScaffoldMessenger.of(
                                         context,
                                       );
-                                      final controller = TextEditingController(
-                                        text: c.content,
-                                      );
+                                      var draft = c.content;
                                       bool saving = false;
                                       await showKubusDialog<void>(
                                         context: context,
@@ -2251,8 +2240,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                               return KubusAlertDialog(
                                                 title:
                                                     Text(l10n.commentEditTitle),
-                                                content: TextField(
-                                                  controller: controller,
+                                                content: TextFormField(
+                                                  initialValue: c.content,
+                                                  onChanged: (value) =>
+                                                      draft = value,
                                                   maxLines: null,
                                                   autofocus: true,
                                                   decoration: InputDecoration(
@@ -2275,8 +2266,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                         ? null
                                                         : () async {
                                                             final next =
-                                                                controller.text
-                                                                    .trim();
+                                                                draft.trim();
                                                             if (next.isEmpty ||
                                                                 commentsProvider
                                                                         .session !=
@@ -2358,7 +2348,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                         },
                                       );
                                       _commentDialog = null;
-                                      controller.dispose();
                                     }
 
                                     Future<void> promptDelete(Comment c) async {
@@ -2590,6 +2579,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                           title: l10n.commonFailedToLoadLabel,
                                           description:
                                               l10n.communityCommentsLoadFailed,
+                                          showAction: true,
+                                          actionLabel: l10n.commonRetry,
+                                          onAction: () => commentsProvider
+                                              .loadComments(post.id,
+                                                  force: true),
                                         ),
                                       );
                                     }

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/community_comments_provider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -122,6 +123,17 @@ Future<void> _pumpAs(WidgetTester tester, String accountId) async {
   await _drain(tester);
 }
 
+class _BindingWallet extends WalletProvider {
+  _BindingWallet() : super(deferInit: true);
+  String? _address;
+  @override
+  String? get currentWalletAddress => _address;
+  void link() {
+    _address = 'linked-wallet';
+    notifyListeners();
+  }
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -137,6 +149,91 @@ void main() {
       ..setAuthTokenForTesting(null)
       ..setHttpClient(http.Client());
   });
+
+  for (final edit in [false, true]) {
+    test('unreadable successful comment answer uses one live check edit=$edit',
+        () async {
+      final methods = <String>[];
+      BackendApiService().setHttpClient(MockClient((request) async {
+        methods.add(request.method);
+        final id = edit ? 'c1' : 'new';
+        if (request.method == 'GET') {
+          return _json({
+            'data': [
+              {'id': id, 'content': 'Saved'}
+            ]
+          });
+        }
+        return http.Response(
+            jsonEncode({
+              'data': {'id': id, if (edit) 'content': 42}
+            }),
+            edit ? 200 : 201);
+      }));
+      final comments = CommunityCommentsProvider();
+      addTearDown(comments.dispose);
+      Object? failure;
+      try {
+        if (edit) {
+          await comments.editComment(
+              postId: 'post-1', commentId: 'c1', content: 'Saved');
+        } else {
+          await comments.addComment(postId: 'post-1', content: 'Saved');
+        }
+      } catch (e) {
+        failure = e;
+      }
+      expect(methods, [edit ? 'PATCH' : 'POST', 'GET']);
+      expect(comments.commentsForPost('post-1').single.content, 'Saved');
+      if (edit) {
+        expect(failure, isNull);
+      } else {
+        expect(failure, isA<CommentSendUnconfirmed>());
+      }
+    });
+  }
+
+  for (final editing in [false, true]) {
+    testWidgets(
+        'bound wallet keeps visible thread and edit usable editing=$editing',
+        (tester) async {
+      final gate = Completer<http.Response>();
+      var patches = 0;
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.method == 'PATCH') {
+          patches++;
+          return gate.future;
+        }
+        return _handle(request);
+      }));
+      await _pumpAs(tester, _accountA);
+      final context = tester.element(find.byType(PostDetailScreen));
+      final comments = context.read<CommunityCommentsProvider>();
+      final wallet = _BindingWallet();
+      addTearDown(wallet.dispose);
+      comments.bindWalletProvider(wallet);
+      final l10n = AppLocalizations.of(context)!;
+      if (editing) {
+        await tester.tap(_menuOf('c1'));
+        await _drain(tester, steps: 3);
+        await tester.tap(find.text(l10n.commonEdit));
+        await _drain(tester, steps: 3);
+        await tester.enterText(find.byType(TextField).last, 'New text');
+        await tester.tap(find.text(l10n.commonSave));
+        await _drain(tester, steps: 3);
+        expect(patches, 1);
+      }
+      wallet.link();
+      await tester.pump(const Duration(milliseconds: 200));
+      gate.complete(_json({
+        'data': {'id': 'c1', 'content': 'New text'}
+      }));
+      await _drain(tester, steps: 5);
+      expect(find.text(l10n.commentEditTitle), findsNothing);
+      expect(find.byType(CommunityCommentRow), findsNWidgets(2));
+      expect(comments.isLoading('post-1'), isFalse);
+    });
+  }
 
   for (final full in [false, true]) {
     test(
@@ -232,7 +329,8 @@ void main() {
     });
   }
 
-  testWidgets('mounted detail reloads the open thread once on sign-in',
+  testWidgets(
+      'mounted detail keeps public rows on sign-in and reloads on switch',
       (tester) async {
     final gate = Completer<http.Response>();
     var reads = 0;
@@ -257,6 +355,12 @@ void main() {
     await tester.enterText(field, 'Guest draft');
     AccountIdentity.setAccountKey(_accountA);
     await _drain(tester, steps: 6);
+    expect(tester.widget<TextField>(field).controller!.text, 'Guest draft');
+    expect(reads, 1);
+    expect(find.byType(CommunityCommentRow), findsNWidgets(2));
+    AccountIdentity.setAccountKey(_accountB);
+    AccountIdentity.notifyListenersChanged();
+    await _drain(tester, steps: 6);
     expect(
         tester
             .element(find.byType(PostDetailScreen))
@@ -265,7 +369,7 @@ void main() {
         isTrue);
     expect(find.text(l10n.postDetailNoCommentsDescription), findsNothing);
     expect(reads, 2);
-    expect(tester.widget<TextField>(field).controller!.text, 'Guest draft');
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
     gate.complete(_json({'data': []}));
     await _drain(tester);
     expect(find.text(l10n.postDetailNoCommentsDescription), findsOneWidget);

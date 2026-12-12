@@ -633,6 +633,8 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           ),
         ),
       );
+    } on CommunityPublishCancelled {
+      return;
     } catch (e) {
       if (kDebugMode) {
         debugPrint('CommunityScreen: create post failed: $e');

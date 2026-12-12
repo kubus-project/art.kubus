@@ -18,6 +18,7 @@ class _FakeBackendApiService implements BackendApiService {
 
   @override
   Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
+    void Function()? onDispatch,
     Iterable<String> postIds = const <String>[],
     Iterable<String> commentIds = const <String>[],
     Iterable<String> artworkIds = const <String>[],
@@ -150,6 +151,7 @@ class _GatedInteractionApi extends _FakeBackendApiService {
 
   @override
   Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
+    void Function()? onDispatch,
     Iterable<String> postIds = const <String>[],
     Iterable<String> commentIds = const <String>[],
     Iterable<String> artworkIds = const <String>[],

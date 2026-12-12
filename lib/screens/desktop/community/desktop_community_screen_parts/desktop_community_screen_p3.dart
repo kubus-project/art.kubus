@@ -427,7 +427,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
 
     return Consumer<CommunityCommentsProvider>(
       builder: (context, commentsProvider, _) {
-        final comments = commentsProvider.commentsForPost(post.id);
+        final comments = commentsProvider.visibleThread(post.id);
         final loading = commentsProvider.isLoading(post.id);
         final error = commentsProvider.errorForPost(post.id);
         final replyTarget = _inlineReplyToCommentIds[post.id];
@@ -444,7 +444,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
                 padding: EdgeInsets.symmetric(vertical: KubusSpacing.md),
                 child: Center(child: InlineLoading(width: 40, height: 40)),
               )
-            else if (error != null)
+            else if (error != null) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
                 child: Text(
@@ -455,8 +455,13 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
                     color: scheme.error,
                   ),
                 ),
-              )
-            else if (comments.isEmpty)
+              ),
+              if (comments.isEmpty)
+                TextButton(
+                    onPressed: () =>
+                        commentsProvider.loadComments(post.id, force: true),
+                    child: Text(l10n.commonRetry)),
+            ] else if (comments.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
                 child: Text(

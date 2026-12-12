@@ -666,25 +666,18 @@ class _AppLauncherState extends State<AppLauncher> {
               ChangeNotifierProvider(create: (context) => NavigationProvider()),
               ChangeNotifierProvider(create: (context) => TaskProvider()),
               ChangeNotifierProvider(create: (context) => CacheProvider()),
-              ChangeNotifierProxyProvider<CommunitySubjectProvider,
-                  CommunityHubProvider>(
+              ChangeNotifierProxyProvider2<CommunitySubjectProvider,
+                  WalletProvider, CommunityHubProvider>(
                 create: (context) => CommunityHubProvider(),
-                update: (context, subjectProvider, hubProvider) {
+                update: (context, subjectProvider, wallet, hubProvider) {
                   final provider = hubProvider ?? CommunityHubProvider();
                   provider.bindSubjectProvider(subjectProvider);
+                  provider.bindWalletProvider(wallet);
                   return provider;
                 },
               ),
-              ChangeNotifierProxyProvider<WalletProvider,
-                  CommunityArtDiscoveryProvider>(
-                create: (context) => CommunityArtDiscoveryProvider(),
-                update: (context, walletProvider, discoveryProvider) {
-                  final provider =
-                      discoveryProvider ?? CommunityArtDiscoveryProvider();
-                  provider.bindAccount(walletProvider.currentWalletAddress);
-                  return provider;
-                },
-              ),
+              ChangeNotifierProvider(
+                  create: (_) => CommunityArtDiscoveryProvider()),
               ChangeNotifierProxyProvider<WalletProvider,
                   CommunityInteractionsProvider>(
                 create: (context) => CommunityInteractionsProvider(),

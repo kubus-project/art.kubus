@@ -719,7 +719,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
 
     return Consumer<CommunityCommentsProvider>(
       builder: (context, commentsProvider, _) {
-        final comments = commentsProvider.commentsForPost(post.id);
+        final comments = commentsProvider.visibleThread(post.id);
         final loading = commentsProvider.isLoading(post.id);
         final error = commentsProvider.errorForPost(post.id);
         final replyTarget = _inlineReplyToCommentIds[post.id];
@@ -746,10 +746,9 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                   ),
                 ),
               )
-            else if (error != null)
+            else if (error != null) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
-                // Its own node, read here and not as the post's name.
                 child: Semantics(
                   container: true,
                   liveRegion: true,
@@ -759,8 +758,14 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                           : l10n.communityCommentsRefreshFailed,
                       style: lineStyle(roles.error)),
                 ),
-              )
-            else if (comments.isEmpty)
+              ),
+              if (comments.isEmpty)
+                KubusFlatLink(
+                    label: l10n.commonRetry,
+                    onPressed: () =>
+                        commentsProvider.loadComments(post.id, force: true),
+                    color: roles.error),
+            ] else if (comments.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
                 child: Semantics(
@@ -915,11 +920,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
   }
 
   void _showCreateGroupSheet() {
-    final hub = Provider.of<CommunityHubProvider>(context, listen: false);
-    final nameController = TextEditingController();
-    final descriptionController = TextEditingController();
+    final form = CommunityGroupCreation(context.read<CommunityHubProvider>());
     bool isPublic = true;
-    bool isCreating = false;
 
     showModalBottomSheet(
       context: context,
@@ -927,6 +929,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       isScrollControlled: true,
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setModalState) {
+          form.attach(sheetContext);
           final scheme = Theme.of(context).colorScheme;
           final themeProvider =
               Provider.of<ThemeProvider>(context, listen: false);
@@ -979,7 +982,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           TextField(
-                            controller: nameController,
+                            controller: form.name,
+                            onChanged: (_) => setModalState(() {}),
                             style: TextStyle(
                               color: scheme.onSurface,
                             ),
@@ -1000,7 +1004,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                           ),
                           const SizedBox(height: 16),
                           TextField(
-                            controller: descriptionController,
+                            controller: form.description,
                             maxLines: 3,
                             style: TextStyle(
                               color: scheme.onSurface,
@@ -1023,24 +1027,26 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                             ),
                           ),
                           const SizedBox(height: 20),
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              l10n.communityCreateGroupPublicLabel,
-                              style: KubusTypography.inter(
-                                  fontWeight: FontWeight.w600),
-                            ),
-                            subtitle: Text(
-                              isPublic
-                                  ? l10n.communityCreateGroupPublicHint
-                                  : l10n.communityCreateGroupPrivateHint,
-                              style: KubusTypography.inter(fontSize: 13),
-                            ),
-                            value: isPublic,
-                            onChanged: (val) =>
-                                setModalState(() => isPublic = val),
-                            activeThumbColor: themeProvider.accentColor,
-                          ),
+                          Material(
+                              type: MaterialType.transparency,
+                              child: SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  l10n.communityCreateGroupPublicLabel,
+                                  style: KubusTypography.inter(
+                                      fontWeight: FontWeight.w600),
+                                ),
+                                subtitle: Text(
+                                  isPublic
+                                      ? l10n.communityCreateGroupPublicHint
+                                      : l10n.communityCreateGroupPrivateHint,
+                                  style: KubusTypography.inter(fontSize: 13),
+                                ),
+                                value: isPublic,
+                                onChanged: (val) =>
+                                    setModalState(() => isPublic = val),
+                                activeThumbColor: themeProvider.accentColor,
+                              )),
                           const SizedBox(height: 32),
                         ],
                       ),
@@ -1053,43 +1059,19 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                       child: SizedBox(
                         width: double.infinity,
                         child: ElevatedButton(
-                          onPressed: isCreating ||
-                                  nameController.text.trim().isEmpty
+                          onPressed: form.creating ||
+                                  form.name.text.trim().isEmpty
                               ? null
                               : () async {
-                                  final sheetNavigator =
-                                      Navigator.of(sheetContext);
-                                  final l10n = AppLocalizations.of(context)!;
-                                  setModalState(() => isCreating = true);
-                                  try {
-                                    final created = await hub.createGroup(
-                                      name: nameController.text.trim(),
-                                      description: descriptionController.text
-                                              .trim()
-                                              .isEmpty
-                                          ? null
-                                          : descriptionController.text.trim(),
-                                      isPublic: isPublic,
-                                    );
-                                    if (!mounted) return;
-                                    sheetNavigator.pop();
-                                    if (created != null) {
-                                      _showSnack(
-                                          l10n.communityGroupCreatedToast(
-                                              created.name));
-                                      _openGroupFeed(created);
-                                    }
-                                  } catch (e) {
-                                    setModalState(() => isCreating = false);
-                                    if (kDebugMode) {
-                                      debugPrint(
-                                          'CommunityScreen: failed to create group: $e');
-                                    }
-                                    _showSnack(
-                                        l10n.communityCreateGroupFailedToast);
-                                  }
+                                  final group = await form.submit(
+                                      context, setModalState,
+                                      isPublic: isPublic);
+                                  if (group == null || !mounted) return;
+                                  _showSnack(l10n
+                                      .communityGroupCreatedToast(group.name));
+                                  _openGroupFeed(group);
                                 },
-                          child: isCreating
+                          child: form.creating
                               ? SizedBox(
                                   width: 20,
                                   height: 20,
