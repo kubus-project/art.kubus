@@ -2247,6 +2247,36 @@ abstract class AppLocalizations {
   /// **'Explore art and community without a wallet'**
   String get authHighlightControl;
 
+  /// No description provided for @authStoreMethods.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with email or Google'**
+  String get authStoreMethods;
+
+  /// No description provided for @authStoreDiscovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover local art, artists and institutions.'**
+  String get authStoreDiscovery;
+
+  /// No description provided for @authStoreCommunity.
+  ///
+  /// In en, this message translates to:
+  /// **'Take part in the community'**
+  String get authStoreCommunity;
+
+  /// No description provided for @settingsStoreSecurityNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Critical account security emails are always enabled.'**
+  String get settingsStoreSecurityNote;
+
+  /// No description provided for @settingsStoreEssentialNote.
+  ///
+  /// In en, this message translates to:
+  /// **'These emails protect your account and confirm your actions. You cannot turn them off.'**
+  String get settingsStoreEssentialNote;
+
   /// No description provided for @authHighlightOnboardingOptions.
   ///
   /// In en, this message translates to:

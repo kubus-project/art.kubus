@@ -71,7 +71,7 @@ class KubusNotificationsSheet extends StatelessWidget {
   final Future<void> Function()? onRefresh;
 
   static bool isNotificationItem(RecentActivity activity) {
-    return !activity.isUserAction;
+    return !activity.isUserAction && isActivityAvailable(activity);
   }
 
   @override

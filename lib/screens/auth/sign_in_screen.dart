@@ -648,7 +648,8 @@ class _SignInScreenState extends State<SignInScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final isDark = theme.brightness == Brightness.dark;
-    final enableWallet = AppConfig.enableWeb3 && AppConfig.enableWalletConnect;
+    final web3 = AppConfig.allowsDestination(AppDestination.wallet);
+    final enableWallet = web3 && AppConfig.enableWalletConnect;
     final enableEmail = AppConfig.enableEmailAuth;
     final enableGoogle = AppConfig.enableGoogleAuth;
     final enablePasskey = AppConfig.isFeatureEnabled('passkeySignIn') && kIsWeb;
@@ -674,13 +675,13 @@ class _SignInScreenState extends State<SignInScreen> {
 
     return AuthEntryShell(
       title: l10n.authSignInTitle,
-      subtitle: l10n.authSignInSubtitle,
+      subtitle: web3 ? l10n.authSignInSubtitle : l10n.authStoreDiscovery,
       heroIcon: Icons.login_rounded,
       allowMobilePageScroll: false,
       highlights: [
-        l10n.authHighlightSignInMethods,
+        web3 ? l10n.authHighlightSignInMethods : l10n.authStoreMethods,
         l10n.authHighlightNoFees,
-        l10n.authHighlightControl,
+        web3 ? l10n.authHighlightControl : l10n.authStoreCommunity,
       ],
       topAction: postAuthLoading == null
           ? TextButton(
@@ -797,7 +798,9 @@ class _SignInScreenState extends State<SignInScreen> {
           Text(
             showEmailForm
                 ? l10n.authOrLogInWithEmailOrUsername
-                : l10n.authHighlightSignInMethods,
+                : AppConfig.allowsDestination(AppDestination.wallet)
+                    ? l10n.authHighlightSignInMethods
+                    : l10n.authStoreMethods,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: colorScheme.onSurface,
                   fontWeight: FontWeight.w800,
@@ -805,7 +808,9 @@ class _SignInScreenState extends State<SignInScreen> {
           ),
           const SizedBox(height: KubusSpacing.xs),
           Text(
-            l10n.authSignInSubtitle,
+            AppConfig.allowsDestination(AppDestination.wallet)
+                ? l10n.authSignInSubtitle
+                : l10n.authStoreDiscovery,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurface.withValues(alpha: 0.66),
                   height: 1.45,

@@ -9,6 +9,8 @@ import '../providers/deferred_onboarding_provider.dart';
 import '../providers/main_tab_provider.dart';
 import '../providers/profile_provider.dart';
 import '../screens/collab/invites_inbox_screen.dart';
+import '../screens/desktop/desktop_shell_registry.dart';
+import '../screens/desktop/desktop_shell_scope.dart';
 import '../screens/activity/saved_items_screen.dart';
 import '../screens/node/kubus_node_screen.dart';
 import '../services/contextual_auth_gate.dart';
@@ -19,35 +21,39 @@ import '../widgets/notifications/kubus_notifications_sheet.dart';
 import 'mobile_shell_registry.dart';
 import 'shell_entry_screen.dart';
 
-/// Opens the account gate for a locked place. True once the visitor has an
-/// account. Account only: a wallet is never required just to enter.
-Future<bool> signInForPlace(
-  BuildContext context, {
-  required String returnRoute,
-  required String sourceScreen,
-}) async {
-  final l10n = AppLocalizations.of(context)!;
+/// One request owns its place for the lifetime of the auth journey, even
+/// when stack replacement destroys the originating shell. There is nothing
+/// to replay after this future returns (including Skip and Back).
+Future<void> signInForPlace(BuildContext context, KubusPlace place) async {
+  final session = context.read<ProfileProvider>();
+  final deferred = context.read<DeferredOnboardingProvider?>();
+  final navigator = Navigator.of(context);
+  final desktop = DesktopShellRegistry.instance.context;
   await const ContextualAuthGate().ensureAuthenticated(
     context,
-    actionLabel: l10n.commonSignIn,
-    returnRoute: returnRoute,
-    sourceScreen: sourceScreen,
+    actionLabel: AppLocalizations.of(context)!.commonSignIn,
+    returnRoute: '/main',
+    sourceScreen: desktop == null ? 'phone_island' : 'desktop_shell_guest_rail',
   );
-  if (!context.mounted) return false;
-  // A resumed deferred onboarding journey is pushed without blocking the gate,
-  // which then returns before the visitor has signed in. Wait for that journey
-  // to close before deciding.
-  Future<void>? resumedJourney;
-  try {
-    resumedJourney = context.read<DeferredOnboardingProvider>().resumedJourney;
-  } catch (_) {
-    // The provider is optional outside the application tree.
+  await deferred?.resumedJourney;
+  if (!session.isSignedIn) return;
+  // A push-and-remove completes the old route's future before the new
+  // shell has necessarily registered its scope.
+  await WidgetsBinding.instance.endOfFrame;
+  if (!navigator.mounted || !session.isSignedIn) return;
+  bool current(BuildContext c) =>
+      Navigator.of(c) == navigator && ModalRoute.of(c)?.isCurrent == true;
+  final active = DesktopShellRegistry.instance.context;
+  if (active != null && active.mounted && current(active)) {
+    DesktopShellScope.of(active)?.openPlace?.call(place);
+    return;
   }
-  if (resumedJourney != null) {
-    await resumedJourney;
-    if (!context.mounted) return false;
+  final phone = MobileShellRegistry.instance.context;
+  if (phone != null && phone.mounted && current(phone)) {
+    await openPlaceOnPhone(phone, place);
+  } else if (context.mounted && current(context)) {
+    await openPlaceOnPhone(context, place);
   }
-  return context.read<ProfileProvider>().isSignedIn;
 }
 
 /// Opens a place from the phone island, from a tab or from a page over it.
@@ -57,12 +63,7 @@ Future<void> openPlaceOnPhone(BuildContext context, KubusPlace place) async {
   if (tab >= 0) return _openTab(context, tab);
 
   if (place.needsAccount && !context.read<ProfileProvider>().isSignedIn) {
-    final signedIn = await signInForPlace(
-      context,
-      returnRoute: '/main',
-      sourceScreen: 'phone_island',
-    );
-    if (!signedIn || !context.mounted) return;
+    return signInForPlace(context, place);
   }
 
   Future<void> action(String key) => HomeQuickActionExecutor.execute(

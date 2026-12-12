@@ -41,7 +41,8 @@ class KubusPhoneIsland extends StatelessWidget {
     }
 
     Future<void> open() async {
-      final place = await showKubusIslandPanel(context, {current});
+      final place = await showKubusIslandPanel(context, {current},
+          desktopShell: onMainPlace == null ? null : false);
       if (place != null && page.mounted) choose(place);
     }
 

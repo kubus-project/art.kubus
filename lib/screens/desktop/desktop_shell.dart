@@ -381,7 +381,8 @@ class _DesktopShellState extends State<DesktopShell> {
       : _screenStack.isEmpty && _activeRoute == place.route;
 
   Future<void> _openPlaces() async {
-    final place = await showKubusIslandPanel(context, _selectedPlaces());
+    final place = await showKubusIslandPanel(context, _selectedPlaces(),
+        desktopShell: true);
     if (place != null && mounted) _goToPlace(place);
   }
 
@@ -390,7 +391,7 @@ class _DesktopShellState extends State<DesktopShell> {
     if (place != KubusPlace.notifications && _pageRefusesDeparture()) return;
     final isSignedIn = context.read<ProfileProvider>().isSignedIn;
     if (place.needsAccount && !isSignedIn) {
-      unawaited(_promptSignInFor(place));
+      unawaited(signInForPlace(context, place));
       return;
     }
     final top = _screenStack.lastOrNull;
@@ -717,6 +718,7 @@ class _DesktopShellState extends State<DesktopShell> {
         controller: _tutorialOverlayController,
         child: DesktopShellScope(
           pushScreen: _pushScreenToStack,
+          openPlace: _goToPlace,
           popScreen: () {
             if (!_pageRefusesDeparture()) _popScreenFromStack();
           },
@@ -739,9 +741,15 @@ class _DesktopShellState extends State<DesktopShell> {
               final Widget mainScreen;
               if (_screenStack.isNotEmpty) {
                 final top = _screenStack.last;
-                mainScreen = top is SavedItemsScreen && top.embedded
-                    ? _savedPage(shellContext, top)
-                    : top;
+                mainScreen = switch (top) {
+                  SavedItemsScreen(embedded: true) =>
+                    _savedPage(shellContext, top),
+                  InvitesInboxScreen(embedded: true) => DesktopSubScreen(
+                      title: AppLocalizations.of(shellContext)!
+                          .profileInvitesTooltip,
+                      child: top),
+                  _ => top,
+                };
               } else if (openingPublicEntry) {
                 // The requested detail owns this entry. Mounting Home for
                 // the startup frame would start requests for a hidden page.
@@ -932,7 +940,7 @@ class _DesktopShellState extends State<DesktopShell> {
                             MediaQuery.sizeOf(context).width,
                           ),
                           top: 0,
-                          bottom: media.viewInsets.bottom,
+                          bottom: 0,
                           width: KubusIslandMetrics.thickness,
                           child: _ordered(
                             1,
@@ -1093,13 +1101,7 @@ class _DesktopShellState extends State<DesktopShell> {
   // Notifications are handled in the functions panel via [_toggleNotificationsPanel].
 
   void _showCollabInvites() {
-    final l10n = AppLocalizations.of(context)!;
-    _pushScreenToStack(
-      DesktopSubScreen(
-        title: l10n.profileInvitesTooltip,
-        child: const InvitesInboxScreen(embedded: true),
-      ),
-    );
+    _pushScreenToStack(const InvitesInboxScreen(embedded: true));
   }
 
   void _handleWalletTap(bool isSignedIn) {
@@ -1119,19 +1121,6 @@ class _DesktopShellState extends State<DesktopShell> {
       _clearScreens();
     });
     _syncTelemetry();
-  }
-
-  /// Opens the account gate for a locked place and goes there after sign-in.
-  Future<void> _promptSignInFor(KubusPlace place) async {
-    final signedIn = await signInForPlace(
-      context,
-      returnRoute: place.route ?? '/main',
-      sourceScreen: 'desktop_shell_guest_rail',
-    );
-    // Onboarding returns to the tab the visitor left. Land on the place they
-    // asked for, but only with a session: dismissing the journey must leave
-    // them where they were.
-    if (signedIn && mounted) _goToPlace(place);
   }
 
   /// Canonical guest entry into Web3/Infrastructure/wallet capability.

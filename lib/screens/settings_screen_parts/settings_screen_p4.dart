@@ -213,7 +213,9 @@ extension _SettingsScreenStatePart4 on _SettingsScreenState {
                       SharedSettingsSectionHeader(
                         title: l10n.settingsEmailPreferencesSectionTitle,
                         subtitle:
-                            l10n.settingsEmailPreferencesTransactionalNote,
+                            AppConfig.allowsDestination(AppDestination.wallet)
+                                ? l10n.settingsEmailPreferencesTransactionalNote
+                                : l10n.settingsStoreSecurityNote,
                       ),
                       if (emailPreferences.isLoading) ...[
                         const SizedBox(height: KubusSpacing.sm),
@@ -263,12 +265,14 @@ extension _SettingsScreenStatePart4 on _SettingsScreenState {
                             email.activityCommunity,
                             (v) => email.copyWith(activityCommunity: v),
                           ),
-                          emailRow(
-                            l10n.settingsEmailPreferencesActivityDaoTitle,
-                            l10n.settingsEmailPreferencesActivityDaoSubtitle,
-                            email.activityDao,
-                            (v) => email.copyWith(activityDao: v),
-                          ),
+                          if (AppConfig.allowsDestination(
+                              AppDestination.governance))
+                            emailRow(
+                              l10n.settingsEmailPreferencesActivityDaoTitle,
+                              l10n.settingsEmailPreferencesActivityDaoSubtitle,
+                              email.activityDao,
+                              (v) => email.copyWith(activityDao: v),
+                            ),
                           emailRow(
                             l10n.settingsEmailPreferencesActivityArtistHubTitle,
                             l10n.settingsEmailPreferencesActivityArtistHubSubtitle,
@@ -292,7 +296,9 @@ extension _SettingsScreenStatePart4 on _SettingsScreenState {
                       const SizedBox(height: KubusSpacing.xl),
                       SharedSettingsGroup(
                         label: l10n.settingsEmailGroupEssential,
-                        note: l10n.settingsEmailGroupEssentialNote,
+                        note: AppConfig.allowsDestination(AppDestination.wallet)
+                            ? l10n.settingsEmailGroupEssentialNote
+                            : l10n.settingsStoreEssentialNote,
                         children: [
                           _buildPreferenceRow(
                             l10n.settingsEmailPreferencesCriticalAccountSecurityTitle,
@@ -301,13 +307,15 @@ extension _SettingsScreenStatePart4 on _SettingsScreenState {
                             null,
                             mandatory: true,
                           ),
-                          _buildPreferenceRow(
-                            l10n.settingsEmailPreferencesCriticalWalletSecurityTitle,
-                            l10n.settingsEmailPreferencesCriticalWalletSecuritySubtitle,
-                            true,
-                            null,
-                            mandatory: true,
-                          ),
+                          if (AppConfig.allowsDestination(
+                              AppDestination.wallet))
+                            _buildPreferenceRow(
+                              l10n.settingsEmailPreferencesCriticalWalletSecurityTitle,
+                              l10n.settingsEmailPreferencesCriticalWalletSecuritySubtitle,
+                              true,
+                              null,
+                              mandatory: true,
+                            ),
                           _buildPreferenceRow(
                             l10n.settingsEmailPreferencesTransactionalTitle,
                             l10n.settingsEmailPreferencesTransactionalSubtitle,
@@ -364,12 +372,14 @@ extension _SettingsScreenStatePart4 on _SettingsScreenState {
                             (v) =>
                                 notificationPreferences.copyWith(community: v),
                           ),
-                          appRow(
-                            l10n.settingsInAppNotificationsDaoTitle,
-                            l10n.settingsInAppNotificationsDaoSubtitle,
-                            notificationPreferences.dao,
-                            (v) => notificationPreferences.copyWith(dao: v),
-                          ),
+                          if (AppConfig.allowsDestination(
+                              AppDestination.governance))
+                            appRow(
+                              l10n.settingsInAppNotificationsDaoTitle,
+                              l10n.settingsInAppNotificationsDaoSubtitle,
+                              notificationPreferences.dao,
+                              (v) => notificationPreferences.copyWith(dao: v),
+                            ),
                           appRow(
                             l10n.settingsInAppNotificationsArtistHubTitle,
                             l10n.settingsInAppNotificationsArtistHubSubtitle,

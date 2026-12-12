@@ -167,6 +167,7 @@ class _MainAppState extends State<MainApp> {
     }
 
     if (useDesktopLayout) {
+      MobileShellRegistry.instance.unregister(context);
       return const DesktopShell();
     }
 

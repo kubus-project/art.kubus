@@ -385,6 +385,13 @@ void main() {
     final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
     final List<String> stepIds = List<String>.from(state.debugStepIds);
 
+    if (!AppConfig.enableWeb3) {
+      expect(stepIds, isNot(contains('walletBackupIntro')));
+      expect(stepIds, isNot(contains('walletBackup')));
+      expect(stepIds, isNot(contains('walletConnect')));
+      expect(state.debugCurrentStepId, 'profile');
+      return;
+    }
     // The optional intro appears exactly once; the legacy gate never does.
     expect(stepIds.where((id) => id == 'walletBackupIntro').length, 1);
     expect(stepIds, isNot(contains('walletBackup')));
@@ -429,6 +436,11 @@ void main() {
 
     expect(tester.takeException(), isNull);
     final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    if (!AppConfig.enableWeb3) {
+      expect(state.debugStepIds, isNot(contains('walletBackupIntro')));
+      expect(state.debugCurrentStepId, isNot('walletBackupIntro'));
+      return;
+    }
     // Routing lands the user on the optional step itself.
     expect(state.debugCurrentStepId, 'walletBackupIntro');
 

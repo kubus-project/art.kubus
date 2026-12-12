@@ -343,7 +343,10 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
               },
               itemBuilder: (context) => [
                 for (final item in items)
-                  PopupMenuItem(value: item.index, child: Text(item.title)),
+                  PopupMenuItem(
+                      value: item.index,
+                      child: KubusFamilyBrandText(item.title,
+                          semanticsLabel: item.title)),
                 const PopupMenuDivider(),
                 PopupMenuItem(
                   value: logoutIndex,
@@ -358,7 +361,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
                 padding: const EdgeInsets.all(KubusSpacing.md),
                 child: Row(
                   children: [
-                    Expanded(child: Text(selected.title)),
+                    Expanded(
+                        child: KubusFamilyBrandText(selected.title,
+                            semanticsLabel: selected.title)),
                     const Icon(Icons.arrow_drop_down),
                   ],
                 ),
@@ -420,8 +425,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
                   ),
                   const SizedBox(width: KubusSpacing.md),
                   Expanded(
-                    child: Text(
+                    child: KubusFamilyBrandText(
                       item.title,
+                      semanticsLabel: item.title,
                       style: DetailTypography.body(context).copyWith(
                         color: isSelected
                             ? roles.foreground

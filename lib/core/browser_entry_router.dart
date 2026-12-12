@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../config/config.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
 import 'shell_routes.dart';
@@ -40,6 +41,10 @@ class BrowserEntryRoute {
     Object? historyState,
     String? fallbackShellRoute,
   }) {
+    if (!AppConfig.allowsDestination(uri)) {
+      return BrowserEntryRoute(
+          visibleUri: Uri(path: '/'), shellRoute: ShellRoutes.main);
+    }
     final normalized = uri.path.isEmpty ? uri.replace(path: '/') : uri;
     final target = const ShareDeepLinkParser().parse(normalized);
     final intent = const ShareDeepLinkCodec().parseIntent(normalized);

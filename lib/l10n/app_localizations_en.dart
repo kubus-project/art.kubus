@@ -1230,6 +1230,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'Explore art and community without a wallet';
 
   @override
+  String get authStoreMethods => 'Sign in with email or Google';
+
+  @override
+  String get authStoreDiscovery =>
+      'Discover local art, artists and institutions.';
+
+  @override
+  String get authStoreCommunity => 'Take part in the community';
+
+  @override
+  String get settingsStoreSecurityNote =>
+      'Critical account security emails are always enabled.';
+
+  @override
+  String get settingsStoreEssentialNote =>
+      'These emails protect your account and confirm your actions. You cannot turn them off.';
+
+  @override
   String get authHighlightOnboardingOptions =>
       'Choose email, Google, or wallet sign-in';
 
