@@ -209,10 +209,7 @@ class _ContextualContributionCardState
         // sizes (contract 4.2: no text below 15 px) in the colour roles.
         Text(l10n.contributionHeadline,
             style: widget.flat
-                ? KubusTypography.content(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3,
+                ? KubusTextStyles.flatListHead.copyWith(
                     color: roles.foreground,
                   )
                 : Theme.of(context).textTheme.titleMedium),
@@ -279,14 +276,9 @@ class _FlatContributionLink extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (loading)
-                // The family's loading tiles, square (contract 7.6).
-                InlineLoading(
+                // The family's loading tiles, square (contract 12).
+                InlineLoading.square(
                   key: const ValueKey<String>('contribution_flat_loading'),
-                  width: 20,
-                  height: 20,
-                  shape: BoxShape.rectangle,
-                  borderRadius: BorderRadius.zero,
-                  tileSize: 3,
                   color: roles.active,
                 )
               else

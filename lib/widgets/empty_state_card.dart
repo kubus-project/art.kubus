@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import '../utils/design_tokens.dart';
 import '../utils/kubus_color_roles.dart';
+import 'common/kubus_flat_link.dart';
 import 'kubus_button.dart';
 
 /// Flat PRODUCT v5 empty/error state: a surface with a hairline rule, a
 /// subtle icon, a title, one sentence of guidance and — only when the viewer
 /// can actually perform it — one secondary next-step action. Never glass.
+/// Or, with [flat], the same content on the ground with no fill, border or
+/// radius, and the action as a square text link.
 
 class EmptyStateCard extends StatelessWidget {
   final IconData icon;
@@ -18,8 +21,10 @@ class EmptyStateCard extends StatelessWidget {
 
   /// The phone Feed's flat state: the same icon, words and action on the
   /// ground, with no fill, border or radius, the title in Sofia Sans 17/600
-  /// and the description at 15 px (contract 4.2). Other screens keep the
-  /// surface with its hairline.
+  /// and the description at 15 px (contract 4.2), the action a square text
+  /// link of at least 48 px (contract 4.3 and 12). It has no vertical padding
+  /// of its own, since no box surrounds it: the caller sets the space above.
+  /// Other screens keep the surface with its hairline.
   final bool flat;
 
   const EmptyStateCard({
@@ -68,10 +73,7 @@ class EmptyStateCard extends StatelessWidget {
                   title,
                   textAlign: TextAlign.center,
                   style: flat
-                      ? KubusTypography.content(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                          height: 1.3,
+                      ? KubusTextStyles.flatListHead.copyWith(
                           color: roles.foreground,
                         )
                       : KubusTextStyles.sectionTitle.copyWith(
@@ -95,12 +97,21 @@ class EmptyStateCard extends StatelessWidget {
                         ),
                 ),
                 if (showAction && onAction != null && actionLabel != null) ...[
-                  const SizedBox(height: KubusSpacing.md),
-                  KubusButton(
-                    onPressed: onAction,
-                    label: actionLabel!,
-                    variant: KubusButtonVariant.secondary,
-                  ),
+                  SizedBox(height: flat ? KubusSpacing.sm : KubusSpacing.md),
+                  if (flat)
+                    KubusFlatLink(
+                      onPressed: onAction,
+                      label: actionLabel!,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: KubusSpacing.md,
+                      ),
+                    )
+                  else
+                    KubusButton(
+                      onPressed: onAction,
+                      label: actionLabel!,
+                      variant: KubusButtonVariant.secondary,
+                    ),
                 ],
               ],
             ),
@@ -108,10 +119,13 @@ class EmptyStateCard extends StatelessWidget {
         );
 
         if (hasBoundedWidth || hasBoundedHeight) {
-          // The surface below adds padding and a hairline; size the content
-          // to what remains so a fixed-height slot never overflows.
-          const horizontalInset = KubusSpacing.md * 2 + KubusSizes.hairline * 2;
-          const verticalInset = KubusSpacing.lg * 2 + KubusSizes.hairline * 2;
+          // The surface below adds padding and a hairline (the flat state only
+          // its side padding); size the content to what remains so a
+          // fixed-height slot never overflows.
+          final horizontalInset =
+              KubusSpacing.md * 2 + (flat ? 0.0 : KubusSizes.hairline * 2);
+          final verticalInset =
+              flat ? 0.0 : KubusSpacing.lg * 2 + KubusSizes.hairline * 2;
           content = SizedBox(
             width: hasBoundedWidth
                 ? (constraints.maxWidth - horizontalInset)
@@ -132,12 +146,10 @@ class EmptyStateCard extends StatelessWidget {
           label: resolvedSemanticsLabel,
           child: Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(
-              vertical: KubusSpacing.lg,
+            padding: EdgeInsets.symmetric(
+              vertical: flat ? 0 : KubusSpacing.lg,
               horizontal: KubusSpacing.md,
             ),
-            // The flat state keeps the same padding (and so the same inset
-            // sums above) and draws nothing behind its content.
             decoration: flat
                 ? null
                 : BoxDecoration(

@@ -804,10 +804,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get communityPostCategoryArtDrop => 'Artwork';
+  String get communityPostCategoryArtDrop => 'Art';
 
   @override
-  String get communityPostCategoryArDrop => 'In AR';
+  String get communityPostCategoryArDrop => 'AR artwork';
 
   @override
   String get communityPostCategoryAnnouncement => 'Announcement';
@@ -10656,7 +10656,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityComposerCategoryArtDropDescription =>
-      'Share an artwork with the community';
+      'Share an artwork, exhibition or collection';
 
   @override
   String get communityComposerCategoryArtReviewLabel => 'Art review';

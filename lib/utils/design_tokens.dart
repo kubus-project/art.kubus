@@ -768,6 +768,14 @@ class KubusTextStyles {
         height: 1.45,
       );
 
+  /// A list head on the family's flat surfaces (the phone Feed): Sofia Sans
+  /// 17/600, the size of body text at the weight of a control (contract 4.2).
+  static TextStyle get flatListHead => KubusTypography.content(
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+        height: 1.3,
+      );
+
   static TextStyle get sectionTitle =>
       KubusTypography.textTheme.titleMedium!.copyWith(
         fontSize: KubusHeaderMetrics.sectionTitle,

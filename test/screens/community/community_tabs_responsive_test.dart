@@ -7,7 +7,6 @@ import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/community_group.dart';
 import 'package:art_kubus/models/exhibition.dart';
-import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/models/user_profile.dart';
@@ -46,6 +45,7 @@ import 'package:art_kubus/widgets/search/kubus_general_search.dart';
 import 'package:art_kubus/widgets/search/kubus_search_bar.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result.dart';
 import 'package:art_kubus/widgets/notifications/kubus_notifications_sheet.dart';
+import 'package:art_kubus/widgets/profile_identity_summary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -555,6 +555,14 @@ void main() {
         tester.getSemantics(find.bySemanticsLabel(l10n.messagesTitle)),
         isSemantics(isButton: true, value: '5'),
       );
+      // The mark alone carries the colour (contract 4.1): both icons are ink.
+      final ink =
+          KubusColorRoles.of(tester.element(find.byType(CommunityScreen)))
+              .foreground;
+      for (final icon in <IconData>[Icons.notifications, Icons.chat_bubble]) {
+        expect(tester.widget<Icon>(find.byIcon(icon)).color, ink,
+            reason: '$icon');
+      }
       // The search and + icons carry no mark.
       expect(
         tester.getSemantics(find.bySemanticsLabel(l10n.commonSearch)),
@@ -1173,9 +1181,14 @@ void main() {
                 now.subtract(const Duration(minutes: 10)).toIso8601String(),
           },
         ];
+      backend.holdComments = Completer<void>();
       final l10n = await openFeed(tester, backend: backend);
       await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
       await tester.pump(const Duration(milliseconds: 300));
+      // Until the comments land: the family's square tiles.
+      _expectSquareLoading(tester,
+          find.byKey(const ValueKey<String>('inline_comments_loading')));
+      backend.holdComments!.complete();
       await _letFeedLoadUntil(
           tester,
           () => find
@@ -1226,6 +1239,10 @@ void main() {
       expect(avatars, findsNWidgets(2));
       for (var i = 0; i < 2; i++) {
         _expectSquareAvatar(tester, avatars.at(i));
+        // The author opens a profile: a 48 px target, with or without a handle.
+        final author = find.ancestor(
+            of: avatars.at(i), matching: find.byType(ProfileIdentitySummary));
+        expect(tester.getSize(author).height, greaterThanOrEqualTo(48));
       }
       // The comment field is the family's flat field: square, one 2 px edge.
       final field =
@@ -1453,8 +1470,15 @@ void main() {
       final input = find.descendant(
           of: find.byType(CommunityFeedHeader),
           matching: find.byType(TextField));
+      backend.holdSuggestions = Completer<void>();
       await tester.enterText(input, 'mu');
       final panel = find.byKey(const ValueKey<String>('search_results_panel'));
+      // While it searches: the family's square tiles.
+      final searching =
+          find.descendant(of: panel, matching: find.byType(InlineLoading));
+      await _letFeedLoadUntil(tester, () => searching.evaluate().isNotEmpty);
+      _expectSquareLoading(tester, searching);
+      backend.holdSuggestions!.complete();
       await _letFeedLoadUntil(
           tester,
           () => find
@@ -1709,6 +1733,37 @@ void main() {
     });
 
     testWidgets(
+        'the next page of groups loads under square tiles in the active role, '
+        'and the directory heads are 17/600', (tester) async {
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 1500),
+        backend: _FakeBackend(const []),
+        hub: _PagingHub(),
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await _settleTabs(tester);
+      _expectSquareLoading(
+          tester, find.byKey(const ValueKey<String>('group_paging_loading')));
+      for (final head in <String>[
+        l10n.communityGroupsDirectoryTitle,
+        l10n.communityGroupsDiscoverSectionTitle,
+        'River walkers',
+      ]) {
+        final style = tester.widget<Text>(find.text(head)).style!;
+        expect(style.fontFamily, KubusTypography.contentFamily, reason: head);
+        expect(style.fontSize, 17, reason: head);
+        expect(style.fontWeight, FontWeight.w600, reason: head);
+      }
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
         'the group search, while it holds a query, clears it with a square '
         'control', (tester) async {
       final errors = await _pumpCommunity(
@@ -1854,6 +1909,11 @@ void main() {
       // the contribution entry above it.
       _expectFlatEmptyState(tester);
       _expectTextAtLeast15(tester, find.byType(ContextualContributionCard));
+      // It stands right under the entry, not in the middle of an empty slot.
+      expect(
+          tester.getTopLeft(find.text(l10n.communityDiscoverEmptyTitle)).dy -
+              tester.getBottomLeft(find.byType(ContextualContributionCard)).dy,
+          inInclusiveRange(0, 64));
       expect(errors, isEmpty);
       await _closeFeed(tester);
     });
@@ -1992,10 +2052,7 @@ void main() {
           find.descendant(
               of: link, matching: find.byType(CircularProgressIndicator)),
           findsNothing);
-      for (final clip in tester.widgetList<ClipRRect>(
-          find.descendant(of: loading, matching: find.byType(ClipRRect)))) {
-        expect(clip.borderRadius, BorderRadius.zero);
-      }
+      _expectSquareLoading(tester, loading);
       await tester.tap(find.text('Not now'));
       await _settleTabs(tester);
       await _closeFeed(tester);
@@ -2125,8 +2182,14 @@ class _FakeBackend {
   /// When set, the comments route of every post answers these.
   List<Map<String, dynamic>>? comments;
 
+  /// While set, the comments route waits for it (the loading state).
+  Completer<void>? holdComments;
+
   /// When set, the search suggestions route answers these.
   List<Map<String, dynamic>>? suggestions;
+
+  /// While set, the suggestions route waits for it (the searching state).
+  Completer<void>? holdSuggestions;
 
   /// When set, the groups route answers these.
   List<Map<String, dynamic>>? groups;
@@ -2155,6 +2218,7 @@ class _FakeBackend {
       );
     }
     if (suggestions != null && request.url.path == '/api/search/suggestions') {
+      if (holdSuggestions != null) await holdSuggestions!.future;
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': suggestions}),
         200,
@@ -2174,6 +2238,7 @@ class _FakeBackend {
     if (comments != null &&
         RegExp(r'^/api/community/posts/[^/]+/comments$')
             .hasMatch(request.url.path)) {
+      if (holdComments != null) await holdComments!.future;
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': comments}),
         200,
@@ -2357,7 +2422,7 @@ Future<List<String>> _pumpCommunity(
 bool _searchFieldHasFocus(WidgetTester tester) =>
     tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus;
 
-/// Contract 7.6: squares have no radius, avatars included.
+/// Contract 12: squares have no radius, avatars included.
 void _expectSquareAvatar(WidgetTester tester, Finder avatar) {
   final shape =
       find.descendant(of: avatar, matching: find.byType(AvatarWidget));
@@ -2428,7 +2493,22 @@ void _expectFlatEmptyState(WidgetTester tester) {
   _expectTextAtLeast15(tester, empty);
 }
 
-/// Controls are square (contract 7.6): the icon button's ink is a square, not
+/// The family's loading tiles on a flat surface: a fixed square with no radius
+/// (contract 12), in the active role.
+void _expectSquareLoading(WidgetTester tester, Finder loading) {
+  expect(loading, findsOneWidget);
+  expect(tester.widget<InlineLoading>(loading).color,
+      KubusColorRoles.of(tester.element(loading)).active);
+  final size = tester.getSize(loading);
+  expect(size.width, size.height, reason: 'a square, not a strip');
+  final clip = find.descendant(of: loading, matching: find.byType(ClipRRect));
+  expect(clip, findsOneWidget);
+  expect(tester.widget<ClipRRect>(clip).borderRadius, BorderRadius.zero);
+  expect(find.descendant(of: loading, matching: find.byType(ClipOval)),
+      findsNothing);
+}
+
+/// Controls are square (contract 12): the icon button's ink is a square, not
 /// Material's circle.
 void _expectSquareInk(WidgetTester tester, Finder iconButton) {
   final shape = tester
@@ -2439,6 +2519,29 @@ void _expectSquareInk(WidgetTester tester, Finder iconButton) {
   expect(shape, isA<RoundedRectangleBorder>(),
       reason: 'a default IconButton draws a round highlight');
   expect((shape! as RoundedRectangleBorder).borderRadius, BorderRadius.zero);
+}
+
+/// A hub that is loading the next page of groups under the ones it has.
+class _PagingHub extends CommunityHubProvider {
+  @override
+  bool get groupsInitialized => true;
+
+  @override
+  bool get groupsLoading => true;
+
+  @override
+  List<CommunityGroupSummary> get discoverableGroups =>
+      const <CommunityGroupSummary>[
+        CommunityGroupSummary(
+          id: 'g-river',
+          name: 'River walkers',
+          isPublic: true,
+          ownerWallet: '',
+          memberCount: 4,
+          isMember: false,
+          isOwner: false,
+        ),
+      ];
 }
 
 /// A hub that already holds a group search query.

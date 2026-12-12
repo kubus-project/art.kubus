@@ -390,16 +390,21 @@ class KubusSearchResultsOverlay extends StatelessWidget {
                               explicitChildNodes: true,
                               liveRegion: true,
                               label: l10n.commonLoading,
-                              child: const Padding(
-                                padding: EdgeInsets.all(KubusSpacing.md),
-                                // A quiet bar, not a block that fills the list.
+                              child: Padding(
+                                padding: const EdgeInsets.all(KubusSpacing.md),
+                                // A quiet bar, not a block that fills the list;
+                                // square tiles in the flat panel.
                                 child: Center(
                                   heightFactor: 1,
-                                  child: InlineLoading(
-                                    width: 96,
-                                    height: KubusSpacing.sm,
-                                    tileSize: 4,
-                                  ),
+                                  child: flat
+                                      ? InlineLoading.square(
+                                          color: roles.active,
+                                        )
+                                      : const InlineLoading(
+                                          width: 96,
+                                          height: KubusSpacing.sm,
+                                          tileSize: 4,
+                                        ),
                                 ),
                               ),
                             );
@@ -762,7 +767,7 @@ class _SearchGroupHeading extends StatelessWidget {
 /// icon. Image candidates (IPFS gateways) come from [KubusCachedImage].
 ///
 /// With [flat] (the phone Feed's panel) the avatar and the tile are squares
-/// with no border (contract 7.6 and 12).
+/// with no border (contract 3.5 and 12).
 class KubusSearchResultLeading extends StatelessWidget {
   const KubusSearchResultLeading({
     super.key,

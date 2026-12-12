@@ -67,6 +67,7 @@ class _FlatPostCard extends StatelessWidget {
                 hasMedia: hasMedia,
                 initiallyExpanded: card.expandCaption,
                 style: captionStyle,
+                flat: true,
               ),
             ),
           )
@@ -136,6 +137,7 @@ class _FlatPostCard extends StatelessWidget {
                     accentColor: card.accentColor,
                     onOpenPostDetail: card.onOpenPostDetail,
                     onOpenProfileIdentity: card.onOpenProfileIdentity,
+                    flat: true,
                   ),
                 actions,
               ] else ...[
@@ -248,7 +250,7 @@ class _FlatPostHeader extends StatelessWidget {
                         radius: 17,
                         allowFabricatedFallback: true,
                         fetchMissingAvatar: false,
-                        // Avatars are squares (contract: squares have no radius).
+                        // Avatars are squares (contract 12).
                         cornerRadiusFactor: 0,
                       ),
                       const SizedBox(width: 13),
@@ -296,6 +298,10 @@ class _FlatPostHeader extends StatelessWidget {
             onPressed: card.onMoreOptions,
             tooltip: MaterialLocalizations.of(context).showMenuTooltip,
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            // Controls are square (contract 12).
+            style: const ButtonStyle(
+              shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
+            ),
             icon: Icon(Icons.more_horiz, color: roles.foreground, size: 24),
           ),
       ],
@@ -430,6 +436,7 @@ class _FlatActionRow extends StatelessWidget {
             children: [
               counted(
                 button: _InteractionButton(
+                  square: true,
                   icon: post.isLiked ? Icons.favorite : Icons.favorite_border,
                   semanticLabel: _actionLabel([
                     l10n?.communityPostActionLike,
@@ -451,6 +458,7 @@ class _FlatActionRow extends StatelessWidget {
               ),
               counted(
                 button: _InteractionButton(
+                  square: true,
                   icon: Icons.comment_outlined,
                   semanticLabel: _actionLabel([
                     l10n?.communityPostActionComment,
@@ -465,6 +473,7 @@ class _FlatActionRow extends StatelessWidget {
               ),
               counted(
                 button: _InteractionButton(
+                  square: true,
                   icon: Icons.repeat,
                   semanticLabel: _actionLabel([
                     l10n?.communityRepostButtonLabel,
@@ -482,6 +491,7 @@ class _FlatActionRow extends StatelessWidget {
               // Share has no count. The button keeps its own 48 px width in
               // the Wrap (its icon is centred with widthFactor 1).
               _InteractionButton(
+                square: true,
                 icon: Icons.share_outlined,
                 semanticLabel: l10n?.commonShare ?? '',
                 onTap: card.onShare,
@@ -492,6 +502,7 @@ class _FlatActionRow extends StatelessWidget {
           ),
         ),
         _InteractionButton(
+          square: true,
           icon: post.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
           semanticLabel: _actionLabel([
             l10n?.commonSave,
@@ -511,8 +522,9 @@ class _FlatActionRow extends StatelessWidget {
 }
 
 /// A count beside an action icon. When the count opens a list (who liked, who
-/// reposted) it is a labelled button with a 48 px hit area; otherwise it is
-/// plain text the action's own label already speaks.
+/// reposted) it is a labelled button with its own 44 by 48 px target (contract
+/// 4.3), so a thumb aimed at it does not land on the toggle beside it;
+/// otherwise it is plain text the action's own label already speaks.
 class _FlatCount extends StatelessWidget {
   const _FlatCount({required this.count, this.label, this.onTap});
 
@@ -532,12 +544,10 @@ class _FlatCount extends StatelessWidget {
         color: roles.foreground,
       ),
     );
-    if (onTap == null) {
-      return Padding(
-        padding: const EdgeInsets.only(right: KubusSpacing.sm),
-        child: ExcludeSemantics(child: text),
-      );
-    }
+    // A plain count needs no space of its own: the next icon is centred in its
+    // 48 px button. That room keeps the row on one line at 390 px beside the
+    // two 44 px count targets.
+    if (onTap == null) return ExcludeSemantics(child: text);
     return Semantics(
       button: true,
       label: label,
@@ -547,10 +557,15 @@ class _FlatCount extends StatelessWidget {
         onTap: onTap,
         focusColor: roles.focus.withValues(alpha: 0.16),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 28),
-          child: Padding(
-            padding: const EdgeInsets.only(right: KubusSpacing.sm),
-            child: Center(widthFactor: 1, child: text),
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 44),
+          // The digits stay beside their icon, at the start of the target.
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            widthFactor: 1,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: KubusSpacing.sm),
+              child: text,
+            ),
           ),
         ),
       ),

@@ -1467,16 +1467,16 @@ abstract class AppLocalizations {
   /// **'Place: {place}'**
   String communityPostContextPlaceLabel(Object place);
 
-  /// The kind of a post that shares an artwork (category art_drop), shown above the post. The app sets this kind from three places: the composer's category picker ('Share artwork', communityComposerCategoryArtDropLabel), an artwork's share action, and the Art section's add button. Use the same noun as the composer's picker, so the picker and the post name the kind alike. Plain words, no 'drop' jargon.
+  /// The kind of a post that shares an artwork, an exhibition or a collection (category art_drop), shown above the post. The app sets this kind from three places: the composer's category picker ('Share artwork', communityComposerCategoryArtDropLabel), an artwork's share action, and the Art section's add button. It is named like the Art section where these posts show (communityArtTab), so one word covers all three. Plain words, no 'drop' jargon.
   ///
   /// In en, this message translates to:
-  /// **'Artwork'**
+  /// **'Art'**
   String get communityPostCategoryArtDrop;
 
-  /// The kind of a post that places an artwork in AR (category ar_drop), shown above the post. Keep 'AR' as is; no 'drop' jargon.
+  /// The kind of a post that places an artwork in AR (category ar_drop), shown above the post. A noun, like the other kinds. Keep 'AR' as is; no 'drop' jargon.
   ///
   /// In en, this message translates to:
-  /// **'In AR'**
+  /// **'AR artwork'**
   String get communityPostCategoryArDrop;
 
   /// The kind of a post that announces something (category announcement), shown above the post.
@@ -18561,10 +18561,10 @@ abstract class AppLocalizations {
   /// **'Share artwork'**
   String get communityComposerCategoryArtDropLabel;
 
-  /// Description of the composer's 'Share artwork' category (art_drop). The post then shows the kind communityPostCategoryArtDrop ('Artwork'), so this names an artwork only: exhibitions are announced through the Event category.
+  /// Description of the composer's 'Share artwork' category (art_drop). It names everything the kind covers: an artwork, an exhibition or a collection. The post then shows the kind communityPostCategoryArtDrop, named like the Art section (communityArtTab). Sharing an exhibition that exists belongs here; announcing a dated visit is the Event category. No 'drop' jargon.
   ///
   /// In en, this message translates to:
-  /// **'Share an artwork with the community'**
+  /// **'Share an artwork, exhibition or collection'**
   String get communityComposerCategoryArtDropDescription;
 
   /// No description provided for @communityComposerCategoryArtReviewLabel.

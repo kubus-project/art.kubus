@@ -13,6 +13,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../common/kubus_cached_image.dart';
+import '../common/kubus_flat_link.dart';
 import '../empty_state_card.dart';
 import '../inline_loading.dart';
 import '../kubus_button.dart';
@@ -69,7 +70,7 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
     final filtering = matches != null;
 
     if (provider.loading && provider.allItems.isEmpty) {
-      return const Center(child: _FeedLoading());
+      return Center(child: _FeedLoading(flat: flat, size: 40));
     }
 
     final children = <Widget>[
@@ -81,6 +82,7 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
       const SizedBox(height: KubusSpacing.md),
       if (provider.error != null && provider.allItems.isEmpty)
         EmptyStateCard(
+          flat: flat,
           icon: Icons.cloud_off_outlined,
           title: l10n.communityArtDiscoveryErrorTitle,
           description: l10n.communityArtDiscoveryErrorBody,
@@ -104,6 +106,7 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
         )
       else if (shown.isEmpty)
         EmptyStateCard(
+          flat: flat,
           icon: Icons.brush_outlined,
           title: l10n.communityArtDiscoveryEmptyTitle,
           description: l10n.communityArtDiscoveryEmptyBody,
@@ -126,7 +129,7 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: KubusSpacing.lg),
           child: Center(
             child: flat
-                ? _FlatLink(
+                ? KubusFlatLink(
                     onPressed: provider.loadMore,
                     label: l10n.communityArtDiscoveryLoadMore,
                   )
@@ -138,9 +141,9 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
           ),
         ),
       if (provider.loading)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: KubusSpacing.lg),
-          child: Center(child: _FeedLoading()),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: KubusSpacing.lg),
+          child: Center(child: _FeedLoading(flat: flat)),
         ),
     ];
 
@@ -164,11 +167,21 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
 }
 
 class _FeedLoading extends StatelessWidget {
-  const _FeedLoading();
+  const _FeedLoading({required this.flat, this.size = 20});
+
+  final bool flat;
+
+  /// The edge of the flat tiles: larger while the whole section loads.
+  final double size;
 
   @override
-  Widget build(BuildContext context) =>
-      const InlineLoading(expand: false, tileSize: 4);
+  Widget build(BuildContext context) => flat
+      ? InlineLoading.square(
+          size: size,
+          tileSize: size > 20 ? 6 : 3,
+          color: KubusColorRoles.of(context).active,
+        )
+      : const InlineLoading(expand: false, tileSize: 4);
 }
 
 class _DiscoveryHeader extends StatelessWidget {
@@ -204,7 +217,10 @@ class _DiscoveryHeader extends StatelessWidget {
       children: [
         Text(
           l10n.communityArtDiscoveryTitle,
-          style: KubusTextStyles.screenTitle.copyWith(color: roles.foreground),
+          style: (flat
+                  ? KubusTextStyles.flatListHead
+                  : KubusTextStyles.screenTitle)
+              .copyWith(color: roles.foreground),
         ),
         const SizedBox(height: KubusSpacing.xs),
         Text(
@@ -222,7 +238,7 @@ class _DiscoveryHeader extends StatelessWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: flat
-                ? _FlatLink(
+                ? KubusFlatLink(
                     onPressed: provider.loading ? null : onUseMyLocation,
                     label: l10n.communityArtDiscoveryUseMyLocation,
                     icon: Icons.near_me_outlined,
@@ -411,9 +427,10 @@ class _ArtworkCard extends StatelessWidget {
               artwork.title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: KubusTextStyles.screenTitle.copyWith(
-                color: roles.foreground,
-              ),
+              style: (flat
+                      ? KubusTextStyles.flatListHead
+                      : KubusTextStyles.screenTitle)
+                  .copyWith(color: roles.foreground),
             ),
             if (artwork.artist.trim().isNotEmpty) ...[
               const SizedBox(height: KubusSpacing.xxs),
@@ -489,9 +506,10 @@ class _ExhibitionCard extends StatelessWidget {
               exhibition.title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: KubusTextStyles.screenTitle.copyWith(
-                color: roles.foreground,
-              ),
+              style: (flat
+                      ? KubusTextStyles.flatListHead
+                      : KubusTextStyles.screenTitle)
+                  .copyWith(color: roles.foreground),
             ),
             if (meta.isNotEmpty) ...[
               const SizedBox(height: KubusSpacing.xxs),
@@ -528,47 +546,18 @@ class _EntryFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (flat) return InkWell(onTap: onTap, child: child);
+    if (flat) {
+      return InkWell(
+        onTap: onTap,
+        focusColor: KubusColorRoles.of(context).focus.withValues(alpha: 0.16),
+        child: child,
+      );
+    }
     return KubusCard(
       onTap: onTap,
       padding: const EdgeInsets.all(KubusSpacing.md),
       child: child,
     );
-  }
-}
-
-/// A text link with a 48 px target for the phone Feed: no border, fill or
-/// radius, in the active colour.
-class _FlatLink extends StatelessWidget {
-  const _FlatLink({required this.onPressed, required this.label, this.icon});
-
-  final VoidCallback? onPressed;
-  final String label;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    final style = TextButton.styleFrom(
-      // The family's link colour, as the Feed's other links.
-      foregroundColor: roles.active,
-      disabledForegroundColor: roles.foregroundMuted,
-      minimumSize: const Size(48, 48),
-      padding: const EdgeInsets.only(right: KubusSpacing.md),
-      shape: const RoundedRectangleBorder(),
-      textStyle: KubusTypography.content(
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-    return icon == null
-        ? TextButton(onPressed: onPressed, style: style, child: Text(label))
-        : TextButton.icon(
-            onPressed: onPressed,
-            style: style,
-            icon: Icon(icon, size: 18),
-            label: Text(label),
-          );
   }
 }
 

@@ -20,6 +20,7 @@ import 'package:art_kubus/screens/community/community_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/community/community_feed_header.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/contextual_contribution_card.dart';
@@ -97,6 +98,81 @@ void main() {
         });
       }
     }
+  });
+
+  // The one message of an empty Feed is read without scrolling: right under
+  // the contribution entry, and clear of the shell's bottom navigation.
+  for (final (locale, width) in const <(Locale, double)>[
+    (Locale('en'), 390),
+    (Locale('sl'), 320),
+  ]) {
+    testWidgets(
+        'the empty Feed says so right under the entry and above the '
+        'navigation: ${locale.languageCode} at ${width.toInt()}x844',
+        (tester) async {
+      final errors = await _pumpFeed(
+        tester,
+        size: Size(width, 844),
+        locale: locale,
+      );
+      await _land(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      final entry =
+          tester.getRect(find.byType(ContextualContributionCard)).bottom;
+      final title =
+          tester.getRect(find.text(l10n.communityDiscoverEmptyTitle)).top;
+      final description = tester
+          .getRect(find.text(l10n.communityDiscoverEmptyDescription))
+          .bottom;
+      debugPrint('empty feed ${locale.languageCode}: title '
+          '${(title - entry).toStringAsFixed(1)} under the entry, description '
+          'ends at ${description.toStringAsFixed(1)}');
+      expect(title - entry, greaterThan(0));
+      expect(title - entry, lessThanOrEqualTo(64));
+      expect(description, lessThan(844 - KubusLayout.mainBottomNavBarHeight));
+      expect(errors, isEmpty);
+      await _close(tester);
+    });
+  }
+
+  testWidgets(
+      'two-digit counts with their own targets keep the five actions on one '
+      'line at 390 px', (tester) async {
+    final errors = await _pumpFeed(
+      tester,
+      size: const Size(390, 844),
+      posts: <Map<String, dynamic>>[
+        <String, dynamic>{
+          ..._posts().first,
+          'likeCount': 24,
+          'commentCount': 18,
+          'shareCount': 12,
+        },
+      ],
+    );
+    final card = find.byType(CommunityPostCard);
+    expect(card, findsOneWidget);
+    expect(
+        find.descendant(of: card, matching: find.text('24')), findsOneWidget);
+    expect(
+        find.descendant(of: card, matching: find.text('18')), findsOneWidget);
+    expect(
+        find.descendant(of: card, matching: find.text('12')), findsOneWidget);
+    double rowOf(IconData icon) => tester
+        .getCenter(find.descendant(of: card, matching: find.byIcon(icon)))
+        .dy;
+    for (final icon in <IconData>[
+      Icons.comment_outlined,
+      Icons.repeat,
+      Icons.share_outlined,
+      Icons.bookmark_border,
+    ]) {
+      expect(rowOf(icon), closeTo(rowOf(Icons.favorite_border), 0.5),
+          reason: '$icon');
+    }
+    expect(errors, isEmpty);
+    await _close(tester);
   });
 
   // Screenshots for review, written only when asked for:
@@ -204,6 +280,48 @@ void main() {
       });
     }
 
+    // A repost with its quoted pictures, and a post whose words are cut.
+    for (final (locale, width) in const <(Locale, double)>[
+      (Locale('en'), 390),
+      (Locale('sl'), 320),
+    ]) {
+      final name = 'repost-${locale.languageCode}-${width.toInt()}x844-light';
+      testWidgets(name, (tester) async {
+        final errors = await _pumpFeed(
+          tester,
+          size: Size(width, 844),
+          locale: locale,
+          posts: _repost(),
+        );
+        await _write(output!, name, tester, errors);
+        await _close(tester);
+      });
+    }
+
+    // The Art section with nothing to show.
+    for (final (locale, width) in const <(Locale, double)>[
+      (Locale('en'), 390),
+      (Locale('sl'), 320),
+    ]) {
+      final name =
+          'art-empty-${locale.languageCode}-${width.toInt()}x844-light';
+      testWidgets(name, (tester) async {
+        final errors = await _pumpFeed(
+          tester,
+          size: Size(width, 844),
+          locale: locale,
+          discovery: await _artDiscovery(empty: true),
+        );
+        final l10n =
+            AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+        await tester.tap(find.text(l10n.communityArtTab));
+        await _land(tester);
+        expect(find.text(l10n.communityArtDiscoveryEmptyTitle), findsOneWidget);
+        await _write(output!, name, tester, errors);
+        await _close(tester);
+      });
+    }
+
     // The Groups and Art sections.
     for (final section in const <String>['groups', 'art']) {
       for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
@@ -267,6 +385,36 @@ List<Map<String, dynamic>> _posts() {
   ];
 }
 
+List<Map<String, dynamic>> _repost() {
+  final now = DateTime.now().toUtc();
+  return <Map<String, dynamic>>[
+    <String, dynamic>{
+      'id': 'shot-repost',
+      'authorId': 'user-2',
+      'authorName': 'Maja Novak',
+      'content': 'Worth the walk.',
+      'createdAt': now.subtract(const Duration(hours: 1)).toIso8601String(),
+      'likeCount': 4,
+      'commentCount': 1,
+      'postType': 'repost',
+      'originalPostId': 'shot-1',
+      'originalPost': <String, dynamic>{
+        ..._posts().first,
+        'content': 'The light finally reached the far wall at six. Worth the '
+            'wait. We walked the whole riverside twice, once with the camera '
+            'and once without it, and the second walk showed more. A long '
+            'caption keeps its first lines and offers the rest, so the '
+            'picture stays in view while the words stay one tap away.',
+        'mediaUrls': <String>[
+          'https://example.test/uploads/a.jpg',
+          'https://example.test/uploads/b.jpg',
+          'https://example.test/uploads/c.jpg',
+        ],
+      },
+    },
+  ];
+}
+
 /// The search suggestions and groups the screenshot backend serves.
 const List<Map<String, dynamic>> _suggestions = <Map<String, dynamic>>[
   <String, dynamic>{
@@ -306,40 +454,44 @@ List<Map<String, dynamic>> _groups() => <Map<String, dynamic>>[
     ];
 
 /// An Art section already loaded with two posts, one of them in a group.
-Future<CommunityArtDiscoveryProvider> _artDiscovery() async {
+Future<CommunityArtDiscoveryProvider> _artDiscovery({
+  bool empty = false,
+}) async {
   final discovery = CommunityArtDiscoveryProvider();
   final now = DateTime.now();
   await discovery.refresh(ArtDiscoverySources(
     artFeed: (lat, lng, radius, {int limit = 30}) async => const [],
-    publicPosts: ({int limit = 30}) async => [
-      CommunityPost(
-        id: 'post-art',
-        authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-          'displayName': 'Ana Umetnica',
-          'username': 'ana',
-          'walletAddress': 'w-ana',
-        }, fallbackLabel: 'x'),
-        content: 'A drop by the river.',
-        timestamp: now.subtract(const Duration(hours: 1)),
-        tags: const ['river'],
-        category: 'art_drop',
-      ),
-      CommunityPost(
-        id: 'post-art-group',
-        authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-          'displayName': 'Bor Slikar',
-          'username': 'bor',
-          'walletAddress': 'w-bor',
-        }, fallbackLabel: 'x'),
-        content: 'A wall the group found.',
-        timestamp: now.subtract(const Duration(hours: 2)),
-        group: const CommunityGroupReference(
-          id: 'g-river',
-          name: 'River walkers',
-        ),
-        location: const CommunityLocation(name: 'Cukrarna'),
-      ),
-    ],
+    publicPosts: ({int limit = 30}) async => empty
+        ? const <CommunityPost>[]
+        : [
+            CommunityPost(
+              id: 'post-art',
+              authorIdentityData: ProfileIdentityData.fromCompactAuthor({
+                'displayName': 'Ana Umetnica',
+                'username': 'ana',
+                'walletAddress': 'w-ana',
+              }, fallbackLabel: 'x'),
+              content: 'A drop by the river.',
+              timestamp: now.subtract(const Duration(hours: 1)),
+              tags: const ['river'],
+              category: 'art_drop',
+            ),
+            CommunityPost(
+              id: 'post-art-group',
+              authorIdentityData: ProfileIdentityData.fromCompactAuthor({
+                'displayName': 'Bor Slikar',
+                'username': 'bor',
+                'walletAddress': 'w-bor',
+              }, fallbackLabel: 'x'),
+              content: 'A wall the group found.',
+              timestamp: now.subtract(const Duration(hours: 2)),
+              group: const CommunityGroupReference(
+                id: 'g-river',
+                name: 'River walkers',
+              ),
+              location: const CommunityLocation(name: 'Cukrarna'),
+            ),
+          ],
     artworks: () async => const <Artwork>[],
     exhibitions: (location, radius) async => const <Exhibition>[],
     signals: () async => ArtDiscoverySignals.none,

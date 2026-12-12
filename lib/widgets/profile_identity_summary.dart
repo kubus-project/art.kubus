@@ -29,6 +29,7 @@ class ProfileIdentitySummary extends StatelessWidget {
     this.trailing,
     this.textAlign,
     this.cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
+    this.minTapHeight = 0,
   });
 
   final ProfileIdentityData identity;
@@ -47,6 +48,10 @@ class ProfileIdentitySummary extends StatelessWidget {
   /// The avatar's corner, as a share of its edge. The family's flat surfaces
   /// pass 0: avatars are squares there.
   final double cornerRadiusFactor;
+
+  /// The least height of the tappable row. The flat surfaces pass 48, since a
+  /// small avatar beside a name without a handle is a 28 px target.
+  final double minTapHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -185,7 +190,12 @@ class ProfileIdentitySummary extends StatelessWidget {
           }
           resolvedOnTap();
         },
-        child: child,
+        child: minTapHeight > 0
+            ? ConstrainedBox(
+                constraints: BoxConstraints(minHeight: minTapHeight),
+                child: child,
+              )
+            : child,
       ),
     );
   }

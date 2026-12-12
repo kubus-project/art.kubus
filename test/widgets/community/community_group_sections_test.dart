@@ -96,6 +96,7 @@ Widget _host(CommunityHubProvider hub) {
           builder: (context, hub, _) => ListView(
             children: [
               CommunityGroupSections(
+                flat: true,
                 joinedGroups: hub.joinedGroups,
                 discoverableGroups: hub.discoverableGroups,
                 cardBuilder: (group) => CommunityGroupCard(
@@ -199,6 +200,16 @@ void main() {
       expect(action, findsWidgets, reason: label);
       expect(tester.getSize(action.first).height, greaterThanOrEqualTo(48),
           reason: label);
+    }
+    // Names and section heads are list heads, 17/600 (contract 4.2).
+    for (final head in <String>[
+      'Group g-open',
+      _l10n.communityGroupsDiscoverSectionTitle,
+      _l10n.communityGroupsJoinedSectionTitle,
+    ]) {
+      final style = tester.widget<Text>(find.text(head)).style!;
+      expect(style.fontSize, 17, reason: head);
+      expect(style.fontWeight, FontWeight.w600, reason: head);
     }
     // The plain facts stay readable on their own.
     expect(find.text(_l10n.commonPublic), findsWidgets);

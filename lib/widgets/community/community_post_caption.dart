@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../utils/kubus_color_roles.dart';
 
 /// Feed caption that collapses after a few lines, with `more` and `less`.
 ///
@@ -16,6 +17,7 @@ class CommunityPostCaption extends StatefulWidget {
     this.hasMedia = false,
     this.initiallyExpanded = false,
     this.onTap,
+    this.flat = false,
   });
 
   static const int mediaPreviewLines = 4;
@@ -33,6 +35,10 @@ class CommunityPostCaption extends StatefulWidget {
   /// Tapping the caption body (not the more/less control).
   final VoidCallback? onTap;
 
+  /// The phone Feed's `more` and `less`: a square link in the active colour at
+  /// the Control size, with a 48 px target. Other surfaces keep the small one.
+  final bool flat;
+
   @override
   State<CommunityPostCaption> createState() => _CommunityPostCaptionState();
 }
@@ -47,7 +53,9 @@ class _CommunityPostCaptionState extends State<CommunityPostCaption> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final linkColor = widget.flat
+        ? KubusColorRoles.of(context).active
+        : Theme.of(context).colorScheme.primary;
     final effectiveStyle =
         DefaultTextStyle.of(context).style.merge(widget.style);
     final direction = Directionality.of(context);
@@ -94,16 +102,21 @@ class _CommunityPostCaptionState extends State<CommunityPostCaption> {
                   onPressed: () => setState(() => _expanded = !_expanded),
                   style: TextButton.styleFrom(
                     padding: EdgeInsets.zero,
-                    minimumSize: const Size(0, 28),
+                    minimumSize:
+                        widget.flat ? const Size(48, 48) : const Size(0, 28),
+                    alignment:
+                        widget.flat ? AlignmentDirectional.centerStart : null,
+                    shape: widget.flat ? const RoundedRectangleBorder() : null,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    foregroundColor: scheme.primary,
+                    foregroundColor: linkColor,
                   ),
                   child: Text(
                     _expanded
                         ? l10n.communityPostShowLess
                         : l10n.communityPostShowMore,
                     style: effectiveStyle.copyWith(
-                      color: scheme.primary,
+                      color: linkColor,
+                      fontSize: widget.flat ? 15 : null,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

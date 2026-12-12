@@ -3,6 +3,7 @@ import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/community/community_new_posts_banner.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -108,6 +109,19 @@ void main() {
     expect(offset.size, button.size);
     final label = tester.widget<Text>(find.text('3 new posts'));
     expect(label.style?.fontFamily, KubusTypography.contentFamily);
+    // As drawn, not as asked for: a style without a size takes the Material's
+    // 14 px (contract 4.2: no text below 15 px).
+    expect(
+        tester
+            .renderObject<RenderParagraph>(find.text('3 new posts'))
+            .text
+            .style!
+            .fontSize,
+        15);
+    // Focus shows on the ink fill: a tint of the ground.
+    final focus = tester.widget<InkWell>(find.byType(InkWell)).focusColor!;
+    expect(focus.withValues(alpha: 1), KubusColorRoles.light.ground);
+    expect(focus.a, greaterThan(0.1));
   });
 
   testWidgets(
