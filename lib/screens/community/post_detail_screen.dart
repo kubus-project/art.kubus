@@ -2513,8 +2513,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                         ),
                                         child: EmptyStateCard(
                                           icon: Icons.error_outline,
-                                          title: l10n.postDetailNoCommentsTitle,
-                                          description: error,
+                                          title: l10n.commonFailedToLoadLabel,
+                                          description:
+                                              l10n.commonActionFailedToast,
                                         ),
                                       );
                                     }

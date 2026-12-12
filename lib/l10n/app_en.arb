@@ -4562,14 +4562,7 @@
       }
     }
   },
-  "communityComposerValidationRejected": "The server did not accept this post: {detail}. Your draft is kept.",
-  "@communityComposerValidationRejected": {
-    "placeholders": {
-      "detail": {
-        "type": "String"
-      }
-    }
-  },
+  "communityComposerValidationRejected": "The server did not accept this post. Your draft is kept.",
   "communityComposerMediaCount": "{count} of {max} selected",
   "@communityComposerMediaCount": {
     "placeholders": {

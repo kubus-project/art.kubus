@@ -5,6 +5,7 @@ part of '../community_screen.dart';
 // the State's _applyState shim.
 extension _CommunityScreenStatePart1 on _CommunityScreenState {
   void _onGroupSearchChanged(String value) {
+    _applyState(() {});
     _groupSearchDebounce?.cancel();
     _groupSearchDebounce = Timer(const Duration(milliseconds: 350), () async {
       try {
@@ -1105,11 +1106,11 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
           children: [
             _buildGroupDirectoryHeader(),
             const SizedBox(height: KubusSpacing.md),
-            _buildGroupSearchField(hub),
+            _buildGroupSearchField(),
             const SizedBox(height: KubusSpacing.md),
             if (hub.groupsError != null)
-              _buildGroupErrorBanner(hub.groupsError!),
-            if (!hasGroups)
+              _buildGroupErrorBanner(l10n.communityGroupsRefreshFailedToast)
+            else if (!hasGroups && hub.groupsInitialized && !hub.groupsLoading)
               Padding(
                 padding: const EdgeInsets.only(top: KubusSpacing.xl),
                 child: EmptyStateCard(
@@ -1164,7 +1165,10 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             if (notification.metrics.pixels >=
                     notification.metrics.maxScrollExtent - 160 &&
                 hub.hasMoreGroups &&
-                !hub.groupsLoading) {
+                !hub.groupsLoading &&
+                hub.groupsError == null &&
+                _groupSearchController.text.trim() ==
+                    hub.currentGroupSearchQuery) {
               hub.loadGroups(
                 search: hub.currentGroupSearchQuery,
                 loadMore: true,
@@ -1175,7 +1179,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
           child: RefreshIndicator(
             onRefresh: () => hub.loadGroups(
               refresh: true,
-              search: hub.currentGroupSearchQuery,
+              search: _groupSearchController.text.trim(),
               loadMore: false,
             ),
             child: listView,

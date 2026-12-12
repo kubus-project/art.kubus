@@ -8447,7 +8447,8 @@ class BackendApiService
       );
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getComments failed: $e');
-      return <Comment>[];
+      // Only a successful read can establish that there are no comments.
+      rethrow;
     }
   }
 

@@ -4199,14 +4199,7 @@
       }
     }
   },
-  "communityComposerValidationRejected": "Strežnik objave ni sprejel: {detail}. Osnutek je ohranjen.",
-  "@communityComposerValidationRejected": {
-    "placeholders": {
-      "detail": {
-        "type": "String"
-      }
-    }
-  },
+  "communityComposerValidationRejected": "Strežnik objave ni sprejel. Osnutek je ohranjen.",
   "communityComposerMediaCount": "Izbranih: {count} od {max}",
   "@communityComposerMediaCount": {
     "placeholders": {

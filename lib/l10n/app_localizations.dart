@@ -18816,8 +18816,8 @@ abstract class AppLocalizations {
   /// No description provided for @communityComposerValidationRejected.
   ///
   /// In en, this message translates to:
-  /// **'The server did not accept this post: {detail}. Your draft is kept.'**
-  String communityComposerValidationRejected(String detail);
+  /// **'The server did not accept this post. Your draft is kept.'**
+  String get communityComposerValidationRejected;
 
   /// No description provided for @communityComposerMediaCount.
   ///
