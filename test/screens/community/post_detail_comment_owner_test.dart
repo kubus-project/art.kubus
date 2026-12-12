@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/community/community_interactions.dart';
@@ -6,6 +7,8 @@ import 'package:art_kubus/providers/community_comments_provider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/community/community_comment_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -80,8 +83,8 @@ Future<http.Response> _handle(http.Request request) async {
   return http.Response('{}', 404);
 }
 
-Future<void> _drain(WidgetTester tester) async {
-  for (var i = 0; i < 80; i++) {
+Future<void> _drain(WidgetTester tester, {int steps = 80}) async {
+  for (var i = 0; i < steps; i++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
     );
@@ -135,6 +138,196 @@ void main() {
       ..setHttpClient(http.Client());
   });
 
+  for (final full in [false, true]) {
+    test(
+        'offline refusal permits the first explicit Send after reconnect full=$full',
+        () async {
+      final fallback = PublicFallbackService();
+      await fallback.resetForTesting();
+      addTearDown(fallback.resetForTesting);
+      final methods = <String>[];
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (!request.url.path.endsWith('/comments')) return _handle(request);
+        methods.add(request.method);
+        if (request.method == 'POST') {
+          return http.Response(
+              jsonEncode({
+                'data': {'id': 'new', 'content': 'Again'}
+              }),
+              201);
+        }
+        return _json({
+          'data': List.generate(
+              full ? 200 : 1, (i) => {'id': 'old-$i', 'content': 'Other'})
+        });
+      }));
+      final provider = CommunityCommentsProvider();
+      addTearDown(provider.dispose);
+      await provider.loadComments('post-1');
+      for (var i = 0; i < 3; i++) {
+        fallback.recordBackendFailure();
+      }
+      Future<void> send() =>
+          provider.addComment(postId: 'post-1', content: 'Again');
+      await expectLater(
+          send(), throwsA(anyOf(isA<Exception>(), isA<StateError>())));
+      expect(methods, ['GET']);
+      expect(provider.errorForPost('post-1'), isNull);
+      fallback
+        ..recordBackendSuccess()
+        ..recordBackendSuccess();
+      await send();
+      expect(methods.where((m) => m == 'POST'), hasLength(1));
+    });
+  }
+
+  for (final prior in ['snapshot', 'empty', 'live']) {
+    test('offline detail reopen after $prior keeps the right source', () async {
+      final fallback = PublicFallbackService();
+      await fallback.resetForTesting();
+      addTearDown(fallback.resetForTesting);
+      const cid = 'bafybeigdyrzt5bq2dp2i5m2h3x2p6g7c6f3s4n5m6p7q8r9s0t1u2v3w4';
+      final client = MockClient((request) async {
+        if (request.url.path.contains('/ipns/')) {
+          return _json({
+            'version': '2026-03-28',
+            'generatedAt': '2026-03-28T12:00:00Z',
+            'datasets': {
+              for (final key in {
+                ...PublicFallbackService.requiredDatasetKeys,
+                'comments'
+              })
+                key: {'cid': cid, 'generatedAt': '2026-03-28T12:00:00Z'}
+            }
+          });
+        }
+        if (request.url.path.contains('/ipfs/')) {
+          return _json([
+            {'id': 'snap', 'postId': 'post-1', 'content': 'Snapshot'}
+          ]);
+        }
+        if (prior == 'empty') return _json({'data': []});
+        return _handle(request);
+      });
+      BackendApiService().setHttpClient(client);
+      fallback.bindHttpClient(client);
+      final provider = CommunityCommentsProvider();
+      addTearDown(provider.dispose);
+      void offline() {
+        for (var i = 0; i < 3; i++) {
+          fallback.recordBackendFailure();
+        }
+      }
+
+      if (prior == 'snapshot') offline();
+      await provider.loadComments('post-1');
+      if (prior == 'snapshot') {
+        expect(provider.commentsForPost('post-1').single.id, 'snap');
+      }
+      offline();
+      await provider.loadComments('post-1', force: true);
+      expect(provider.commentsForPost('post-1').first.id,
+          prior == 'live' ? 'c1' : 'snap');
+      if (prior != 'live') expect(provider.errorForPost('post-1'), isNull);
+    });
+  }
+
+  testWidgets('mounted detail reloads the open thread once on sign-in',
+      (tester) async {
+    final gate = Completer<http.Response>();
+    var reads = 0;
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path.endsWith('/comments') && ++reads > 1) {
+        return gate.future;
+      }
+      return _handle(request);
+    }));
+    AccountIdentity.setAccountKey('');
+    final prior = FlutterError.onError;
+    await pumpProductSurface(tester,
+        child: PostDetailScreen(post: _post()),
+        size: const Size(390, 1500),
+        settle: const Duration(milliseconds: 500));
+    FlutterError.onError = prior;
+    await _drain(tester);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(PostDetailScreen)))!;
+    expect(find.byType(CommunityCommentRow), findsNWidgets(2));
+    final field = find.byType(TextField).last;
+    await tester.enterText(field, 'Guest draft');
+    AccountIdentity.setAccountKey(_accountA);
+    await _drain(tester, steps: 6);
+    expect(
+        tester
+            .element(find.byType(PostDetailScreen))
+            .read<CommunityCommentsProvider>()
+            .isLoading('post-1'),
+        isTrue);
+    expect(find.text(l10n.postDetailNoCommentsDescription), findsNothing);
+    expect(reads, 2);
+    expect(tester.widget<TextField>(field).controller!.text, 'Guest draft');
+    gate.complete(_json({'data': []}));
+    await _drain(tester);
+    expect(find.text(l10n.postDetailNoCommentsDescription), findsOneWidget);
+    expect(reads, 2);
+  });
+
+  for (final switchAccount in [false, true]) {
+    testWidgets(
+        'detail reply preserves the right draft across a lost or late answer switch=$switchAccount',
+        (tester) async {
+      final gate = Completer<http.Response>();
+      int posts = 0;
+      String? parent;
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.method == 'POST' &&
+            request.url.path.endsWith('/comments')) {
+          posts++;
+          parent = jsonDecode(request.body)['parentCommentId'] as String?;
+          return gate.future;
+        }
+        return _handle(request);
+      }));
+      await _pumpAs(tester, _accountA);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(PostDetailScreen)))!;
+      final field = find.byType(TextField).last;
+      await tester.tap(find.text(l10n.commonReply).first);
+      await tester.pump();
+      await tester.enterText(field, 'A reply');
+      await tester.tap(find.byTooltip(l10n.commonSend));
+      await _drain(tester, steps: 4);
+      expect(posts, 1);
+      expect(parent, 'c1');
+      if (switchAccount) {
+        AccountIdentity.setAccountKey(_accountB);
+        AccountIdentity.notifyListenersChanged();
+        await tester.pump();
+        expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+        await tester.enterText(field, 'From B');
+        gate.complete(http.Response(
+            jsonEncode({
+              'data': {'id': 'c3', 'content': 'A reply'}
+            }),
+            201));
+      } else {
+        gate.completeError(http.ClientException('dropped'));
+      }
+      await _drain(tester, steps: 4);
+      expect(tester.widget<TextField>(field).controller!.text,
+          switchAccount ? 'From B' : 'A reply');
+      expect(find.text(l10n.postDetailReplyingToLabel('Account A')),
+          switchAccount ? findsNothing : findsOneWidget);
+      expect(
+          find.text(
+              'We could not confirm that your comment was sent. Check the comments before you send it again.'),
+          switchAccount ? findsNothing : findsOneWidget);
+      expect(find.text(l10n.postDetailAddCommentFailedToast), findsNothing);
+      expect(find.text(l10n.postDetailCommentAddedToast), findsNothing);
+      expect(posts, 1);
+    });
+  }
+
   testWidgets('post detail deletion confirmed with a failed next read',
       (tester) async {
     var writes = 0;
@@ -184,14 +377,12 @@ void main() {
       addTearDown(provider.dispose);
       await provider.loadComments('post-1');
       final write = provider.addComment(
-          postId: 'post-1',
-          content: 'Comment by account A',
-          isAuthor: (row) => row.authorUserId == _accountA);
+          postId: 'post-1', content: 'Comment by account A');
       if (refused) {
         await expectLater(write, throwsA(isA<BackendApiRequestException>()));
         expect(provider.commentsForPost('post-1'), isEmpty);
       } else {
-        await write;
+        await expectLater(write, throwsA(isA<CommentSendUnconfirmed>()));
         expect(provider.commentsForPost('post-1').first.id, 'c1');
       }
       await provider.loadComments('post-1');

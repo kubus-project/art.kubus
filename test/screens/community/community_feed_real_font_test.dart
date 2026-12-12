@@ -11,6 +11,9 @@ import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/community_group.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/chat_provider.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
@@ -519,6 +522,94 @@ void main() {
         });
       }
       for (final state in [
+        'unconfirmed-reply',
+        'open-thread',
+        'active-groups'
+      ]) {
+        final name = 'large-$state-${locale.languageCode}-320-1.8x';
+        testWidgets(name, (tester) async {
+          tester.platformDispatcher.accessibilityFeaturesTestValue =
+              const FakeAccessibilityFeatures(disableAnimations: true);
+          addTearDown(
+              tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+          final lost = state == 'unconfirmed-reply';
+          final groups = state == 'active-groups';
+          final gate = Completer<void>();
+          final chat = lost ? _SilentChat() : null;
+          final collab = lost ? CollabProvider() : null;
+          final errors = await _pumpFeed(tester,
+              size: const Size(320, 2200),
+              textScale: 1.8,
+              locale: locale,
+              posts: [_posts().first],
+              chat: chat,
+              collab: collab,
+              holdReload: lost ? null : gate,
+              comments: [
+                {
+                  'id': 'one',
+                  'content': 'Lovely.',
+                  'authorName': 'Bor Slikar',
+                  'authorId': 'user-9',
+                  'createdAt': DateTime.now().toUtc().toIso8601String()
+                }
+              ]);
+          final context = tester.element(find.byType(CommunityScreen));
+          final l10n = AppLocalizations.of(context)!;
+          try {
+            if (groups) {
+              await tester.tap(find.text(l10n.communityGroupsTab));
+              await _land(tester);
+              expect(find.text('Wall readers'), findsOneWidget);
+              AccountIdentity.setAccountKey('signed-in');
+              await _land(tester);
+              expect(
+                  context.read<CommunityHubProvider>().groupsLoading, isTrue);
+            } else {
+              await tester.tap(find.byIcon(Icons.comment_outlined).first);
+              await _land(tester);
+              await tester.tap(find.text(l10n.commonReply).first);
+              await _land(tester);
+              final draft =
+                  locale.languageCode == 'sl' ? 'Hvala!' : 'Thank you!';
+              await tester.enterText(find.byType(TextField), draft);
+              if (lost) {
+                await tester.tap(find.byTooltip(l10n.commonSend));
+                await _land(tester);
+                expect(
+                    find.text(locale.languageCode == 'sl'
+                        ? 'Nismo mogli potrditi, da je komentar poslan. Preden ga pošlješ znova, preveri komentarje.'
+                        : 'We could not confirm that your comment was sent. Check the comments before you send it again.'),
+                    findsOneWidget);
+              } else {
+                AccountIdentity.setAccountKey('signed-in');
+                await _land(tester);
+                expect(
+                    context
+                        .read<CommunityCommentsProvider>()
+                        .isLoading('shot-1'),
+                    isTrue);
+              }
+              expect(find.text(draft), findsOneWidget);
+              expect(find.text(l10n.communityReplyingToCommentLabel),
+                  findsOneWidget);
+            }
+            await _write(output!, name, tester, errors);
+            expect(errors, isEmpty);
+          } finally {
+            gate.complete();
+            await _land(tester);
+            collab?.stopInvitePolling();
+            await _close(tester);
+            SocketService().disconnect();
+            await tester.pump(const Duration(seconds: 1));
+            chat?.dispose();
+            collab?.dispose();
+          }
+        });
+      }
+
+      for (final state in [
         'times',
         'comments',
         'comments-refresh',
@@ -570,18 +661,14 @@ void main() {
             if (state == 'groups-reset') {
               await tester.enterText(find.byType(TextField), 'mural');
               await _land(tester);
-              AccountIdentity.notifyListenersChanged();
-              await tester.pump();
+              AccountIdentity.setAccountKey('signed-in');
+              await _land(tester);
               expect(
                   tester
                       .widget<TextField>(find.byType(TextField))
                       .controller!
                       .text,
                   isEmpty);
-              await tester.tap(find.text(l10n.communityForYouTab));
-              await _land(tester);
-              await tester.tap(find.text(l10n.communityGroupsTab));
-              await _land(tester);
               expect(find.text('Wall readers'), findsOneWidget);
             } else if (refresh) {
               unawaited(context
@@ -1036,6 +1123,11 @@ Future<void> _land(WidgetTester tester) async {
   }
 }
 
+class _SilentChat extends ChatProvider {
+  @override
+  Future<void> initialize({String? initialWallet}) async {}
+}
+
 Future<List<String>> _pumpFeed(
   WidgetTester tester, {
   required Size size,
@@ -1050,11 +1142,19 @@ Future<List<String>> _pumpFeed(
   bool failComments = false,
   bool failCommentRefresh = false,
   Completer<void>? holdGroupSearch,
+  Completer<void>? holdReload,
+  ChatProvider? chat,
+  CollabProvider? collab,
   List<Map<String, dynamic>>? comments,
 }) async {
   var commentReads = 0;
   var groupReads = 0;
   BackendApiService().setHttpClient(MockClient((request) async {
+    if (chat != null &&
+        request.method == 'POST' &&
+        request.url.path.endsWith('/comments')) {
+      throw http.ClientException('dropped');
+    }
     if (request.method == 'GET' && request.url.path == '/api/community/posts') {
       if (hold != null) await hold.future;
       return http.Response(
@@ -1108,6 +1208,7 @@ Future<List<String>> _pumpFeed(
     if (comments != null &&
         request.method == 'GET' &&
         request.url.path.endsWith('/comments')) {
+      if (holdReload != null && commentReads++ > 0) await holdReload.future;
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': comments}),
         200,
@@ -1115,6 +1216,7 @@ Future<List<String>> _pumpFeed(
       );
     }
     if (request.method == 'GET' && request.url.path == '/api/groups') {
+      if (holdReload != null && groupReads++ > 0) await holdReload.future;
       if (failGroups || (failGroupRefresh && groupReads++ > 0)) {
         return http.Response('{"success":false}', 500);
       }
@@ -1138,7 +1240,22 @@ Future<List<String>> _pumpFeed(
     locale: locale,
     textScale: textScale,
     brightness: brightness,
+    signedInProfile: chat == null
+        ? null
+        : UserProfile(
+            id: 'owner',
+            userId: 'owner',
+            walletAddress: '',
+            username: 'ana',
+            displayName: 'Ana',
+            bio: '',
+            avatar: '',
+            createdAt: DateTime(2026),
+            updatedAt: DateTime(2026)),
     extraProviders: [
+      if (chat != null) ChangeNotifierProvider<ChatProvider>.value(value: chat),
+      if (collab != null)
+        ChangeNotifierProvider<CollabProvider>.value(value: collab),
       ChangeNotifierProvider(
           create: (_) => discovery ?? CommunityArtDiscoveryProvider()),
       ChangeNotifierProvider(create: (_) => DeferredOnboardingProvider()),

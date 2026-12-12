@@ -194,6 +194,16 @@ class _CommunityScreenState extends State<CommunityScreen>
   );
   List<CommunityPost> _artFeedPosts = [];
   final Set<String> _expandedCommentPostIds = <String>{};
+  bool _reloadOpenThreads = false;
+
+  void _reloadVisibleThreads() {
+    if (!_reloadOpenThreads || _tabController.index >= 2) return;
+    _reloadOpenThreads = false;
+    for (final id in _expandedCommentPostIds) {
+      unawaited(context.read<CommunityCommentsProvider>().loadComments(id));
+    }
+  }
+
   final Map<String, TextEditingController> _inlineCommentControllers =
       <String, TextEditingController>{};
   final Map<String, String?> _inlineReplyToCommentIds = <String, String?>{};
@@ -262,9 +272,26 @@ class _CommunityScreenState extends State<CommunityScreen>
     final groupHub = context.read<CommunityHubProvider>();
     _groupSearchController =
         TextEditingController(text: groupHub.requestedGroupSearchQuery);
-    _stopGroupResetListener = groupHub.listenForAccountReset(() {
+    _stopGroupResetListener = groupHub.listenForAccountReset((fromGuest) {
       _groupSearchDebounce?.cancel();
       _groupSearchController.clear();
+      if (!fromGuest) {
+        for (final controller in _inlineCommentControllers.values) {
+          controller.clear();
+        }
+        _inlineReplyToCommentIds.clear();
+      }
+      // Let both account-scoped providers finish invalidating old requests.
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        _reloadOpenThreads = _expandedCommentPostIds.isNotEmpty;
+        _reloadVisibleThreads();
+        if (_tabController.index == _tabGroups) {
+          if (!groupHub.groupsInitialized && !groupHub.groupsLoading) {
+            unawaited(groupHub.loadGroups(loadMore: false));
+          }
+        }
+      });
     });
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(
@@ -357,6 +384,7 @@ class _CommunityScreenState extends State<CommunityScreen>
     final idx = _tabController.index;
     if (idx == _lastTabIndex) return;
     _lastTabIndex = idx;
+    _reloadVisibleThreads();
     if (idx == _tabFollowing) {
       _activateFeed(CommunityFeedType.following);
     } else if (idx == _tabForYou) {

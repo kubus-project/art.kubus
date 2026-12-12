@@ -1087,7 +1087,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     return Consumer<CommunityHubProvider>(
       builder: (context, hub, _) {
         final l10n = AppLocalizations.of(context)!;
-        if (!hub.groupsInitialized && hub.groupsLoading) {
+        if (!hub.groupsInitialized) {
           return _buildSectionLoading();
         }
 

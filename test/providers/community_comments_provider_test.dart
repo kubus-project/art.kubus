@@ -26,6 +26,7 @@ class _GatedCommentsApi implements BackendApiService {
     int page = 1,
     int limit = 50,
     bool allowSnapshot = true,
+    void Function()? onSnapshot,
   }) {
     _calls += 1;
     if (_calls == 1) {
@@ -54,6 +55,7 @@ class _ThreadApi implements BackendApiService {
   final refresh = Completer<List<Comment>>();
   final stale = Completer<List<Comment>>();
   bool holdOldRead = false;
+  bool firstSnapshot = false;
   final snapshotAllowed = <bool>[];
 
   @override
@@ -61,9 +63,11 @@ class _ThreadApi implements BackendApiService {
       {required String postId,
       int page = 1,
       int limit = 50,
-      bool allowSnapshot = true}) async {
+      bool allowSnapshot = true,
+      void Function()? onSnapshot}) async {
     snapshotAllowed.add(allowSnapshot);
     reads++;
+    if (reads == 1 && firstSnapshot) onSnapshot?.call();
     if (reads == 1) return [_comment('one'), _comment('two')];
     if (holdOldRead && reads == 2) return stale.future;
     if (!refresh.isCompleted) return refresh.future;
@@ -128,10 +132,10 @@ void main() {
         if (failedRead) {
           api.refresh.completeError(StateError('offline'));
           expect(await result, isFalse);
-          await write(provider);
+          await provider.loadComments('post');
         } else {
           api.refresh.complete(saved);
-          expect(await result, isTrue);
+          expect(await result, action != 'add');
         }
         await provider.loadComments('post');
         expect(api.snapshotAllowed, [true, false, if (failedRead) false]);
@@ -140,8 +144,7 @@ void main() {
       });
     }
 
-    test('lost $action shares a pending check and ignores stale failure',
-        () async {
+    test('lost $action blocks double tap and ignores stale failure', () async {
       final api = _ThreadApi()
         ..holdOldRead = true
         ..writeError = TimeoutException('dropped');
@@ -149,11 +152,11 @@ void main() {
       addTearDown(provider.dispose);
       await provider.loadComments('post');
       final stale = provider.loadComments('post', force: true);
-      final first = write(provider);
+      final first = write(provider).then((_) => true, onError: (_) => false);
       await Future<void>.delayed(Duration.zero);
-      final second = write(provider);
+      await expectLater(write(provider), throwsA(isA<CommentWriteCancelled>()));
       api.refresh.complete(saved);
-      await Future.wait([first, second]);
+      expect(await first, action != 'add');
       api.stale.completeError(TimeoutException('old'));
       await stale;
       expect(api.snapshotAllowed, [true, false, false]);
@@ -161,6 +164,25 @@ void main() {
       expect(provider.errorForPost('post'), isNull);
       expect(provider.commentsForPost('post'), saved);
     });
+
+    if (action != 'add') {
+      test('unchanged live row after lost $action permits explicit retry',
+          () async {
+        final api = _ThreadApi()..writeError = TimeoutException('lost');
+        final provider = CommunityCommentsProvider(api: api);
+        addTearDown(provider.dispose);
+        await provider.loadComments('post');
+        final failed =
+            expectLater(write(provider), throwsA(isA<TimeoutException>()));
+        await Future<void>.delayed(Duration.zero);
+        api.refresh.complete([_comment('one')]);
+        await failed;
+        expect(api.writes, 1);
+        api.writeError = null;
+        await write(provider);
+        expect(api.writes, 2);
+      });
+    }
 
     test('refused $action leaves the thread alone', () async {
       final api = _ThreadApi()
@@ -219,6 +241,22 @@ void main() {
     });
   }
 
+  test('live confirmation of a last deletion supersedes the first snapshot',
+      () async {
+    final api = _ThreadApi()
+      ..firstSnapshot = true
+      ..writeError = TimeoutException('lost');
+    final provider = CommunityCommentsProvider(api: api);
+    addTearDown(provider.dispose);
+    await provider.loadComments('post');
+    final deletion = provider.deleteComment(postId: 'post', commentId: 'one');
+    await Future<void>.delayed(Duration.zero);
+    api.refresh.complete([]);
+    await deletion;
+    await provider.loadComments('post', force: true);
+    expect(api.snapshotAllowed, [true, false, false]);
+  });
+
   test('lost delete cannot be confirmed by a partial page', () async {
     final api = _ThreadApi()..writeError = TimeoutException('dropped');
     final provider = CommunityCommentsProvider(api: api);
@@ -227,16 +265,17 @@ void main() {
     final deletion = provider.deleteComment(postId: 'post', commentId: 'one');
     await Future<void>.delayed(Duration.zero);
     api.refresh.complete(List.generate(200, (i) => _comment('row-$i')));
-    await expectLater(deletion, throwsStateError);
-    expect(provider.errorForPost('post'), isNotNull);
+    await expectLater(deletion, throwsA(isA<TimeoutException>()));
+    expect(provider.errorForPost('post'), isNull);
     expect(provider.hasLoadedComments('post'), isFalse);
     expect(provider.displayCountForPost('post', knownCount: 250), 250);
+    api.writeError = null;
     await provider.deleteComment(postId: 'post', commentId: 'one');
     expect(api.snapshotAllowed, [true, false, false]);
-    expect(api.writes, 1);
+    expect(api.writes, 2);
   });
 
-  test('lost reply checks author and parent before accepting a new ID',
+  test('lost reply never infers success from the returned text and parent',
       () async {
     final api = _ThreadApi()
       ..writeError =
@@ -244,30 +283,19 @@ void main() {
     final provider = CommunityCommentsProvider(api: api);
     addTearDown(provider.dispose);
     await provider.loadComments('post');
-    final result = provider
-        .addComment(
-            postId: 'post',
-            parentCommentId: 'one',
-            content: 'Same',
-            isAuthor: (row) => row.authorName == 'Ana')
-        .then((_) => true, onError: (_) => false);
+    final sent = provider.addComment(
+        postId: 'post', parentCommentId: 'one', content: 'Same');
     await Future<void>.delayed(Duration.zero);
     api.refresh.complete([
       Comment(
           id: 'other',
-          authorName: 'Bor',
           parentCommentId: 'one',
           content: 'Same',
-          timestamp: DateTime.now()),
-      Comment(
-          id: 'different',
-          authorName: 'Ana',
-          parentCommentId: 'two',
-          content: 'Same',
-          timestamp: DateTime.now()),
+          timestamp: DateTime.utc(2020))
     ]);
-    expect(await result, isFalse);
+    await expectLater(sent, throwsA(isA<CommentSendUnconfirmed>()));
     expect(api.snapshotAllowed, [true, false]);
+    expect(api.writes, 1);
   });
 
   test('lost add does not claim an older identical comment', () async {

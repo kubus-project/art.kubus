@@ -10202,6 +10202,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get postDetailAddCommentFailedToast => 'Failed to add comment.';
 
   @override
+  String get postDetailCommentSendUnconfirmed =>
+      'We could not confirm that your comment was sent. Check the comments before you send it again.';
+
+  @override
   String get postDetailUpdateCommentLikeFailedToast => 'Failed to update like.';
 
   @override

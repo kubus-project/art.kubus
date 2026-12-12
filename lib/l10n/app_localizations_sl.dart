@@ -10300,6 +10300,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Komentarja ni bilo mogoče dodati.';
 
   @override
+  String get postDetailCommentSendUnconfirmed =>
+      'Nismo mogli potrditi, da je komentar poslan. Preden ga pošlješ znova, preveri komentarje.';
+
+  @override
   String get postDetailUpdateCommentLikeFailedToast =>
       'Všečka ni bilo mogoče posodobiti.';
 

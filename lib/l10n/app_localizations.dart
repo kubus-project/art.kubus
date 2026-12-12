@@ -17769,6 +17769,12 @@ abstract class AppLocalizations {
   /// **'Failed to add comment.'**
   String get postDetailAddCommentFailedToast;
 
+  /// No description provided for @postDetailCommentSendUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not confirm that your comment was sent. Check the comments before you send it again.'**
+  String get postDetailCommentSendUnconfirmed;
+
   /// No description provided for @postDetailUpdateCommentLikeFailedToast.
   ///
   /// In en, this message translates to:

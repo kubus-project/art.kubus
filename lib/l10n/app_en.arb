@@ -4264,6 +4264,7 @@
   "postDetailRetryLikeFailedToast": "Retry failed.",
   "postDetailCommentAddedToast": "Comment added",
   "postDetailAddCommentFailedToast": "Failed to add comment.",
+  "postDetailCommentSendUnconfirmed": "We could not confirm that your comment was sent. Check the comments before you send it again.",
   "postDetailUpdateCommentLikeFailedToast": "Failed to update like.",
   "postDetailLoadLikesFailedMessage": "Failed to load likes.",
   "postDetailNoLikesTitle": "No likes yet",

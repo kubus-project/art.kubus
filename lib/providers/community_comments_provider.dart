@@ -7,13 +7,14 @@ import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import 'wallet_provider.dart';
 
-typedef _Intent = ({String postId, String action, String target, String text});
 typedef _Apply = List<Comment> Function(List<Comment>);
 
-class _Recovery {
-  _Recovery(this.saved);
-  final bool Function(List<Comment>) saved;
-  final result = Completer<bool>();
+class CommentSendUnconfirmed implements Exception {
+  const CommentSendUnconfirmed();
+}
+
+class CommentWriteCancelled implements Exception {
+  const CommentWriteCancelled();
 }
 
 class CommunityCommentsProvider extends ChangeNotifier {
@@ -35,10 +36,11 @@ class CommunityCommentsProvider extends ChangeNotifier {
   final Map<String, bool> _loadingByPostId = <String, bool>{};
   final Map<String, String?> _errorByPostId = <String, String?>{};
   final Map<String, Object> _reads = {};
-  final Set<String> _awaitingLiveRefresh = {};
+  final Set<String> _liveThreads = {};
+  final Set<(int, String, String)> _busy = {};
   final Set<String> _complete = {};
-  final Map<_Intent, Future<void>> _sending = {};
-  final Map<_Intent, _Recovery> _uncertain = {};
+
+  int get session => _authEpoch;
 
   bool isLoading(String postId) => _loadingByPostId[postId] ?? false;
   String? errorForPost(String postId) => _errorByPostId[postId];
@@ -73,7 +75,6 @@ class CommunityCommentsProvider extends ChangeNotifier {
   @override
   void dispose() {
     _authEpoch++;
-    _cancelWrites();
     _walletDebounce?.cancel();
     _walletProvider?.removeListener(_handleWalletMaybeChanged);
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
@@ -89,16 +90,17 @@ class CommunityCommentsProvider extends ChangeNotifier {
   }) async {
     if (postId.trim().isEmpty) return;
     if (!force && isLoading(postId)) return;
-    if (!force &&
-        hasLoadedComments(postId) &&
-        errorForPost(postId) == null &&
-        !_awaitingLiveRefresh.contains(postId)) {
+    if (!force && hasLoadedComments(postId) && errorForPost(postId) == null) {
       return;
     }
+    await _read(postId, page: page, limit: limit);
+  }
 
+  Future<bool> _read(String postId,
+      {int page = 1, int limit = 200, bool liveOnly = false}) async {
     if (kDebugMode) {
       debugPrint(
-          'CommunityCommentsProvider: load comments postId=$postId page=$page limit=$limit force=$force');
+          'CommunityCommentsProvider: load comments postId=$postId page=$page limit=$limit liveOnly=$liveOnly');
     }
 
     final requestEpoch = _captureAuthEpoch();
@@ -110,39 +112,29 @@ class CommunityCommentsProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      var snapshot = false;
       final comments = await _api.getComments(
         postId: postId,
         page: page,
         limit: limit,
-        // A snapshot can predate the visible thread or an uncertain write.
-        allowSnapshot: !_awaitingLiveRefresh.contains(postId) &&
-            !_commentsByPostId.containsKey(postId),
+        allowSnapshot: !liveOnly && !_liveThreads.contains(postId),
+        onSnapshot: () => snapshot = true,
       );
-      if (!current()) return;
+      if (!current()) return false;
       final complete = page == 1 && _countWithReplies(comments) < limit;
       if (complete) {
         _complete.add(postId);
       } else {
         _complete.remove(postId);
       }
-      for (final intent
-          in _uncertain.keys.where((i) => i.postId == postId).toList()) {
-        final check = _uncertain[intent]!;
-        final saved = check.saved(comments);
-        // A missing row on a partial page cannot settle the outcome.
-        if (!complete && (intent.action == 'delete' ? saved : !saved)) continue;
-        _uncertain.remove(intent);
-        check.result.complete(saved);
-      }
-      if (_uncertain.keys.any((i) => i.postId == postId)) {
-        _errorByPostId[postId] = 'Incomplete comment thread';
-      } else {
-        _awaitingLiveRefresh.remove(postId);
+      if (!snapshot && (liveOnly || comments.isNotEmpty)) {
+        _liveThreads.add(postId);
       }
       _commentsByPostId[postId] = comments;
+      return !snapshot;
     } catch (e) {
-      if (!current()) return;
-      _errorByPostId[postId] = e.toString();
+      if (current()) _errorByPostId[postId] = e.toString();
+      return false;
     } finally {
       if (current()) {
         _reads.remove(postId);
@@ -156,38 +148,26 @@ class CommunityCommentsProvider extends ChangeNotifier {
     required String postId,
     required String content,
     String? parentCommentId,
-    bool Function(Comment)? isAuthor,
-    bool waitForRecovery = false,
   }) async {
     final text = content.trim();
     if (postId.trim().isEmpty || text.isEmpty) return;
     final parent = parentCommentId?.trim() ?? '';
-    final before = _tree(commentsForPost(postId)).map((c) => c.id).toSet();
-    await _write(
-      (postId: postId, action: 'add', target: parent, text: text),
-      waitForRecovery: waitForRecovery,
-      saved: (rows) => _tree(rows).any((c) =>
-          !before.contains(c.id) &&
-          c.content.trim() == text &&
-          (c.parentCommentId ?? '') == parent &&
-          (isAuthor?.call(c) ?? true)),
-      send: () async {
-        final created = await _api.createComment(
-            postId: postId,
-            content: text,
-            parentCommentId: parent.isEmpty ? null : parent);
-        if (created.id.trim().isEmpty) {
-          throw const FormatException('Missing comment ID');
-        }
-        return (List<Comment> roots) {
-          if (_tree(roots).any((c) => c.id == created.id)) return roots;
-          return parent.isEmpty
-              ? [...roots, created]
-              : _change(roots, parent,
-                  (c) => c.copyWith(replies: [...c.replies, created]));
-        };
-      },
-    );
+    await _write(postId, '', () async {
+      final created = await _api.createComment(
+          postId: postId,
+          content: text,
+          parentCommentId: parent.isEmpty ? null : parent);
+      if (created.id.trim().isEmpty) {
+        throw const FormatException('Missing comment ID');
+      }
+      return (List<Comment> roots) {
+        if (_find(roots, created.id) != null) return roots;
+        return parent.isEmpty
+            ? [...roots, created]
+            : _change(roots, parent,
+                (c) => c.copyWith(replies: [...c.replies, created]));
+      };
+    });
   }
 
   Future<void> editComment({
@@ -199,25 +179,20 @@ class CommunityCommentsProvider extends ChangeNotifier {
     if (postId.trim().isEmpty || commentId.trim().isEmpty || text.isEmpty) {
       return;
     }
-    await _write(
-      (postId: postId, action: 'edit', target: commentId, text: text),
-      saved: (rows) =>
-          _tree(rows).any((c) => c.id == commentId && c.content.trim() == text),
-      send: () async {
-        final edited =
-            await _api.editComment(commentId: commentId, content: text);
-        if (edited.id != commentId) {
-          throw const FormatException('Unexpected comment ID');
-        }
-        return (List<Comment> roots) => _change(
-            roots,
-            commentId,
-            (c) => c.copyWith(
-                content: edited.content,
-                editedAt: edited.editedAt,
-                originalContent: edited.originalContent));
-      },
-    );
+    await _write(postId, commentId, () async {
+      final edited =
+          await _api.editComment(commentId: commentId, content: text);
+      if (edited.id != commentId) {
+        throw const FormatException('Unexpected comment ID');
+      }
+      return (List<Comment> roots) => _change(
+          roots,
+          commentId,
+          (c) => c.copyWith(
+              content: edited.content,
+              editedAt: edited.editedAt,
+              originalContent: edited.originalContent));
+    }, changed: (row) => row?.content.trim() == text);
   }
 
   Future<void> deleteComment({
@@ -225,88 +200,49 @@ class CommunityCommentsProvider extends ChangeNotifier {
     required String commentId,
   }) async {
     if (postId.trim().isEmpty || commentId.trim().isEmpty) return;
-    await _write(
-      (postId: postId, action: 'delete', target: commentId, text: ''),
-      saved: (rows) => !_tree(rows).any((c) => c.id == commentId),
-      send: () async {
-        await _api.deleteComment(commentId);
-        return (List<Comment> roots) => _change(roots, commentId, (_) => null);
-      },
-    );
+    await _write(postId, commentId, () async {
+      await _api.deleteComment(commentId);
+      return (List<Comment> roots) => _change(roots, commentId, (_) => null);
+    }, changed: (row) => row == null && hasLoadedComments(postId));
   }
 
-  Iterable<Comment> _tree(List<Comment> rows) sync* {
+  Comment? _find(List<Comment> rows, String id) {
     for (final row in rows) {
-      yield row;
-      yield* _tree(row.replies);
+      if (row.id == id) return row;
+      final child = _find(row.replies, id);
+      if (child != null) return child;
     }
+    return null;
   }
 
-  // While a reply is missing, another tap may retry the read, never the
-  // write. A complete negative read permits a later, deliberate new attempt.
+  // This lock lasts only for the current tap. Never retain a draft or queue
+  // a retry. Only edits and deletes have an existing ID we can check.
   Future<void> _write(
-    _Intent intent, {
-    required Future<_Apply> Function() send,
-    required bool Function(List<Comment>) saved,
-    bool waitForRecovery = false,
-  }) async {
-    final postId = intent.postId;
+      String postId, String target, Future<_Apply> Function() send,
+      {bool Function(Comment?)? changed}) async {
     final epoch = _captureAuthEpoch();
-    final running = _sending[intent];
-    final pending = _uncertain[intent];
-    if (pending != null) {
-      if (running != null && isLoading(postId)) return running;
-      return _check(intent, pending, epoch, false);
-    }
-    if (running != null) return running;
-    Future<void> perform() async {
+    final button = (epoch, postId, target);
+    if (!_busy.add(button)) throw const CommentWriteCancelled();
+    try {
       late final _Apply apply;
       try {
         apply = await send();
       } catch (error) {
-        if (epoch != _authEpoch ||
-            (error is BackendApiRequestException &&
-                error.statusCode > 0 &&
-                !const {408, 502, 504, 522, 524}.contains(error.statusCode))) {
-          rethrow;
-        }
-        final recovery = _uncertain[intent] = _Recovery(saved);
-        _awaitingLiveRefresh.add(postId);
-        return _check(intent, recovery, epoch, waitForRecovery);
+        if (epoch != _authEpoch) throw const CommentWriteCancelled();
+        if (!isUncertainCommentResponse(error)) rethrow;
+        final live = await _read(postId, liveOnly: true);
+        if (epoch != _authEpoch) throw const CommentWriteCancelled();
+        if (changed == null) throw const CommentSendUnconfirmed();
+        if (live && changed(_find(commentsForPost(postId), target))) return;
+        rethrow;
       }
-      if (epoch != _authEpoch) throw StateError('Account changed');
+      if (epoch != _authEpoch) throw const CommentWriteCancelled();
       _commentsByPostId[postId] = apply(commentsForPost(postId));
-      _awaitingLiveRefresh.add(postId);
-      unawaited(loadComments(postId, force: true));
-    }
-
-    _sending[intent] = perform();
-    try {
-      await _sending[intent];
+      _liveThreads.add(postId);
+      unawaited(_read(postId, liveOnly: true));
     } finally {
-      if (epoch == _authEpoch) _sending.remove(intent);
+      _busy.remove(button);
     }
-  }
-
-  Future<void> _check(
-      _Intent intent, _Recovery pending, int epoch, bool wait) async {
-    await loadComments(intent.postId, force: true);
-    // An open composer may wait for a later reopen. An edit dialog must
-    // release its Save button when the check fails.
-    if ((pending.result.isCompleted || wait) &&
-        await pending.result.future &&
-        epoch == _authEpoch) {
-      return;
-    }
-    throw StateError('Comment write not confirmed');
-  }
-
-  void _cancelWrites() {
-    _sending.clear();
-    for (final check in _uncertain.values) {
-      check.result.complete(false);
-    }
-    _uncertain.clear();
   }
 
   // Apply the confirmed write before the next read notifies listeners. The
@@ -368,10 +304,9 @@ class CommunityCommentsProvider extends ChangeNotifier {
     _authEpoch += 1;
     _heldAccountKey = AccountIdentity.accountKey;
     _complete.clear();
-    _cancelWrites();
     _commentsByPostId.clear();
     _reads.clear();
-    _awaitingLiveRefresh.clear();
+    _liveThreads.clear();
     _loadingByPostId.clear();
     _errorByPostId.clear();
     // Onboarding can start a session during build. Invalidate old requests

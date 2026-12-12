@@ -104,10 +104,29 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   final Set<String> _deleteDialogOpenCommentIds = <String>{};
   final Set<String> _deleteInFlightCommentIds = <String>{};
   PendingActionProvider? _pendingActions;
+  VoidCallback? _stopAccountListener;
+  ModalRoute<dynamic>? _commentDialog;
 
   @override
   void initState() {
     super.initState();
+    _stopAccountListener =
+        _readCommunityHub()?.listenForAccountReset((fromGuest) {
+      if (!fromGuest) {
+        _commentController.clear();
+        _replyToCommentId = null;
+        _replyToAuthorName = null;
+        final dialog = _commentDialog;
+        if (dialog != null && dialog.isCurrent) dialog.navigator?.pop();
+        setState(() {});
+      }
+      scheduleMicrotask(() {
+        final post = _post;
+        if (!mounted || post == null) return;
+        unawaited(
+            context.read<CommunityCommentsProvider>().loadComments(post.id));
+      });
+    });
     if (widget.post != null) {
       _post = widget.post;
       _loading = false;
@@ -295,6 +314,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   @override
   void dispose() {
+    _stopAccountListener?.call();
     _pendingActions?.removeListener(_onPendingActionsChanged);
     _commentController.dispose();
     _commentFocusNode.dispose();
@@ -504,6 +524,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   Future<void> _submitComment() async {
     if (_post == null) return;
+    final comments = context.read<CommunityCommentsProvider>();
+    final session = comments.session;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final text = _commentController.text.trim();
@@ -526,22 +548,20 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       onAuthJourneyStarted: () =>
           hub.rememberCommentDraftForAuth(postId, _commentController.text),
     );
-    if (!authenticated || !mounted) return;
-    final profile = context.read<ProfileProvider>();
+    if (!authenticated || !mounted || comments.session != session) return;
     final parentId = _replyToCommentId;
     if (_commentFocusNode.hasFocus) _commentFocusNode.unfocus();
 
     try {
-      await context.read<CommunityCommentsProvider>().addComment(
-            isAuthor: (c) => profile.isCurrentAccountActor(
-                accountId: c.authorUserId, wallet: c.authorWallet),
-            waitForRecovery: true,
-            postId: _post!.id,
-            content: text,
-            parentCommentId: parentId,
-          );
+      await comments.addComment(
+        postId: _post!.id,
+        content: text,
+        parentCommentId: parentId,
+      );
       // Sent: a draft kept for sign-in must not come back on a later visit.
-      if (!mounted || _post?.id != postId) return;
+      if (!mounted || comments.session != session || _post?.id != postId) {
+        return;
+      }
       if (_commentController.text.trim() == text &&
           parentId == _replyToCommentId) {
         _commentController.clear();
@@ -555,14 +575,18 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         SnackBar(content: Text(l10n.postDetailCommentAddedToast)),
       );
       setState(() {});
+    } on CommentWriteCancelled {
+      return;
     } catch (e) {
       if (kDebugMode) {
         debugPrint('PostDetailScreen: add comment failed: $e');
       }
-      if (!mounted) return;
-      // Backend can reject unauthenticated requests.
+      if (!mounted || comments.session != session) return;
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.postDetailAddCommentFailedToast)),
+        SnackBar(
+            content: Text(e is CommentSendUnconfirmed
+                ? l10n.postDetailCommentSendUnconfirmed
+                : l10n.postDetailAddCommentFailedToast)),
       );
     }
   }
@@ -2208,6 +2232,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                     }
 
                                     Future<void> promptEdit(Comment c) async {
+                                      final session = commentsProvider.session;
                                       final messenger = ScaffoldMessenger.of(
                                         context,
                                       );
@@ -2219,6 +2244,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                         context: context,
                                         barrierDismissible: !saving,
                                         builder: (dialogContext) {
+                                          _commentDialog =
+                                              ModalRoute.of(dialogContext);
                                           return StatefulBuilder(
                                             builder: (context, setDialogState) {
                                               return KubusAlertDialog(
@@ -2250,7 +2277,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                             final next =
                                                                 controller.text
                                                                     .trim();
-                                                            if (next.isEmpty) {
+                                                            if (next.isEmpty ||
+                                                                commentsProvider
+                                                                        .session !=
+                                                                    session) {
                                                               return;
                                                             }
                                                             setDialogState(
@@ -2264,7 +2294,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                                 commentId: c.id,
                                                                 content: next,
                                                               );
-                                                              if (!mounted) {
+                                                              if (!mounted ||
+                                                                  commentsProvider
+                                                                          .session !=
+                                                                      session) {
                                                                 return;
                                                               }
                                                               if (!dialogContext
@@ -2282,8 +2315,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                                   ),
                                                                 ),
                                                               );
+                                                            } on CommentWriteCancelled {
+                                                              return;
                                                             } catch (_) {
-                                                              if (!mounted) {
+                                                              if (!mounted ||
+                                                                  commentsProvider
+                                                                          .session !=
+                                                                      session) {
                                                                 return;
                                                               }
                                                               messenger
@@ -2298,8 +2336,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                                 ),
                                                               );
                                                             } finally {
-                                                              if (dialogContext
-                                                                  .mounted) {
+                                                              if (commentsProvider
+                                                                          .session ==
+                                                                      session &&
+                                                                  dialogContext
+                                                                      .mounted) {
                                                                 setDialogState(
                                                                   () => saving =
                                                                       false,
@@ -2316,6 +2357,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                           );
                                         },
                                       );
+                                      _commentDialog = null;
                                       controller.dispose();
                                     }
 
@@ -2333,10 +2375,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                         context,
                                       );
                                       _deleteDialogOpenCommentIds.add(c.id);
+                                      final session = commentsProvider.session;
                                       final confirmed =
                                           await showKubusDialog<bool>(
                                         context: context,
                                         builder: (dialogContext) {
+                                          _commentDialog =
+                                              ModalRoute.of(dialogContext);
                                           return KubusAlertDialog(
                                             size: KubusDialogSize.compact,
                                             title: Text(
@@ -2371,7 +2416,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                           c.id,
                                         );
                                       });
-                                      if (confirmed != true) return;
+                                      _commentDialog = null;
+                                      if (confirmed != true ||
+                                          !mounted ||
+                                          commentsProvider.session != session) {
+                                        return;
+                                      }
                                       if (_deleteInFlightCommentIds.contains(
                                         c.id,
                                       )) {
@@ -2383,6 +2433,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                           postId: post.id,
                                           commentId: c.id,
                                         );
+                                        if (!mounted ||
+                                            commentsProvider.session !=
+                                                session) {
+                                          return;
+                                        }
                                         ProfilePackageMutationTracker
                                             .postUpdated(
                                           post: post,
@@ -2394,8 +2449,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                 Text(l10n.commentDeletedToast),
                                           ),
                                         );
+                                      } on CommentWriteCancelled {
+                                        return;
                                       } catch (_) {
-                                        if (!mounted) return;
+                                        if (!mounted ||
+                                            commentsProvider.session !=
+                                                session) {
+                                          return;
+                                        }
                                         messenger.showKubusSnackBar(
                                           SnackBar(
                                             content: Text(
@@ -2501,7 +2562,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                       return widgets;
                                     }
 
-                                    if (loading && comments.isEmpty) {
+                                    if (comments.isEmpty &&
+                                        (loading ||
+                                            (error == null &&
+                                                !commentsProvider
+                                                    .hasLoadedComments(
+                                                        post.id)))) {
                                       return const Padding(
                                         padding:
                                             EdgeInsets.symmetric(vertical: 24),
