@@ -24,6 +24,7 @@ class _InteractionButton extends StatefulWidget {
     this.toggled,
     this.color,
     this.focusReturnKey,
+    this.square = false,
   });
 
   final IconData icon;
@@ -36,6 +37,10 @@ class _InteractionButton extends StatefulWidget {
   // Identifies a control a sign-in journey must hand focus back to; see
   // PendingActionProvider.rememberFocusReturn.
   final String? focusReturnKey;
+
+  /// The flat Feed's square ink and focus ring (contract 12); the classic
+  /// card keeps its rounded ones.
+  final bool square;
 
   @override
   State<_InteractionButton> createState() => _InteractionButtonState();
@@ -106,6 +111,9 @@ class _InteractionButtonState extends State<_InteractionButton> {
     final semanticLabel = widget.semanticLabel;
     final toggled = widget.toggled;
     final icon = widget.icon;
+    final radius = widget.square
+        ? BorderRadius.zero
+        : BorderRadius.circular(KubusRadius.surface);
     final roles = KubusColorRoles.of(context);
     final finalColor = widget.color ??
         (widget.isActive ? widget.accentColor : roles.foregroundMuted);
@@ -123,12 +131,12 @@ class _InteractionButtonState extends State<_InteractionButton> {
         child: Tooltip(
           message: semanticLabel,
           child: KubusFocusRing(
-            borderRadius: BorderRadius.circular(KubusRadius.surface),
+            borderRadius: radius,
             enabled: onTap != null,
             child: InkWell(
               focusNode: _focusNode,
               onTap: onTap,
-              borderRadius: BorderRadius.circular(KubusRadius.surface),
+              borderRadius: radius,
               focusColor: roles.focus.withValues(alpha: 0.16),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48, minWidth: 48),

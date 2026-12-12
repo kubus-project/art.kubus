@@ -32,6 +32,23 @@ class InlineLoading extends StatelessWidget {
     this.expand = false,
   });
 
+  /// The family's flat loading tiles: a fixed square with no radius (contract
+  /// 12), for the surfaces where nothing else is rounded (the phone Feed).
+  const InlineLoading.square({
+    super.key,
+    double size = 20,
+    this.tileSize = 3,
+    this.progress,
+    this.color,
+  })  : width = size,
+        height = size,
+        highlight = null,
+        duration = const Duration(milliseconds: 700),
+        animate = true,
+        shape = BoxShape.rectangle,
+        borderRadius = BorderRadius.zero,
+        expand = false;
+
   @override
   Widget build(BuildContext context) {
     // When the caller supplies both dimensions the incoming constraints are

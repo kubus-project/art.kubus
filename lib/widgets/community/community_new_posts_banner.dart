@@ -29,6 +29,9 @@ class CommunityNewPostsBanner extends StatelessWidget {
         color: roles.foreground,
         child: InkWell(
           onTap: onTap,
+          // On the ink fill the ground shows focus; the theme's focus tint
+          // would disappear.
+          focusColor: roles.ground.withValues(alpha: 0.24),
           splashColor: roles.ground.withValues(alpha: 0.2),
           highlightColor: roles.ground.withValues(alpha: 0.1),
           child: ConstrainedBox(
@@ -43,6 +46,7 @@ class CommunityNewPostsBanner extends StatelessWidget {
                 child: Text(
                   label,
                   style: KubusTypography.content(
+                    fontSize: 15,
                     color: roles.ground,
                     fontWeight: FontWeight.w700,
                   ),

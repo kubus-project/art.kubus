@@ -655,7 +655,6 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   }
 
   Widget _buildAppBar() {
-    final themeProvider = Provider.of<ThemeProvider>(context);
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final iconColor = scheme.onSurface;
@@ -752,9 +751,9 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                       totalUnread > 0
                           ? Icons.chat_bubble
                           : Icons.chat_bubble_outline,
-                      color: totalUnread > 0
-                          ? themeProvider.accentColor
-                          : iconColor,
+                      // Ink, as the bell: the mark alone says unread, in the
+                      // active role (contract 4.1).
+                      color: iconColor,
                       size: 24,
                     ),
                   ),
@@ -964,27 +963,31 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             child: Column(
               children: [
                 Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: _feedHorizontalInset,
-                    vertical: KubusSpacing.lg,
+                  padding: EdgeInsets.fromLTRB(
+                    _feedHorizontalInset,
+                    KubusSpacing.lg,
+                    _feedHorizontalInset,
+                    0,
                   ),
                   child: _buildContributionCard(),
                 ),
+                // The state stands right under the entry, not in the middle of
+                // a tall empty slot: it is the one message on the screen, and
+                // on a small phone a slot pushed it under the navigation.
                 Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: _feedColumnExtraInset,
+                  padding: EdgeInsets.fromLTRB(
+                    _feedColumnExtraInset,
+                    KubusSpacing.md,
+                    _feedColumnExtraInset,
+                    0,
                   ),
-                  child: SizedBox(
-                    height: MediaQuery.of(context).size.height * 0.6,
-                    width: double.infinity,
-                    child: EmptyStateCard(
-                      flat: true,
-                      icon: emptyIcon,
-                      title: hasQuery ? l10n.commonNoResultsFound : emptyTitle,
-                      description: hasQuery
-                          ? l10n.communitySearchEmptyNoResults
-                          : emptySubtitle,
-                    ),
+                  child: EmptyStateCard(
+                    flat: true,
+                    icon: emptyIcon,
+                    title: hasQuery ? l10n.commonNoResultsFound : emptyTitle,
+                    description: hasQuery
+                        ? l10n.communitySearchEmptyNoResults
+                        : emptySubtitle,
                   ),
                 ),
               ],
@@ -1084,6 +1087,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
               ),
             if (hasGroups)
               CommunityGroupSections(
+                flat: true,
                 joinedGroups: joinedGroups,
                 discoverableGroups: discoverableGroups,
                 cardBuilder: (group) => _buildGroupCard(group),
@@ -1091,15 +1095,11 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             if (hub.groupsLoading && hasGroups)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.lg),
-                child: InlineLoading(
-                  expand: false,
-                  shape: BoxShape.circle,
-                  progress: null,
-                  tileSize: 3.5,
-                  color: Provider.of<ThemeProvider>(
-                    context,
-                    listen: false,
-                  ).accentColor,
+                child: Center(
+                  child: InlineLoading.square(
+                    key: const ValueKey<String>('group_paging_loading'),
+                    color: KubusColorRoles.of(context).active,
+                  ),
                 ),
               ),
             if (!hub.groupsLoading && hasGroups && !hub.hasMoreGroups)

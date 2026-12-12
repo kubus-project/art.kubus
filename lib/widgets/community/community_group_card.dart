@@ -203,8 +203,7 @@ class CommunityGroupCard extends StatelessWidget {
                   children: [
                     Text(
                       group.name,
-                      style: KubusTypography.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                      style: KubusTextStyles.flatListHead.copyWith(
                         color: roles.foreground,
                       ),
                     ),

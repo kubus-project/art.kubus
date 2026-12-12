@@ -73,7 +73,7 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
     final roles = KubusColorRoles.of(context);
     return KubusTypography.content(
       fontSize: 17,
-      fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+      fontWeight: active ? FontWeight.w800 : FontWeight.w600,
       height: 1.2,
       color: active ? roles.ground : roles.foregroundMuted,
     );
@@ -211,7 +211,7 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
                   widget.composerLabel,
                   style: KubusTypography.content(
                     fontSize: 15,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                     height: 1.25,
                     color: roles.foregroundMuted,
                   ),

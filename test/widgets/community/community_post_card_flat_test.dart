@@ -6,11 +6,15 @@ import 'package:art_kubus/providers/community_subject_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
+import 'package:art_kubus/widgets/common/kubus_focus_ring.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/community_video_autoplay.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
+import 'package:art_kubus/widgets/inline_loading.dart';
+import 'package:art_kubus/widgets/profile_identity_summary.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -170,7 +174,55 @@ void _expectFiveActions(WidgetTester tester) {
   }
 }
 
-/// Contract 7.6: squares have no radius, avatars included. The avatar draws
+/// Contract 4.2: no text below 15 px. Every paragraph under [scope], icons and
+/// avatar initials aside, has a size of 15 or more as it is drawn.
+void _expectTextAtLeast15(WidgetTester tester, Finder scope) {
+  var checked = 0;
+  for (final element in find
+      .descendant(of: scope, matching: find.byType(RichText))
+      .evaluate()) {
+    if (element.findAncestorWidgetOfExactType<Icon>() != null ||
+        element.findAncestorWidgetOfExactType<AvatarWidget>() != null) {
+      continue;
+    }
+    final text = (element.renderObject! as RenderParagraph).text;
+    expect(text.style?.fontSize, greaterThanOrEqualTo(15),
+        reason: '"${text.toPlainText()}"');
+    checked++;
+  }
+  expect(checked, greaterThan(0));
+}
+
+/// Contract 12: nothing under [scope] has a rounded corner, a circle or (for
+/// 3.5) a border.
+void _expectNoRadiusOrBorder(WidgetTester tester, Finder scope) {
+  Finder within(Type type) =>
+      find.descendant(of: scope, matching: find.byType(type));
+  for (final clip in tester.widgetList<ClipRRect>(within(ClipRRect))) {
+    expect(clip.borderRadius, BorderRadius.zero);
+  }
+  expect(within(ClipOval), findsNothing);
+  for (final box in tester.widgetList<DecoratedBox>(within(DecoratedBox))) {
+    final decoration = box.decoration;
+    if (decoration is! BoxDecoration) continue;
+    expect(decoration.shape, BoxShape.rectangle);
+    expect(decoration.borderRadius ?? BorderRadius.zero, BorderRadius.zero,
+        reason: '$decoration');
+    expect(decoration.border, isNull, reason: '$decoration');
+  }
+  for (final ink in tester.widgetList<InkWell>(within(InkWell))) {
+    expect(ink.borderRadius ?? BorderRadius.zero, BorderRadius.zero);
+  }
+  for (final material in tester.widgetList<Material>(within(Material))) {
+    final shape = material.shape;
+    expect(shape, isNot(isA<CircleBorder>()));
+    if (shape is RoundedRectangleBorder) {
+      expect(shape.borderRadius, BorderRadius.zero, reason: '$material');
+    }
+  }
+}
+
+/// Contract 12: squares have no radius, avatars included. The avatar draws
 /// its corner from [AvatarWidget.cornerRadiusFactor]; nothing inside it may
 /// round a corner either.
 void expectSquareAvatar(WidgetTester tester, Finder avatar) {
@@ -228,6 +280,20 @@ void main() {
       await _pump(tester, _post(content: _longText));
       final l10n = AppLocalizations.of(tester.element(_card))!;
       expect(find.text(l10n.communityPostShowMore), findsOneWidget);
+      // "Show more" is a control of its own: a square link in the active
+      // colour at 15 px with a 48 px target.
+      final more = find.widgetWithText(TextButton, l10n.communityPostShowMore);
+      expect(tester.getSize(more).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(more).width, greaterThanOrEqualTo(48));
+      final moreStyle = tester.widget<TextButton>(more).style!;
+      expect(moreStyle.foregroundColor!.resolve(<WidgetState>{}),
+          KubusColorRoles.light.active);
+      expect(moreStyle.shape!.resolve(<WidgetState>{}),
+          const RoundedRectangleBorder());
+      final moreText =
+          tester.widget<Text>(find.text(l10n.communityPostShowMore));
+      expect(moreText.style!.fontSize, 15);
+      expect(moreText.style!.color, KubusColorRoles.light.active);
       await tester.tap(find.text(l10n.communityPostShowMore));
       await tester.pump();
       expect(find.text(l10n.communityPostShowLess), findsOneWidget);
@@ -295,6 +361,41 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('every control of the row and the post menu are square',
+        (tester) async {
+      await _pump(tester, _post());
+      for (final icon in <IconData>[
+        Icons.favorite_border,
+        Icons.comment_outlined,
+        Icons.repeat,
+        Icons.share_outlined,
+        Icons.bookmark_border,
+      ]) {
+        final glyph = find.descendant(of: _card, matching: find.byIcon(icon));
+        expect(
+            tester
+                .widget<InkWell>(find
+                    .ancestor(of: glyph, matching: find.byType(InkWell))
+                    .first)
+                .borderRadius,
+            BorderRadius.zero,
+            reason: '$icon');
+        expect(
+            tester
+                .widget<KubusFocusRing>(find
+                    .ancestor(of: glyph, matching: find.byType(KubusFocusRing))
+                    .first)
+                .borderRadius,
+            BorderRadius.zero,
+            reason: '$icon');
+      }
+      final menu = tester.widget<IconButton>(
+          find.widgetWithIcon(IconButton, Icons.more_horiz));
+      expect(menu.style?.shape?.resolve(<WidgetState>{}),
+          const RoundedRectangleBorder());
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
         'at 320 px a share that does not fit starts the next line at the '
         'left, not alone in the middle', (tester) async {
@@ -338,6 +439,24 @@ void main() {
         ]),
       );
       expect(find.text('1 / 3'), findsOneWidget);
+      // The position tag, the marks and the hidden arrows are square, and the
+      // tag reads at the Feed's smallest size.
+      final carousel = find.byType(CommunityPostMediaCarousel);
+      _expectNoRadiusOrBorder(tester, carousel);
+      _expectTextAtLeast15(tester, carousel);
+      // A picture that is still loading shows square tiles in the active role.
+      final image = tester.widget<Image>(
+          find.descendant(of: carousel, matching: find.byType(Image)).first);
+      final waiting = image.loadingBuilder!(
+        tester.element(carousel),
+        const SizedBox(),
+        const ImageChunkEvent(cumulativeBytesLoaded: 1, expectedTotalBytes: 4),
+      );
+      final tiles = (waiting as Center).child! as InlineLoading;
+      expect(tiles.borderRadius, BorderRadius.zero);
+      expect(tiles.shape, isNot(BoxShape.circle));
+      expect(tiles.color, KubusColorRoles.light.active);
+      expect(tiles.progress, 0.25);
       await tester.drag(find.byType(PageView), const Offset(-300, 0));
       await tester.pumpAndSettle();
       expect(find.text('2 / 3'), findsOneWidget);
@@ -382,6 +501,11 @@ void main() {
       final original = _post(
         id: 'orig-1',
         content: 'The first mural of the season.',
+        media: const [
+          'https://example.test/uploads/a.jpg',
+          'https://example.test/uploads/b.jpg',
+          'https://example.test/uploads/c.jpg',
+        ],
       );
       final calls = await _pump(
         tester,
@@ -395,6 +519,31 @@ void main() {
       expect(find.text('Look at this one'), findsOneWidget);
       expect(find.text('The first mural of the season.'), findsOneWidget);
       _expectFiveActions(tester);
+      // The quote is flat too: no rule, box or radius, a square avatar, every
+      // line at 15 px or more, set apart by its indent.
+      final quote = find.byKey(const ValueKey<String>('flat_quote_orig-1'));
+      expect(quote, findsOneWidget);
+      _expectNoRadiusOrBorder(tester, quote);
+      _expectTextAtLeast15(tester, quote);
+      expectSquareAvatar(
+          tester,
+          find.descendant(
+              of: quote, matching: find.byType(KubusIdentityAvatar)));
+      expect(
+          tester.getTopLeft(find.text('The first mural of the season.')).dx -
+              tester.getTopLeft(find.text('Look at this one')).dx,
+          21);
+      expect(
+          find.descendant(of: quote, matching: find.text('+2')), findsOneWidget,
+          reason: 'the quoted preview says how many more pictures there are');
+      // Its author is a 48 px target and opens the profile.
+      final author = find.descendant(
+          of: quote, matching: find.byType(ProfileIdentitySummary));
+      expect(tester.getSize(author).height, greaterThanOrEqualTo(48));
+      await tester
+          .tap(find.descendant(of: author, matching: find.text('Ana Kos')));
+      await tester.pump();
+      expect(calls.log, contains('profile:Ana Kos'));
       await tester.tap(find.text('The first mural of the season.'));
       await tester.pump();
       expect(calls.log, contains('detail:orig-1'));
@@ -543,7 +692,27 @@ void main() {
       await tester.tap(find.byTooltip(
           MaterialLocalizations.of(tester.element(_card)).showMenuTooltip));
       await tester.pump();
-      // The counts that open lists: who liked, who reposted.
+      // The counts that open lists: who liked, who reposted. Each is a target
+      // of its own (contract 4.3), beside its toggle and not over it.
+      for (final (count, icon) in <(String, IconData)>[
+        ('12', Icons.favorite_border),
+        ('2', Icons.repeat),
+      ]) {
+        final target =
+            find.ancestor(of: find.text(count), matching: find.byType(InkWell));
+        expect(target, findsOneWidget);
+        final rect = tester.getRect(target);
+        expect(rect.width, greaterThanOrEqualTo(44), reason: count);
+        expect(rect.height, greaterThanOrEqualTo(48), reason: count);
+        final toggle = tester.getRect(find
+            .ancestor(
+                of: find.descendant(of: _card, matching: find.byIcon(icon)),
+                matching: find.byType(InkWell))
+            .first);
+        expect(rect.left, greaterThanOrEqualTo(toggle.right - 0.01));
+        // The digits stay beside their icon, at the start of the target.
+        expect(tester.getTopLeft(find.text(count)).dx, closeTo(rect.left, 0.5));
+      }
       await tester.tap(find.text('12'));
       await tester.pump();
       await tester.tap(find.text('2'));
@@ -859,6 +1028,10 @@ void main() {
             .whereType<String>()
             .toList();
         for (final known in <String>[
+          'Art',
+          'Umetnost',
+          'AR artwork',
+          'AR umetnina',
           'Artwork',
           'Umetnina',
           'New work',
@@ -886,18 +1059,18 @@ void main() {
           'the post kind is a localised noun in sentence case; an unknown '
           'kind shows nothing', (tester) async {
         // Plain words, the same meaning in both languages: no "drop" jargon.
-        // The same noun as the composer's picker ("Share artwork" /
-        // "Deli umetnino"), which sets this kind too.
+        // Named like the Art section where these posts show, since the kind
+        // covers an artwork, an exhibition and a collection.
         await _pump(tester, _post(category: 'art_drop'));
-        expect(categoryLine(tester), 'Artwork');
+        expect(categoryLine(tester), 'Art');
         await _pump(tester, _post(category: 'art_drop'),
             locale: const Locale('sl'));
-        expect(categoryLine(tester), 'Umetnina');
+        expect(categoryLine(tester), 'Umetnost');
         await _pump(tester, _post(category: 'ar_drop'));
-        expect(categoryLine(tester), 'In AR');
+        expect(categoryLine(tester), 'AR artwork');
         await _pump(tester, _post(category: 'ar_drop'),
             locale: const Locale('sl'));
-        expect(categoryLine(tester), 'V AR');
+        expect(categoryLine(tester), 'AR umetnina');
         await _pump(tester, _post(category: 'art_review'),
             locale: const Locale('sl'));
         expect(categoryLine(tester), 'Ocena umetnine');
@@ -912,6 +1085,18 @@ void main() {
         expect(categoryLine(tester), isNull,
             reason: 'an id the app does not know is not shown');
         expect(tester.takeException(), isNull);
+      });
+
+      test('the composer names everything the Art kind covers', () {
+        final en = lookupAppLocalizations(const Locale('en'));
+        final sl = lookupAppLocalizations(const Locale('sl'));
+        expect(en.communityComposerCategoryArtDropDescription,
+            'Share an artwork, exhibition or collection');
+        expect(sl.communityComposerCategoryArtDropDescription,
+            'Deli umetnino, razstavo ali zbirko');
+        // The kind and the section are one word.
+        expect(en.communityPostCategoryArtDrop, en.communityArtTab);
+        expect(sl.communityPostCategoryArtDrop, sl.communityArtTab);
       });
 
       testWidgets('share is a 48 px button of its own, with no count',

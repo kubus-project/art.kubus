@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../community/community_post_media.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../inline_loading.dart';
 import 'community_post_video_slide.dart';
@@ -125,7 +126,9 @@ class CommunityPostMediaCarousel extends StatefulWidget {
   final bool compact;
   final double stageAspectRatio;
 
-  /// Draws the stage without rounded corners (the flat phone Feed).
+  /// The flat phone Feed's look (contract 4.2 and 12): the stage, the position
+  /// tag, the position marks, the arrows and the loading tiles have no radius,
+  /// and the tag reads at 15 px.
   final bool squareCorners;
 
   /// Poster probes started since the last reset. Tests read it to prove that a
@@ -336,13 +339,14 @@ class _CommunityPostMediaCarouselState
 
   Widget _buildCompact(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final extra = widget.mediaUrls.length - 1;
     final first = widget.mediaUrls.first;
     return AspectRatio(
       aspectRatio: kCommunityMediaCompactAspect,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(KubusRadius.md),
+        borderRadius: widget.squareCorners
+            ? BorderRadius.zero
+            : BorderRadius.circular(KubusRadius.md),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onOpenMedia,
@@ -363,23 +367,9 @@ class _CommunityPostMediaCarouselState
                   bottom: KubusSpacing.sm,
                   child: Semantics(
                     label: l10n.communityMediaCarouselPosition(1, extra + 1),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: KubusSpacing.sm,
-                        vertical: KubusSpacing.xxs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.surface.withValues(alpha: 0.9),
-                        borderRadius: BorderRadius.circular(KubusRadius.pill),
-                      ),
-                      child: Text(
-                        '+$extra',
-                        style: KubusTypography.inter(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
-                        ),
-                      ),
+                    child: _CountTag(
+                      text: '+$extra',
+                      square: widget.squareCorners,
                     ),
                   ),
                 ),
@@ -497,23 +487,9 @@ class _CommunityPostMediaCarouselState
                 top: KubusSpacing.sm,
                 right: KubusSpacing.sm,
                 child: IgnorePointer(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: KubusSpacing.sm,
-                      vertical: KubusSpacing.xxs,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.surface.withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(KubusRadius.pill),
-                    ),
-                    child: Text(
-                      '${_index + 1} / $count',
-                      style: KubusTypography.inter(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurface,
-                      ),
-                    ),
+                  child: _CountTag(
+                    text: '${_index + 1} / $count',
+                    square: widget.squareCorners,
                   ),
                 ),
               ),
@@ -526,6 +502,7 @@ class _CommunityPostMediaCarouselState
                   visible: _hovering && _index > 0,
                   icon: Icons.chevron_left,
                   tooltip: l10n.communityMediaPrevious,
+                  square: widget.squareCorners,
                   onPressed: () => _goTo(_index - 1),
                 ),
               ),
@@ -538,6 +515,7 @@ class _CommunityPostMediaCarouselState
                   visible: _hovering && _index < count - 1,
                   icon: Icons.chevron_right,
                   tooltip: l10n.communityMediaNext,
+                  square: widget.squareCorners,
                   onPressed: () => _goTo(_index + 1),
                 ),
               ),
@@ -575,7 +553,9 @@ class _CommunityPostMediaCarouselState
                   color: i == _index
                       ? scheme.onSurface
                       : scheme.onSurface.withValues(alpha: 0.25),
-                  borderRadius: BorderRadius.circular(KubusRadius.pill),
+                  borderRadius: widget.squareCorners
+                      ? null
+                      : BorderRadius.circular(KubusRadius.pill),
                 ),
               ),
           ],
@@ -602,7 +582,12 @@ class _CommunityPostMediaCarouselState
             _learnVideoAspect(url, aspect, _VideoAspectSource.player),
       );
     }
-    return _CommunityMediaImageSlide(url: url, fit: fit, onTap: onTap);
+    return _CommunityMediaImageSlide(
+      url: url,
+      fit: fit,
+      onTap: onTap,
+      square: widget.squareCorners,
+    );
   }
 }
 
@@ -611,11 +596,15 @@ class _CommunityMediaImageSlide extends StatelessWidget {
     required this.url,
     required this.fit,
     this.onTap,
+    this.square = false,
   });
 
   final String url;
   final BoxFit fit;
   final VoidCallback? onTap;
+
+  /// Square loading tiles in the active colour (the flat Feed).
+  final bool square;
 
   @override
   Widget build(BuildContext context) {
@@ -648,23 +637,70 @@ class _CommunityMediaImageSlide extends StatelessWidget {
                 gaplessPlayback: true,
                 loadingBuilder: (context, child, progress) {
                   if (progress == null) return child;
+                  final loaded = progress.expectedTotalBytes != null
+                      ? progress.cumulativeBytesLoaded /
+                          progress.expectedTotalBytes!
+                      : null;
                   return Center(
-                    child: SizedBox(
-                      width: 36,
-                      height: 36,
-                      child: InlineLoading(
-                        expand: true,
-                        shape: BoxShape.circle,
-                        tileSize: 4,
-                        progress: progress.expectedTotalBytes != null
-                            ? progress.cumulativeBytesLoaded /
-                                progress.expectedTotalBytes!
-                            : null,
-                      ),
-                    ),
+                    child: square
+                        ? InlineLoading.square(
+                            size: 36,
+                            tileSize: 4,
+                            progress: loaded,
+                            color: KubusColorRoles.of(context).active,
+                          )
+                        : SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: InlineLoading(
+                              expand: true,
+                              shape: BoxShape.circle,
+                              tileSize: 4,
+                              progress: loaded,
+                            ),
+                          ),
                   );
                 },
                 errorBuilder: (context, error, stackTrace) => unavailable,
+              ),
+      ),
+    );
+  }
+}
+
+/// "1 / 3" over the stage, "+2" over a quoted preview. On the flat Feed it is
+/// a square tag with its text at 15 px.
+class _CountTag extends StatelessWidget {
+  const _CountTag({required this.text, required this.square});
+
+  final String text;
+  final bool square;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: KubusSpacing.sm,
+        vertical: KubusSpacing.xxs,
+      ),
+      decoration: BoxDecoration(
+        color: scheme.surface.withValues(alpha: 0.9),
+        borderRadius: square ? null : BorderRadius.circular(KubusRadius.pill),
+      ),
+      child: Text(
+        text,
+        style: square
+            ? KubusTypography.content(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                height: 1.25,
+                color: scheme.onSurface,
+              )
+            : KubusTypography.inter(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
               ),
       ),
     );
@@ -677,12 +713,14 @@ class _ArrowButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onPressed,
+    this.square = false,
   });
 
   final bool visible;
   final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
+  final bool square;
 
   @override
   Widget build(BuildContext context) {
@@ -695,11 +733,17 @@ class _ArrowButton extends StatelessWidget {
           ignoring: !visible,
           child: Material(
             color: scheme.surface.withValues(alpha: 0.9),
-            shape: const CircleBorder(),
+            shape:
+                square ? const RoundedRectangleBorder() : const CircleBorder(),
             clipBehavior: Clip.antiAlias,
             child: IconButton(
               tooltip: tooltip,
               onPressed: onPressed,
+              style: square
+                  ? const ButtonStyle(
+                      shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
+                    )
+                  : null,
               icon: Icon(icon, color: scheme.onSurface),
             ),
           ),

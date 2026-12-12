@@ -298,6 +298,25 @@ void main() {
       });
     }
 
+    testWidgets(
+        'weights are on the scale: 600 for a section at rest, 800 for the '
+        'selected one, 400 for the composer line', (tester) async {
+      await _pump(tester, width: 390);
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(CommunityFeedHeader)))!;
+      FontWeight? weightOf(String text) =>
+          tester.widget<Text>(find.text(text)).style!.fontWeight;
+      expect(weightOf(l10n.communityForYouTab), FontWeight.w800);
+      for (final atRest in <String>[
+        l10n.communityFollowingTab,
+        l10n.communityGroupsTab,
+        l10n.communityArtTab,
+      ]) {
+        expect(weightOf(atRest), FontWeight.w600, reason: atRest);
+      }
+      expect(weightOf(l10n.communityFeedComposerEntry), FontWeight.w400);
+    });
+
     testWidgets('a section tap reports its index', (tester) async {
       final taps = await _pump(tester, width: 390);
       await tester.tap(find.text('Groups'));

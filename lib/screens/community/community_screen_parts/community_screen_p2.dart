@@ -4,7 +4,7 @@ part of '../community_screen.dart';
 // private state access is intact. setState is routed through
 // the State's _applyState shim.
 
-/// Controls are square (contract 7.6): an icon button's hover, focus and press
+/// Controls are square (contract 12): an icon button's hover, focus and press
 /// ink is a square, not Material's circle.
 const WidgetStatePropertyAll<OutlinedBorder> _squareButtonShape =
     WidgetStatePropertyAll<OutlinedBorder>(RoundedRectangleBorder());
@@ -37,7 +37,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
               children: [
                 Text(
                   l10n.communityGroupsDirectoryTitle,
-                  style: KubusTextStyles.sectionTitle.copyWith(
+                  style: KubusTextStyles.flatListHead.copyWith(
                     color: roles.foreground,
                   ),
                 ),
@@ -120,8 +120,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
               ),
             ),
           ),
-          // A square control with a 48 px target (contract 7.6), its label
-          // at 15 px.
+          // A square control (contract 12) with a 48 px target (contract
+          // 4.3), its label at 15 px.
           TextButton(
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 48),
@@ -258,11 +258,12 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
               fetchMissingAvatar: false,
               // Avatars are squares (contract 12).
               cornerRadiusFactor: 0,
+              minTapHeight: 48,
               onTap: () =>
                   openProfileIdentity(context, post.authorIdentityData),
               titleStyle: KubusTypography.content(
                 fontSize: 15,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 color: roles.foreground,
               ),
               subtitleStyle: muted,
@@ -556,6 +557,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
               fetchMissingAvatar: false,
               // Avatars are squares (contract 12).
               cornerRadiusFactor: 0,
+              minTapHeight: 48,
               onTap: () => openProfileIdentity(
                 context,
                 comment.authorIdentityData,
@@ -677,9 +679,16 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
             // Space, not a rule, sets the comments apart from the post.
             const SizedBox(height: KubusSpacing.sm),
             if (loading && comments.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: KubusSpacing.md),
-                child: Center(child: InlineLoading(width: 40, height: 40)),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: KubusSpacing.md),
+                child: Center(
+                  child: InlineLoading.square(
+                    key: const ValueKey<String>('inline_comments_loading'),
+                    size: 40,
+                    tileSize: 6,
+                    color: roles.active,
+                  ),
+                ),
               )
             else if (error != null && comments.isEmpty)
               Padding(

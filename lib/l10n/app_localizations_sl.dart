@@ -804,10 +804,10 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get communityPostCategoryArtDrop => 'Umetnina';
+  String get communityPostCategoryArtDrop => 'Umetnost';
 
   @override
-  String get communityPostCategoryArDrop => 'V AR';
+  String get communityPostCategoryArDrop => 'AR umetnina';
 
   @override
   String get communityPostCategoryAnnouncement => 'Obvestilo';
@@ -10761,7 +10761,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get communityComposerCategoryArtDropDescription =>
-      'Deli umetnino s skupnostjo';
+      'Deli umetnino, razstavo ali zbirko';
 
   @override
   String get communityComposerCategoryArtReviewLabel => 'Ocena umetnine';

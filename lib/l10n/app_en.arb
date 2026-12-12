@@ -421,13 +421,13 @@
       "place": {}
     }
   },
-  "communityPostCategoryArtDrop": "Artwork",
+  "communityPostCategoryArtDrop": "Art",
   "@communityPostCategoryArtDrop": {
-    "description": "The kind of a post that shares an artwork (category art_drop), shown above the post. The app sets this kind from three places: the composer's category picker ('Share artwork', communityComposerCategoryArtDropLabel), an artwork's share action, and the Art section's add button. Use the same noun as the composer's picker, so the picker and the post name the kind alike. Plain words, no 'drop' jargon."
+    "description": "The kind of a post that shares an artwork, an exhibition or a collection (category art_drop), shown above the post. The app sets this kind from three places: the composer's category picker ('Share artwork', communityComposerCategoryArtDropLabel), an artwork's share action, and the Art section's add button. It is named like the Art section where these posts show (communityArtTab), so one word covers all three. Plain words, no 'drop' jargon."
   },
-  "communityPostCategoryArDrop": "In AR",
+  "communityPostCategoryArDrop": "AR artwork",
   "@communityPostCategoryArDrop": {
-    "description": "The kind of a post that places an artwork in AR (category ar_drop), shown above the post. Keep 'AR' as is; no 'drop' jargon."
+    "description": "The kind of a post that places an artwork in AR (category ar_drop), shown above the post. A noun, like the other kinds. Keep 'AR' as is; no 'drop' jargon."
   },
   "communityPostCategoryAnnouncement": "Announcement",
   "@communityPostCategoryAnnouncement": {
@@ -4447,9 +4447,9 @@
   "communityComposerCategoryPostLabel": "Post",
   "communityComposerCategoryPostDescription": "Share an update with the art community",
   "communityComposerCategoryArtDropLabel": "Share artwork",
-  "communityComposerCategoryArtDropDescription": "Share an artwork with the community",
+  "communityComposerCategoryArtDropDescription": "Share an artwork, exhibition or collection",
   "@communityComposerCategoryArtDropDescription": {
-    "description": "Description of the composer's 'Share artwork' category (art_drop). The post then shows the kind communityPostCategoryArtDrop ('Artwork'), so this names an artwork only: exhibitions are announced through the Event category."
+    "description": "Description of the composer's 'Share artwork' category (art_drop). It names everything the kind covers: an artwork, an exhibition or a collection. The post then shows the kind communityPostCategoryArtDrop, named like the Art section (communityArtTab). Sharing an exhibition that exists belongs here; announcing a dated visit is the Event category. No 'drop' jargon."
   },
   "communityComposerCategoryArtReviewLabel": "Art review",
   "communityComposerCategoryArtReviewDescription": "Share a review, context, or critique",
