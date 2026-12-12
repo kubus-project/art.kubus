@@ -31,6 +31,31 @@ class KubusProductPalette {
   static const Color mediaPlaceholderLight = Color(0xFF9AA69E);
   static const Color mediaPlaceholderDark = Color(0xFF4F5A55);
 
+  // --- Family design v5, read through `KubusFamilyColors` ---
+
+  /// The second photo tone, for neighbouring pictures and the lit side of a
+  /// photo cube.
+  static const Color mediaPlaceholderAltLight = Color(0xFFB9C2BB);
+  static const Color mediaPlaceholderAltDark = Color(0xFF66726C);
+
+  /// The quiet ground of a card that groups a record (a draft, a linked work).
+  static const Color panelLight = Color(0xFFECEEE9);
+  static const Color panelDark = Color(0xFF1A2225);
+
+  /// An island icon that is not the current place.
+  static const Color islandRestLight = Color(0xFF9AA3A6);
+  static const Color islandRestDark = Color(0xFF5C676B);
+
+  /// The other members' colours; `appMember*` above is this product's own.
+  static const Color kubusMemberLight = Color(0xFF12897B);
+  static const Color kubusMemberDark = Color(0xFF4ECDC4);
+  static const Color artMemberLight = Color(0xFFED1C24);
+  static const Color artMemberDark = Color(0xFFFF6B6B);
+  static const Color nodeMemberLight = Color(0xFF0A579A);
+  static const Color nodeMemberDark = Color(0xFF3F83FF);
+  static const Color sentinelMemberLight = Color(0xFFB07800);
+  static const Color sentinelMemberDark = Color(0xFFFFC233);
+
   /// Family primary: kubus teal/turquoise. Light is one step deeper than
   /// [KubusColors.accentTealLight] so it clears 4.5:1 on ground, surface and
   /// under white text; dark is [KubusColors.accentTealDark] (9.3:1 on
