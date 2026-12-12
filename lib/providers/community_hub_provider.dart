@@ -9,6 +9,7 @@ import 'community_session.dart';
 import '../services/backend_api_service.dart';
 import '../utils/page_progress.dart';
 import '../services/profile_package_mutation_tracker.dart';
+import 'community_interactions_provider.dart';
 import 'community_subject_provider.dart';
 
 class CommunityPostDraft {
@@ -76,6 +77,17 @@ class CommunityPostDraft {
   }
 }
 
+class _Pages<T> {
+  List<T> rows = [];
+  String query = '', requested = '';
+  String? error;
+  int next = 1, revision = -1;
+  bool loaded = false, more = true, quiet = false, pending = false;
+  Future<void>? request;
+  int? page;
+  bool get loading => request != null && !quiet;
+}
+
 class CommunityHubProvider extends CommunitySession {
   CommunityHubProvider({BackendApiService? apiService})
       : _apiService = apiService ?? BackendApiService();
@@ -96,181 +108,180 @@ class CommunityHubProvider extends CommunitySession {
     return () => removeListener(listener);
   }
 
-  void showDirectory() => loadWhenMissing(
-      () => !groupsInitialized && !groupsLoading,
-      () => loadGroups(loadMore: false));
-
-  List<CommunityPost> visibleGroupPosts(String id) {
-    showDirectory();
-    loadWhenMissing(
-        () =>
-            !_groupPosts.containsKey(id) &&
-            !groupPostsLoading(id) &&
-            groupPostsError(id) == null,
-        () => loadGroupPosts(id, loadMore: false));
-    return groupPosts(id);
-  }
-
-  // ---------- Group directory state ----------
-  static const int _groupsPageSize = 20;
-  final List<CommunityGroupSummary> _groups = [];
-  bool _groupsLoading = false;
-  bool _groupsInitialized = false;
-  PageProgress _groupsProgress = const PageProgress();
-  final PageSession _groupsSession = PageSession();
-  Future<void>? _groupsRequest;
-  int? _groupsRequestPage;
-  String _groupsRequestedSearch = '';
-  int _nextGroupsPage = 1;
-  String _currentSearchQuery = '';
-  String? _groupsError;
-
+  CommunityInteractionsProvider? _interactions;
+  var _directory = _Pages<CommunityGroupSummary>();
+  final _threads = <String, _Pages<CommunityPost>>{};
+  List<CommunityGroupSummary> get _groups => _directory.rows;
   List<CommunityGroupSummary> get groups => List.unmodifiable(_groups);
-  bool get groupsLoading => _groupsLoading;
-  bool get groupsInitialized => _groupsInitialized;
-  bool get hasMoreGroups => _groupsProgress.hasMore;
-  String? get groupsError => _groupsError;
+  bool get groupsLoading => _directory.loading;
+  bool get groupsInitialized => _directory.loaded || groupsError != null;
+  bool get hasMoreGroups => _directory.more;
+  String? get groupsError => _directory.error;
+  String get currentGroupSearchQuery => _directory.query;
+  String get requestedGroupSearchQuery => _directory.requested;
+  Future<void> retryGroups() => loadGroups(loadMore: _directory.next > 1);
 
-  Future<void> retryGroups() => loadGroups(loadMore: _nextGroupsPage > 1);
-  String get currentGroupSearchQuery => _currentSearchQuery;
-
-  /// The search to restore or retry, even before its first successful page.
-  String get requestedGroupSearchQuery => groupsLoading || groupsError != null
-      ? _groupsRequestedSearch
-      : currentGroupSearchQuery;
-
-  /// Groups the caller belongs to or owns.
   List<CommunityGroupSummary> get joinedGroups =>
       _groups.where((g) => g.isMember || g.isOwner).toList(growable: false);
-
-  /// Public groups the caller has not joined yet.
   List<CommunityGroupSummary> get discoverableGroups => _groups
       .where((g) => g.isPublic && !g.isMember && !g.isOwner)
       .toList(growable: false);
 
-  /// Loads a group page; [loadMore] is true only for pagination intent.
-  Future<void> loadGroups({
-    required bool loadMore,
-    bool refresh = false,
-    String? search,
-  }) {
-    final normalizedSearch = search?.trim() ?? _groupsRequestedSearch;
-    final shouldReset = refresh || normalizedSearch != _groupsRequestedSearch;
-    final targetPage = shouldReset ? 1 : _nextGroupsPage;
-    final running = _groupsRequest;
-    if (running != null &&
-        _groupsRequestPage == targetPage &&
-        _groupsRequestedSearch == normalizedSearch) {
-      if (loadMore && !refresh && targetPage == 1) {
-        _groupsSession.markLoadMorePending();
-      }
-      return running;
-    }
-    if (!shouldReset && !_groupsProgress.hasMore) {
-      return Future<void>.value();
-    }
-    final session =
-        shouldReset ? _groupsSession.start() : _groupsSession.current;
-    if (shouldReset) {
-      _groupsProgress = const PageProgress();
-      _nextGroupsPage = 1;
-    }
+  void showDirectory() =>
+      _demand(_directory, () => loadGroups(loadMore: false, refresh: true));
 
-    _groupsRequestedSearch = normalizedSearch;
-    _groupsLoading = true;
-    _groupsError = null;
-    notifyListeners();
-
-    late final Future<void> request;
-    request = _fetchGroups(
-      targetPage: targetPage,
-      search: normalizedSearch,
-      session: session,
-    ).then((_) async {
-      if (identical(_groupsRequest, request)) {
-        _groupsRequest = null;
-        _groupsRequestPage = null;
-      }
-      if (!_groupsSession.isCurrent(session) || targetPage != 1) return;
-      final pending = _groupsSession.takePendingLoadMore();
-      if (pending &&
-          _groupsError == null &&
-          _groupsProgress.hasMore &&
-          _groupsRequestedSearch == normalizedSearch) {
-        await loadGroups(search: normalizedSearch, loadMore: true);
-      }
-    });
-    _groupsRequest = request;
-    _groupsRequestPage = targetPage;
-    return request;
+  void _demand<T>(_Pages<T> list, Future<void> Function() load) {
+    loadWhenMissing(
+        () => list.request == null && list.revision != viewer, load);
   }
 
-  Future<void> _fetchGroups({
-    required int targetPage,
-    required String search,
-    required int session,
-  }) async {
-    final epoch = _accountEpoch;
-    var dispatched = viewer;
-    try {
-      if (kDebugMode) {
-        debugPrint(
-            'CommunityHubProvider: groups fetch page=$targetPage search=${search.isNotEmpty}');
-      }
-      final results = await _apiService.listCommunityGroups(
-        onDispatch: () => dispatched = viewer,
-        page: targetPage,
-        limit: _groupsPageSize,
-        search: search.isEmpty ? null : search,
-      );
-      if (epoch != _accountEpoch || !_groupsSession.isCurrent(session)) return;
-      final knownIds = targetPage == 1
-          ? <String>{}
-          : _groups.map((group) => group.id).toSet();
-      final newGroups = <CommunityGroupSummary>[];
-      var newGroupCount = 0;
-      for (final summary in results) {
-        if (!knownIds.add(summary.id)) {
-          if (targetPage != 1) {
-            final index = _groups.indexWhere((group) => group.id == summary.id);
-            if (index != -1) _groups[index] = summary;
-          }
-          continue;
-        }
-        newGroups.add(summary);
-        newGroupCount++;
-      }
-      if (targetPage == 1) {
-        _groups
-          ..clear()
-          ..addAll(newGroups);
-      } else {
-        _groups.addAll(newGroups);
-      }
-      _groupsProgress = _groupsProgress.afterPage(
-        succeeded: true,
-        returnedCount: results.length,
-        newItemCount: newGroupCount,
-        pageSize: _groupsPageSize,
-        shortPageEndsList: true,
-      );
-      _nextGroupsPage = _groupsProgress.hasMore ? targetPage + 1 : targetPage;
-      _currentSearchQuery = search;
-      _groupsInitialized = true;
-    } catch (e) {
-      if (epoch != _accountEpoch || !_groupsSession.isCurrent(session)) return;
-      _groupsError = e.toString();
-      if (kDebugMode) {
-        debugPrint('CommunityHubProvider.loadGroups failed: $e');
-      }
-      _groupsInitialized = true;
-    } finally {
-      if (epoch == _accountEpoch && _groupsSession.isCurrent(session)) {
-        _groupsLoading = false;
-        notifyListeners();
-        if (dispatched != viewer) refreshViewer();
+  Future<void> loadGroups(
+      {required bool loadMore, bool refresh = false, String? search}) {
+    final query = search?.trim() ?? _directory.requested;
+    return _load(
+        _directory,
+        20,
+        loadMore,
+        refresh,
+        query,
+        (g) => g.id,
+        (page, dispatch) => _apiService.listCommunityGroups(
+            page: page,
+            search: query.isEmpty ? null : query,
+            onDispatch: dispatch));
+  }
+
+  List<CommunityPost> visibleGroupPosts(String id,
+      {CommunityInteractionsProvider? interactions}) {
+    _interactions = interactions ?? _interactions;
+    showDirectory();
+    _demand(_threads.putIfAbsent(id, _Pages.new),
+        () => loadGroupPosts(id, loadMore: false, refresh: true));
+    return groupPosts(id);
+  }
+
+  List<CommunityPost> groupPosts(String id) =>
+      List.unmodifiable(_threads[id]?.rows ?? const []);
+  bool groupPostsLoading(String id) => _threads[id]?.loading ?? false;
+  bool groupPostsHasMore(String id) => _threads[id]?.more ?? true;
+  String? groupPostsError(String id) => _threads[id]?.error;
+
+  Future<void> loadGroupPosts(String id,
+      {required bool loadMore, bool refresh = false}) {
+    final list = _threads.putIfAbsent(id, _Pages.new);
+    return _load(
+        list,
+        30,
+        loadMore,
+        refresh,
+        '',
+        (p) => p.id,
+        (page, dispatch) => _apiService.getGroupPosts(id,
+            page: page, limit: 30, onDispatch: dispatch),
+        prepare: (posts, version) async {
+          await _interactions?.refreshPostStates(posts,
+              force: true, since: version, strict: list.quiet);
+        },
+        prime: (rows) => _subjectProvider?.primeFromPosts(rows));
+  }
+
+  // Read into a separate list. Neither the old cursor nor any partial page
+  // escapes if the viewer changes or a later page fails.
+  Future<void> _load<T>(
+      _Pages<T> list,
+      int size,
+      bool more,
+      bool refresh,
+      String query,
+      String Function(T) id,
+      Future<List<T>> Function(int, VoidCallback) fetch,
+      {Future<void> Function(List<T>, int)? prepare,
+      void Function(List<T>)? prime}) {
+    final replacing =
+        list.loaded && list.revision != viewer && list.requested == query;
+    if (list.quiet &&
+        list.request != null &&
+        list.requested == query &&
+        !refresh) {
+      return list.request!;
+    }
+    final first = refresh || replacing || query != list.requested;
+    final page = first ? 1 : list.next;
+    if (list.request != null && list.page == page && list.requested == query) {
+      if (more && !first && page == 1) list.pending = true;
+      return list.request!;
+    }
+    if (!first && !list.more) return Future.value();
+    final person = session;
+    final version = _interactions?.version ?? 0;
+    list.requested = query;
+    list.page = page;
+    list.quiet = replacing;
+    list.pending = false;
+    var revision = list.revision = viewer;
+    if (!replacing) {
+      list.error = null;
+      if (first) {
+        list.next = 1;
+        list.more = true;
       }
     }
+    late final Future<void> work;
+    bool current() => person == session && identical(list.request, work);
+    Future<void> run() async {
+      final rows = page == 1 ? <T>[] : [...list.rows];
+      final keys = rows.map(id).toSet();
+      var cursor = page;
+      bool next;
+      try {
+        do {
+          final result = await fetch(cursor, () {
+            if (cursor == 1) revision = viewer;
+          });
+          if (!current() || revision != viewer) return;
+          final length = rows.length;
+          for (final row in result) {
+            final key = id(row);
+            if (key.isNotEmpty && keys.add(key)) rows.add(row);
+          }
+          next = result.length >= size && rows.length > length;
+          if (next) cursor++;
+        } while (replacing && next && rows.length < list.rows.length);
+        if (prepare != null) {
+          await prepare(
+              page == 1 ? rows : rows.skip(list.rows.length).toList(), version);
+        }
+        if (!current() || revision != viewer) return;
+        list.rows = rows;
+        prime?.call(rows);
+        list.loaded = true;
+        list.more = next;
+        list.next = cursor;
+        list.query = query;
+        list.error = null;
+      } catch (e) {
+        if (current() && !replacing && revision == viewer) {
+          list.error = e.toString();
+        }
+      } finally {
+        if (current()) {
+          list.revision = revision;
+          list.request = null;
+          notifyListeners();
+        }
+      }
+      if (list.pending &&
+          list.more &&
+          list.error == null &&
+          list.request == null) {
+        await _load(list, size, true, false, query, id, fetch,
+            prepare: prepare, prime: prime);
+      }
+    }
+
+    list.request = work = run();
+    if (!replacing) notifyListeners();
+    return work;
   }
 
   void _replaceGroupSummary(CommunityGroupSummary summary) {
@@ -304,12 +315,12 @@ class CommunityHubProvider extends CommunitySession {
     }
     if (epoch != _accountEpoch) return null;
     if (summary == null) return null;
-    if (_groupsLoading ||
-        _groupsRequestedSearch.isNotEmpty ||
-        _currentSearchQuery.isNotEmpty) {
+    if (_directory.request != null ||
+        requestedGroupSearchQuery.isNotEmpty ||
+        currentGroupSearchQuery.isNotEmpty) {
       // Only the directory can tell whether a new group matches this search.
       // A GET started before creation cannot answer that question.
-      _groupsRequest = null;
+      _directory.request = null;
       unawaited(loadGroups(refresh: true, loadMore: false));
     } else {
       _replaceGroupSummary(summary);
@@ -352,43 +363,6 @@ class CommunityHubProvider extends CommunitySession {
     }
   }
 
-  // Update membership without changing the displayed pages, query, cursor or errors.
-  @override
-  Future<void> refreshViewer() async {
-    if (_groupsLoading || !_groupsInitialized) return;
-    final revision = viewer;
-    final search = _currentSearchQuery;
-    final before = {for (final g in _groups) g.id: g};
-    final directory = _groupsSession.current;
-    final pages = before.isEmpty ? 1 : (before.length / _groupsPageSize).ceil();
-    try {
-      final updates = <String, CommunityGroupSummary>{};
-      for (var page = 1; page <= pages; page++) {
-        final rows = await _apiService.listCommunityGroups(
-            search: search.isEmpty ? null : search, page: page);
-        if (revision != viewer || !_groupsSession.isCurrent(directory)) return;
-        for (final row in rows) {
-          updates[row.id] = row;
-        }
-        if (rows.length < _groupsPageSize) break;
-      }
-      for (var i = 0; i < _groups.length; i++) {
-        final group = _groups[i];
-        final update = updates.remove(group.id);
-        if (update != null && identical(before[group.id], group)) {
-          _groups[i] = group.copyWith(
-              isOwner: update.isOwner,
-              isMember: update.isMember,
-              memberCount: update.memberCount);
-        }
-      }
-      _groups.addAll(updates.values.where((g) => g.isOwner || g.isMember));
-      notifyListeners();
-    } catch (_) {
-      // A failed viewer refresh leaves public results and Retry intact.
-    }
-  }
-
   @override
   void clearAccount() {
     _draft = const CommunityPostDraft();
@@ -397,28 +371,8 @@ class CommunityHubProvider extends CommunitySession {
     _pendingCommentDraftPostId = null;
     _pendingCommentDraft = null;
     _pendingCommentDraftAt = null;
-    _groupsSession.start();
-    _groupsRequest = null;
-    _groupsRequestPage = null;
-    _groups.clear();
-    _groupsLoading = false;
-    _groupsInitialized = false;
-    _groupsProgress = const PageProgress();
-    _nextGroupsPage = 1;
-    _currentSearchQuery = '';
-    _groupsRequestedSearch = '';
-    _groupsError = null;
-    for (final session in _groupPostsSessions.values) {
-      session.start();
-    }
-    _groupPosts.clear();
-    _groupPostsLoading.clear();
-    _groupPostsProgress.clear();
-    _groupPostsPage.clear();
-    _groupPostsError.clear();
-    _groupPostsRequests.clear();
-    _groupPostsRequestPages.clear();
-    _groupPostsSessions.clear();
+    _directory = _Pages();
+    _threads.clear();
     _artFeedSession.start();
     _artFeedRequest = null;
     _artFeedRequestPage = null;
@@ -435,129 +389,6 @@ class CommunityHubProvider extends CommunitySession {
     _requestedArtFeedPageSize = 20;
     _requestedArtFeedSort = 'hybrid';
     _hasRequestedArtFeedFilters = false;
-  }
-
-  // ---------- Group posts state ----------
-  static const int _groupPostsPageSize = 30;
-  final Map<String, List<CommunityPost>> _groupPosts = {};
-  final Map<String, bool> _groupPostsLoading = {};
-  final Map<String, PageProgress> _groupPostsProgress = {};
-  final Map<String, int> _groupPostsPage = {};
-  final Map<String, String?> _groupPostsError = {};
-  final Map<String, PageSession> _groupPostsSessions = {};
-  final Map<String, Future<void>> _groupPostsRequests = {};
-  final Map<String, int> _groupPostsRequestPages = {};
-
-  List<CommunityPost> groupPosts(String groupId) =>
-      List.unmodifiable(_groupPosts[groupId] ?? const []);
-  bool groupPostsLoading(String groupId) =>
-      _groupPostsLoading[groupId] ?? false;
-  bool groupPostsHasMore(String groupId) =>
-      _groupPostsProgress[groupId]?.hasMore ?? true;
-  String? groupPostsError(String groupId) => _groupPostsError[groupId];
-
-  /// Loads a group's post page; [loadMore] is true only for pagination intent.
-  Future<void> loadGroupPosts(
-    String groupId, {
-    required bool loadMore,
-    bool refresh = false,
-  }) {
-    final running = _groupPostsRequests[groupId];
-    final targetPage = refresh ? 1 : (_groupPostsPage[groupId] ?? 1);
-    if (running != null && _groupPostsRequestPages[groupId] == targetPage) {
-      if (loadMore && !refresh && targetPage == 1) {
-        _groupPostsSessions[groupId]?.markLoadMorePending();
-      }
-      return running;
-    }
-    final progress = refresh
-        ? const PageProgress()
-        : (_groupPostsProgress[groupId] ?? const PageProgress());
-    if (!refresh && !progress.hasMore) return Future<void>.value();
-    final sessionState = _groupPostsSessions.putIfAbsent(
-      groupId,
-      PageSession.new,
-    );
-    final session = refresh ? sessionState.start() : sessionState.current;
-
-    if (refresh) _groupPostsPage[groupId] = 1;
-    _groupPostsProgress[groupId] = progress;
-
-    _groupPostsLoading[groupId] = true;
-    _groupPostsError[groupId] = null;
-    notifyListeners();
-
-    late final Future<void> request;
-    request = _fetchGroupPosts(
-      groupId: groupId,
-      targetPage: targetPage,
-      progress: progress,
-      session: session,
-    ).then((_) async {
-      if (identical(_groupPostsRequests[groupId], request)) {
-        _groupPostsRequests.remove(groupId);
-        _groupPostsRequestPages.remove(groupId);
-      }
-      if (!sessionState.isCurrent(session) || targetPage != 1) return;
-      final pending = sessionState.takePendingLoadMore();
-      if (pending &&
-          _groupPostsError[groupId] == null &&
-          (_groupPostsProgress[groupId]?.hasMore ?? false)) {
-        await loadGroupPosts(groupId, loadMore: true);
-      }
-    });
-    _groupPostsRequests[groupId] = request;
-    _groupPostsRequestPages[groupId] = targetPage;
-    return request;
-  }
-
-  Future<void> _fetchGroupPosts({
-    required String groupId,
-    required int targetPage,
-    required PageProgress progress,
-    required int session,
-  }) async {
-    final epoch = _accountEpoch;
-    final sessionState = _groupPostsSessions[groupId]!;
-    try {
-      final posts = await _apiService.getGroupPosts(
-        groupId,
-        page: targetPage,
-        limit: _groupPostsPageSize,
-      );
-      if (epoch != _accountEpoch || !sessionState.isCurrent(session)) return;
-      final existing = targetPage == 1
-          ? <CommunityPost>[]
-          : List<CommunityPost>.from(_groupPosts[groupId] ?? const []);
-      final ids = existing.map((post) => post.id).toSet();
-      var newPostCount = 0;
-      for (final post in posts) {
-        if (post.id.isEmpty || !ids.add(post.id)) continue;
-        existing.add(post);
-        newPostCount++;
-      }
-      _groupPosts[groupId] = existing;
-      _subjectProvider?.primeFromPosts(_groupPosts[groupId] ?? const []);
-      final nextProgress = progress.afterPage(
-        succeeded: true,
-        returnedCount: posts.length,
-        newItemCount: newPostCount,
-        pageSize: _groupPostsPageSize,
-        shortPageEndsList: true,
-      );
-      _groupPostsProgress[groupId] = nextProgress;
-      _groupPostsPage[groupId] =
-          nextProgress.hasMore ? targetPage + 1 : targetPage;
-    } catch (e) {
-      if (epoch != _accountEpoch || !sessionState.isCurrent(session)) return;
-      _groupPostsError[groupId] = e.toString();
-      debugPrint('CommunityHubProvider.loadGroupPosts failed: $e');
-    } finally {
-      if (epoch == _accountEpoch && sessionState.isCurrent(session)) {
-        _groupPostsLoading[groupId] = false;
-        notifyListeners();
-      }
-    }
   }
 
   Future<CommunityPost?> submitGroupPost(
@@ -603,19 +434,15 @@ class CommunityHubProvider extends CommunitySession {
       locationName: locationLabel ?? location?.name,
     );
     if (epoch != session) return null;
-    final existing = _groupPosts[groupId] ?? const [];
-    _groupPosts[groupId] = [created, ...existing];
+    final list = _threads.putIfAbsent(groupId, _Pages.new);
+    list.rows = [created, ...list.rows.where((row) => row.id != created.id)];
+    list.request = null;
+    if (!list.loaded) {
+      list.revision = -1;
+      list.error = null;
+    }
     ProfilePackageMutationTracker.postCreated(post: created);
     _subjectProvider?.primeFromPosts([created]);
-    final postsSession = _groupPostsSessions.putIfAbsent(
-      groupId,
-      PageSession.new,
-    );
-    postsSession.start();
-    _groupPostsRequests.remove(groupId);
-    _groupPostsRequestPages.remove(groupId);
-    _groupPostsLoading[groupId] = false;
-    _groupPostsProgress[groupId] = const PageProgress();
     final preview = GroupPostPreview(
       id: created.id,
       content: created.content,
@@ -630,11 +457,11 @@ class CommunityHubProvider extends CommunitySession {
   }
 
   void removeGroupPost(String groupId, String postId) {
-    final existing = _groupPosts[groupId];
+    final existing = _threads[groupId]?.rows;
     if (existing == null || existing.isEmpty) return;
     final updated = existing.where((post) => post.id != postId).toList();
     if (updated.length == existing.length) return;
-    _groupPosts[groupId] = updated;
+    _threads[groupId]!.rows = updated;
     CommunityPost? removed;
     for (final post in existing) {
       if (post.id == postId) {

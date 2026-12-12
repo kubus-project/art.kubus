@@ -676,18 +676,24 @@ class _AppLauncherState extends State<AppLauncher> {
                   return provider;
                 },
               ),
-              ChangeNotifierProvider(
-                  create: (_) => CommunityArtDiscoveryProvider()),
               ChangeNotifierProxyProvider<WalletProvider,
                   CommunityInteractionsProvider>(
-                create: (context) => CommunityInteractionsProvider(),
+                create: (context) => CommunityInteractionsProvider(
+                    writes: context.read<SavedItemsProvider>().postWrites),
                 update: (context, walletProvider, interactionsProvider) {
-                  final provider =
-                      interactionsProvider ?? CommunityInteractionsProvider();
+                  final provider = interactionsProvider ??
+                      CommunityInteractionsProvider(
+                          writes:
+                              context.read<SavedItemsProvider>().postWrites);
                   provider.bindWalletProvider(walletProvider);
                   return provider;
                 },
               ),
+              ChangeNotifierProvider(
+                  create: (context) => CommunityArtDiscoveryProvider(
+                      interactions:
+                          context.read<CommunityInteractionsProvider>())
+                    ..bindWalletProvider(context.read<WalletProvider>())),
               ChangeNotifierProxyProvider<WalletProvider,
                   CommunityCommentsProvider>(
                 create: (context) => CommunityCommentsProvider(),

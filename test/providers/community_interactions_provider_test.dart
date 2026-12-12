@@ -250,6 +250,40 @@ void main() {
     expect(provider.cachedPostState(post.id)?.isLiked, isTrue);
   });
 
+  test('r18 3 a flag read during a like cannot change what was confirmed',
+      () async {
+    final api = _GatedLikeMutationApi();
+    final provider = CommunityInteractionsProvider(api: api);
+    addTearDown(provider.dispose);
+    final post = _post(isLiked: false);
+    final write = provider.togglePostLike(post);
+    await api.started.future;
+    await provider.refreshPostStates([post], force: true);
+    api.result.complete(8);
+    await write;
+    expect((post.isLiked, post.likeCount), (true, 8));
+    expect(provider.cachedPostState(post.id)?.isLiked, isTrue);
+  });
+
+  test('r18 6 leaving retires the pending like count before the refusal',
+      () async {
+    AccountIdentity.setAccountKey('account-A');
+    final api = _GatedLikeMutationApi();
+    final provider = CommunityInteractionsProvider(api: api);
+    addTearDown(provider.dispose);
+    final post = _post(isLiked: false, isBookmarked: false);
+    final pending = provider.togglePostLike(post);
+    await api.started.future;
+    expect(post.likeCount, 8);
+    AccountIdentity.setAccountKey('');
+    AccountIdentity.notifyListenersChanged();
+    final leaving = (post.isLiked, post.likeCount);
+    api.result.completeError(StateError('refused'));
+    await pending;
+    expect(leaving, (false, 7));
+    expect((post.isLiked, post.likeCount), (false, 7));
+  });
+
   test('late post-like success from A cannot repopulate B interaction state',
       () async {
     AccountIdentity.setAccountKey('account-A');

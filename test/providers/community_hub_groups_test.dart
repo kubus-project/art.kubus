@@ -101,6 +101,107 @@ void main() {
       ..setPreferredWalletAddress(null, persist: false);
   });
 
+  test('r18 2 a new private prefix moves the nineteenth public row to page two',
+      () async {
+    BackendApiService().setAuthTokenForTesting(null);
+    final api = _GroupsApi((request) async {
+      final page = int.parse(request.url.queryParameters['page']!);
+      final limit = int.parse(request.url.queryParameters['limit']!);
+      final signedIn = _hasAuthorization(request);
+      final rows = [
+        if (signedIn)
+          for (final id in ['private1', 'private2'])
+            _groupJson(id, isMember: true, isPublic: false),
+        for (var i = 1; i <= 19; i++)
+          _groupJson('public$i', isMember: signedIn && i == 19)
+      ];
+      return _groupList(rows.skip((page - 1) * limit).take(limit).toList());
+    });
+    final hub = _hubFor(api);
+    addTearDown(hub.dispose);
+    await hub.loadGroups(loadMore: false, search: 'river');
+    expect(hub.hasMoreGroups, isFalse);
+    BackendApiService().setAuthTokenForTesting(_jwt(_accountA));
+    hub.showDirectory();
+    await Future<void>.delayed(Duration.zero);
+    expect(hub.groups.map((g) => g.id),
+        ['private1', 'private2', for (var i = 1; i <= 18; i++) 'public$i']);
+    expect(hub.hasMoreGroups, isTrue);
+    await hub.loadGroups(loadMore: true);
+    expect(hub.groups.last.id, 'public19');
+    expect(hub.groups.last.isMember, isTrue);
+    expect(api.listRequests, 3);
+  });
+
+  test('r18 7 posting from outside the group still requires its first read',
+      () async {
+    final api = _GroupsApi((request) async {
+      final created = {'id': 'new', 'content': 'Mine'};
+      if (request.method == 'POST') {
+        return _json({'data': created}, status: 201);
+      }
+      if (request.url.path.endsWith('/posts')) {
+        return _json({
+          'data': [
+            created,
+            {'id': 'prior', 'content': 'Existing post'}
+          ]
+        });
+      }
+      return _groupList([_groupJson('g', isMember: true)]);
+    });
+    final hub = _hubFor(api);
+    addTearDown(hub.dispose);
+    await hub.submitGroupPost('g', content: 'Mine');
+    hub.visibleGroupPosts('g');
+    await Future<void>.delayed(Duration.zero);
+    expect(
+        api.requests
+            .where((r) => r.method == 'GET' && r.url.path.endsWith('/posts')),
+        hasLength(1));
+    expect(hub.groupPosts('g').map((p) => p.id), ['new', 'prior']);
+  });
+
+  test(
+      'r18 2 unmounted directory waits and a failed replacement keeps both pages',
+      () async {
+    BackendApiService().setAuthTokenForTesting(null);
+    final gate = Completer<void>();
+    final api = _GroupsApi((r) async {
+      final page = int.parse(r.url.queryParameters['page']!);
+      final limit = int.parse(r.url.queryParameters['limit']!);
+      if (_hasAuthorization(r) && page == 2) {
+        await gate.future;
+        return _json({}, status: 403);
+      }
+      return _groupList([
+        for (var i = 0; i < limit; i++)
+          _groupJson('p$page-$i', isMember: _hasAuthorization(r))
+      ]);
+    });
+    final hub = _hubFor(api);
+    addTearDown(hub.dispose);
+    await hub.loadGroups(loadMore: false, search: 'tree');
+    await hub.loadGroups(loadMore: true);
+    BackendApiService().setAuthTokenForTesting(_jwt(_accountA));
+    await Future<void>.delayed(Duration.zero);
+    final closed = api.listRequests;
+    hub.showDirectory();
+    hub.showDirectory();
+    await Future<void>.delayed(Duration.zero);
+    expect(hub.groupsLoading, isFalse);
+    expect(hub.joinedGroups, isEmpty);
+    gate.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(closed, 2);
+    expect(api.listRequests, 4);
+    expect(hub.groups, hasLength(40));
+    expect(hub.joinedGroups, isEmpty);
+    expect(hub.groupsError, isNull);
+    await hub.loadGroups(loadMore: true);
+    expect(api.requests.last.url.queryParameters['page'], '3');
+  });
+
   test('viewer flags refresh once without clearing public rows or drafts',
       () async {
     BackendApiService().setAuthTokenForTesting(null);
@@ -138,6 +239,8 @@ void main() {
     hub.setDraftCategory('review');
     BackendApiService().setAuthTokenForTesting(_jwt(_accountA));
     AccountIdentity.notifyListenersChanged();
+    hub.showDirectory();
+    comments.visibleThread('post');
     await Future<void>.delayed(Duration.zero);
     expect(hub.groups.single.isMember, isFalse);
     expect(comments.commentsForPost('post').single.isLiked, isFalse);
@@ -149,7 +252,7 @@ void main() {
     expect(hub.draft.category, 'review');
     expect(comments.commentsForPost('post').single.isLiked, isTrue);
     expect(reads.where((s) => s.endsWith('/groups')), hasLength(2));
-    expect(reads.where((s) => s.endsWith('/comments')), hasLength(1));
+    expect(reads.where((s) => s.endsWith('/comments')), hasLength(2));
     expect(reads.where((s) => s.endsWith('/state')), hasLength(1));
     expect(hub.currentGroupSearchQuery, 'river');
     AccountIdentity.setAccountKey(_accountB);
@@ -167,11 +270,9 @@ void main() {
       final limit = int.parse(request.url.queryParameters['limit']!);
       final member = _hasAuthorization(request);
       return _groupList([
-        for (var i = (page - 1) * limit; i < page * limit; i++)
-          _groupJson('g$i', isMember: member),
-        if (member && page == 1)
-          _groupJson('own', isOwner: true, isPublic: false)
-      ]);
+        if (member) _groupJson('own', isOwner: true, isPublic: false),
+        for (var i = 0; i < 120; i++) _groupJson('g$i', isMember: member),
+      ].skip((page - 1) * limit).take(limit).toList());
     });
     final hub = _hubFor(api);
     addTearDown(hub.dispose);
@@ -180,10 +281,13 @@ void main() {
     }
     expect(hub.groups, hasLength(120));
     BackendApiService().setAuthTokenForTesting(_jwt(_accountA));
+    hub.showDirectory();
     await Future<void>.delayed(Duration.zero);
     expect(hub.joinedGroups.map((row) => row.id),
-        containsAll(['g0', 'g119', 'own']));
+        containsAll(['g0', 'g118', 'own']));
+    expect(hub.groups, hasLength(120));
     await hub.loadGroups(loadMore: true);
+    expect(hub.joinedGroups.last.id, 'g119');
     expect(api.requests.last.url.queryParameters['page'], '7');
   });
 
@@ -208,6 +312,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     gate.complete();
     await first;
+    hub.showDirectory();
     await Future<void>.delayed(Duration.zero);
     expect(api.requests.map(_hasAuthorization), [false, true]);
     expect(hub.groups.single.isMember, isTrue);

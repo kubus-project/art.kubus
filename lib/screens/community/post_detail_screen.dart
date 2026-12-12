@@ -111,6 +111,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   void initState() {
     super.initState();
     _stopAccountListener = _readCommunityHub()?.listenForAccountReset(() {
+      _post?.isLiked = false;
+      _post?.isBookmarked = false;
+      _likeInFlight = false;
       _commentController.clear();
       _replyToCommentId = null;
       _replyToAuthorName = null;
@@ -135,15 +138,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           context.read<CommunityInteractionsProvider>().hydratePostsFromServer([
             post,
           ]);
-          _refreshViewerState(post);
         } catch (_) {}
         context.read<CommunityCommentsProvider>().loadComments(
               post.id,
               force: true,
             );
       });
-    } else if (widget.postId != null) {
-      _fetchPost(widget.postId!);
     }
   }
 
@@ -244,17 +244,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     }
   }
 
-  /// Reads the viewer's own like and count for [post], which the anonymous post
-  /// read does not carry, and repaints once they land: the card reads the post
-  /// object on build, and nothing else rebuilds it when the state arrives.
-  void _refreshViewerState(CommunityPost post) {
-    final interactions = context.read<CommunityInteractionsProvider>();
-    unawaited(
-      interactions.refreshPostStates([post], force: true).then((_) {
-        if (mounted) setState(() {});
-      }),
-    );
-  }
+  int _revision = -1;
+  int _readSession = -1;
 
   /// Shows a confirmed like at once, before the server answers. The count is
   /// corrected by the answer (or the server's state on failure).
@@ -313,6 +304,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   }
 
   Future<void> _fetchPost(String id) async {
+    final owner = context.read<CommunityInteractionsProvider>();
+    final person = _readSession = owner.session;
     setState(() {
       _loading = true;
       _error = null;
@@ -321,11 +314,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     try {
       final savedItemsProvider = context.read<SavedItemsProvider>();
       final post = await BackendApiService().getCommunityPostById(id);
+      if (!mounted || person != owner.session) return;
       try {
         await CommunityService.loadSavedInteractions([
           post,
         ], savedItemsProvider: savedItemsProvider);
       } catch (_) {}
+      if (!mounted || person != owner.session) return;
       if (mounted) {
         try {
           context.read<CommunitySubjectProvider>().primeFromPosts([post]);
@@ -334,7 +329,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           context.read<CommunityInteractionsProvider>().hydratePostsFromServer([
             post,
           ]);
-          _refreshViewerState(post);
+          _revision = -1;
         } catch (_) {}
       }
       if (!mounted) return;
@@ -359,7 +354,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       if (kDebugMode) {
         debugPrint('PostDetailScreen: error fetching post: $e');
       }
-      if (!mounted) return;
+      if (!mounted || person != owner.session) return;
       final l10n = AppLocalizations.of(context)!;
       setState(() {
         _errorNotFound = isEntityNotFoundError(e);
@@ -1997,6 +1992,21 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final owner = context.watch<CommunityInteractionsProvider>();
+    final row = _post;
+    if (row == null && widget.postId != null) {
+      owner.loadWhenMissing(
+          () => mounted && _post == null && _readSession != owner.session,
+          () => _fetchPost(widget.postId!));
+    } else if (row != null) {
+      owner.loadWhenMissing(
+          () => mounted && row == _post && _revision != owner.viewer, () async {
+        _revision = owner.viewer;
+        await owner.refreshPostStates([row],
+            force: true, onDispatch: () => _revision = owner.viewer);
+        if (mounted) setState(() {});
+      });
+    }
     final l10n = AppLocalizations.of(context)!;
     final themeProvider = Provider.of<ThemeProvider>(context);
     // Inside a desktop sub-screen the shell header already carries the title

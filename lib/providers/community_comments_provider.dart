@@ -30,17 +30,18 @@ class CommunityCommentsProvider extends CommunitySession {
   final Set<(int, String, String)> _busy = {};
   final Set<String> _complete = {};
 
+  final _revision = <String, int>{};
+  final _quiet = <String>{};
+
   List<Comment> visibleThread(String postId) {
     loadWhenMissing(
-        () =>
-            !_commentsByPostId.containsKey(postId) &&
-            !isLoading(postId) &&
-            _errorByPostId[postId] == null,
-        () => loadComments(postId));
+        () => !_reads.containsKey(postId) && _revision[postId] != viewer,
+        () => _read(postId, quiet: _commentsByPostId.containsKey(postId)));
     return commentsForPost(postId);
   }
 
-  bool isLoading(String postId) => _reads.containsKey(postId);
+  bool isLoading(String postId) =>
+      _reads.containsKey(postId) && !_quiet.contains(postId);
   String? errorForPost(String postId) => _errorByPostId[postId];
   bool hasLoadedComments(String postId) => _complete.contains(postId);
 
@@ -74,19 +75,27 @@ class CommunityCommentsProvider extends CommunitySession {
   }
 
   Future<bool> _read(String postId,
-      {int page = 1, int limit = 200, bool liveOnly = false}) async {
+      {int page = 1,
+      int limit = 200,
+      bool liveOnly = false,
+      bool quiet = false}) async {
     if (kDebugMode) {
       debugPrint(
           'CommunityCommentsProvider: load comments postId=$postId page=$page limit=$limit liveOnly=$liveOnly');
     }
 
     final requestEpoch = session;
-    final before = viewer;
+    final before = _revision[postId] = viewer;
     final read = _reads[postId] = Object();
     bool current() =>
         requestEpoch == session && identical(_reads[postId], read);
-    _errorByPostId[postId] = null;
-    notifyListeners();
+    if (quiet) {
+      _quiet.add(postId);
+    } else {
+      _quiet.remove(postId);
+      _errorByPostId[postId] = null;
+      notifyListeners();
+    }
 
     try {
       var snapshot = false;
@@ -98,6 +107,12 @@ class CommunityCommentsProvider extends CommunitySession {
         onSnapshot: () => snapshot = true,
       );
       if (!current()) return false;
+      if (quiet) {
+        if (snapshot || before != viewer) return false;
+        if (signedIn) await _refreshLikes(comments);
+        if (!current() || before != viewer) return false;
+        _errorByPostId[postId] = null;
+      }
       final complete = page == 1 && _countWithReplies(comments) < limit;
       if (complete) {
         _complete.add(postId);
@@ -108,16 +123,14 @@ class CommunityCommentsProvider extends CommunitySession {
         _liveThreads.add(postId);
       }
       _commentsByPostId[postId] = comments;
-      if (viewer != before && signedIn && !snapshot) {
-        unawaited(_refreshLikes(comments));
-      }
       return !snapshot;
     } catch (e) {
-      if (current()) _errorByPostId[postId] = e.toString();
+      if (current() && !quiet) _errorByPostId[postId] = e.toString();
       return false;
     } finally {
       if (current()) {
         _reads.remove(postId);
+        _quiet.remove(postId);
         notifyListeners();
       }
     }
@@ -235,11 +248,6 @@ class CommunityCommentsProvider extends CommunitySession {
 
   int _countWithReplies(List<Comment> roots) => _flatten(roots).length;
 
-  @override
-  void refreshViewer() {
-    unawaited(_refreshLikes(_commentsByPostId.values.expand((rows) => rows)));
-  }
-
   Iterable<Comment> _flatten(Iterable<Comment> rows) sync* {
     for (final row in rows) {
       yield row;
@@ -252,20 +260,14 @@ class CommunityCommentsProvider extends CommunitySession {
     final rows = _flatten(roots).toList();
     for (var start = 0; start < rows.length; start += 100) {
       final batch = rows.skip(start).take(100);
-      final before = {for (final row in batch) row.id: row.isLiked};
-      try {
-        final states =
-            await _api.getCommunityInteractionStates(commentIds: before.keys);
-        if (revision != viewer) return;
-        for (final row in batch) {
-          final state = states.comments[row.id];
-          if (state == null || row.isLiked != before[row.id]) continue;
-          row.isLiked = state.isLiked;
-          row.likeCount = state.likeCount ?? row.likeCount;
-        }
-        if (states.comments.isNotEmpty) notifyListeners();
-      } catch (_) {
-        return; // A viewer lookup never invalidates public comments.
+      final states = await _api.getCommunityInteractionStates(
+          commentIds: batch.map((row) => row.id));
+      if (revision != viewer) return;
+      for (final row in batch) {
+        final state = states.comments[row.id];
+        if (state == null) continue;
+        row.isLiked = state.isLiked;
+        row.likeCount = state.likeCount ?? row.likeCount;
       }
     }
   }
@@ -275,6 +277,8 @@ class CommunityCommentsProvider extends CommunitySession {
     _complete.clear();
     _commentsByPostId.clear();
     _reads.clear();
+    _revision.clear();
+    _quiet.clear();
     _liveThreads.clear();
     _errorByPostId.clear();
   }

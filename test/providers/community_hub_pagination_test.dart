@@ -47,6 +47,7 @@ class _ScriptedCommunityApi implements BackendApiService {
   @override
   Future<List<CommunityPost>> getGroupPosts(
     String groupId, {
+    void Function()? onDispatch,
     int page = 1,
     int limit = 50,
   }) async =>

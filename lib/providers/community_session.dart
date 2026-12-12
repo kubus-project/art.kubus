@@ -57,12 +57,9 @@ abstract class CommunitySession extends ChangeNotifier {
     final revision = ++_viewer;
     // Restoration can happen during build or inside the first request.
     scheduleMicrotask(() {
-      if (revision == viewer) refreshViewer();
+      if (revision == viewer) notifyListeners();
     });
   }
-
-  @protected
-  void refreshViewer() => notifyListeners();
 
   @protected
   void clearAccount();

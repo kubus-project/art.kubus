@@ -12,7 +12,6 @@ import '../../../providers/themeprovider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/community_hub_provider.dart';
 import '../../../providers/chat_provider.dart';
-import '../../../providers/wallet_provider.dart';
 import '../../../providers/app_mode_provider.dart';
 import '../../../providers/app_refresh_provider.dart';
 import '../../../providers/community_subject_provider.dart';
@@ -25,7 +24,6 @@ import '../../../models/conversation.dart';
 import '../../../models/promotion.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../services/profile_package_mutation_tracker.dart';
-import '../../../services/block_list_service.dart';
 import '../../../services/community_post_save_controller.dart';
 import '../../../services/contextual_auth_gate.dart';
 import '../../../services/user_service.dart';
@@ -61,6 +59,7 @@ import '../../../utils/community_subject_navigation.dart';
 import '../../../widgets/glass_components.dart';
 import '../../../widgets/community/community_composer_controls.dart';
 import '../../../widgets/community/community_composer_media_tray.dart';
+import '../../../community/community_timeline.dart';
 import '../../../community/community_composer_media.dart';
 import '../../../community/community_post_text_limits.dart';
 import '../../../community/community_upload_feedback.dart';
@@ -131,6 +130,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   late KubusSearchController _communitySearchController;
   late TextEditingController _messageSearchController;
   Timer? _groupSearchDebounce;
+  Timer? _sidebarStartup;
   late final VoidCallback _stopGroupResetListener;
   final Set<String> _groupActionsInFlight = <String>{};
   bool _isFabExpanded = false;
@@ -176,8 +176,12 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   final Set<String> _deleteInFlightPostIds = <String>{};
 
   // Feed state for different tabs
-  List<CommunityPost> _discoverPosts = [];
-  List<CommunityPost> _followingPosts = [];
+  final _discover = CommunityTimeline(false),
+      _following = CommunityTimeline(true);
+  List<CommunityPost> get _discoverPosts => _discover.posts;
+  set _discoverPosts(List<CommunityPost> rows) => _discover.posts = rows;
+  List<CommunityPost> get _followingPosts => _following.posts;
+  set _followingPosts(List<CommunityPost> rows) => _following.posts = rows;
   // A like the continuation confirms for a post in this feed is shown on its
   // card at once, without reloading the list or moving the scroll position.
   late final PostLikeSettlementWatcher _likeSettlements =
@@ -186,12 +190,10 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     onLikeStarted: _applyStartedPostLike,
     onLikeAttemptEnded: _applyEndedPostLike,
   );
-  bool _isLoadingDiscover = false;
-  bool _isLoadingFollowing = false;
-  bool _discoverFeedLoaded = false;
-  bool _followingFeedLoaded = false;
-  String? _discoverError;
-  String? _followingError;
+  bool get _isLoadingDiscover => _discover.loading;
+  bool get _isLoadingFollowing => _following.loading;
+  String? get _discoverError => _discover.error;
+  String? get _followingError => _following.error;
 
   // Inline comments state (matching mobile behavior)
   final Set<String> _expandedCommentPostIds = <String>{};
@@ -243,6 +245,12 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     _groupSearchController =
         TextEditingController(text: groupHub.requestedGroupSearchQuery);
     _stopGroupResetListener = groupHub.listenForAccountReset(() {
+      _discover.reset();
+      _following.reset();
+      for (final list in _tagFeeds.values) {
+        list.reset();
+      }
+      _followingWallets.clear();
       _groupSearchDebounce?.cancel();
       _groupSearchController.clear();
       _composeController.clear();
@@ -315,6 +323,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
 
   @override
   void dispose() {
+    _sidebarStartup?.cancel();
     _likeSettlements.detach();
     _appRefreshProvider?.removeListener(_onAppRefreshTriggered);
     _animationController.dispose();
@@ -337,6 +346,11 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   @override
   Widget build(BuildContext context) {
     final hub = context.watch<CommunityHubProvider>();
+    final viewer = context.watch<CommunityInteractionsProvider>();
+    if (_tabController.index == 0) _discover.demand(viewer, _loadDiscoverFeed);
+    if (_tabController.index == 1) {
+      _following.demand(viewer, _loadFollowingFeed);
+    }
     _maybeHandleComposerOpenRequest(hub);
     final themeProvider = Provider.of<ThemeProvider>(context);
     final animationTheme = context.animationTheme;
@@ -459,44 +473,14 @@ class _PaneRoute {
   }
 }
 
-class _TagFeedState {
-  final List<CommunityPost> posts;
-  final bool isLoading;
-  final String? error;
-  final DateTime? lastFetched;
-  final bool followingOnly;
+class _TagFeedState extends CommunityTimeline {
+  _TagFeedState(
+      {bool followingOnly = false,
+      this.arOnly = false,
+      this.sortMode = 'popularity'})
+      : super(followingOnly);
   final bool arOnly;
-  final String sortMode; // 'popularity' or 'recent'
-
-  const _TagFeedState({
-    this.posts = const <CommunityPost>[],
-    this.isLoading = false,
-    this.error,
-    this.lastFetched,
-    this.followingOnly = false,
-    this.arOnly = false,
-    this.sortMode = 'popularity',
-  });
-
-  _TagFeedState copyWith({
-    List<CommunityPost>? posts,
-    bool? isLoading,
-    String? error,
-    DateTime? lastFetched,
-    bool? followingOnly,
-    bool? arOnly,
-    String? sortMode,
-  }) {
-    return _TagFeedState(
-      posts: posts ?? this.posts,
-      isLoading: isLoading ?? this.isLoading,
-      error: error,
-      lastFetched: lastFetched ?? this.lastFetched,
-      followingOnly: followingOnly ?? this.followingOnly,
-      arOnly: arOnly ?? this.arOnly,
-      sortMode: sortMode ?? this.sortMode,
-    );
-  }
+  final String sortMode;
 }
 
 /// Dialog to start a new conversation
