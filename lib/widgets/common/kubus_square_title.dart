@@ -1,113 +1,673 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
-/// A measured, rising family title with a member-coloured square stop.
+import '../../utils/kubus_family_tokens.dart';
+import 'kubus_cube.dart';
+import 'kubus_title_ramp.dart';
+
+export 'kubus_title_ramp.dart';
+
+/// A screen or section title in the family's squares, set on the diagonal and
+/// closed by the member's square.
 ///
-/// The reserved box contains the ramp's full drop, so content below it never
-/// moves into the title when the title is painted on the diagonal.
+/// The word is measured in the font. Its size, the room it reserves and the
+/// place of everything around it follow from that width, so a translation keeps
+/// the composition. The widget is as high as the slant, its corners and
+/// [contentGap] together: the next thing in the column starts where it should.
+///
+/// Around a falling word: [overLowEnd] (top right) and [underHighEnd] (bottom
+/// left). Around a rising word: [overLowEnd] (top left, the back arrow),
+/// [besideHighEnd] (top right, the actions) and [underHighEnd] (bottom right).
+/// [beside] sets data level with the middle of the word, and [stair] rests a
+/// cube menu against it.
 class KubusSquareTitle extends StatelessWidget {
   const KubusSquareTitle({
     super.key,
     required this.title,
-    required this.stopColor,
-    this.fontSize = 96,
-    this.maxWidth = 300,
+    this.slant = KubusSlant.rising,
+    this.headingLevel = 1,
+    this.gutter = 0,
+    this.contentGap = KubusSpace.s34,
+    this.square,
+    this.maxWidth,
+    this.overLowEnd,
+    this.besideHighEnd,
+    this.underHighEnd,
+    this.underHighInset,
+    this.beside,
+    this.stair = const <KubusCubeItem>[],
+    this.stopColor,
     this.fallbackStyle,
-  });
+    @Deprecated('The size follows the measured word; a sheet sets square.')
+    this.fontSize,
+  }) : assert(
+          besideHighEnd == null || slant == KubusSlant.rising,
+          'A falling word has its actions over the low end.',
+        );
 
+  /// The word, in sentence case, without the stop.
   final String title;
-  final Color stopColor;
-  final double fontSize;
-  final double maxWidth;
+  final KubusSlant slant;
+
+  /// 1 for the screen's own title, 2 for a section inside it.
+  final int headingLevel;
+
+  /// Free room on both sides that belongs to this widget. With 48 px controls
+  /// in the top corners give the widget the full page width and the page gutter
+  /// here: the drawings then stand on the gutter line and the whole control can
+  /// be pressed.
+  final double gutter;
+
+  /// Room kept under the lowest square or corner.
+  final double contentGap;
+
+  /// A fixed square size. Leave it out on screens; sheets use 8.
+  final double? square;
+
+  /// A narrower limit than the parent's.
+  final double? maxWidth;
+
+  /// Over the low end: the 48 px back control on a rising word; actions or
+  /// facts, up to half the width, on a falling one.
+  final Widget? overLowEnd;
+
+  /// Over the right edge of a rising word: 48 px controls.
+  final Widget? besideHighEnd;
+
+  /// Under the high end: the section's own small control, its count or a
+  /// person.
+  final Widget? underHighEnd;
+
+  /// Where [underHighEnd] starts under a rising word, from the content's left
+  /// edge. It is as wide as the room from there to the right edge.
+  final double? underHighInset;
+
+  /// Data that belongs to the word, at the right edge and level with the middle
+  /// of the ink.
+  final Widget? beside;
+
+  /// A cube menu resting on the slope: above a falling word, under a rising
+  /// one.
+  final List<KubusCubeItem> stair;
+
+  /// Defaults to the app's member colour.
+  final Color? stopColor;
+
+  /// The style of a title too long for squares.
   final TextStyle? fallbackStyle;
+  final double? fontSize;
+
+  /// The ramp [title] makes in [room] px, for content that follows the slope
+  /// (a gallery whose columns start at the heights of the two ends). Null when
+  /// the word is too long for squares.
+  static KubusTitleRamp? rampOf(
+    BuildContext context,
+    String title, {
+    required KubusSlant slant,
+    required double room,
+    double? square,
+  }) {
+    final grid = KubusGrid.of(context);
+    return _rampFor(
+      word: title,
+      slant: slant,
+      room: room,
+      desktopRoom: grid.isDesktop ? grid.titleWidth : null,
+      square: square,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    TextStyle styleFor(double size) => TextStyle(
-          fontFamily: 'kubus squares',
-          fontSize: size,
-          height: 1.08,
-          color: scheme.onSurface,
-        );
-    TextSpan textFor(TextStyle style) => TextSpan(
-          style: style,
-          children: [
-            TextSpan(text: title),
-            TextSpan(text: '.', style: TextStyle(color: stopColor)),
-          ],
-        );
-    TextPainter measure(TextStyle style) => TextPainter(
-          text: textFor(style),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-          maxLines: 1,
-        )..layout();
-
-    var resolvedFontSize = fontSize;
-    var baseStyle = styleFor(resolvedFontSize);
-    var painter = measure(baseStyle);
-    if (painter.width > maxWidth && resolvedFontSize > 77) {
-      resolvedFontSize = 76.9;
-      baseStyle = styleFor(resolvedFontSize);
-      painter = measure(baseStyle);
-    }
-    if (painter.width > maxWidth) {
-      return Semantics(
-        header: true,
-        label: '$title.',
-        child: ExcludeSemantics(
-          child: Text(
-            '$title.',
-            maxLines: 2,
-            overflow: TextOverflow.visible,
-            style: fallbackStyle ??
-                TextStyle(
-                  fontFamily: 'Sofia Sans',
-                  fontSize: 34,
-                  height: 1.1,
-                  fontWeight: FontWeight.w800,
-                  color: scheme.onSurface,
-                ),
-          ),
-        ),
-      );
-    }
-
-    final text = textFor(baseStyle);
-    const angle = math.pi / 6;
-    final drop = math.max(0.0, (painter.width - 42) * math.tan(angle));
-    final lineHeight = painter.height;
-    return Semantics(
-      header: true,
-      label: '$title.',
-      child: ExcludeSemantics(
-        child: SizedBox(
-          key: const ValueKey<String>('kubus_square_title_reservation'),
-          width: painter.width,
-          height: drop + lineHeight,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                left: 0,
-                top: drop,
-                child: Transform(
-                  alignment: Alignment.topLeft,
-                  transform: Matrix4.skewY(-angle),
-                  child: Text.rich(
-                    text,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: baseStyle,
-                  ),
-                ),
-              ),
-            ],
-          ),
+    assert(
+      stair.isEmpty || slant == KubusSlant.rising || overLowEnd == null,
+      'A stair above a falling word takes the corner over its low end.',
+    );
+    if (stair.isEmpty) return _build(context, null);
+    return LayoutBuilder(
+      builder: (context, constraints) => _build(
+        context,
+        KubusStairSteps.fit(
+          grid: KubusGrid.of(context),
+          width: constraints.maxWidth - 2 * gutter,
+          count: stair.length,
         ),
       ),
     );
   }
+
+  Widget _build(BuildContext context, KubusStairSteps? steps) {
+    final colors = KubusFamilyColors.of(context);
+    final grid = KubusGrid.of(context);
+    final rising = slant == KubusSlant.rising;
+    final low = overLowEnd == null
+        ? null
+        : _TitleSlot(slot: _Slot.overLowEnd, child: overLowEnd!);
+    return _TitleLayout(
+      word: title,
+      slant: slant,
+      square: square ?? (fontSize == null ? null : fontSize! * 0.104),
+      gutter: gutter,
+      contentGap: contentGap,
+      maxWidth: maxWidth ?? double.infinity,
+      openWidth: grid.width - 2 * grid.gutter,
+      desktopRoom: grid.isDesktop ? grid.titleWidth : null,
+      underHighInset: underHighInset,
+      steps: steps,
+      ink: colors.ink,
+      stop: stopColor ?? colors.stop,
+      fallbackStyle: fallbackStyle ?? KubusFamilyType.of(context).heading,
+      textScaler: MediaQuery.textScalerOf(context),
+      children: <Widget>[
+        if (low != null && rising) low,
+        _TitleSlot(
+          slot: _Slot.heading,
+          child: Semantics(
+            header: true,
+            headingLevel: headingLevel,
+            label: title,
+            child: const SizedBox.expand(),
+          ),
+        ),
+        if (low != null && !rising) low,
+        if (besideHighEnd != null)
+          _TitleSlot(slot: _Slot.besideHighEnd, child: besideHighEnd!),
+        if (underHighEnd != null)
+          _TitleSlot(slot: _Slot.underHighEnd, child: underHighEnd!),
+        if (beside != null) _TitleSlot(slot: _Slot.beside, child: beside!),
+        for (final item in stair)
+          _TitleSlot(
+            slot: _Slot.cube,
+            child: KubusCube(item: item, width: steps!.column, slant: slant),
+          ),
+      ],
+    );
+  }
+}
+
+TextPainter _squaresText(
+  String word,
+  double fontSize, {
+  Color? ink,
+  Color? stop,
+}) =>
+    TextPainter(
+      text: TextSpan(
+        style: TextStyle(
+          fontFamily: 'kubus squares',
+          fontSize: fontSize,
+          height: 104 / 96,
+          leadingDistribution: TextLeadingDistribution.even,
+          fontWeight: FontWeight.w400,
+          fontStyle: FontStyle.normal,
+          letterSpacing: 0,
+          color: ink,
+        ),
+        children: <InlineSpan>[
+          TextSpan(text: word),
+          TextSpan(text: '.', style: TextStyle(color: stop)),
+        ],
+      ),
+      // The squares are a drawing with a fixed size. The accessible name and
+      // the words around the title follow the reader's text size.
+      textScaler: TextScaler.noScaling,
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+
+KubusTitleRamp? _rampFor({
+  required String word,
+  required KubusSlant slant,
+  required double room,
+  required double? desktopRoom,
+  required double? square,
+}) {
+  final painter = _squaresText(word, 96);
+  final widthAt96 = painter.width;
+  painter.dispose();
+  final size = square != null && KubusTitleRamp.fits(square, widthAt96, room)
+      ? square
+      : KubusTitleRamp.squareFor(
+          widthAt96: widthAt96,
+          room: room,
+          desktopRoom: square == null ? desktopRoom : null,
+        );
+  return size == null
+      ? null
+      : KubusTitleRamp(
+          word: word,
+          widthAt96: widthAt96,
+          square: size,
+          slant: slant,
+        );
+}
+
+enum _Slot { heading, overLowEnd, besideHighEnd, underHighEnd, beside, cube }
+
+class _SlotData extends ContainerBoxParentData<RenderBox> {
+  _Slot? slot;
+}
+
+class _TitleSlot extends ParentDataWidget<_SlotData> {
+  const _TitleSlot({required this.slot, required super.child});
+
+  final _Slot slot;
+
+  @override
+  void applyParentData(RenderObject renderObject) {
+    final data = renderObject.parentData! as _SlotData;
+    if (data.slot == slot) return;
+    data.slot = slot;
+    renderObject.parent?.markNeedsLayout();
+  }
+
+  @override
+  Type get debugTypicalAncestorWidgetClass => _TitleLayout;
+}
+
+class _TitleLayout extends MultiChildRenderObjectWidget {
+  const _TitleLayout({
+    required this.word,
+    required this.slant,
+    required this.square,
+    required this.gutter,
+    required this.contentGap,
+    required this.maxWidth,
+    required this.openWidth,
+    required this.desktopRoom,
+    required this.underHighInset,
+    required this.steps,
+    required this.ink,
+    required this.stop,
+    required this.fallbackStyle,
+    required this.textScaler,
+    required super.children,
+  });
+
+  final String word;
+  final KubusSlant slant;
+  final double? square;
+  final double gutter;
+  final double contentGap;
+  final double maxWidth;
+
+  /// The width to work with where the parent sets no limit.
+  final double openWidth;
+  final double? desktopRoom;
+  final double? underHighInset;
+  final KubusStairSteps? steps;
+  final Color ink;
+  final Color stop;
+  final TextStyle fallbackStyle;
+  final TextScaler textScaler;
+
+  @override
+  RenderKubusSquareTitle createRenderObject(BuildContext context) =>
+      RenderKubusSquareTitle._(this);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderKubusSquareTitle renderObject,
+  ) =>
+      renderObject._configure(this);
+}
+
+/// Lays out a [KubusSquareTitle]. Public so that tests can read its geometry.
+class RenderKubusSquareTitle extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _SlotData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _SlotData>,
+        RelayoutWhenSystemFontsChangeMixin {
+  RenderKubusSquareTitle._(this._config);
+
+  _TitleLayout _config;
+  TextPainter? _text;
+
+  /// Null while the title is set in Sofia Sans.
+  KubusTitleRamp? get ramp => _ramp;
+  KubusTitleRamp? _ramp;
+
+  /// The top of the word's line inside this box.
+  double get wordTop => _wordTop;
+  double _wordTop = 0;
+
+  /// The space between the drawing of a 48 px control and its edge.
+  static const double _controlInset = 12;
+
+  /// Where facts over a falling word start.
+  static const double _factsTop = 8;
+
+  void _configure(_TitleLayout config) {
+    _config = config;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _SlotData) child.parentData = _SlotData();
+  }
+
+  @override
+  void dispose() {
+    _text?.dispose();
+    super.dispose();
+  }
+
+  Iterable<RenderBox> _in(_Slot slot) sync* {
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      if ((child.parentData! as _SlotData).slot == slot) yield child;
+    }
+  }
+
+  RenderBox? _one(_Slot slot) => _in(slot).firstOrNull;
+
+  double _contentWidth(BoxConstraints constraints) =>
+      constraints.hasBoundedWidth
+          ? math.max(0, constraints.maxWidth - 2 * _config.gutter)
+          : _config.openWidth;
+
+  TextPainter _fallbackText(double content) => TextPainter(
+        text: TextSpan(text: _config.word, style: _config.fallbackStyle),
+        textDirection: TextDirection.ltr,
+        textScaler: _config.textScaler,
+      )..layout(maxWidth: math.min(content, _config.maxWidth));
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      computeMaxIntrinsicWidth(height);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      getDryLayout(const BoxConstraints()).width;
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      computeMaxIntrinsicHeight(width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      getDryLayout(BoxConstraints(maxWidth: width)).height;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints
+      .constrain(_arrange(constraints, ChildLayoutHelper.dryLayoutChild).size);
+
+  @override
+  void performLayout() {
+    final result = _arrange(constraints, ChildLayoutHelper.layoutChild);
+    size = constraints.constrain(result.size);
+    _ramp = result.ramp;
+    _wordTop = result.wordTop;
+    result.offsets.forEach((child, offset) {
+      (child.parentData! as _SlotData).offset =
+          offset + Offset(_config.gutter, 0);
+    });
+    _text?.dispose();
+    final ramp = _ramp;
+    _text = ramp == null
+        ? _fallbackText(_contentWidth(constraints))
+        : _squaresText(
+            _config.word,
+            ramp.fontSize,
+            ink: _config.ink,
+            stop: _config.stop,
+          );
+  }
+
+  _Arrangement _arrange(BoxConstraints constraints, ChildLayouter lay) {
+    final content = _contentWidth(constraints);
+    final ramp = _rampFor(
+      word: _config.word,
+      slant: _config.slant,
+      room: math.min(content, _config.maxWidth),
+      desktopRoom: _config.desktopRoom,
+      square: _config.square,
+    );
+    return ramp == null
+        ? _arrangeFlat(content, lay)
+        : _arrangeRamp(content, ramp, lay);
+  }
+
+  /// A bare title is as wide as its word; with a gutter or neighbours it takes
+  /// the whole width.
+  double _outerWidth(double content, double word) =>
+      (childCount > 1 || _config.gutter > 0 ? content : word) +
+      2 * _config.gutter;
+
+  _Arrangement _arrangeRamp(
+    double content,
+    KubusTitleRamp ramp,
+    ChildLayouter lay,
+  ) {
+    const clear = KubusTitleRamp.clearance;
+    final falling = _config.slant == KubusSlant.falling;
+    final desktop = _config.desktopRoom != null;
+    final half = math.max(0.0, (content - clear) / 2);
+    // 48 px controls reach this far into the gutter, so that their drawings
+    // stand on the gutter line.
+    final hang = math.min(clear, _config.gutter);
+    final offsets = <RenderBox, Offset>{};
+
+    // First everything above the word: it decides where the word starts.
+    var top = ramp.overshoot;
+    void keepInkBelow(double limit, double x) =>
+        top = math.max(top, limit - ramp.topAt(x));
+
+    final cubes = _in(_Slot.cube).toList();
+    final steps = _config.steps;
+    final cubeHeights = <double>[
+      for (final cube in cubes) lay(cube, const BoxConstraints()).height,
+    ];
+    if (falling) {
+      for (var i = 0; i < cubes.length; i++) {
+        final x = steps!.x(i);
+        final y = i * steps.rise;
+        offsets[cubes[i]] = Offset(x, y);
+        keepInkBelow(y + cubeHeights[i] + KubusTitleRamp.stairGap, x);
+      }
+    }
+
+    var cornerBottom = 0.0;
+    final low = _one(_Slot.overLowEnd);
+    if (low != null) {
+      final corner = lay(low, BoxConstraints(maxWidth: half));
+      if (falling) {
+        final x = content - corner.width;
+        offsets[low] = Offset(x, _factsTop);
+        cornerBottom = _factsTop + corner.height;
+        if (x < ramp.width) keepInkBelow(cornerBottom + clear, x);
+      } else {
+        offsets[low] = Offset(-hang, 0);
+        cornerBottom = corner.height;
+        keepInkBelow(
+          corner.height - _controlInset + clear,
+          corner.width - hang - _controlInset,
+        );
+      }
+    }
+
+    final actions = _one(_Slot.besideHighEnd);
+    if (actions != null) {
+      final corner = lay(actions, BoxConstraints(maxWidth: content));
+      final x = content + hang - corner.width;
+      offsets[actions] = Offset(x, 0);
+      cornerBottom = math.max(cornerBottom, corner.height);
+      if (x + _controlInset < ramp.end + clear) {
+        keepInkBelow(corner.height - _controlInset + clear, ramp.end);
+      }
+    }
+
+    final beside = _one(_Slot.beside);
+    if (beside != null) {
+      final data = lay(
+        beside,
+        BoxConstraints(maxWidth: math.max(0, content - ramp.end - clear)),
+      );
+      top = math.max(top, cornerBottom + data.height / 2 - ramp.inkMiddle);
+      final y = top + ramp.inkMiddle - data.height / 2;
+      offsets[beside] = Offset(content - data.width, y);
+      cornerBottom = y + data.height;
+    }
+
+    // Then what stands under it.
+    var bottom = math.max(cornerBottom, top + ramp.lowest);
+    final high = _one(_Slot.underHighEnd);
+    if (high != null) {
+      final double x;
+      final double nearest;
+      final Size corner;
+      if (falling) {
+        x = 0;
+        corner = lay(high, BoxConstraints(maxWidth: half));
+        nearest = corner.width;
+      } else {
+        x = _config.underHighInset ??
+            (desktop
+                ? ramp.end * 0.55
+                : math.min(KubusSpace.s144, content / 2));
+        corner = lay(
+          high,
+          BoxConstraints.tightFor(width: math.max(0, content - x)),
+        );
+        nearest = x;
+      }
+      final y = top + ramp.bottomAt(nearest) + clear;
+      offsets[high] = Offset(x, y);
+      bottom = math.max(bottom, y + corner.height);
+    }
+
+    if (!falling && cubes.isNotEmpty) {
+      final last = cubes.length - 1;
+      final start = bottom + KubusSpace.s34;
+      for (var i = 0; i < cubes.length; i++) {
+        final x = steps!.x(i);
+        final double y;
+        if (high != null) {
+          // The corner under the high end is taken: the stair climbs below it.
+          y = start + (last - i) * steps.rise;
+        } else if (desktop) {
+          y = top + ramp.lowest + KubusTitleRamp.stairGap - i * steps.rise;
+        } else {
+          // The cube's upper corners, not its box, keep the gap.
+          y = top +
+              ramp.bottomAt(x) +
+              KubusTitleRamp.stairGap -
+              KubusCube.edgeFor(steps.column) / 2;
+        }
+        offsets[cubes[i]] = Offset(x, y);
+        bottom = math.max(bottom, y + cubeHeights[i]);
+      }
+    }
+
+    final heading = _one(_Slot.heading)!;
+    lay(heading, BoxConstraints.tight(Size(ramp.width, ramp.lowest)));
+    offsets[heading] = Offset(0, top);
+
+    return _Arrangement(
+      size: Size(
+        _outerWidth(content, ramp.width),
+        bottom + _config.contentGap,
+      ),
+      ramp: ramp,
+      wordTop: top,
+      offsets: offsets,
+    );
+  }
+
+  /// The word is too long for squares: Sofia Sans on the level, with every part
+  /// still there.
+  _Arrangement _arrangeFlat(double content, ChildLayouter lay) {
+    const gap = KubusSpace.s13;
+    final offsets = <RenderBox, Offset>{};
+    final falling = _config.slant == KubusSlant.falling;
+    final hang = math.min(KubusTitleRamp.clearance, _config.gutter);
+    var y = 0.0;
+
+    final low = _one(_Slot.overLowEnd);
+    if (low != null) {
+      final corner = lay(low, BoxConstraints(maxWidth: content / 2));
+      offsets[low] = Offset(falling ? content - corner.width : -hang, 0);
+      y = corner.height + gap;
+    }
+    final actions = _one(_Slot.besideHighEnd);
+    if (actions != null) {
+      final corner = lay(actions, BoxConstraints(maxWidth: content / 2 + hang));
+      offsets[actions] = Offset(content + hang - corner.width, 0);
+      y = math.max(y, corner.height + gap);
+    }
+
+    final text = _fallbackText(content);
+    final word = text.size;
+    text.dispose();
+    final heading = _one(_Slot.heading)!;
+    lay(heading, BoxConstraints.tight(word));
+    offsets[heading] = Offset(0, y);
+    final wordTop = y;
+    y += word.height;
+
+    for (final slot in const <_Slot>[_Slot.beside, _Slot.underHighEnd]) {
+      final child = _one(slot);
+      if (child == null) continue;
+      offsets[child] = Offset(0, y + gap);
+      y += gap + lay(child, BoxConstraints.tightFor(width: content)).height;
+    }
+    final cubes = _in(_Slot.cube).toList();
+    final start = y + KubusTitleRamp.stairGap;
+    for (var i = 0; i < cubes.length; i++) {
+      final steps = _config.steps!;
+      final at = Offset(
+        steps.x(i),
+        start + (falling ? i : cubes.length - 1 - i) * steps.rise,
+      );
+      offsets[cubes[i]] = at;
+      y = math.max(y, at.dy + lay(cubes[i], const BoxConstraints()).height);
+    }
+    return _Arrangement(
+      size: Size(_outerWidth(content, word.width), y + _config.contentGap),
+      ramp: null,
+      wordTop: wordTop,
+      offsets: offsets,
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final ramp = _ramp;
+    final origin = offset + Offset(_config.gutter, _wordTop);
+    if (ramp == null) {
+      _text!.paint(context.canvas, origin);
+    } else {
+      final rising = ramp.slant == KubusSlant.rising;
+      context.canvas
+        ..save()
+        ..translate(origin.dx, origin.dy + (rising ? ramp.drop : 0))
+        ..skew(0, rising ? -KubusTitleRamp.slope : KubusTitleRamp.slope);
+      _text!.paint(context.canvas, Offset.zero);
+      context.canvas.restore();
+    }
+    defaultPaint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+}
+
+class _Arrangement {
+  const _Arrangement({
+    required this.size,
+    required this.ramp,
+    required this.wordTop,
+    required this.offsets,
+  });
+
+  final Size size;
+  final KubusTitleRamp? ramp;
+  final double wordTop;
+
+  /// Where each child stands, from the content's left edge.
+  final Map<RenderBox, Offset> offsets;
 }
