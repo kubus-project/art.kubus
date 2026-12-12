@@ -15,11 +15,13 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import 'package:art_kubus/providers/community_comments_provider.dart';
+import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/presence_provider.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/screens/community/community_screen.dart';
+import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
@@ -469,54 +471,70 @@ void main() {
   final output = Platform.environment['KUBUS_FEED_VISUAL_OUTPUT'];
   group('screenshots', () {
     for (final locale in const [Locale('en'), Locale('sl')]) {
-      final guidance = 'large-validation-${locale.languageCode}-320-1.8x';
-      testWidgets(guidance, (tester) async {
-        tester.platformDispatcher.accessibilityFeaturesTestValue =
-            const FakeAccessibilityFeatures(disableAnimations: true);
-        addTearDown(
-            tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-        final controller = CommunityComposerMediaController();
-        addTearDown(controller.dispose);
-        await expectLater(
-            controller.publish<void>(
-              upload: (_) async => throw StateError('no media'),
-              submit: (_) async => throw BackendApiRequestException(
-                  statusCode: 400,
-                  path: '/api/community/posts',
-                  body:
-                      '{"details":[{"message":"Content must be 1-1000 characters"}]}'),
-            ),
-            throwsA(isA<BackendApiRequestException>()));
-        final prior = FlutterError.onError;
-        final errors = await pumpProductSurface(tester,
-            size: const Size(320, 480),
-            locale: locale,
-            textScale: 1.8,
-            child: Scaffold(
-                body: Padding(
-                    padding: const EdgeInsets.all(21),
-                    child: CommunityComposerMediaTray(
-                        controller: controller,
-                        showAddActions: false,
-                        onAddPhotos: () {},
-                        onAddVideo: () {}))));
-        FlutterError.onError = prior;
-        expect(
-            find.textContaining(locale.languageCode == 'sl' ? '1000' : '1,000'),
-            findsOneWidget);
-        await _write(output!, guidance, tester, errors);
-        expect(errors, isEmpty);
-        await _close(tester);
-      });
+      for (final media in [false, if (locale.languageCode == 'sl') true]) {
+        final guidance =
+            'large-${media ? 'media-limit' : 'validation'}-${locale.languageCode}-320-1.8x';
+        testWidgets(guidance, (tester) async {
+          tester.platformDispatcher.accessibilityFeaturesTestValue =
+              const FakeAccessibilityFeatures(disableAnimations: true);
+          addTearDown(
+              tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+          final controller = CommunityComposerMediaController();
+          addTearDown(controller.dispose);
+          await expectLater(
+              controller.publish<void>(
+                upload: (_) async => throw StateError('no media'),
+                submit: (_) async => throw BackendApiRequestException(
+                    statusCode: 400,
+                    path: '/api/community/posts',
+                    body: media
+                        ? '{"error":"Media URLs must be an array of up to 10"}'
+                        : '{"details":[{"message":"Content must be 1-1000 characters"}]}'),
+              ),
+              throwsA(isA<BackendApiRequestException>()));
+          final prior = FlutterError.onError;
+          final errors = await pumpProductSurface(tester,
+              size: const Size(320, 480),
+              locale: locale,
+              textScale: 1.8,
+              child: Scaffold(
+                  body: Padding(
+                      padding: const EdgeInsets.all(21),
+                      child: CommunityComposerMediaTray(
+                          controller: controller,
+                          showAddActions: false,
+                          onAddPhotos: () {},
+                          onAddVideo: () {}))));
+          FlutterError.onError = prior;
+          expect(
+              find.textContaining(media
+                  ? 'videoposnetkov'
+                  : locale.languageCode == 'sl'
+                      ? '1000'
+                      : '1,000'),
+              findsOneWidget);
+          await _write(output!, guidance, tester, errors);
+          expect(errors, isEmpty);
+          await _close(tester);
+        });
+      }
       for (final state in [
         'times',
         'comments',
         'comments-refresh',
+        'comments-partial',
         'search',
         'groups-error',
+        'groups-refresh',
+        'groups-reset',
+        'groups-desktop',
         'groups-query'
       ]) {
-        final name = 'large-$state-${locale.languageCode}-320-1.8x';
+        final desktop = state == 'groups-desktop';
+        final width = desktop ? 1440 : 320;
+        final refresh = state == 'groups-refresh' || desktop;
+        final name =
+            'large-$state-${locale.languageCode}-$width-${desktop ? 1.0 : 1.8}x';
         testWidgets(name, (tester) async {
           tester.platformDispatcher.accessibilityFeaturesTestValue =
               const FakeAccessibilityFeatures(disableAnimations: true);
@@ -524,20 +542,56 @@ void main() {
               tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
           final pending = state == 'groups-query' ? Completer<void>() : null;
           final errors = await _pumpFeed(tester,
-              size: Size(320, state == 'times' ? 2400 : 2000),
+              size: Size(
+                  width.toDouble(),
+                  state == 'times' || (!desktop && state.startsWith('groups'))
+                      ? 2400
+                      : desktop
+                          ? 1320
+                          : 2000),
               locale: locale,
-              textScale: 1.8,
+              textScale: desktop ? 1 : 1.8,
+              failGroupRefresh: refresh,
               posts: [_posts().first, if (state == 'times') ..._repost()],
               holdGroupSearch: pending,
               failGroups: state == 'groups-error',
-              failComments: state == 'comments',
+              failComments: state == 'comments' || state == 'comments-partial',
               failCommentRefresh: state == 'comments-refresh');
-          final l10n = AppLocalizations.of(
-              tester.element(find.byType(CommunityScreen)))!;
+          final context = tester.element(
+              find.byType(desktop ? DesktopCommunityScreen : CommunityScreen));
+          final l10n = AppLocalizations.of(context)!;
           if (state.startsWith('groups')) {
-            await tester.tap(find.text(l10n.communityGroupsTab));
+            await tester.tap(find
+                .text(desktop
+                    ? l10n.desktopCommunityTabGroups
+                    : l10n.communityGroupsTab)
+                .first);
             await _land(tester);
-            if (pending != null) {
+            if (state == 'groups-reset') {
+              await tester.enterText(find.byType(TextField), 'mural');
+              await _land(tester);
+              AccountIdentity.notifyListenersChanged();
+              await tester.pump();
+              expect(
+                  tester
+                      .widget<TextField>(find.byType(TextField))
+                      .controller!
+                      .text,
+                  isEmpty);
+              await tester.tap(find.text(l10n.communityForYouTab));
+              await _land(tester);
+              await tester.tap(find.text(l10n.communityGroupsTab));
+              await _land(tester);
+              expect(find.text('Wall readers'), findsOneWidget);
+            } else if (refresh) {
+              unawaited(context
+                  .read<CommunityHubProvider>()
+                  .loadGroups(refresh: true, loadMore: false));
+              await _land(tester);
+              expect(find.text(l10n.communityGroupsRefreshFailedToast),
+                  findsOneWidget);
+              expect(find.text('Wall readers'), findsWidgets);
+            } else if (pending != null) {
               await tester.enterText(find.byType(TextField), 'mura');
               await _land(tester);
               expect(find.text('mura'), findsOneWidget);
@@ -548,7 +602,14 @@ void main() {
           } else if (state.startsWith('comments')) {
             await tester.tap(find.byIcon(Icons.comment_outlined).first);
             await _land(tester);
-            if (state == 'comments-refresh') {
+            if (state == 'comments-partial') {
+              final provider = context.read<CommunityCommentsProvider>();
+              unawaited(
+                  provider.addComment(postId: 'shot-1', content: 'Lovely.'));
+              await _land(tester);
+              expect(find.text('Lovely.'), findsOneWidget);
+              expect(provider.hasLoadedComments('shot-1'), isFalse);
+            } else if (state == 'comments-refresh') {
               final provider = tester
                   .element(find.byType(CommunityScreen))
                   .read<CommunityCommentsProvider>();
@@ -556,7 +617,11 @@ void main() {
               await _land(tester);
               expect(find.text('Lovely.'), findsOneWidget);
             }
-            expect(find.text(l10n.communityCommentsLoadFailed), findsOneWidget);
+            expect(
+                find.text(state != 'comments'
+                    ? l10n.communityCommentsRefreshFailed
+                    : l10n.communityCommentsLoadFailed),
+                findsOneWidget);
           } else if (state == 'search') {
             await tester.tap(find.byTooltip(l10n.commonSearch));
             await _land(tester);
@@ -981,12 +1046,14 @@ Future<List<String>> _pumpFeed(
   CommunityArtDiscoveryProvider? discovery,
   Completer<void>? hold,
   bool failGroups = false,
+  bool failGroupRefresh = false,
   bool failComments = false,
   bool failCommentRefresh = false,
   Completer<void>? holdGroupSearch,
   List<Map<String, dynamic>>? comments,
 }) async {
   var commentReads = 0;
+  var groupReads = 0;
   BackendApiService().setHttpClient(MockClient((request) async {
     if (request.method == 'GET' && request.url.path == '/api/community/posts') {
       if (hold != null) await hold.future;
@@ -1022,6 +1089,20 @@ Future<List<String>> _pumpFeed(
           headers: const {'content-type': 'application/json'});
     }
     if (failComments && request.url.path.endsWith('/comments')) {
+      if (request.method == 'POST') {
+        return http.Response(
+            jsonEncode({
+              'data': {
+                'id': 'c4',
+                'authorId': 'user-9',
+                'authorName': 'Bor Slikar',
+                'content': 'Lovely.',
+                'createdAt': DateTime.now().toUtc().toIso8601String()
+              }
+            }),
+            201,
+            headers: const {'content-type': 'application/json'});
+      }
       return http.Response('{"success":false}', 500);
     }
     if (comments != null &&
@@ -1034,7 +1115,9 @@ Future<List<String>> _pumpFeed(
       );
     }
     if (request.method == 'GET' && request.url.path == '/api/groups') {
-      if (failGroups) return http.Response('{"success":false}', 500);
+      if (failGroups || (failGroupRefresh && groupReads++ > 0)) {
+        return http.Response('{"success":false}', 500);
+      }
       if (request.url.queryParameters.containsValue('mura')) {
         await holdGroupSearch?.future;
       }

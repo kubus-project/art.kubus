@@ -868,12 +868,23 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                 );
               }
               if (!requested) return const SizedBox.shrink();
+              Widget sections() => CommunityGroupSections(
+                    joinedGroups: joinedGroups,
+                    discoverableGroups: discoverableGroups,
+                    cardBuilder: (group) =>
+                        _buildGroupCard(group, themeProvider),
+                  );
               if (error != null) {
-                return _buildErrorState(
+                final retain = matches && hasGroups;
+                final retry = _buildErrorState(
                     themeProvider,
-                    l10n.communityGroupsLoadFailed,
+                    retain
+                        ? l10n.communityGroupsRefreshFailedToast
+                        : l10n.communityGroupsLoadFailed,
                     () => communityProvider.loadGroups(
-                        refresh: true, loadMore: false));
+                        refresh: true, loadMore: false),
+                    title: retain ? l10n.desktopCommunityTabGroups : null);
+                return retain ? Column(children: [retry, sections()]) : retry;
               }
               if (!matches || (isLoading && !hasGroups)) {
                 return _buildLoadingState(
@@ -895,11 +906,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                   ),
                 );
               }
-              return CommunityGroupSections(
-                joinedGroups: joinedGroups,
-                discoverableGroups: discoverableGroups,
-                cardBuilder: (group) => _buildGroupCard(group, themeProvider),
-              );
+              return sections();
             },
           ),
         );
@@ -1134,12 +1141,13 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   }
 
   Widget _buildErrorState(
-      ThemeProvider themeProvider, String error, VoidCallback onRetry) {
+      ThemeProvider themeProvider, String error, VoidCallback onRetry,
+      {String? title}) {
     final l10n = AppLocalizations.of(context)!;
     return Center(
       child: EmptyStateCard(
         icon: Icons.error_outline,
-        title: l10n.commonFailedToLoadLabel,
+        title: title ?? l10n.commonFailedToLoadLabel,
         // A backend message can be a whole body; keep the card compact.
         description: error.runes.length > 240
             ? '${String.fromCharCodes(error.runes.take(237))}...'

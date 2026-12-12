@@ -3944,6 +3944,7 @@
   "communityGroupsRefreshFailedToast": "Skupin ni bilo mogoče osvežiti.",
   "communityGroupsLoadFailed": "Skupin ni bilo mogoče naložiti.",
   "communityCommentsLoadFailed": "Komentarjev ni bilo mogoče naložiti.",
+  "communityCommentsRefreshFailed": "Komentarjev ni bilo mogoče osvežiti.",
   "communityGroupMembershipUpdateFailedToast": "Članstva ni bilo mogoče posodobiti.",
   "communityGroupNoDescription": "Opis ni na voljo.",
   "communityGroupLatestPostLabel": "Zadnja objava",
@@ -4179,7 +4180,7 @@
   "@communityComposerMediaAddVideo": {
     "description": "0.8.2 community media"
   },
-  "communityComposerMediaLimitReached": "V objavo lahko dodate največ {max} predstavnih datotek.",
+  "communityComposerMediaLimitReached": "V objavo lahko dodaš največ {max} fotografij ali videoposnetkov.",
   "@communityComposerMediaLimitReached": {
     "placeholders": {
       "max": {

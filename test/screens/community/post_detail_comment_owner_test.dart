@@ -161,9 +161,43 @@ void main() {
     await deletion;
     expect(_menuOf('c1'), findsNothing);
     expect(find.byType(CommunityCommentRow), findsOneWidget);
-    expect(find.text('Could not load comments.'), findsOneWidget);
+    expect(find.text('Could not refresh comments.'), findsOneWidget);
     expect(find.textContaining('private detail'), findsNothing);
   });
+
+  for (final refused in [false, true]) {
+    test(
+        'lost POST or explicit rejection on the comments route, refused=$refused',
+        () async {
+      final methods = <String>[];
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (!request.url.path.endsWith('/comments')) return _handle(request);
+        methods.add(request.method);
+        if (request.method == 'POST') {
+          if (refused) return http.Response('{}', 422);
+          throw http.ClientException('response dropped');
+        }
+        if (methods.length == 1) return _json({'data': []});
+        return _handle(request);
+      }));
+      final provider = CommunityCommentsProvider();
+      addTearDown(provider.dispose);
+      await provider.loadComments('post-1');
+      final write = provider.addComment(
+          postId: 'post-1',
+          content: 'Comment by account A',
+          isAuthor: (row) => row.authorUserId == _accountA);
+      if (refused) {
+        await expectLater(write, throwsA(isA<BackendApiRequestException>()));
+        expect(provider.commentsForPost('post-1'), isEmpty);
+      } else {
+        await write;
+        expect(provider.commentsForPost('post-1').first.id, 'c1');
+      }
+      await provider.loadComments('post-1');
+      expect(methods, ['GET', 'POST', if (!refused) 'GET']);
+    });
+  }
 
   test('post detail deletion rejected by the server keeps both comments',
       () async {

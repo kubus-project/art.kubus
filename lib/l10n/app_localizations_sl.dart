@@ -10401,6 +10401,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Komentarjev ni bilo mogoče naložiti.';
 
   @override
+  String get communityCommentsRefreshFailed =>
+      'Komentarjev ni bilo mogoče osvežiti.';
+
+  @override
   String get communityGroupMembershipUpdateFailedToast =>
       'Članstva ni bilo mogoče posodobiti.';
 
@@ -10918,7 +10922,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String communityComposerMediaLimitReached(int max) {
-    return 'V objavo lahko dodate največ $max predstavnih datotek.';
+    return 'V objavo lahko dodaš največ $max fotografij ali videoposnetkov.';
   }
 
   @override
