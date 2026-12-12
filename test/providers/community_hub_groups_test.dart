@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/providers/community_hub_provider.dart';
+import 'package:art_kubus/providers/community_comments_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -99,6 +100,111 @@ void main() {
       ..setAuthTokenForTesting(null)
       ..setPreferredWalletAddress(null, persist: false);
   });
+
+  for (final action in ['load', 'search', 'refresh', 'page']) {
+    for (final failure in [
+      'refused',
+      'lost',
+      'unavailable',
+      'malformed',
+      'late'
+    ]) {
+      test('directory $action preserves matching data on $failure', () async {
+        final gate = Completer<http.Response>();
+        final started = Completer<void>();
+        var fail = false;
+        final api = _GroupsApi((_) async {
+          if (!fail) {
+            return _groupList(List.generate(20, (i) => _groupJson('g$i')));
+          }
+          switch (failure) {
+            case 'refused':
+              return _json({}, status: 403);
+            case 'lost':
+              throw TimeoutException('lost');
+            case 'unavailable':
+              return _json({}, status: 503);
+            case 'malformed':
+              return _json({'success': false});
+            default:
+              if (!started.isCompleted) started.complete();
+              return gate.future;
+          }
+        });
+        final hub = _hubFor(api);
+        addTearDown(hub.dispose);
+        if (action != 'load') {
+          await hub.loadGroups(loadMore: false, search: 'river');
+        }
+        fail = true;
+        final result = hub.loadGroups(
+            loadMore: action == 'page',
+            refresh: action == 'refresh',
+            search: action == 'search' ? 'mural' : null);
+        if (failure == 'late') {
+          await started.future;
+          AccountIdentity.setAccountKey(_accountB);
+          AccountIdentity.notifyListenersChanged();
+          gate.complete(_json({}, status: 500));
+        }
+        await result;
+        expect(hub.groupsLoading, isFalse);
+        if (failure == 'late') {
+          expect(hub.groupsError, isNull);
+          expect(hub.requestedGroupSearchQuery, isEmpty);
+          expect(hub.discoverableGroups, isEmpty);
+        } else {
+          expect(hub.groupsError, isNotNull);
+          expect(hub.discoverableGroups, hasLength(action == 'load' ? 0 : 20));
+          expect(hub.currentGroupSearchQuery, action == 'load' ? '' : 'river');
+          fail = false;
+          await hub.loadGroups(
+              loadMore: action == 'page', refresh: action != 'page');
+          expect(hub.groupsError, isNull);
+          expect(api.requests.last.url.queryParameters['page'],
+              action == 'page' ? '2' : '1');
+          expect(
+              hub.currentGroupSearchQuery,
+              action == 'search'
+                  ? 'mural'
+                  : action == 'load'
+                      ? ''
+                      : 'river');
+        }
+      });
+    }
+  }
+
+  for (final failure in ['refused', 'lost', 'malformed']) {
+    test('comment load and refresh recover after $failure', () async {
+      var fail = true;
+      final api = _GroupsApi((_) async {
+        if (!fail) {
+          return _json({
+            'data': [
+              {'id': 'one', 'content': 'Saved'}
+            ]
+          });
+        }
+        if (failure == 'lost') throw TimeoutException('lost');
+        return _json({'success': false},
+            status: failure == 'refused' ? 403 : 200);
+      });
+      final provider = CommunityCommentsProvider(
+          api: BackendApiService()..setHttpClient(api.client));
+      addTearDown(provider.dispose);
+      for (final refresh in [false, true]) {
+        fail = true;
+        await provider.loadComments('post', force: refresh);
+        expect(provider.errorForPost('post'), isNotNull);
+        expect(provider.commentsForPost('post'), hasLength(refresh ? 1 : 0));
+        fail = false;
+        await provider.loadComments('post');
+        expect(provider.errorForPost('post'), isNull);
+        expect(provider.commentsForPost('post').single.content, 'Saved');
+      }
+    });
+  }
 
   group('group directory split', () {
     test('public groups not joined are discoverable; joined and owned are not',

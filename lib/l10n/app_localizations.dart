@@ -17949,6 +17949,12 @@ abstract class AppLocalizations {
   /// **'Could not load comments.'**
   String get communityCommentsLoadFailed;
 
+  /// No description provided for @communityCommentsRefreshFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not refresh comments.'**
+  String get communityCommentsRefreshFailed;
+
   /// No description provided for @communityGroupMembershipUpdateFailedToast.
   ///
   /// In en, this message translates to:

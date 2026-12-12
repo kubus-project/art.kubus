@@ -1112,7 +1112,9 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             _buildGroupSearchField(),
             const SizedBox(height: KubusSpacing.md),
             if (requested && hub.groupsError != null)
-              _buildGroupErrorBanner(l10n.communityGroupsLoadFailed)
+              _buildGroupErrorBanner(hasGroups
+                  ? l10n.communityGroupsRefreshFailedToast
+                  : l10n.communityGroupsLoadFailed)
             else if (matches &&
                 !hasGroups &&
                 hub.groupsInitialized &&

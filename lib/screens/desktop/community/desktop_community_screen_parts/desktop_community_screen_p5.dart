@@ -1075,7 +1075,12 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     return Consumer<CommunityHubProvider>(
       builder: (context, communityProvider, _) {
         final l10n = AppLocalizations.of(context)!;
-        final groups = communityProvider.groups;
+        final query = _groupSearchController.text.trim();
+        final matches = query == communityProvider.requestedGroupSearchQuery &&
+            query == communityProvider.currentGroupSearchQuery;
+        final groups = matches
+            ? communityProvider.groups
+            : const <CommunityGroupSummary>[];
         final isLoading = communityProvider.groupsLoading;
 
         return Column(
@@ -1100,7 +1105,10 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
               ],
             ),
             const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
-            if (groups.isEmpty && !isLoading)
+            if (matches &&
+                groups.isEmpty &&
+                !isLoading &&
+                communityProvider.groupsError == null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Text(

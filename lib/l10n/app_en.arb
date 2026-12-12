@@ -4304,6 +4304,7 @@
   "communityGroupsRefreshFailedToast": "Could not refresh groups.",
   "communityGroupsLoadFailed": "Could not load groups.",
   "communityCommentsLoadFailed": "Could not load comments.",
+  "communityCommentsRefreshFailed": "Could not refresh comments.",
   "communityGroupMembershipUpdateFailedToast": "Could not update group membership.",
   "communityGroupNoDescription": "No description provided.",
   "communityGroupLatestPostLabel": "Latest post",

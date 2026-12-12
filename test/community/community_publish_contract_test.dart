@@ -114,6 +114,8 @@ void main() {
         () {
       final error =
           _rejected('{"error":"Media URLs must be an array of up to 10"}');
+      expect(communityComposerFailureMessage(sl, error),
+          'V objavo lahko dodaš največ 10 fotografij ali videoposnetkov.');
       for (final l10n in [en, sl]) {
         expect(communityComposerFailureMessage(l10n, error),
             l10n.communityComposerMediaLimitReached(10));

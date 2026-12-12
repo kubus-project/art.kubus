@@ -527,20 +527,27 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           hub.rememberCommentDraftForAuth(postId, _commentController.text),
     );
     if (!authenticated || !mounted) return;
-    _commentController.clear();
-    // capture and clear reply target
+    final profile = context.read<ProfileProvider>();
     final parentId = _replyToCommentId;
-    _replyToCommentId = null;
-    _replyToAuthorName = null;
     if (_commentFocusNode.hasFocus) _commentFocusNode.unfocus();
 
     try {
       await context.read<CommunityCommentsProvider>().addComment(
+            isAuthor: (c) => profile.isCurrentAccountActor(
+                accountId: c.authorUserId, wallet: c.authorWallet),
+            waitForRecovery: true,
             postId: _post!.id,
             content: text,
             parentCommentId: parentId,
           );
       // Sent: a draft kept for sign-in must not come back on a later visit.
+      if (!mounted || _post?.id != postId) return;
+      if (_commentController.text.trim() == text &&
+          parentId == _replyToCommentId) {
+        _commentController.clear();
+        _replyToCommentId = null;
+        _replyToAuthorName = null;
+      }
       hub.takeCommentDraftForAuth(postId);
       ProfilePackageMutationTracker.postUpdated(post: _post!);
       if (!mounted) return;
@@ -2078,8 +2085,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                     final post = _post;
                                     final count = post == null
                                         ? 0
-                                        : commentsProvider.totalCountForPost(
+                                        : commentsProvider.displayCountForPost(
                                             post.id,
+                                            knownCount: post.commentCount,
                                           );
                                     return Row(
                                       children: [
@@ -2541,7 +2549,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                             liveRegion: true,
                                             child: Text(
                                                 l10n
-                                                    .communityCommentsLoadFailed,
+                                                    .communityCommentsRefreshFailed,
                                                 style: KubusTypography.inter(
                                                     color: scheme.error)),
                                           ),

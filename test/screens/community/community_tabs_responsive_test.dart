@@ -25,6 +25,8 @@ import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/screens/community/community_screen.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
+import 'package:art_kubus/screens/desktop/components/desktop_widgets.dart'
+    show DesktopSearchBar;
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
@@ -1918,6 +1920,121 @@ void main() {
       await _closeFeed(tester);
     });
 
+    testWidgets('mounted Groups clears account text and cancels pending search',
+        (tester) async {
+      final backend = _FakeBackend(const [])
+        ..groups = [
+          {'id': 'g', 'name': 'River walkers', 'isPublic': true}
+        ];
+      await _pumpCommunity(tester,
+          size: const Size(390, 1500), backend: backend);
+      await _letFeedLoad(tester);
+      final context = tester.element(find.byType(CommunityScreen));
+      final hub = context.read<CommunityHubProvider>();
+      final l10n = AppLocalizations.of(context)!;
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+      final field = find.byType(TextField);
+      AccountIdentity.setAccountKey('first-user');
+      await tester.pump();
+      await tester.enterText(field, 'mural');
+      await _letFeedLoadUntil(
+          tester, () => hub.currentGroupSearchQuery == 'mural');
+      await tester.enterText(field, 'private');
+      AccountIdentity.notifyListenersChanged();
+      await tester.pump();
+      expect(tester.widget<TextField>(field).controller!.text, 'private');
+      AccountIdentity.setAccountKey('');
+      AccountIdentity.notifyListenersChanged();
+      await tester.pump();
+      final afterReset = tester.widget<TextField>(field).controller!.text;
+      await _settleTabs(tester);
+      await tester.tap(find.text(l10n.communityForYouTab));
+      await _settleTabs(tester);
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+      expect(afterReset, isEmpty);
+      expect(backend.groupPages, isNot(contains('private:1')));
+      expect(hub.currentGroupSearchQuery, isEmpty);
+      expect(find.text('River walkers'), findsOneWidget);
+      await _closeFeed(tester);
+    });
+
+    for (final desktop in [false, true]) {
+      testWidgets(
+          'matching Groups stay usable after refresh failure desktop=$desktop',
+          (tester) async {
+        final hub = CommunityHubProvider();
+        addTearDown(hub.dispose);
+        final backend = _FakeBackend(const [])
+          ..groups = [
+            {'id': 'g', 'name': 'River walkers', 'isPublic': true}
+          ];
+        await _pumpCommunity(tester,
+            size: Size(desktop ? 1440 : 390, 1600), backend: backend, hub: hub);
+        await _letFeedLoad(tester);
+        final context = tester.element(
+            find.byType(desktop ? DesktopCommunityScreen : CommunityScreen));
+        final l10n = AppLocalizations.of(context)!;
+        await tester.tap(find
+            .text(desktop
+                ? l10n.desktopCommunityTabGroups
+                : l10n.communityGroupsTab)
+            .first);
+        await _settleTabs(tester);
+        await _letFeedLoad(tester);
+        final field = desktop
+            ? find
+                .descendant(
+                    of: find.byType(DesktopSearchBar),
+                    matching: find.byType(TextField))
+                .last
+            : find.byType(TextField);
+        await tester.enterText(field, 'river');
+        await _letFeedLoadUntil(
+            tester, () => hub.currentGroupSearchQuery == 'river');
+        await tester.pump();
+        expect(hub.currentGroupSearchQuery, 'river');
+        final card = find.byType(CommunityGroupCard);
+        expect(card, findsOneWidget);
+        backend.failGroups = true;
+        unawaited(hub.loadGroups(refresh: true, loadMore: false));
+        await _letFeedLoadUntil(tester, () => hub.groupsError != null);
+        await tester.pump();
+        expect(card.hitTestable(), findsOneWidget);
+        if (desktop) {
+          final open =
+              find.descendant(of: card, matching: find.byType(InkWell)).first;
+          expect(open.hitTestable(), findsOneWidget);
+          expect(tester.widget<InkWell>(open).onTap,
+              tester.widget<CommunityGroupCard>(card).onOpenGroupFeed);
+        }
+        expect(
+            find.text(l10n.communityGroupsRefreshFailedToast), findsOneWidget);
+        expect(find.text(l10n.commonRetry).hitTestable(), findsOneWidget);
+        await tester.enterText(field, 'mural');
+        await _letFeedLoadUntil(
+            tester,
+            () =>
+                hub.requestedGroupSearchQuery == 'mural' &&
+                hub.groupsError != null);
+        await tester.pump();
+        expect(card, findsNothing);
+        expect(find.text('River walkers'), findsNothing);
+        expect(find.text(l10n.communityGroupsLoadFailed), findsOneWidget);
+        await tester.enterText(field, 'private');
+        AccountIdentity.setAccountKey('next-user');
+        AccountIdentity.notifyListenersChanged();
+        await tester.pump();
+        expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+        await _settleTabs(tester);
+        expect(hub.requestedGroupSearchQuery, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
+
     testWidgets(
         'group search keeps unfinished input through slow and reversed replies',
         (tester) async {
@@ -2176,6 +2293,103 @@ void main() {
       await _closeFeed(tester);
     });
 
+    for (final newer in [false, true]) {
+      testWidgets(
+          'lost inline answer reconciles on reopen, changed draft=$newer',
+          (tester) async {
+        final chat = _SilentChat();
+        final collab = CollabProvider();
+        final api = _SlowThread()..lost = true;
+        final comments = CommunityCommentsProvider(api: api);
+        addTearDown(comments.dispose);
+        addTearDown(collab.dispose);
+        await _pumpCommunity(tester,
+            size: const Size(390, 1900),
+            comments: comments,
+            signedIn: _owner(),
+            chat: chat,
+            collab: collab,
+            backend: _FakeBackend([_photoPost()]));
+        await _letFeedLoad(tester);
+        final l10n =
+            AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+        final toggle = inCard(find.byIcon(Icons.comment_outlined));
+        api.first.complete([api.row(1)]);
+        await tester.tap(toggle);
+        await _letFeedLoad(tester);
+        final field = inCard(find.byType(TextField));
+        await tester.enterText(field, 'Fourth');
+        await tester.tap(inCard(find.byTooltip(l10n.commonSend)));
+        await _letFeedLoadUntil(tester, () => api.reads == 2);
+        expect(api.writes, 1);
+        if (newer) await tester.enterText(field, 'Different');
+        api.refresh.completeError(TimeoutException('offline'));
+        await _letFeedLoad(tester);
+        expect(find.text('Could not refresh comments.'), findsOneWidget);
+        await tester.tap(toggle);
+        await tester.pump();
+        await tester.tap(toggle);
+        await _letFeedLoad(tester);
+        expect(api.reads, 3);
+        expect(api.writes, 1);
+        expect(find.text('Fourth'), findsOneWidget);
+        expect(tester.widget<TextField>(field).controller!.text,
+            newer ? 'Different' : '');
+        collab.stopInvitePolling();
+        await _closeFeed(tester);
+        SocketService().disconnect();
+        await tester.pump(const Duration(seconds: 1));
+        chat.dispose();
+      });
+    }
+
+    for (final failed in [false, true]) {
+      testWidgets(
+          'partial thread preserves visible and spoken total failed=$failed',
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        final api = _SlowThread();
+        final comments = CommunityCommentsProvider(api: api);
+        addTearDown(comments.dispose);
+        await _pumpCommunity(tester,
+            size: const Size(390, 1800),
+            comments: comments,
+            backend: _FakeBackend([
+              {..._photoPost(), 'commentCount': 3, 'likeCount': 0}
+            ]));
+        await _letFeedLoad(tester);
+        final l10n =
+            AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+        void check(int n) {
+          expect(inCard(find.text('$n')), findsOneWidget);
+          expectSpokenButton(tester,
+              '${l10n.communityPostActionComment}, ${l10n.commonCommentsCount(n)}');
+        }
+
+        check(3);
+        await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+        await tester.pump();
+        await comments.addComment(postId: 'post-1', content: 'Fourth');
+        api.first.complete([for (var i = 1; i <= 3; i++) api.row(i)]);
+        await tester.pump();
+        expect(find.text('Fourth'), findsOneWidget);
+        check(3);
+        if (failed) {
+          api.refresh.completeError(TimeoutException('offline'));
+        } else {
+          api.refresh.complete([for (var i = 1; i <= 4; i++) api.row(i)]);
+        }
+        await tester.pump();
+        await tester.pump();
+        check(failed ? 3 : 4);
+        if (failed) {
+          expect(find.text('Could not refresh comments.'), findsOneWidget);
+        }
+        semantics.dispose();
+        await _closeFeed(tester);
+      });
+    }
+
     testWidgets(
         'what the open comments say is read in its place, not as the name of '
         'the post', (tester) async {
@@ -2232,7 +2446,7 @@ void main() {
       comments.fail('raw exception');
       await tester.pump();
       expect(find.text('Lovely.'), findsOneWidget);
-      expect(find.text('Could not load comments.'), findsOneWidget);
+      expect(find.text('Could not refresh comments.'), findsOneWidget);
       comments.fail(null);
       await tester.pump();
       await tester.tap(find.text(l10n.commonReply));
@@ -2689,8 +2903,7 @@ void main() {
         // by 8-42 px in four rows at exactly 900 px (its own, untouched
         // rows). This is the exact set; a fifth error, or one anywhere else,
         // fails, and so does fixing one of the four (update the list then).
-        // The p3 row is the same Row as before; the inlined pinned-name
-        // wiring above it moved it from line 1295 to 1301.
+        // Inline comment and Groups handling moved the p3 and p5 Rows.
         final where = [
           for (final e in errors)
             RegExp(r'desktop_community_screen_p\d\.dart:\d+')
@@ -2703,8 +2916,8 @@ void main() {
           width == 900
               ? [
                   'desktop_community_screen_p2.dart:225',
-                  'desktop_community_screen_p3.dart:1301',
-                  'desktop_community_screen_p5.dart:1084',
+                  'desktop_community_screen_p3.dart:1312',
+                  'desktop_community_screen_p5.dart:1089',
                   'desktop_community_screen_p5.dart:868',
                 ]
               : isEmpty,
@@ -3171,6 +3384,44 @@ Future<CommunityArtDiscoveryProvider> _discoveryOf(
     now: DateTime.now,
   ));
   return discovery;
+}
+
+class _SlowThread implements BackendApiService {
+  bool lost = false;
+  int writes = 0;
+  final first = Completer<List<Comment>>();
+  final refresh = Completer<List<Comment>>();
+  int reads = 0;
+  Comment row(int n) => Comment(
+      id: 'c$n',
+      authorId: 'user-9',
+      authorWallet: n == 4 ? 'owner-wallet-1' : null,
+      authorName: 'Bor',
+      content: n == 4 ? 'Fourth' : 'row $n',
+      timestamp: DateTime.now());
+  @override
+  Future<List<Comment>> getComments(
+          {required String postId,
+          int page = 1,
+          int limit = 50,
+          bool allowSnapshot = true}) =>
+      switch (++reads) {
+        1 => first.future,
+        2 => refresh.future,
+        _ => Future.value([row(1), row(4)])
+      };
+  @override
+  Future<Comment> createComment(
+      {required String postId,
+      required String content,
+      String? parentCommentId}) async {
+    writes++;
+    if (lost) throw TimeoutException('lost');
+    return row(4);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// Comments that can fail to load, with what they say then.

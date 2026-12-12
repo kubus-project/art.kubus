@@ -211,6 +211,7 @@ class _CommunityScreenState extends State<CommunityScreen>
   late final TextEditingController _groupSearchController;
   late final KubusSearchController _communitySearchController;
   Timer? _groupSearchDebounce;
+  late final VoidCallback _stopGroupResetListener;
   final Set<String> _groupActionsInFlight = <String>{};
   final Set<String> _deleteDialogOpenPostIds = <String>{};
   final Set<String> _deleteInFlightPostIds = <String>{};
@@ -258,9 +259,13 @@ class _CommunityScreenState extends State<CommunityScreen>
           .instance.platformDispatcher.accessibilityFeatures.disableAnimations,
     );
     // Seed once. The last completed request does not own the active edit.
-    _groupSearchController = TextEditingController(
-      text: context.read<CommunityHubProvider>().requestedGroupSearchQuery,
-    );
+    final groupHub = context.read<CommunityHubProvider>();
+    _groupSearchController =
+        TextEditingController(text: groupHub.requestedGroupSearchQuery);
+    _stopGroupResetListener = groupHub.listenForAccountReset(() {
+      _groupSearchDebounce?.cancel();
+      _groupSearchController.clear();
+    });
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.community,
@@ -482,6 +487,7 @@ class _CommunityScreenState extends State<CommunityScreen>
     try {
       _feedScrollController.dispose();
     } catch (_) {}
+    _stopGroupResetListener();
     _groupSearchDebounce?.cancel();
     _groupSearchController.dispose();
     _communitySearchController

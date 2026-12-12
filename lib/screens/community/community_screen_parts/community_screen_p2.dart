@@ -439,11 +439,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       return const SizedBox.shrink();
     }
     final post = _communityPosts[index];
-    final hydratedCommentCount = commentsProvider.totalCountForPost(post.id);
-    if (commentsProvider.hasLoadedComments(post.id) &&
-        post.commentCount != hydratedCommentCount) {
-      post.commentCount = hydratedCommentCount;
-    }
+    post.commentCount = commentsProvider.displayCountForPost(post.id,
+        knownCount: post.commentCount);
     final commentsExpanded = _expandedCommentPostIds.contains(post.id);
     return CommunityPostCard(
       post: post,
@@ -537,20 +534,29 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       final messenger = ScaffoldMessenger.of(context);
       final commentsProvider = context.read<CommunityCommentsProvider>();
       final parentId = _inlineReplyToCommentIds[post.id];
+      final profile = context.read<ProfileProvider>();
       try {
         await commentsProvider.addComment(
+          isAuthor: (c) => profile.isCurrentAccountActor(
+              accountId: c.authorUserId, wallet: c.authorWallet),
+          waitForRecovery: true,
           postId: post.id,
           content: text,
           parentCommentId:
               parentId != null && parentId.isNotEmpty ? parentId : null,
         );
-        post.commentCount = commentsProvider.totalCountForPost(post.id);
-        ProfilePackageMutationTracker.postUpdated(post: post);
-        controller.clear();
-        if (mounted) {
-          context.read<CommunityHubProvider>().takeCommentDraftForAuth(post.id);
+        if (!mounted || _inlineCommentControllers[post.id] != controller) {
+          return;
         }
-        if (!mounted) return;
+        post.commentCount = commentsProvider.displayCountForPost(post.id,
+            knownCount: post.commentCount);
+        ProfilePackageMutationTracker.postUpdated(post: post);
+        context.read<CommunityHubProvider>().takeCommentDraftForAuth(post.id);
+        if (controller.text.trim() != text ||
+            _inlineReplyToCommentIds[post.id] != parentId) {
+          return;
+        }
+        controller.clear();
         _applyState(() {
           _inlineReplyToCommentIds.remove(post.id);
         });
@@ -737,7 +743,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                 child: Semantics(
                   container: true,
                   liveRegion: true,
-                  child: Text(l10n.communityCommentsLoadFailed,
+                  child: Text(
+                      comments.isEmpty
+                          ? l10n.communityCommentsLoadFailed
+                          : l10n.communityCommentsRefreshFailed,
                       style: lineStyle(roles.error)),
                 ),
               )
