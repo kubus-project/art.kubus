@@ -30,6 +30,7 @@ class ExhibitionWorkspaceHeading extends StatelessWidget {
         final compact =
             width < 295 || MediaQuery.textScalerOf(context).scale(17) > 22;
         final title = KubusSquareTitle(
+            contentGap: 0,
             title: AppLocalizations.of(context)!.exhibitionListTitle,
             stopColor: Theme.of(context).brightness == Brightness.dark
                 ? KubusProductPalette.appMemberDark
