@@ -225,12 +225,13 @@ class KubusRadius {
 class KubusLayout {
   KubusLayout._();
 
-  /// Approximate height of the app's custom bottom navigation bar (excluding
-  /// the device safe-area inset).
+  /// Room the floating island takes at the bottom of a phone screen: 21 under
+  /// it, its own 56 and 13 of air above it, without the device inset.
   ///
-  /// Used to keep bottom-anchored UI (FABs, draggable sheets, overlays) above
-  /// the navbar when the root Scaffold uses `extendBody: true`.
-  static const double mainBottomNavBarHeight = 64.0;
+  /// Keeps bottom-anchored UI (FABs, draggable sheets, overlays) clear of the
+  /// island. Redrawn screens use `KubusPage` or `KubusIslandMetrics`, which know
+  /// the inset too.
+  static const double mainBottomNavBarHeight = 90.0;
 }
 
 /// Shared component sizing tokens.

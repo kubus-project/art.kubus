@@ -8603,5 +8603,79 @@
   "artistStudioNewWorkLabel": "New work",
   "@artistStudioNewWorkLabel": {
     "description": "New work action shown as the first tile in the studio gallery."
+  },
+  "islandGroupPlaces": "Places",
+  "@islandGroupPlaces": {
+    "description": "Heading in the open island: the five main places of the app."
+  },
+  "islandGroupYours": "Yours",
+  "@islandGroupYours": {
+    "description": "Heading in the open island: the person's own work, saved things, notifications and settings."
+  },
+  "islandGroupLabs": "Labs, devnet",
+  "@islandGroupLabs": {
+    "description": "Heading in the open island: web3 features that run on the devnet test network only."
+  },
+  "islandStudio": "Artist studio",
+  "@islandStudio": {
+    "description": "Place in the open island."
+  },
+  "islandInstitution": "Institution hub",
+  "@islandInstitution": {
+    "description": "Place in the open island."
+  },
+  "islandGovernance": "Governance",
+  "@islandGovernance": {
+    "description": "Place in the open island."
+  },
+  "islandSaved": "Saved",
+  "@islandSaved": {
+    "description": "Place in the island: everything the person saved."
+  },
+  "islandEverything": "All places",
+  "@islandEverything": {
+    "description": "Spoken name of the open island and of holding it."
+  },
+  "islandNotificationsUnread": "{count} unread",
+  "@islandNotificationsUnread": {
+    "description": "Spoken after the word Notifications.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "islandInvitesWaiting": "{count} waiting",
+  "@islandInvitesWaiting": {
+    "description": "Spoken after the word Invites.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "familyTitle": "The kubus family",
+  "@familyTitle": {
+    "description": "Spoken name of the family header and of what opens it."
+  },
+  "familyKubusLine": "the whole family",
+  "@familyKubusLine": {
+    "description": "Under the word kubus in the family header."
+  },
+  "familyArtLine": "art on the map",
+  "@familyArtLine": {
+    "description": "Under the word art in the family header."
+  },
+  "familyNodeLine": "run your own node",
+  "@familyNodeLine": {
+    "description": "Under the word node in the family header."
+  },
+  "familyAppLine": "you are here",
+  "@familyAppLine": {
+    "description": "Under the word app in the family header, the current product."
+  },
+  "familySentinelLine": "the family in numbers",
+  "@familySentinelLine": {
+    "description": "Under the eyes of sentinel in the family header."
   }
 }

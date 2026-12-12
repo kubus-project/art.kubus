@@ -14,6 +14,11 @@ class KubusPressable extends StatefulWidget {
     required this.child,
     this.tooltip,
     this.focusNode,
+    this.selected,
+    this.onHold,
+    this.holdHint,
+    this.focusGap = defaultFocusGap,
+    this.focusColor,
   });
 
   /// The accessible name, including a state the drawing shows ("Events, new").
@@ -25,10 +30,26 @@ class KubusPressable extends StatefulWidget {
   /// For a control that shows no words.
   final String? tooltip;
   final FocusNode? focusNode;
+
+  /// Whether this is the chosen one of a set. Null when it is not in a set.
+  final bool? selected;
+
+  /// What holding it, or a right click, does. Never the only way to do it.
+  final VoidCallback? onHold;
+
+  /// What [onHold] does, for a screen reader.
+  final String? holdHint;
+
+  /// How far outside the drawing the focus frame stands. Below zero the frame
+  /// is inside, for controls that touch each other.
+  final double focusGap;
+
+  /// The frame's colour where [KubusFamilyColors.active] would not be seen.
+  final Color? focusColor;
   final Widget child;
 
   static const double focusWidth = 2;
-  static const double focusGap = 6;
+  static const double defaultFocusGap = 6;
 
   @override
   State<KubusPressable> createState() => _KubusPressableState();
@@ -58,9 +79,14 @@ class _KubusPressableState extends State<KubusPressable> {
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
         onTap: widget.onPressed,
+        onLongPress: widget.onHold,
+        onSecondaryTap: widget.onHold,
         child: CustomPaint(
           foregroundPainter: _focused && enabled
-              ? _FocusFramePainter(KubusFamilyColors.of(context).active)
+              ? _FocusFramePainter(
+                  widget.focusColor ?? KubusFamilyColors.of(context).active,
+                  widget.focusGap,
+                )
               : null,
           child: ExcludeSemantics(child: widget.child),
         ),
@@ -70,6 +96,8 @@ class _KubusPressableState extends State<KubusPressable> {
       control = Tooltip(
         message: widget.tooltip,
         excludeFromSemantics: true,
+        // A long press belongs to onHold; the mouse still shows the words.
+        triggerMode: widget.onHold == null ? null : TooltipTriggerMode.manual,
         child: control,
       );
     }
@@ -77,8 +105,11 @@ class _KubusPressableState extends State<KubusPressable> {
       child: Semantics(
         button: true,
         enabled: enabled,
+        selected: widget.selected,
         label: widget.label,
         onTap: widget.onPressed,
+        onLongPress: widget.onHold,
+        onLongPressHint: widget.holdHint,
         child: control,
       ),
     );
@@ -86,13 +117,14 @@ class _KubusPressableState extends State<KubusPressable> {
 }
 
 class _FocusFramePainter extends CustomPainter {
-  const _FocusFramePainter(this.color);
+  const _FocusFramePainter(this.color, this.gap);
 
   final Color color;
+  final double gap;
 
   @override
   void paint(Canvas canvas, Size size) {
-    const out = KubusPressable.focusGap + KubusPressable.focusWidth / 2;
+    final out = gap + KubusPressable.focusWidth / 2;
     canvas.drawRect(
       (Offset.zero & size).inflate(out),
       Paint()
@@ -103,5 +135,6 @@ class _FocusFramePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_FocusFramePainter old) => old.color != color;
+  bool shouldRepaint(_FocusFramePainter old) =>
+      old.color != color || old.gap != gap;
 }
