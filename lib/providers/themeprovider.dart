@@ -5,6 +5,7 @@ import 'dart:ui' show PlatformDispatcher;
 import '../utils/app_animations.dart';
 import '../utils/app_color_utils.dart';
 import '../utils/kubus_color_roles.dart';
+import '../utils/kubus_family_tokens.dart';
 import '../utils/design_tokens.dart';
 
 /// Modern theme provider with multiple theme options and persistence
@@ -171,21 +172,18 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
         side: _keyboardFocusSide(focus),
       );
 
+  static const OutlinedBorder _square = RoundedRectangleBorder();
+
+  /// Every Material button family is square, never the Material stadium or
+  /// circle. Call sites that need another shape set their own.
+  static const WidgetStateProperty<OutlinedBorder?> _controlShape =
+      WidgetStatePropertyAll<OutlinedBorder?>(_square);
+
   /// Keyboard focus ring for Material text and outlined buttons: a 2 px
   /// family focus side. [WidgetState.focused] is true whenever the button
   /// holds focus, including after a pointer press, so the side also requires
   /// keyboard highlight ([FocusHighlightMode.traditional]). Otherwise the
   /// button keeps its own side.
-  /// PRODUCT control geometry for every Material button family: a restrained
-  /// rounded rectangle, never the Material stadium or circle. Call sites that
-  /// need another shape (avatars, radios) set their own.
-  static final WidgetStateProperty<OutlinedBorder?> _controlShape =
-      WidgetStatePropertyAll<OutlinedBorder?>(
-    RoundedRectangleBorder(
-      borderRadius: KubusRadius.circular(KubusRadius.control),
-    ),
-  );
-
   static WidgetStateProperty<BorderSide?> _keyboardFocusSide(Color focus) =>
       WidgetStateProperty.resolveWith<BorderSide?>(
         (states) => states.contains(WidgetState.focused) &&
@@ -196,318 +194,208 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
       );
 
   // Dark theme data
-  ThemeData get darkTheme => ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        textTheme: KubusTypography.textTheme.apply(
-          bodyColor: KubusColors.textPrimaryDark,
-          displayColor: KubusColors.textPrimaryDark,
-        ),
-        pageTransitionsTheme: AppAnimations.pageTransitionsTheme,
-        // Material's default focus fill is neutral white; the family focus
-        // role keeps Material-drawn focus on-brand. The indicator itself is
-        // KubusFocusRing, not this fill.
-        focusColor: KubusProductPalette.focusDark.withValues(
-          alpha: _focusFillAlphaDark,
-        ),
-        // Structural roles stay fixed: primary/tertiary are kubus teal,
-        // secondary is the family blue. The user's saved accent is provided
-        // separately through KubusColorRoles for explicit personal highlights.
-        colorScheme: ColorScheme.dark(
-          primary: KubusColorRoles.dark.active,
-          onPrimary: KubusColorRoles.dark.onActive,
-          secondary: KubusColorRoles.dark.secondary,
-          onSecondary: KubusProductPalette.foregroundLight,
-          tertiary: KubusColorRoles.dark.active,
-          onTertiary: KubusColorRoles.dark.onActive,
-          surface: KubusColorRoles.dark.surface,
-          onSurface: KubusColorRoles.dark.foreground,
-          surfaceTint: Colors.transparent,
-          primaryContainer: KubusColorRoles.dark.surfaceRaised,
-          onPrimaryContainer: KubusColorRoles.dark.foreground,
-          secondaryContainer: KubusColorRoles.dark.surfaceRaised,
-          onSecondaryContainer: KubusColorRoles.dark.foreground,
-          tertiaryContainer: KubusColorRoles.dark.surfaceRaised,
-          onTertiaryContainer: KubusColorRoles.dark.foreground,
-          outline: KubusColorRoles.dark.rule,
-          outlineVariant: KubusColorRoles.dark.ruleStrong,
-          error: KubusColorRoles.dark.error,
-          onError: KubusColorRoles.dark.onError,
-        ),
-        scaffoldBackgroundColor: KubusColorRoles.dark.ground,
-        appBarTheme: AppBarTheme(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          centerTitle: false,
-          toolbarHeight: KubusHeaderMetrics.actionHitArea +
-              (KubusHeaderMetrics.appBarVerticalPadding * 2),
-          iconTheme: const IconThemeData(color: KubusColors.textPrimaryDark),
-          titleTextStyle: KubusTextStyles.screenTitle.copyWith(
-            color: KubusColors.textPrimaryDark,
-          ),
-        ),
-        cardTheme: CardThemeData(
-          color: KubusColorRoles.dark.surface,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: KubusRadius.circular(KubusRadius.surface),
-            side: const BorderSide(color: KubusProductPalette.ruleDark),
-          ),
-        ),
-        dialogTheme: DialogThemeData(
-          backgroundColor: KubusColorRoles.dark.surfaceRaised,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: KubusRadius.circular(KubusRadius.sheet),
-            side: const BorderSide(color: KubusProductPalette.ruleDark),
-          ),
-        ),
-        bottomSheetTheme: BottomSheetThemeData(
-          backgroundColor: KubusColorRoles.dark.surfaceRaised,
-          elevation: 0,
-          showDragHandle: false,
-          shape: RoundedRectangleBorder(
-            borderRadius: KubusRadius.circular(KubusRadius.sheet),
-          ),
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ButtonStyle(
-            // Inner ring in the on-active colour: it reads on the active fill.
-            side: _keyboardFocusSide(KubusColorRoles.dark.onActive),
-          ).merge(
-            ElevatedButton.styleFrom(
-              backgroundColor: KubusColorRoles.dark.active,
-              foregroundColor: KubusColorRoles.dark.onActive,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: KubusRadius.circular(KubusRadius.control),
-              ),
-              padding: const EdgeInsets.symmetric(
-                  horizontal: KubusSpacing.lg, vertical: KubusSpacing.sm + 4),
-            ),
-          ),
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: KubusColorRoles.dark.surface,
-          border: OutlineInputBorder(
-            borderRadius: KubusRadius.circular(KubusRadius.control),
-            borderSide: const BorderSide(color: KubusProductPalette.ruleDark),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: KubusRadius.circular(KubusRadius.control),
-            borderSide: const BorderSide(color: KubusProductPalette.ruleDark),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: KubusRadius.circular(KubusRadius.control),
-            borderSide: const BorderSide(color: KubusProductPalette.focusDark),
-          ),
-          labelStyle: TextStyle(color: KubusColorRoles.dark.foregroundMuted),
-          hintStyle: TextStyle(color: KubusColorRoles.dark.foregroundSubtle),
-        ),
-        // A transparent (non-null) background keeps the Material surface a
-        // button type, so the focus side is painted for text buttons too.
-        textButtonTheme: TextButtonThemeData(
-          style: ButtonStyle(
-            shape: _controlShape,
-            backgroundColor:
-                const WidgetStatePropertyAll<Color>(Colors.transparent),
-            side: _keyboardFocusSide(KubusProductPalette.focusDark),
-          ),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: ButtonStyle(shape: _controlShape),
-        ),
-        iconButtonTheme: IconButtonThemeData(
-          style: ButtonStyle(
-            shape: _controlShape,
-            side: _keyboardFocusSide(KubusProductPalette.focusDark),
-          ),
-        ),
-        tabBarTheme: TabBarThemeData(
-          overlayColor: WidgetStateProperty.resolveWith<Color?>(
-            (states) => states.contains(WidgetState.focused)
-                ? KubusProductPalette.focusDark
-                    .withValues(alpha: _focusFillAlphaDark)
-                : null,
-          ),
-        ),
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: ButtonStyle(
-              shape: _controlShape,
-              side: _keyboardFocusSide(KubusProductPalette.focusDark)),
-        ),
-        bottomNavigationBarTheme: BottomNavigationBarThemeData(
-          backgroundColor: KubusColorRoles.dark.surface,
-          selectedItemColor: KubusColorRoles.dark.active,
-          unselectedItemColor: KubusColorRoles.dark.foregroundSubtle,
-          type: BottomNavigationBarType.fixed,
-          elevation: 0,
-        ),
-        extensions: <ThemeExtension<dynamic>>[
-          AppAnimationTheme.defaults,
-          KubusColorRoles.dark.copyWith(
-            userAccent: _accentColor,
-            onUserAccent: onAccentColor,
-          ),
-        ],
+  ThemeData get darkTheme => _familyTheme(
+        roles: KubusColorRoles.dark,
+        family: KubusFamilyColors.dark,
+        scheme: const ColorScheme.dark(),
+        onSecondary: KubusProductPalette.foregroundLight,
+        focusFillAlpha: _focusFillAlphaDark,
       );
 
   // Light theme data
-  ThemeData get lightTheme => ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.light,
-        textTheme: KubusTypography.textTheme.apply(
-          bodyColor: KubusColors.textPrimaryLight,
-          displayColor: KubusColors.textPrimaryLight,
+  ThemeData get lightTheme => _familyTheme(
+        roles: KubusColorRoles.light,
+        family: KubusFamilyColors.light,
+        scheme: const ColorScheme.light(),
+        onSecondary: Colors.white,
+        focusFillAlpha: _focusFillAlphaLight,
+      );
+
+  /// What the base gives every screen: flat and square. No radius, shadow,
+  /// elevation, gradient or hairline comes from here. A field and a menu have
+  /// the 2 px ink frame of the family; nothing else has a frame.
+  ///
+  /// Structural roles stay fixed: primary and tertiary are kubus teal, secondary
+  /// is the family blue. The person's saved accent is provided separately
+  /// through [KubusColorRoles] for explicit personal highlights.
+  ThemeData _familyTheme({
+    required KubusColorRoles roles,
+    required KubusFamilyColors family,
+    required ColorScheme scheme,
+    required Color onSecondary,
+    required double focusFillAlpha,
+  }) {
+    final focusFill = roles.focus.withValues(alpha: focusFillAlpha);
+    final frame = OutlineInputBorder(
+      borderRadius: BorderRadius.zero,
+      borderSide: BorderSide(color: family.ink, width: 2),
+    );
+    return ThemeData(
+      useMaterial3: true,
+      brightness: scheme.brightness,
+      textTheme: KubusTypography.textTheme.apply(
+        bodyColor: family.ink,
+        displayColor: family.ink,
+      ),
+      pageTransitionsTheme: AppAnimations.pageTransitionsTheme,
+      // Material's default focus fill is neutral; the family focus role keeps
+      // Material-drawn focus on-brand. The indicator itself is KubusFocusRing,
+      // not this fill.
+      focusColor: focusFill,
+      colorScheme: scheme.copyWith(
+        primary: roles.active,
+        onPrimary: roles.onActive,
+        secondary: roles.secondary,
+        onSecondary: onSecondary,
+        tertiary: roles.active,
+        onTertiary: roles.onActive,
+        surface: roles.surface,
+        onSurface: roles.foreground,
+        surfaceTint: Colors.transparent,
+        primaryContainer: roles.surfaceRaised,
+        onPrimaryContainer: roles.foreground,
+        secondaryContainer: roles.surfaceRaised,
+        onSecondaryContainer: roles.foreground,
+        tertiaryContainer: roles.surfaceRaised,
+        onTertiaryContainer: roles.foreground,
+        outline: roles.rule,
+        outlineVariant: roles.ruleStrong,
+        error: roles.error,
+        onError: roles.onError,
+      ),
+      scaffoldBackgroundColor: roles.ground,
+      shadowColor: Colors.transparent,
+      dividerTheme: const DividerThemeData(color: Colors.transparent),
+      appBarTheme: AppBarTheme(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        toolbarHeight: KubusHeaderMetrics.actionHitArea +
+            (KubusHeaderMetrics.appBarVerticalPadding * 2),
+        iconTheme: IconThemeData(color: family.ink),
+        titleTextStyle: KubusTextStyles.screenTitle.copyWith(color: family.ink),
+      ),
+      cardTheme: CardThemeData(
+        color: roles.surface,
+        elevation: 0,
+        shape: _square,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: roles.surfaceRaised,
+        elevation: 0,
+        shape: _square,
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: roles.surfaceRaised,
+        elevation: 0,
+        modalElevation: 0,
+        showDragHandle: false,
+        shape: _square,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: roles.surfaceRaised,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: family.ink, width: 2),
         ),
-        pageTransitionsTheme: AppAnimations.pageTransitionsTheme,
-        focusColor: KubusProductPalette.focusLight.withValues(
-          alpha: _focusFillAlphaLight,
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(color: family.ink),
+        textStyle: KubusTextStyles.compactBadge.copyWith(
+          fontSize: 15,
+          height: 21 / 15,
+          color: family.ground,
         ),
-        // Light counterpart of the dark semantic roles. Personal accents do
-        // not repaint the structural ColorScheme.
-        colorScheme: ColorScheme.light(
-          primary: KubusColorRoles.light.active,
-          onPrimary: KubusColorRoles.light.onActive,
-          secondary: KubusColorRoles.light.secondary,
-          onSecondary: Colors.white,
-          tertiary: KubusColorRoles.light.active,
-          onTertiary: KubusColorRoles.light.onActive,
-          surface: KubusColorRoles.light.surface,
-          onSurface: KubusColorRoles.light.foreground,
-          surfaceTint: Colors.transparent,
-          primaryContainer: KubusColorRoles.light.surfaceRaised,
-          onPrimaryContainer: KubusColorRoles.light.foreground,
-          secondaryContainer: KubusColorRoles.light.surfaceRaised,
-          onSecondaryContainer: KubusColorRoles.light.foreground,
-          tertiaryContainer: KubusColorRoles.light.surfaceRaised,
-          onTertiaryContainer: KubusColorRoles.light.foreground,
-          outline: KubusColorRoles.light.rule,
-          outlineVariant: KubusColorRoles.light.ruleStrong,
-          error: KubusColorRoles.light.error,
-          onError: KubusColorRoles.light.onError,
-        ),
-        scaffoldBackgroundColor: KubusColorRoles.light.ground,
-        appBarTheme: AppBarTheme(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          centerTitle: false,
-          toolbarHeight: KubusHeaderMetrics.actionHitArea +
-              (KubusHeaderMetrics.appBarVerticalPadding * 2),
-          iconTheme: const IconThemeData(color: KubusColors.textPrimaryLight),
-          titleTextStyle: KubusTextStyles.screenTitle.copyWith(
-            color: KubusColors.textPrimaryLight,
-          ),
-        ),
-        cardTheme: CardThemeData(
-          color: KubusColorRoles.light.surface,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: KubusRadius.circular(KubusRadius.surface),
-            side: const BorderSide(color: KubusProductPalette.ruleLight),
-          ),
-        ),
-        dialogTheme: DialogThemeData(
-          backgroundColor: KubusColorRoles.light.surfaceRaised,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: KubusRadius.circular(KubusRadius.sheet),
-            side: const BorderSide(color: KubusProductPalette.ruleLight),
-          ),
-        ),
-        bottomSheetTheme: BottomSheetThemeData(
-          backgroundColor: KubusColorRoles.light.surfaceRaised,
-          elevation: 0,
-          showDragHandle: false,
-          shape: RoundedRectangleBorder(
-            borderRadius: KubusRadius.circular(KubusRadius.sheet),
-          ),
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ButtonStyle(
-            // Inner ring in the on-active colour: it reads on the active fill.
-            side: _keyboardFocusSide(KubusColorRoles.light.onActive),
-          ).merge(
-            ElevatedButton.styleFrom(
-              backgroundColor: KubusColorRoles.light.active,
-              foregroundColor: KubusColorRoles.light.onActive,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: KubusRadius.circular(KubusRadius.control),
-              ),
-              padding: const EdgeInsets.symmetric(
-                  horizontal: KubusSpacing.lg, vertical: KubusSpacing.sm + 4),
+      ),
+      snackBarTheme: const SnackBarThemeData(elevation: 0, shape: _square),
+      chipTheme: const ChipThemeData(
+        elevation: 0,
+        pressElevation: 0,
+        shape: _square,
+        side: BorderSide.none,
+      ),
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        elevation: 0,
+        focusElevation: 0,
+        hoverElevation: 0,
+        highlightElevation: 0,
+        shape: _square,
+      ),
+      checkboxTheme: const CheckboxThemeData(shape: _square),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ButtonStyle(
+          // Inner ring in the on-active colour: it reads on the active fill.
+          side: _keyboardFocusSide(roles.onActive),
+        ).merge(
+          ElevatedButton.styleFrom(
+            backgroundColor: roles.active,
+            foregroundColor: roles.onActive,
+            elevation: 0,
+            shape: _square,
+            padding: const EdgeInsets.symmetric(
+              horizontal: KubusSpacing.lg,
+              vertical: KubusSpacing.sm + 4,
             ),
           ),
         ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: KubusColorRoles.light.surface,
-          border: OutlineInputBorder(
-            borderRadius: KubusRadius.circular(KubusRadius.control),
-            borderSide: const BorderSide(color: KubusProductPalette.ruleLight),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: KubusRadius.circular(KubusRadius.control),
-            borderSide: const BorderSide(color: KubusProductPalette.ruleLight),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: KubusRadius.circular(KubusRadius.control),
-            borderSide: const BorderSide(color: KubusProductPalette.focusLight),
-          ),
-          labelStyle: TextStyle(color: KubusColorRoles.light.foregroundMuted),
-          hintStyle: TextStyle(color: KubusColorRoles.light.foregroundSubtle),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: roles.surface,
+        border: frame,
+        enabledBorder: frame,
+        disabledBorder: frame.copyWith(
+          borderSide: BorderSide(color: family.offset, width: 2),
         ),
-        // A transparent (non-null) background keeps the Material surface a
-        // button type, so the focus side is painted for text buttons too.
-        textButtonTheme: TextButtonThemeData(
-          style: ButtonStyle(
-            shape: _controlShape,
-            backgroundColor:
-                const WidgetStatePropertyAll<Color>(Colors.transparent),
-            side: _keyboardFocusSide(KubusProductPalette.focusLight),
-          ),
+        focusedBorder: frame.copyWith(
+          borderSide: BorderSide(color: roles.focus, width: 2),
         ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: ButtonStyle(shape: _controlShape),
+        labelStyle: TextStyle(color: roles.foregroundMuted),
+        hintStyle: TextStyle(color: roles.foregroundSubtle),
+      ),
+      // A transparent (non-null) background keeps the Material surface a
+      // button type, so the focus side is painted for text buttons too.
+      textButtonTheme: TextButtonThemeData(
+        style: ButtonStyle(
+          shape: _controlShape,
+          backgroundColor:
+              const WidgetStatePropertyAll<Color>(Colors.transparent),
+          side: _keyboardFocusSide(roles.focus),
         ),
-        iconButtonTheme: IconButtonThemeData(
-          style: ButtonStyle(
-            shape: _controlShape,
-            side: _keyboardFocusSide(KubusProductPalette.focusLight),
-          ),
+      ),
+      filledButtonTheme: const FilledButtonThemeData(
+        style: ButtonStyle(shape: _controlShape),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(
+          shape: _controlShape,
+          side: _keyboardFocusSide(roles.focus),
         ),
-        tabBarTheme: TabBarThemeData(
-          overlayColor: WidgetStateProperty.resolveWith<Color?>(
-            (states) => states.contains(WidgetState.focused)
-                ? KubusProductPalette.focusLight
-                    .withValues(alpha: _focusFillAlphaLight)
-                : null,
-          ),
+      ),
+      segmentedButtonTheme: const SegmentedButtonThemeData(
+        style: ButtonStyle(shape: _controlShape),
+      ),
+      tabBarTheme: TabBarThemeData(
+        dividerColor: Colors.transparent,
+        overlayColor: WidgetStateProperty.resolveWith<Color?>(
+          (states) => states.contains(WidgetState.focused) ? focusFill : null,
         ),
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: ButtonStyle(
-              shape: _controlShape,
-              side: _keyboardFocusSide(KubusProductPalette.focusLight)),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: ButtonStyle(
+          shape: _controlShape,
+          side: _keyboardFocusSide(roles.focus),
         ),
-        bottomNavigationBarTheme: BottomNavigationBarThemeData(
-          backgroundColor: KubusColorRoles.light.surface,
-          selectedItemColor: KubusColorRoles.light.active,
-          unselectedItemColor: KubusColorRoles.light.foregroundSubtle,
-          type: BottomNavigationBarType.fixed,
-          elevation: 0,
+      ),
+      extensions: <ThemeExtension<dynamic>>[
+        AppAnimationTheme.defaults,
+        roles.copyWith(
+          userAccent: _accentColor,
+          onUserAccent: onAccentColor,
         ),
-        extensions: <ThemeExtension<dynamic>>[
-          AppAnimationTheme.defaults,
-          KubusColorRoles.light.copyWith(
-            userAccent: _accentColor,
-            onUserAccent: onAccentColor,
-          ),
-        ],
-      );
+      ],
+    );
+  }
 }
