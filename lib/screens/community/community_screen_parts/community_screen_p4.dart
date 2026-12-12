@@ -819,16 +819,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     }
   }
 
-  /// Reads the viewer's own likes for [posts] (the feed is read anonymously)
-  /// and repaints when they land; the lists are not reloaded.
-  void _refreshViewerStates(List<CommunityPost> posts) {
-    final interactions =
-        Provider.of<CommunityInteractionsProvider>(context, listen: false);
-    unawaited(interactions.refreshPostStates(posts, force: true).then((_) {
-      if (mounted) _applyState(() {});
-    }));
-  }
-
   /// Every copy of the post in the feed's lists, once each.
   Iterable<CommunityPost> _feedCopiesOf(String postId) sync* {
     final seen = Set<CommunityPost>.identity();
@@ -928,9 +918,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       await CommunityPostSaveController.toggle(context, post);
       if (!mounted) return;
 
-      _applyState(() {
-        _bookmarkedPosts[index] = post.isBookmarked;
-      });
+      _applyState(() {});
 
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(

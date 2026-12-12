@@ -125,7 +125,8 @@ Future<List<String>> pumpProductSurface(
         ChangeNotifierProvider<CollectionsProvider>(
             create: (_) => CollectionsProvider()),
         ChangeNotifierProvider<CommunityInteractionsProvider>(
-            create: (_) => CommunityInteractionsProvider()),
+            create: (context) => CommunityInteractionsProvider(
+                writes: context.read<SavedItemsProvider>().postWrites)),
         ChangeNotifierProvider<CommunityHubProvider>(
             create: (_) => CommunityHubProvider()),
         ChangeNotifierProvider<CommunitySubjectProvider>(

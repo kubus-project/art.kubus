@@ -7250,7 +7250,8 @@ class BackendApiService
             candidateBaseUrl,
             '/api/community/posts',
             queryParameters: queryParams,
-            includeAuth: followingOnly == true,
+            includeAuth: followingOnly == true ||
+                ((surface == 'discover' || tag != null) && hasAuthSession),
             allowOrbitFallback: allowFallback,
           );
           final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
@@ -7945,6 +7946,7 @@ class BackendApiService
   /// Fetch posts for a specific group
   Future<List<CommunityPost>> getGroupPosts(
     String groupId, {
+    void Function()? onDispatch,
     int page = 1,
     int limit = 50,
   }) async {
@@ -7955,7 +7957,8 @@ class BackendApiService
       ).replace(queryParameters: qp);
       final data = await _fetchJson(
         uri,
-        includeAuth: false,
+        includeAuth: true,
+        onDispatch: onDispatch,
         allowOrbitFallback: false,
       );
       final posts = data['data'] as List<dynamic>? ?? <dynamic>[];

@@ -7,6 +7,7 @@ import '../community/community_interactions.dart';
 import '../models/artwork.dart';
 import '../models/exhibition.dart';
 import 'community_session.dart';
+import 'community_interactions_provider.dart';
 
 /// Where the Art discovery feed gets everything. Injected so the provider is
 /// testable without a backend, a map or a device.
@@ -73,7 +74,11 @@ class ArtDiscoverySources {
 /// radius, a missing location falls back to public discovery, and a source
 /// that fails only removes its own entries.
 class CommunityArtDiscoveryProvider extends CommunitySession {
-  CommunityArtDiscoveryProvider({this.pageSize = 12});
+  CommunityArtDiscoveryProvider({this.pageSize = 12, this.interactions});
+  final CommunityInteractionsProvider? interactions;
+  int _revision = -1;
+  bool get needsRefresh =>
+      !_loading && _revision != viewer && (_revision >= 0 || session > 0);
 
   final int pageSize;
 
@@ -119,7 +124,8 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
     return false;
   }
 
-  bool get loading => _loading;
+  bool get loading => _loading && !_quiet;
+  bool _quiet = false;
   bool get loaded => _loaded;
   bool get hasMore => _visibleCount < _items.length;
 
@@ -170,16 +176,23 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
     bool promptForLocation = false,
   }) async {
     final generation = ++_generation;
+    final person = session;
+    final start = interactions?.version;
+    final replacing = _quiet = _loaded && _revision != viewer;
+    _revision = viewer;
     _failedSources = 0;
     _loading = true;
-    _error = null;
-    notifyListeners();
+    if (!replacing) {
+      _error = null;
+      notifyListeners();
+    }
 
     try {
       final location = await _resolveLocation(
         sources,
         prompt: promptForLocation,
       );
+      if (person != session) return;
       final signalsFuture = _guard(sources.signals, ArtDiscoverySignals.none);
       final publicFuture = _guard(
         () => sources.publicPosts(limit: 30),
@@ -203,7 +216,7 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
       final signals = await signalsFuture;
       final publicPosts = await publicFuture;
       final artworks = await artworksFuture;
-      if (generation != _generation) return;
+      if (generation != _generation || _revision != viewer) return;
 
       final ranked = ArtDiscoveryRanker.rank(
         candidates: ArtDiscoveryCandidates(
@@ -222,10 +235,20 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
         radiusKm: radius,
       );
 
+      if (replacing && (nearbyFailed || _failedSources > 0)) return;
+      await interactions?.refreshPostStates(
+          ranked.map((item) => item.post).whereType<CommunityPost>(),
+          force: true,
+          since: start,
+          strict: replacing);
+      if (generation != _generation || _revision != viewer) return;
+      _error = null;
       _location = location;
       _radiusKm = radius;
       _items = ranked;
-      _visibleCount = ranked.length < pageSize ? ranked.length : pageSize;
+      final limit =
+          replacing && _visibleCount > pageSize ? _visibleCount : pageSize;
+      _visibleCount = ranked.length < limit ? ranked.length : limit;
       if (ranked.isEmpty && (nearbyFailed || _failedSources > 0)) {
         _error = 'community-art-discovery-unavailable';
       }
@@ -234,7 +257,7 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
         unawaited(sources.saveLocation(location).catchError((Object _) {}));
       }
     } catch (e) {
-      if (generation != _generation) return;
+      if (generation != _generation || replacing) return;
       _error = e.toString();
       _loaded = true;
       if (kDebugMode) debugPrint('CommunityArtDiscoveryProvider.refresh: $e');
@@ -297,10 +320,11 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
   }
 
   Future<T> _guard<T>(Future<T> Function() run, T fallback) async {
+    final generation = _generation;
     try {
       return await run();
     } catch (e) {
-      _failedSources += 1;
+      if (generation == _generation) _failedSources += 1;
       if (kDebugMode) debugPrint('art discovery source failed: $e');
       return fallback;
     }

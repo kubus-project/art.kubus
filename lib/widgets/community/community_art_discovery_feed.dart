@@ -65,13 +65,7 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
   Widget build(BuildContext context) {
     final provider = context.watch<CommunityArtDiscoveryProvider>();
     provider.loadWhenMissing(
-        () =>
-            context.mounted &&
-            provider.session > 0 &&
-            !provider.loaded &&
-            !provider.loading &&
-            provider.error == null,
-        onRefresh);
+        () => context.mounted && provider.needsRefresh, onRefresh);
     final l10n = AppLocalizations.of(context)!;
     // The filter runs over the whole ranked feed before the page is cut, so a
     // lower-ranked match stays reachable through Load more.

@@ -1924,6 +1924,273 @@ void main() {
       await _closeFeed(tester);
     });
 
+    testWidgets('r18 1 the last lazy Discover card has this viewer flags',
+        (tester) async {
+      final backend = _FakeBackend([
+        for (var i = 1; i <= 24; i++)
+          {..._photoPost(id: 'post-$i'), 'content': 'Row $i', 'imageUrl': null}
+      ])
+        ..target = 'post-24';
+      final wallet = _LinkWallet();
+      addTearDown(wallet.dispose);
+      addTearDown(AccountSessionFixture.end);
+      await _pumpCommunity(tester,
+          size: const Size(390, 900), backend: backend, wallet: wallet);
+      await _letFeedLoad(tester);
+      final cards = find.byType(CommunityPostCard);
+      expect(find.text('Row 24'), findsNothing);
+      final context = tester.element(find.byType(CommunityScreen));
+      context.read<CommunityInteractionsProvider>().bindWalletProvider(wallet);
+      context.read<CommunityHubProvider>().bindWalletProvider(wallet);
+      BackendApiService().setAuthTokenForTesting(_sessionToken());
+      await _letFeedLoad(tester);
+      wallet.link();
+      await _letFeedLoad(tester);
+      for (var i = 0; i < 45 && find.text('Row 24').evaluate().isEmpty; i++) {
+        await tester.dragFrom(const Offset(170, 710), const Offset(0, -420));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      await _letFeedLoad(tester);
+      final last = tester
+          .widgetList<CommunityPostCard>(cards)
+          .firstWhere((c) => c.post.id == 'post-24');
+      expect((last.post.isLiked, last.post.isBookmarked), (true, true));
+      expect(backend.authenticatedDiscover, [false, true, true]);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('r18 4 a mounted desktop tag drops a late answer from A',
+        (tester) async {
+      final backend = _FakeBackend([_photoPost()]);
+      AccountIdentity.setAccountKey('first');
+      await _pumpCommunity(tester,
+          size: const Size(1440, 1600), backend: backend);
+      await _letFeedLoad(tester);
+      final card = tester
+          .widget<CommunityPostCard>(find.byType(CommunityPostCard).first);
+      backend.posts = [
+        {..._photoPost(id: 'tag-a'), 'content': 'Tag A'}
+      ];
+      final gate = backend.hold = Completer<void>();
+      card.onTagTap!('mural');
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+      Iterable<String> tagReads() =>
+          backend.postRequests.where((q) => q.contains('tag=mural'));
+      expect(tagReads(), hasLength(1));
+      backend.hold = null;
+      backend.posts = [
+        {..._photoPost(id: 'tag-b'), 'content': 'Tag B'}
+      ];
+      AccountIdentity.setAccountKey('second');
+      AccountIdentity.notifyListenersChanged();
+      await _letFeedLoad(tester);
+      gate.complete();
+      await _letFeedLoad(tester);
+      expect(tagReads(), hasLength(2));
+      final pane = find.byKey(const ValueKey('tag-pane-mural'));
+      final tagCard =
+          find.descendant(of: pane, matching: find.byType(CommunityPostCard));
+      expect(tester.widget<CommunityPostCard>(tagCard).post.id, 'tag-b');
+      await _closeFeed(tester);
+    });
+
+    testWidgets('r18 8 unseen Art detail requests its flags once',
+        (tester) async {
+      final backend = _FakeBackend(const [])..target = 'art-new';
+      final discovery = await _discoveryOf([
+        CommunityPost(
+            id: 'art-new',
+            authorName: 'Ana',
+            content: 'New artwork',
+            timestamp: DateTime.now())
+      ], repeatSources: true);
+      addTearDown(AccountSessionFixture.end);
+      await _pumpCommunity(tester,
+          size: const Size(390, 1800), backend: backend, discovery: discovery);
+      await _letFeedLoad(tester);
+      final context = tester.element(find.byType(CommunityScreen));
+      context.read<CommunityInteractionsProvider>();
+      BackendApiService().setAuthTokenForTesting(_sessionToken());
+      await _letFeedLoad(tester);
+      final l10n = AppLocalizations.of(context)!;
+      await tester.tap(find.text(l10n.communityArtTab));
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+      backend.stateReads = 0;
+      await tester.tap(find.text(l10n.communityViewPostButton).first);
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+      expect(find.byType(CommunityPostCard), findsWidgets);
+      expect(backend.stateReads, 1);
+      await _closeFeed(tester);
+    });
+
+    for (final scenario in [
+      '3 group like',
+      '3 timeline save',
+      '4 settled',
+      '4 late',
+      '5 private'
+    ]) {
+      testWidgets('r18 $scenario', (tester) async {
+        final collab = CollabProvider();
+        final chat = _SilentChat();
+        final profile = ProfileProvider();
+        final hub = CommunityHubProvider();
+        final wallet = _LinkWallet();
+        final backend = _FakeBackend([_photoPost()])
+          ..groups = [
+            {
+              'id': 'g',
+              'name': 'River',
+              'isPublic': scenario != '5 private',
+              'isMember': true
+            }
+          ];
+        final group = scenario == '5 private' || scenario == '3 group like';
+        final gate = Completer<void>();
+        if (scenario.startsWith('4')) {
+          backend.posts = [
+            {
+              ..._photoPost(id: 'only-a'),
+              'content': 'Chosen for A',
+              'authorId': 'artist-a'
+            }
+          ];
+          if (scenario == '4 late') backend.hold = gate;
+        }
+        try {
+          await _pumpCommunity(tester,
+              size: const Size(390, 1800),
+              backend: backend,
+              wallet: wallet,
+              hub: hub,
+              signedIn: _owner(),
+              profile: profile,
+              collab: collab,
+              chat: chat,
+              wrap: group
+                  ? (_) => GroupFeedScreen(
+                      group: CommunityGroupSummary(
+                          id: 'g',
+                          name: 'River',
+                          isPublic: scenario != '5 private',
+                          ownerWallet: '',
+                          memberCount: 1,
+                          isMember: true,
+                          isOwner: false))
+                  : null);
+          await _letFeedLoad(tester);
+          final ctx = tester
+              .element(find.byType(group ? GroupFeedScreen : CommunityScreen));
+          hub.bindWalletProvider(wallet);
+          ctx.read<CommunityInteractionsProvider>().bindWalletProvider(wallet);
+          final cards = find.byType(CommunityPostCard);
+          CommunityPostCard card() =>
+              tester.widget<CommunityPostCard>(cards.first);
+          if (scenario.startsWith('3')) {
+            expect(card().post.id, 'post-1');
+            backend.holdFlags = gate;
+            backend.target = 'post-1';
+            backend.unliked = true;
+            wallet.link();
+            await _letFeedLoad(tester);
+            expect(backend.stateReads, greaterThan(0));
+            if (group) {
+              card().onToggleLike!();
+            } else {
+              card().onToggleBookmark!();
+            }
+            await _letFeedLoad(tester);
+            bool active() =>
+                group ? card().post.isLiked : card().post.isBookmarked;
+            expect(active(), isTrue, reason: 'before releasing older flags');
+            gate.complete();
+            await _letFeedLoad(tester);
+            expect(active(), isTrue, reason: 'after releasing older flags');
+            expect(inCard(find.byIcon(group ? Icons.favorite : Icons.bookmark)),
+                findsOneWidget);
+            if (group) {
+              expect(card().post.likeCount, 4);
+              card().onToggleLike!();
+            } else {
+              card().onToggleBookmark!();
+            }
+            await _letFeedLoad(tester);
+            expect(active(), isFalse);
+            expect(
+                inCard(find.byIcon(
+                    group ? Icons.favorite_border : Icons.bookmark_border)),
+                findsOneWidget);
+          } else {
+            if (group) {
+              expect(backend.groupPostReads, 1);
+              backend.groups = [];
+              backend.holdGroups = gate;
+            } else {
+              expect(
+                  backend.postRequests.single, contains('followingOnly=true'));
+              if (scenario == '4 settled') {
+                expect(find.text('Chosen for A'), findsOneWidget);
+              }
+              backend.hold = null;
+              backend.posts = [
+                {
+                  ..._photoPost(id: 'only-b'),
+                  'content': 'Chosen for B',
+                  'authorId': 'artist-b'
+                }
+              ];
+            }
+            AccountSessionFixture.start(
+                accountId: 'user-owner-2', wallet: 'owner-wallet-2');
+            AccountIdentity.notifyListenersChanged();
+            profile.setCurrentUser(_owner(suffix: '2'));
+            wallet.link();
+            await _letFeedLoad(tester);
+            final held = backend.groupPostReads;
+            gate.complete();
+            await _letFeedLoad(tester);
+            if (group) {
+              expect([held, backend.groupPostReads], [1, 1]);
+              expect(hub.groupPosts('g'), isEmpty);
+              backend.groups = [
+                {
+                  'id': 'g',
+                  'name': 'River',
+                  'isPublic': false,
+                  'isMember': true
+                }
+              ];
+              backend.posts = [_photoPost(id: 'fresh-for-b')];
+              unawaited(hub.loadGroups(loadMore: false, refresh: true));
+              await _letFeedLoad(tester);
+              expect(backend.groupPostReads, 2);
+              expect(hub.groupPosts('g').single.id, 'fresh-for-b');
+            } else {
+              expect(find.text('Chosen for A'), findsNothing);
+              expect(find.text('Chosen for B'), findsOneWidget);
+              expect(
+                  backend.postRequests
+                      .where((q) => q.contains('followingOnly=true')),
+                  hasLength(2));
+            }
+          }
+        } finally {
+          if (!gate.isCompleted) gate.complete();
+          collab.stopInvitePolling();
+          await _closeFeed(tester);
+          SocketService().disconnect();
+          await tester.pump(const Duration(seconds: 1));
+          chat.dispose();
+          collab.dispose();
+          hub.dispose();
+          wallet.dispose();
+        }
+      });
+    }
+
     testWidgets(
         'desktop Art keeps the open thread through session start and reloads on switch',
         (tester) async {
@@ -1934,7 +2201,7 @@ void main() {
             content: 'Art post',
             timestamp: DateTime.now())
       ], repeatSources: true);
-      final api = _SlowThread();
+      final api = _SlowThread()..afterSwitch = Completer<List<Comment>>();
       api.first.complete([api.row(1)]);
       final comments = CommunityCommentsProvider(api: api);
       addTearDown(comments.dispose);
@@ -1956,16 +2223,19 @@ void main() {
       AccountIdentity.setAccountKey('first');
       await _letFeedLoad(tester);
       expect(find.text('row 1'), findsOneWidget);
-      expect(api.reads, 1);
+      expect(api.reads, 2);
       AccountIdentity.setAccountKey('second');
       AccountIdentity.notifyListenersChanged();
-      await _letFeedLoadUntil(tester, () => api.reads == 2);
-      expect(api.reads, 2);
-      expect((discovery as _RepeatArtSources).reads, 2);
+      await _letFeedLoadUntil(tester, () => api.reads == 3);
+      expect(api.reads, 3);
+      expect((discovery as _RepeatArtSources).reads, 3);
       expect(find.text('row 1'), findsNothing);
-      api.refresh.complete([api.row(2)]);
+      api.afterSwitch!.complete([api.row(2)]);
       await _letFeedLoad(tester);
       expect(find.text('row 2'), findsOneWidget);
+      api.refresh.complete([api.row(1)]);
+      await _letFeedLoad(tester);
+      expect(find.text('row 1'), findsNothing);
       await _closeFeed(tester);
     });
 
@@ -2003,17 +2273,18 @@ void main() {
       gate.complete();
       await _letFeedLoad(tester);
       expect(hub.groupPosts('g'), hasLength(1));
-      expect(backend.groupPostReads, 1);
+      expect(backend.groupPostReads, 2);
       backend.failGroups = false;
       AccountIdentity.setAccountKey('second');
       AccountIdentity.notifyListenersChanged();
       await _letFeedLoad(tester);
-      expect(backend.groupPostReads, 2);
+      expect(backend.groupPostReads, 3);
       expect(hub.groupPosts('g'), hasLength(1));
       await _closeFeed(tester);
     });
 
-    testWidgets('visible cards refresh viewer flags without a wallet reload',
+    testWidgets(
+        'visible cards are replaced on login and retained on wallet failure',
         (tester) async {
       final backend = _FakeBackend([_photoPost()])..likedViewer = true;
       final wallet = _LinkWallet();
@@ -2023,7 +2294,7 @@ void main() {
           size: const Size(390, 1600), backend: backend, wallet: wallet);
       await _letFeedLoad(tester);
       final card = find.byType(CommunityPostCard).first;
-      final post = tester.widget<CommunityPostCard>(card).post;
+      final guest = tester.widget<CommunityPostCard>(card).post;
       final requests = backend.postRequests.length;
       tester
           .element(card)
@@ -2031,33 +2302,40 @@ void main() {
           .bindWalletProvider(wallet);
       BackendApiService().setAuthTokenForTesting(_sessionToken());
       await _letFeedLoad(tester);
+      final post = tester.widget<CommunityPostCard>(card).post;
+      expect(post, isNot(same(guest)));
       expect(post.isLiked, isTrue);
       expect(post.isBookmarked, isTrue);
       expect(backend.stateReads, 1);
-      backend.failPosts = true;
+      final hold = backend.hold = Completer<void>();
       wallet.link();
       await _letFeedLoad(tester);
-      expect(backend.postRequests, hasLength(requests));
+      expect(backend.postRequests, hasLength(requests + 2));
       expect(tester.widget<CommunityPostCard>(card).post, same(post));
-      expect(backend.stateReads, 2);
+      backend.failPosts = true;
+      hold.complete();
+      await _letFeedLoad(tester);
+      expect(tester.widget<CommunityPostCard>(card).post, same(post));
+      expect(backend.stateReads, 1);
       expect(post.isLiked, isTrue);
+      backend.failPosts = false;
       AccountSessionFixture.end();
       AccountIdentity.notifyListenersChanged();
       await _letFeedLoad(tester);
-      expect(post.isLiked, isFalse);
-      expect(post.isBookmarked, isFalse);
+      expect(tester.widget<CommunityPostCard>(card).post.isLiked, isFalse);
+      expect(tester.widget<CommunityPostCard>(card).post.isBookmarked, isFalse);
       await _closeFeed(tester);
     });
 
     testWidgets(
-        'restoration inside a card lookup applies its first answer once',
+        'restoration inside a timeline refresh applies its first answer once',
         (tester) async {
       final backend = _FakeBackend([_photoPost()])..likedViewer = true;
       await _pumpCommunity(tester,
           size: const Size(390, 1600), backend: backend);
       await _letFeedLoad(tester);
       final card = find.byType(CommunityPostCard).first;
-      final post = tester.widget<CommunityPostCard>(card).post;
+      final requests = backend.postRequests.length;
       final store = _RestoreStore();
       final service = BackendApiService()
         ..setAuthTokenForTesting(null)
@@ -2066,16 +2344,16 @@ void main() {
         service.setAuthTokenForTesting(null);
         service.resetCredentialStoreForTesting();
       });
-      unawaited(tester
-          .element(card)
-          .read<CommunityInteractionsProvider>()
-          .refreshPostStates([post], force: true));
+      final refresh =
+          find.ancestor(of: card, matching: find.byType(RefreshIndicator));
+      unawaited(tester.widget<RefreshIndicator>(refresh.first).onRefresh());
       await tester.pump();
       expect(store.entered, isTrue);
       store.token.complete(_sessionToken());
       await _letFeedLoad(tester);
       expect(backend.stateReads, 1);
-      expect(post.isLiked, isTrue);
+      expect(backend.postRequests, hasLength(requests + 1));
+      expect(tester.widget<CommunityPostCard>(card).post.isLiked, isTrue);
       await _closeFeed(tester);
     });
 
@@ -2707,13 +2985,13 @@ void main() {
             AccountIdentity.setAccountKey('signed-in');
             await _letFeedLoad(tester);
             if (returning) {
-              expect(api.reads, 1);
+              expect(api.reads, 2); // The open thread is still mounted.
               await tester.tap(find.text(l10n.communityForYouTab));
               await _settleTabs(tester);
             }
             expect(
                 find.text(l10n.postDetailNoCommentsDescription), findsNothing);
-            expect(api.reads, 1);
+            expect(api.reads, 2);
             expect(draft(), 'Fourth');
             expect(find.text('row 1'), findsOneWidget);
           } else {
@@ -2745,7 +3023,7 @@ void main() {
             } else {
               AccountIdentity.setAccountKey('user-owner-2');
               AccountIdentity.notifyListenersChanged();
-              await tester.pump();
+              await _letFeedLoad(tester);
               final cleared = draft();
               await tester.enterText(field, 'New account');
               write.complete();
@@ -3394,7 +3672,7 @@ void main() {
           width == 900
               ? [
                   'desktop_community_screen_p2.dart:225',
-                  'desktop_community_screen_p3.dart:1326',
+                  'desktop_community_screen_p3.dart:1312',
                   'desktop_community_screen_p5.dart:1091',
                   'desktop_community_screen_p5.dart:870',
                 ]
@@ -3503,13 +3781,22 @@ class _FakeBackend {
   Completer<void>? creation;
   int groupPostReads = 0;
   int stateReads = 0;
+  final authenticatedDiscover = <bool>[];
   bool likedViewer = false;
+  String? target;
+  bool unliked = false;
+  Completer<void>? holdFlags;
   int authenticatedGroups = 0;
   final groupPages = <String>[];
 
   Future<http.Response> handle(http.Request request) async {
     if (request.method != 'GET') {
       writes.add('${request.method} ${request.url.path}');
+      if (request.method == 'POST' && request.url.path == '/api/saved') {
+        return http.Response(
+            jsonEncode({'item': jsonDecode(request.body)}), 201,
+            headers: {'content-type': 'application/json'});
+      }
       if (request.url.path == '/api/groups' && creation != null) {
         await creation!.future;
         return http.Response(
@@ -3526,15 +3813,25 @@ class _FakeBackend {
         headers: const {'content-type': 'application/json'},
       );
     }
-    if (likedViewer &&
+    if ((likedViewer || target != null) &&
         request.url.path == '/api/community/interactions/state') {
       stateReads++;
+      if (holdFlags != null) await holdFlags!.future;
       if (failPosts) return http.Response('{"success":false}', 500);
       return http.Response(
           jsonEncode({
             'data': {
               'posts': [
-                {'id': 'post-1', 'isLiked': true, 'isBookmarked': true}
+                if (target == null ||
+                    (request.url.queryParameters['postIds'] ?? '')
+                        .split(',')
+                        .contains(target))
+                  {
+                    'id': target ?? 'post-1',
+                    'isLiked': !unliked,
+                    'isBookmarked': !unliked,
+                    if (unliked) 'likeCount': 3
+                  }
               ]
             }
           }),
@@ -3543,10 +3840,14 @@ class _FakeBackend {
     }
     if (request.url.path == '/api/community/posts') {
       postRequests.add(request.url.query);
+      if (request.url.queryParameters['surface'] == 'discover') {
+        authenticatedDiscover.add(request.headers.containsKey('authorization'));
+      }
+      final answer = posts;
       if (hold != null) await hold!.future;
       if (failPosts) return http.Response('{"success":false}', 500);
       return http.Response(
-        jsonEncode(<String, dynamic>{'success': true, 'data': posts}),
+        jsonEncode(<String, dynamic>{'success': true, 'data': answer}),
         200,
         headers: const {'content-type': 'application/json'},
       );
@@ -3920,6 +4221,7 @@ Future<CommunityArtDiscoveryProvider> _discoveryOf(List<CommunityPost> posts,
 }
 
 class _SlowThread implements BackendApiService {
+  Completer<List<Comment>>? afterSwitch;
   Completer<void>? writeGate;
   bool lost = false;
   int writes = 0;
@@ -3943,6 +4245,7 @@ class _SlowThread implements BackendApiService {
       switch (++reads) {
         1 => first.future,
         2 => refresh.future,
+        3 when afterSwitch != null => afterSwitch!.future,
         _ => Future.value([row(1), row(4)])
       };
   @override
@@ -3985,6 +4288,9 @@ class _FirstLoadHub extends CommunityHubProvider {
 /// A hub that is loading the next page of groups under the ones it has.
 class _PagingHub extends CommunityHubProvider {
   @override
+  void showDirectory() {}
+
+  @override
   bool get groupsInitialized => true;
 
   @override
@@ -4010,6 +4316,9 @@ class _SearchingHub extends CommunityHubProvider {
   _SearchingHub(this.query);
 
   final String query;
+
+  @override
+  String get requestedGroupSearchQuery => query;
 
   @override
   String get currentGroupSearchQuery => query;

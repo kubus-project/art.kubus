@@ -53,7 +53,7 @@ import '../../services/contextual_auth_gate.dart';
 import '../../services/profile_package_mutation_tracker.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart' as share_types;
-import '../../services/block_list_service.dart';
+import '../../community/community_timeline.dart';
 import '../map_screen.dart';
 import 'post_detail_screen.dart';
 import 'group_feed_screen.dart';
@@ -182,9 +182,16 @@ class _CommunityScreenState extends State<CommunityScreen>
   int get _tabArt => 3;
 
   // Community data
-  List<CommunityPost> _communityPosts = [];
-  List<CommunityPost> _followingFeedPosts = [];
-  List<CommunityPost> _discoverFeedPosts = [];
+  final _following = CommunityTimeline(true);
+  final _discover = CommunityTimeline(false);
+  CommunityTimeline get _timeline =>
+      _activeFeed == CommunityFeedType.following ? _following : _discover;
+  List<CommunityPost> get _communityPosts => _timeline.posts;
+  set _communityPosts(List<CommunityPost> rows) => _timeline.posts = rows;
+  List<CommunityPost> get _followingFeedPosts => _following.posts;
+  set _followingFeedPosts(List<CommunityPost> rows) => _following.posts = rows;
+  List<CommunityPost> get _discoverFeedPosts => _discover.posts;
+  set _discoverFeedPosts(List<CommunityPost> rows) => _discover.posts = rows;
   // A like the continuation confirms for a post in this feed is shown on its
   // card at once, without reloading the list or moving the scroll position.
   late final PostLikeSettlementWatcher _likeSettlements =
@@ -199,14 +206,8 @@ class _CommunityScreenState extends State<CommunityScreen>
   final Map<String, TextEditingController> _inlineCommentControllers =
       <String, TextEditingController>{};
   final Map<String, String?> _inlineReplyToCommentIds = <String, String?>{};
-  bool _isLoading = false;
-  bool _isLoadingFollowingFeed = false;
-  bool _isLoadingDiscoverFeed = false;
-  bool _followingFeedLoaded = false;
-  bool _discoverFeedLoaded = false;
+  bool get _isLoading => _timeline.loading;
   CommunityFeedType _activeFeed = CommunityFeedType.following;
-  // Deduplication and local push are now handled centrally by NotificationProvider
-  final Map<int, bool> _bookmarkedPosts = {};
   // Avatar cache removed - ChatProvider or UserService are used for user avatars
   // Scroll controller for the feed to detect when user is away from top
   late ScrollController _feedScrollController;
@@ -236,7 +237,6 @@ class _CommunityScreenState extends State<CommunityScreen>
   AppRefreshProvider? _appRefreshProvider;
   int _lastCommunityRefreshVersion = 0;
   int _lastGlobalRefreshVersion = 0;
-  bool _combinedFeedLoadInFlight = false;
 
   @override
   void initState() {
@@ -261,6 +261,10 @@ class _CommunityScreenState extends State<CommunityScreen>
     _groupSearchController =
         TextEditingController(text: groupHub.requestedGroupSearchQuery);
     _stopGroupResetListener = groupHub.listenForAccountReset(() {
+      _following.reset();
+      _discover.reset();
+      _bufferedIncomingPosts.clear();
+      _recentlyCreatedPostIds.clear();
       _groupSearchDebounce?.cancel();
       _groupSearchController.clear();
       _newPostController.clear();
@@ -281,15 +285,9 @@ class _CommunityScreenState extends State<CommunityScreen>
     _communitySearchController.addListener(
       _handleCommunitySearchControllerChanged,
     );
-    _communityPosts = isSignedIn ? _followingFeedPosts : _discoverFeedPosts;
     _activeFeed =
         isSignedIn ? CommunityFeedType.following : CommunityFeedType.discover;
     _startInitialCommunityLoad();
-
-    // Initialize bookmark and follow data
-    for (int i = 0; i < 10; i++) {
-      _bookmarkedPosts[i] = false;
-    }
 
     // Feed scroll controller to detect whether user is at top
     _feedScrollController = ScrollController();
@@ -488,6 +486,10 @@ class _CommunityScreenState extends State<CommunityScreen>
 
   @override
   Widget build(BuildContext context) {
+    final viewer = context.watch<CommunityInteractionsProvider>();
+    if (_tabController.index <= 1) {
+      _timeline.demand(viewer, () => _loadInitialFeeds());
+    }
     final composerOpenNonce = context.select<CommunityHubProvider, int>(
       (hub) => hub.composerOpenNonce,
     );

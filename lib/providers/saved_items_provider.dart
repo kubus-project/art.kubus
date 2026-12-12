@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/saved_item.dart';
+import '../community/community_post_writes.dart';
 import '../services/account_identity.dart';
 import '../services/saved_items_repository.dart';
 import '../services/user_action_logger.dart';
@@ -30,6 +31,15 @@ class SavedItemsProvider extends ChangeNotifier {
   static const _timestampKey = 'saved_timestamps';
 
   final SavedItemsRepository _repository;
+  final postWrites = CommunityPostWrites();
+
+  void _confirm(SavedItemType type, String id, bool saved) {
+    if (type != SavedItemType.communityPost) return;
+    postWrites.save(id, saved);
+    _pageSessions[type]!.start();
+    _loadMoreRequests.remove(type);
+  }
+
   final Map<SavedItemType, Map<String, SavedItemRecord>> _itemsByType = {
     for (final type in SavedItemType.values) type: <String, SavedItemRecord>{},
   };
@@ -147,6 +157,7 @@ class SavedItemsProvider extends ChangeNotifier {
       session.start();
     }
     _loadMoreRequests.clear();
+    postWrites.clear();
     _replaceAll(const <SavedItemRecord>[]);
     _isInitialized = false;
     _legacyMigrationAttempted = false;
@@ -255,10 +266,8 @@ class SavedItemsProvider extends ChangeNotifier {
       for (final type in SavedItemType.values) {
         final session = sessionIds[type]!;
         final page = await _repository.loadBackendItems(type: type, limit: 100);
-        if (!_isCurrentIdentity(generation) ||
-            !_pageSessions[type]!.isCurrent(session)) {
-          return;
-        }
+        if (!_isCurrentIdentity(generation)) return;
+        if (!_pageSessions[type]!.isCurrent(session)) continue;
         final nextCursor = _usableCursor(page.nextCursor);
         final firstPageProgress = const PageProgress().afterPage(
           succeeded: true,
@@ -422,6 +431,7 @@ class SavedItemsProvider extends ChangeNotifier {
   Future<void> hydrateSavedBatchStatus(
     Map<SavedItemType, Iterable<String>> idsByType,
   ) async {
+    final start = postWrites.version;
     final generation = _identityGeneration;
     final items = <SavedItemRecord>[];
     for (final entry in idsByType.entries) {
@@ -449,6 +459,10 @@ class SavedItemsProvider extends ChangeNotifier {
 
     var changed = false;
     for (final item in items) {
+      if (item.type == SavedItemType.communityPost &&
+          postWrites.savedSince(item.id, start)) {
+        continue;
+      }
       final key = '${item.type.storageKey}:${item.id}';
       final isSaved = statusMap[key];
       if (isSaved == null) continue;
@@ -498,6 +512,7 @@ class SavedItemsProvider extends ChangeNotifier {
     });
     if (!_isCurrentIdentity(generation)) return;
     _upsert(synced);
+    _confirm(normalized.type, normalized.id, true);
     await _persistCurrentItems(generation);
     if (!_isCurrentIdentity(generation)) return;
     await _saveLegacyCompatKeys(generation);
@@ -748,6 +763,7 @@ class SavedItemsProvider extends ChangeNotifier {
         }
       });
       if (!_isCurrentIdentity(generation)) return;
+      _confirm(type, normalizedId, false);
       await _saveLegacyCompatKeys(generation);
       if (removed == null) notifyListeners();
     } catch (_) {
@@ -1102,6 +1118,9 @@ class SavedItemsProvider extends ChangeNotifier {
           await _repository.unsave(record.type, record.id);
         }
       });
+      if (_isCurrentIdentity(generation)) {
+        _confirm(record.type, record.id, false);
+      }
     }
     if (!_isCurrentIdentity(generation)) return;
     await _persistCurrentItems(generation);
@@ -1131,6 +1150,7 @@ class SavedItemsProvider extends ChangeNotifier {
           await _repository.unsave(type, record.id);
         }
       });
+      if (_isCurrentIdentity(generation)) _confirm(type, record.id, false);
     }
     if (!_isCurrentIdentity(generation)) return;
     await _persistCurrentItems(generation);
@@ -1156,6 +1176,7 @@ class SavedItemsProvider extends ChangeNotifier {
   Future<void> reloadFromDisk() => refreshFromBackend();
 
   Future<void> reconcileVisibleItems(Iterable<SavedItemRecord> items) async {
+    final start = postWrites.version;
     final generation = _identityGeneration;
     final visibleItems = items
         .where((item) => item.id.trim().isNotEmpty)
@@ -1173,6 +1194,10 @@ class SavedItemsProvider extends ChangeNotifier {
 
     var changed = false;
     for (final item in visibleItems) {
+      if (item.type == SavedItemType.communityPost &&
+          postWrites.savedSince(item.id, start)) {
+        continue;
+      }
       final key = '${item.type.storageKey}:${item.id}';
       final isSaved = statusMap[key];
       if (isSaved == null) continue;

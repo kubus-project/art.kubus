@@ -134,278 +134,33 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     }
   }
 
-  Future<void> _ensureBackendAuthForCommunity(String? walletAddress) async {
-    final backendApi = BackendApiService();
-    try {
-      if (walletAddress != null && walletAddress.isNotEmpty) {
-        await backendApi.ensureAuthLoaded(walletAddress: walletAddress);
-      } else {
-        await backendApi.loadAuthToken();
-      }
-      if (kDebugMode) {
-        debugPrint('CommunityScreen: auth token ready for community posts');
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint(
-          'CommunityScreen: auth token not ready for community posts: $e',
-        );
-      }
-    }
-  }
+  Future<void> _loadInitialFeeds() => _loadCommunityData();
 
-  Future<List<CommunityPost>> _fetchCommunityFeed({
-    required bool followingOnly,
-    String sort = 'hybrid',
-  }) async {
-    final backendApi = BackendApiService();
-    final subjectProvider = Provider.of<CommunitySubjectProvider>(
-      context,
-      listen: false,
-    );
-    if (kDebugMode) {
-      debugPrint(
-        'CommunityScreen: active feed fetch ${followingOnly ? 'following' : 'discover'} limit=24',
-      );
-    }
-    final posts = await backendApi.getCommunityPosts(
-      page: 1,
-      limit: 24,
-      followingOnly: followingOnly,
-      surface: followingOnly ? 'following' : 'discover',
-      sort: sort,
-    );
-    if (mounted) {
-      subjectProvider.primeFromPosts(posts);
-      final interactionsProvider = Provider.of<CommunityInteractionsProvider>(
-        context,
-        listen: false,
-      );
-      interactionsProvider.hydratePostsFromServer(posts);
-      _refreshViewerStates(posts);
-    }
-
-    final blocked = await BlockListService().loadBlockedWallets();
-    if (blocked.isEmpty) return posts;
-
-    return posts.where((post) {
-      return !BlockListService.blocksAuthor(
-        blocked,
-        wallet: post.authorWallet,
-        accountId: post.authorUserId,
-      );
-    }).toList();
-  }
-
-  Future<void> _loadInitialFeeds({
-    bool force = false,
-  }) async {
-    if (_combinedFeedLoadInFlight && !force) return;
-    _combinedFeedLoadInFlight = true;
-    final resolvedWallet = _currentWalletAddress();
-    final targetFollowing = _activeFeed == CommunityFeedType.following;
-
-    if (mounted) {
-      _applyState(() {
-        _isLoading = true;
-        if (force) {
-          if (targetFollowing) {
-            _followingFeedPosts = [];
-            _followingFeedLoaded = false;
-          } else {
-            _discoverFeedPosts = [];
-            _discoverFeedLoaded = false;
-          }
-        }
-        _isLoadingFollowingFeed = targetFollowing;
-        _isLoadingDiscoverFeed = !targetFollowing;
-      });
-    }
-
-    await _ensureBackendAuthForCommunity(resolvedWallet);
-
-    List<CommunityPost>? posts;
-    try {
-      posts = await _fetchCommunityFeed(followingOnly: targetFollowing);
-      if (kDebugMode) {
-        debugPrint(
-          'CommunityScreen: loaded ${posts.length} ${targetFollowing ? 'following' : 'discover'} posts',
-        );
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint(
-          'CommunityScreen: error loading ${targetFollowing ? 'following' : 'discover'} feed: $e',
-        );
-      }
-    }
-
-    if (!mounted) {
-      _combinedFeedLoadInFlight = false;
-      return;
-    }
-
-    _applyState(() {
-      if (targetFollowing) {
-        _followingFeedPosts = List<CommunityPost>.of(
-          posts ?? const <CommunityPost>[],
-        );
-        _followingFeedLoaded = true;
-        _isLoadingFollowingFeed = false;
-        if (_activeFeed == CommunityFeedType.following) {
-          _communityPosts = _followingFeedPosts;
-        }
-      } else {
-        _discoverFeedPosts = List<CommunityPost>.of(
-          posts ?? const <CommunityPost>[],
-        );
-        _discoverFeedLoaded = true;
-        _isLoadingDiscoverFeed = false;
-        if (_activeFeed == CommunityFeedType.discover) {
-          _communityPosts = _discoverFeedPosts;
-        }
-      }
-
-      _isLoading = false;
-    });
-
-    if (posts == null && mounted) {
+  Future<void> _loadCommunityData({bool? followingOnly}) async {
+    final list = followingOnly == null
+        ? _timeline
+        : (followingOnly ? _following : _discover);
+    final owner = context.read<CommunityInteractionsProvider>();
+    final initial = !list.loaded;
+    await list.read(owner,
+        sort: 'hybrid',
+        wallet: _currentWalletAddress(),
+        changed: () => _applyState(() {}),
+        mounted: () => mounted,
+        prime: context.read<CommunitySubjectProvider>().primeFromPosts);
+    if (mounted && initial && list.error != null && list == _timeline) {
       final l10n = AppLocalizations.of(context)!;
-      _showSnack(
-        targetFollowing
-            ? l10n.communityFollowingFeedUnavailableToast
-            : l10n.communityDiscoverFeedUnavailableToast,
-      );
-    }
-
-    _combinedFeedLoadInFlight = false;
-  }
-
-  Future<void> _loadCommunityData({
-    bool? followingOnly,
-    bool force = false,
-  }) async {
-    final bool targetFollowing =
-        followingOnly ?? (_activeFeed == CommunityFeedType.following);
-    final bool isActiveFeed =
-        (_activeFeed == CommunityFeedType.following && targetFollowing) ||
-            (_activeFeed == CommunityFeedType.discover && !targetFollowing);
-
-    if (targetFollowing) {
-      if (_isLoadingFollowingFeed && !force) return;
-    } else {
-      if (_isLoadingDiscoverFeed && !force) return;
-    }
-
-    if (mounted) {
-      _applyState(() {
-        if (targetFollowing) {
-          _isLoadingFollowingFeed = true;
-        } else {
-          _isLoadingDiscoverFeed = true;
-        }
-        if (isActiveFeed) {
-          _isLoading = true;
-        }
-      });
-    }
-
-    final walletAddress = _currentWalletAddress();
-    await _ensureBackendAuthForCommunity(walletAddress);
-
-    List<CommunityPost>? posts;
-    try {
-      posts = await _fetchCommunityFeed(followingOnly: targetFollowing);
-      if (kDebugMode) {
-        debugPrint(
-          'CommunityScreen: loaded ${posts.length} ${targetFollowing ? 'following' : 'discover'} posts',
-        );
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('CommunityScreen: error loading community data: $e');
-      }
-    }
-
-    if (!mounted) return;
-
-    _applyState(() {
-      if (targetFollowing) {
-        _followingFeedPosts = List<CommunityPost>.of(
-          posts ?? const <CommunityPost>[],
-        );
-        _followingFeedLoaded = true;
-        _isLoadingFollowingFeed = false;
-        if (isActiveFeed) {
-          _communityPosts = _followingFeedPosts;
-          _isLoading = false;
-        }
-      } else {
-        _discoverFeedPosts = List<CommunityPost>.of(
-          posts ?? const <CommunityPost>[],
-        );
-        _discoverFeedLoaded = true;
-        _isLoadingDiscoverFeed = false;
-        if (isActiveFeed) {
-          _communityPosts = _discoverFeedPosts;
-          _isLoading = false;
-        }
-      }
-    });
-
-    if (posts == null || posts.isEmpty) {
-      if (isActiveFeed && _communityPosts.isEmpty) {
-        final alternative =
-            targetFollowing ? _discoverFeedPosts : _followingFeedPosts;
-        if (alternative.isNotEmpty) {
-          final fallbackFeed = targetFollowing
-              ? CommunityFeedType.discover
-              : CommunityFeedType.following;
-          final l10n = AppLocalizations.of(context)!;
-          _showSnack(
-            fallbackFeed == CommunityFeedType.following
-                ? l10n.communityFollowingFeedUnavailableToast
-                : l10n.communityDiscoverFeedUnavailableToast,
-          );
-          _applyState(() {
-            _activeFeed = fallbackFeed;
-            _communityPosts = alternative;
-            try {
-              _tabController.animateTo(
-                fallbackFeed == CommunityFeedType.following
-                    ? _tabFollowing
-                    : _tabForYou,
-              );
-            } catch (_) {}
-          });
-        }
-      }
+      _showSnack(list.following
+          ? l10n.communityFollowingFeedUnavailableToast
+          : l10n.communityDiscoverFeedUnavailableToast);
     }
   }
 
   void _activateFeed(CommunityFeedType target) {
     if (!mounted) return;
-
-    _applyState(() {
-      _activeFeed = target;
-      if (target == CommunityFeedType.following) {
-        _communityPosts = _followingFeedPosts;
-        _isLoading = _isLoadingFollowingFeed;
-      } else {
-        _communityPosts = _discoverFeedPosts;
-        _isLoading = _isLoadingDiscoverFeed;
-      }
-    });
-
-    if (target == CommunityFeedType.following) {
-      if (!_followingFeedLoaded && !_isLoadingFollowingFeed) {
-        _loadCommunityData(followingOnly: true);
-      }
-    } else {
-      if (!_discoverFeedLoaded && !_isLoadingDiscoverFeed) {
-        _loadCommunityData(followingOnly: false);
-      }
-    }
+    _applyState(() => _activeFeed = target);
+    _timeline.demand(context.read<CommunityInteractionsProvider>(),
+        () => _loadInitialFeeds());
   }
 
   void _onAppRefreshTriggered() {
@@ -416,8 +171,8 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
         globalVersion != _lastGlobalRefreshVersion;
     _lastCommunityRefreshVersion = communityVersion;
     _lastGlobalRefreshVersion = globalVersion;
-    if (shouldRefresh && !_combinedFeedLoadInFlight) {
-      unawaited(_loadInitialFeeds(force: true));
+    if (shouldRefresh) {
+      unawaited(_loadInitialFeeds());
     }
   }
 
@@ -498,7 +253,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       return;
     }
     _lastConfigChange = now;
-    _loadInitialFeeds(force: true);
+    _loadInitialFeeds();
   }
 
   void _handleIncomingPost(Map<String, dynamic> data) async {

@@ -1100,12 +1100,8 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
     _expandedCommentPostIds.remove(postId);
     _inlineReplyToCommentIds.remove(postId);
     _inlineCommentControllers.remove(postId)?.dispose();
-    for (final entry in _tagFeeds.entries.toList()) {
-      final updatedPosts =
-          entry.value.posts.where((post) => post.id != postId).toList();
-      if (updatedPosts.length != entry.value.posts.length) {
-        _tagFeeds[entry.key] = entry.value.copyWith(posts: updatedPosts);
-      }
+    for (final list in _tagFeeds.values) {
+      list.posts.removeWhere((post) => post.id == postId);
     }
   }
 

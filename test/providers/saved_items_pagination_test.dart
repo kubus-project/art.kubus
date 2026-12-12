@@ -29,6 +29,14 @@ class _ScriptedSavedItemsRepository extends SavedItemsRepository {
   final List<Object> artworkPages;
   final List<String?> artworkCursors = <String?>[];
   Completer<bool>? sessionGate;
+  final postStarted = Completer<void>();
+  Completer<SavedItemsPage>? postAnswer;
+
+  @override
+  Future<SavedItemRecord> save(SavedItemRecord item) async => item;
+
+  @override
+  Future<void> unsave(SavedItemType type, String id) async {}
 
   @override
   Future<bool> hasBackendSession() async =>
@@ -53,6 +61,10 @@ class _ScriptedSavedItemsRepository extends SavedItemsRepository {
     int limit = 50,
     String? cursor,
   }) async {
+    if (type == SavedItemType.communityPost && postAnswer != null) {
+      postStarted.complete();
+      return postAnswer!.future;
+    }
     if (type != SavedItemType.artwork) {
       return const SavedItemsPage(items: <SavedItemRecord>[]);
     }
@@ -86,6 +98,28 @@ Future<(SavedItemsProvider, _ScriptedSavedItemsRepository)> _loadSavedItems(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   tearDown(AccountIdentity.resetForTesting);
+
+  for (final save in [true, false]) {
+    test('r18 3 a delayed saved list respects a newer save=$save', () async {
+      final (provider, repository) = await _loadSavedItems([]);
+      addTearDown(provider.dispose);
+      if (!save) await provider.setPostSaved('one', true);
+      final held = repository.postAnswer = Completer<SavedItemsPage>();
+      final read = provider.refreshFromBackend();
+      await repository.postStarted.future;
+      await provider.setPostSaved('one', save);
+      expect(provider.isPostSaved('one'), save);
+      held.complete(SavedItemsPage(items: [
+        if (!save)
+          SavedItemRecord(
+              type: SavedItemType.communityPost,
+              id: 'one',
+              savedAt: DateTime.utc(2026))
+      ]));
+      await read;
+      expect(provider.isPostSaved('one'), save);
+    });
+  }
 
   test('an empty cursor page ends the saved-items list despite another cursor',
       () async {

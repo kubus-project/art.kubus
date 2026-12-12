@@ -150,6 +150,45 @@ void main() {
       ..setHttpClient(http.Client());
   });
 
+  testWidgets('r18 4 a held first detail read cannot strand the next account',
+      (tester) async {
+    final first = Completer<http.Response>();
+    var reads = 0;
+    http.Response row(String text) => _json({
+          'data': {'id': 'post-1', 'content': text, 'authorName': 'Ana'}
+        });
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/community/posts/post-1') {
+        if (++reads == 1) return first.future;
+        return row('Fresh for B');
+      }
+      return _handle(request);
+    }));
+    AccountIdentity.setAccountKey(_accountA);
+    final prior = FlutterError.onError;
+    try {
+      await pumpProductSurface(tester,
+          child: const PostDetailScreen(postId: 'post-1'),
+          size: const Size(390, 844),
+          signedInProfile: _walletlessProfile(_accountA),
+          settle: const Duration(milliseconds: 500));
+    } finally {
+      FlutterError.onError = prior;
+    }
+    await _drain(tester, steps: 5);
+    expect(reads, 1);
+    AccountIdentity.setAccountKey(_accountB);
+    AccountIdentity.notifyListenersChanged();
+    await _drain(tester, steps: 5);
+    final whileHeld = reads;
+    first.complete(row('Stale from A'));
+    await _drain(tester);
+    expect(whileHeld, 2);
+    expect(reads, 2);
+    expect(find.text('Stale from A'), findsNothing);
+    expect(find.text('Fresh for B'), findsOneWidget);
+  });
+
   for (final edit in [false, true]) {
     test('unreadable successful comment answer uses one live check edit=$edit',
         () async {
@@ -356,7 +395,7 @@ void main() {
     AccountIdentity.setAccountKey(_accountA);
     await _drain(tester, steps: 6);
     expect(tester.widget<TextField>(field).controller!.text, 'Guest draft');
-    expect(reads, 1);
+    expect(reads, 2);
     expect(find.byType(CommunityCommentRow), findsNWidgets(2));
     AccountIdentity.setAccountKey(_accountB);
     AccountIdentity.notifyListenersChanged();
@@ -368,12 +407,12 @@ void main() {
             .isLoading('post-1'),
         isTrue);
     expect(find.text(l10n.postDetailNoCommentsDescription), findsNothing);
-    expect(reads, 2);
+    expect(reads, 3);
     expect(tester.widget<TextField>(field).controller!.text, isEmpty);
     gate.complete(_json({'data': []}));
     await _drain(tester);
     expect(find.text(l10n.postDetailNoCommentsDescription), findsOneWidget);
-    expect(reads, 2);
+    expect(reads, 3);
   });
 
   for (final switchAccount in [false, true]) {

@@ -22,8 +22,8 @@ import '../../providers/app_mode_provider.dart';
 import '../../providers/community_subject_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/community_hub_provider.dart';
+import '../../providers/community_interactions_provider.dart';
 import '../../providers/themeprovider.dart';
-import '../../providers/wallet_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/community_post_save_controller.dart';
 import '../../services/contextual_auth_gate.dart';
@@ -120,7 +120,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                         vertical: KubusSpacing.sm,
                       ),
                       child: ElevatedButton(
-                        onPressed: isOwner
+                        onPressed: isOwner || (!latest.isPublic && !isMember)
                             ? null
                             : (_membershipInFlight
                                 ? null
@@ -143,7 +143,12 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       body: CommunityMediaViewport(child: Consumer<CommunityHubProvider>(
         builder: (context, hub, _) {
           final summary = _resolveGroup(hub);
-          final posts = hub.visibleGroupPosts(summary.id);
+          if (!summary.isPublic && !summary.isMember && !summary.isOwner) {
+            hub.showDirectory();
+            return const SizedBox.shrink();
+          }
+          final posts = hub.visibleGroupPosts(summary.id,
+              interactions: context.read<CommunityInteractionsProvider>());
           final loading = hub.groupPostsLoading(summary.id);
           final error = hub.groupPostsError(summary.id);
 
@@ -912,14 +917,8 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       sourceScreen: 'group_feed',
     );
     if (!authenticated || !mounted) return;
-    final walletAddress = Provider.of<WalletProvider>(context, listen: false)
-        .currentWalletAddress;
-
     try {
-      await CommunityService.togglePostLike(
-        post,
-        currentUserWallet: walletAddress,
-      );
+      await context.read<CommunityInteractionsProvider>().togglePostLike(post);
 
       if (!mounted) return;
       setState(() {});

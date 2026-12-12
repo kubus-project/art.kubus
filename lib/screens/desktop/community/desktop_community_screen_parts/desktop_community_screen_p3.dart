@@ -47,16 +47,6 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     );
   }
 
-  /// Reads the viewer's own likes for [posts] (the feed is read anonymously)
-  /// and repaints when they land; the lists are not reloaded.
-  void _refreshViewerStates(List<CommunityPost> posts) {
-    final interactions =
-        Provider.of<CommunityInteractionsProvider>(context, listen: false);
-    unawaited(interactions.refreshPostStates(posts, force: true).then((_) {
-      if (mounted) _applyState(() {});
-    }));
-  }
-
   /// Every copy of the post in the feed's lists, once each.
   Iterable<CommunityPost> _feedCopiesOf(String postId) sync* {
     final seen = Set<CommunityPost>.identity();
@@ -115,7 +105,6 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     // A confirmed like on this post is still in flight: a tap now would take it
     // back while the server is recording it.
     if (_likeSettlements.isInFlight(post.id)) return;
-    final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
     final pending = readPendingActionsOrNull(context);
@@ -135,10 +124,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     if (!authenticated || !mounted) return;
     final wasLiked = post.isLiked;
     try {
-      await CommunityService.togglePostLike(
-        post,
-        currentUserWallet: walletProvider.currentWalletAddress,
-      );
+      await context.read<CommunityInteractionsProvider>().togglePostLike(post);
       if (!mounted) return;
       _applyState(() {});
       messenger.showKubusSnackBar(
