@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
+import '../config/config.dart';
 import '../providers/deferred_onboarding_provider.dart';
 import '../providers/main_tab_provider.dart';
 import '../providers/profile_provider.dart';
@@ -51,6 +52,7 @@ Future<bool> signInForPlace(
 
 /// Opens a place from the phone island, from a tab or from a page over it.
 Future<void> openPlaceOnPhone(BuildContext context, KubusPlace place) async {
+  if (!AppConfig.allowsDestination(place.route ?? place.name)) return;
   final tab = KubusPlace.main.indexOf(place);
   if (tab >= 0) return _openTab(context, tab);
 
@@ -109,7 +111,23 @@ Future<void> _openTab(BuildContext context, int index) async {
   final shell = MobileShellRegistry.instance.context;
   final shellRoute = shell == null ? null : ModalRoute.of(shell);
   if (shell == null || shellRoute == null) {
-    await Navigator.of(context).pushAndRemoveUntil(
+    final navigator = Navigator.of(context);
+    // Ask every page, including a standalone first route with a PopScope.
+    // Only the first route's normal bubble disposition permits replacement.
+    while (navigator.mounted) {
+      Route<dynamic>? top;
+      navigator.popUntil((route) {
+        top = route;
+        return true;
+      });
+      if (!await navigator.maybePop()) {
+        if (top?.isCurrent != true || top?.isFirst != true) return;
+        break;
+      }
+      if (top?.isActive ?? true) return;
+    }
+    if (!navigator.mounted) return;
+    await navigator.pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => ShellEntryScreen(
           mobileTabIndex: index,
@@ -120,7 +138,6 @@ Future<void> _openTab(BuildContext context, int index) async {
           },
         ),
       ),
-      (_) => false,
     );
     return;
   }

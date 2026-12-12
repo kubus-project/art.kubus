@@ -17,6 +17,7 @@ class KubusPressable extends StatefulWidget {
     this.selected,
     this.onHold,
     this.holdHint,
+    this.hint,
     this.focusGap = defaultFocusGap,
     this.focusColor,
   });
@@ -39,6 +40,7 @@ class KubusPressable extends StatefulWidget {
 
   /// What [onHold] does, for a screen reader.
   final String? holdHint;
+  final String? hint;
 
   /// How far outside the drawing the focus frame stands. Below zero the frame
   /// is inside, for controls that touch each other.
@@ -107,6 +109,7 @@ class _KubusPressableState extends State<KubusPressable> {
         enabled: enabled,
         selected: widget.selected,
         label: widget.label,
+        hint: widget.hint,
         onTap: widget.onPressed,
         onLongPress: widget.onHold,
         onLongPressHint: widget.holdHint,

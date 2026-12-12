@@ -168,6 +168,8 @@ class HomeWeb3CardStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final nodeEnabled = AppConfig.isFeatureEnabled('availabilityNodes');
+    final workspaceUnlocked =
+        !AppConfig.allowsDestination('wallet') || isEffectivelyConnected;
     final orderedCards = resolveHomeWeb3CardOrder(
       persona: persona,
       isArtist: isArtist,
@@ -187,10 +189,10 @@ class HomeWeb3CardStrip extends StatelessWidget {
               subtitle: l10n.homeWeb3ArtistSubtitle,
               icon: Icons.palette,
               color: roles.web3ArtistStudioAccent,
-              onTap: isEffectivelyConnected
+              onTap: workspaceUnlocked
                   ? onOpenArtistStudio
                   : onShowWalletOnboarding,
-              isLocked: !isEffectivelyConnected,
+              isLocked: !workspaceUnlocked,
               cardKey: const ValueKey<String>('home_web3_artist'),
             ),
           );
@@ -202,10 +204,10 @@ class HomeWeb3CardStrip extends StatelessWidget {
               subtitle: l10n.homeWeb3InstitutionSubtitle,
               icon: Icons.museum,
               color: roles.web3InstitutionAccent,
-              onTap: isEffectivelyConnected
+              onTap: workspaceUnlocked
                   ? onOpenInstitutionHub
                   : onShowWalletOnboarding,
-              isLocked: !isEffectivelyConnected,
+              isLocked: !workspaceUnlocked,
               cardKey: const ValueKey<String>('home_web3_institution'),
             ),
           );
@@ -267,7 +269,10 @@ class HomeWeb3CardStrip extends StatelessWidget {
     return KubusShadowSafeStrip(
       equalHeight: true,
       gap: KubusSpacing.sm,
-      children: orderedCards.map(buildWeb3CardEntry).toList(growable: false),
+      children: orderedCards
+          .where(AppConfig.allowsDestination)
+          .map(buildWeb3CardEntry)
+          .toList(growable: false),
     );
   }
 }
@@ -708,6 +713,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                   isInstitution: isInstitution,
                                   compact: true,
                                   footer: user != null &&
+                                          AppConfig.allowsDestination(
+                                              'wallet') &&
                                           web3Provider.hasWalletIdentity
                                       ? Wrap(
                                           spacing: KubusSpacing.sm,
@@ -1574,56 +1581,58 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
-                  child: Text(
-                    l10n.homeWeb3SectionTitle,
-                    style: KubusTextStyles.screenTitle.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
+            if (AppConfig.allowsDestination('web3')) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      l10n.homeWeb3SectionTitle,
+                      style: KubusTextStyles.screenTitle.copyWith(
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
                     ),
                   ),
-                ),
-                if (!hasWalletIdentity)
-                  Builder(
-                    builder: (context) {
-                      final roles = KubusColorRoles.of(context);
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: KubusSpacing.sm,
-                          vertical: KubusSpacing.xs,
-                        ),
-                        decoration: BoxDecoration(
-                          color: roles.lockedFeature.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(KubusRadius.sm),
-                          border: Border.all(
-                            color: roles.lockedFeature.withValues(alpha: 0.3),
+                  if (!hasWalletIdentity)
+                    Builder(
+                      builder: (context) {
+                        final roles = KubusColorRoles.of(context);
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: KubusSpacing.sm,
+                            vertical: KubusSpacing.xs,
                           ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.lock,
-                              size: 12,
-                              color: roles.lockedFeature,
+                          decoration: BoxDecoration(
+                            color: roles.lockedFeature.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(KubusRadius.sm),
+                            border: Border.all(
+                              color: roles.lockedFeature.withValues(alpha: 0.3),
                             ),
-                            Text(
-                              l10n.homeAccountRequiredLabel,
-                              style: KubusTextStyles.badgeCount.copyWith(
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.lock,
+                                size: 12,
                                 color: roles.lockedFeature,
-                                fontWeight: FontWeight.w500,
                               ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
+                              Text(
+                                l10n.homeAccountRequiredLabel,
+                                style: KubusTextStyles.badgeCount.copyWith(
+                                  color: roles.lockedFeature,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
             HomeWeb3CardStrip(
               isEffectivelyConnected: hasWalletIdentity,
               persona: profileProvider.userPersona,

@@ -665,7 +665,7 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     final localeProvider = context.watch<LocaleProvider>();
 
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

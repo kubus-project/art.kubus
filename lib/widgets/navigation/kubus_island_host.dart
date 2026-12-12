@@ -29,18 +29,20 @@ class KubusPhoneIsland extends StatelessWidget {
       desktop: false,
     );
 
+    // The IME removes the bar, even underneath a pushed sign-in route.
+    final page = ModalRoute.of(context)?.subtreeContext ?? context;
     void choose(KubusPlace place) {
       final shell = onMainPlace;
       if (shell != null && KubusPlace.main.contains(place)) {
         shell(place);
       } else {
-        unawaited(openPlaceOnPhone(context, place));
+        unawaited(openPlaceOnPhone(page, place));
       }
     }
 
     Future<void> open() async {
       final place = await showKubusIslandPanel(context, {current});
-      if (place != null && context.mounted) choose(place);
+      if (place != null && page.mounted) choose(place);
     }
 
     return SizedBox(
@@ -49,9 +51,9 @@ class KubusPhoneIsland extends StatelessWidget {
         alignment: Alignment.bottomCenter,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
-            KubusSpace.s8,
+            KubusSpace.s8 + (MediaQuery.sizeOf(context).width < 360 ? 0 : 6),
             0,
-            KubusSpace.s8,
+            KubusSpace.s8 + 6,
             KubusIslandMetrics.bottomGap(context),
           ),
           child: KubusIsland(

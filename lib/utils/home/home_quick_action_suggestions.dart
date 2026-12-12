@@ -1,3 +1,4 @@
+import '../../config/config.dart';
 import '../../models/user_persona.dart';
 import '../../models/user_profile.dart';
 
@@ -25,14 +26,12 @@ List<String> resolveSuggestedQuickActionKeys(
   final isInstitution = currentUser?.isInstitution ?? false;
 
   if (isArtist && isInstitution) {
-    suggestions =
-        suggestions.where((key) => key != 'institution_hub').toList();
+    suggestions = suggestions.where((key) => key != 'institution_hub').toList();
   } else if (isInstitution && !isArtist) {
     suggestions = suggestions.where((key) => key != 'studio').toList();
   } else if (isArtist && !isInstitution) {
-    suggestions =
-        suggestions.where((key) => key != 'institution_hub').toList();
+    suggestions = suggestions.where((key) => key != 'institution_hub').toList();
   }
 
-  return suggestions;
+  return suggestions.where(AppConfig.allowsDestination).toList();
 }

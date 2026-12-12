@@ -1735,11 +1735,14 @@ class _ProfileScreenState extends State<ProfileScreen>
               // grid above already shows both; performance keeps only the
               // metrics that appear nowhere else on the page.
               _buildPerformanceCard(
-                AppLocalizations.of(
-                  context,
-                )!
-                    .profilePerformanceCreatedOwnedTitle,
-                '$createdLabel / $ownedLabel',
+                AppConfig.allowsDestination('editions')
+                    ? AppLocalizations.of(context)!
+                        .profilePerformanceCreatedOwnedTitle
+                    : AppLocalizations.of(context)!
+                        .desktopProfilePerformanceCreatedTitle,
+                AppConfig.allowsDestination('editions')
+                    ? '$createdLabel / $ownedLabel'
+                    : createdLabel,
                 Icons.auto_fix_high,
                 null,
               ),
@@ -1788,7 +1791,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
 
     // Make KUB8-related cards tappable to open wallet
-    if (title.contains('KUB8')) {
+    if (AppConfig.allowsDestination('wallet') && title.contains('KUB8')) {
       return GestureDetector(
         onTap: () {
           Navigator.push(

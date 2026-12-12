@@ -45,7 +45,14 @@ void main() {
       );
       final name = tester.getRect(find.text('Profile name'));
       expect(name.top, top + 13);
-      expect(name.overlaps(tester.getRect(handle)), isFalse);
+      expect(
+          name.overlaps(tester.getRect(find.byType(KubusPullHandle))), isFalse);
+      expect(tester.getRect(handle), Rect.fromLTWH(150.5, top, 89, 44));
+      await tester.tapAt(Offset(151, top + 43));
+      await tester.pumpAndSettle();
+      expect(header, findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
     }
   });
 

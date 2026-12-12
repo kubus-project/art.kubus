@@ -19311,6 +19311,16 @@ class AppLocalizationsSl extends AppLocalizations {
       'Uredniki pregledajo vsakega umetnika, preden lahko objavlja izvirna dela. Za prijavo denarnica ni potrebna.';
 
   @override
+  String get storeArtistReview =>
+      'Uredniki pregledajo vsakega umetnika, preden lahko objavlja izvirna dela.';
+
+  @override
+  String get storeArtistApply => 'Pošlji portfolio, medij in kratko izjavo.';
+
+  @override
+  String get storeStudioGallery => 'Naloži, uredi in opiši svoje umetnine.';
+
+  @override
   String get verificationStatusNotApplied => 'NI PRIJAVE';
 
   @override
@@ -20341,7 +20351,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get familyArtLine => 'umetnost na zemljevidu';
 
   @override
-  String get familyNodeLine => 'zaženi svoj node';
+  String get familyNodeLine => 'zaženi svoje vozlišče';
 
   @override
   String get familyAppLine => 'tukaj si';

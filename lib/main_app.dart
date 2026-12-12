@@ -208,6 +208,7 @@ class _MainAppState extends State<MainApp> {
     final shell = UserPersonaOnboardingGate(
       child: MobileShellExitScope(
         child: KubusFamilyPull(
+          map: currentIndex == 0,
           child: mapNeedsPlatformViewBackgroundPassthrough
               ? scaffold
               : KubusProductBackground(child: scaffold),

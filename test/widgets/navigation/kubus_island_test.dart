@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import 'package:art_kubus/config/config.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
@@ -73,6 +74,14 @@ Widget opener(Set<KubusPlace> selected, ValueChanged<KubusPlace?> chosen) =>
     );
 
 void main() {
+  const labs = AppConfig.enableWeb3;
+  const beside = [
+    KubusPlace.notifications,
+    KubusPlace.invites,
+    KubusPlace.saved,
+    KubusPlace.settings,
+    if (labs) KubusPlace.wallet
+  ];
   setUpAll(QaFontLoader.ensureLoaded);
   tearDown(AccountSessionFixture.end);
 
@@ -94,24 +103,25 @@ void main() {
             final island = tester.getRect(find.byType(KubusIsland));
             expect(island.height, 56);
             expect(island.bottom, 700 - 21);
-            expect(island.center.dx, width / 2);
+            expect(island.center.dx, width / 2 - (width < 360 ? 3 : 0));
+            expect(island.right + 6, lessThanOrEqualTo(width - 8));
             expect(island.left, greaterThanOrEqualTo(8));
 
             // The current place by name, the others by icon.
             for (final place in KubusPlace.main) {
               final size = tester.getSize(cell(place));
               expect(size.height, 48);
-              expect(size.width, greaterThanOrEqualTo(48));
+              if (place != current) expect(size.width, width < 360 ? 44 : 48);
               final name = find.descendant(
                 of: cell(place),
                 matching: find.byType(Text),
               );
               expect(name, place == current ? findsOneWidget : findsNothing);
-              expect(
-                find.descendant(
-                    of: cell(place), matching: find.byType(KubusIcon)),
-                findsOneWidget,
-              );
+              final glyph = find.descendant(
+                  of: cell(place), matching: find.byType(KubusIcon));
+              if (place != current || width >= 360) {
+                expect(glyph, findsOneWidget);
+              }
             }
             final name = find.descendant(
               of: cell(current),
@@ -123,6 +133,18 @@ void main() {
             );
             final other =
                 KubusPlace.main.firstWhere((place) => place != current);
+            final label = tester.widget<Text>(name);
+            expect(label.style!.fontSize, 15);
+            expect(label.style!.fontWeight, FontWeight.w800);
+            if (current == KubusPlace.home && width == 390) {
+              expect(tester.getTopLeft(name).dx % 1, closeTo(0, .001));
+            }
+            expect(
+                tester
+                    .renderObject<RenderParagraph>(name)
+                    .getTransformTo(null)
+                    .getMaxScaleOnAxis(),
+                closeTo(1, .001));
             await tester.tap(cell(other));
             expect(pressed, other);
             expect(l10n.mobileNavMap, isNotEmpty);
@@ -378,6 +400,48 @@ void main() {
   group('on desktop', () {
     const size = Size(1440, 900);
 
+    testWidgets('upright names take their minimum height from the board',
+        (tester) async {
+      for (final (place, length) in const [
+        (KubusPlace.map, 92),
+        (KubusPlace.home, 101),
+        (KubusPlace.community, 144),
+        (KubusPlace.profile, 110),
+      ]) {
+        await pumpWithIsland(tester, desktop(selected: {place}),
+            size: size, profile: signedInProfile(accountId: 'user-a'));
+        expect(tester.getSize(cell(place)).height, length);
+      }
+    });
+
+    testWidgets('long handle wraps below Profile and stays in the spoken name',
+        (tester) async {
+      const handle = '@sample_long_artist_handle_2026';
+      await pumpWithIsland(
+        tester,
+        const Scaffold(
+          body: SizedBox(
+            width: 280,
+            child: KubusIslandPanel(upright: true, entries: [
+              KubusIslandEntry(
+                  place: KubusPlace.profile,
+                  label: 'Profile',
+                  detail: handle,
+                  spokenDetail: 'Sample Artist $handle'),
+            ]),
+          ),
+        ),
+        size: size,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text(handle)).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(find.text('Profile')).dy));
+      expect(tester.getSemantics(row(KubusPlace.profile)).label,
+          'Profile, Sample Artist $handle');
+      expect(tester.getBottomLeft(find.text(handle)).dy,
+          lessThanOrEqualTo(tester.getBottomLeft(row(KubusPlace.profile)).dy));
+    });
+
     testWidgets('it is the board: two upright islands under the family square',
         (tester) async {
       await pumpWithIsland(
@@ -397,7 +461,7 @@ void main() {
       final second = tester.getRect(islands.last);
       expect((first.left, first.width), (40, 56));
       expect(second.top - first.bottom, 21);
-      expect(second.height, 8 + 5 * 48);
+      expect(second.height, 8 + beside.length * 48);
       expect((first.top + second.bottom) / 2, closeTo(450, 0.5));
       // The name of the current place is written upwards.
       final name = tester.renderObject<RenderParagraph>(find.text('Home'));
@@ -429,13 +493,14 @@ void main() {
         profile: signedInProfile(accountId: 'user-a'),
       );
 
-      for (final place in [...KubusPlace.main, ...KubusPlace.beside]) {
+      for (final place in [...KubusPlace.main, ...beside]) {
         final node = tester.getSemantics(cell(place));
         expect(node.flagsCollection.isButton, isTrue, reason: place.name);
         expect(node.label, isNotEmpty);
         await tester.tap(cell(place));
       }
-      expect(pressed, [...KubusPlace.main, ...KubusPlace.beside]);
+      expect(pressed, [...KubusPlace.main, ...beside]);
+      if (!labs) expect(cell(KubusPlace.wallet), findsNothing);
       expect(
         tester.getSemantics(cell(KubusPlace.notifications)).label,
         'Notifications, 4 unread',
@@ -553,18 +618,63 @@ void main() {
         expect(panel.center.dy, closeTo(450, 0.5));
         expect(panel.height, lessThanOrEqualTo(858));
 
-        for (final place in resolveKubusPlaces(signedIn: true)) {
+        final labels = locale.languageCode == 'sl'
+            ? [
+                'Zemljevid',
+                'AR',
+                'Skupnost',
+                'Domov',
+                'Profil',
+                'Umetniški studio',
+                'Institucijsko središče',
+                'Node',
+                'Shranjeno',
+                'Vabila',
+                'Obvestila',
+                'Nastavitve',
+                'Denarnica',
+                'Digitalne izdaje',
+                'Upravljanje'
+              ]
+            : [
+                'Map',
+                'AR',
+                'Community',
+                'Home',
+                'Profile',
+                'Artist studio',
+                'Institution hub',
+                'Node',
+                'Saved',
+                'Invites',
+                'Notifications',
+                'Settings',
+                'Wallet',
+                'Digital editions',
+                'Governance'
+              ];
+        for (final (i, place) in KubusPlace.values.indexed) {
+          if (!labs && i >= 12) {
+            expect(row(place), findsNothing);
+            expect(find.text(labels[i]), findsNothing);
+            expect(find.bySemanticsLabel(labels[i]), findsNothing);
+            continue;
+          }
           expect(row(place), findsOneWidget, reason: place.name);
           expect(
             find.descendant(
               of: row(place),
-              matching: find.text(place.label(l10n)),
+              matching: find.text(labels[i]),
             ),
             findsOneWidget,
           );
         }
         for (final group in KubusPlaceGroup.values) {
-          expect(find.text(group.label(l10n)), findsOneWidget);
+          expect(
+              find.text(group.label(l10n)),
+              !labs && group == KubusPlaceGroup.labs
+                  ? findsNothing
+                  : findsOneWidget);
         }
         expect(
           find.descendant(
@@ -573,7 +683,13 @@ void main() {
           ),
           findsOneWidget,
         );
-        final identity = find.text('Fixture @fixture');
+        final identity = find.text('@fixture');
+        expect(tester.getSemantics(row(KubusPlace.profile)).label,
+            contains('Fixture @fixture'));
+        expect(
+            tester.getRect(row(KubusPlace.profile)).right -
+                tester.getRect(identity).right,
+            13);
         expect(identity, findsOneWidget);
         expect(tester.widget<Text>(identity).maxLines, isNull);
         expect(tester.renderObject<RenderParagraph>(identity).didExceedMaxLines,
@@ -589,7 +705,8 @@ void main() {
       KubusPlace? picked;
       await open(tester, signedIn: false, chosen: (place) => picked = place);
 
-      for (final place in resolveKubusPlaces(signedIn: false)) {
+      for (final place in KubusPlace.values
+          .where((p) => p != KubusPlace.invites && (labs || p.index < 12))) {
         expect(
           find.descendant(
             of: row(place),
@@ -598,7 +715,16 @@ void main() {
                   widget is KubusIcon && widget.glyph == KubusGlyph.lock,
             ),
           ),
-          place.needsAccount ? findsOneWidget : findsNothing,
+          const {
+            KubusPlace.studio,
+            KubusPlace.institution,
+            KubusPlace.node,
+            KubusPlace.saved,
+            KubusPlace.editions,
+            KubusPlace.governance
+          }.contains(place)
+              ? findsOneWidget
+              : findsNothing,
           reason: place.name,
         );
       }
