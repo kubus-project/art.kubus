@@ -81,7 +81,10 @@ class CommunityPostTokenChip extends StatelessWidget {
     if (onTap == null) {
       return ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
-        child: Align(widthFactor: 1, child: text),
+        child: Semantics(
+          container: true,
+          child: Align(widthFactor: 1, child: text),
+        ),
       );
     }
     return KubusFlatTap(
@@ -89,7 +92,13 @@ class CommunityPostTokenChip extends StatelessWidget {
       semanticLabel: label,
       child: ConstrainedBox(
         constraints: minTarget,
-        child: Align(widthFactor: 1, child: text),
+        // A word narrower than its target starts at the target's edge, so the
+        // first one stands on the column's.
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          widthFactor: 1,
+          child: text,
+        ),
       ),
     );
   }

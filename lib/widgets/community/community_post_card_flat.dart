@@ -9,6 +9,10 @@ part of 'community_post_card.dart';
 /// like, comments, repost, share, save, who liked and who reposted (the
 /// counts), tags, mentions, location, group and linked subjects, the
 /// quoted post of a repost, and the inline comments.
+///
+/// The card is given [CommunityPostCard.flatActionReach] more room on the left
+/// than its column: the action row starts there, so its first icon stands on
+/// the column's edge, and every other part is inset by it.
 class _FlatPostCard extends StatelessWidget {
   const _FlatPostCard({required this.card});
 
@@ -18,7 +22,7 @@ class _FlatPostCard extends StatelessWidget {
 
   /// The widest a post grows. Above this (a tablet-width phone Feed) the post
   /// stays a column in the middle instead of stretching its media.
-  static const double maxWidth = 560;
+  static const double maxWidth = 560 + CommunityPostCard.flatActionReach;
 
   /// Up to this column width the stage is the board's 4:5 portrait; a wider
   /// column uses a square stage so the art never grows taller than it is wide.
@@ -74,6 +78,87 @@ class _FlatPostCard extends StatelessWidget {
           )
         : const SizedBox.shrink();
 
+    final parts = <Widget>[
+      _FlatPostHeader(card: card),
+      if (post.feedPin.isPinned || post.promotion.isPromoted)
+        _FlatPostNotes(
+          post: post,
+          surfaceName: card.pinnedSurfaceName,
+        ),
+      if (event != null)
+        _FlatEventBlock(event: event)
+      else if (categoryLabel != null)
+        _FlatPostCategory(
+          category: post.category,
+          label: categoryLabel,
+        ),
+      if (hasMedia) ...[
+        SizedBox(
+          height: event != null ? KubusSpacing.lg : KubusSpacing.sm,
+        ),
+        LayoutBuilder(
+          builder: (context, constraints) => CommunityPostMediaCarousel(
+            key: ValueKey<String>('media-${post.id}'),
+            mediaUrls: mediaUrls,
+            stageAspectRatio: event != null
+                ? 16 / 9
+                : constraints.maxWidth <= _portraitStageMaxWidth
+                    ? 4 / 5
+                    : 1,
+            squareCorners: true,
+            onOpenMedia: () => card.onOpenPostDetail(post),
+          ),
+        ),
+        if (event != null)
+          _FlatOpenEventLink(
+            onTap: card.onOpenSubject == null
+                ? null
+                : () => card.onOpenSubject!(event),
+          ),
+        actions,
+        caption,
+      ] else if (event != null) ...[
+        const SizedBox(height: KubusSpacing.sm),
+        _FlatOpenEventLink(
+          onTap: card.onOpenSubject == null
+              ? null
+              : () => card.onOpenSubject!(event),
+        ),
+        actions,
+        caption,
+      ] else if (isRepost) ...[
+        caption,
+        if (post.originalPost != null)
+          _RepostInnerCard(
+            post: post.originalPost!,
+            accentColor: card.accentColor,
+            onOpenPostDetail: card.onOpenPostDetail,
+            onOpenProfileIdentity: card.onOpenProfileIdentity,
+            flat: true,
+          ),
+        actions,
+      ] else ...[
+        caption,
+      ],
+      if (!isRepost)
+        _PostMetadataSection(
+          post: post,
+          accentColor: card.accentColor,
+          flat: true,
+          excludeSubjectKey: event?.ref.key,
+          resolvedPreviews: previews,
+          onTagTap: card.onTagTap,
+          onMentionTap: card.onMentionTap,
+          onOpenLocation: card.onOpenLocation,
+          onOpenGroup: card.onOpenGroup,
+          onOpenSubject: card.onOpenSubject,
+        ),
+      if (!hasMedia && !isRepost && event == null) actions,
+      if (card.inlineComments != null) ...[
+        const SizedBox(height: KubusSpacing.sm),
+        card.inlineComments!,
+      ],
+    ];
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -83,85 +168,15 @@ class _FlatPostCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _FlatPostHeader(card: card),
-              if (post.feedPin.isPinned || post.promotion.isPromoted)
-                _FlatPostNotes(
-                  post: post,
-                  surfaceName: card.pinnedSurfaceName,
-                ),
-              if (event != null)
-                _FlatEventBlock(event: event)
-              else if (categoryLabel != null)
-                _FlatPostCategory(
-                  category: post.category,
-                  label: categoryLabel,
-                ),
-              if (hasMedia) ...[
-                SizedBox(
-                  height: event != null ? KubusSpacing.lg : KubusSpacing.sm,
-                ),
-                LayoutBuilder(
-                  builder: (context, constraints) => CommunityPostMediaCarousel(
-                    key: ValueKey<String>('media-${post.id}'),
-                    mediaUrls: mediaUrls,
-                    stageAspectRatio: event != null
-                        ? 16 / 9
-                        : constraints.maxWidth <= _portraitStageMaxWidth
-                            ? 4 / 5
-                            : 1,
-                    squareCorners: true,
-                    onOpenMedia: () => card.onOpenPostDetail(post),
-                  ),
-                ),
-                if (event != null)
-                  _FlatOpenEventLink(
-                    onTap: card.onOpenSubject == null
-                        ? null
-                        : () => card.onOpenSubject!(event),
-                  ),
-                actions,
-                caption,
-              ] else if (event != null) ...[
-                const SizedBox(height: KubusSpacing.sm),
-                _FlatOpenEventLink(
-                  onTap: card.onOpenSubject == null
-                      ? null
-                      : () => card.onOpenSubject!(event),
-                ),
-                actions,
-                caption,
-              ] else if (isRepost) ...[
-                caption,
-                if (post.originalPost != null)
-                  _RepostInnerCard(
-                    post: post.originalPost!,
-                    accentColor: card.accentColor,
-                    onOpenPostDetail: card.onOpenPostDetail,
-                    onOpenProfileIdentity: card.onOpenProfileIdentity,
-                    flat: true,
-                  ),
-                actions,
-              ] else ...[
-                caption,
-              ],
-              if (!isRepost)
-                _PostMetadataSection(
-                  post: post,
-                  accentColor: card.accentColor,
-                  flat: true,
-                  excludeSubjectKey: event?.ref.key,
-                  resolvedPreviews: previews,
-                  onTagTap: card.onTagTap,
-                  onMentionTap: card.onMentionTap,
-                  onOpenLocation: card.onOpenLocation,
-                  onOpenGroup: card.onOpenGroup,
-                  onOpenSubject: card.onOpenSubject,
-                ),
-              if (!hasMedia && !isRepost && event == null) actions,
-              if (card.inlineComments != null) ...[
-                const SizedBox(height: KubusSpacing.sm),
-                card.inlineComments!,
-              ],
+              for (final part in parts)
+                identical(part, actions)
+                    ? part
+                    : Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: CommunityPostCard.flatActionReach,
+                        ),
+                        child: part,
+                      ),
             ],
           ),
         ),
@@ -215,6 +230,9 @@ class _FlatPostHeader extends StatelessWidget {
             onPressed: card.onMoreOptions,
             tooltip: MaterialLocalizations.of(context).showMenuTooltip,
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            // The icon ends on the column's edge, as the board's does.
+            padding: EdgeInsets.zero,
+            alignment: AlignmentDirectional.centerEnd,
             // Controls are square (contract 12).
             style: const ButtonStyle(
               shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
@@ -416,7 +434,9 @@ class _FlatPostCategory extends StatelessWidget {
 }
 
 /// The flat action row: like, comment, repost and share on the left with
-/// their counts beside the icons, save on the right.
+/// their counts beside the icons, save on the right. An icon stands 20 px into
+/// its 48 px target and 8 px before its count, so the row starts 20 px left of
+/// the post's column and its first icon on it, on every line it wraps to.
 class _FlatActionRow extends StatelessWidget {
   const _FlatActionRow({required this.card});
 
@@ -456,7 +476,7 @@ class _FlatActionRow extends StatelessWidget {
               counted(
                 button: _InteractionButton(
                   square: true,
-                  iconNearEnd: true,
+                  iconStart: CommunityPostCard.flatActionReach,
                   icon: post.isLiked ? Icons.favorite : Icons.favorite_border,
                   semanticLabel: _actionLabel([
                     l10n?.communityPostActionLike,
@@ -479,7 +499,7 @@ class _FlatActionRow extends StatelessWidget {
               counted(
                 button: _InteractionButton(
                   square: true,
-                  iconNearEnd: true,
+                  iconStart: CommunityPostCard.flatActionReach,
                   icon: Icons.comment_outlined,
                   semanticLabel: _actionLabel([
                     l10n?.communityPostActionComment,
@@ -495,7 +515,7 @@ class _FlatActionRow extends StatelessWidget {
               counted(
                 button: _InteractionButton(
                   square: true,
-                  iconNearEnd: true,
+                  iconStart: CommunityPostCard.flatActionReach,
                   icon: Icons.repeat,
                   semanticLabel: _actionLabel([
                     l10n?.communityRepostButtonLabel,
@@ -514,7 +534,7 @@ class _FlatActionRow extends StatelessWidget {
               // it lines up under the first one when a narrow row wraps it.
               _InteractionButton(
                 square: true,
-                iconNearEnd: true,
+                iconStart: CommunityPostCard.flatActionReach,
                 icon: Icons.share_outlined,
                 semanticLabel: l10n?.commonShare ?? '',
                 onTap: card.onShare,
@@ -524,8 +544,10 @@ class _FlatActionRow extends StatelessWidget {
             ],
           ),
         ),
+        // The icon ends on the column's edge, level with the media.
         _InteractionButton(
           square: true,
+          iconStart: 28,
           icon: post.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
           semanticLabel: _actionLabel([
             l10n?.commonSave,
@@ -627,10 +649,15 @@ class _FlatPostMetadata extends StatelessWidget {
       required String text,
       required Color color,
       VoidCallback? onTap,
+      // Shown after a " \u00b7 ", and spoken after a comma.
       String? suffix,
       String? semanticLabel,
       bool isMachineValue = false,
     }) {
+      final spoken = [
+        semanticLabel ?? text,
+        if (suffix != null) suffix,
+      ].join(', ');
       final row = ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(
@@ -638,28 +665,28 @@ class _FlatPostMetadata extends StatelessWidget {
             Icon(icon, size: 20, color: color),
             const SizedBox(width: KubusSpacing.sm),
             Flexible(
-              child: Text(
-                suffix == null ? text : '$text $suffix',
+              child: Text.rich(
+                communityPostLineSpan(
+                  text,
+                  isCoordinates: isMachineValue,
+                  suffix: suffix,
+                  style: line(color),
+                ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: isMachineValue
-                    ? KubusTypography.structural(
-                        fontSize: 15,
-                        color: color,
-                        height: 1.3,
-                      )
-                    : line(color),
               ),
             ),
           ],
         ),
       );
-      if (onTap == null) return Semantics(container: true, child: row);
-      return KubusFlatTap(
-        onTap: onTap,
-        semanticLabel: semanticLabel ?? text,
-        child: row,
-      );
+      if (onTap == null) {
+        return Semantics(
+          container: true,
+          label: spoken,
+          child: ExcludeSemantics(child: row),
+        );
+      }
+      return KubusFlatTap(onTap: onTap, semanticLabel: spoken, child: row);
     }
 
     final location = post.location;
@@ -701,7 +728,7 @@ class _FlatPostMetadata extends StatelessWidget {
                 '${_subjectTypeLabel(context, preview.ref.normalizedType, AppLocalizations.of(context))}: ${preview.title}',
             suffix: (preview.subtitle ?? '').trim().isEmpty
                 ? null
-                : '\u00b7 ${preview.subtitle!.trim()}',
+                : preview.subtitle!.trim(),
             color: roles.active,
             onTap: onOpenSubject == null ? null : () => onOpenSubject!(preview),
           ),
@@ -712,7 +739,7 @@ class _FlatPostMetadata extends StatelessWidget {
             isMachineValue: place.isCoordinates,
             suffix: post.distanceKm == null
                 ? null
-                : '\u00b7 ${post.distanceKm!.toStringAsFixed(1)} km',
+                : '${post.distanceKm!.toStringAsFixed(1)} km',
             color: roles.foregroundMuted,
             onTap: onOpenLocation == null ||
                     location.lat == null ||
@@ -866,7 +893,7 @@ class _FlatOpenEventLink extends StatelessWidget {
         ],
       ),
     );
-    if (onTap == null) return row;
+    if (onTap == null) return Semantics(container: true, child: row);
     return Align(
       alignment: Alignment.centerLeft,
       child: KubusFlatTap(

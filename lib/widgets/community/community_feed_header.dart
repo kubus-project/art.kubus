@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_flat_tap.dart';
+import '../common/kubus_reading_order.dart';
 import '../common/kubus_square_title.dart';
 
 /// One of the four sections of the phone Feed.
@@ -26,6 +27,9 @@ class CommunityFeedSection {
 /// Wide enough rooms keep the board's two columns. When large text or a
 /// narrow screen leaves too little room beside the sections, the same parts
 /// stack in the same order instead of overlapping.
+///
+/// The head is given [actionReach] more room on the right than its column, for
+/// the last action's target.
 class CommunityFeedHeader extends StatefulWidget {
   const CommunityFeedHeader({
     super.key,
@@ -39,6 +43,11 @@ class CommunityFeedHeader extends StatefulWidget {
     this.search,
     this.composerAvatar,
   });
+
+  /// How far the actions reach past the column's right edge: the last one's
+  /// 28 px icon stands 10 px inside its 48 px target, so the icon, not the
+  /// target, ends on the gutter.
+  static const double actionReach = 10;
 
   final String title;
   final List<CommunityFeedSection> sections;
@@ -226,7 +235,8 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
         : KubusProductPalette.appMemberLight;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth;
+        const reach = CommunityFeedHeader.actionReach;
+        final width = constraints.maxWidth - reach;
         final sectionsWidth = _sectionsWidth(context);
         final leftWidth = width - sectionsWidth - _gap;
         // The board's two columns need room for the title and the composer
@@ -249,43 +259,56 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
 
         final Widget body;
         if (twoColumns) {
-          // The actions are the first child so reading and focus order is the
-          // same as in the stacked layout: actions, title, composer, sections.
-          // They sit above the title's ramp, so the Row never covers them.
+          // Read and focused as the stacked layout is: actions, title and
+          // composer, then the sections together. By position the composer
+          // would fall between two sections.
           body = Stack(
             children: [
-              Positioned(top: 0, right: 0, child: _actionsRow()),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Padding(
-                      // 13 px, not 21: with 21 the Slovene head ("Objave.",
-                      // the wider title) ended at 286 px on a 390x844 phone,
-                      // over contract 7.6's third (281). The falling ramp
-                      // still clears the 48 px actions over its low end.
-                      padding: const EdgeInsets.only(top: 13),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          title(leftWidth > 300 ? 300 : leftWidth),
-                          const SizedBox(height: KubusSpacing.xs),
-                          _composerEntry(context),
-                        ],
+              Positioned(
+                top: 0,
+                right: 0,
+                child: KubusReadingOrderPart(order: 0, child: _actionsRow()),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: reach),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        // 13 px, not 21: with 21 the Slovene head ("Objave.",
+                        // the wider title) ended at 286 px on a 390x844 phone,
+                        // over contract 7.6's third (281). The falling ramp
+                        // still clears the 48 px actions over its low end.
+                        padding: const EdgeInsets.only(top: 13),
+                        child: KubusReadingOrderPart(
+                          order: 1,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              title(leftWidth > 300 ? 300 : leftWidth),
+                              const SizedBox(height: KubusSpacing.xs),
+                              _composerEntry(context),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: _gap),
-                  Padding(
-                    padding: const EdgeInsets.only(
-                      top: _actionHeight + KubusSpacing.sm,
+                    const SizedBox(width: _gap),
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        top: _actionHeight + KubusSpacing.sm,
+                      ),
+                      child: SizedBox(
+                        width: sectionsWidth,
+                        child: KubusReadingOrderPart(
+                          order: 2,
+                          child: _sectionColumn(context),
+                        ),
+                      ),
                     ),
-                    child: SizedBox(
-                      width: sectionsWidth,
-                      child: _sectionColumn(context),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           );
@@ -293,31 +316,59 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
           body = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Align(alignment: Alignment.centerRight, child: _actionsRow()),
-              title(width > 300 ? 300 : width),
-              const SizedBox(height: KubusSpacing.sm),
-              _composerEntry(context),
-              const SizedBox(height: KubusSpacing.sm),
               Align(
                 alignment: Alignment.centerRight,
-                child: SizedBox(
-                  width: sectionsWidth,
-                  child: _sectionColumn(context),
+                child: KubusReadingOrderPart(order: 0, child: _actionsRow()),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: reach),
+                child: KubusReadingOrderPart(
+                  order: 1,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      title(width > 300 ? 300 : width),
+                      const SizedBox(height: KubusSpacing.sm),
+                      _composerEntry(context),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: KubusSpacing.sm),
+              Padding(
+                padding: const EdgeInsets.only(right: reach),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: SizedBox(
+                    width: sectionsWidth,
+                    child: KubusReadingOrderPart(
+                      order: 2,
+                      child: _sectionColumn(context),
+                    ),
+                  ),
                 ),
               ),
             ],
           );
         }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            body,
-            if (widget.search != null) ...[
-              const SizedBox(height: KubusSpacing.sm),
-              widget.search!,
+        return KubusReadingOrder(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              body,
+              if (widget.search != null) ...[
+                const SizedBox(height: KubusSpacing.sm),
+                Padding(
+                  padding: const EdgeInsets.only(right: reach),
+                  child: KubusReadingOrderPart(
+                    order: 3,
+                    child: widget.search!,
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         );
       },
     );

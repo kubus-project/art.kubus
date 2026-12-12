@@ -228,8 +228,9 @@ class CommunityGroupCard extends StatelessWidget {
                 ),
                 if (!actionBelow) ...[
                   const SizedBox(width: KubusSpacing.sm),
+                  // Its label ends on the column's edge.
                   membership(
-                    const EdgeInsets.symmetric(horizontal: KubusSpacing.sm + 4),
+                    const EdgeInsets.only(left: KubusSpacing.sm + 4),
                   ),
                 ],
               ],

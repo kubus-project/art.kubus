@@ -109,6 +109,7 @@ import '../../widgets/search/kubus_search_result.dart';
 import '../../widgets/search/kubus_general_search.dart' as kubus_search;
 import '../../widgets/notifications/kubus_notifications_sheet.dart';
 import '../../widgets/common/kubus_focus_ring.dart';
+import '../../widgets/common/kubus_reading_order.dart';
 
 part 'community_screen_parts/community_screen_p1.dart';
 part 'community_screen_parts/community_screen_p2.dart';
@@ -144,6 +145,8 @@ class _CommunityScreenState extends State<CommunityScreen>
   int _lastHandledComposerOpenNonce = 0;
 
   late TabController _tabController;
+  // The section the last tab change landed on.
+  int _lastTabIndex = 0;
   bool _communitySearchVisible = false;
   // The keyboard rises only when the search icon opened the field; a #tag tap
   // opens it unfocused so the keyboard does not cover the filtered feed.
@@ -248,10 +251,11 @@ class _CommunityScreenState extends State<CommunityScreen>
         listen: false,
       ).isSignedIn;
     } catch (_) {}
-    _tabController = TabController(
-      length: _tabCount,
-      vsync: this,
-      initialIndex: isSignedIn ? _tabFollowing : _tabForYou,
+    // Listen for tab changes to load appropriate content
+    _tabController = _createTabController(
+      isSignedIn ? _tabFollowing : _tabForYou,
+      reducedMotion: WidgetsBinding
+          .instance.platformDispatcher.accessibilityFeatures.disableAnimations,
     );
     _groupSearchController = TextEditingController();
     _communitySearchController = KubusSearchController(
@@ -273,23 +277,6 @@ class _CommunityScreenState extends State<CommunityScreen>
       ).currentWalletAddress;
     } catch (_) {}
     _startInitialCommunityLoad();
-
-    // Listen for tab changes to load appropriate content
-    var lastTab = _tabController.index;
-    _tabController.addListener(() {
-      final idx = _tabController.index;
-      if (idx == lastTab) return;
-      lastTab = idx;
-      if (idx == _tabFollowing) {
-        _activateFeed(CommunityFeedType.following);
-      } else if (idx == _tabForYou) {
-        _activateFeed(CommunityFeedType.discover);
-      } else if (idx == _tabGroups) {
-        _ensureGroupsLoaded();
-      } else if (idx == _tabArt) {
-        _ensureArtFeedLoaded();
-      }
-    });
 
     // Initialize bookmark and follow data
     for (int i = 0; i < 10; i++) {
@@ -342,9 +329,55 @@ class _CommunityScreenState extends State<CommunityScreen>
     });
   }
 
+  /// The sections' controller. With reduced motion a section changes at once
+  /// (contract 11): the framework does not shorten this controller, and
+  /// [TabBarView] reads the duration from it, not from `animateTo`.
+  TabController _createTabController(
+    int initialIndex, {
+    required bool reducedMotion,
+  }) {
+    _lastTabIndex = initialIndex;
+    return TabController(
+      length: _tabCount,
+      vsync: this,
+      initialIndex: initialIndex,
+      animationDuration: reducedMotion ? Duration.zero : null,
+    )..addListener(_handleTabChanged);
+  }
+
+  void _handleTabChanged() {
+    final idx = _tabController.index;
+    if (idx == _lastTabIndex) return;
+    _lastTabIndex = idx;
+    if (idx == _tabFollowing) {
+      _activateFeed(CommunityFeedType.following);
+    } else if (idx == _tabForYou) {
+      _activateFeed(CommunityFeedType.discover);
+    } else if (idx == _tabGroups) {
+      _ensureGroupsLoaded();
+    } else if (idx == _tabArt) {
+      _ensureArtFeedLoaded();
+    }
+  }
+
+  /// The reader can change the motion setting while the Feed is open.
+  void _followMotionSetting() {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    if (reducedMotion == (_tabController.animationDuration == Duration.zero)) {
+      return;
+    }
+    final previous = _tabController;
+    _tabController = _createTabController(
+      previous.index,
+      reducedMotion: reducedMotion,
+    );
+    previous.dispose();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _followMotionSetting();
     _likeSettlements.attach(readPendingActionsOrNull(context));
     if (!_animationsInitialized) {
       _animationsInitialized = true;
@@ -472,73 +505,94 @@ class _CommunityScreenState extends State<CommunityScreen>
       body: CommunityMediaViewport(
         child: SafeArea(
           bottom: false,
-          child: Stack(
-            children: [
-              AnimatedBuilder(
-                animation: _animationController,
-                builder: (context, child) {
-                  return FadeTransition(
-                    opacity: _fadeAnimation,
-                    child: SlideTransition(
-                      position: _slideAnimation,
-                      // The Feed is a phone column: on a tablet-width screen
-                      // (up to the desktop breakpoint) it keeps a readable
-                      // width in the middle instead of stretching its media.
-                      // The scroll views keep the full width (see
-                      // [_feedColumnExtraInset]); only their content is inset.
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          _feedColumnExtraInset = math.max(
-                            0.0,
-                            (constraints.maxWidth - _feedColumnMaxWidth) / 2,
-                          );
-                          return NestedScrollView(
-                            controller: _feedScrollController,
-                            headerSliverBuilder: (
-                              BuildContext context,
-                              bool innerBoxIsScrolled,
-                            ) {
-                              return [
-                                SliverToBoxAdapter(child: _buildAppBar()),
-                              ];
-                            },
-                            body: TabBarView(
-                              controller: _tabController,
-                              children: [
-                                _buildDiscoverTab(),
-                                _buildFeedTab(),
-                                _buildGroupsTab(),
-                                _buildArtTab(),
-                              ],
-                            ),
-                          );
-                        },
+          // Tab goes through the head, then the open search results, then the
+          // section: by position it would go from the field to the controls
+          // the results cover.
+          child: FocusTraversalGroup(
+            policy: OrderedTraversalPolicy(),
+            child: Stack(
+              children: [
+                AnimatedBuilder(
+                  animation: _animationController,
+                  builder: (context, child) {
+                    return FadeTransition(
+                      opacity: _fadeAnimation,
+                      child: SlideTransition(
+                        position: _slideAnimation,
+                        // The Feed is a phone column: on a tablet-width screen
+                        // (up to the desktop breakpoint) it keeps a readable
+                        // width in the middle instead of stretching its media.
+                        // The scroll views keep the full width (see
+                        // [_feedColumnExtraInset]); only their content is inset.
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            _feedColumnExtraInset = math.max(
+                              0.0,
+                              (constraints.maxWidth - _feedColumnMaxWidth) / 2,
+                            );
+                            return NestedScrollView(
+                              controller: _feedScrollController,
+                              headerSliverBuilder: (
+                                BuildContext context,
+                                bool innerBoxIsScrolled,
+                              ) {
+                                return [
+                                  SliverToBoxAdapter(
+                                    child: FocusTraversalOrder(
+                                      order: const NumericFocusOrder(0),
+                                      child: _buildAppBar(),
+                                    ),
+                                  ),
+                                ];
+                              },
+                              body: FocusTraversalOrder(
+                                order: const NumericFocusOrder(2),
+                                child: FocusTraversalGroup(
+                                  child: TabBarView(
+                                    controller: _tabController,
+                                    children: [
+                                      _buildDiscoverTab(),
+                                      _buildFeedTab(),
+                                      _buildGroupsTab(),
+                                      _buildArtTab(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                       ),
+                    );
+                  },
+                ),
+                FocusTraversalOrder(
+                  order: const NumericFocusOrder(1),
+                  child: FocusTraversalGroup(
+                    child: kubus_search.KubusSearchResultsOverlay(
+                      controller: _communitySearchController,
+                      accentColor: context.read<ThemeProvider>().accentColor,
+                      minCharsHint: AppLocalizations.of(
+                        context,
+                      )!
+                          .desktopCommunitySearchMinCharsHint,
+                      noResultsText: AppLocalizations.of(
+                        context,
+                      )!
+                          .communitySearchEmptyNoResults,
+                      maxWidth: 520,
+                      // The family's floating sheet under the flat field: square,
+                      // no hairline, on the offset block.
+                      panelRadius: 0,
+                      flat: true,
+                      onResultTap: (result) {
+                        unawaited(_handleCommunitySearchResultTap(result));
+                      },
                     ),
-                  );
-                },
-              ),
-              kubus_search.KubusSearchResultsOverlay(
-                controller: _communitySearchController,
-                accentColor: context.read<ThemeProvider>().accentColor,
-                minCharsHint: AppLocalizations.of(
-                  context,
-                )!
-                    .desktopCommunitySearchMinCharsHint,
-                noResultsText: AppLocalizations.of(
-                  context,
-                )!
-                    .communitySearchEmptyNoResults,
-                maxWidth: 520,
-                // The family's floating sheet under the flat field: square,
-                // no hairline, on the offset block.
-                panelRadius: 0,
-                flat: true,
-                onResultTap: (result) {
-                  unawaited(_handleCommunitySearchResultTap(result));
-                },
-              ),
-            ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -208,24 +208,33 @@ class _ContextualContributionCardState
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         // The flat entry is the Feed's first row, so it reads at the Feed's
         // sizes (contract 4.2: no text below 15 px) in the colour roles.
-        Text(l10n.contributionHeadline,
-            style: widget.flat
-                ? KubusTextStyles.flatListHead.copyWith(
-                    color: roles.foreground,
-                  )
-                : Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: KubusSpacing.xs),
-        Text(l10n.contributionBody,
-            style: widget.flat
-                ? KubusTypography.content(
-                    fontSize: 15,
-                    height: 1.45,
-                    color: roles.foregroundMuted,
-                  )
-                : Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(color: roles.foregroundMuted)),
+        // Its two lines are one node of their own, read before its link.
+        Semantics(
+          container: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.contributionHeadline,
+                  style: widget.flat
+                      ? KubusTextStyles.flatListHead.copyWith(
+                          color: roles.foreground,
+                        )
+                      : Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: KubusSpacing.xs),
+              Text(l10n.contributionBody,
+                  style: widget.flat
+                      ? KubusTypography.content(
+                          fontSize: 15,
+                          height: 1.45,
+                          color: roles.foregroundMuted,
+                        )
+                      : Theme.of(context)
+                          .textTheme
+                          .bodyMedium
+                          ?.copyWith(color: roles.foregroundMuted)),
+            ],
+          ),
+        ),
         const SizedBox(height: KubusSpacing.sm),
         if (widget.flat)
           _FlatContributionLink(

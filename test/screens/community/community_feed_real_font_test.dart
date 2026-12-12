@@ -24,6 +24,7 @@ import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/community/community_feed_header.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
+import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/contextual_contribution_card.dart';
 import 'package:art_kubus/widgets/empty_state_card.dart';
 import 'package:flutter/material.dart';
@@ -193,6 +194,141 @@ void main() {
     await _close(tester);
   });
 
+  // Contract 3.3 and 4.3 and the approved board: everything stands on the
+  // column's two edges, the icons and not their 48 px targets.
+  for (final (locale, width) in const <(Locale, double)>[
+    (Locale('en'), 390),
+    (Locale('sl'), 320),
+    (Locale('en'), 768),
+  ]) {
+    testWidgets(
+        'the icons of a post, of its comments and of the head stand on the '
+        "column's edges: ${locale.languageCode} at ${width.toInt()} px",
+        (tester) async {
+      final errors = await _pumpFeed(
+        tester,
+        size: Size(width, 1800),
+        locale: locale,
+        posts: <Map<String, dynamic>>[
+          <String, dynamic>{
+            ..._posts().first,
+            'mediaUrls': <String>['https://example.test/uploads/a.jpg'],
+          },
+        ],
+        comments: <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'c1',
+            'authorId': 'user-9',
+            'authorName': 'Bor Slikar',
+            'content': 'Lovely.',
+            'createdAt': DateTime.now().toUtc().toIso8601String(),
+            'likeCount': 2,
+          },
+        ],
+      );
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      final card = find.byType(CommunityPostCard);
+      Finder inCard(Finder finder) =>
+          find.descendant(of: card, matching: finder);
+      Rect at(Finder finder) => tester.getRect(inCard(finder));
+      final column = at(find.byType(CommunityPostMediaCarousel));
+      // The 21 px gutter; at 768 px the column is centred (83 px more).
+      final gutter = width == 768 ? 104.0 : 21.0;
+      expect(column.left, gutter);
+      expect(column.right, width - gutter);
+      final heart = at(find.byIcon(Icons.favorite_border));
+      for (final (name, rect) in <(String, Rect)>[
+        ('heart', heart),
+        ('caption', at(find.text(_posts().first['content'] as String))),
+        ('tag', at(find.text('#mural'))),
+        ('pin', at(find.byIcon(Icons.location_on_outlined))),
+      ]) {
+        expect(rect.left, closeTo(column.left, 0.01), reason: name);
+      }
+      for (final (name, icon) in const <(String, IconData)>[
+        ('save', Icons.bookmark_border),
+        ('menu', Icons.more_horiz),
+      ]) {
+        expect(at(find.byIcon(icon)).right, closeTo(column.right, 0.01),
+            reason: name);
+      }
+      if (width == 320) {
+        // Share wraps here: the second line starts where the first does.
+        final share = at(find.byIcon(Icons.share_outlined));
+        expect(share.top, greaterThan(heart.bottom));
+        expect(share.left, closeTo(column.left, 0.01));
+      }
+      // The head: its last action ends on the same edge as its sections.
+      expect(
+          tester
+              .getRect(find.descendant(
+                  of: find.byType(CommunityFeedHeader),
+                  matching: find.byIcon(Icons.add)))
+              .right,
+          closeTo(column.right, 0.01));
+
+      // The first action keeps its 48 px and takes a tap in the gutter too: a
+      // guest meets the account gate.
+      final target = tester.getRect(find
+          .ancestor(
+              of: inCard(find.byIcon(Icons.favorite_border)),
+              matching: find.byType(InkWell))
+          .first);
+      expect(target.size, const Size(48, 48));
+      expect(target.left, closeTo(column.left - 20, 0.01));
+      await tester.tapAt(target.centerLeft + const Offset(2, 0));
+      await _land(tester);
+      final screen = tester.element(find.byType(CommunityScreen));
+      expect(ModalRoute.of(screen)!.isCurrent, isFalse,
+          reason: 'the gate opened over the Feed');
+      Navigator.of(screen).pop();
+      await _land(tester);
+
+      // The comments: the like, the send, and the way out of a reply.
+      await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+      await _land(tester);
+      final like = tester.getRect(find.descendant(
+          of: find.byKey(const ValueKey<String>('inline_comment_like_c1')),
+          matching: find.byIcon(Icons.favorite_border)));
+      expect(like.left, closeTo(column.left, 0.01));
+      expect(at(find.byIcon(Icons.send_rounded)).right,
+          closeTo(column.right, 0.01));
+      await tester.tap(find.text(l10n.commonReply));
+      await _land(tester);
+      expect(at(find.byIcon(Icons.close)).right, closeTo(column.right, 0.01));
+      expect(errors, isEmpty);
+      await _close(tester);
+    });
+  }
+
+  for (final width in const <double>[320, 390]) {
+    testWidgets(
+        'the group search shows its whole hint at 1.8x text: en at '
+        '${width.toInt()} px', (tester) async {
+      final errors = await _pumpFeed(
+        tester,
+        size: Size(width, 2400),
+        textScale: 1.8,
+      );
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await _land(tester);
+      final hint = tester.renderObject<RenderParagraph>(find.descendant(
+          of: find.text(l10n.communityGroupsSearchHint),
+          matching: find.byType(RichText)));
+      expect(hint.didExceedMaxLines, isFalse);
+      // The field grew with it: the words stay inside its edge.
+      final field = tester.getRect(find.byType(TextField));
+      final words = tester.getRect(find.text(l10n.communityGroupsSearchHint));
+      expect(words.top, greaterThanOrEqualTo(field.top));
+      expect(words.bottom, lessThanOrEqualTo(field.bottom));
+      expect(errors, isEmpty);
+      await _close(tester);
+    });
+  }
+
   for (final section in const <String>['groups', 'art']) {
     testWidgets('content starts 34 px under the head in $section too',
         (tester) async {
@@ -213,6 +349,14 @@ void main() {
               : l10n.communityGroupsDirectoryTitle))
           .top;
       expect(first - head, inInclusiveRange(34 - 0.01, 35));
+      // What closes a line ends on the column's right edge here too.
+      final closing = section == 'art'
+          ? find.byIcon(Icons.share_outlined)
+          : find.text(l10n.commonJoin);
+      expect(closing, findsWidgets);
+      for (var i = 0; i < closing.evaluate().length; i++) {
+        expect(tester.getRect(closing.at(i)).right, closeTo(390 - 21, 0.01));
+      }
       expect(errors, isEmpty);
       await _close(tester);
     });
@@ -685,6 +829,7 @@ Future<List<String>> _pumpFeed(
   CommunityArtDiscoveryProvider? discovery,
   Completer<void>? hold,
   bool failGroups = false,
+  List<Map<String, dynamic>>? comments,
 }) async {
   BackendApiService().setHttpClient(MockClient((request) async {
     if (request.method == 'GET' && request.url.path == '/api/community/posts') {
@@ -699,6 +844,15 @@ Future<List<String>> _pumpFeed(
         request.url.path == '/api/search/suggestions') {
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': _suggestions}),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    if (comments != null &&
+        request.method == 'GET' &&
+        request.url.path.endsWith('/comments')) {
+      return http.Response(
+        jsonEncode(<String, dynamic>{'success': true, 'data': comments}),
         200,
         headers: const {'content-type': 'application/json'},
       );

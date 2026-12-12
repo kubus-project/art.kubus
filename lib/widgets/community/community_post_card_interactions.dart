@@ -25,7 +25,7 @@ class _InteractionButton extends StatefulWidget {
     this.color,
     this.focusReturnKey,
     this.square = false,
-    this.iconNearEnd = false,
+    this.iconStart,
   });
 
   final IconData icon;
@@ -43,10 +43,13 @@ class _InteractionButton extends StatefulWidget {
   /// card keeps its rounded ones.
   final bool square;
 
-  /// The flat Feed's row of counted actions: the icon stands 8 px from the end
-  /// of its 48 px target instead of in the middle, so the count after it reads
-  /// with its own icon and not with the next one (contract 3.4).
-  final bool iconNearEnd;
+  /// How far the icon stands from the start of its 48 px target; unset, in the
+  /// middle. The flat Feed's row sets it, so each count reads with its own icon
+  /// (contract 3.4) and the row ends on the column's edges.
+  final double? iconStart;
+
+  static const double _target = 48;
+  static const double _iconSize = 20;
 
   @override
   State<_InteractionButton> createState() => _InteractionButtonState();
@@ -117,6 +120,7 @@ class _InteractionButtonState extends State<_InteractionButton> {
     final semanticLabel = widget.semanticLabel;
     final toggled = widget.toggled;
     final icon = widget.icon;
+    final iconStart = widget.iconStart;
     final radius = widget.square
         ? BorderRadius.zero
         : BorderRadius.circular(KubusRadius.surface);
@@ -145,25 +149,30 @@ class _InteractionButtonState extends State<_InteractionButton> {
               borderRadius: radius,
               focusColor: roles.focus.withValues(alpha: 0.16),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+                constraints: const BoxConstraints(
+                  minHeight: _InteractionButton._target,
+                  minWidth: _InteractionButton._target,
+                ),
                 // widthFactor 1: in a Wrap (the flat Feed's row) the button
                 // keeps its 48 px instead of widening to the whole line.
-                child: widget.iconNearEnd
-                    ? Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        widthFactor: 1,
-                        child: Padding(
-                          padding: const EdgeInsetsDirectional.only(
-                            start: 20,
-                            end: KubusSpacing.sm,
+                child: Center(
+                  widthFactor: 1,
+                  child: Padding(
+                    padding: iconStart == null
+                        ? EdgeInsets.zero
+                        : EdgeInsetsDirectional.only(
+                            start: iconStart,
+                            end: _InteractionButton._target -
+                                _InteractionButton._iconSize -
+                                iconStart,
                           ),
-                          child: Icon(icon, color: finalColor, size: 20),
-                        ),
-                      )
-                    : Center(
-                        widthFactor: 1,
-                        child: Icon(icon, color: finalColor, size: 20),
-                      ),
+                    child: Icon(
+                      icon,
+                      color: finalColor,
+                      size: _InteractionButton._iconSize,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

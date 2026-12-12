@@ -15,12 +15,14 @@ import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/community_video_autoplay.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import '../../support/drawn_text.dart';
 import '../../support/semantics_tree.dart';
 
 const _longText =
@@ -89,6 +91,7 @@ Future<_Calls> _pump(
   Locale locale = const Locale('en'),
   KubusColorRoles roles = KubusColorRoles.light,
   Brightness brightness = Brightness.light,
+  bool reducedMotion = false,
 }) async {
   final calls = _Calls();
   tester.view.physicalSize = size;
@@ -111,12 +114,18 @@ Future<_Calls> _pump(
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
+            disableAnimations: reducedMotion,
           ),
           child: child!,
         ),
         home: Scaffold(
           body: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 21),
+            // The Feed's 21 px gutter, less the room the action row reaches
+            // into.
+            padding: const EdgeInsets.only(
+              left: 21 - CommunityPostCard.flatActionReach,
+              right: 21,
+            ),
             child: CommunityPostCard(
               post: post,
               accentColor: roles.active,
@@ -647,8 +656,8 @@ void main() {
           _post(location: const CommunityLocation(lat: 46.05, lng: 14.51)));
       final coordinates = find.text('46.0500, 14.5100');
       expect(coordinates, findsOneWidget);
-      expect(tester.widget<Text>(coordinates).style!.fontFamily,
-          KubusTypography.structuralFamily);
+      expect(drawnFamilies(tester, coordinates),
+          {'46.0500, 14.5100': KubusTypography.structuralFamily});
       for (final nowhere in const <CommunityLocation>[
         CommunityLocation(lat: 46.05),
         CommunityLocation(name: '', lat: 46.05),
@@ -999,6 +1008,124 @@ void main() {
       );
       semantics.dispose();
     });
+
+    testWidgets(
+        'a linked work is spoken with its artist and a place with its '
+        'distance, as they are shown', (tester) async {
+      final semantics = tester.ensureSemantics();
+      CommunityPost post(CommunityLocation location) => CommunityPost(
+            id: 'post-1',
+            authorName: 'Ana Kos',
+            authorUsername: 'ana',
+            content: 'Words.',
+            timestamp: DateTime.now().subtract(const Duration(hours: 2)),
+            location: location,
+            distanceKm: 1.2,
+            subjects: const [
+              CommunitySubjectRef(
+                type: 'artwork',
+                id: 'art-9',
+                title: 'Field of Light',
+                subtitle: 'Maja Novak',
+              ),
+            ],
+          );
+      await _pump(
+          tester,
+          post(const CommunityLocation(
+              name: 'Cukrarna', lat: 46.05, lng: 14.51)));
+      expect(find.text('Field of Light \u00b7 Maja Novak'), findsOneWidget);
+      expect(find.text('Cukrarna \u00b7 1.2 km'), findsOneWidget);
+      expectSpokenButton(tester, 'Artwork: Field of Light, Maja Novak');
+      expectSpokenButton(tester, 'Cukrarna, 1.2 km');
+      // A place with no position opens no map; it says the same.
+      await _pump(tester, post(const CommunityLocation(name: 'Cukrarna')));
+      spokenNode(tester, 'Cukrarna, 1.2 km');
+      // Only the coordinates are a machine value (contract 4.2).
+      await _pump(
+          tester, post(const CommunityLocation(lat: 46.05, lng: 14.51)));
+      expectSpokenButton(tester, '46.0500, 14.5100, 1.2 km');
+      expect(
+          drawnFamilies(tester, find.text('46.0500, 14.5100 \u00b7 1.2 km')), {
+        '46.0500, 14.5100': KubusTypography.structuralFamily,
+        ' \u00b7 1.2 km': KubusTypography.contentFamily,
+      });
+      semantics.dispose();
+    });
+
+    testWidgets('a tag narrower than its target starts on the column',
+        (tester) async {
+      await _pump(tester, _post(tags: const ['a']));
+      final tag = find.text('#a');
+      expect(
+          tester
+              .getSize(
+                  find.ancestor(of: tag, matching: find.byType(InkWell)).first)
+              .width,
+          48);
+      expect(tester.getTopLeft(tag).dx, 21);
+    });
+
+    testWidgets(
+        'Tab goes from the pictures to Like, not to the arrows a mouse shows',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(
+        tester,
+        _post(media: const [
+          'https://example.test/uploads/a.jpg',
+          'https://example.test/uploads/b.jpg',
+          'https://example.test/uploads/c.jpg',
+        ]),
+        size: const Size(390, 1200),
+      );
+      final l10n = AppLocalizations.of(tester.element(_card))!;
+      final stops = await tabOrder(tester, 4);
+      expect(stops[2], l10n.communityMediaCarouselPosition(1, 3));
+      expect(stops[3], startsWith(l10n.communityPostActionLike));
+      // With the mouse over the picture the arrow is there, for Tab too.
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: tester.getCenter(find.byType(PageView)));
+      addTearDown(mouse.removePointer);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      Focus.of(tester.element(find.byType(PageView))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(
+          Focus.of(tester.element(find.byIcon(Icons.chevron_right)))
+              .hasPrimaryFocus,
+          isTrue);
+      semantics.dispose();
+    });
+
+    for (final reduced in <bool>[true, false]) {
+      testWidgets(
+          reduced
+              ? 'with reduced motion the next picture is there at once'
+              : 'with motion the next picture slides in', (tester) async {
+        await _pump(
+          tester,
+          _post(media: const [
+            'https://example.test/uploads/a.jpg',
+            'https://example.test/uploads/b.jpg',
+          ]),
+          size: const Size(390, 1200),
+          reducedMotion: reduced,
+        );
+        Focus.of(tester.element(find.byType(PageView))).requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        final page =
+            tester.widget<PageView>(find.byType(PageView)).controller!.page;
+        expect(page, reduced ? 1 : lessThan(1));
+        await tester.pump(const Duration(milliseconds: 400));
+      });
+    }
 
     group('an event post', () {
       const event = CommunitySubjectRef(
