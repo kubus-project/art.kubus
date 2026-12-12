@@ -97,6 +97,10 @@ DesktopProfileHydration resolveDesktopProfileHydration({
   return DesktopProfileHydration.none;
 }
 
+/// A pushed page still belongs to Profile until that section is popped.
+int desktopProfileIndex(List<Widget> stack) =>
+    stack.indexWhere((page) => page is ProfileScreen);
+
 /// Main desktop shell: the upright island over the page, and the contextual
 /// panel on the right.
 class DesktopShell extends StatefulWidget {
@@ -358,7 +362,14 @@ class _DesktopShellState extends State<DesktopShell> {
     final top = _screenStack.lastOrNull;
     switch (place) {
       case KubusPlace.profile:
-        if (top is! ProfileScreen) _showProfile();
+        final index = desktopProfileIndex(_screenStack);
+        if (index < 0 || !isSignedIn) {
+          _showProfile();
+        } else {
+          while (_screenStack.length > index + 1) {
+            _popScreenFromStack();
+          }
+        }
       case KubusPlace.notifications:
         unawaited(_toggleNotificationsPanel());
       case KubusPlace.settings:
@@ -413,7 +424,7 @@ class _DesktopShellState extends State<DesktopShell> {
 
   /// Exactly one of the five main places, and what is open over it or beside it.
   Set<KubusPlace> _selectedPlaces() {
-    final onProfile = _screenStack.lastOrNull is ProfileScreen;
+    final onProfile = desktopProfileIndex(_screenStack) >= 0;
     return {
       if (onProfile)
         KubusPlace.profile

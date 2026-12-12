@@ -176,25 +176,31 @@ class KubusIsland extends StatelessWidget {
       explicitChildNodes: true,
       label: semanticLabel,
       child: MapOverlayBlocker(
-        child: KubusOffsetBlock(
-          color: colors.ink,
-          child: Padding(
-            padding: const EdgeInsets.all(KubusIslandMetrics.edge),
-            child: LayoutBuilder(
-              builder: (context, constraints) => Flex(
-                direction: axis,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final entry in entries)
-                    upright
-                        ? _cell(
-                            context,
-                            entry,
-                            height: _uprightCell(context, entry, showName),
-                            name: showName && entry.selected,
-                          )
-                        : _phoneCell(context, entry, constraints.maxWidth),
-                ],
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onLongPress: onOpen,
+          onSecondaryTap: onOpen,
+          child: KubusOffsetBlock(
+            color: colors.ink,
+            child: Padding(
+              padding: const EdgeInsets.all(KubusIslandMetrics.edge),
+              child: LayoutBuilder(
+                builder: (context, constraints) => Flex(
+                  direction: axis,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final entry in entries)
+                      upright
+                          ? _cell(
+                              context,
+                              entry,
+                              height: _uprightCell(context, entry, showName),
+                              name: showName && entry.selected,
+                            )
+                          : _phoneCell(context, entry, constraints.maxWidth),
+                  ],
+                ),
               ),
             ),
           ),
@@ -220,8 +226,6 @@ class KubusIsland extends StatelessWidget {
       entry,
       width: width,
       name: true,
-      // The name matters more than the icon where only one of them fits.
-      icon: whole + 2 * KubusIslandMetrics.edge <= width,
     );
   }
 
@@ -231,7 +235,6 @@ class KubusIsland extends StatelessWidget {
     double width = KubusIslandMetrics.cell,
     double height = KubusIslandMetrics.cell,
     bool name = false,
-    bool icon = true,
   }) {
     final colors = KubusFamilyColors.of(context);
     final l10n = AppLocalizations.of(context)!;
@@ -240,7 +243,7 @@ class KubusIsland extends StatelessWidget {
       maxLines: 1,
       softWrap: false,
       textScaler: _scaler(context),
-      style: _nameStyle(context),
+      style: _nameStyle(context).copyWith(decoration: TextDecoration.none),
     );
     final glyph = KubusIcon(
       entry.place.glyph,
@@ -278,10 +281,8 @@ class KubusIsland extends StatelessWidget {
                         ? Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (icon) ...[
-                                glyph,
-                                const SizedBox(width: KubusSpace.s8),
-                              ],
+                              glyph,
+                              const SizedBox(width: KubusSpace.s8),
                               label,
                             ],
                           )

@@ -53,12 +53,27 @@ void main() {
       .cast<String, String>();
 
   test('the app carries the whole approved set and nothing else', () {
+    expect(paths, hasLength(101));
+    expect(paths, contains('invite'));
     expect(KubusGlyph.values.map((glyph) => glyph.name), paths.keys);
+  });
+
+  test('arrows rotate the approved back drawing clockwise', () {
+    for (final (turns, direction) in const [
+      AxisDirection.left,
+      AxisDirection.up,
+      AxisDirection.right,
+      AxisDirection.down,
+    ].indexed) {
+      final arrow = KubusIcon.arrow(direction);
+      expect(arrow.glyph, KubusGlyph.back);
+      expect(arrow.quarterTurns, turns);
+    }
   });
 
   test('every drawing matches the design square by square', () {
     for (final glyph in KubusGlyph.values) {
-      expect(glyph.cells, anyOf(12, 24), reason: glyph.name);
+      expect(glyph.cells, 12, reason: glyph.name);
       for (var row = 0; row < 24; row++) {
         for (var column = 0; column < 24; column++) {
           expect(

@@ -19,6 +19,22 @@ class KubusIcon extends StatelessWidget {
     this.semanticLabel,
   });
 
+  /// Full arrows share the back drawing. Chevrons are for disclosure.
+  const KubusIcon.arrow(
+    AxisDirection direction, {
+    super.key,
+    this.size,
+    this.color,
+    this.semanticLabel,
+  })  : glyph = KubusGlyph.back,
+        quarterTurns = direction == AxisDirection.left
+            ? 0
+            : direction == AxisDirection.up
+                ? 1
+                : direction == AxisDirection.right
+                    ? 2
+                    : 3;
+
   final KubusGlyph glyph;
 
   /// Defaults to the surrounding [IconTheme], else 24.

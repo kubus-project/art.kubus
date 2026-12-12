@@ -20335,7 +20335,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get familyTitle => 'Družina kubus';
 
   @override
-  String get familyKubusLine => 'vsa družina';
+  String get familyOverviewLine => 'vsa družina';
 
   @override
   String get familyArtLine => 'umetnost na zemljevidu';

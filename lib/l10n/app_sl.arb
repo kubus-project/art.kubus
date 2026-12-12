@@ -8417,7 +8417,7 @@
   "islandNotificationsUnread": "neprebrana: {count}",
   "islandInvitesWaiting": "čaka: {count}",
   "familyTitle": "Družina kubus",
-  "familyKubusLine": "vsa družina",
+  "familyOverviewLine": "vsa družina",
   "familyArtLine": "umetnost na zemljevidu",
   "familyNodeLine": "zaženi svoj node",
   "familyAppLine": "tukaj si",

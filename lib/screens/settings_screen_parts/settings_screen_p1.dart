@@ -465,7 +465,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
             spacing: KubusSpacing.md,
             runSpacing: KubusSpacing.md,
             children: ThemeProvider.availableAccentColors.map((color) {
-              final isSelected = themeProvider.accentColor == color;
+              final isSelected = themeProvider.selectedAccentChoice == color;
               return GestureDetector(
                 onTap: () => themeProvider.setAccentColor(color),
                 child: Container(

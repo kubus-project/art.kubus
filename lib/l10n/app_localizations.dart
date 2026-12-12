@@ -34820,7 +34820,7 @@ abstract class AppLocalizations {
   ///
   /// In en, this message translates to:
   /// **'the whole family'**
-  String get familyKubusLine;
+  String get familyOverviewLine;
 
   /// Under the word art in the family header.
   ///

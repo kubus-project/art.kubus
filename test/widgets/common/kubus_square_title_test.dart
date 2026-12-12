@@ -141,6 +141,15 @@ void main() {
   setUpAll(QaFontLoader.ensureLoaded);
 
   group('size and slope match the approved boards', () {
+    test('a narrow phone tries seven, six and then Sofia Sans', () {
+      double? square(double width) =>
+          KubusTitleRamp.squareFor(widthAt96: width, room: 278);
+      expect(square(350), 8);
+      expect(square(400), 7);
+      expect(square(460), 6);
+      expect(square(480), isNull);
+    });
+
     for (final slant in KubusSlant.values) {
       for (final (word, square, columns) in _phoneBoards) {
         testWidgets('phone ${slant.name}: $word', (tester) async {

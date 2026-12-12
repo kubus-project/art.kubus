@@ -20130,7 +20130,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get familyTitle => 'The kubus family';
 
   @override
-  String get familyKubusLine => 'the whole family';
+  String get familyOverviewLine => 'the whole family';
 
   @override
   String get familyArtLine => 'art on the map';

@@ -107,6 +107,11 @@ void main() {
                 matching: find.byType(Text),
               );
               expect(name, place == current ? findsOneWidget : findsNothing);
+              expect(
+                find.descendant(
+                    of: cell(place), matching: find.byType(KubusIcon)),
+                findsOneWidget,
+              );
             }
             final name = find.descendant(
               of: cell(current),
@@ -224,6 +229,53 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('holding the four-pixel rim opens the panel once',
+        (tester) async {
+      await pumpWithIsland(tester, phone());
+      await tester.longPressAt(
+          tester.getTopLeft(find.byType(KubusIsland)) + const Offset(2, 2));
+      await tester.pumpAndSettle();
+      expect(find.byType(KubusIslandPanel), findsOneWidget);
+    });
+
+    testWidgets('the open panel only pairs names that fit on one line',
+        (tester) async {
+      for (final width in [320.0, 390.0]) {
+        await pumpWithIsland(tester, phone(), size: Size(width, 700));
+        await tester.tap(cell(KubusPlace.map));
+        await tester.pumpAndSettle();
+        final label = find.descendant(
+          of: row(KubusPlace.community),
+          matching: find.text('Community'),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(label);
+        expect(
+            paragraph.size.width,
+            greaterThanOrEqualTo(
+                paragraph.getMaxIntrinsicWidth(double.infinity)));
+        final paired = tester.getTopLeft(row(KubusPlace.map)).dy ==
+            tester.getTopLeft(row(KubusPlace.ar)).dy;
+        expect(paired, width == 390);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('Community stays readable beside the unread count at 320',
+        (tester) async {
+      await pumpWithIsland(tester, phone(),
+          size: const Size(320, 700), messages: 99);
+      await tester.tap(cell(KubusPlace.map));
+      await tester.pumpAndSettle();
+      final label = find.descendant(
+        of: row(KubusPlace.community),
+        matching: find.text('Community'),
+      );
+      expect(tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+          isFalse);
+      expect(tester.getSize(label).width, greaterThan(40));
+    });
+
     testWidgets('a visitor has an account place instead of a profile',
         (tester) async {
       await pumpWithIsland(tester, phone(current: KubusPlace.profile));
@@ -280,6 +332,9 @@ void main() {
       await tester.longPress(cell(KubusPlace.home));
       await tester.pumpAndSettle();
       expect(find.byType(KubusIslandPanel), findsOneWidget);
+      final heading = tester.element(find.text('Places'));
+      expect(DefaultTextStyle.of(heading).style.decoration,
+          isNot(TextDecoration.underline));
       expect(pressed, isNull);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
@@ -345,6 +400,8 @@ void main() {
       expect(second.height, 8 + 5 * 48);
       expect((first.top + second.bottom) / 2, closeTo(450, 0.5));
       // The name of the current place is written upwards.
+      final name = tester.renderObject<RenderParagraph>(find.text('Home'));
+      expect(name.text.style?.decoration, TextDecoration.none);
       expect(
         find.ancestor(
           of: find.text('Home'),
@@ -413,6 +470,22 @@ void main() {
       await pumpWithIsland(tester, desktop(onOpen: () => opened++), size: size);
       await tester.tap(cell(KubusPlace.map), buttons: kSecondaryButton);
       expect(opened, 1);
+    });
+
+    testWidgets('a short window can scroll to the fifth target',
+        (tester) async {
+      KubusPlace? pressed;
+      await pumpWithIsland(
+        tester,
+        desktop(onPressed: (place) => pressed = place),
+        size: const Size(1024, 280),
+      );
+      final target = cell(KubusPlace.profile);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(target).dy, lessThanOrEqualTo(280));
+      await tester.tap(target);
+      expect(pressed, KubusPlace.profile);
     });
 
     testWidgets('a low window drops the name, then the second island',
@@ -500,7 +573,11 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.text('Fixture @fixture'), findsOneWidget);
+        final identity = find.text('Fixture @fixture');
+        expect(identity, findsOneWidget);
+        expect(tester.widget<Text>(identity).maxLines, isNull);
+        expect(tester.renderObject<RenderParagraph>(identity).didExceedMaxLines,
+            isFalse);
         expect(find.byType(KubusFamilyWord), findsNWidgets(5));
         expect(tester.takeException(), isNull);
       });
