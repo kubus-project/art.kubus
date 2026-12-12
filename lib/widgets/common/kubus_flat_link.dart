@@ -13,6 +13,7 @@ class KubusFlatLink extends StatelessWidget {
     required this.label,
     this.icon,
     this.padding = const EdgeInsets.only(right: KubusSpacing.md),
+    this.color,
   });
 
   final VoidCallback? onPressed;
@@ -23,11 +24,16 @@ class KubusFlatLink extends StatelessWidget {
   /// the same padding on both sides.
   final EdgeInsetsGeometry padding;
 
+  /// The label's colour on a filled block (the error banner), where the active
+  /// colour cannot be read. The label is underlined there, since its colour no
+  /// longer tells it from the text beside it.
+  final Color? color;
+
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
     final style = TextButton.styleFrom(
-      foregroundColor: roles.active,
+      foregroundColor: color ?? roles.active,
       disabledForegroundColor: roles.foregroundMuted,
       minimumSize: const Size(48, 48),
       padding: padding,
@@ -37,13 +43,22 @@ class KubusFlatLink extends StatelessWidget {
         fontWeight: FontWeight.w600,
       ),
     );
+    final text = Text(
+      label,
+      style: color == null
+          ? null
+          : TextStyle(
+              decoration: TextDecoration.underline,
+              decorationColor: color,
+            ),
+    );
     return icon == null
-        ? TextButton(onPressed: onPressed, style: style, child: Text(label))
+        ? TextButton(onPressed: onPressed, style: style, child: text)
         : TextButton.icon(
             onPressed: onPressed,
             style: style,
             icon: Icon(icon, size: 18),
-            label: Text(label),
+            label: text,
           );
   }
 }

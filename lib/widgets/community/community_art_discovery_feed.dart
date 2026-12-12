@@ -14,6 +14,7 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_flat_link.dart';
+import '../common/kubus_flat_tap.dart';
 import '../empty_state_card.dart';
 import '../inline_loading.dart';
 import '../kubus_button.dart';
@@ -180,6 +181,7 @@ class _FeedLoading extends StatelessWidget {
           size: size,
           tileSize: size > 20 ? 6 : 3,
           color: KubusColorRoles.of(context).active,
+          semanticLabel: AppLocalizations.of(context)!.commonLoading,
         )
       : const InlineLoading(expand: false, tileSize: 4);
 }
@@ -215,23 +217,31 @@ class _DiscoveryHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          l10n.communityArtDiscoveryTitle,
-          style: (flat
-                  ? KubusTextStyles.flatListHead
-                  : KubusTextStyles.screenTitle)
-              .copyWith(color: roles.foreground),
+        Semantics(
+          container: true,
+          header: true,
+          child: Text(
+            l10n.communityArtDiscoveryTitle,
+            style: (flat
+                    ? KubusTextStyles.flatSectionHead
+                    : KubusTextStyles.screenTitle)
+                .copyWith(color: roles.foreground),
+          ),
         ),
         const SizedBox(height: KubusSpacing.xs),
-        Text(
-          location == null
-              ? subtitle
-              : '$subtitle · ${l10n.communityArtDiscoveryWithin(l10n.commonDistanceKm(provider.radiusKm.round().toString()))}',
-          style: flat
-              ? _flatMetaStyle(context)
-              : KubusTypography.textTheme.bodySmall?.copyWith(
-                  color: roles.foregroundMuted,
-                ),
+        // Its own node, read after the head.
+        Semantics(
+          container: true,
+          child: Text(
+            location == null
+                ? subtitle
+                : '$subtitle · ${l10n.communityArtDiscoveryWithin(l10n.commonDistanceKm(provider.radiusKm.round().toString()))}',
+            style: flat
+                ? _flatMetaStyle(context)
+                : KubusTypography.textTheme.bodySmall?.copyWith(
+                    color: roles.foregroundMuted,
+                  ),
+          ),
         ),
         if (!usingDevice) ...[
           const SizedBox(height: KubusSpacing.sm),
@@ -300,13 +310,17 @@ class _ReasonLabel extends StatelessWidget {
         : _reasonLabel(l10n, item.reason);
     if (flat) {
       // Content type, no icon, no mono caption.
+      // Its own node: the entry under it speaks for itself.
       return Padding(
         padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: _flatMetaStyle(context),
+        child: Semantics(
+          container: true,
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _flatMetaStyle(context),
+          ),
         ),
       );
     }
@@ -411,42 +425,39 @@ class _ArtworkCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
-    return Semantics(
-      button: true,
-      label: '${artwork.title}, ${artwork.artist}',
-      child: _EntryFrame(
-        flat: flat,
-        onTap: () => openArtwork(context, artwork.id, source: 'art_discovery'),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _CoverImage(
-                url: artwork.imageUrl, label: artwork.title, flat: flat),
-            const SizedBox(height: KubusSpacing.sm),
+    final artist = artwork.artist.trim();
+    return _EntryFrame(
+      flat: flat,
+      label: [artwork.title, if (artist.isNotEmpty) artist].join(', '),
+      onTap: () => openArtwork(context, artwork.id, source: 'art_discovery'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _CoverImage(url: artwork.imageUrl, label: artwork.title, flat: flat),
+          const SizedBox(height: KubusSpacing.sm),
+          Text(
+            artwork.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: (flat
+                    ? KubusTextStyles.flatListHead
+                    : KubusTextStyles.screenTitle)
+                .copyWith(color: roles.foreground),
+          ),
+          if (artist.isNotEmpty) ...[
+            const SizedBox(height: KubusSpacing.xxs),
             Text(
-              artwork.title,
-              maxLines: 2,
+              artist,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: (flat
-                      ? KubusTextStyles.flatListHead
-                      : KubusTextStyles.screenTitle)
-                  .copyWith(color: roles.foreground),
+              style: flat
+                  ? _flatMetaStyle(context)
+                  : KubusTypography.textTheme.bodySmall?.copyWith(
+                      color: roles.foregroundMuted,
+                    ),
             ),
-            if (artwork.artist.trim().isNotEmpty) ...[
-              const SizedBox(height: KubusSpacing.xxs),
-              Text(
-                artwork.artist,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: flat
-                    ? _flatMetaStyle(context)
-                    : KubusTypography.textTheme.bodySmall?.copyWith(
-                        color: roles.foregroundMuted,
-                      ),
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -474,89 +485,93 @@ class _ExhibitionCard extends StatelessWidget {
       ].join(' – ');
     }
     final place = (exhibition.locationName ?? '').trim();
-    final meta = [
+    final facts = [
       if (when != null) when,
       if (place.isNotEmpty) place,
-    ].join(' · ');
+    ];
+    final meta = facts.join(' · ');
     assert(locale.isNotEmpty);
-    return Semantics(
-      button: true,
-      label: exhibition.title,
-      child: _EntryFrame(
-        flat: flat,
-        // Shell-aware: the desktop shell keeps its sidebar and header, mobile
-        // keeps a normal route.
-        onTap: () => CreatorShellNavigation.openExhibitionDetailWorkspace(
-          context,
-          exhibitionId: exhibition.id,
-          initialExhibition: exhibition,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if ((exhibition.coverUrl ?? '').trim().isNotEmpty) ...[
-              _CoverImage(
-                url: exhibition.coverUrl,
-                label: exhibition.title,
-                flat: flat,
-              ),
-              const SizedBox(height: KubusSpacing.sm),
-            ],
+    return _EntryFrame(
+      flat: flat,
+      label: [exhibition.title, ...facts].join(', '),
+      // Shell-aware: the desktop shell keeps its sidebar and header, mobile
+      // keeps a normal route.
+      onTap: () => CreatorShellNavigation.openExhibitionDetailWorkspace(
+        context,
+        exhibitionId: exhibition.id,
+        initialExhibition: exhibition,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if ((exhibition.coverUrl ?? '').trim().isNotEmpty) ...[
+            _CoverImage(
+              url: exhibition.coverUrl,
+              label: exhibition.title,
+              flat: flat,
+            ),
+            const SizedBox(height: KubusSpacing.sm),
+          ],
+          Text(
+            exhibition.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: (flat
+                    ? KubusTextStyles.flatListHead
+                    : KubusTextStyles.screenTitle)
+                .copyWith(color: roles.foreground),
+          ),
+          if (meta.isNotEmpty) ...[
+            const SizedBox(height: KubusSpacing.xxs),
             Text(
-              exhibition.title,
+              meta,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: (flat
-                      ? KubusTextStyles.flatListHead
-                      : KubusTextStyles.screenTitle)
-                  .copyWith(color: roles.foreground),
+              style: flat
+                  ? _flatMetaStyle(context)
+                  : KubusTypography.textTheme.bodySmall?.copyWith(
+                      color: roles.foregroundMuted,
+                    ),
             ),
-            if (meta.isNotEmpty) ...[
-              const SizedBox(height: KubusSpacing.xxs),
-              Text(
-                meta,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: flat
-                    ? _flatMetaStyle(context)
-                    : KubusTypography.textTheme.bodySmall?.copyWith(
-                        color: roles.foregroundMuted,
-                      ),
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }
 }
 
 /// The tile around an artwork or exhibition entry: a [KubusCard] on desktop, a
-/// plain tappable area (no fill, border or radius) in the phone Feed.
+/// plain tappable area (no fill, border or radius) in the phone Feed. Either
+/// way it is spoken once, as one button called [label]: the cover and the
+/// lines under it repeat those words.
 class _EntryFrame extends StatelessWidget {
   const _EntryFrame({
     required this.flat,
+    required this.label,
     required this.onTap,
     required this.child,
   });
 
   final bool flat;
+  final String label;
   final VoidCallback onTap;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     if (flat) {
-      return InkWell(
-        onTap: onTap,
-        focusColor: KubusColorRoles.of(context).focus.withValues(alpha: 0.16),
-        child: child,
-      );
+      return KubusFlatTap(onTap: onTap, semanticLabel: label, child: child);
     }
-    return KubusCard(
-      onTap: onTap,
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      child: child,
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        label: label,
+        child: KubusCard(
+          onTap: onTap,
+          padding: const EdgeInsets.all(KubusSpacing.md),
+          child: ExcludeSemantics(child: child),
+        ),
+      ),
     );
   }
 }

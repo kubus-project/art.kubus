@@ -1,9 +1,12 @@
+import 'dart:ui' show Tristate;
+
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/community_subject.dart';
 import 'package:art_kubus/providers/community_subject_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/common/kubus_focus_ring.dart';
@@ -12,11 +15,13 @@ import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/community_video_autoplay.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
-import 'package:art_kubus/widgets/profile_identity_summary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+
+import '../../support/semantics_tree.dart';
 
 const _longText =
     'The light finally reached the far wall at six. Worth the wait. '
@@ -536,9 +541,16 @@ void main() {
       expect(
           find.descendant(of: quote, matching: find.text('+2')), findsOneWidget,
           reason: 'the quoted preview says how many more pictures there are');
-      // Its author is a 48 px target and opens the profile.
-      final author = find.descendant(
-          of: quote, matching: find.byType(ProfileIdentitySummary));
+      // Its author is a 48 px target and opens the profile, with the time
+      // under the name as in the post's own head, not beside it.
+      final name = find.descendant(of: quote, matching: find.text('Ana Kos'));
+      final author =
+          find.ancestor(of: name, matching: find.byType(InkWell)).first;
+      final when = find.descendant(
+          of: author,
+          matching: find.byKey(const ValueKey<String>('flat_post_context')));
+      expect(tester.getTopLeft(when).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(name).dy));
       expect(tester.getSize(author).height, greaterThanOrEqualTo(48));
       await tester
           .tap(find.descendant(of: author, matching: find.text('Ana Kos')));
@@ -548,6 +560,103 @@ void main() {
       await tester.pump();
       expect(calls.log, contains('detail:orig-1'));
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'a screen reader gets the author, the words and the pictures as named '
+        'buttons, and "more" says whether it is open', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(
+        tester,
+        _post(
+          id: 'repost-1',
+          content: 'Look at this one',
+          type: 'repost',
+          original: CommunityPost(
+            id: 'orig-1',
+            authorName: 'Maja Novak',
+            content: _longText,
+            mediaUrls: const [
+              'https://example.test/uploads/a.jpg',
+              'https://example.test/uploads/b.jpg',
+            ],
+            timestamp: DateTime.now().subtract(const Duration(hours: 3)),
+          ),
+        ),
+        size: const Size(390, 1600),
+      );
+      final l10n = AppLocalizations.of(tester.element(_card))!;
+      expectSpokenButton(tester, RegExp(r'^Ana Kos\n@ana'));
+      expectSpokenButton(tester, RegExp(r'^Maja Novak\n'));
+      expectSpokenButton(tester, 'Look at this one');
+      final preview =
+          spokenNode(tester, l10n.communityMediaCarouselPosition(1, 2));
+      expect(preview.flagsCollection.isButton, isTrue);
+      // The quote opens its post and expands nothing; "more" does.
+      expect(expectSpokenButton(tester, _longText).flagsCollection.isExpanded,
+          Tristate.none);
+      expect(
+          expectSpokenButton(tester, l10n.communityPostShowMore)
+              .flagsCollection
+              .isExpanded,
+          Tristate.isFalse);
+      await tester.tap(find.text(l10n.communityPostShowMore));
+      await tester.pump();
+      expect(
+          expectSpokenButton(tester, l10n.communityPostShowLess)
+              .flagsCollection
+              .isExpanded,
+          Tristate.isTrue);
+      expect(expectSpokenButton(tester, _longText).flagsCollection.isExpanded,
+          Tristate.none);
+      expectNoUnnamedControl(tester);
+      semantics.dispose();
+    });
+
+    testWidgets('the keyboard opens a post from its words and its picture',
+        (tester) async {
+      final calls = await _pump(
+        tester,
+        _post(media: const [
+          'https://example.test/uploads/a.jpg',
+          'https://example.test/uploads/b.jpg',
+        ]),
+        size: const Size(390, 1200),
+      );
+      Focus.of(tester.element(find.text('A mural on the riverside wall.')))
+          .requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(calls.log, ['detail:post-1']);
+      Focus.of(tester.element(find.byType(PageView))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(calls.log, ['detail:post-1', 'detail:post-1']);
+      // The arrows still turn the pictures from there.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('2 / 2'), findsOneWidget);
+    });
+
+    testWidgets('a position without a name is its coordinates; half is nothing',
+        (tester) async {
+      await _pump(tester,
+          _post(location: const CommunityLocation(lat: 46.05, lng: 14.51)));
+      final coordinates = find.text('46.0500, 14.5100');
+      expect(coordinates, findsOneWidget);
+      expect(tester.widget<Text>(coordinates).style!.fontFamily,
+          KubusTypography.structuralFamily);
+      for (final nowhere in const <CommunityLocation>[
+        CommunityLocation(lat: 46.05),
+        CommunityLocation(name: '', lat: 46.05),
+      ]) {
+        await _pump(tester, _post(location: nowhere));
+        expect(tester.takeException(), isNull);
+        expect(find.byIcon(Icons.location_on_outlined), findsNothing);
+      }
     });
 
     testWidgets('place, tag and linked work are plain lines you can open',

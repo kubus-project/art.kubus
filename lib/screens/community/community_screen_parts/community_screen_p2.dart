@@ -21,7 +21,9 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     // Plain lines on the ground: no tile, fill, border or radius.
     return Padding(
       key: const ValueKey<String>('group_directory_header'),
-      padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
+      // No space above: the list's own top puts the first line of every section
+      // 34 px under the head (contract 7.6).
+      padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -35,20 +37,27 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  l10n.communityGroupsDirectoryTitle,
-                  style: KubusTextStyles.flatListHead.copyWith(
-                    color: roles.foreground,
+                Semantics(
+                  container: true,
+                  header: true,
+                  child: Text(
+                    l10n.communityGroupsDirectoryTitle,
+                    style: KubusTextStyles.flatSectionHead.copyWith(
+                      color: roles.foreground,
+                    ),
                   ),
                 ),
                 const SizedBox(height: KubusSpacing.xs),
                 // No text below 15 px (contract 4.2), in the muted role.
-                Text(
-                  l10n.communityGroupsDirectoryDescription,
-                  style: KubusTypography.content(
-                    fontSize: 15,
-                    height: 1.45,
-                    color: roles.foregroundMuted,
+                Semantics(
+                  container: true,
+                  child: Text(
+                    l10n.communityGroupsDirectoryDescription,
+                    style: KubusTypography.content(
+                      fontSize: 15,
+                      height: 1.45,
+                      color: roles.foregroundMuted,
+                    ),
                   ),
                 ),
               ],
@@ -70,28 +79,32 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       );
     }
 
-    return TextField(
+    return KubusFlatFieldNode(
       controller: _groupSearchController,
-      onChanged: _onGroupSearchChanged,
-      style: kubusFlatFieldTextStyle(context),
-      cursorColor: KubusColorRoles.of(context).focus,
-      // The family's flat field, the same as the Feed's search: square, one
-      // ink edge, no fill.
-      decoration: kubusFlatFieldDecoration(
-        context,
-        hintText: l10n.communityGroupsSearchHint,
-        prefixIcon: const Icon(Icons.search),
-        suffixIcon: query.isNotEmpty
-            ? IconButton(
-                tooltip: l10n.communityClearSearchTooltip,
-                style: _squareIconButtonStyle,
-                onPressed: () {
-                  _groupSearchController.clear();
-                  _onGroupSearchChanged('');
-                },
-                icon: const Icon(Icons.clear),
-              )
-            : null,
+      name: l10n.communityGroupsSearchHint,
+      child: TextField(
+        controller: _groupSearchController,
+        onChanged: _onGroupSearchChanged,
+        style: kubusFlatFieldTextStyle(context),
+        cursorColor: KubusColorRoles.of(context).focus,
+        // The family's flat field, the same as the Feed's search: square, one
+        // ink edge, no fill.
+        decoration: kubusFlatFieldDecoration(
+          context,
+          hintText: l10n.communityGroupsSearchHint,
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: query.isNotEmpty
+              ? IconButton(
+                  tooltip: l10n.communityClearSearchTooltip,
+                  style: _squareIconButtonStyle,
+                  onPressed: () {
+                    _groupSearchController.clear();
+                    _onGroupSearchChanged('');
+                  },
+                  icon: const Icon(Icons.clear),
+                )
+              : null,
+        ),
       ),
     );
   }
@@ -106,33 +119,33 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       // A square block: no radius.
       color: scheme.errorContainer,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(Icons.warning_amber_rounded, color: scheme.onErrorContainer),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              message,
-              // Contract 4.2: no text below 15 px.
-              style: KubusTypography.content(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: scheme.onErrorContainer,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  message,
+                  // Contract 4.2: no text below 15 px.
+                  style: KubusTypography.content(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onErrorContainer,
+                  ),
+                ),
+                // Under the message, so neither squeezes the other at a large
+                // text size, and in the block's own ink: the active colour
+                // cannot be read on the error fill (contract 4.3).
+                KubusFlatLink(
+                  onPressed: () => _ensureGroupsLoaded(force: true),
+                  label: l10n.commonRetry,
+                  color: scheme.onErrorContainer,
+                ),
+              ],
             ),
-          ),
-          // A square control (contract 12) with a 48 px target (contract
-          // 4.3), its label at 15 px.
-          TextButton(
-            style: TextButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              shape: const RoundedRectangleBorder(),
-              textStyle: KubusTypography.content(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            onPressed: () => _ensureGroupsLoaded(force: true),
-            child: Text(l10n.commonRetry),
           ),
         ],
       ),
@@ -225,22 +238,18 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     // The post's kind in the reader's language; none for a plain post or an
     // unknown id. Joined like the flat post's lines.
     final categoryLabel = communityPostCategoryLabel(l10n, post.category);
-    // The flat post's styles: no text below 15 px (contract 4.2), links in
-    // the active role.
+    final place = communityPostPlace(post.location);
+    final placeLine = [
+      if (place != null) place.text,
+      if (post.distanceKm != null)
+        l10n.commonDistanceKmAway(post.distanceKm!.toStringAsFixed(1)),
+    ].join(' \u00b7 ');
+    final hasWords = post.content.trim().isNotEmpty;
+    // The flat post's styles: no text below 15 px (contract 4.2).
     final muted = KubusTypography.content(
       fontSize: 15,
       height: 1.45,
       color: roles.foregroundMuted,
-    );
-    final linkStyle = TextButton.styleFrom(
-      foregroundColor: roles.active,
-      minimumSize: const Size(48, 48),
-      padding: const EdgeInsets.only(right: KubusSpacing.md),
-      shape: const RoundedRectangleBorder(),
-      textStyle: KubusTypography.content(
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-      ),
     );
 
     return Padding(
@@ -249,47 +258,64 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: ProfileIdentitySummary(
-              identity: post.authorIdentityData,
-              avatarRadius: 22,
-              allowFabricatedFallback: true,
-              fetchMissingAvatar: false,
-              // Avatars are squares (contract 12).
-              cornerRadiusFactor: 0,
-              minTapHeight: 48,
-              onTap: () =>
-                  openProfileIdentity(context, post.authorIdentityData),
-              titleStyle: KubusTypography.content(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: roles.foreground,
-              ),
-              subtitleStyle: muted,
-            ),
-            subtitle: Text(
-              [
-                _getTimeAgo(post.timestamp),
-                if (categoryLabel != null) categoryLabel,
-              ].join(' \u00b7 '),
-              key: const ValueKey<String>('art_post_subtitle'),
-              style: muted,
-            ),
-            trailing: IconButton(
-              tooltip: l10n.commonShare,
-              style: _squareIconButtonStyle,
-              onPressed: () {
-                ShareService().showShareSheet(
-                  context,
-                  target: share_types.ShareTarget.post(
-                    postId: post.id,
-                    title: post.content,
+          // A plain row: a ListTile keeps a margin beside its trailing control,
+          // which cuts the author's name first at a large text size.
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ProfileIdentitySummary(
+                        identity: post.authorIdentityData,
+                        avatarRadius: 22,
+                        allowFabricatedFallback: true,
+                        fetchMissingAvatar: false,
+                        // Avatars are squares (contract 12).
+                        cornerRadiusFactor: 0,
+                        minTapHeight: 48,
+                        onTap: () => openProfileIdentity(
+                            context, post.authorIdentityData),
+                        titleStyle: KubusTypography.content(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: roles.foreground,
+                        ),
+                        subtitleStyle: muted,
+                      ),
+                      // Its own node, read after the author and not before.
+                      Semantics(
+                        container: true,
+                        child: Text(
+                          [
+                            _getTimeAgo(post.timestamp),
+                            if (categoryLabel != null) categoryLabel,
+                          ].join(' \u00b7 '),
+                          key: const ValueKey<String>('art_post_subtitle'),
+                          style: muted,
+                        ),
+                      ),
+                    ],
                   ),
-                  sourceScreen: 'community_art_feed',
-                );
-              },
-              icon: const Icon(Icons.share_outlined),
+                ),
+                IconButton(
+                  tooltip: l10n.commonShare,
+                  style: _squareIconButtonStyle,
+                  onPressed: () {
+                    ShareService().showShareSheet(
+                      context,
+                      target: share_types.ShareTarget.post(
+                        postId: post.id,
+                        title: post.content,
+                      ),
+                      sourceScreen: 'community_art_feed',
+                    );
+                  },
+                  icon: const Icon(Icons.share_outlined),
+                ),
+              ],
             ),
           ),
           if (media.isNotEmpty)
@@ -301,38 +327,47 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                 MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.only(top: KubusSpacing.md),
-            child: Text(
-              post.content,
-              // 15 under media, 17 for a post of words, as the flat post.
-              style: KubusTypography.content(
-                fontSize: media.isNotEmpty ? 15 : 17,
-                height: 1.45,
-                color: roles.foreground,
+          if (hasWords)
+            Padding(
+              padding: const EdgeInsets.only(top: KubusSpacing.md),
+              child: Semantics(
+                container: true,
+                child: Text(
+                  post.content,
+                  // 15 under media, 17 for a post of words, as the flat post.
+                  style: KubusTypography.content(
+                    fontSize: media.isNotEmpty ? 15 : 17,
+                    height: 1.45,
+                    color: roles.foreground,
+                  ),
+                ),
               ),
             ),
-          ),
-          if (post.location != null || post.distanceKm != null)
+          if (placeLine.isNotEmpty)
             Padding(
+              key: const ValueKey<String>('art_post_place'),
               padding: const EdgeInsets.only(top: KubusSpacing.sm),
-              child: Row(
-                children: [
-                  Icon(Icons.place, size: 18, color: roles.foregroundMuted),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      [
-                        post.location?.name,
-                        post.distanceKm != null
-                            ? l10n.commonDistanceKmAway(
-                                post.distanceKm!.toStringAsFixed(1))
-                            : null,
-                      ].whereType<String>().join(' \u00b7 '),
-                      style: muted,
+              child: Semantics(
+                container: true,
+                child: Row(
+                  children: [
+                    Icon(Icons.place, size: 18, color: roles.foregroundMuted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        placeLine,
+                        // Coordinates are a machine value (contract 4.2).
+                        style: place?.isCoordinates == true
+                            ? KubusTypography.structural(
+                                fontSize: 15,
+                                height: 1.45,
+                                color: roles.foregroundMuted,
+                              )
+                            : muted,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           if (post.tags.isNotEmpty)
@@ -357,28 +392,26 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
           Wrap(
             runSpacing: KubusSpacing.xs,
             children: [
-              TextButton.icon(
-                style: linkStyle,
+              KubusFlatLink(
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(
                     builder: (_) => PostDetailScreen(post: post),
                   ),
                 ),
-                icon: const Icon(Icons.open_in_new, size: 18),
-                label: Text(l10n.communityViewPostButton),
+                icon: Icons.open_in_new,
+                label: l10n.communityViewPostButton,
               ),
               // Only a post in a group has a group to open: no dead link.
               if (post.group != null)
-                TextButton.icon(
-                  style: linkStyle,
+                KubusFlatLink(
                   // A post's author is not the group owner, so the summary
                   // carries no owner (see the helper).
                   onPressed: () => _openGroupFeed(
                     communityGroupSummaryFromReference(post.group!),
                   ),
-                  icon: const Icon(Icons.groups_2_outlined, size: 18),
-                  label: Text(l10n.commonGroup),
+                  icon: Icons.groups_2_outlined,
+                  label: l10n.commonGroup,
                 ),
             ],
           ),
@@ -566,16 +599,28 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
               subtitleStyle: lineStyle(roles.foregroundMuted),
             ),
             const SizedBox(height: KubusSpacing.xxs),
-            Text(comment.content, style: lineStyle(roles.foreground)),
+            // Its own node, so the words follow their author.
+            Semantics(
+              container: true,
+              child: Text(comment.content, style: lineStyle(roles.foreground)),
+            ),
             Row(
               children: [
                 Tooltip(
                   message: comment.isLiked
                       ? l10n.commentUnlikeTooltip
                       : l10n.commentLikeTooltip,
-                  child: InkWell(
-                    key: ValueKey<String>('inline_comment_like_${comment.id}'),
-                    focusColor: roles.focus.withValues(alpha: 0.16),
+                  // The button below says what it is, its count and its state.
+                  excludeFromSemantics: true,
+                  child: KubusFlatTap(
+                    inkKey:
+                        ValueKey<String>('inline_comment_like_${comment.id}'),
+                    semanticLabel: [
+                      l10n.communityPostActionLike,
+                      if (comment.likeCount > 0)
+                        l10n.communityPostLikesCount(comment.likeCount),
+                    ].join(', '),
+                    toggled: comment.isLiked,
                     onTap: () async {
                       try {
                         await context
@@ -629,16 +674,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                     ),
                   ),
                 ),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    foregroundColor: roles.active,
-                    minimumSize: const Size(48, 48),
-                    tapTargetSize: MaterialTapTargetSize.padded,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: KubusSpacing.sm,
-                    ),
-                    textStyle: lineStyle(roles.active, weight: FontWeight.w700),
-                  ).copyWith(shape: _squareButtonShape),
+                KubusFlatLink(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KubusSpacing.sm,
+                  ),
                   onPressed: () {
                     _applyState(() {
                       _inlineReplyToCommentIds[post.id] = comment.id;
@@ -648,7 +687,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                       );
                     });
                   },
-                  child: Text(l10n.commonReply),
+                  label: l10n.commonReply,
                 ),
               ],
             ),
@@ -687,6 +726,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                     size: 40,
                     tileSize: 6,
                     color: roles.active,
+                    semanticLabel: l10n.commonLoading,
                   ),
                 ),
               )
@@ -735,18 +775,22 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
             Row(
               children: [
                 Expanded(
-                  child: TextField(
+                  child: KubusFlatFieldNode(
                     controller: controller,
-                    minLines: 1,
-                    maxLines: 3,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => submitInlineComment(),
-                    style: kubusFlatFieldTextStyle(context),
-                    cursorColor: roles.focus,
-                    // The family's flat field, as the Feed's search.
-                    decoration: kubusFlatFieldDecoration(
-                      context,
-                      hintText: l10n.postDetailWriteCommentHint,
+                    name: l10n.postDetailWriteCommentHint,
+                    child: TextField(
+                      controller: controller,
+                      minLines: 1,
+                      maxLines: 3,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => submitInlineComment(),
+                      style: kubusFlatFieldTextStyle(context),
+                      cursorColor: roles.focus,
+                      // The family's flat field, as the Feed's search.
+                      decoration: kubusFlatFieldDecoration(
+                        context,
+                        hintText: l10n.postDetailWriteCommentHint,
+                      ),
                     ),
                   ),
                 ),

@@ -20,6 +20,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
+import '../../support/semantics_tree.dart';
+
 final DateTime _now = DateTime.utc(2026, 10, 11, 12);
 
 CommunityPost _post(int i) => CommunityPost(
@@ -36,6 +38,7 @@ CommunityPost _post(int i) => CommunityPost(
 ArtDiscoverySources _sources(
   int count, {
   List<Artwork> artworks = const [],
+  List<Exhibition> exhibitions = const [],
   Future<List<CommunityPost>> Function()? posts,
 }) =>
     ArtDiscoverySources(
@@ -44,7 +47,7 @@ ArtDiscoverySources _sources(
           ? await posts()
           : [for (var i = 0; i < count; i++) _post(i)],
       artworks: () async => artworks,
-      exhibitions: (location, radius) async => const <Exhibition>[],
+      exhibitions: (location, radius) async => exhibitions,
       signals: () async => ArtDiscoverySignals.none,
       selectedArea: () => null,
       mapCenter: () => null,
@@ -154,16 +157,16 @@ void main() {
     expect(find.byType(KubusCard), findsNothing);
     expect(find.text('Light study'), findsOneWidget);
     expect(find.text('Mira'), findsOneWidget);
-    // The section's head and an entry's title are list heads, 17/600
-    // (contract 4.2), as on the Feed and in Groups.
+    // An entry's title is a list head, 17/600, under the section's own head,
+    // 21/800 (contract 4.2), as in Groups.
     final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
-    for (final head in <String>[
-      'Light study',
-      l10n.communityArtDiscoveryTitle,
+    for (final (head, size, weight) in <(String, double, FontWeight)>[
+      ('Light study', 17, FontWeight.w600),
+      (l10n.communityArtDiscoveryTitle, 21, FontWeight.w800),
     ]) {
       final style = tester.widget<Text>(find.text(head)).style!;
-      expect(style.fontSize, 17, reason: head);
-      expect(style.fontWeight, FontWeight.w600, reason: head);
+      expect(style.fontSize, size, reason: head);
+      expect(style.fontWeight, weight, reason: head);
     }
     for (final clip in tester.widgetList<ClipRRect>(find.byType(ClipRRect))) {
       expect(clip.borderRadius, BorderRadius.zero);
@@ -190,6 +193,59 @@ void main() {
       expect(size, greaterThanOrEqualTo(15), reason: '"${text.data}"');
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'an artwork and an exhibition are each read out once, with everything '
+      'they show', (tester) async {
+    final semantics = tester.ensureSemantics();
+    Artwork artwork(String id, String title, String artist) => Artwork(
+          id: id,
+          title: title,
+          artist: artist,
+          description: '',
+          imageUrl: 'https://cdn.example.com/$id.png',
+          position: const LatLng(0, 0),
+          rewards: 0,
+          createdAt: _now,
+        );
+    final starts = DateTime(2026, 10, 5, 12);
+    final ends = DateTime(2026, 11, 5, 12);
+    final exhibition = Exhibition(
+      id: 'show-1',
+      title: 'River rooms',
+      status: 'published',
+      coverUrl: 'https://cdn.example.com/show.png',
+      locationName: 'Cukrarna',
+      startsAt: starts,
+      endsAt: ends,
+    );
+    for (final flat in <bool>[true, false]) {
+      await _pump(
+        tester,
+        flat: flat,
+        sources: _sources(
+          0,
+          artworks: [
+            artwork('a1', 'Light study', 'Mira'),
+            artwork('a2', 'Wall notes', ' '),
+          ],
+          exhibitions: [exhibition],
+        ),
+      );
+      final dates =
+          MaterialLocalizations.of(tester.element(find.byType(Scaffold)));
+      expectSpokenButton(tester, 'Light study, Mira');
+      expectSpokenButton(tester, 'Wall notes');
+      expectSpokenButton(
+          tester,
+          'River rooms, ${dates.formatMediumDate(starts)} \u2013 '
+          '${dates.formatMediumDate(ends)}, Cukrarna');
+      expect(spokenNodes(tester).where((n) => n.label.contains('Light study')),
+          hasLength(1),
+          reason: 'flat: $flat');
+    }
+    semantics.dispose();
   });
 
   testWidgets('the only match, ranked last, is shown and needs no paging', (

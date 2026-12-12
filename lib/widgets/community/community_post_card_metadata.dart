@@ -102,6 +102,7 @@ class _PostMetadataSection extends StatelessWidget {
         post.location != null ||
         subjectPreviews.isNotEmpty ||
         post.group != null;
+    final place = communityPostPlace(post.location);
     if (!hasMetadata) return const SizedBox.shrink();
     if (flat) {
       return _FlatPostMetadata(
@@ -150,9 +151,7 @@ class _PostMetadataSection extends StatelessWidget {
                 .toList(),
           ),
         ],
-        if (post.location != null &&
-            (post.location!.name?.isNotEmpty == true ||
-                post.location!.lat != null)) ...[
+        if (place != null) ...[
           const SizedBox(height: KubusSpacing.md),
           GestureDetector(
             onTap: onOpenLocation == null ||
@@ -180,8 +179,7 @@ class _PostMetadataSection extends StatelessWidget {
                   const SizedBox(width: KubusSpacing.xs + KubusSpacing.xxs),
                   Flexible(
                     child: Text(
-                      post.location!.name ??
-                          '${post.location!.lat!.toStringAsFixed(4)}, ${post.location!.lng!.toStringAsFixed(4)}',
+                      place.text,
                       style: KubusTextStyles.navMetaLabel.copyWith(
                         color: scheme.onTertiaryContainer,
                       ),

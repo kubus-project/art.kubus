@@ -25,6 +25,7 @@ class _InteractionButton extends StatefulWidget {
     this.color,
     this.focusReturnKey,
     this.square = false,
+    this.iconNearEnd = false,
   });
 
   final IconData icon;
@@ -41,6 +42,11 @@ class _InteractionButton extends StatefulWidget {
   /// The flat Feed's square ink and focus ring (contract 12); the classic
   /// card keeps its rounded ones.
   final bool square;
+
+  /// The flat Feed's row of counted actions: the icon stands 8 px from the end
+  /// of its 48 px target instead of in the middle, so the count after it reads
+  /// with its own icon and not with the next one (contract 3.4).
+  final bool iconNearEnd;
 
   @override
   State<_InteractionButton> createState() => _InteractionButtonState();
@@ -142,10 +148,22 @@ class _InteractionButtonState extends State<_InteractionButton> {
                 constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
                 // widthFactor 1: in a Wrap (the flat Feed's row) the button
                 // keeps its 48 px instead of widening to the whole line.
-                child: Center(
-                  widthFactor: 1,
-                  child: Icon(icon, color: finalColor, size: 20),
-                ),
+                child: widget.iconNearEnd
+                    ? Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        widthFactor: 1,
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            start: 20,
+                            end: KubusSpacing.sm,
+                          ),
+                          child: Icon(icon, color: finalColor, size: 20),
+                        ),
+                      )
+                    : Center(
+                        widthFactor: 1,
+                        child: Icon(icon, color: finalColor, size: 20),
+                      ),
               ),
             ),
           ),

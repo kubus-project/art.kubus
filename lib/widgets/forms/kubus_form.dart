@@ -138,6 +138,36 @@ InputDecoration kubusFlatFieldDecoration(
   );
 }
 
+/// A flat field as its own semantics node: the node's rect is the field alone
+/// (merged into the content around it, the field takes that content's whole
+/// rect on the web), and it keeps its [name] once typed text hides the hint
+/// that names the empty field.
+class KubusFlatFieldNode extends StatelessWidget {
+  const KubusFlatFieldNode({
+    super.key,
+    required this.controller,
+    required this.name,
+    required this.child,
+  });
+
+  final TextEditingController controller;
+
+  /// The field's hint text.
+  final String name;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: controller,
+        builder: (context, child) => Semantics(
+          container: true,
+          label: controller.text.isEmpty ? null : name,
+          child: child,
+        ),
+        child: child,
+      );
+}
+
 /// Text typed into the family's flat field.
 TextStyle kubusFlatFieldTextStyle(BuildContext context) =>
     KubusTypography.content(

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show Tristate;
 
 import 'package:art_kubus/community/art_discovery.dart';
 import 'package:art_kubus/community/community_interactions.dart';
@@ -28,7 +29,6 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/widgets/app_loading.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
@@ -57,6 +57,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/account_session_fixture.dart';
 import '../../support/product_surface_harness.dart';
+import '../../support/semantics_tree.dart';
 
 void main() {
   setUp(() {
@@ -1733,8 +1734,70 @@ void main() {
     });
 
     testWidgets(
+        'Groups load first under the same square tiles as the other sections',
+        (tester) async {
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: _FakeBackend(const []),
+        hub: _FirstLoadHub(),
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await _settleTabs(tester);
+      final loading =
+          find.byKey(const ValueKey<String>('feed_section_loading'));
+      _expectSquareLoading(tester, loading);
+      expect(tester.getSize(loading), const Size.square(40));
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    for (final brightness in Brightness.values) {
+      testWidgets(
+          'the Groups error banner and its Retry can be read: '
+          '${brightness.name}', (tester) async {
+        final errors = await _pumpCommunity(
+          tester,
+          size: const Size(390, 1500),
+          brightness: brightness,
+          backend: _FakeBackend(const [])..failGroups = true,
+        );
+        await _letFeedLoad(tester);
+        final l10n =
+            AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+        await tester.tap(find.text(l10n.communityGroupsTab));
+        await tester.pump(const Duration(milliseconds: 400));
+        final banner = find.byKey(const ValueKey<String>('group_error_banner'));
+        await _letFeedLoadUntil(tester, () => banner.evaluate().isNotEmpty);
+        await _settleTabs(tester);
+        final fill = tester.widget<Container>(banner).color!;
+        var checked = 0;
+        for (final element in find
+            .descendant(of: banner, matching: find.byType(RichText))
+            .evaluate()) {
+          if (element.findAncestorWidgetOfExactType<Icon>() != null) continue;
+          final text = (element.renderObject! as RenderParagraph).text;
+          expect(_contrast(text.style!.color!, fill), greaterThanOrEqualTo(4.5),
+              reason: '"${text.toPlainText()}" on the banner, as drawn');
+          if (text.toPlainText() == l10n.commonRetry) {
+            // Its colour is the message's, so a line says it is a link.
+            expect(text.style!.decoration, TextDecoration.underline);
+          }
+          checked++;
+        }
+        expect(checked, 2);
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
+
+    testWidgets(
         'the next page of groups loads under square tiles in the active role, '
-        'and the directory heads are 17/600', (tester) async {
+        'and its heads stand over the 17/600 names', (tester) async {
       final errors = await _pumpCommunity(
         tester,
         size: const Size(390, 1500),
@@ -1749,16 +1812,34 @@ void main() {
       await _settleTabs(tester);
       _expectSquareLoading(
           tester, find.byKey(const ValueKey<String>('group_paging_loading')));
-      for (final head in <String>[
-        l10n.communityGroupsDirectoryTitle,
-        l10n.communityGroupsDiscoverSectionTitle,
-        'River walkers',
+      for (final (head, size, weight) in <(String, double, FontWeight)>[
+        (l10n.communityGroupsDirectoryTitle, 21, FontWeight.w800),
+        (l10n.communityGroupsDiscoverSectionTitle, 21, FontWeight.w800),
+        ('River walkers', 17, FontWeight.w600),
       ]) {
         final style = tester.widget<Text>(find.text(head)).style!;
         expect(style.fontFamily, KubusTypography.contentFamily, reason: head);
-        expect(style.fontSize, 17, reason: head);
-        expect(style.fontWeight, FontWeight.w600, reason: head);
+        expect(style.fontSize, size, reason: head);
+        expect(style.fontWeight, weight, reason: head);
       }
+      // 34 px from the search field to the first head (contract 4.3).
+      expect(
+          tester
+                  .getTopLeft(
+                      find.text(l10n.communityGroupsDiscoverSectionTitle))
+                  .dy -
+              tester.getBottomLeft(find.byType(TextField)).dy,
+          34);
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+      for (final head in <String>[
+        l10n.communityGroupsDirectoryTitle,
+        l10n.communityGroupsDiscoverSectionTitle,
+      ]) {
+        expect(spokenNode(tester, head).flagsCollection.isHeader, isTrue,
+            reason: head);
+      }
+      semantics.dispose();
       expect(errors, isEmpty);
       await _closeFeed(tester);
     });
@@ -1785,6 +1866,162 @@ void main() {
       expect(clear, findsOneWidget);
       _expectSquareInk(tester, clear);
       expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('an Art post draws a place and its words only when it has them',
+        (tester) async {
+      final now = DateTime.now();
+      CommunityPost post(
+              String id, CommunityLocation? location, String words) =>
+          CommunityPost(
+            id: id,
+            authorIdentityData: ProfileIdentityData.fromCompactAuthor({
+              'displayName': 'Ana Umetnica',
+              'username': 'ana',
+              'walletAddress': 'w-ana',
+            }, fallbackLabel: 'x'),
+            content: words,
+            timestamp: now.subtract(const Duration(hours: 1)),
+            location: location,
+          );
+      final discovery = await _discoveryOf([
+        post('coords', const CommunityLocation(lat: 46.05, lng: 14.51), 'One.'),
+        post('half', const CommunityLocation(lat: 46.05), 'Two.'),
+        post('blank', const CommunityLocation(name: ' '), '  '),
+      ]);
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 2400),
+        backend: _FakeBackend(const []),
+        discovery: discovery,
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.text(l10n.communityArtTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await _settleTabs(tester);
+      Finder inPost(String id, Finder finder) => find.descendant(
+          of: find.byKey(ValueKey<String>('art_post_$id')), matching: finder);
+      // A position without a name reads as its coordinates, a machine value.
+      final coordinates = inPost('coords', find.text('46.0500, 14.5100'));
+      expect(coordinates, findsOneWidget);
+      expect(tester.widget<Text>(coordinates).style!.fontFamily,
+          KubusTypography.structuralFamily);
+      expect(inPost('coords', find.byIcon(Icons.place)), findsOneWidget);
+      // Half a position or a blank name is no place: no lone pin.
+      expect(inPost('half', find.text('Two.')), findsOneWidget);
+      for (final id in const <String>['half', 'blank']) {
+        expect(inPost(id, find.byIcon(Icons.place)), findsNothing, reason: id);
+      }
+      // No words, no empty line.
+      for (final text in tester
+          .widgetList<Text>(inPost('blank', find.byType(Text)))
+          .where((t) => t.data != null)) {
+        expect(text.data!.trim(), isNotEmpty);
+      }
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'a screen reader meets named controls only: posts, comments and Art',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final backend = _FakeBackend([_photoPost()])
+        ..comments = <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'c1',
+            'authorId': 'user-9',
+            'authorName': 'Bor Slikar',
+            'content': 'Lovely.',
+            'createdAt': DateTime.now().toUtc().toIso8601String(),
+            'likeCount': 2,
+          },
+        ];
+      final discovery = await _discoveryOf([
+        CommunityPost(
+          id: 'post-art',
+          authorIdentityData: ProfileIdentityData.fromCompactAuthor({
+            'displayName': 'Maja Novak',
+            'username': 'maja',
+            'walletAddress': 'w-maja',
+          }, fallbackLabel: 'x'),
+          content: 'A drop by the river.',
+          timestamp: DateTime.now().subtract(const Duration(hours: 1)),
+        ),
+      ]);
+      await _pumpCommunity(
+        tester,
+        size: const Size(390, 2400),
+        backend: backend,
+        discovery: discovery,
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      // The head's controls, and the entry's link with its own name alone.
+      for (final label in <String>[
+        l10n.commonSearch,
+        l10n.communityFeedComposerEntry,
+        l10n.communityGroupsTab,
+        l10n.contributionJoin,
+      ]) {
+        expectSpokenButton(tester, label);
+      }
+      // A Feed post: its author, its words and its picture.
+      expectSpokenButton(tester, RegExp(r'^Ana Umetnica\n'));
+      expectSpokenButton(tester, 'A mural on the riverside wall.');
+      expectSpokenButton(tester, l10n.communityMediaCarouselPosition(1, 1));
+      // A comment: its author, its words on their own, its like and its field.
+      await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+      await _letFeedLoad(tester);
+      expectSpokenButton(tester, RegExp('^Bor Slikar'));
+      spokenNode(tester, 'Lovely.');
+      final like = expectSpokenButton(
+          tester,
+          '${l10n.communityPostActionLike}, '
+          '${l10n.communityPostLikesCount(2)}');
+      expect(like.flagsCollection.isToggled, Tristate.isFalse);
+      final field = find.byType(TextField);
+      expect(spokenNode(tester, l10n.postDetailWriteCommentHint).rect.height,
+          closeTo(tester.getSize(field).height, 1),
+          reason: 'the field is its own node, not the whole post');
+      await tester.enterText(field, 'Yes');
+      // The hint fades out first.
+      await _settleTabs(tester);
+      expect(spokenNode(tester, l10n.postDetailWriteCommentHint).value, 'Yes',
+          reason: 'typed text does not take the name away');
+      expectNoUnnamedControl(tester);
+
+      await tester.tap(find.text(l10n.communityArtTab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await _settleTabs(tester);
+      expect(
+          spokenNode(tester, l10n.communityArtDiscoveryTitle)
+              .flagsCollection
+              .isHeader,
+          isTrue);
+      expectSpokenButton(tester, RegExp(r'^Maja Novak\n@maja$'));
+      expectNoUnnamedControl(tester);
+      semantics.dispose();
+      await _closeFeed(tester);
+    });
+
+    testWidgets('a Feed search with no match says so once', (tester) async {
+      final l10n =
+          await openFeed(tester, backend: _FakeBackend([_photoPost()]));
+      await tester.tap(find.byTooltip(l10n.commonSearch));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.enterText(find.byType(TextField), 'zzzz');
+      await _letFeedLoad(tester);
+      expect(find.byType(EmptyStateCard), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(EmptyStateCard),
+              matching: find.text(l10n.commonNoResultsFound)),
+          findsOneWidget);
       await _closeFeed(tester);
     });
 
@@ -1897,13 +2134,21 @@ void main() {
         backend: backend,
       );
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.byType(AppLoading), findsWidgets,
-          reason: 'the Feed shows its loading state while the posts load');
-      backend.hold!.complete();
-      await _letFeedLoad(tester);
+      // The same square tiles the Art section loads with, on the ground: not
+      // the app's splash with its hairlines and cube.
+      final loading =
+          find.byKey(const ValueKey<String>('feed_section_loading'));
+      _expectSquareLoading(tester, loading);
+      expect(tester.getSize(loading), const Size.square(40));
       final l10n =
           AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
-      expect(find.byType(AppLoading), findsNothing);
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+      spokenNode(tester, l10n.commonLoading);
+      semantics.dispose();
+      backend.hold!.complete();
+      await _letFeedLoad(tester);
+      expect(loading, findsNothing);
       expect(find.text(l10n.communityDiscoverEmptyTitle), findsOneWidget);
       // The empty state is flat on the ground at the Feed's sizes, and so is
       // the contribution entry above it.
@@ -2519,6 +2764,42 @@ void _expectSquareInk(WidgetTester tester, Finder iconButton) {
   expect(shape, isA<RoundedRectangleBorder>(),
       reason: 'a default IconButton draws a round highlight');
   expect((shape! as RoundedRectangleBorder).borderRadius, BorderRadius.zero);
+}
+
+/// WCAG contrast of [text] on [ground], both opaque.
+double _contrast(Color text, Color ground) {
+  final a = text.computeLuminance() + 0.05;
+  final b = ground.computeLuminance() + 0.05;
+  return a > b ? a / b : b / a;
+}
+
+/// An Art section already loaded with [posts].
+Future<CommunityArtDiscoveryProvider> _discoveryOf(
+    List<CommunityPost> posts) async {
+  final discovery = CommunityArtDiscoveryProvider();
+  await discovery.refresh(ArtDiscoverySources(
+    artFeed: (lat, lng, radius, {int limit = 30}) async => const [],
+    publicPosts: ({int limit = 30}) async => posts,
+    artworks: () async => const <Artwork>[],
+    exhibitions: (location, radius) async => const <Exhibition>[],
+    signals: () async => ArtDiscoverySignals.none,
+    selectedArea: () => null,
+    mapCenter: () => null,
+    deviceLocation: ({required bool prompt}) async => null,
+    savedLocation: () async => null,
+    saveLocation: (l) async {},
+    now: DateTime.now,
+  ));
+  return discovery;
+}
+
+/// A hub whose first page of groups has not answered yet.
+class _FirstLoadHub extends CommunityHubProvider {
+  @override
+  bool get groupsInitialized => false;
+
+  @override
+  bool get groupsLoading => true;
 }
 
 /// A hub that is loading the next page of groups under the ones it has.

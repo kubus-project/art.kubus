@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -171,6 +172,102 @@ void main() {
       expect(rowOf(icon), closeTo(rowOf(Icons.favorite_border), 0.5),
           reason: '$icon');
     }
+    // Space groups meaning (contract 3.4): a count is at most half as far from
+    // its own icon as from the next one.
+    double left(Finder finder) =>
+        tester.getRect(find.descendant(of: card, matching: finder)).left;
+    double right(Finder finder) =>
+        tester.getRect(find.descendant(of: card, matching: finder)).right;
+    for (final (icon, count, next) in const <(IconData, String, IconData)>[
+      (Icons.favorite_border, '24', Icons.comment_outlined),
+      (Icons.comment_outlined, '18', Icons.repeat),
+      (Icons.repeat, '12', Icons.share_outlined),
+    ]) {
+      final own = left(find.text(count)) - right(find.byIcon(icon));
+      final other = left(find.byIcon(next)) - right(find.text(count));
+      debugPrint('count $count: ${own.toStringAsFixed(1)} to its icon, '
+          '${other.toStringAsFixed(1)} to the next');
+      expect(own, lessThanOrEqualTo(other / 2), reason: count);
+    }
+    expect(errors, isEmpty);
+    await _close(tester);
+  });
+
+  for (final section in const <String>['groups', 'art']) {
+    testWidgets('content starts 34 px under the head in $section too',
+        (tester) async {
+      final errors = await _pumpFeed(
+        tester,
+        size: const Size(390, 844),
+        discovery: section == 'art' ? await _artDiscovery() : null,
+      );
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.text(
+          section == 'art' ? l10n.communityArtTab : l10n.communityGroupsTab));
+      await _land(tester);
+      final head = tester.getRect(find.byType(CommunityFeedHeader)).bottom;
+      final first = tester
+          .getRect(find.text(section == 'art'
+              ? l10n.communityArtDiscoveryTitle
+              : l10n.communityGroupsDirectoryTitle))
+          .top;
+      expect(first - head, inInclusiveRange(34 - 0.01, 35));
+      expect(errors, isEmpty);
+      await _close(tester);
+    });
+  }
+
+  testWidgets(
+      'at 320 px, Slovene, 1.8x text, the author of a quote and of an Art post '
+      'keeps the whole name', (tester) async {
+    final old = DateTime.now()
+        .subtract(const Duration(days: 7 * 28 + 1))
+        .toUtc()
+        .toIso8601String();
+    final repost = _repost().single;
+    var errors = await _pumpFeed(
+      tester,
+      size: const Size(320, 2400),
+      locale: const Locale('sl'),
+      textScale: 1.8,
+      posts: <Map<String, dynamic>>[
+        <String, dynamic>{
+          ...repost,
+          'originalPost': <String, dynamic>{
+            ...repost['originalPost'] as Map<String, dynamic>,
+            'location': null,
+            'createdAt': old,
+          },
+        },
+      ],
+    );
+    void wholeName() {
+      final name = tester.renderObject<RenderParagraph>(find.descendant(
+          of: find.text('Ana Umetnica'), matching: find.byType(RichText)));
+      expect(name.didExceedMaxLines, isFalse);
+      expect(name.size.width,
+          greaterThanOrEqualTo(name.getMaxIntrinsicWidth(double.infinity)));
+    }
+
+    wholeName();
+    expect(find.text('pred 28 ted.'), findsOneWidget,
+        reason: 'the age stands whole under the name');
+    expect(errors, isEmpty);
+    await _close(tester);
+
+    errors = await _pumpFeed(
+      tester,
+      size: const Size(320, 2400),
+      locale: const Locale('sl'),
+      textScale: 1.8,
+      discovery: await _artDiscovery(),
+    );
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+    await tester.tap(find.text(l10n.communityArtTab));
+    await _land(tester);
+    wholeName();
     expect(errors, isEmpty);
     await _close(tester);
   });
@@ -322,6 +419,46 @@ void main() {
       });
     }
 
+    // The first load of a section, and the Groups error in both themes.
+    testWidgets('loading-en-390x844-light', (tester) async {
+      final hold = Completer<void>();
+      final errors = await _pumpFeed(
+        tester,
+        size: const Size(390, 844),
+        posts: _posts(),
+        hold: hold,
+      );
+      await _write(output!, 'loading-en-390x844-light', tester, errors);
+      hold.complete();
+      await _land(tester);
+      await _close(tester);
+    });
+    for (final (locale, width, scale, brightness)
+        in const <(Locale, double, double, Brightness)>[
+      (Locale('en'), 390, 1, Brightness.light),
+      (Locale('en'), 390, 1, Brightness.dark),
+      (Locale('sl'), 320, 1.8, Brightness.light),
+    ]) {
+      final name = 'groups-error-${locale.languageCode}-${width.toInt()}'
+          'x844-${brightness.name}${scale == 1 ? '' : '-${scale}x'}';
+      testWidgets(name, (tester) async {
+        final errors = await _pumpFeed(
+          tester,
+          size: Size(width, 844),
+          locale: locale,
+          textScale: scale,
+          brightness: brightness,
+          failGroups: true,
+        );
+        final l10n =
+            AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+        await tester.tap(find.text(l10n.communityGroupsTab));
+        await _land(tester);
+        await _write(output!, name, tester, errors);
+        await _close(tester);
+      });
+    }
+
     // The Groups and Art sections.
     for (final section in const <String>['groups', 'art']) {
       for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
@@ -434,6 +571,16 @@ const List<Map<String, dynamic>> _suggestions = <Map<String, dynamic>>[
 
 List<Map<String, dynamic>> _groups() => <Map<String, dynamic>>[
       <String, dynamic>{
+        'id': 'g-walls',
+        'name': 'Wall readers',
+        'description': 'One wall a week, read together.',
+        'isPublic': true,
+        'ownerWallet': '',
+        'memberCount': 9,
+        'isMember': true,
+        'isOwner': false,
+      },
+      <String, dynamic>{
         'id': 'g-river',
         'name': 'River walkers',
         'description': 'We walk the river and look at the walls.',
@@ -534,9 +681,12 @@ Future<List<String>> _pumpFeed(
   Brightness brightness = Brightness.light,
   List<Map<String, dynamic>> posts = const <Map<String, dynamic>>[],
   CommunityArtDiscoveryProvider? discovery,
+  Completer<void>? hold,
+  bool failGroups = false,
 }) async {
   BackendApiService().setHttpClient(MockClient((request) async {
     if (request.method == 'GET' && request.url.path == '/api/community/posts') {
+      if (hold != null) await hold.future;
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': posts}),
         200,
@@ -552,6 +702,7 @@ Future<List<String>> _pumpFeed(
       );
     }
     if (request.method == 'GET' && request.url.path == '/api/groups') {
+      if (failGroups) return http.Response('{"success":false}', 500);
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': _groups()}),
         200,

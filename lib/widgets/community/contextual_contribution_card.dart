@@ -17,6 +17,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_action_tile.dart';
 import '../common/kubus_family_brand.dart';
+import '../common/kubus_flat_tap.dart';
 import '../inline_loading.dart';
 
 enum ContributionCardAction { join, document, artwork, exhibition, application }
@@ -261,49 +262,43 @@ class _FlatContributionLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
-    return Semantics(
-      button: true,
-      label: label,
-      excludeSemantics: true,
+    return KubusFlatTap(
+      inkKey: const ValueKey<String>('contribution_flat_link'),
       onTap: onTap,
-      child: InkWell(
-        key: const ValueKey<String>('contribution_flat_link'),
-        onTap: onTap,
-        focusColor: roles.focus.withValues(alpha: 0.16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (loading)
-                // The family's loading tiles, square (contract 12).
-                InlineLoading.square(
-                  key: const ValueKey<String>('contribution_flat_loading'),
-                  color: roles.active,
-                )
-              else
-                Icon(Icons.add, size: 20, color: roles.active),
-              const SizedBox(width: KubusSpacing.sm),
-              Flexible(
-                // "Join art.kubus": kubus bold italic, "art." regular, as
-                // the family brand rule sets every visible brand name.
-                child: Text.rich(
-                  KubusFamilyBrandText.span(
-                    label,
-                    style: KubusTypography.content(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      height: 1.25,
-                      color: roles.active,
-                    ).copyWith(
-                      decoration: TextDecoration.underline,
-                      decorationColor: roles.active,
-                    ),
+      semanticLabel: label,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (loading)
+              // The family's loading tiles, square (contract 12).
+              InlineLoading.square(
+                key: const ValueKey<String>('contribution_flat_loading'),
+                color: roles.active,
+              )
+            else
+              Icon(Icons.add, size: 20, color: roles.active),
+            const SizedBox(width: KubusSpacing.sm),
+            Flexible(
+              // "Join art.kubus": kubus bold italic, "art." regular, as
+              // the family brand rule sets every visible brand name.
+              child: Text.rich(
+                KubusFamilyBrandText.span(
+                  label,
+                  style: KubusTypography.content(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    height: 1.25,
+                    color: roles.active,
+                  ).copyWith(
+                    decoration: TextDecoration.underline,
+                    decorationColor: roles.active,
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

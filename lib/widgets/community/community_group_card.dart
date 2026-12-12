@@ -5,6 +5,7 @@ import '../../models/community_group.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
+import '../common/kubus_flat_link.dart';
 
 enum CommunityGroupCardVariant {
   mobile,
@@ -176,118 +177,111 @@ class CommunityGroupCard extends StatelessWidget {
     final canToggle = !(group.isOwner ||
         isMembershipActionInFlight ||
         onToggleMembership == null);
-    // Links take the active role, as the Feed's own links do (contract 4.2:
-    // no text below 15 px, so meta, body and links share the flat post's
-    // 15 px content styles).
-    final linkColor = canToggle ? roles.active : roles.foregroundMuted;
+    // Contract 4.2: no text below 15 px, so meta, body and links share the
+    // flat post's 15 px content styles.
     TextStyle muted() => KubusTypography.content(
           fontSize: 15,
           height: 1.45,
           color: roles.foregroundMuted,
         );
-    final linkStyle = KubusTypography.content(
-      fontSize: 15,
-      fontWeight: FontWeight.w600,
-    );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpacing.xl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      group.name,
-                      style: KubusTextStyles.flatListHead.copyWith(
-                        color: roles.foreground,
+    // At a large text size the action would squeeze the name beside it to a
+    // few letters, so it moves under the group with the other link.
+    final actionBelow = MediaQuery.textScalerOf(context).scale(15) > 20;
+    Widget membership(EdgeInsetsGeometry padding) => KubusFlatLink(
+          onPressed: canToggle ? onToggleMembership : null,
+          icon: group.isMember ? Icons.check : Icons.group_add,
+          label: _membershipLabel(l10n),
+          padding: padding,
+        );
+    // One node per group: its lines, then its two links.
+    return Semantics(
+      container: true,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: KubusSpacing.xl),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        group.name,
+                        style: KubusTextStyles.flatListHead.copyWith(
+                          color: roles.foreground,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      group.description?.isNotEmpty == true
-                          ? group.description!
-                          : l10n.communityGroupNoDescription,
-                      style: muted(),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        group.description?.isNotEmpty == true
+                            ? group.description!
+                            : l10n.communityGroupNoDescription,
+                        style: muted(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: KubusSpacing.sm),
-              TextButton.icon(
-                onPressed: canToggle ? onToggleMembership : null,
-                icon: Icon(
-                  group.isMember ? Icons.check : Icons.group_add,
-                  size: 18,
+                if (!actionBelow) ...[
+                  const SizedBox(width: KubusSpacing.sm),
+                  membership(
+                    const EdgeInsets.symmetric(horizontal: KubusSpacing.sm + 4),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: KubusSpacing.xs),
+            Wrap(
+              spacing: KubusSpacing.md,
+              runSpacing: KubusSpacing.xs,
+              children: [
+                Text(
+                  group.isPublic ? l10n.commonPublic : l10n.commonPrivate,
+                  style: muted(),
                 ),
-                label: Text(_membershipLabel(l10n)),
-                style: TextButton.styleFrom(
-                  foregroundColor: linkColor,
-                  disabledForegroundColor: roles.foregroundMuted,
-                  minimumSize: const Size(48, 48),
-                  shape: const RoundedRectangleBorder(),
-                  textStyle: linkStyle,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          Wrap(
-            spacing: KubusSpacing.md,
-            runSpacing: KubusSpacing.xs,
-            children: [
+                Text(l10n.commonMembersCount(group.memberCount),
+                    style: muted()),
+              ],
+            ),
+            if (group.latestPost != null) ...[
+              const SizedBox(height: KubusSpacing.md),
               Text(
-                group.isPublic ? l10n.commonPublic : l10n.commonPrivate,
-                style: muted(),
+                l10n.communityGroupLatestPostLabel,
+                style: muted().copyWith(fontWeight: FontWeight.w600),
               ),
-              Text(l10n.commonMembersCount(group.memberCount), style: muted()),
-            ],
-          ),
-          if (group.latestPost != null) ...[
-            const SizedBox(height: KubusSpacing.md),
-            Text(
-              l10n.communityGroupLatestPostLabel,
-              style: muted().copyWith(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              group.latestPost?.content?.isNotEmpty == true
-                  ? group.latestPost!.content!
-                  : '-',
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: KubusTypography.content(
-                fontSize: 15,
-                height: 1.45,
-                color: roles.foreground,
-              ),
-            ),
-            if (group.latestPost?.createdAt != null) ...[
               const SizedBox(height: 4),
-              Text(_formatTimeAgo(group.latestPost!.createdAt!),
-                  style: muted()),
+              Text(
+                group.latestPost?.content?.isNotEmpty == true
+                    ? group.latestPost!.content!
+                    : '-',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: KubusTypography.content(
+                  fontSize: 15,
+                  height: 1.45,
+                  color: roles.foreground,
+                ),
+              ),
+              if (group.latestPost?.createdAt != null) ...[
+                const SizedBox(height: 4),
+                Text(_formatTimeAgo(group.latestPost!.createdAt!),
+                    style: muted()),
+              ],
             ],
-          ],
-          const SizedBox(height: KubusSpacing.xs),
-          TextButton.icon(
-            onPressed: onOpenGroupFeed,
-            icon: const Icon(Icons.forum_outlined, size: 18),
-            label: Text(l10n.communityOpenGroupFeedButton),
-            style: TextButton.styleFrom(
-              foregroundColor: roles.active,
-              minimumSize: const Size(48, 48),
+            const SizedBox(height: KubusSpacing.xs),
+            if (actionBelow) membership(EdgeInsets.zero),
+            KubusFlatLink(
+              onPressed: onOpenGroupFeed,
+              icon: Icons.forum_outlined,
+              label: l10n.communityOpenGroupFeedButton,
               padding: EdgeInsets.zero,
-              shape: const RoundedRectangleBorder(),
-              textStyle: linkStyle,
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

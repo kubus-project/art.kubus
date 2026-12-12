@@ -947,7 +947,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     final horizontalInset = _feedHorizontalInset;
 
     if (_isLoading) {
-      return const AppLoading();
+      return _buildSectionLoading();
     }
 
     if (filteredPosts.isEmpty) {
@@ -1037,6 +1037,20 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     );
   }
 
+  /// A section before its first answer: the family's gather in the active
+  /// colour on the ground, the same in For you, Following, Groups and Art.
+  Widget _buildSectionLoading() {
+    return Center(
+      child: InlineLoading.square(
+        key: const ValueKey<String>('feed_section_loading'),
+        size: 40,
+        tileSize: 6,
+        color: KubusColorRoles.of(context).active,
+        semanticLabel: AppLocalizations.of(context)!.commonLoading,
+      ),
+    );
+  }
+
   Widget _buildContributionCard() {
     return const ContextualContributionCard(
       returnRoute: '/community',
@@ -1049,7 +1063,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       builder: (context, hub, _) {
         final l10n = AppLocalizations.of(context)!;
         if (!hub.groupsInitialized && hub.groupsLoading) {
-          return const AppLoading();
+          return _buildSectionLoading();
         }
 
         final joinedGroups = hub.joinedGroups;
@@ -1099,6 +1113,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                   child: InlineLoading.square(
                     key: const ValueKey<String>('group_paging_loading'),
                     color: KubusColorRoles.of(context).active,
+                    semanticLabel: l10n.commonLoading,
                   ),
                 ),
               ),

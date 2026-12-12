@@ -19,6 +19,7 @@ import '../profile_identity_summary.dart';
 import 'community_post_caption.dart';
 import 'community_post_token_chip.dart';
 import 'community_post_media_carousel.dart';
+import '../common/kubus_flat_tap.dart';
 import '../common/kubus_focus_ring.dart';
 import '../../models/pending_action_intent.dart';
 import '../../providers/pending_action_provider.dart';
@@ -470,13 +471,23 @@ class _OpenPostSurface extends StatelessWidget {
   const _OpenPostSurface({
     required this.child,
     required this.onTap,
+    this.flat = false,
   });
 
   final Widget child;
   final VoidCallback onTap;
 
+  /// The phone Feed's: a button a keyboard reaches, with the square ink.
+  final bool flat;
+
   @override
   Widget build(BuildContext context) {
+    if (flat) {
+      return KubusFlatTap.around(
+        onTap: onTap,
+        child: SizedBox(width: double.infinity, child: child),
+      );
+    }
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -587,6 +598,23 @@ IconData _getCategoryIcon(String category) {
     default:
       return Icons.article_outlined;
   }
+}
+
+/// What names a post's place: the place's own name, or its coordinates when it
+/// has none (a machine value, contract 4.2). Null when there is neither, so no
+/// caller draws a pin with nothing beside it.
+({String text, bool isCoordinates})? communityPostPlace(
+  CommunityLocation? location,
+) {
+  final name = (location?.name ?? '').trim();
+  if (name.isNotEmpty) return (text: name, isCoordinates: false);
+  final lat = location?.lat;
+  final lng = location?.lng;
+  if (lat == null || lng == null) return null;
+  return (
+    text: '${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)}',
+    isCoordinates: true,
+  );
 }
 
 /// The kind of a post (its backend category id) as a localised noun in

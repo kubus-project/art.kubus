@@ -9,6 +9,7 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
+import '../common/kubus_focus_ring.dart';
 import '../inline_loading.dart';
 import 'community_post_video_slide.dart';
 
@@ -319,6 +320,16 @@ class _CommunityPostMediaCarouselState
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    // On the flat Feed the focused picture is a button (see [_flatPage]).
+    if (widget.squareCorners &&
+        widget.onOpenMedia != null &&
+        node.hasPrimaryFocus &&
+        !communityMediaUrlIsVideo(widget.mediaUrls[_index]) &&
+        (event.logicalKey == LogicalKeyboardKey.enter ||
+            event.logicalKey == LogicalKeyboardKey.space)) {
+      widget.onOpenMedia!();
+      return KeyEventResult.handled;
+    }
     if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
       _goTo(_index - 1);
       return KeyEventResult.handled;
@@ -337,11 +348,30 @@ class _CommunityPostMediaCarouselState
     return _buildCarousel(context);
   }
 
+  /// A page of the flat Feed's stage: the keyboard focus the arrow keys need is
+  /// on the named picture ("Media 1 of 3"), not on an unnamed area around it,
+  /// and a picture that opens its post says it is a button.
+  Widget _flatPage(int index, String label, Widget slide) {
+    final current = index == _index;
+    return Semantics(
+      container: true,
+      label: label,
+      button: widget.onOpenMedia != null &&
+              !communityMediaUrlIsVideo(widget.mediaUrls[index])
+          ? true
+          : null,
+      focusable: true,
+      focused: current && _focusNode.hasPrimaryFocus,
+      onFocus: current ? _focusNode.requestFocus : null,
+      child: slide,
+    );
+  }
+
   Widget _buildCompact(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final extra = widget.mediaUrls.length - 1;
     final first = widget.mediaUrls.first;
-    return AspectRatio(
+    final preview = AspectRatio(
       aspectRatio: kCommunityMediaCompactAspect,
       child: ClipRRect(
         borderRadius: widget.squareCorners
@@ -366,16 +396,35 @@ class _CommunityPostMediaCarouselState
                   right: KubusSpacing.sm,
                   bottom: KubusSpacing.sm,
                   child: Semantics(
-                    label: l10n.communityMediaCarouselPosition(1, extra + 1),
-                    child: _CountTag(
-                      text: '+$extra',
-                      square: widget.squareCorners,
+                    label: widget.squareCorners
+                        ? null
+                        : l10n.communityMediaCarouselPosition(1, extra + 1),
+                    child: ExcludeSemantics(
+                      excluding: widget.squareCorners,
+                      child: _CountTag(
+                        text: '+$extra',
+                        square: widget.squareCorners,
+                      ),
                     ),
                   ),
                 ),
             ],
           ),
         ),
+      ),
+    );
+    if (!widget.squareCorners) return preview;
+    // The flat quote's preview: one named node, a button when it is a picture
+    // (a video keeps its own controls).
+    final label = l10n.communityMediaCarouselPosition(1, extra + 1);
+    if (communityMediaUrlIsVideo(first)) {
+      return Semantics(container: true, label: label, child: preview);
+    }
+    return MergeSemantics(
+      child: Semantics(
+        button: widget.onOpenMedia != null,
+        label: label,
+        child: preview,
       ),
     );
   }
@@ -439,7 +488,7 @@ class _CommunityPostMediaCarouselState
       );
     }
 
-    final stage = sizedStage(
+    Widget stage = sizedStage(
       ClipRRect(
         borderRadius: widget.squareCorners
             ? BorderRadius.zero
@@ -450,6 +499,9 @@ class _CommunityPostMediaCarouselState
             Focus(
               focusNode: _focusNode,
               onKeyEvent: _handleKey,
+              includeSemantics: !widget.squareCorners,
+              onFocusChange:
+                  widget.squareCorners ? (_) => setState(() {}) : null,
               child: ScrollConfiguration(
                 behavior: ScrollConfiguration.of(context).copyWith(
                   dragDevices: const <PointerDeviceKind>{
@@ -465,19 +517,20 @@ class _CommunityPostMediaCarouselState
                   onPageChanged: (index) => setState(() => _index = index),
                   itemBuilder: (context, index) {
                     final url = widget.mediaUrls[index];
-                    return Semantics(
-                      label: l10n.communityMediaCarouselPosition(
-                        index + 1,
-                        count,
-                      ),
-                      child: _buildSlide(
-                        index,
-                        url,
-                        fit: _fitFor(index),
-                        onTap: widget.onOpenMedia,
-                        isActive: index == _index,
-                      ),
+                    final label = l10n.communityMediaCarouselPosition(
+                      index + 1,
+                      count,
                     );
+                    final slide = _buildSlide(
+                      index,
+                      url,
+                      fit: _fitFor(index),
+                      onTap: widget.onOpenMedia,
+                      isActive: index == _index,
+                    );
+                    return widget.squareCorners
+                        ? _flatPage(index, label, slide)
+                        : Semantics(label: label, child: slide);
                   },
                 ),
               ),
@@ -487,9 +540,13 @@ class _CommunityPostMediaCarouselState
                 top: KubusSpacing.sm,
                 right: KubusSpacing.sm,
                 child: IgnorePointer(
-                  child: _CountTag(
-                    text: '${_index + 1} / $count',
-                    square: widget.squareCorners,
+                  // The page itself says "Media 1 of 3" on the flat Feed.
+                  child: ExcludeSemantics(
+                    excluding: widget.squareCorners,
+                    child: _CountTag(
+                      text: '${_index + 1} / $count',
+                      square: widget.squareCorners,
+                    ),
                   ),
                 ),
               ),
@@ -524,6 +581,9 @@ class _CommunityPostMediaCarouselState
       ),
     );
 
+    if (widget.squareCorners) {
+      stage = KubusFocusRing(borderRadius: BorderRadius.zero, child: stage);
+    }
     final stageWithHover = MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
