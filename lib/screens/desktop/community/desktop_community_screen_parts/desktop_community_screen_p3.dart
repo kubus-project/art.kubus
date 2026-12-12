@@ -430,7 +430,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
                 child: Text(
-                  error,
+                  l10n.commonActionFailedToast,
                   style: KubusTextStyles.sectionSubtitle.copyWith(
                     color: scheme.error,
                   ),

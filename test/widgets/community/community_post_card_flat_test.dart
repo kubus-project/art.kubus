@@ -958,8 +958,11 @@ void main() {
           location:
               const CommunityLocation(name: 'Cukrarna', lat: 46.05, lng: 14.5),
         );
+        // The wide test font needs a second line at phone width.
         await _pump(tester, post);
-        expect(contextOf(tester), startsWith('at Cukrarna \u00b7 '));
+        expect(contextOf(tester), 'at Cukrarna\n2h ago');
+        await _pump(tester, post, size: const Size(600, 844));
+        expect(contextOf(tester), 'at Cukrarna \u00b7 2h ago');
         // The place replaces the handle there; the author still opens the
         // profile (the header test covers the tap).
         expect(contextOf(tester), isNot(contains('@ana')));
@@ -967,8 +970,9 @@ void main() {
             findsOneWidget);
         // Slovene shows the name alone: a preposition would need the name's
         // case ("v Cukrarni", "na Metelkovi"), which the app cannot know.
-        await _pump(tester, post, locale: const Locale('sl'));
-        expect(contextOf(tester), startsWith('Cukrarna \u00b7 '));
+        await _pump(tester, post,
+            size: const Size(600, 844), locale: const Locale('sl'));
+        expect(contextOf(tester), 'Cukrarna \u00b7 pred 2 h');
         expect(
             find.bySemanticsLabel(RegExp(r'Kraj: Cukrarna, ')), findsOneWidget);
         semantics.dispose();

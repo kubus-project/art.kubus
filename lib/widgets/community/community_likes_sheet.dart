@@ -26,7 +26,8 @@ Future<void> showCommunityLikesSheet({
 }) {
   final theme = Theme.of(context);
   final l10n = AppLocalizations.of(context)!;
-  final future = loader();
+  // Start only once the sheet can subscribe to an immediate failure.
+  late final future = loader();
 
   return showModalBottomSheet<void>(
     context: context,
@@ -123,15 +124,6 @@ Future<void> showCommunityLikesSheet({
                                   style: KubusTypography.textTheme.bodyMedium
                                       ?.copyWith(
                                     color: theme.colorScheme.onSurface,
-                                  ),
-                                ),
-                                const SizedBox(height: KubusSpacing.sm),
-                                Text(
-                                  '${snapshot.error}',
-                                  textAlign: TextAlign.center,
-                                  style: KubusTextStyles.navMetaLabel.copyWith(
-                                    color: theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.7),
                                   ),
                                 ),
                               ],

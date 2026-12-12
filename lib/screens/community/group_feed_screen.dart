@@ -179,7 +179,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                         const SizedBox(width: KubusSpacing.md),
                         Expanded(
                           child: Text(
-                            error,
+                            l10n.userProfilePostsLoadFailedDescription,
                             style: KubusTypography.inter(
                               color: Theme.of(context)
                                   .colorScheme
@@ -1006,7 +1006,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     if (!mounted) return;
 
     final theme = Theme.of(context);
-    final future = loader();
+    late final future = loader();
 
     showModalBottomSheet(
       context: context,
@@ -1090,16 +1090,6 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                                 style: KubusTypography.inter(
                                   fontSize: 14,
                                   color: theme.colorScheme.onSurface,
-                                ),
-                              ),
-                              const SizedBox(height: KubusSpacing.sm),
-                              Text(
-                                '${snapshot.error}',
-                                textAlign: TextAlign.center,
-                                style: KubusTypography.inter(
-                                  fontSize: 13,
-                                  color: theme.colorScheme.onSurface
-                                      .withValues(alpha: 0.7),
                                 ),
                               ),
                             ],

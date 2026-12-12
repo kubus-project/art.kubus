@@ -416,10 +416,111 @@ void main() {
     await _close(tester);
   });
 
+  for (final locale in const [Locale('en'), Locale('sl')]) {
+    testWidgets('whole post and quote times at 320 px 1.8x $locale',
+        (tester) async {
+      final errors = await _pumpFeed(tester,
+          size: const Size(320, 2600),
+          locale: locale,
+          textScale: 1.8,
+          posts: [_posts().first, ..._repost()]);
+      final contexts = find.descendant(
+          of: find.byKey(const ValueKey<String>('flat_post_context')),
+          matching: find.byType(RichText));
+      final places = tester
+          .renderObjectList<RenderParagraph>(contexts)
+          .where((p) => p.text.toPlainText().contains('Cukrarna'))
+          .toList();
+      expect(places, hasLength(2));
+      expect(places.map((p) => p.didExceedMaxLines), [false, false]);
+      for (final paragraph in places) {
+        expect(paragraph.text.toPlainText(includeSemanticsLabels: false),
+            endsWith(locale.languageCode == 'sl' ? '\npred 2 h' : '\n2h ago'));
+      }
+      expect(errors, isEmpty);
+      await _close(tester);
+    });
+
+    testWidgets(
+        'a failed comments request shows the localised error in $locale',
+        (tester) async {
+      final errors = await _pumpFeed(tester,
+          size: const Size(320, 2000),
+          locale: locale,
+          textScale: 1.8,
+          posts: [_posts().first],
+          failComments: true);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.byIcon(Icons.comment_outlined).first);
+      await _land(tester);
+      expect(find.text(l10n.commonActionFailedToast), findsOneWidget);
+      expect(find.text(l10n.postDetailNoCommentsDescription), findsNothing);
+      expect(errors, isEmpty);
+      await _close(tester);
+    });
+  }
+
   // Screenshots for review, written only when asked for:
   // KUBUS_FEED_VISUAL_OUTPUT=<folder> flutter test <this file>
   final output = Platform.environment['KUBUS_FEED_VISUAL_OUTPUT'];
   group('screenshots', () {
+    for (final locale in const [Locale('en'), Locale('sl')]) {
+      for (final state in [
+        'times',
+        'comments',
+        'search',
+        'groups-error',
+        'groups-query'
+      ]) {
+        final name = 'large-$state-${locale.languageCode}-320-1.8x';
+        testWidgets(name, (tester) async {
+          tester.platformDispatcher.accessibilityFeaturesTestValue =
+              const FakeAccessibilityFeatures(disableAnimations: true);
+          addTearDown(
+              tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+          final pending = state == 'groups-query' ? Completer<void>() : null;
+          final errors = await _pumpFeed(tester,
+              size: Size(320, state == 'times' ? 2400 : 2000),
+              locale: locale,
+              textScale: 1.8,
+              posts: [_posts().first, if (state == 'times') ..._repost()],
+              holdGroupSearch: pending,
+              failGroups: state == 'groups-error',
+              failComments: state == 'comments');
+          final l10n = AppLocalizations.of(
+              tester.element(find.byType(CommunityScreen)))!;
+          if (state.startsWith('groups')) {
+            await tester.tap(find.text(l10n.communityGroupsTab));
+            await _land(tester);
+            if (pending != null) {
+              await tester.enterText(find.byType(TextField), 'mura');
+              await _land(tester);
+              expect(find.text('mura'), findsOneWidget);
+            } else {
+              expect(find.text(l10n.communityGroupsRefreshFailedToast),
+                  findsOneWidget);
+              expect(find.text(l10n.communityGroupsEmptyTitle), findsNothing);
+            }
+          } else if (state == 'comments') {
+            await tester.tap(find.byIcon(Icons.comment_outlined).first);
+            await _land(tester);
+            expect(find.text(l10n.commonActionFailedToast), findsOneWidget);
+          } else if (state == 'search') {
+            await tester.tap(find.byTooltip(l10n.commonSearch));
+            await _land(tester);
+            await tester.enterText(find.byType(TextField), 'mu');
+            await _land(tester);
+            expect(find.text('Mura Kos'), findsOneWidget);
+          }
+          await _write(output!, name, tester, errors);
+          pending?.complete();
+          await _land(tester);
+          expect(errors, isEmpty);
+          await _close(tester);
+        });
+      }
+    }
     for (final shot in <({
       String name,
       Size size,
@@ -829,6 +930,8 @@ Future<List<String>> _pumpFeed(
   CommunityArtDiscoveryProvider? discovery,
   Completer<void>? hold,
   bool failGroups = false,
+  bool failComments = false,
+  Completer<void>? holdGroupSearch,
   List<Map<String, dynamic>>? comments,
 }) async {
   BackendApiService().setHttpClient(MockClient((request) async {
@@ -848,6 +951,9 @@ Future<List<String>> _pumpFeed(
         headers: const {'content-type': 'application/json'},
       );
     }
+    if (failComments && request.url.path.endsWith('/comments')) {
+      return http.Response('{"success":false}', 500);
+    }
     if (comments != null &&
         request.method == 'GET' &&
         request.url.path.endsWith('/comments')) {
@@ -859,6 +965,9 @@ Future<List<String>> _pumpFeed(
     }
     if (request.method == 'GET' && request.url.path == '/api/groups') {
       if (failGroups) return http.Response('{"success":false}', 500);
+      if (request.url.queryParameters.containsValue('mura')) {
+        await holdGroupSearch?.future;
+      }
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': _groups()}),
         200,

@@ -503,8 +503,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     }
 
     if (_discoverError != null && _discoverPosts.isEmpty) {
-      return _buildErrorState(
-          themeProvider, _discoverError!, _loadDiscoverFeed);
+      return _buildErrorState(themeProvider,
+          l10n.userProfilePostsLoadFailedDescription, _loadDiscoverFeed);
     }
 
     if (posts.isEmpty) {
@@ -559,8 +559,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     }
 
     if (_followingError != null && _followingPosts.isEmpty) {
-      return _buildErrorState(
-          themeProvider, _followingError!, _loadFollowingFeed);
+      return _buildErrorState(themeProvider,
+          l10n.userProfilePostsLoadFailedDescription, _loadFollowingFeed);
     }
 
     if (posts.isEmpty) {
@@ -804,7 +804,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         }
 
         if (error != null && !hasGroups) {
-          return _buildErrorState(themeProvider, error, () async {
+          return _buildErrorState(
+              themeProvider, l10n.communityGroupsRefreshFailedToast, () async {
             await communityProvider.loadGroups(
               refresh: true,
               loadMore: false,

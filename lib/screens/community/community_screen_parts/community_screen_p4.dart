@@ -899,7 +899,8 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       title: title,
       loader: loader,
       formatTimeAgo: _getTimeAgo,
-      errorMessage: 'Failed to load likes',
+      errorMessage:
+          AppLocalizations.of(context)!.postDetailLoadLikesFailedMessage,
       unnamedUserLabel: 'Unnamed User',
       showDetailedError: true,
       allowFabricatedFallback: true,

@@ -246,8 +246,7 @@ class _FlatPostHeader extends StatelessWidget {
 
 /// Who wrote a post and where and when, as one 48 px button that opens their
 /// profile: the head of a Feed post and of a quoted one. The context stands
-/// under the name, never beside it, so large text shortens the context and not
-/// the name.
+/// under the name, with the time on its own line when space is tight.
 class _FlatPostAuthor extends StatelessWidget {
   const _FlatPostAuthor({required this.post, required this.onTap});
 
@@ -266,25 +265,20 @@ class _FlatPostAuthor extends StatelessWidget {
     final place = (post.location?.name ?? '').trim();
     final handle = (identity.handle ?? '').trim();
     final when = _timeAgo(context, post.timestamp, l10n);
-    final String contextLine;
-    String? contextSemantics;
-    if (place.isNotEmpty) {
-      contextLine = [
-        l10n?.communityPostContextPlace(place) ?? 'at $place',
-        when,
-      ].join(' \u00b7 ');
-      // Slovene shows the name alone (a preposition would need the name's
-      // case); the spoken form says what the name is in both languages.
-      contextSemantics = [
-        l10n?.communityPostContextPlaceLabel(place) ?? 'Place: $place',
-        when,
-      ].join(', ');
-    } else {
-      contextLine = [
-        if (handle.isNotEmpty) handle,
-        when,
-      ].join(' \u00b7 ');
-    }
+    final prefix = place.isEmpty
+        ? handle
+        : l10n?.communityPostContextPlace(place) ?? 'at $place';
+    final contextLine = prefix.isEmpty ? when : '$prefix \u00b7 $when';
+    final contextSemantics = place.isEmpty
+        ? contextLine
+        : [l10n?.communityPostContextPlaceLabel(place) ?? 'Place: $place', when]
+            .join(', ');
+    final contextStyle = KubusTypography.content(
+      fontSize: 15,
+      fontWeight: FontWeight.w400,
+      height: 1.25,
+      color: roles.foregroundMuted,
+    );
     return KubusFlatTap(
       onTap: onTap,
       child: ConstrainedBox(
@@ -317,18 +311,27 @@ class _FlatPostAuthor extends StatelessWidget {
                       color: roles.foreground,
                     ),
                   ),
-                  Text(
-                    contextLine,
-                    key: const ValueKey<String>('flat_post_context'),
-                    semanticsLabel: contextSemantics,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: KubusTypography.content(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w400,
-                      height: 1.25,
-                      color: roles.foregroundMuted,
-                    ),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final split = prefix.isNotEmpty &&
+                          TextPainter.computeWidth(
+                                text: TextSpan(
+                                    text: contextLine,
+                                    style: DefaultTextStyle.of(context)
+                                        .style
+                                        .merge(contextStyle)),
+                                textDirection: Directionality.of(context),
+                                textScaler: MediaQuery.textScalerOf(context),
+                                locale: Localizations.localeOf(context),
+                              ) >
+                              constraints.maxWidth;
+                      return Text(
+                        split ? '$prefix\n$when' : contextLine,
+                        key: const ValueKey<String>('flat_post_context'),
+                        semanticsLabel: contextSemantics,
+                        style: contextStyle,
+                      );
+                    },
                   ),
                 ],
               ),

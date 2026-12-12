@@ -701,6 +701,18 @@ void main() {
       return AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
     }
 
+    testWidgets(
+        'the likes sheet shows a localised failure without server details',
+        (tester) async {
+      final l10n = await openFeed(tester);
+      await tester.tap(inCard(find.text('3')));
+      await _letFeedLoad(tester);
+      await _settleTabs(tester);
+      expect(find.text(l10n.postDetailLoadLikesFailedMessage), findsOneWidget);
+      expect(find.textContaining('Exception'), findsNothing);
+      await _closeFeed(tester);
+    });
+
     testWidgets('like asks a guest to sign in', (tester) async {
       await openFeed(tester);
       await tester.tap(inCard(find.byIcon(Icons.favorite_border)));
@@ -1716,8 +1728,24 @@ void main() {
       expect(tester.getSize(retry).height, greaterThanOrEqualTo(48));
       expect(tester.getSize(retry).width, greaterThanOrEqualTo(48));
 
-      // No groups came back: the empty state under it is flat too.
+      expect(find.text(l10n.communityGroupsEmptyTitle), findsNothing);
+      backend
+        ..failGroups = false
+        ..groups = [];
+      await tester.tap(retry);
+      await _letFeedLoadUntil(
+          tester,
+          () =>
+              find.text(l10n.communityGroupsEmptyTitle).evaluate().isNotEmpty);
+      expect(banner, findsNothing);
       _expectFlatEmptyState(tester);
+
+      backend.failGroups = true;
+      final hub = tester
+          .element(find.byType(CommunityScreen))
+          .read<CommunityHubProvider>();
+      unawaited(hub.loadGroups(refresh: true, loadMore: false));
+      await _letFeedLoadUntil(tester, () => banner.evaluate().isNotEmpty);
 
       // The server is back with a short (last) page: Retry loads it and the
       // directory ends with its line at 15 px in the muted role.
@@ -1794,6 +1822,8 @@ void main() {
         final banner = find.byKey(const ValueKey<String>('group_error_banner'));
         await _letFeedLoadUntil(tester, () => banner.evaluate().isNotEmpty);
         await _settleTabs(tester);
+        expect(
+            find.text(l10n.communityGroupsRefreshFailedToast), findsOneWidget);
         final fill = tester.widget<Container>(banner).color!;
         var checked = 0;
         for (final element in find
@@ -1886,6 +1916,39 @@ void main() {
       expect(clear, findsOneWidget);
       _expectSquareInk(tester, clear);
       expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'group search keeps unfinished input through slow and reversed replies',
+        (tester) async {
+      final backend = _FakeBackend(const [])..groups = [];
+      await _pumpCommunity(tester,
+          size: const Size(390, 1500), backend: backend);
+      await _letFeedLoad(tester);
+      final context = tester.element(find.byType(CommunityScreen));
+      final hub = context.read<CommunityHubProvider>();
+      final l10n = AppLocalizations.of(context)!;
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await _letFeedLoadUntil(tester, () => hub.groupsInitialized);
+      await _settleTabs(tester);
+      final field = find.byType(TextField);
+      final first = backend.holdGroups = Completer<void>();
+      await tester.enterText(field, 'mu');
+      await tester.pump(const Duration(milliseconds: 400));
+      await _letFeedLoadUntil(tester, () => backend.waitingGroups);
+      final pending = tester.widget<TextField>(field).controller!.text;
+      expect(backend.waitingGroups, isTrue);
+      backend.holdGroups = null;
+      await tester.enterText(field, 'mural ');
+      await tester.pump(const Duration(milliseconds: 400));
+      await _letFeedLoadUntil(
+          tester, () => hub.currentGroupSearchQuery == 'mural');
+      first.complete();
+      await _letFeedLoad(tester);
+      expect(pending, 'mu');
+      expect(hub.currentGroupSearchQuery, 'mural');
+      expect(tester.widget<TextField>(field).controller!.text, 'mural ');
       await _closeFeed(tester);
     });
 
@@ -2086,7 +2149,8 @@ void main() {
       expectLine(l10n.postDetailNoCommentsDescription, row);
       comments.fail('The comments did not load.');
       await tester.pump();
-      expectLine('The comments did not load.', row);
+      expect(find.text('The comments did not load.'), findsNothing);
+      expectLine(l10n.commonActionFailedToast, row);
 
       comments.fail(null);
       backend.comments = <Map<String, dynamic>>[
@@ -2156,9 +2220,22 @@ void main() {
           isTrue,
           reason: 'the results are announced when they arrive');
 
+      final order = readingOrder(tester);
+      expectInOrder(order, [
+        l10n.commonSearch,
+        l10n.searchResultsSemanticLabel,
+        RegExp('^Mural by the river')
+      ]);
+      expect(
+          order.where(
+              (label) => label.startsWith('A mural on the riverside wall.')),
+          isEmpty);
       final stops = await tabOrder(tester, 2);
       expect(stops.first, l10n.communityClearSearchTooltip);
       expect(stops.last, startsWith('Mural by the river'));
+      await tester.tap(find.byTooltip(l10n.communityClearSearchTooltip));
+      await _settleTabs(tester);
+      expect(readingOrder(tester), contains('A mural on the riverside wall.'));
       semantics.dispose();
       await _closeFeed(tester);
     });
@@ -2659,6 +2736,8 @@ class _FakeBackend {
 
   /// While true, the groups route answers 500 (the Groups error banner).
   bool failGroups = false;
+  Completer<void>? holdGroups;
+  bool waitingGroups = false;
 
   Future<http.Response> handle(http.Request request) async {
     if (request.method != 'GET') {
@@ -2692,6 +2771,10 @@ class _FakeBackend {
       return http.Response('{"success":false}', 500);
     }
     if (groups != null && request.url.path == '/api/groups') {
+      if (holdGroups != null) {
+        waitingGroups = true;
+        await holdGroups!.future;
+      }
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': groups}),
         200,

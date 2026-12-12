@@ -1159,7 +1159,10 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
         _tagFeeds[key] = previous.copyWith(
           posts: _sortPosts(filtered, sortMode),
           isLoading: false,
-          error: filtered.isEmpty ? e.toString() : null,
+          error: filtered.isEmpty
+              ? AppLocalizations.of(context)!
+                  .userProfilePostsLoadFailedDescription
+              : null,
         );
       });
     }

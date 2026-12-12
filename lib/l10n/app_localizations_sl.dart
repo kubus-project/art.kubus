@@ -10920,9 +10920,8 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String communityComposerValidationRejected(String detail) {
-    return 'Strežnik objave ni sprejel: $detail. Osnutek je ohranjen.';
-  }
+  String get communityComposerValidationRejected =>
+      'Strežnik objave ni sprejel. Osnutek je ohranjen.';
 
   @override
   String communityComposerMediaCount(int count, int max) {

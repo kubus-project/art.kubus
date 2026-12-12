@@ -30,9 +30,8 @@ String communityComposerFailureMessage(
   if (unuploadedMediaCount != null && unuploadedMediaCount > 0) {
     return l10n.communityComposerMediaUploadFailed(unuploadedMediaCount);
   }
-  final rejection = communityValidationDetail(error);
-  if (rejection != null) {
-    return l10n.communityComposerValidationRejected(rejection);
+  if (communityValidationDetail(error) != null) {
+    return l10n.communityComposerValidationRejected;
   }
   return fallback ?? l10n.communityComposerCreatePostFailedToast;
 }

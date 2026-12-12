@@ -257,7 +257,10 @@ class _CommunityScreenState extends State<CommunityScreen>
       reducedMotion: WidgetsBinding
           .instance.platformDispatcher.accessibilityFeatures.disableAnimations,
     );
-    _groupSearchController = TextEditingController();
+    // Seed once. The last completed request does not own the active edit.
+    _groupSearchController = TextEditingController(
+      text: context.read<CommunityHubProvider>().currentGroupSearchQuery,
+    );
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.community,
@@ -547,15 +550,24 @@ class _CommunityScreenState extends State<CommunityScreen>
                               },
                               body: FocusTraversalOrder(
                                 order: const NumericFocusOrder(2),
-                                child: FocusTraversalGroup(
-                                  child: TabBarView(
-                                    controller: _tabController,
-                                    children: [
-                                      _buildDiscoverTab(),
-                                      _buildFeedTab(),
-                                      _buildGroupsTab(),
-                                      _buildArtTab(),
-                                    ],
+                                // The results live above the scroll view. Keep the
+                                // covered section out of reading order only.
+                                child: ExcludeSemantics(
+                                  excluding: _communitySearchController
+                                              .activeFieldLink !=
+                                          null &&
+                                      _communitySearchController
+                                          .state.isOverlayVisible,
+                                  child: FocusTraversalGroup(
+                                    child: TabBarView(
+                                      controller: _tabController,
+                                      children: [
+                                        _buildDiscoverTab(),
+                                        _buildFeedTab(),
+                                        _buildGroupsTab(),
+                                        _buildArtTab(),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),

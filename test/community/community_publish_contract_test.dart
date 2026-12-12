@@ -91,8 +91,7 @@ void main() {
   });
 
   group('rejected publish feedback', () {
-    test('names the server validation problem instead of a generic failure',
-        () {
+    test('rejected posts keep the draft notice without server details', () {
       final error = _rejected(
         '{"success":false,"error":"Validation failed","details":['
         '{"field":"content","message":"Content must be 1-1000 characters",'
@@ -102,13 +101,11 @@ void main() {
           'Content must be 1-1000 characters');
       expect(
         communityComposerFailureMessage(en, error),
-        'The server did not accept this post: Content must be 1-1000 '
-        'characters. Your draft is kept.',
+        'The server did not accept this post. Your draft is kept.',
       );
       expect(
         communityComposerFailureMessage(sl, error),
-        'Strežnik objave ni sprejel: Content must be 1-1000 characters. '
-        'Osnutek je ohranjen.',
+        'Strežnik objave ni sprejel. Osnutek je ohranjen.',
       );
     });
 

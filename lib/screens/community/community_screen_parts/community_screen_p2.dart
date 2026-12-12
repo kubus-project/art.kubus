@@ -72,16 +72,9 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     );
   }
 
-  Widget _buildGroupSearchField(CommunityHubProvider hub) {
+  Widget _buildGroupSearchField() {
     final l10n = AppLocalizations.of(context)!;
-    final query = hub.currentGroupSearchQuery;
-
-    if (_groupSearchController.text != query) {
-      _groupSearchController.value = TextEditingValue(
-        text: query,
-        selection: TextSelection.collapsed(offset: query.length),
-      );
-    }
+    final query = _groupSearchController.text;
 
     return KubusFlatFieldNode(
       controller: _groupSearchController,
@@ -743,7 +736,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                 // Its own node, read here and not as the post's name.
                 child: Semantics(
                   container: true,
-                  child: Text(error, style: lineStyle(roles.error)),
+                  child: Text(l10n.commonActionFailedToast,
+                      style: lineStyle(roles.error)),
                 ),
               )
             else if (comments.isEmpty)

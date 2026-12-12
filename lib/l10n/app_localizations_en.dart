@@ -10815,9 +10815,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String communityComposerValidationRejected(String detail) {
-    return 'The server did not accept this post: $detail. Your draft is kept.';
-  }
+  String get communityComposerValidationRejected =>
+      'The server did not accept this post. Your draft is kept.';
 
   @override
   String communityComposerMediaCount(int count, int max) {
