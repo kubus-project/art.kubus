@@ -311,6 +311,12 @@ class _CommunityPostMediaCarouselState
     if (index < 0 || index >= widget.mediaUrls.length) return;
     // Keep arrow-key navigation available after using an arrow control.
     _focusNode.requestFocus();
+    // A page controller is not shortened by the framework under reduced
+    // motion: the picture changes at once (contract 11).
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pages.jumpToPage(index);
+      return;
+    }
     _pages.animateToPage(
       index,
       duration: const Duration(milliseconds: 240),
@@ -791,20 +797,26 @@ class _ArrowButton extends StatelessWidget {
         opacity: visible ? 1 : 0,
         child: IgnorePointer(
           ignoring: !visible,
-          child: Material(
-            color: scheme.surface.withValues(alpha: 0.9),
-            shape:
-                square ? const RoundedRectangleBorder() : const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: IconButton(
-              tooltip: tooltip,
-              onPressed: onPressed,
-              style: square
-                  ? const ButtonStyle(
-                      shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
-                    )
-                  : null,
-              icon: Icon(icon, color: scheme.onSurface),
+          // Not shown, it is no stop for Tab either: the picture itself turns
+          // with the arrow keys.
+          child: ExcludeFocus(
+            excluding: !visible,
+            child: Material(
+              color: scheme.surface.withValues(alpha: 0.9),
+              shape: square
+                  ? const RoundedRectangleBorder()
+                  : const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: IconButton(
+                tooltip: tooltip,
+                onPressed: onPressed,
+                style: square
+                    ? const ButtonStyle(
+                        shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
+                      )
+                    : null,
+                icon: Icon(icon, color: scheme.onSurface),
+              ),
             ),
           ),
         ),

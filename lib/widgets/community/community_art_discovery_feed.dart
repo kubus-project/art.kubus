@@ -133,6 +133,9 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
                 ? KubusFlatLink(
                     onPressed: provider.loadMore,
                     label: l10n.communityArtDiscoveryLoadMore,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: KubusSpacing.md,
+                    ),
                   )
                 : KubusButton(
                     onPressed: provider.loadMore,
@@ -315,12 +318,8 @@ class _ReasonLabel extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
         child: Semantics(
           container: true,
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: _flatMetaStyle(context),
-          ),
+          // Whole at every text size: it is the only word on why this is here.
+          child: Text(text, style: _flatMetaStyle(context)),
         ),
       );
     }

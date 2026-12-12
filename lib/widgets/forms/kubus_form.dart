@@ -117,6 +117,10 @@ InputDecoration kubusFlatFieldDecoration(
     filled: false,
     isDense: true,
     hintText: hintText,
+    // The hint is the field's only label: at a large text size it wraps and
+    // the field grows, it is not cut. "Search community groups" takes three
+    // lines at 320 px and 1.8x text.
+    hintMaxLines: 3,
     hintStyle: KubusTypography.content(
       fontSize: 17,
       height: 1.35,

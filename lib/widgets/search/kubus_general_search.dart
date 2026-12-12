@@ -380,7 +380,12 @@ class KubusSearchResultsOverlay extends StatelessWidget {
                           if (trimmed.length < controller.config.minChars) {
                             return Padding(
                               padding: const EdgeInsets.all(KubusSpacing.md),
-                              child: Text(minCharsHint, style: quietStyle),
+                              // Its own node: loose, it names the whole
+                              // screen behind the panel.
+                              child: Semantics(
+                                container: true,
+                                child: Text(minCharsHint, style: quietStyle),
+                              ),
                             );
                           }
 
@@ -523,6 +528,9 @@ class KubusSearchResultsOverlay extends StatelessWidget {
                           return Semantics(
                             container: true,
                             label: l10n.searchResultsSemanticLabel,
+                            // Announced when it arrives, as the searching and
+                            // the no-match states above are.
+                            liveRegion: flat ? true : null,
                             explicitChildNodes: true,
                             child: Material(
                               type: MaterialType.transparency,

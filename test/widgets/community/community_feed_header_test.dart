@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/semantics_tree.dart';
+
 /// flutter_test measures an unloaded family with a square placeholder font
 /// (every glyph one em wide), so the real kubus squares are loaded to measure
 /// the title as it is drawn on a device.
@@ -54,7 +56,11 @@ Future<List<int>> _pump(
       ),
       home: Scaffold(
         body: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 21),
+          // The screen's 21 px gutter, less the room the actions reach into.
+          padding: const EdgeInsets.only(
+            left: 21,
+            right: 21 - CommunityFeedHeader.actionReach,
+          ),
           child: Builder(builder: (context) {
             final l10n = AppLocalizations.of(context)!;
             return CommunityFeedHeader(
@@ -327,32 +333,66 @@ void main() {
   });
 
   group('reading and focus order is the same in both layouts', () {
-    // Two columns at 390 px; stacked at 320 px with 1.8x text.
-    for (final layout in <({String name, double width, double scale})>[
-      (name: 'two columns', width: 390, scale: 1),
-      (name: 'stacked', width: 320, scale: 1.8),
+    // Two columns at 390 px and, in Slovene, at 320 px; stacked at 320 px with
+    // 1.8x text.
+    for (final layout
+        in <({String name, double width, double scale, Locale locale})>[
+      (
+        name: 'two columns, en at 390 px',
+        width: 390,
+        scale: 1,
+        locale: const Locale('en'),
+      ),
+      (
+        name: 'two columns, sl at 320 px',
+        width: 320,
+        scale: 1,
+        locale: const Locale('sl'),
+      ),
+      (
+        name: 'stacked, en at 320 px',
+        width: 320,
+        scale: 1.8,
+        locale: const Locale('en'),
+      ),
     ]) {
       testWidgets(layout.name, (tester) async {
-        await _pump(tester, width: layout.width, textScale: layout.scale);
-        final order = tester.allElements.toList();
-        int indexOf(Finder finder) => order.indexOf(finder.evaluate().first);
-        final actions = indexOf(find.byType(CommunityFeedActionButton));
-        final title = indexOf(find.byType(KubusSquareTitle));
-        final composer = indexOf(find.text('Share what you found'));
-        final sections = indexOf(find.text('For you'));
-        // Actions, then the title, the composer line and the sections.
-        expect(actions, lessThan(title));
-        expect(title, lessThan(composer));
-        expect(composer, lessThan(sections));
+        final semantics = tester.ensureSemantics();
+        await _pump(
+          tester,
+          width: layout.width,
+          textScale: layout.scale,
+          locale: layout.locale,
+        );
+        final l10n = AppLocalizations.of(
+            tester.element(find.byType(CommunityFeedHeader)))!;
+        const actions = ['action a', 'action b', 'action c', 'action d'];
+        final rest = [
+          l10n.communityFeedComposerEntry,
+          l10n.communityForYouTab,
+          l10n.communityFollowingTab,
+          l10n.communityGroupsTab,
+          l10n.communityArtTab,
+        ];
+        // What is said, in order: the actions, the title, the composer line,
+        // then the four sections with nothing between them.
+        final said = readingOrder(tester);
+        expect(said, hasLength(10));
+        expect(said[4], startsWith(l10n.commonFeed));
+        expect([...said]..removeAt(4), <String>[...actions, ...rest]);
+        // Tab stops at the same controls in the same order.
+        expect(await tabOrder(tester, 9), <String>[...actions, ...rest]);
         // The two layouts really differ: beside the composer, or below it.
-        final composerRect = tester.getRect(find.text('Share what you found'));
-        final sectionRect = tester.getRect(find.text('For you'));
-        if (layout.name == 'two columns') {
+        final composerRect =
+            tester.getRect(find.text(l10n.communityFeedComposerEntry));
+        final sectionRect = tester.getRect(find.text(l10n.communityForYouTab));
+        if (layout.name.startsWith('two columns')) {
           expect(sectionRect.left, greaterThanOrEqualTo(composerRect.right));
         } else {
           expect(sectionRect.top, greaterThanOrEqualTo(composerRect.bottom));
         }
         expect(tester.takeException(), isNull);
+        semantics.dispose();
       });
     }
   });

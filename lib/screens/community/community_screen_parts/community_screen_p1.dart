@@ -613,11 +613,17 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     // Scroll to top for visibility
     try {
       if (_feedScrollController.hasClients) {
-        _feedScrollController.animateTo(
-          0.0,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
+        // A scroll animation is not shortened by the framework under reduced
+        // motion: the list is at its top at once (contract 11).
+        if (MediaQuery.disableAnimationsOf(context)) {
+          _feedScrollController.jumpTo(0);
+        } else {
+          _feedScrollController.animateTo(
+            0.0,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOut,
+          );
+        }
       }
     } catch (_) {}
   }
@@ -675,7 +681,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       padding: EdgeInsets.fromLTRB(
         _feedHorizontalInset,
         KubusSpacing.sm,
-        _feedHorizontalInset,
+        _feedHorizontalInset - CommunityFeedHeader.actionReach,
         // Contract 7.6: content starts 34 px under the lowest corner element.
         // Every section's list starts KubusSpacing.lg (24) down, so the head
         // keeps the other 10.
@@ -798,7 +804,8 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       trailingBuilder: (context, query) {
         if (query.trim().isEmpty) return const SizedBox.shrink();
         return IconButton(
-          tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+          // The same name as the group search's own control.
+          tooltip: l10n.communityClearSearchTooltip,
           style: _squareIconButtonStyle,
           icon: Icon(
             Icons.close,
@@ -999,40 +1006,57 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
 
     return RefreshIndicator(
       onRefresh: onRefresh,
-      child: Stack(
-        children: [
-          ListView.builder(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              horizontalInset,
-              KubusSpacing.lg,
-              horizontalInset,
-              KubusSpacing.lg + KubusLayout.mainBottomNavBarHeight,
-            ),
-            itemCount: filteredPosts.length + 1,
-            itemBuilder: (context, index) {
-              // One contextual contribution entry for this timeline.
-              if (index == 0) {
-                return _buildContributionCard();
-              }
-              final postIndex = index - 1;
-              return _buildPostCardForPost(filteredPosts[postIndex]);
-            },
-          ),
-          if (showBufferedBanner && _bufferedIncomingPosts.isNotEmpty)
-            Positioned(
-              top: 8,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: CommunityNewPostsBanner(
-                  label: AppLocalizations.of(context)!
-                      .communityNewPostsBanner(_bufferedIncomingPosts.length),
-                  onTap: _prependBufferedPosts,
+      // The banner stands over the top of the list and is read before it; by
+      // position it would come after the last post.
+      child: KubusReadingOrder(
+        child: Stack(
+          children: [
+            KubusReadingOrderPart(
+              order: 1,
+              child: ListView.builder(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  // The posts' action row starts left of their column.
+                  horizontalInset - CommunityPostCard.flatActionReach,
+                  KubusSpacing.lg,
+                  horizontalInset,
+                  KubusSpacing.lg + KubusLayout.mainBottomNavBarHeight,
                 ),
+                itemCount: filteredPosts.length + 1,
+                itemBuilder: (context, index) {
+                  // One contextual contribution entry for this timeline.
+                  if (index == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.only(
+                        left: CommunityPostCard.flatActionReach,
+                      ),
+                      child: _buildContributionCard(),
+                    );
+                  }
+                  final postIndex = index - 1;
+                  return _buildPostCardForPost(filteredPosts[postIndex]);
+                },
               ),
             ),
-        ],
+            if (showBufferedBanner && _bufferedIncomingPosts.isNotEmpty)
+              Positioned(
+                top: 8,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: KubusReadingOrderPart(
+                    order: 0,
+                    child: CommunityNewPostsBanner(
+                      label: AppLocalizations.of(context)!
+                          .communityNewPostsBanner(
+                              _bufferedIncomingPosts.length),
+                      onTap: _prependBufferedPosts,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

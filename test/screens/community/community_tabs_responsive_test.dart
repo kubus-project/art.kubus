@@ -14,6 +14,7 @@ import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
+import 'package:art_kubus/providers/community_comments_provider.dart';
 import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
@@ -56,6 +57,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/account_session_fixture.dart';
+import '../../support/drawn_text.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/semantics_tree.dart';
 
@@ -328,10 +330,12 @@ void main() {
         await tester.dragFrom(margin, const Offset(0, -300));
         await tester.pump(const Duration(milliseconds: 300));
         expect(tester.getTopLeft(first).dy, lessThan(before - 200));
-        // The head is inset by the same margin as the posts.
+        // The head is inset by the same margin as the posts; its actions'
+        // targets reach past the column so that their icons end on it.
         final head = tester.getRect(find.byType(CommunityFeedHeader));
         expect(head.left, closeTo(83 + 21, 0.5));
-        expect(head.right, closeTo(768 - 83 - 21, 0.5));
+        expect(head.right - CommunityFeedHeader.actionReach,
+            closeTo(768 - 83 - 21, 0.5));
         expect(errors, isEmpty);
         await _closeFeed(tester);
       });
@@ -470,8 +474,9 @@ void main() {
       expect(selected(), 2);
       expect(hub.groupsInitialized || hub.groupsLoading, isTrue,
           reason: 'swiping to Groups asked the hub for its groups');
-      // And a swipe back reaches Following again.
-      await tester.drag(find.byType(TabBarView), const Offset(250, 0));
+      // And a swipe back reaches Following again. It starts under the search
+      // field, which takes a drag of its own for the text.
+      await tester.dragFrom(const Offset(195, 620), const Offset(250, 0));
       await _settleTabs(tester);
       expect(selected(), 1);
       expect(errors, isEmpty);
@@ -859,6 +864,21 @@ void main() {
         // The + still offers the section's options.
         await tester.tap(find.byTooltip(l10n.communityFabNewPost));
         await _settleTabs(tester);
+        // They are controls: 15 at 600 in the ink (contract 4.2).
+        for (final label in section == l10n.communityGroupsTab
+            ? [l10n.communityFabCreateGroup, l10n.communityFabGroupPost]
+            : [l10n.communityFabArtDrop, l10n.communityFabPostReview]) {
+          final drawn = tester
+              .renderObject<RenderParagraph>(find.descendant(
+                  of: find.text(label), matching: find.byType(RichText)))
+              .text
+              .style!;
+          expect(drawn.fontFamily, KubusTypography.contentFamily);
+          expect(drawn.fontSize, 15, reason: label);
+          expect(drawn.fontWeight, FontWeight.w600, reason: label);
+          expect(drawn.color,
+              KubusColorRoles.of(tester.element(find.text(label))).foreground);
+        }
         expect(
           find.byWidgetPredicate((w) =>
               w.key is ValueKey<String> &&
@@ -1362,8 +1382,8 @@ void main() {
 
       // The clear control beside the field is square, in the muted role.
       final clear = find.ancestor(
-        of: find.byTooltip(
-            MaterialLocalizations.of(tester.element(bar)).deleteButtonTooltip),
+        // Named as the group search's own.
+        of: find.byTooltip(l10n.communityClearSearchTooltip),
         matching: find.byType(IconButton),
       );
       expect(clear, findsOneWidget);
@@ -1872,9 +1892,10 @@ void main() {
     testWidgets('an Art post draws a place and its words only when it has them',
         (tester) async {
       final now = DateTime.now();
-      CommunityPost post(
-              String id, CommunityLocation? location, String words) =>
+      CommunityPost post(String id, CommunityLocation? location, String words,
+              {double? distanceKm}) =>
           CommunityPost(
+            distanceKm: distanceKm,
             id: id,
             authorIdentityData: ProfileIdentityData.fromCompactAuthor({
               'displayName': 'Ana Umetnica',
@@ -1887,6 +1908,8 @@ void main() {
           );
       final discovery = await _discoveryOf([
         post('coords', const CommunityLocation(lat: 46.05, lng: 14.51), 'One.'),
+        post('far', const CommunityLocation(lat: 46.05, lng: 14.51), 'Far.',
+            distanceKm: 1.2),
         post('half', const CommunityLocation(lat: 46.05), 'Two.'),
         post('blank', const CommunityLocation(name: ' '), '  '),
       ]);
@@ -1907,8 +1930,17 @@ void main() {
       // A position without a name reads as its coordinates, a machine value.
       final coordinates = inPost('coords', find.text('46.0500, 14.5100'));
       expect(coordinates, findsOneWidget);
-      expect(tester.widget<Text>(coordinates).style!.fontFamily,
-          KubusTypography.structuralFamily);
+      expect(drawnFamilies(tester, coordinates),
+          {'46.0500, 14.5100': KubusTypography.structuralFamily});
+      // The words after them are content type (contract 4.2).
+      expect(
+          drawnFamilies(tester,
+              inPost('far', find.textContaining('46.0500, 14.5100 \u00b7'))),
+          {
+            '46.0500, 14.5100': KubusTypography.structuralFamily,
+            ' \u00b7 ${l10n.commonDistanceKmAway('1.2')}':
+                KubusTypography.contentFamily,
+          });
       expect(inPost('coords', find.byIcon(Icons.place)), findsOneWidget);
       // Half a position or a blank name is no place: no lone pin.
       expect(inPost('half', find.text('Two.')), findsOneWidget);
@@ -2004,8 +2036,194 @@ void main() {
               .isHeader,
           isTrue);
       expectSpokenButton(tester, RegExp(r'^Maja Novak\n@maja$'));
+      // The author, then when it was, then Share, which stands beside both.
+      expectInOrder(readingOrder(tester), <Pattern>[
+        RegExp(r'^Maja Novak\n@maja$'),
+        RegExp(r'^1h ago'),
+        l10n.commonShare,
+        'A drop by the river.',
+      ]);
       expectNoUnnamedControl(tester);
       semantics.dispose();
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'what the open comments say is read in its place, not as the name of '
+        'the post', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final comments = _Comments();
+      final backend = _FakeBackend([_photoPost()])
+        ..comments = <Map<String, dynamic>>[];
+      await _pumpCommunity(
+        tester,
+        size: const Size(390, 1800),
+        backend: backend,
+        comments: comments,
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(inCard(find.byIcon(Icons.comment_outlined)));
+      await _letFeedLoad(tester);
+
+      void expectLine(String line, List<Pattern> before) {
+        expect(spokenNode(tester, line).rect.height,
+            closeTo(tester.getSize(find.text(line)).height, 1),
+            reason: '"$line" is a node of its own line');
+        expectInOrder(readingOrder(tester), <Pattern>[
+          RegExp('^Ana Umetnica'),
+          ...before,
+          line,
+          l10n.postDetailWriteCommentHint,
+        ]);
+      }
+
+      final row = <Pattern>[
+        RegExp('^${l10n.communityPostActionLike}'),
+        RegExp('^${l10n.commonSave}'),
+      ];
+      expectLine(l10n.postDetailNoCommentsDescription, row);
+      comments.fail('The comments did not load.');
+      await tester.pump();
+      expectLine('The comments did not load.', row);
+
+      comments.fail(null);
+      backend.comments = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'c1',
+          'authorId': 'user-9',
+          'authorName': 'Bor Slikar',
+          'content': 'Lovely.',
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+        },
+      ];
+      unawaited(comments.loadComments('post-1', force: true));
+      await _letFeedLoad(tester);
+      await tester.tap(find.text(l10n.commonReply));
+      await _settleTabs(tester);
+      expectLine(l10n.communityReplyingToCommentLabel, [...row, 'Lovely.']);
+      semantics.dispose();
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'the Feed search is one named field, and Tab goes from it to the '
+        'results before the post they cover', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final backend = _FakeBackend([_photoPost()])
+        ..suggestions = <Map<String, dynamic>>[
+          <String, dynamic>{
+            'type': 'artwork',
+            'label': 'Mural by the river',
+            'id': 'art-mural',
+            'detail': 'Ana Umetnica',
+          },
+        ];
+      final l10n = await openFeed(tester, backend: backend);
+      await tester.tap(find.byTooltip(l10n.commonSearch));
+      await _settleTabs(tester);
+      List<SemanticsData> fields() => [
+            for (final node in spokenNodes(tester))
+              if (node.flagsCollection.isTextField) node,
+          ];
+      expect(fields(), hasLength(1), reason: 'not a field inside a field');
+      expect(fields().single.label, l10n.commonSearchHint);
+
+      // One letter: the hint is its own line, not the name of the screen.
+      await tester.enterText(find.byType(TextField), 'm');
+      await _settleTabs(tester);
+      final hint = l10n.desktopCommunitySearchMinCharsHint;
+      expect(spokenNode(tester, hint).rect.height,
+          closeTo(tester.getSize(find.text(hint)).height, 1));
+
+      await tester.enterText(find.byType(TextField), 'mu');
+      await _letFeedLoadUntil(
+          tester, () => find.text('Mural by the river').evaluate().isNotEmpty);
+      await _settleTabs(tester);
+      expect(fields(), hasLength(1));
+      final field = fields().single;
+      expect(field.label, l10n.commonSearch,
+          reason: 'typed text does not take the name away');
+      expect(field.value, 'mu');
+      expect(field.hasAction(SemanticsAction.tap), isTrue);
+      expect(field.flagsCollection.isFocused, Tristate.isTrue);
+      expectNoUnnamedControl(tester);
+      expect(
+          spokenNode(tester, l10n.searchResultsSemanticLabel)
+              .flagsCollection
+              .isLiveRegion,
+          isTrue,
+          reason: 'the results are announced when they arrive');
+
+      final stops = await tabOrder(tester, 2);
+      expect(stops.first, l10n.communityClearSearchTooltip);
+      expect(stops.last, startsWith('Mural by the river'));
+      semantics.dispose();
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'with reduced motion a section is there at once, and the setting can '
+        'change while the Feed is open', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final reduced = ValueNotifier<bool>(true);
+      addTearDown(reduced.dispose);
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: _FakeBackend([_photoPost()]),
+        wrap: (feed) => ValueListenableBuilder<bool>(
+          valueListenable: reduced,
+          child: feed,
+          builder: (context, off, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: off),
+            child: child!,
+          ),
+        ),
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      double page() => tester
+          .widget<PageView>(find
+              .descendant(
+                  of: find.byType(TabBarView), matching: find.byType(PageView))
+              .first)
+          .controller!
+          .page!;
+      expect(page(), 0);
+      // A neighbour, then a section further away, then back over two.
+      for (final (label, index) in <(String, double)>[
+        (l10n.communityFollowingTab, 1),
+        (l10n.communityArtTab, 3),
+        (l10n.communityForYouTab, 0),
+      ]) {
+        await tester.tap(find.text(label));
+        await tester.pump();
+        expect(page(), index, reason: '$label after one frame');
+      }
+
+      // Motion back on: the same section, the same loading, and it slides.
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await tester.pump();
+      tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+      reduced.value = false;
+      await tester.pump();
+      expect(page(), 2, reason: 'Groups stays the open section');
+      await tester.tap(find.text(l10n.communityFollowingTab));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(page(), allOf(greaterThan(1), lessThan(2)));
+      await _settleTabs(tester);
+      expect(page(), 1);
+      await _letFeedLoad(tester);
+      expect(find.byType(CommunityPostCard), findsOneWidget,
+          reason: 'the section still loads when it is chosen');
+      expect(errors, isEmpty);
       await _closeFeed(tester);
     });
 
@@ -2615,6 +2833,7 @@ Future<List<String>> _pumpCommunity(
   _FakeBackend? backend,
   CommunityArtDiscoveryProvider? discovery,
   CommunityHubProvider? hub,
+  CommunityCommentsProvider? comments,
   NotificationProvider? notifications,
   UserProfile? signedIn,
   CollabProvider? collab,
@@ -2648,6 +2867,9 @@ Future<List<String>> _pumpCommunity(
           create: (_) => discovery ?? CommunityArtDiscoveryProvider()),
       if (hub != null)
         ChangeNotifierProvider<CommunityHubProvider>.value(value: hub),
+      if (comments != null)
+        ChangeNotifierProvider<CommunityCommentsProvider>.value(
+            value: comments),
       if (notifications != null)
         ChangeNotifierProvider<NotificationProvider>.value(
             value: notifications),
@@ -2791,6 +3013,19 @@ Future<CommunityArtDiscoveryProvider> _discoveryOf(
     now: DateTime.now,
   ));
   return discovery;
+}
+
+/// Comments that can fail to load, with what they say then.
+class _Comments extends CommunityCommentsProvider {
+  String? _failure;
+
+  void fail(String? failure) {
+    _failure = failure;
+    notifyListeners();
+  }
+
+  @override
+  String? errorForPost(String postId) => _failure;
 }
 
 /// A hub whose first page of groups has not answered yet.

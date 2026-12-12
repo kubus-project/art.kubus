@@ -93,6 +93,12 @@ class CommunityPostCard extends StatelessWidget {
   /// The phone Feed's flat post (no card, full-width media, counts beside the
   /// action icons). Other surfaces keep the card.
   final bool flatFeed;
+
+  /// How far the flat post's action row starts left of its column: each icon
+  /// stands this far into its 48 px target. The caller gives the flat post this
+  /// much more room on the left, so the column itself stays on the gutter.
+  static const double flatActionReach = 20;
+
   final Widget? inlineComments;
 
   /// The name the caller's screen gives the feed a post is pinned to, by the
@@ -616,6 +622,28 @@ IconData _getCategoryIcon(String category) {
     isCoordinates: true,
   );
 }
+
+/// A place or a linked work with what stands after it (a distance, an artist):
+/// "Cukrarna \u00b7 1.2 km". Only coordinates are a machine value (contract
+/// 4.2); the words after them stay content type.
+TextSpan communityPostLineSpan(
+  String text, {
+  required TextStyle style,
+  bool isCoordinates = false,
+  String? suffix,
+}) =>
+    TextSpan(
+      style: style,
+      children: [
+        TextSpan(
+          text: text,
+          style: isCoordinates
+              ? KubusTypography.structural(fontWeight: FontWeight.w400)
+              : null,
+        ),
+        if (suffix != null) TextSpan(text: ' \u00b7 $suffix'),
+      ],
+    );
 
 /// The kind of a post (its backend category id) as a localised noun in
 /// sentence case: "Art review" / "Ocena umetnine". A plain post and an id the
