@@ -126,7 +126,8 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                   ),
                 ),
                 const SizedBox(height: KubusSpacing.xxs),
-                if (walletProvider.hasWalletIdentity) ...[
+                if (AppConfig.allowsDestination('wallet') &&
+                    walletProvider.hasWalletIdentity) ...[
                   Text(
                     web3Provider.formatAddress(
                       walletProvider.currentWalletAddress ?? '',
@@ -150,7 +151,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                         color: roles.warning,
                       ),
                     ),
-                ] else
+                ] else if (AppConfig.allowsDestination('wallet'))
                   Text(
                     l10n.settingsNoWalletConnected,
                     style: textTheme.bodySmall?.copyWith(
@@ -465,7 +466,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
             spacing: KubusSpacing.md,
             runSpacing: KubusSpacing.md,
             children: ThemeProvider.availableAccentColors.map((color) {
-              final isSelected = themeProvider.accentColor == color;
+              final isSelected = themeProvider.selectedAccentChoice == color;
               return GestureDetector(
                 onTap: () => themeProvider.setAccentColor(color),
                 child: Container(

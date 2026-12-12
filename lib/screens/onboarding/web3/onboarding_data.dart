@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_accent_gradients.dart';
 import 'web3_onboarding.dart';
@@ -84,7 +85,9 @@ class ArtistStudioOnboardingData {
         ),
         OnboardingPage(
           title: l10n.web3ArtistStudioP2Title,
-          description: l10n.web3ArtistStudioP2Description,
+          description: AppConfig.allowsDestination('editions')
+              ? l10n.web3ArtistStudioP2Description
+              : l10n.storeStudioGallery,
           icon: Icons.photo_library,
           gradientColors: _g(KubusAccentGradients.emerald),
           features: [
@@ -264,7 +267,8 @@ class MarketplaceOnboardingData {
 class Web3FeaturesOnboardingData {
   static const String featureKey = 'Web3 Features';
 
-  static String featureTitle(AppLocalizations l10n) => l10n.web3FeatureWeb3Title;
+  static String featureTitle(AppLocalizations l10n) =>
+      l10n.web3FeatureWeb3Title;
 
   static List<OnboardingPage> pages(AppLocalizations l10n) => [
         OnboardingPage(

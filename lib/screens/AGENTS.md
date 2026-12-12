@@ -17,7 +17,9 @@ Ordinary pull requests target `dev`.
 Only release and emergency hotfix pull requests target `master`.
 
 ## Theme + tokens
-- Use `Theme.of(context).colorScheme` and `ThemeProvider.accentColor`.
+- Use family colors and theme roles. Selection always uses family blue.
+- Build family screens on `KubusPage` with `KubusSquareTitle` and `KubusIcon`.
+  Leave the island clearance to the frame or use `KubusIslandMetrics`.
 - Use tokens from `lib/utils/design_tokens.dart` (`KubusSpacing`, `KubusRadius`, `KubusLayout`, `KubusTypography`).
 - Use semantic roles from `lib/utils/kubus_color_roles.dart` and `AppColorUtils` for markers/feature accents.
 - New UI follows the family design: brand names in lower case, the word `kubus` always bold italic, and no eyebrow labels, pills, mono captions, gradients or glass (existing map glass is reused, not extended). Reduced motion must look right: inspect that mode first.

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
+import '../../widgets/navigation/kubus_place.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
-import '../../widgets/glass_components.dart';
 import '../../widgets/common/kubus_screen_header.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../services/share/share_deep_link_parser.dart';
@@ -93,6 +93,7 @@ class DesktopShellScope extends InheritedWidget {
   final void Function(Widget screen) pushScreen;
   final VoidCallback popScreen;
   final void Function(String route) navigateToRoute;
+  final ValueChanged<KubusPlace>? openPlace;
   final VoidCallback openNotifications;
   final void Function(DesktopFunctionsPanel panel, {Widget? content})
       openFunctionsPanel;
@@ -107,6 +108,7 @@ class DesktopShellScope extends InheritedWidget {
     required this.pushScreen,
     required this.popScreen,
     required this.navigateToRoute,
+    this.openPlace,
     required this.openNotifications,
     required this.openFunctionsPanel,
     required this.setFunctionsPanelContent,
@@ -200,15 +202,9 @@ class DesktopSubScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final shellScope = DesktopShellScope.of(context);
     final isCanonicalPublicEntry = shellScope?.isCanonicalPublicEntry ?? false;
     final roles = KubusColorRoles.of(context);
-    final headerStyle = KubusGlassStyle.resolve(
-      context,
-      surfaceType: KubusGlassSurfaceType.header,
-      tintBase: scheme.surface,
-    );
 
     Widget buildHeader() => KubusScreenHeaderBar(
           title: isCanonicalPublicEntry ? 'art.kubus' : title,
@@ -248,31 +244,15 @@ class DesktopSubScreen extends StatelessWidget {
         SizedBox(
           height: KubusHeaderMetrics.actionHitArea +
               (KubusHeaderMetrics.appBarVerticalPadding * 2),
-          child: isCanonicalPublicEntry
-              ? Container(
-                  decoration: BoxDecoration(
-                    color: roles.surface,
-                    border: Border(
-                      bottom: BorderSide(color: roles.rule),
-                    ),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: KubusHeaderMetrics.appBarHorizontalPadding,
-                  ),
-                  child: buildHeader(),
-                )
-              : LiquidGlassPanel(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: KubusHeaderMetrics.appBarHorizontalPadding,
-                  ),
-                  margin: EdgeInsets.zero,
-                  borderRadius: BorderRadius.zero,
-                  blurSigma: headerStyle.blurSigma,
-                  fallbackMinOpacity: headerStyle.fallbackMinOpacity,
-                  showBorder: false,
-                  backgroundColor: headerStyle.tintColor,
-                  child: buildHeader(),
-                ),
+          child: ColoredBox(
+            color: roles.ground,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: KubusHeaderMetrics.appBarHorizontalPadding,
+              ),
+              child: buildHeader(),
+            ),
+          ),
         ),
         // Content
         Expanded(child: child),

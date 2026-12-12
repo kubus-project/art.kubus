@@ -1,3 +1,4 @@
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/preferred_auth_method.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
@@ -65,7 +66,7 @@ void main() {
     await tester.pump();
 
     final state = tester.state(find.byType(AuthMethodsPanel)) as dynamic;
-    expect(state.debugShowInlineWalletFlow, isTrue);
+    expect(state.debugShowInlineWalletFlow, AppConfig.enableWeb3);
   });
 
   testWidgets(
@@ -126,7 +127,8 @@ void main() {
     final state = tester.state(find.byType(AuthMethodsPanel)) as dynamic;
     expect(state.debugShowPreferredGoogleContinuation, isFalse);
     expect(find.text('Continue with email'), findsOneWidget);
-    expect(find.byIcon(Icons.account_balance_wallet_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.account_balance_wallet_outlined),
+        AppConfig.enableWeb3 ? findsOneWidget : findsNothing);
   });
 
   testWidgets(

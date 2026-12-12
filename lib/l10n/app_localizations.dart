@@ -2247,6 +2247,36 @@ abstract class AppLocalizations {
   /// **'Explore art and community without a wallet'**
   String get authHighlightControl;
 
+  /// No description provided for @authStoreMethods.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with email or Google'**
+  String get authStoreMethods;
+
+  /// No description provided for @authStoreDiscovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover local art, artists and institutions.'**
+  String get authStoreDiscovery;
+
+  /// No description provided for @authStoreCommunity.
+  ///
+  /// In en, this message translates to:
+  /// **'Take part in the community'**
+  String get authStoreCommunity;
+
+  /// No description provided for @settingsStoreSecurityNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Critical account security emails are always enabled.'**
+  String get settingsStoreSecurityNote;
+
+  /// No description provided for @settingsStoreEssentialNote.
+  ///
+  /// In en, this message translates to:
+  /// **'These emails protect your account and confirm your actions. You cannot turn them off.'**
+  String get settingsStoreEssentialNote;
+
   /// No description provided for @authHighlightOnboardingOptions.
   ///
   /// In en, this message translates to:
@@ -33069,6 +33099,24 @@ abstract class AppLocalizations {
   /// **'Editors review every artist before they can publish original work. You do not need a wallet to apply.'**
   String get verificationArtistCardSubtitle;
 
+  /// No description provided for @storeArtistReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Editors review every artist before they can publish original work.'**
+  String get storeArtistReview;
+
+  /// No description provided for @storeArtistApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Send your portfolio, medium and a short statement.'**
+  String get storeArtistApply;
+
+  /// No description provided for @storeStudioGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload, organise and describe your artworks.'**
+  String get storeStudioGallery;
+
   /// No description provided for @verificationStatusNotApplied.
   ///
   /// In en, this message translates to:
@@ -34749,6 +34797,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New work'**
   String get artistStudioNewWorkLabel;
+
+  /// Heading in the open island: the five main places of the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Places'**
+  String get islandGroupPlaces;
+
+  /// Heading in the open island: the person's own work, saved things, notifications and settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Yours'**
+  String get islandGroupYours;
+
+  /// Heading in the open island: web3 features that run on the devnet test network only.
+  ///
+  /// In en, this message translates to:
+  /// **'Labs, devnet'**
+  String get islandGroupLabs;
+
+  /// Place in the open island.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist studio'**
+  String get islandStudio;
+
+  /// Place in the open island.
+  ///
+  /// In en, this message translates to:
+  /// **'Institution hub'**
+  String get islandInstitution;
+
+  /// Place in the open island.
+  ///
+  /// In en, this message translates to:
+  /// **'Governance'**
+  String get islandGovernance;
+
+  /// Place in the island: everything the person saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get islandSaved;
+
+  /// Spoken name of the open island and of holding it.
+  ///
+  /// In en, this message translates to:
+  /// **'All places'**
+  String get islandEverything;
+
+  /// Spoken after the word Notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unread'**
+  String islandNotificationsUnread(int count);
+
+  /// Spoken after the word Invites.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} waiting'**
+  String islandInvitesWaiting(int count);
+
+  /// Spoken name of the family header and of what opens it.
+  ///
+  /// In en, this message translates to:
+  /// **'The kubus family'**
+  String get familyTitle;
+
+  /// Under the word kubus in the family header.
+  ///
+  /// In en, this message translates to:
+  /// **'the whole family'**
+  String get familyOverviewLine;
+
+  /// Under the word art in the family header.
+  ///
+  /// In en, this message translates to:
+  /// **'art on the map'**
+  String get familyArtLine;
+
+  /// Under the word node in the family header.
+  ///
+  /// In en, this message translates to:
+  /// **'run your own node'**
+  String get familyNodeLine;
+
+  /// Under the word app in the family header, the current product.
+  ///
+  /// In en, this message translates to:
+  /// **'you are here'**
+  String get familyAppLine;
+
+  /// Under the eyes of sentinel in the family header.
+  ///
+  /// In en, this message translates to:
+  /// **'the family in numbers'**
+  String get familySentinelLine;
 }
 
 class _AppLocalizationsDelegate

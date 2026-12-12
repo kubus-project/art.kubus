@@ -736,7 +736,8 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     // (Previously lockedFeature -> likeAction, which rendered a jarring
     // orange/red backdrop amid the teal/emerald auth flow.)
     final isDark = theme.brightness == Brightness.dark;
-    final enableWallet = AppConfig.enableWeb3 && AppConfig.enableWalletConnect;
+    final web3 = AppConfig.allowsDestination(AppDestination.wallet);
+    final enableWallet = web3 && AppConfig.enableWalletConnect;
     final enableEmail = AppConfig.enableEmailAuth;
     final enableGoogle = AppConfig.enableGoogleAuth;
     final compactLayout =
@@ -849,12 +850,12 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
 
     return AuthEntryShell(
       title: l10n.authRegisterTitle,
-      subtitle: l10n.authRegisterSubtitle,
+      subtitle: web3 ? l10n.authRegisterSubtitle : l10n.authStoreDiscovery,
       heroIcon: Icons.person_add_alt_rounded,
       highlights: [
-        l10n.authHighlightOnboardingOptions,
-        l10n.authHighlightKeysLocal,
-        l10n.authHighlightOptionalWeb3,
+        web3 ? l10n.authHighlightOnboardingOptions : l10n.authStoreMethods,
+        web3 ? l10n.authHighlightKeysLocal : l10n.authHighlightNoFees,
+        web3 ? l10n.authHighlightOptionalWeb3 : l10n.authStoreCommunity,
       ],
       topAction: TextButton(
         onPressed: _navigateToSignIn,

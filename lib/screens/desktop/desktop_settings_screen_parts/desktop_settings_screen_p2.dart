@@ -665,7 +665,7 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     final localeProvider = context.watch<LocaleProvider>();
 
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -734,7 +734,8 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                   spacing: 12,
                   runSpacing: 12,
                   children: ThemeProvider.availableAccentColors.map((color) {
-                    final isSelected = themeProvider.accentColor == color;
+                    final isSelected =
+                        themeProvider.selectedAccentChoice == color;
                     return GestureDetector(
                       onTap: () {
                         themeProvider.setAccentColor(color);
@@ -1029,7 +1030,9 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                 children: [
                   SharedSettingsSectionHeader(
                     title: l10n.settingsEmailPreferencesSectionTitle,
-                    subtitle: l10n.settingsEmailPreferencesTransactionalNote,
+                    subtitle: AppConfig.allowsDestination(AppDestination.wallet)
+                        ? l10n.settingsEmailPreferencesTransactionalNote
+                        : l10n.settingsStoreSecurityNote,
                   ),
                   if (emailPreferencesProvider.isLoading) ...[
                     const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
@@ -1079,12 +1082,14 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                         email.activityCommunity,
                         (v) => email.copyWith(activityCommunity: v),
                       ),
-                      emailToggle(
-                        l10n.settingsEmailPreferencesActivityDaoTitle,
-                        l10n.settingsEmailPreferencesActivityDaoSubtitle,
-                        email.activityDao,
-                        (v) => email.copyWith(activityDao: v),
-                      ),
+                      if (AppConfig.allowsDestination(
+                          AppDestination.governance))
+                        emailToggle(
+                          l10n.settingsEmailPreferencesActivityDaoTitle,
+                          l10n.settingsEmailPreferencesActivityDaoSubtitle,
+                          email.activityDao,
+                          (v) => email.copyWith(activityDao: v),
+                        ),
                       emailToggle(
                         l10n.settingsEmailPreferencesActivityArtistHubTitle,
                         l10n.settingsEmailPreferencesActivityArtistHubSubtitle,
@@ -1108,7 +1113,9 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                   const SizedBox(height: KubusSpacing.xxl),
                   SharedSettingsGroup(
                     label: l10n.settingsEmailGroupEssential,
-                    note: l10n.settingsEmailGroupEssentialNote,
+                    note: AppConfig.allowsDestination(AppDestination.wallet)
+                        ? l10n.settingsEmailGroupEssentialNote
+                        : l10n.settingsStoreEssentialNote,
                     children: [
                       _buildToggleSetting(
                         l10n.settingsEmailPreferencesCriticalAccountSecurityTitle,
@@ -1116,12 +1123,13 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                         true,
                         mandatory: true,
                       ),
-                      _buildToggleSetting(
-                        l10n.settingsEmailPreferencesCriticalWalletSecurityTitle,
-                        l10n.settingsEmailPreferencesCriticalWalletSecuritySubtitle,
-                        true,
-                        mandatory: true,
-                      ),
+                      if (AppConfig.allowsDestination(AppDestination.wallet))
+                        _buildToggleSetting(
+                          l10n.settingsEmailPreferencesCriticalWalletSecurityTitle,
+                          l10n.settingsEmailPreferencesCriticalWalletSecuritySubtitle,
+                          true,
+                          mandatory: true,
+                        ),
                       _buildToggleSetting(
                         l10n.settingsEmailPreferencesTransactionalTitle,
                         l10n.settingsEmailPreferencesTransactionalSubtitle,
@@ -1185,12 +1193,14 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                         notificationPreferences.community,
                         (v) => notificationPreferences.copyWith(community: v),
                       ),
-                      appToggle(
-                        l10n.settingsInAppNotificationsDaoTitle,
-                        l10n.settingsInAppNotificationsDaoSubtitle,
-                        notificationPreferences.dao,
-                        (v) => notificationPreferences.copyWith(dao: v),
-                      ),
+                      if (AppConfig.allowsDestination(
+                          AppDestination.governance))
+                        appToggle(
+                          l10n.settingsInAppNotificationsDaoTitle,
+                          l10n.settingsInAppNotificationsDaoSubtitle,
+                          notificationPreferences.dao,
+                          (v) => notificationPreferences.copyWith(dao: v),
+                        ),
                       appToggle(
                         l10n.settingsInAppNotificationsArtistHubTitle,
                         l10n.settingsInAppNotificationsArtistHubSubtitle,

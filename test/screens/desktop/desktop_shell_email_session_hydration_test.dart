@@ -1,9 +1,21 @@
+import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const String _testWallet = '0x1234567890abcdef1234567890abcdef12345678';
 
 void main() {
+  test('Settings over Profile keeps the original Profile return point', () {
+    final stack = <Widget>[const SizedBox()];
+    expect(desktopProfileIndex(stack), -1);
+    stack.add(const ProfileScreen());
+    expect(desktopProfileIndex(stack), 1);
+    stack.add(const DesktopSettingsScreen(embeddedInShell: true));
+    expect(desktopProfileIndex(stack), 1);
+  });
+
   DesktopProfileHydration resolve({
     bool isSignedIn = false,
     String authWallet = '',

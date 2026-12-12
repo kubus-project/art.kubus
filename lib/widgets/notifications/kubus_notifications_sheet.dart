@@ -7,13 +7,50 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/recent_activity.dart';
+import '../../providers/notification_provider.dart';
 import '../../providers/recent_activity_provider.dart';
+import '../../utils/activity_navigation.dart';
 import '../../utils/design_tokens.dart';
 import '../common/kubus_screen_header.dart';
 import '../empty_state_card.dart';
 import '../glass_components.dart';
 import '../notification_tile.dart';
 import '../topbar_icon.dart';
+
+/// Refreshes the notifications and shows them over the current screen; closing
+/// the sheet marks them as seen.
+Future<void> showKubusNotifications(BuildContext context) async {
+  final activityProvider = context.read<RecentActivityProvider>();
+  final notificationProvider = context.read<NotificationProvider>();
+
+  if (activityProvider.initialized) {
+    await activityProvider.refresh(force: true);
+  } else {
+    await activityProvider.initialize(force: true);
+  }
+
+  if (!context.mounted) return;
+
+  await showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    builder: (sheetContext) => ChangeNotifierProvider.value(
+      value: activityProvider,
+      child: KubusNotificationsSheet(
+        onNotificationSelected: (activity) async {
+          Navigator.of(sheetContext).pop();
+          await ActivityNavigation.open(context, activity);
+        },
+      ),
+    ),
+  );
+
+  if (!context.mounted) return;
+
+  await notificationProvider.markViewed();
+  activityProvider.markAllNotificationsReadLocally();
+}
 
 /// Shared notifications bottom sheet (mobile-first).
 ///
@@ -34,7 +71,7 @@ class KubusNotificationsSheet extends StatelessWidget {
   final Future<void> Function()? onRefresh;
 
   static bool isNotificationItem(RecentActivity activity) {
-    return !activity.isUserAction;
+    return !activity.isUserAction && isActivityAvailable(activity);
   }
 
   @override
@@ -60,10 +97,9 @@ class KubusNotificationsSheet extends StatelessWidget {
                   color: scheme.onSurface,
                 ),
                 onPressed: () {
-                  final provider =
-                      Provider.of<RecentActivityProvider>(context, listen: false);
-                  unawaited((onRefresh ??
-                          () => provider.refresh(force: true))
+                  final provider = Provider.of<RecentActivityProvider>(context,
+                      listen: false);
+                  unawaited((onRefresh ?? () => provider.refresh(force: true))
                       .call());
                 },
               ),
@@ -96,7 +132,8 @@ class KubusNotificationsSheet extends StatelessWidget {
                   }
 
                   if (isLoading) {
-                    return const Center(child: InlineLoading(width: 40, height: 40));
+                    return const Center(
+                        child: InlineLoading(width: 40, height: 40));
                   }
 
                   return RefreshIndicator(
@@ -122,7 +159,8 @@ class KubusNotificationsSheet extends StatelessWidget {
                                 showAction: hasError,
                                 actionLabel: hasError ? l10n.commonRetry : null,
                                 onAction: hasError
-                                    ? () => activityProvider.refresh(force: true)
+                                    ? () =>
+                                        activityProvider.refresh(force: true)
                                     : null,
                               ),
                             ],

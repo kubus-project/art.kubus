@@ -8,8 +8,8 @@ class KubusProductPalette {
   static const Color offsetBlockLight = Color(0xFFC9CEC7);
   static const Color offsetBlockDark = Color(0xFF3A4447);
 
-  static const Color groundLight = Color(0xFFEAECE7);
-  static const Color groundDark = Color(0xFF090C0E);
+  static const Color groundLight = surfaceLight;
+  static const Color groundDark = surfaceDark;
   static const Color surfaceLight = Color(0xFFF4F5F2);
   static const Color surfaceDark = Color(0xFF11181B);
   static const Color surfaceRaisedLight = Color(0xFFFFFFFF);
@@ -31,18 +31,36 @@ class KubusProductPalette {
   static const Color mediaPlaceholderLight = Color(0xFF9AA69E);
   static const Color mediaPlaceholderDark = Color(0xFF4F5A55);
 
-  /// Family primary: kubus teal/turquoise. Light is one step deeper than
-  /// [KubusColors.accentTealLight] so it clears 4.5:1 on ground, surface and
-  /// under white text; dark is [KubusColors.accentTealDark] (9.3:1 on
-  /// surface). The exact values are a tested contract, see
-  /// docs/DESIGN_SYSTEM.md.
-  static const Color activeLight = Color(0xFF00766A);
-  static const Color activeDark = Color(0xFF4ECDC4);
+  // --- Family design v5, read through `KubusFamilyColors` ---
 
-  /// Family secondary: blue, for information, analytics, institution and
-  /// secondary discovery context. Never the global active/selection role.
-  static const Color secondaryLight = Color(0xFF1F5FD0);
-  static const Color secondaryDark = Color(0xFF3F83FF);
+  /// The second photo tone, for neighbouring pictures and the lit side of a
+  /// photo cube.
+  static const Color mediaPlaceholderAltLight = Color(0xFFB9C2BB);
+  static const Color mediaPlaceholderAltDark = Color(0xFF66726C);
+
+  /// The quiet ground of a card that groups a record (a draft, a linked work).
+  static const Color panelLight = Color(0xFFECEEE9);
+  static const Color panelDark = Color(0xFF1A2225);
+
+  /// An island icon that is not the current place.
+  static const Color islandRestLight = Color(0xFF9AA3A6);
+  static const Color islandRestDark = Color(0xFF5C676B);
+
+  /// The other members' colours; `appMember*` above is this product's own.
+  static const Color kubusMemberLight = Color(0xFF12897B);
+  static const Color kubusMemberDark = Color(0xFF4ECDC4);
+  static const Color artMemberLight = Color(0xFFED1C24);
+  static const Color artMemberDark = Color(0xFFFF6B6B);
+  static const Color nodeMemberLight = Color(0xFF0A579A);
+  static const Color nodeMemberDark = Color(0xFF3F83FF);
+  static const Color sentinelMemberLight = Color(0xFFB07800);
+  static const Color sentinelMemberDark = Color(0xFFFFC233);
+
+  /// Selection, links, focus and unread indicators across the family.
+  static const Color activeLight = Color(0xFF1F5FD0);
+  static const Color activeDark = Color(0xFF3F83FF);
+  static const Color secondaryLight = activeLight;
+  static const Color secondaryDark = activeDark;
   static const Color destructiveLight = Color(0xFFB3261E);
   static const Color destructiveDark = Color(0xFFFF6B6B);
   static const Color successLight = Color(0xFF267344);
@@ -200,12 +218,13 @@ class KubusRadius {
 class KubusLayout {
   KubusLayout._();
 
-  /// Approximate height of the app's custom bottom navigation bar (excluding
-  /// the device safe-area inset).
+  /// Room the floating island takes at the bottom of a phone screen: 21 under
+  /// it, its own 56 and 13 of air above it, without the device inset.
   ///
-  /// Used to keep bottom-anchored UI (FABs, draggable sheets, overlays) above
-  /// the navbar when the root Scaffold uses `extendBody: true`.
-  static const double mainBottomNavBarHeight = 64.0;
+  /// Keeps bottom-anchored UI (FABs, draggable sheets, overlays) clear of the
+  /// island. Redrawn screens use `KubusPage` or `KubusIslandMetrics`, which know
+  /// the inset too.
+  static const double mainBottomNavBarHeight = 90.0;
 }
 
 /// Shared component sizing tokens.
@@ -430,6 +449,8 @@ class KubusTypography {
         fontFamily: contentFamily,
         fontSize: fontSize,
         fontWeight: fontWeight,
+        // Flutter maps fontWeight to Sofia's wght axis. Pinning a second
+        // variation here would override later copyWith(fontWeight: ...) calls.
         color: color,
         height: height,
         letterSpacing: letterSpacing,
@@ -496,8 +517,7 @@ class KubusTypography {
     double? height,
     double? letterSpacing,
   }) {
-    return TextStyle(
-      fontFamily: 'Sofia Sans',
+    return content(
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,
@@ -528,69 +548,56 @@ class KubusTypography {
     // Important: build a color-agnostic text theme so it can inherit the active
     // ThemeData text colors (fixes dark-mode regressions where GoogleFonts
     // defaults to light theme colors).
-    return const TextTheme(
-      displayLarge: TextStyle(
-        fontFamily: contentFamily,
+    return TextTheme(
+      displayLarge: content(
         fontWeight: FontWeight.bold,
         fontSize: 32,
       ),
-      displayMedium: TextStyle(
-        fontFamily: contentFamily,
+      displayMedium: content(
         fontWeight: FontWeight.bold,
         fontSize: 28,
       ),
-      displaySmall: TextStyle(
-        fontFamily: contentFamily,
+      displaySmall: content(
         fontWeight: FontWeight.bold,
         fontSize: 24,
       ),
-      headlineMedium: TextStyle(
-        fontFamily: contentFamily,
+      headlineMedium: content(
         fontWeight: FontWeight.w700,
         fontSize: 20,
       ),
-      headlineSmall: TextStyle(
-        fontFamily: contentFamily,
+      headlineSmall: content(
         fontWeight: FontWeight.w600,
         fontSize: 18,
       ),
-      titleLarge: TextStyle(
-        fontFamily: contentFamily,
+      titleLarge: content(
         fontWeight: FontWeight.w600,
         fontSize: 18,
       ),
-      titleMedium: TextStyle(
-        fontFamily: contentFamily,
+      titleMedium: content(
         fontWeight: FontWeight.w600,
         fontSize: 16,
       ),
-      bodyLarge: TextStyle(
-        fontFamily: contentFamily,
+      bodyLarge: content(
         fontWeight: FontWeight.w400,
         fontSize: 16,
       ),
-      bodyMedium: TextStyle(
-        fontFamily: contentFamily,
+      bodyMedium: content(
         fontWeight: FontWeight.w400,
         fontSize: 14,
       ),
-      bodySmall: TextStyle(
-        fontFamily: contentFamily,
+      bodySmall: content(
         fontWeight: FontWeight.w400,
         fontSize: 12,
       ),
-      labelLarge: TextStyle(
-        fontFamily: contentFamily,
+      labelLarge: content(
         fontWeight: FontWeight.w600,
         fontSize: 14,
       ),
-      labelMedium: TextStyle(
-        fontFamily: contentFamily,
+      labelMedium: content(
         fontWeight: FontWeight.w500,
         fontSize: 12,
       ),
-      labelSmall: TextStyle(
-        fontFamily: contentFamily,
+      labelSmall: content(
         fontWeight: FontWeight.w500,
         fontSize: 10,
       ),

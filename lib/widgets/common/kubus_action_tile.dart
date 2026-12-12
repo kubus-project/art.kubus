@@ -4,6 +4,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../inline_loading.dart';
 import 'kubus_atmosphere.dart';
+import 'kubus_family_brand.dart';
 
 enum KubusActionTileLayout {
   /// Phone grid: the title anchored low, the destination glyph cropped in
@@ -144,7 +145,7 @@ class KubusActionTile extends StatelessWidget {
     // The label and hint above speak the copy once; a [status] keeps its own
     // semantics so a verified / locked / advanced state is still announced.
     final titleText = ExcludeSemantics(
-      child: Text(
+      child: KubusFamilyBrandText(
         title,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,

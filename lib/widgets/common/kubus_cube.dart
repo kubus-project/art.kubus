@@ -1,0 +1,373 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
+import 'kubus_icon.dart';
+import 'kubus_pressable.dart';
+import 'kubus_title_ramp.dart';
+
+/// One place in a cube stair.
+@immutable
+class KubusCubeItem {
+  /// A place, with its icon on the front face.
+  const KubusCubeItem.place({
+    required this.label,
+    required KubusGlyph this.glyph,
+    required this.onPressed,
+    this.isNew = false,
+    this.semanticLabel,
+  })  : photo = null,
+        isOpen = false;
+
+  /// A person, with their photo on the front face. [photo] fills the face, so
+  /// give it a cover fit; leave it out when there is none.
+  const KubusCubeItem.person({
+    required this.label,
+    required this.onPressed,
+    this.photo,
+    this.isNew = false,
+    this.semanticLabel,
+  })  : glyph = null,
+        isOpen = false;
+
+  /// Something to do rather than a place to go: an open cube of dashed edges.
+  const KubusCubeItem.action({
+    required this.label,
+    required KubusGlyph this.glyph,
+    required this.onPressed,
+    this.semanticLabel,
+  })  : photo = null,
+        isOpen = true,
+        isNew = false;
+
+  /// The flat words under the cube.
+  final String label;
+  final KubusGlyph? glyph;
+  final Widget? photo;
+  final VoidCallback? onPressed;
+
+  /// Puts the blue square on the top corner. Say it in [semanticLabel] too.
+  final bool isNew;
+  final bool isOpen;
+
+  /// The accessible name when it must say more than [label].
+  final String? semanticLabel;
+}
+
+/// An isometric cube, one grid column wide, with a flat label under it.
+class KubusCube extends StatelessWidget {
+  const KubusCube({
+    super.key,
+    required this.item,
+    required this.width,
+    this.slant = KubusSlant.falling,
+  });
+
+  final KubusCubeItem item;
+  final double width;
+
+  /// The way the stair's title runs. The icon stands on the face that looks
+  /// the same way: the left one under a falling word, the right one under a
+  /// rising word.
+  final KubusSlant slant;
+
+  static const double labelGap = 8;
+
+  /// How far a label may reach past the cube on each side.
+  static const double labelOverhang = 8;
+  static const double iconSize = 24;
+  static const double newMarkSize = 13;
+
+  /// The edge of a cube that is [width] wide.
+  static double edgeFor(double width) => width / math.sqrt(3);
+
+  static TextStyle _labelStyle([Color? color]) => TextStyle(
+        fontFamily: KubusTypography.contentFamily,
+        fontSize: 15,
+        height: 18 / 15,
+        leadingDistribution: TextLeadingDistribution.even,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0,
+        color: color,
+      );
+
+  /// The label follows the reader's text size as far as its longest word still
+  /// fits under the cube; the accessible name carries the whole text.
+  static TextScaler _labelScaler(
+    BuildContext context,
+    String label,
+    double room,
+  ) {
+    final wanted = MediaQuery.textScalerOf(context).scale(15) / 15;
+    if (wanted <= 1) return TextScaler.linear(wanted);
+    var longest = 0.0;
+    for (final word in label.split(RegExp(r'\s+'))) {
+      final painter = TextPainter(
+        text: TextSpan(text: word, style: _labelStyle()),
+        textDirection: Directionality.of(context),
+      )..layout();
+      longest = math.max(longest, painter.width);
+      painter.dispose();
+    }
+    if (longest == 0) return TextScaler.linear(wanted);
+    // Half a pixel less, so rounding never breaks the word.
+    return TextScaler.linear(
+      math.min(wanted, math.max(1, (room - 0.5) / longest)),
+    );
+  }
+
+  /// The height of the cube with its label, which takes one line or two.
+  static double heightFor(BuildContext context, String label, double width) {
+    final room = width + 2 * labelOverhang;
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: _labelStyle()),
+      textDirection: Directionality.of(context),
+      textScaler: _labelScaler(context, label, room),
+      maxLines: 2,
+      ellipsis: '…',
+    )..layout(maxWidth: room);
+    final height = 2 * edgeFor(width) + labelGap + painter.height;
+    painter.dispose();
+    return height;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    final edge = edgeFor(width);
+    final rising = slant == KubusSlant.rising;
+    final glyph = item.glyph;
+
+    final Color? front;
+    final Color? side;
+    if (item.isOpen) {
+      front = side = null;
+    } else if (glyph == null) {
+      front = colors.photoAlt;
+      side = colors.photo;
+    } else {
+      front = colors.ink;
+      side = colors.secondary;
+    }
+
+    final face = glyph == null
+        ? item.photo
+        : Center(
+            child: CustomPaint(
+              size: const Size.square(iconSize),
+              painter: KubusGlyphPainter(
+                glyph: glyph,
+                color: item.isOpen ? colors.ink : colors.ground,
+              ),
+            ),
+          );
+
+    return KubusPressable(
+      label: item.semanticLabel ?? item.label,
+      onPressed: item.onPressed,
+      child: SizedBox(
+        width: width,
+        height: heightFor(context, item.label, width),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            Positioned(
+              left: 0,
+              top: 0,
+              width: width,
+              height: 2 * edge,
+              child: CustomPaint(
+                painter: KubusCubePainter(
+                  top: item.isOpen ? null : colors.offset,
+                  left: rising ? side : front,
+                  right: rising ? front : side,
+                  openEdge: colors.secondary,
+                ),
+              ),
+            ),
+            if (face != null)
+              Positioned(
+                left: rising ? width / 2 : 0,
+                top: rising ? edge : edge / 2,
+                width: width / 2,
+                height: edge,
+                child: Transform(
+                  alignment: Alignment.topLeft,
+                  transform: Matrix4.skewY(rising ? -math.pi / 6 : math.pi / 6),
+                  child: ClipRect(child: face),
+                ),
+              ),
+            if (item.isNew)
+              Positioned(
+                left: (width - newMarkSize) / 2,
+                top: -newMarkSize / 2,
+                width: newMarkSize,
+                height: newMarkSize,
+                child: ColoredBox(color: colors.active),
+              ),
+            Positioned(
+              left: -labelOverhang,
+              right: -labelOverhang,
+              top: 2 * edge + labelGap,
+              child: Text(
+                item.label,
+                style: _labelStyle(colors.ink),
+                textAlign: TextAlign.center,
+                textScaler: _labelScaler(
+                  context,
+                  item.label,
+                  width + 2 * labelOverhang,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Paints the three visible faces; a null face is drawn by its dashed edges.
+class KubusCubePainter extends CustomPainter {
+  const KubusCubePainter({
+    required this.top,
+    required this.left,
+    required this.right,
+    required this.openEdge,
+  });
+
+  final Color? top;
+  final Color? left;
+  final Color? right;
+  final Color openEdge;
+
+  static const double openWidth = 2;
+  static const double openDash = 4;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final edge = size.height / 2;
+    final centre = Offset(w / 2, edge);
+    final leftCorner = Offset(0, edge / 2);
+    final rightCorner = Offset(w, edge / 2);
+    final foot = Offset(w / 2, 2 * edge);
+    _face(canvas, top, [Offset(w / 2, 0), rightCorner, centre, leftCorner]);
+    _face(canvas, left, [leftCorner, centre, foot, Offset(0, edge * 1.5)]);
+    _face(canvas, right, [centre, rightCorner, Offset(w, edge * 1.5), foot]);
+  }
+
+  void _face(Canvas canvas, Color? fill, List<Offset> corners) {
+    final path = Path()..addPolygon(corners, true);
+    if (fill != null) {
+      canvas.drawPath(path, Paint()..color = fill);
+      return;
+    }
+    final paint = Paint()
+      ..color = openEdge
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = openWidth;
+    for (final metric in path.computeMetrics()) {
+      for (var at = 0.0; at < metric.length; at += 2 * openDash) {
+        canvas.drawPath(metric.extractPath(at, at + openDash), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(KubusCubePainter old) =>
+      old.top != top ||
+      old.left != left ||
+      old.right != right ||
+      old.openEdge != openEdge;
+}
+
+/// The columns a stair stands on.
+@immutable
+class KubusStairSteps {
+  const KubusStairSteps._(this.column, this.gap);
+
+  /// Fits [count] cubes on the page's [grid] inside [width].
+  factory KubusStairSteps.fit({
+    required KubusGrid grid,
+    required double width,
+    required int count,
+  }) {
+    final places = math.max(count, grid.isPhone ? grid.columns : 1);
+    final most = (width - (places - 1) * grid.gap) / places;
+    return KubusStairSteps._(
+      grid.isPhone ? most : math.min(grid.column, most),
+      grid.gap,
+    );
+  }
+
+  final double column;
+  final double gap;
+
+  /// The left edge of cube [index].
+  double x(int index) => index * (column + gap);
+
+  /// How far each cube stands above or below its neighbour.
+  double get rise => KubusTitleRamp.slope * (column + gap);
+}
+
+/// A menu of cubes that climbs or falls with the screen's title.
+///
+/// Use this on its own, under the title area. To rest a stair against the word
+/// itself, give the items to `KubusSquareTitle.stair`.
+class KubusCubeStair extends StatelessWidget {
+  const KubusCubeStair({
+    super.key,
+    required this.items,
+    required this.slant,
+  });
+
+  /// At most four on a phone and three in the title columns on desktop.
+  final List<KubusCubeItem> items;
+  final KubusSlant slant;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final steps = KubusStairSteps.fit(
+            grid: KubusGrid.of(context),
+            width: constraints.maxWidth,
+            count: items.length,
+          );
+          double top(int index) =>
+              steps.rise *
+              (slant == KubusSlant.falling ? index : items.length - 1 - index);
+          var height = 0.0;
+          for (final (index, item) in items.indexed) {
+            height = math.max(
+              height,
+              top(index) +
+                  KubusCube.heightFor(context, item.label, steps.column),
+            );
+          }
+          return SizedBox(
+            width: constraints.maxWidth,
+            height: height,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                for (final (index, item) in items.indexed)
+                  Positioned(
+                    left: steps.x(index),
+                    top: top(index),
+                    child: KubusCube(
+                      item: item,
+                      width: steps.column,
+                      slant: slant,
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      );
+}

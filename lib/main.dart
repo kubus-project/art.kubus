@@ -1010,6 +1010,8 @@ bool isAppForegroundState(AppLifecycleState state) =>
     state == AppLifecycleState.resumed;
 
 class ArtKubus extends StatefulWidget {
+  static Route<dynamic> buildRoute(RouteSettings settings) =>
+      _ArtKubusState._buildAppRoute(settings);
   const ArtKubus({super.key});
 
   @override
@@ -1052,7 +1054,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     navigatorKey: appNavigatorKey,
     initialConfiguration: _webInitialRoute,
     onGenerateInitialRoutes: _generateInitialRoutes,
-    onGenerateRoute: _buildAppRoute,
+    onGenerateRoute: ArtKubus.buildRoute,
     observers: <NavigatorObserver>[
       _telemetryObserver,
       appRouteObserver,
@@ -1122,7 +1124,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     navigator.pushAndRemoveUntil(route, (_) => false);
   }
 
-  Map<String, WidgetBuilder> get _namedRoutes => {
+  static Map<String, WidgetBuilder> get _namedRoutes => {
         ...ShellRoutes.builders,
         '/ar': (context) => const ARScreen(),
         // A localSpatialId argument opens straight to that capture, so the
@@ -1387,7 +1389,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         },
       };
 
-  Route<dynamic> _buildAppRoute(RouteSettings settings) {
+  static Route<dynamic> _buildAppRoute(RouteSettings settings) {
     final name = (settings.name ?? '').trim();
     if (name.isEmpty) {
       return MaterialPageRoute(
@@ -1397,6 +1399,12 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     }
 
     final uri = Uri.tryParse(name) ?? Uri(path: name);
+    if (!AppConfig.allowsDestination(uri)) {
+      return MaterialPageRoute(
+        builder: (_) => const AppInitializer(),
+        settings: const RouteSettings(name: '/'),
+      );
+    }
 
     final mapCamera = MapEntryCamera.fromUri(uri);
     if (mapCamera != null) {
@@ -1542,7 +1550,8 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   List<Route<dynamic>> _generateInitialRoutes(String initialRoute) {
     var normalized = initialRoute.trim().isEmpty ? '/' : initialRoute.trim();
     var uri = Uri.tryParse(normalized) ?? Uri(path: normalized);
-    final isPublicDeepLink = const ShareDeepLinkParser().parse(uri) != null;
+    final isPublicDeepLink = AppConfig.allowsDestination(uri) &&
+        const ShareDeepLinkParser().parse(uri) != null;
     final startupBrowserRoute =
         PublicEntryNavigation.instance.takeStartupBrowserRouteFor(uri.path);
     if (isPublicDeepLink && startupBrowserRoute != null) {
@@ -1882,7 +1891,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
             themeMode: themeProvider.themeMode,
             builder: buildApp,
             onGenerateInitialRoutes: _generateInitialRoutes,
-            onGenerateRoute: _buildAppRoute,
+            onGenerateRoute: ArtKubus.buildRoute,
           );
         }
         return app;
