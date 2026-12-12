@@ -10294,6 +10294,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityGroupsRefreshFailedToast => 'Could not refresh groups.';
 
   @override
+  String get communityGroupsLoadFailed => 'Could not load groups.';
+
+  @override
+  String get communityCommentsLoadFailed => 'Could not load comments.';
+
+  @override
   String get communityGroupMembershipUpdateFailedToast =>
       'Could not update group membership.';
 
@@ -10816,7 +10822,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityComposerValidationRejected =>
-      'The server did not accept this post. Your draft is kept.';
+      'The server did not accept this post. You still have your draft.';
+
+  @override
+  String communityComposerContentRange(String maximum) {
+    return 'Use 1 to $maximum characters for your post. You still have your draft.';
+  }
+
+  @override
+  String get communityComposerFileTooLarge =>
+      'Choose a smaller file. You still have your draft.';
 
   @override
   String communityComposerMediaCount(int count, int max) {

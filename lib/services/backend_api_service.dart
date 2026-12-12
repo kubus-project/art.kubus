@@ -8387,9 +8387,11 @@ class BackendApiService
     required String postId,
     int page = 1,
     int limit = 50,
+    bool allowSnapshot = true,
   }) async {
     try {
       return await _performPublicRead<List<Comment>>(
+        allowSnapshot: allowSnapshot,
         liveRead: (candidateBaseUrl) async {
           final uri = _buildApiUri(
             candidateBaseUrl,
@@ -8459,11 +8461,18 @@ class BackendApiService
       try {
         await _ensureAuthWithStoredWallet();
       } catch (_) {}
-      await _delete(
+      final response = await _delete(
         Uri.parse('$baseUrl/api/community/comments/$commentId'),
         headers: _getHeaders(),
         isIdempotent: true,
       );
+      if (!_isSuccessStatus(response.statusCode)) {
+        throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: '/api/community/comments/$commentId',
+          body: response.body,
+        );
+      }
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.deleteComment failed: $e');
       rethrow;

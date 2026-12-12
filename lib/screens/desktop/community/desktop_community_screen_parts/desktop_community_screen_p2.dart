@@ -784,13 +784,10 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     return Consumer<CommunityHubProvider>(
       builder: (context, communityProvider, _) {
         final l10n = AppLocalizations.of(context)!;
-        final currentQuery = communityProvider.currentGroupSearchQuery;
-        if (_groupSearchController.text != currentQuery) {
-          _groupSearchController.value = TextEditingValue(
-            text: currentQuery,
-            selection: TextSelection.collapsed(offset: currentQuery.length),
-          );
-        }
+        final edit = _groupSearchController.text.trim();
+        final requested = edit == communityProvider.requestedGroupSearchQuery;
+        final matches =
+            requested && edit == communityProvider.currentGroupSearchQuery;
         final joinedGroups = communityProvider.joinedGroups;
         final discoverableGroups = communityProvider.discoverableGroups;
         final hasGroups =
@@ -798,19 +795,9 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         final isLoading = communityProvider.groupsLoading;
         final error = communityProvider.groupsError;
 
-        if (isLoading && !hasGroups) {
+        if (isLoading && !communityProvider.groupsInitialized) {
           return _buildLoadingState(
               themeProvider, l10n.desktopCommunityLoadingGroupsLabel);
-        }
-
-        if (error != null && !hasGroups) {
-          return _buildErrorState(
-              themeProvider, l10n.communityGroupsRefreshFailedToast, () async {
-            await communityProvider.loadGroups(
-              refresh: true,
-              loadMore: false,
-            );
-          });
         }
 
         // The search row is the list's first item even when nothing matches,
@@ -838,6 +825,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                           controller: _groupSearchController,
                           hintText: l10n.desktopCommunityGroupsSearchHint,
                           onChanged: (value) {
+                            _applyState(() {});
                             _groupSearchDebounce?.cancel();
                             _groupSearchDebounce =
                                 Timer(const Duration(milliseconds: 300), () {
@@ -878,6 +866,18 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                     ],
                   ),
                 );
+              }
+              if (!requested) return const SizedBox.shrink();
+              if (error != null) {
+                return _buildErrorState(
+                    themeProvider,
+                    l10n.communityGroupsLoadFailed,
+                    () => communityProvider.loadGroups(
+                        refresh: true, loadMore: false));
+              }
+              if (!matches || (isLoading && !hasGroups)) {
+                return _buildLoadingState(
+                    themeProvider, l10n.desktopCommunityLoadingGroupsLabel);
               }
               if (!hasGroups) {
                 final query = communityProvider.currentGroupSearchQuery;

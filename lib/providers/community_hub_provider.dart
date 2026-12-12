@@ -115,6 +115,11 @@ class CommunityHubProvider extends ChangeNotifier {
   String? get groupsError => _groupsError;
   String get currentGroupSearchQuery => _currentSearchQuery;
 
+  /// The search to restore or retry, even before its first successful page.
+  String get requestedGroupSearchQuery => groupsLoading || groupsError != null
+      ? _groupsRequestedSearch
+      : currentGroupSearchQuery;
+
   /// Groups the caller belongs to or owns.
   List<CommunityGroupSummary> get joinedGroups =>
       _groups.where((g) => g.isMember || g.isOwner).toList(growable: false);

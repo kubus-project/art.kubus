@@ -259,7 +259,7 @@ class _CommunityScreenState extends State<CommunityScreen>
     );
     // Seed once. The last completed request does not own the active edit.
     _groupSearchController = TextEditingController(
-      text: context.read<CommunityHubProvider>().currentGroupSearchQuery,
+      text: context.read<CommunityHubProvider>().requestedGroupSearchQuery,
     );
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(

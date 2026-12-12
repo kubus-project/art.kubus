@@ -27,10 +27,28 @@ String communityComposerFailureMessage(
   if (error is UploadRateLimitedException) {
     return communityUploadRateLimitMessage(l10n, error.retryAfter);
   }
+  // Match known server contracts only. Never interpolate a response body.
+  final rejection = communityValidationDetail(error);
+  if (rejection != null) {
+    for (final reason in rejection.split('; ')) {
+      switch (reason) {
+        case 'Content must be 1-1000 characters':
+          return l10n.communityComposerContentRange(
+              l10n.localeName == 'en' ? '1,000' : '1000');
+        case 'Content must be 1-2200 characters':
+          return l10n.communityComposerContentRange(
+              l10n.localeName == 'en' ? '2,200' : '2200');
+        case 'Media URLs must be an array of up to 10':
+          return l10n.communityComposerMediaLimitReached(10);
+        case 'File too large':
+          return l10n.communityComposerFileTooLarge;
+      }
+    }
+  }
   if (unuploadedMediaCount != null && unuploadedMediaCount > 0) {
     return l10n.communityComposerMediaUploadFailed(unuploadedMediaCount);
   }
-  if (communityValidationDetail(error) != null) {
+  if (rejection != null) {
     return l10n.communityComposerValidationRejected;
   }
   return fallback ?? l10n.communityComposerCreatePostFailedToast;

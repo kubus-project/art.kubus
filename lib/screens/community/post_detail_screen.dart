@@ -2515,7 +2515,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                           icon: Icons.error_outline,
                                           title: l10n.commonFailedToLoadLabel,
                                           description:
-                                              l10n.commonActionFailedToast,
+                                              l10n.communityCommentsLoadFailed,
                                         ),
                                       );
                                     }
@@ -2536,6 +2536,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
                                     return Column(
                                       children: [
+                                        if (error != null)
+                                          Semantics(
+                                            liveRegion: true,
+                                            child: Text(
+                                                l10n
+                                                    .communityCommentsLoadFailed,
+                                                style: KubusTypography.inter(
+                                                    color: scheme.error)),
+                                          ),
                                         for (final c in comments) ...[
                                           ...buildCommentTree(c, depth: 0),
                                         ],

@@ -17937,6 +17937,18 @@ abstract class AppLocalizations {
   /// **'Could not refresh groups.'**
   String get communityGroupsRefreshFailedToast;
 
+  /// No description provided for @communityGroupsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load groups.'**
+  String get communityGroupsLoadFailed;
+
+  /// No description provided for @communityCommentsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load comments.'**
+  String get communityCommentsLoadFailed;
+
   /// No description provided for @communityGroupMembershipUpdateFailedToast.
   ///
   /// In en, this message translates to:
@@ -18816,8 +18828,20 @@ abstract class AppLocalizations {
   /// No description provided for @communityComposerValidationRejected.
   ///
   /// In en, this message translates to:
-  /// **'The server did not accept this post. Your draft is kept.'**
+  /// **'The server did not accept this post. You still have your draft.'**
   String get communityComposerValidationRejected;
+
+  /// No description provided for @communityComposerContentRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Use 1 to {maximum} characters for your post. You still have your draft.'**
+  String communityComposerContentRange(String maximum);
+
+  /// No description provided for @communityComposerFileTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a smaller file. You still have your draft.'**
+  String get communityComposerFileTooLarge;
 
   /// No description provided for @communityComposerMediaCount.
   ///

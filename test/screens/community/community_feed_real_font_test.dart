@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:art_kubus/community/art_discovery.dart';
+import 'package:art_kubus/community/community_composer_media.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/models/artwork.dart';
@@ -13,6 +14,7 @@ import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
+import 'package:art_kubus/providers/community_comments_provider.dart';
 import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/presence_provider.dart';
@@ -23,6 +25,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/community/community_feed_header.dart';
+import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/contextual_contribution_card.dart';
@@ -454,7 +457,7 @@ void main() {
           AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
       await tester.tap(find.byIcon(Icons.comment_outlined).first);
       await _land(tester);
-      expect(find.text(l10n.commonActionFailedToast), findsOneWidget);
+      expect(find.text(l10n.communityCommentsLoadFailed), findsOneWidget);
       expect(find.text(l10n.postDetailNoCommentsDescription), findsNothing);
       expect(errors, isEmpty);
       await _close(tester);
@@ -466,9 +469,49 @@ void main() {
   final output = Platform.environment['KUBUS_FEED_VISUAL_OUTPUT'];
   group('screenshots', () {
     for (final locale in const [Locale('en'), Locale('sl')]) {
+      final guidance = 'large-validation-${locale.languageCode}-320-1.8x';
+      testWidgets(guidance, (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        final controller = CommunityComposerMediaController();
+        addTearDown(controller.dispose);
+        await expectLater(
+            controller.publish<void>(
+              upload: (_) async => throw StateError('no media'),
+              submit: (_) async => throw BackendApiRequestException(
+                  statusCode: 400,
+                  path: '/api/community/posts',
+                  body:
+                      '{"details":[{"message":"Content must be 1-1000 characters"}]}'),
+            ),
+            throwsA(isA<BackendApiRequestException>()));
+        final prior = FlutterError.onError;
+        final errors = await pumpProductSurface(tester,
+            size: const Size(320, 480),
+            locale: locale,
+            textScale: 1.8,
+            child: Scaffold(
+                body: Padding(
+                    padding: const EdgeInsets.all(21),
+                    child: CommunityComposerMediaTray(
+                        controller: controller,
+                        showAddActions: false,
+                        onAddPhotos: () {},
+                        onAddVideo: () {}))));
+        FlutterError.onError = prior;
+        expect(
+            find.textContaining(locale.languageCode == 'sl' ? '1000' : '1,000'),
+            findsOneWidget);
+        await _write(output!, guidance, tester, errors);
+        expect(errors, isEmpty);
+        await _close(tester);
+      });
       for (final state in [
         'times',
         'comments',
+        'comments-refresh',
         'search',
         'groups-error',
         'groups-query'
@@ -487,7 +530,8 @@ void main() {
               posts: [_posts().first, if (state == 'times') ..._repost()],
               holdGroupSearch: pending,
               failGroups: state == 'groups-error',
-              failComments: state == 'comments');
+              failComments: state == 'comments',
+              failCommentRefresh: state == 'comments-refresh');
           final l10n = AppLocalizations.of(
               tester.element(find.byType(CommunityScreen)))!;
           if (state.startsWith('groups')) {
@@ -498,14 +542,21 @@ void main() {
               await _land(tester);
               expect(find.text('mura'), findsOneWidget);
             } else {
-              expect(find.text(l10n.communityGroupsRefreshFailedToast),
-                  findsOneWidget);
+              expect(find.text(l10n.communityGroupsLoadFailed), findsOneWidget);
               expect(find.text(l10n.communityGroupsEmptyTitle), findsNothing);
             }
-          } else if (state == 'comments') {
+          } else if (state.startsWith('comments')) {
             await tester.tap(find.byIcon(Icons.comment_outlined).first);
             await _land(tester);
-            expect(find.text(l10n.commonActionFailedToast), findsOneWidget);
+            if (state == 'comments-refresh') {
+              final provider = tester
+                  .element(find.byType(CommunityScreen))
+                  .read<CommunityCommentsProvider>();
+              unawaited(provider.loadComments('shot-1', force: true));
+              await _land(tester);
+              expect(find.text('Lovely.'), findsOneWidget);
+            }
+            expect(find.text(l10n.communityCommentsLoadFailed), findsOneWidget);
           } else if (state == 'search') {
             await tester.tap(find.byTooltip(l10n.commonSearch));
             await _land(tester);
@@ -931,9 +982,11 @@ Future<List<String>> _pumpFeed(
   Completer<void>? hold,
   bool failGroups = false,
   bool failComments = false,
+  bool failCommentRefresh = false,
   Completer<void>? holdGroupSearch,
   List<Map<String, dynamic>>? comments,
 }) async {
+  var commentReads = 0;
   BackendApiService().setHttpClient(MockClient((request) async {
     if (request.method == 'GET' && request.url.path == '/api/community/posts') {
       if (hold != null) await hold.future;
@@ -950,6 +1003,23 @@ Future<List<String>> _pumpFeed(
         200,
         headers: const {'content-type': 'application/json'},
       );
+    }
+    if (failCommentRefresh && request.url.path.endsWith('/comments')) {
+      if (++commentReads > 1) return http.Response('{"success":false}', 500);
+      return http.Response(
+          jsonEncode({
+            'data': [
+              {
+                'id': 'c1',
+                'authorId': 'user-9',
+                'authorName': 'Bor Slikar',
+                'content': 'Lovely.',
+                'createdAt': DateTime.now().toUtc().toIso8601String()
+              }
+            ]
+          }),
+          200,
+          headers: const {'content-type': 'application/json'});
     }
     if (failComments && request.url.path.endsWith('/comments')) {
       return http.Response('{"success":false}', 500);

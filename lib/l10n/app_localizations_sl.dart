@@ -10394,6 +10394,13 @@ class AppLocalizationsSl extends AppLocalizations {
       'Skupin ni bilo mogoče osvežiti.';
 
   @override
+  String get communityGroupsLoadFailed => 'Skupin ni bilo mogoče naložiti.';
+
+  @override
+  String get communityCommentsLoadFailed =>
+      'Komentarjev ni bilo mogoče naložiti.';
+
+  @override
   String get communityGroupMembershipUpdateFailedToast =>
       'Članstva ni bilo mogoče posodobiti.';
 
@@ -10921,7 +10928,16 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get communityComposerValidationRejected =>
-      'Strežnik objave ni sprejel. Osnutek je ohranjen.';
+      'Strežnik objave ni sprejel. Osnutek je še vedno na voljo.';
+
+  @override
+  String communityComposerContentRange(String maximum) {
+    return 'Objava naj vsebuje od 1 do $maximum znakov. Osnutek je še vedno na voljo.';
+  }
+
+  @override
+  String get communityComposerFileTooLarge =>
+      'Izberi manjšo datoteko. Osnutek je še vedno na voljo.';
 
   @override
   String communityComposerMediaCount(int count, int max) {
