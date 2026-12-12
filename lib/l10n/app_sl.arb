@@ -3942,6 +3942,8 @@
   "postDetailLinkedArtworkLabel": "Povezano umetniško delo",
   "postDetailOriginalUnavailableMessage": "Izvirna objava ni več na voljo",
   "communityGroupsRefreshFailedToast": "Skupin ni bilo mogoče osvežiti.",
+  "communityGroupsLoadFailed": "Skupin ni bilo mogoče naložiti.",
+  "communityCommentsLoadFailed": "Komentarjev ni bilo mogoče naložiti.",
   "communityGroupMembershipUpdateFailedToast": "Članstva ni bilo mogoče posodobiti.",
   "communityGroupNoDescription": "Opis ni na voljo.",
   "communityGroupLatestPostLabel": "Zadnja objava",
@@ -4199,7 +4201,14 @@
       }
     }
   },
-  "communityComposerValidationRejected": "Strežnik objave ni sprejel. Osnutek je ohranjen.",
+  "communityComposerValidationRejected": "Strežnik objave ni sprejel. Osnutek je še vedno na voljo.",
+  "communityComposerContentRange": "Objava naj vsebuje od 1 do {maximum} znakov. Osnutek je še vedno na voljo.",
+  "@communityComposerContentRange": {
+    "placeholders": {
+      "maximum": { "type": "String" }
+    }
+  },
+  "communityComposerFileTooLarge": "Izberi manjšo datoteko. Osnutek je še vedno na voljo.",
   "communityComposerMediaCount": "Izbranih: {count} od {max}",
   "@communityComposerMediaCount": {
     "placeholders": {

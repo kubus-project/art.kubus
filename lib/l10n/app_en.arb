@@ -4302,6 +4302,8 @@
   "postDetailLinkedArtworkLabel": "Linked artwork",
   "postDetailOriginalUnavailableMessage": "Original post is no longer available",
   "communityGroupsRefreshFailedToast": "Could not refresh groups.",
+  "communityGroupsLoadFailed": "Could not load groups.",
+  "communityCommentsLoadFailed": "Could not load comments.",
   "communityGroupMembershipUpdateFailedToast": "Could not update group membership.",
   "communityGroupNoDescription": "No description provided.",
   "communityGroupLatestPostLabel": "Latest post",
@@ -4562,7 +4564,14 @@
       }
     }
   },
-  "communityComposerValidationRejected": "The server did not accept this post. Your draft is kept.",
+  "communityComposerValidationRejected": "The server did not accept this post. You still have your draft.",
+  "communityComposerContentRange": "Use 1 to {maximum} characters for your post. You still have your draft.",
+  "@communityComposerContentRange": {
+    "placeholders": {
+      "maximum": { "type": "String" }
+    }
+  },
+  "communityComposerFileTooLarge": "Choose a smaller file. You still have your draft.",
   "communityComposerMediaCount": "{count} of {max} selected",
   "@communityComposerMediaCount": {
     "placeholders": {

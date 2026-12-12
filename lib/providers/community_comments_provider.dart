@@ -24,6 +24,8 @@ class CommunityCommentsProvider extends ChangeNotifier {
       <String, List<Comment>>{};
   final Map<String, bool> _loadingByPostId = <String, bool>{};
   final Map<String, String?> _errorByPostId = <String, String?>{};
+  final Map<String, Object> _reads = {};
+  final Set<String> _awaitingLiveRefresh = {};
 
   bool isLoading(String postId) => _loadingByPostId[postId] ?? false;
   String? errorForPost(String postId) => _errorByPostId[postId];
@@ -52,6 +54,7 @@ class CommunityCommentsProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _authEpoch++;
     _walletDebounce?.cancel();
     _walletProvider?.removeListener(_handleWalletMaybeChanged);
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
@@ -66,28 +69,40 @@ class CommunityCommentsProvider extends ChangeNotifier {
   }) async {
     if (postId.trim().isEmpty) return;
     if (!force && isLoading(postId)) return;
-    if (!force && _commentsByPostId.containsKey(postId)) return;
+    if (!force && hasLoadedComments(postId) && errorForPost(postId) == null) {
+      return;
+    }
 
     if (kDebugMode) {
       debugPrint(
           'CommunityCommentsProvider: load comments postId=$postId page=$page limit=$limit force=$force');
     }
 
+    final requestEpoch = _captureAuthEpoch();
+    final read = _reads[postId] = Object();
+    bool current() =>
+        requestEpoch == _authEpoch && identical(_reads[postId], read);
     _loadingByPostId[postId] = true;
     _errorByPostId[postId] = null;
     notifyListeners();
 
-    final requestEpoch = _captureAuthEpoch();
     try {
-      final comments =
-          await _api.getComments(postId: postId, page: page, limit: limit);
-      if (requestEpoch != _authEpoch) return;
+      final comments = await _api.getComments(
+        postId: postId,
+        page: page,
+        limit: limit,
+        // A public snapshot can predate a write we just confirmed.
+        allowSnapshot: !_awaitingLiveRefresh.contains(postId),
+      );
+      if (!current()) return;
+      _awaitingLiveRefresh.remove(postId);
       _commentsByPostId[postId] = comments;
     } catch (e) {
-      if (requestEpoch != _authEpoch) return;
+      if (!current()) return;
       _errorByPostId[postId] = e.toString();
     } finally {
-      if (requestEpoch == _authEpoch) {
+      if (current()) {
+        _reads.remove(postId);
         _loadingByPostId[postId] = false;
         notifyListeners();
       }
@@ -102,19 +117,25 @@ class CommunityCommentsProvider extends ChangeNotifier {
     if (postId.trim().isEmpty) return;
     if (content.trim().isEmpty) return;
 
-    try {
-      await _api.createComment(
-        postId: postId,
-        content: content.trim(),
-        parentCommentId:
-            (parentCommentId != null && parentCommentId.trim().isNotEmpty)
-                ? parentCommentId.trim()
-                : null,
-      );
-    } finally {
-      // Always reload to ensure nested structure + avatar/name enrichment.
-      await loadComments(postId, force: true);
+    final epoch = _captureAuthEpoch();
+    final parent = parentCommentId?.trim() ?? '';
+    final created = await _api.createComment(
+      postId: postId,
+      content: content.trim(),
+      parentCommentId: parent.isEmpty ? null : parent,
+    );
+    if (epoch != _authEpoch) return;
+    final roots = commentsForPost(postId);
+    // A concurrent read may already include the new comment.
+    bool contains(List<Comment> rows) =>
+        rows.any((c) => c.id == created.id || contains(c.replies));
+    if (!contains(roots)) {
+      _commentsByPostId[postId] = parent.isEmpty
+          ? [...roots, created]
+          : _change(roots, parent,
+              (c) => c.copyWith(replies: [...c.replies, created]));
     }
+    _refreshAfterWrite(postId);
   }
 
   Future<void> editComment({
@@ -126,11 +147,18 @@ class CommunityCommentsProvider extends ChangeNotifier {
     if (commentId.trim().isEmpty) return;
     if (content.trim().isEmpty) return;
 
-    try {
-      await _api.editComment(commentId: commentId, content: content.trim());
-    } finally {
-      await loadComments(postId, force: true);
-    }
+    final epoch = _captureAuthEpoch();
+    final edited =
+        await _api.editComment(commentId: commentId, content: content.trim());
+    if (epoch != _authEpoch) return;
+    _commentsByPostId[postId] = _change(
+        commentsForPost(postId),
+        commentId,
+        (c) => c.copyWith(
+            content: edited.content,
+            editedAt: edited.editedAt,
+            originalContent: edited.originalContent));
+    _refreshAfterWrite(postId);
   }
 
   Future<void> deleteComment({
@@ -140,11 +168,32 @@ class CommunityCommentsProvider extends ChangeNotifier {
     if (postId.trim().isEmpty) return;
     if (commentId.trim().isEmpty) return;
 
-    try {
-      await _api.deleteComment(commentId);
-    } finally {
-      await loadComments(postId, force: true);
-    }
+    final epoch = _captureAuthEpoch();
+    await _api.deleteComment(commentId);
+    if (epoch != _authEpoch) return;
+    _commentsByPostId[postId] =
+        _change(commentsForPost(postId), commentId, (_) => null);
+    _refreshAfterWrite(postId);
+  }
+
+  void _refreshAfterWrite(String postId) {
+    _awaitingLiveRefresh.add(postId);
+    unawaited(loadComments(postId, force: true));
+  }
+
+  // Apply the confirmed write before the next read notifies listeners. The
+  // thread stays usable even if that separate read is slow or fails.
+  List<Comment> _change(
+      List<Comment> rows, String id, Comment? Function(Comment) change) {
+    return [
+      for (final row in rows)
+        if (row.id == id) ...[
+          if (change(row) case final updated?) updated
+        ] else if (row.replies.isNotEmpty)
+          row.copyWith(replies: _change(row.replies, id, change))
+        else
+          row,
+    ];
   }
 
   int _countWithReplies(List<Comment> roots) {
@@ -188,6 +237,8 @@ class CommunityCommentsProvider extends ChangeNotifier {
   void _clearAccountState() {
     _authEpoch += 1;
     _commentsByPostId.clear();
+    _reads.clear();
+    _awaitingLiveRefresh.clear();
     _loadingByPostId.clear();
     _errorByPostId.clear();
     notifyListeners();

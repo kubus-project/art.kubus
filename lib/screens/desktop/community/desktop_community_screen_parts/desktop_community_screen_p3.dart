@@ -426,11 +426,11 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
                 padding: EdgeInsets.symmetric(vertical: KubusSpacing.md),
                 child: Center(child: InlineLoading(width: 40, height: 40)),
               )
-            else if (error != null && comments.isEmpty)
+            else if (error != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
                 child: Text(
-                  l10n.commonActionFailedToast,
+                  l10n.communityCommentsLoadFailed,
                   style: KubusTextStyles.sectionSubtitle.copyWith(
                     color: scheme.error,
                   ),
@@ -445,8 +445,8 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
                     color: scheme.onSurface.withValues(alpha: 0.62),
                   ),
                 ),
-              )
-            else
+              ),
+            if (comments.isNotEmpty)
               ...comments.expand((comment) => buildTree(comment, depth: 0)),
             if (replyTarget != null) ...[
               const SizedBox(height: KubusSpacing.xs),

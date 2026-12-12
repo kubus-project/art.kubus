@@ -236,7 +236,8 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       setState(() {}); // refresh FAB options per tab like mobile
       _ensureActiveTabLoaded();
     });
-    _groupSearchController = TextEditingController();
+    _groupSearchController = TextEditingController(
+        text: context.read<CommunityHubProvider>().requestedGroupSearchQuery);
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.community,

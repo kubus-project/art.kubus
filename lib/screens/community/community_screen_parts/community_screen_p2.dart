@@ -730,13 +730,14 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                   ),
                 ),
               )
-            else if (error != null && comments.isEmpty)
+            else if (error != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
                 // Its own node, read here and not as the post's name.
                 child: Semantics(
                   container: true,
-                  child: Text(l10n.commonActionFailedToast,
+                  liveRegion: true,
+                  child: Text(l10n.communityCommentsLoadFailed,
                       style: lineStyle(roles.error)),
                 ),
               )
@@ -750,8 +751,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                     style: lineStyle(roles.foregroundMuted),
                   ),
                 ),
-              )
-            else
+              ),
+            if (comments.isNotEmpty)
               ...comments.expand((comment) => buildTree(comment, depth: 0)),
             if (replyTarget != null) ...[
               const SizedBox(height: KubusSpacing.xs),

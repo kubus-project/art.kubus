@@ -1091,10 +1091,13 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
           return _buildSectionLoading();
         }
 
+        final edit = _groupSearchController.text.trim();
+        final requested = edit == hub.requestedGroupSearchQuery;
+        final matches = requested && edit == hub.currentGroupSearchQuery;
         final joinedGroups = hub.joinedGroups;
         final discoverableGroups = hub.discoverableGroups;
-        final hasGroups =
-            joinedGroups.isNotEmpty || discoverableGroups.isNotEmpty;
+        final hasGroups = matches &&
+            (joinedGroups.isNotEmpty || discoverableGroups.isNotEmpty);
         final listView = ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
@@ -1108,9 +1111,12 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             const SizedBox(height: KubusSpacing.md),
             _buildGroupSearchField(),
             const SizedBox(height: KubusSpacing.md),
-            if (hub.groupsError != null)
-              _buildGroupErrorBanner(l10n.communityGroupsRefreshFailedToast)
-            else if (!hasGroups && hub.groupsInitialized && !hub.groupsLoading)
+            if (requested && hub.groupsError != null)
+              _buildGroupErrorBanner(l10n.communityGroupsLoadFailed)
+            else if (matches &&
+                !hasGroups &&
+                hub.groupsInitialized &&
+                !hub.groupsLoading)
               Padding(
                 padding: const EdgeInsets.only(top: KubusSpacing.xl),
                 child: EmptyStateCard(
@@ -1131,7 +1137,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                 discoverableGroups: discoverableGroups,
                 cardBuilder: (group) => _buildGroupCard(group),
               ),
-            if (hub.groupsLoading && hasGroups)
+            if (requested && hub.groupsLoading)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.lg),
                 child: Center(
@@ -1142,7 +1148,10 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                   ),
                 ),
               ),
-            if (!hub.groupsLoading && hasGroups && !hub.hasMoreGroups)
+            if (!hub.groupsLoading &&
+                hub.groupsError == null &&
+                hasGroups &&
+                !hub.hasMoreGroups)
               Padding(
                 padding: const EdgeInsets.only(top: KubusSpacing.md),
                 child: Center(
@@ -1164,6 +1173,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
           onNotification: (notification) {
             if (notification.metrics.pixels >=
                     notification.metrics.maxScrollExtent - 160 &&
+                hasGroups &&
                 hub.hasMoreGroups &&
                 !hub.groupsLoading &&
                 hub.groupsError == null &&
