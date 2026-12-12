@@ -835,6 +835,8 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
         // Refresh the feed
         await _loadFeed();
       }
+    } on CommunityPublishCancelled {
+      return;
     } catch (e) {
       if (mounted) {
         final l10nError = AppLocalizations.of(context)!;

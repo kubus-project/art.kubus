@@ -1947,6 +1947,7 @@ class BackendApiService
     bool allowRestrictionReadRetry = true,
     int? expectedSessionEpoch,
     Completer<void>? abort,
+    void Function()? onDispatch,
   }) async {
     assert(boundedBody == null || method.toUpperCase() == 'GET');
 
@@ -2011,6 +2012,7 @@ class BackendApiService
       includeAuth: includeAuth,
     );
     final requestSessionEpoch = _authSessionEpoch;
+    onDispatch?.call();
 
     if (kDebugMode &&
         includeAuth &&
@@ -2727,6 +2729,7 @@ class BackendApiService
   Future<Map<String, dynamic>> _fetchJson(
     Uri uri, {
     bool includeAuth = true,
+    void Function()? onDispatch,
     bool allowOrbitFallback = false,
     bool orbitAnswerIsAuthoritative = false,
   }) async {
@@ -2749,6 +2752,7 @@ class BackendApiService
         'GET',
         uri,
         includeAuth: includeAuth,
+        onDispatch: onDispatch,
         headers: headers,
         isIdempotent: true,
       );
@@ -7403,6 +7407,7 @@ class BackendApiService
   /// The backend-authenticated result is authoritative; callers may keep a
   /// short-lived optimistic overlay while the request is in flight.
   Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
+    void Function()? onDispatch,
     Iterable<String> postIds = const <String>[],
     Iterable<String> commentIds = const <String>[],
     Iterable<String> artworkIds = const <String>[],
@@ -7452,6 +7457,7 @@ class BackendApiService
           '$baseUrl/api/community/interactions/state',
         ).replace(queryParameters: queryParams),
         includeAuth: true,
+        onDispatch: onDispatch,
       );
       final payload = data['data'] ?? data;
       if (payload is Map<String, dynamic>) {
@@ -7813,6 +7819,7 @@ class BackendApiService
     int page = 1,
     int limit = 20,
     String? search,
+    void Function()? onDispatch,
   }) async {
     try {
       final queryParams = <String, String>{
@@ -7829,6 +7836,7 @@ class BackendApiService
         uri,
         includeAuth: true,
         allowOrbitFallback: false,
+        onDispatch: onDispatch,
       );
       final dynamic payload =
           jsonData['data'] ?? jsonData['groups'] ?? jsonData['results'];
@@ -8285,6 +8293,22 @@ class BackendApiService
     }
   }
 
+  // Only decoding a 2xx acknowledgement is ambiguous. Preflight and
+  // rejected requests keep their original error.
+  Comment _commentAcknowledgement(http.Response response) {
+    try {
+      final parsed = jsonDecode(response.body) as Map<String, dynamic>;
+      final row = parsed['comment'] ??
+          parsed['data'] ??
+          parsed['result'] ??
+          parsed['payload'] ??
+          parsed;
+      return _commentFromBackendJson(row as Map<String, dynamic>);
+    } catch (_) {
+      throw const FormatException('Unreadable comment acknowledgement');
+    }
+  }
+
   /// Create a comment on a post
   /// POST /api/community/posts/:id/comments
   Future<Comment> createComment({
@@ -8306,28 +8330,13 @@ class BackendApiService
         }),
       );
 
-      if (response.statusCode == 201) {
-        final parsed = jsonDecode(response.body);
-        if (parsed is Map<String, dynamic>) {
-          final commentJson = parsed['comment'] ??
-              parsed['data'] ??
-              parsed['result'] ??
-              parsed['payload'];
-          if (commentJson is Map<String, dynamic>) {
-            return _commentFromBackendJson(commentJson);
-          }
-          // Some endpoints may return the comment fields at root level
-          if (parsed.containsKey('id') && parsed.containsKey('content')) {
-            return _commentFromBackendJson(parsed);
-          }
-        }
-        throw const FormatException('Missing created comment');
-      } else {
-        throw BackendApiRequestException(
-            statusCode: response.statusCode,
-            path: '/api/community/posts/$postId/comments',
-            body: response.body);
+      if (_isSuccessStatus(response.statusCode)) {
+        return _commentAcknowledgement(response);
       }
+      throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: '/api/community/posts/$postId/comments',
+          body: response.body);
     } catch (e) {
       if (kDebugMode) {
         AppConfig.debugPrint('BackendApiService.createComment failed: $e');
@@ -8354,21 +8363,8 @@ class BackendApiService
         body: jsonEncode({'content': content}),
       );
 
-      if (response.statusCode == 200) {
-        final parsed = jsonDecode(response.body);
-        if (parsed is Map<String, dynamic>) {
-          final commentJson = parsed['comment'] ??
-              parsed['data'] ??
-              parsed['result'] ??
-              parsed['payload'];
-          if (commentJson is Map<String, dynamic>) {
-            return _commentFromBackendJson(commentJson);
-          }
-          if (parsed.containsKey('id') && parsed.containsKey('content')) {
-            return _commentFromBackendJson(parsed);
-          }
-        }
-        throw const FormatException('Missing edited comment');
+      if (_isSuccessStatus(response.statusCode)) {
+        return _commentAcknowledgement(response);
       }
 
       throw BackendApiRequestException(

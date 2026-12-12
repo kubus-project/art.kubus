@@ -795,6 +795,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         final isLoading = communityProvider.groupsLoading;
         final error = communityProvider.groupsError;
 
+        communityProvider.showDirectory();
         if (!communityProvider.groupsInitialized) {
           return _buildLoadingState(
               themeProvider, l10n.desktopCommunityLoadingGroupsLabel);
@@ -963,64 +964,60 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
 
   Future<void> _showCreateGroupDialog(ThemeProvider themeProvider) async {
     final l10n = AppLocalizations.of(context)!;
-    final nameController = TextEditingController();
-    final descController = TextEditingController();
-    final communityProvider =
-        Provider.of<CommunityHubProvider>(context, listen: false);
-
+    final form = CommunityGroupCreation(context.read<CommunityHubProvider>());
     await showKubusDialog(
       context: context,
-      builder: (context) => KubusAlertDialog(
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(KubusRadius.lg),
-        ),
-        title: Text(
-          l10n.desktopCommunityCreateOptionCreateGroup,
-          style: KubusTextStyles.sectionTitle,
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              decoration: InputDecoration(
-                labelText: l10n.desktopCommunityCreateGroupNameLabel,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: descController,
-              decoration: InputDecoration(
-                labelText: l10n.desktopCommunityCreateGroupDescriptionLabel,
-              ),
-              maxLines: 2,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(AppLocalizations.of(context)!.commonCancel),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final name = nameController.text.trim();
-              if (name.isEmpty) return;
-              final navigator = Navigator.of(context);
-              await communityProvider.createGroup(
-                  name: name, description: descController.text.trim());
-              if (!navigator.mounted) return;
-              navigator.pop();
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: themeProvider.accentColor,
-              foregroundColor: Theme.of(context).colorScheme.onPrimary,
-            ),
-            child: Text(AppLocalizations.of(context)!.commonCreate),
-          ),
-        ],
-      ),
+      builder: (context) {
+        form.attach(context);
+        return StatefulBuilder(
+            builder: (context, update) => KubusAlertDialog(
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(KubusRadius.lg),
+                  ),
+                  title: Text(
+                    l10n.desktopCommunityCreateOptionCreateGroup,
+                    style: KubusTextStyles.sectionTitle,
+                  ),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller: form.name,
+                        decoration: InputDecoration(
+                          labelText: l10n.desktopCommunityCreateGroupNameLabel,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: form.description,
+                        decoration: InputDecoration(
+                          labelText:
+                              l10n.desktopCommunityCreateGroupDescriptionLabel,
+                        ),
+                        maxLines: 2,
+                      ),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(AppLocalizations.of(context)!.commonCancel),
+                    ),
+                    ElevatedButton(
+                      onPressed: form.creating
+                          ? null
+                          : () => form.submit(context, update),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: themeProvider.accentColor,
+                        foregroundColor:
+                            Theme.of(context).colorScheme.onPrimary,
+                      ),
+                      child: Text(AppLocalizations.of(context)!.commonCreate),
+                    ),
+                  ],
+                ));
+      },
     );
   }
 

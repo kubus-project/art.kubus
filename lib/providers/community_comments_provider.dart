@@ -3,9 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../community/community_interactions.dart' show Comment;
-import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
-import 'wallet_provider.dart';
+import 'community_session.dart';
 
 typedef _Apply = List<Comment> Function(List<Comment>);
 
@@ -17,32 +16,31 @@ class CommentWriteCancelled implements Exception {
   const CommentWriteCancelled();
 }
 
-class CommunityCommentsProvider extends ChangeNotifier {
+class CommunityCommentsProvider extends CommunitySession {
   CommunityCommentsProvider({BackendApiService? api})
-      : _api = api ?? BackendApiService() {
-    AccountIdentity.addListener(_handleAccountIdentityChanged);
-    AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
-  }
+      : _api = api ?? BackendApiService();
 
   final BackendApiService _api;
-  WalletProvider? _walletProvider;
-  String? _boundWallet;
-  Timer? _walletDebounce;
-  int _authEpoch = 0;
-  String _heldAccountKey = AccountIdentity.accountKey;
 
   final Map<String, List<Comment>> _commentsByPostId =
       <String, List<Comment>>{};
-  final Map<String, bool> _loadingByPostId = <String, bool>{};
   final Map<String, String?> _errorByPostId = <String, String?>{};
   final Map<String, Object> _reads = {};
   final Set<String> _liveThreads = {};
   final Set<(int, String, String)> _busy = {};
   final Set<String> _complete = {};
 
-  int get session => _authEpoch;
+  List<Comment> visibleThread(String postId) {
+    loadWhenMissing(
+        () =>
+            !_commentsByPostId.containsKey(postId) &&
+            !isLoading(postId) &&
+            _errorByPostId[postId] == null,
+        () => loadComments(postId));
+    return commentsForPost(postId);
+  }
 
-  bool isLoading(String postId) => _loadingByPostId[postId] ?? false;
+  bool isLoading(String postId) => _reads.containsKey(postId);
   String? errorForPost(String postId) => _errorByPostId[postId];
   bool hasLoadedComments(String postId) => _complete.contains(postId);
 
@@ -59,27 +57,6 @@ class CommunityCommentsProvider extends ChangeNotifier {
     return !hasLoadedComments(postId) && knownCount > visible
         ? knownCount
         : visible;
-  }
-
-  void bindWalletProvider(WalletProvider? walletProvider) {
-    if (_walletProvider == walletProvider) {
-      _handleWalletMaybeChanged();
-      return;
-    }
-    _walletProvider?.removeListener(_handleWalletMaybeChanged);
-    _walletProvider = walletProvider;
-    _boundWallet = _normalizedWallet(walletProvider?.currentWalletAddress);
-    walletProvider?.addListener(_handleWalletMaybeChanged);
-  }
-
-  @override
-  void dispose() {
-    _authEpoch++;
-    _walletDebounce?.cancel();
-    _walletProvider?.removeListener(_handleWalletMaybeChanged);
-    AccountIdentity.removeListener(_handleAccountIdentityChanged);
-    AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
-    super.dispose();
   }
 
   Future<void> loadComments(
@@ -103,11 +80,11 @@ class CommunityCommentsProvider extends ChangeNotifier {
           'CommunityCommentsProvider: load comments postId=$postId page=$page limit=$limit liveOnly=$liveOnly');
     }
 
-    final requestEpoch = _captureAuthEpoch();
+    final requestEpoch = session;
+    final before = viewer;
     final read = _reads[postId] = Object();
     bool current() =>
-        requestEpoch == _authEpoch && identical(_reads[postId], read);
-    _loadingByPostId[postId] = true;
+        requestEpoch == session && identical(_reads[postId], read);
     _errorByPostId[postId] = null;
     notifyListeners();
 
@@ -131,6 +108,9 @@ class CommunityCommentsProvider extends ChangeNotifier {
         _liveThreads.add(postId);
       }
       _commentsByPostId[postId] = comments;
+      if (viewer != before && signedIn && !snapshot) {
+        unawaited(_refreshLikes(comments));
+      }
       return !snapshot;
     } catch (e) {
       if (current()) _errorByPostId[postId] = e.toString();
@@ -138,7 +118,6 @@ class CommunityCommentsProvider extends ChangeNotifier {
     } finally {
       if (current()) {
         _reads.remove(postId);
-        _loadingByPostId[postId] = false;
         notifyListeners();
       }
     }
@@ -206,21 +185,15 @@ class CommunityCommentsProvider extends ChangeNotifier {
     }, changed: (row) => row == null && hasLoadedComments(postId));
   }
 
-  Comment? _find(List<Comment> rows, String id) {
-    for (final row in rows) {
-      if (row.id == id) return row;
-      final child = _find(row.replies, id);
-      if (child != null) return child;
-    }
-    return null;
-  }
+  Comment? _find(List<Comment> rows, String id) =>
+      _flatten(rows).where((row) => row.id == id).firstOrNull;
 
   // This lock lasts only for the current tap. Never retain a draft or queue
   // a retry. Only edits and deletes have an existing ID we can check.
   Future<void> _write(
       String postId, String target, Future<_Apply> Function() send,
       {bool Function(Comment?)? changed}) async {
-    final epoch = _captureAuthEpoch();
+    final epoch = session;
     final button = (epoch, postId, target);
     if (!_busy.add(button)) throw const CommentWriteCancelled();
     try {
@@ -228,15 +201,15 @@ class CommunityCommentsProvider extends ChangeNotifier {
       try {
         apply = await send();
       } catch (error) {
-        if (epoch != _authEpoch) throw const CommentWriteCancelled();
+        if (epoch != session) throw const CommentWriteCancelled();
         if (!isUncertainCommentResponse(error)) rethrow;
         final live = await _read(postId, liveOnly: true);
-        if (epoch != _authEpoch) throw const CommentWriteCancelled();
+        if (epoch != session) throw const CommentWriteCancelled();
         if (changed == null) throw const CommentSendUnconfirmed();
         if (live && changed(_find(commentsForPost(postId), target))) return;
         rethrow;
       }
-      if (epoch != _authEpoch) throw const CommentWriteCancelled();
+      if (epoch != session) throw const CommentWriteCancelled();
       _commentsByPostId[postId] = apply(commentsForPost(postId));
       _liveThreads.add(postId);
       unawaited(_read(postId, liveOnly: true));
@@ -260,70 +233,49 @@ class CommunityCommentsProvider extends ChangeNotifier {
     ];
   }
 
-  int _countWithReplies(List<Comment> roots) {
-    int total = 0;
-    for (final c in roots) {
-      total++;
-      if (c.replies.isNotEmpty) {
-        total += _countWithReplies(c.replies);
+  int _countWithReplies(List<Comment> roots) => _flatten(roots).length;
+
+  @override
+  void refreshViewer() {
+    unawaited(_refreshLikes(_commentsByPostId.values.expand((rows) => rows)));
+  }
+
+  Iterable<Comment> _flatten(Iterable<Comment> rows) sync* {
+    for (final row in rows) {
+      yield row;
+      yield* _flatten(row.replies);
+    }
+  }
+
+  Future<void> _refreshLikes(Iterable<Comment> roots) async {
+    final revision = viewer;
+    final rows = _flatten(roots).toList();
+    for (var start = 0; start < rows.length; start += 100) {
+      final batch = rows.skip(start).take(100);
+      final before = {for (final row in batch) row.id: row.isLiked};
+      try {
+        final states =
+            await _api.getCommunityInteractionStates(commentIds: before.keys);
+        if (revision != viewer) return;
+        for (final row in batch) {
+          final state = states.comments[row.id];
+          if (state == null || row.isLiked != before[row.id]) continue;
+          row.isLiked = state.isLiked;
+          row.likeCount = state.likeCount ?? row.likeCount;
+        }
+        if (states.comments.isNotEmpty) notifyListeners();
+      } catch (_) {
+        return; // A viewer lookup never invalidates public comments.
       }
     }
-    return total;
   }
 
-  void _handleWalletMaybeChanged() {
-    _walletDebounce?.cancel();
-    _walletDebounce = Timer(const Duration(milliseconds: 120), () {
-      final nextWallet =
-          _normalizedWallet(_walletProvider?.currentWalletAddress);
-      if (nextWallet == _boundWallet) return;
-      _boundWallet = nextWallet;
-      _clearAccountState();
-    });
-  }
-
-  void _handleAccountIdentityChanged() {
-    _walletDebounce?.cancel();
-    _boundWallet = _normalizedWallet(_walletProvider?.currentWalletAddress);
-    // A same-account change (wallet link, re-issued token) keeps the comments.
-    final key = AccountIdentity.accountKey;
-    if (key.isNotEmpty && key == _heldAccountKey) return;
-    _clearAccountState();
-  }
-
-  /// Starts a request under the current account. Its response is applied only
-  /// while the account is unchanged, so the held account is recorded here.
-  int _captureAuthEpoch() {
-    _heldAccountKey = AccountIdentity.accountKey;
-    return _authEpoch;
-  }
-
-  void _clearAccountState() {
-    final signingIn =
-        _heldAccountKey.isEmpty && AccountIdentity.accountKey.isNotEmpty;
-    _authEpoch += 1;
-    _heldAccountKey = AccountIdentity.accountKey;
+  @override
+  void clearAccount() {
     _complete.clear();
     _commentsByPostId.clear();
     _reads.clear();
     _liveThreads.clear();
-    _loadingByPostId.clear();
     _errorByPostId.clear();
-    // Onboarding can start a session during build. Invalidate old requests
-    // synchronously, then notify before the next timer or frame.
-    if (signingIn) {
-      final epoch = _authEpoch;
-      Future<void>.microtask(() {
-        if (epoch == _authEpoch) notifyListeners();
-      });
-    } else {
-      notifyListeners();
-    }
-  }
-
-  String? _normalizedWallet(String? wallet) {
-    final trimmed = wallet?.trim();
-    if (trimmed == null || trimmed.isEmpty) return null;
-    return trimmed.toLowerCase();
   }
 }

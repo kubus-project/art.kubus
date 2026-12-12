@@ -64,6 +64,7 @@ class GroupFeedScreen extends StatefulWidget {
 
 class _GroupFeedScreenState extends State<GroupFeedScreen> {
   late CommunityGroupSummary _group;
+  VoidCallback? _stopReset;
   bool _membershipInFlight = false;
   final TextEditingController _composerController = TextEditingController();
   bool _posting = false;
@@ -78,17 +79,18 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   void initState() {
     super.initState();
     _group = widget.group;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final hub = Provider.of<CommunityHubProvider>(context, listen: false);
-      hub.loadGroupPosts(_group.id, refresh: true, loadMore: false);
-      if (!hub.groupsInitialized) {
-        hub.loadGroups(loadMore: false);
-      }
+    _stopReset = context.read<CommunityHubProvider>().listenForAccountReset(() {
+      _group = _group.copyWith(isMember: false, isOwner: false);
+      _composerController.clear();
+      _composerMedia.clear(accountChanged: true);
+      _membershipInFlight = false;
+      _posting = false;
     });
   }
 
   @override
   void dispose() {
+    _stopReset?.call();
     _composerController.dispose();
     super.dispose();
   }
@@ -141,7 +143,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       body: CommunityMediaViewport(child: Consumer<CommunityHubProvider>(
         builder: (context, hub, _) {
           final summary = _resolveGroup(hub);
-          final posts = hub.groupPosts(summary.id);
+          final posts = hub.visibleGroupPosts(summary.id);
           final loading = hub.groupPostsLoading(summary.id);
           final error = hub.groupPostsError(summary.id);
 
@@ -450,6 +452,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       return;
     }
 
+    final session = hub.session;
     setState(() => _posting = true);
     try {
       final api = BackendApiService();
@@ -460,29 +463,31 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
           item,
           metadata: {'scope': 'group_post', 'groupId': summary.id},
         ),
-        submit: (mediaUrls) => hub.submitGroupPost(
-          summary.id,
-          idempotencyKey: _composerMedia.submissionKey,
-          content: typedContent.isNotEmpty
-              ? typedContent
-              : communityComposerMediaFallbackCaption(
-                  l10n,
-                  hasImages: _composerMedia.hasImages,
-                  hasVideos: _composerMedia.hasVideos,
+        submit: (mediaUrls) => hub.session != session
+            ? Future<Object?>.value()
+            : hub.submitGroupPost(
+                summary.id,
+                idempotencyKey: _composerMedia.submissionKey,
+                content: typedContent.isNotEmpty
+                    ? typedContent
+                    : communityComposerMediaFallbackCaption(
+                        l10n,
+                        hasImages: _composerMedia.hasImages,
+                        hasVideos: _composerMedia.hasVideos,
+                      ),
+                mediaUrls: mediaUrls.isEmpty ? null : mediaUrls,
+                postType: communityComposerPostType(
+                  hasImage: _composerMedia.hasImages,
+                  hasVideo: _composerMedia.hasVideos,
                 ),
-          mediaUrls: mediaUrls.isEmpty ? null : mediaUrls,
-          postType: communityComposerPostType(
-            hasImage: _composerMedia.hasImages,
-            hasVideo: _composerMedia.hasVideos,
-          ),
-          artworkId: draft.artwork?.id,
-          subjectType: draft.subjectType,
-          subjectId: draft.subjectId,
-          subjects: draft.subjects,
-        ),
+                artworkId: draft.artwork?.id,
+                subjectType: draft.subjectType,
+                subjectId: draft.subjectId,
+                subjects: draft.subjects,
+              ),
       );
 
-      if (!mounted) return;
+      if (!mounted || session != hub.session) return;
       setState(() {
         _posting = false;
         _composerController.clear();
@@ -497,7 +502,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         ),
       );
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || session != hub.session) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(communityGroupPostMembershipRequired(e)
@@ -513,7 +518,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         ),
       );
     } finally {
-      if (mounted) {
+      if (mounted && session == hub.session) {
         setState(() => _posting = false);
       }
     }
@@ -522,6 +527,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   Future<void> _toggleMembership(
       CommunityHubProvider hub, CommunityGroupSummary group) async {
     if (_membershipInFlight) return;
+    final session = hub.session;
     setState(() => _membershipInFlight = true);
     try {
       if (group.isMember) {
@@ -529,6 +535,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       } else {
         await hub.joinGroup(group.id);
       }
+      if (!mounted || hub.session != session) return;
       setState(() {
         _group = _resolveGroup(hub);
       });
@@ -536,13 +543,13 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       if (kDebugMode) {
         debugPrint('GroupFeedScreen: failed to update membership: $e');
       }
-      if (!mounted) return;
+      if (!mounted || hub.session != session) return;
       final l10n = AppLocalizations.of(context)!;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.communityGroupMembershipUpdateFailedToast)),
       );
     } finally {
-      if (mounted) {
+      if (mounted && hub.session == session) {
         setState(() => _membershipInFlight = false);
       }
     }

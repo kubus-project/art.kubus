@@ -440,6 +440,8 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
           ),
         );
       }
+    } on CommunityPublishCancelled {
+      return;
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showKubusSnackBar(

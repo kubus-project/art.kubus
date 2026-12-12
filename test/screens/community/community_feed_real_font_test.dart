@@ -24,6 +24,7 @@ import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/presence_provider.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/screens/community/community_screen.dart';
+import 'package:art_kubus/screens/community/group_feed_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -521,6 +522,61 @@ void main() {
           await _close(tester);
         });
       }
+      for (final desktop in [false, true]) {
+        final name = desktop
+            ? 'desktop-art-${locale.languageCode}-1440-1x'
+            : 'group-posts-${locale.languageCode}-320-1.8x';
+        testWidgets(name, (tester) async {
+          tester.platformDispatcher.accessibilityFeaturesTestValue =
+              const FakeAccessibilityFeatures(disableAnimations: true);
+          addTearDown(
+              tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+          final gate = Completer<void>();
+          final errors = await _pumpFeed(tester,
+              size: desktop ? const Size(1440, 1460) : const Size(320, 1800),
+              locale: locale,
+              textScale: desktop ? 1 : 1.8,
+              groupFeed: !desktop,
+              holdReload: gate,
+              discovery: desktop ? await _artDiscovery() : null,
+              posts: [
+                _posts().first
+              ],
+              comments: [
+                {
+                  'id': 'one',
+                  'content': 'Lovely.',
+                  'authorName': 'Bor Slikar',
+                  'createdAt': DateTime.now().toUtc().toIso8601String()
+                }
+              ]);
+          try {
+            await _land(tester);
+            if (desktop) {
+              final l10n = AppLocalizations.of(
+                  tester.element(find.byType(DesktopCommunityScreen)))!;
+              await tester.tap(find.text(l10n.desktopCommunityTabArt).first);
+              await _land(tester);
+              tester
+                  .widget<CommunityPostCard>(
+                      find.byType(CommunityPostCard).first)
+                  .onOpenComments!();
+              await _land(tester);
+            }
+            AccountIdentity.setAccountKey('signed-in');
+            await _land(tester);
+            expect(find.byType(CommunityPostCard), findsWidgets);
+            if (desktop) expect(find.text('Lovely.'), findsOneWidget);
+            await _write(output!, name, tester, errors);
+            expect(errors, isEmpty);
+          } finally {
+            gate.complete();
+            await _land(tester);
+            await _close(tester);
+          }
+        });
+      }
+
       for (final state in [
         'unconfirmed-reply',
         'open-thread',
@@ -564,7 +620,8 @@ void main() {
               AccountIdentity.setAccountKey('signed-in');
               await _land(tester);
               expect(
-                  context.read<CommunityHubProvider>().groupsLoading, isTrue);
+                  context.read<CommunityHubProvider>().groupsLoading, isFalse);
+              expect(find.text('Wall readers'), findsOneWidget);
             } else {
               await tester.tap(find.byIcon(Icons.comment_outlined).first);
               await _land(tester);
@@ -588,7 +645,8 @@ void main() {
                     context
                         .read<CommunityCommentsProvider>()
                         .isLoading('shot-1'),
-                    isTrue);
+                    isFalse);
+                expect(find.text('Lovely.'), findsOneWidget);
               }
               expect(find.text(draft), findsOneWidget);
               expect(find.text(l10n.communityReplyingToCommentLabel),
@@ -659,9 +717,12 @@ void main() {
                 .first);
             await _land(tester);
             if (state == 'groups-reset') {
+              AccountIdentity.setAccountKey('first');
+              await _land(tester);
               await tester.enterText(find.byType(TextField), 'mural');
               await _land(tester);
               AccountIdentity.setAccountKey('signed-in');
+              AccountIdentity.notifyListenersChanged();
               await _land(tester);
               expect(
                   tester
@@ -1138,6 +1199,7 @@ Future<List<String>> _pumpFeed(
   CommunityArtDiscoveryProvider? discovery,
   Completer<void>? hold,
   bool failGroups = false,
+  bool groupFeed = false,
   bool failGroupRefresh = false,
   bool failComments = false,
   bool failCommentRefresh = false,
@@ -1155,7 +1217,9 @@ Future<List<String>> _pumpFeed(
         request.url.path.endsWith('/comments')) {
       throw http.ClientException('dropped');
     }
-    if (request.method == 'GET' && request.url.path == '/api/community/posts') {
+    if (request.method == 'GET' &&
+        (request.url.path == '/api/community/posts' ||
+            request.url.path == '/api/groups/g-river/posts')) {
       if (hold != null) await hold.future;
       return http.Response(
         jsonEncode(<String, dynamic>{'success': true, 'data': posts}),
@@ -1235,7 +1299,17 @@ Future<List<String>> _pumpFeed(
   final handler = FlutterError.onError;
   final errors = await pumpProductSurface(
     tester,
-    child: Builder(builder: ShellRoutes.builders[ShellRoutes.community]!),
+    child: groupFeed
+        ? const GroupFeedScreen(
+            group: CommunityGroupSummary(
+                id: 'g-river',
+                name: 'River walkers',
+                isPublic: true,
+                ownerWallet: '',
+                memberCount: 4,
+                isMember: false,
+                isOwner: false))
+        : Builder(builder: ShellRoutes.builders[ShellRoutes.community]!),
     size: size,
     locale: locale,
     textScale: textScale,

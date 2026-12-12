@@ -16,6 +16,8 @@ import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import 'package:art_kubus/providers/community_comments_provider.dart';
 import 'package:art_kubus/providers/community_hub_provider.dart';
+import 'package:art_kubus/providers/community_interactions_provider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
@@ -23,6 +25,8 @@ import 'package:art_kubus/providers/presence_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/screens/community/community_screen.dart';
+import 'package:art_kubus/screens/community/group_feed_screen.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
 import 'package:art_kubus/screens/desktop/components/desktop_widgets.dart'
@@ -1920,9 +1924,299 @@ void main() {
       await _closeFeed(tester);
     });
 
+    testWidgets(
+        'desktop Art keeps the open thread through session start and reloads on switch',
+        (tester) async {
+      final discovery = await _discoveryOf([
+        CommunityPost(
+            id: 'art-one',
+            authorName: 'Ana',
+            content: 'Art post',
+            timestamp: DateTime.now())
+      ], repeatSources: true);
+      final api = _SlowThread();
+      api.first.complete([api.row(1)]);
+      final comments = CommunityCommentsProvider(api: api);
+      addTearDown(comments.dispose);
+      await _pumpCommunity(tester,
+          size: const Size(1440, 1800),
+          comments: comments,
+          discovery: discovery,
+          backend: _FakeBackend([_photoPost(id: 'art-one')]));
+      await _letFeedLoad(tester);
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(DesktopCommunityScreen)))!;
+      await tester.tap(find.text(l10n.desktopCommunityTabArt).first);
+      await _settleTabs(tester);
+      final card = tester
+          .widget<CommunityPostCard>(find.byType(CommunityPostCard).first);
+      card.onOpenComments!();
+      await _letFeedLoad(tester);
+      expect(find.text('row 1'), findsOneWidget);
+      AccountIdentity.setAccountKey('first');
+      await _letFeedLoad(tester);
+      expect(find.text('row 1'), findsOneWidget);
+      expect(api.reads, 1);
+      AccountIdentity.setAccountKey('second');
+      AccountIdentity.notifyListenersChanged();
+      await _letFeedLoadUntil(tester, () => api.reads == 2);
+      expect(api.reads, 2);
+      expect((discovery as _RepeatArtSources).reads, 2);
+      expect(find.text('row 1'), findsNothing);
+      api.refresh.complete([api.row(2)]);
+      await _letFeedLoad(tester);
+      expect(find.text('row 2'), findsOneWidget);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'mounted group retains posts on sign-in and reads once on account switch',
+        (tester) async {
+      final backend = _FakeBackend([_photoPost()])
+        ..groups = [
+          {'id': 'g', 'name': 'River', 'isPublic': true}
+        ];
+      final hub = CommunityHubProvider();
+      addTearDown(hub.dispose);
+      await _pumpCommunity(tester,
+          size: const Size(390, 1900),
+          backend: backend,
+          hub: hub,
+          wrap: (_) => const GroupFeedScreen(
+              group: CommunityGroupSummary(
+                  id: 'g',
+                  name: 'River',
+                  isPublic: true,
+                  ownerWallet: '',
+                  memberCount: 1,
+                  isMember: false,
+                  isOwner: false)));
+      await _letFeedLoad(tester);
+      expect(hub.groupPosts('g').single.id, 'post-1');
+      final gate = backend.holdGroups = Completer<void>();
+      AccountIdentity.setAccountKey('first');
+      await _letFeedLoad(tester);
+      expect(hub.groupPosts('g'), hasLength(1));
+      expect(hub.groupPostsLoading('g'), isFalse);
+      expect(find.byType(CommunityPostCard), findsOneWidget);
+      backend.failGroups = true;
+      gate.complete();
+      await _letFeedLoad(tester);
+      expect(hub.groupPosts('g'), hasLength(1));
+      expect(backend.groupPostReads, 1);
+      backend.failGroups = false;
+      AccountIdentity.setAccountKey('second');
+      AccountIdentity.notifyListenersChanged();
+      await _letFeedLoad(tester);
+      expect(backend.groupPostReads, 2);
+      expect(hub.groupPosts('g'), hasLength(1));
+      await _closeFeed(tester);
+    });
+
+    testWidgets('visible cards refresh viewer flags without a wallet reload',
+        (tester) async {
+      final backend = _FakeBackend([_photoPost()])..likedViewer = true;
+      final wallet = _LinkWallet();
+      addTearDown(wallet.dispose);
+      addTearDown(AccountSessionFixture.end);
+      await _pumpCommunity(tester,
+          size: const Size(390, 1600), backend: backend, wallet: wallet);
+      await _letFeedLoad(tester);
+      final card = find.byType(CommunityPostCard).first;
+      final post = tester.widget<CommunityPostCard>(card).post;
+      final requests = backend.postRequests.length;
+      tester
+          .element(card)
+          .read<CommunityInteractionsProvider>()
+          .bindWalletProvider(wallet);
+      BackendApiService().setAuthTokenForTesting(_sessionToken());
+      await _letFeedLoad(tester);
+      expect(post.isLiked, isTrue);
+      expect(post.isBookmarked, isTrue);
+      expect(backend.stateReads, 1);
+      backend.failPosts = true;
+      wallet.link();
+      await _letFeedLoad(tester);
+      expect(backend.postRequests, hasLength(requests));
+      expect(tester.widget<CommunityPostCard>(card).post, same(post));
+      expect(backend.stateReads, 2);
+      expect(post.isLiked, isTrue);
+      AccountSessionFixture.end();
+      AccountIdentity.notifyListenersChanged();
+      await _letFeedLoad(tester);
+      expect(post.isLiked, isFalse);
+      expect(post.isBookmarked, isFalse);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'restoration inside a card lookup applies its first answer once',
+        (tester) async {
+      final backend = _FakeBackend([_photoPost()])..likedViewer = true;
+      await _pumpCommunity(tester,
+          size: const Size(390, 1600), backend: backend);
+      await _letFeedLoad(tester);
+      final card = find.byType(CommunityPostCard).first;
+      final post = tester.widget<CommunityPostCard>(card).post;
+      final store = _RestoreStore();
+      final service = BackendApiService()
+        ..setAuthTokenForTesting(null)
+        ..resetCredentialStoreForTesting(store: store);
+      addTearDown(() {
+        service.setAuthTokenForTesting(null);
+        service.resetCredentialStoreForTesting();
+      });
+      unawaited(tester
+          .element(card)
+          .read<CommunityInteractionsProvider>()
+          .refreshPostStates([post], force: true));
+      await tester.pump();
+      expect(store.entered, isTrue);
+      store.token.complete(_sessionToken());
+      await _letFeedLoad(tester);
+      expect(backend.stateReads, 1);
+      expect(post.isLiked, isTrue);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'restoration inside the first directory request sends one authenticated GET',
+        (tester) async {
+      final backend = _FakeBackend(const [])
+        ..groups = [
+          {'id': 'g', 'name': 'River', 'isPublic': true}
+        ];
+      final hub = CommunityHubProvider();
+      addTearDown(hub.dispose);
+      await _pumpCommunity(tester,
+          size: const Size(390, 1500), backend: backend, hub: hub);
+      await _letFeedLoad(tester);
+      final store = _RestoreStore();
+      final service = BackendApiService()
+        ..setAuthTokenForTesting(null)
+        ..resetCredentialStoreForTesting(store: store);
+      addTearDown(() {
+        service.setAuthTokenForTesting(null);
+        service.resetCredentialStoreForTesting();
+      });
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(store.entered, isTrue);
+      expect(backend.groupPages, isEmpty);
+      store.token.complete(_sessionToken());
+      await _letFeedLoad(tester);
+      await _settleTabs(tester);
+      expect(backend.groupPages, hasLength(1));
+      expect(backend.authenticatedGroups, 1);
+      expect(hub.groups.single.name, 'River');
+      await _closeFeed(tester);
+    });
+
+    for (final desktop in [false, true]) {
+      for (final scenario in ['dismissed', 'switched', 'confirmed']) {
+        testWidgets(
+            '$scenario create form cannot pop the next route desktop=$desktop',
+            (tester) async {
+          AccountIdentity.setAccountKey('first');
+          final gate = Completer<void>();
+          final backend = _FakeBackend(const [])
+            ..groups = []
+            ..creation = gate;
+          final chat = _SilentChat();
+          final collab = CollabProvider();
+          try {
+            await _pumpCommunity(tester,
+                size: Size(desktop ? 1440 : 390, 1600),
+                signedIn: _owner(),
+                backend: backend,
+                chat: chat,
+                collab: collab);
+            await _letFeedLoad(tester);
+            final context = tester.element(find
+                .byType(desktop ? DesktopCommunityScreen : CommunityScreen));
+            final l10n = AppLocalizations.of(context)!;
+            await tester.tap(find
+                .text(desktop
+                    ? l10n.desktopCommunityTabGroups
+                    : l10n.communityGroupsTab)
+                .first);
+            await _settleTabs(tester);
+            await _letFeedLoad(tester);
+            if (desktop) {
+              await tester.tap(
+                  find.widgetWithText(ElevatedButton, l10n.commonCreate).first);
+            } else {
+              await tester.tap(find.byTooltip(l10n.communityFabNewPost));
+              await _settleTabs(tester);
+              await tester.tap(find.byKey(ValueKey<String>(
+                  'feed_add_${l10n.communityFabCreateGroup}')));
+            }
+            await _settleTabs(tester);
+            await _letFeedLoad(tester);
+            final name = find.byWidgetPredicate((w) =>
+                w is TextField &&
+                w.decoration?.labelText ==
+                    (desktop
+                        ? l10n.desktopCommunityCreateGroupNameLabel
+                        : l10n.communityCreateGroupNameLabel));
+            await tester.enterText(name, 'New river');
+            await tester.pump();
+            final create = find
+                .text(desktop
+                    ? l10n.commonCreate
+                    : l10n.communityCreateGroupButton)
+                .last;
+            await tester.tap(create);
+            await tester.tap(create);
+            await _letFeedLoad(tester);
+            expect(backend.writes.where((s) => s == 'POST /api/groups'),
+                hasLength(1));
+            if (scenario == 'confirmed') {
+              final directory = backend.holdGroups = Completer<void>();
+              final hub = context.read<CommunityHubProvider>();
+              unawaited(hub.loadGroups(loadMore: false, search: 'river'));
+              await _letFeedLoad(tester);
+              gate.complete();
+              await _letFeedLoad(tester);
+              await _settleTabs(tester);
+              expect(name, findsNothing);
+              expect(hub.groupsLoading, isTrue);
+              directory.complete();
+            } else if (scenario == 'switched') {
+              AccountIdentity.setAccountKey('second');
+              AccountIdentity.notifyListenersChanged();
+            } else {
+              Navigator.of(tester.element(name)).pop();
+            }
+            await _settleTabs(tester);
+            expect(name, findsNothing);
+            unawaited(showDialog<void>(
+                context: context,
+                builder: (_) =>
+                    const AlertDialog(content: Text('Next route'))));
+            await _settleTabs(tester);
+            if (!gate.isCompleted) gate.complete();
+            await _letFeedLoad(tester);
+            await _settleTabs(tester);
+            expect(find.text('Next route'), findsOneWidget);
+          } finally {
+            if (!gate.isCompleted) gate.complete();
+            collab.stopInvitePolling();
+            await _closeFeed(tester);
+            SocketService().disconnect();
+            await tester.pump(const Duration(seconds: 1));
+            chat.dispose();
+            collab.dispose();
+          }
+        });
+      }
+    }
+
     for (final desktop in [false, true]) {
       testWidgets(
-          'active Groups reloads once without re-entry on sign-in desktop=$desktop',
+          'active Groups reloads membership once without hiding rows on sign-in desktop=$desktop',
           (tester) async {
         final hub = CommunityHubProvider();
         addTearDown(hub.dispose);
@@ -1948,10 +2242,11 @@ void main() {
         AccountIdentity.setAccountKey('signed-in');
         await _letFeedLoad(tester);
         final loading = hub.groupsLoading;
+        expect(find.byType(CommunityGroupCard), findsOneWidget);
         expect(find.text(l10n.communityGroupsEmptyTitle), findsNothing);
         gate.complete();
         await _letFeedLoad(tester);
-        expect(loading, isTrue);
+        expect(loading, isFalse);
         expect(backend.groupPages.length, before + 1);
         expect(hub.currentGroupSearchQuery, isEmpty);
         expect(find.byType(CommunityGroupCard), findsOneWidget);
@@ -2021,10 +2316,11 @@ void main() {
       AccountIdentity.notifyListenersChanged();
       await tester.pump();
       expect(tester.widget<TextField>(field).controller!.text, 'private');
+      final controller = tester.widget<TextField>(field).controller!;
       AccountIdentity.setAccountKey('');
       AccountIdentity.notifyListenersChanged();
+      final afterReset = controller.text;
       await tester.pump();
-      final afterReset = tester.widget<TextField>(field).controller!.text;
       await _settleTabs(tester);
       await tester.tap(find.text(l10n.communityForYouTab));
       await _settleTabs(tester);
@@ -2042,6 +2338,7 @@ void main() {
       testWidgets(
           'matching Groups stay usable after refresh failure desktop=$desktop',
           (tester) async {
+        AccountIdentity.setAccountKey('first-user');
         final hub = CommunityHubProvider();
         addTearDown(hub.dispose);
         final backend = _FakeBackend(const [])
@@ -2101,10 +2398,11 @@ void main() {
         expect(find.text('River walkers'), findsNothing);
         expect(find.text(l10n.communityGroupsLoadFailed), findsOneWidget);
         await tester.enterText(field, 'private');
+        final controller = tester.widget<TextField>(field).controller!;
         AccountIdentity.setAccountKey('next-user');
         AccountIdentity.notifyListenersChanged();
+        expect(controller.text, isEmpty);
         await tester.pump();
-        expect(tester.widget<TextField>(field).controller!.text, isEmpty);
         await _settleTabs(tester);
         expect(hub.requestedGroupSearchQuery, isEmpty);
         await _closeFeed(tester);
@@ -2415,11 +2713,8 @@ void main() {
             }
             expect(
                 find.text(l10n.postDetailNoCommentsDescription), findsNothing);
-            expect(api.reads, 2);
+            expect(api.reads, 1);
             expect(draft(), 'Fourth');
-            api.refresh.complete([api.row(1)]);
-            await _letFeedLoad(tester);
-            expect(api.reads, 2);
             expect(find.text('row 1'), findsOneWidget);
           } else {
             final write = api.writeGate = Completer<void>();
@@ -2612,6 +2907,7 @@ void main() {
       await tester.pump();
       expect(find.text('The comments did not load.'), findsNothing);
       expectLine(l10n.communityCommentsLoadFailed, row);
+      expect(find.text(l10n.commonRetry), findsOneWidget);
 
       comments.fail(null);
       backend.comments = <Map<String, dynamic>>[
@@ -2623,7 +2919,7 @@ void main() {
           'createdAt': DateTime.now().toUtc().toIso8601String(),
         },
       ];
-      unawaited(comments.loadComments('post-1', force: true));
+      await tester.tap(find.text(l10n.commonRetry));
       await _letFeedLoad(tester);
       comments.fail('raw exception');
       await tester.pump();
@@ -3098,9 +3394,9 @@ void main() {
           width == 900
               ? [
                   'desktop_community_screen_p2.dart:225',
-                  'desktop_community_screen_p3.dart:1321',
-                  'desktop_community_screen_p5.dart:1089',
-                  'desktop_community_screen_p5.dart:868',
+                  'desktop_community_screen_p3.dart:1326',
+                  'desktop_community_screen_p5.dart:1091',
+                  'desktop_community_screen_p5.dart:870',
                 ]
               : isEmpty,
         );
@@ -3204,17 +3500,46 @@ class _FakeBackend {
   bool failGroups = false;
   Completer<void>? holdGroups;
   bool waitingGroups = false;
+  Completer<void>? creation;
+  int groupPostReads = 0;
+  int stateReads = 0;
+  bool likedViewer = false;
+  int authenticatedGroups = 0;
   final groupPages = <String>[];
 
   Future<http.Response> handle(http.Request request) async {
     if (request.method != 'GET') {
       writes.add('${request.method} ${request.url.path}');
+      if (request.url.path == '/api/groups' && creation != null) {
+        await creation!.future;
+        return http.Response(
+            jsonEncode({
+              'data': {'id': 'g', 'name': 'New river', 'isPublic': true}
+            }),
+            201,
+            headers: {'content-type': 'application/json'});
+      }
       return http.Response(
         jsonEncode(
             <String, dynamic>{'success': true, 'data': <String, dynamic>{}}),
         200,
         headers: const {'content-type': 'application/json'},
       );
+    }
+    if (likedViewer &&
+        request.url.path == '/api/community/interactions/state') {
+      stateReads++;
+      if (failPosts) return http.Response('{"success":false}', 500);
+      return http.Response(
+          jsonEncode({
+            'data': {
+              'posts': [
+                {'id': 'post-1', 'isLiked': true, 'isBookmarked': true}
+              ]
+            }
+          }),
+          200,
+          headers: {'content-type': 'application/json'});
     }
     if (request.url.path == '/api/community/posts') {
       postRequests.add(request.url.query);
@@ -3239,7 +3564,13 @@ class _FakeBackend {
       groupPages.add('${query['search']}:${query['page']}');
       return http.Response('{"success":false}', 500);
     }
+    if (request.url.path == '/api/groups/g/posts') {
+      groupPostReads++;
+      return http.Response(jsonEncode({'data': posts}), 200,
+          headers: {'content-type': 'application/json'});
+    }
     if (groups != null && request.url.path == '/api/groups') {
+      if (request.headers.containsKey('authorization')) authenticatedGroups++;
       final query = request.url.queryParameters;
       groupPages.add('${query['search']}:${query['page']}');
       if (holdGroups != null) {
@@ -3386,6 +3717,7 @@ Future<List<String>> _pumpCommunity(
   double textScale = 1,
   Brightness brightness = Brightness.light,
   _FakeBackend? backend,
+  WalletProvider? wallet,
   CommunityArtDiscoveryProvider? discovery,
   CommunityHubProvider? hub,
   CommunityCommentsProvider? comments,
@@ -3415,6 +3747,8 @@ Future<List<String>> _pumpCommunity(
     profileProvider: profile,
     navigatorObservers: observers,
     extraProviders: [
+      if (wallet != null)
+        ChangeNotifierProvider<WalletProvider>.value(value: wallet),
       if (collab != null)
         ChangeNotifierProvider<CollabProvider>.value(value: collab),
       if (chat != null) ChangeNotifierProvider<ChatProvider>.value(value: chat),
@@ -3550,10 +3884,25 @@ double _contrast(Color text, Color ground) {
   return a > b ? a / b : b / a;
 }
 
+// The second read needs the same public Art sources as the first, independent
+// of the device location and caches left by other widget tests.
+class _RepeatArtSources extends CommunityArtDiscoveryProvider {
+  ArtDiscoverySources? _sources;
+  int reads = 0;
+  @override
+  Future<void> refresh(ArtDiscoverySources sources,
+      {bool promptForLocation = false}) {
+    reads++;
+    return super
+        .refresh(_sources ??= sources, promptForLocation: promptForLocation);
+  }
+}
+
 /// An Art section already loaded with [posts].
-Future<CommunityArtDiscoveryProvider> _discoveryOf(
-    List<CommunityPost> posts) async {
-  final discovery = CommunityArtDiscoveryProvider();
+Future<CommunityArtDiscoveryProvider> _discoveryOf(List<CommunityPost> posts,
+    {bool repeatSources = false}) async {
+  final discovery =
+      repeatSources ? _RepeatArtSources() : CommunityArtDiscoveryProvider();
   await discovery.refresh(ArtDiscoverySources(
     artFeed: (lat, lng, radius, {int limit = 30}) async => const [],
     publicPosts: ({int limit = 30}) async => posts,
@@ -3669,6 +4018,39 @@ class _SearchingHub extends CommunityHubProvider {
 /// [finder] inside the Feed's post card.
 Finder inCard(Finder finder) =>
     find.descendant(of: find.byType(CommunityPostCard), matching: finder);
+
+class _LinkWallet extends WalletProvider {
+  _LinkWallet() : super(deferInit: true);
+  String? _address;
+  @override
+  String? get currentWalletAddress => _address;
+  void link() {
+    _address = 'linked-wallet';
+    notifyListeners();
+  }
+}
+
+class _RestoreStore extends AuthCredentialStore {
+  final token = Completer<String>();
+  bool entered = false;
+  @override
+  Future<String?> readAccess() {
+    entered = true;
+    return token.future;
+  }
+}
+
+String _sessionToken() {
+  String part(Object json) =>
+      base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
+  return "${part({'alg': 'none'})}.${part({
+        'user_id': '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f',
+        'exp': DateTime.now()
+                .add(const Duration(hours: 1))
+                .millisecondsSinceEpoch ~/
+            1000
+      })}.sig";
+}
 
 class _PushCounter extends NavigatorObserver {
   int pushes = 0;

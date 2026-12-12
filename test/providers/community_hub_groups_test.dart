@@ -101,6 +101,118 @@ void main() {
       ..setPreferredWalletAddress(null, persist: false);
   });
 
+  test('viewer flags refresh once without clearing public rows or drafts',
+      () async {
+    BackendApiService().setAuthTokenForTesting(null);
+    final gate = Completer<void>();
+    final reads = <String>[];
+    final api = _GroupsApi((request) async {
+      final path = request.url.path;
+      reads.add(path);
+      if (path.endsWith('/comments')) {
+        return _json({
+          'data': [
+            {'id': 'one', 'content': 'Public'}
+          ]
+        });
+      }
+      if (reads.length > 2) await gate.future;
+      if (path.endsWith('/state')) {
+        return _json({
+          'data': {
+            'comments': [
+              {'id': 'one', 'isLiked': true}
+            ]
+          }
+        });
+      }
+      return _groupList(
+          [_groupJson('g', isMember: _hasAuthorization(request))]);
+    });
+    final hub = _hubFor(api);
+    final comments = CommunityCommentsProvider();
+    addTearDown(hub.dispose);
+    addTearDown(comments.dispose);
+    await hub.loadGroups(loadMore: false, search: 'river');
+    await comments.loadComments('post');
+    hub.setDraftCategory('review');
+    BackendApiService().setAuthTokenForTesting(_jwt(_accountA));
+    AccountIdentity.notifyListenersChanged();
+    await Future<void>.delayed(Duration.zero);
+    expect(hub.groups.single.isMember, isFalse);
+    expect(comments.commentsForPost('post').single.isLiked, isFalse);
+    expect(hub.groupsLoading, isFalse);
+    expect(comments.isLoading('post'), isFalse);
+    gate.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(hub.groups.single.isMember, isTrue);
+    expect(hub.draft.category, 'review');
+    expect(comments.commentsForPost('post').single.isLiked, isTrue);
+    expect(reads.where((s) => s.endsWith('/groups')), hasLength(2));
+    expect(reads.where((s) => s.endsWith('/comments')), hasLength(1));
+    expect(reads.where((s) => s.endsWith('/state')), hasLength(1));
+    expect(hub.currentGroupSearchQuery, 'river');
+    AccountIdentity.setAccountKey(_accountB);
+    AccountIdentity.notifyListenersChanged();
+    expect(hub.draft.category, isNot('review'));
+    expect(comments.commentsForPost('post'), isEmpty);
+  });
+
+  test(
+      'viewer refresh covers every loaded page and includes newly visible own groups',
+      () async {
+    BackendApiService().setAuthTokenForTesting(null);
+    final api = _GroupsApi((request) async {
+      final page = int.parse(request.url.queryParameters['page']!);
+      final limit = int.parse(request.url.queryParameters['limit']!);
+      final member = _hasAuthorization(request);
+      return _groupList([
+        for (var i = (page - 1) * limit; i < page * limit; i++)
+          _groupJson('g$i', isMember: member),
+        if (member && page == 1)
+          _groupJson('own', isOwner: true, isPublic: false)
+      ]);
+    });
+    final hub = _hubFor(api);
+    addTearDown(hub.dispose);
+    for (var i = 0; i < 6; i++) {
+      await hub.loadGroups(loadMore: i != 0);
+    }
+    expect(hub.groups, hasLength(120));
+    BackendApiService().setAuthTokenForTesting(_jwt(_accountA));
+    await Future<void>.delayed(Duration.zero);
+    expect(hub.joinedGroups.map((row) => row.id),
+        containsAll(['g0', 'g119', 'own']));
+    await hub.loadGroups(loadMore: true);
+    expect(api.requests.last.url.queryParameters['page'], '7');
+  });
+
+  test('a guest GET already dispatched gets one background membership lookup',
+      () async {
+    BackendApiService().setAuthTokenForTesting(null);
+    final started = Completer<void>();
+    final gate = Completer<void>();
+    final api = _GroupsApi((request) async {
+      if (!started.isCompleted) {
+        started.complete();
+        await gate.future;
+      }
+      return _groupList(
+          [_groupJson('river', isMember: _hasAuthorization(request))]);
+    });
+    final hub = _hubFor(api);
+    addTearDown(hub.dispose);
+    final first = hub.loadGroups(loadMore: false);
+    await started.future;
+    BackendApiService().setAuthTokenForTesting(_jwt(_accountA));
+    await Future<void>.delayed(Duration.zero);
+    gate.complete();
+    await first;
+    await Future<void>.delayed(Duration.zero);
+    expect(api.requests.map(_hasAuthorization), [false, true]);
+    expect(hub.groups.single.isMember, isTrue);
+  });
+
   for (final action in ['load', 'search', 'refresh', 'page']) {
     for (final failure in [
       'refused',
@@ -212,6 +324,33 @@ void main() {
     });
   }
 
+  test('confirmed group returns before the directory refresh', () async {
+    final refresh = Completer<http.Response>();
+    final started = Completer<void>();
+    var reads = 0;
+    final api = _GroupsApi((request) async {
+      if (request.method == 'POST') {
+        return _json({'data': _groupJson('lake')}, status: 201);
+      }
+      if (++reads == 1) return _groupList([]);
+      started.complete();
+      return refresh.future;
+    });
+    final hub = _hubFor(api);
+    addTearDown(hub.dispose);
+    await hub.loadGroups(loadMore: false, search: 'lake');
+    String? id;
+    final sent = hub.createGroup(name: 'lake').then((group) => id = group?.id);
+    await started.future;
+    await Future<void>.delayed(Duration.zero);
+    final atConfirmation = id;
+    refresh.complete(_groupList([_groupJson('lake')]));
+    await sent;
+    await Future<void>.delayed(Duration.zero);
+    expect(atConfirmation, 'lake');
+    expect(hub.groups.single.id, 'lake');
+  });
+
   test('late group creation supersedes an older matching search', () async {
     final old = Completer<http.Response>();
     final started = Completer<void>();
@@ -234,6 +373,7 @@ void main() {
     old.complete(_groupList([]));
     await pending;
     await creation;
+    await Future<void>.delayed(Duration.zero);
     expect(api.listRequests, 2);
     expect(hub.currentGroupSearchQuery, 'lake');
     expect(hub.groups.single.id, 'lake');

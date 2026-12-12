@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../community/community_interactions.dart';
 import '../models/community_group.dart';
 import '../models/community_subject.dart';
-import '../services/account_identity.dart';
+import 'community_session.dart';
 import '../services/backend_api_service.dart';
 import '../utils/page_progress.dart';
 import '../services/profile_package_mutation_tracker.dart';
@@ -74,44 +76,39 @@ class CommunityPostDraft {
   }
 }
 
-class CommunityHubProvider extends ChangeNotifier {
+class CommunityHubProvider extends CommunitySession {
   CommunityHubProvider({BackendApiService? apiService})
-      : _apiService = apiService ?? BackendApiService() {
-    AccountIdentity.addListener(_handleAccountIdentityChanged);
-    AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
-  }
+      : _apiService = apiService ?? BackendApiService();
 
   final BackendApiService _apiService;
   CommunitySubjectProvider? _subjectProvider;
-  // The account the group state was loaded for. Bumped by [_accountEpoch] on
-  // every account change, so a response still in flight for the previous
-  // account is dropped instead of written into the new account's state.
-  String _heldAccountKey = AccountIdentity.accountKey;
-  int _accountEpoch = 0;
+  int get _accountEpoch => session;
 
-  /// Keep mounted search fields in step with account resets, without
-  /// replacing an active edit on an ordinary directory notification.
-  VoidCallback listenForAccountReset(void Function(bool fromGuest) reset) {
-    var epoch = _accountEpoch;
-    var guest = AccountIdentity.accountKey.isEmpty;
+  VoidCallback listenForAccountReset(VoidCallback reset) {
+    var epoch = session;
     void listener() {
-      if (epoch == _accountEpoch) return;
-      epoch = _accountEpoch;
-      final signingIn = guest && _heldAccountKey.isNotEmpty;
-      guest = _heldAccountKey.isEmpty;
-      reset(signingIn);
+      if (epoch == session) return;
+      epoch = session;
+      reset();
     }
 
     addListener(listener);
     return () => removeListener(listener);
   }
 
-  @override
-  void dispose() {
-    AccountIdentity.removeListener(_handleAccountIdentityChanged);
-    AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
-    _accountEpoch++;
-    super.dispose();
+  void showDirectory() => loadWhenMissing(
+      () => !groupsInitialized && !groupsLoading,
+      () => loadGroups(loadMore: false));
+
+  List<CommunityPost> visibleGroupPosts(String id) {
+    showDirectory();
+    loadWhenMissing(
+        () =>
+            !_groupPosts.containsKey(id) &&
+            !groupPostsLoading(id) &&
+            groupPostsError(id) == null,
+        () => loadGroupPosts(id, loadMore: false));
+    return groupPosts(id);
   }
 
   // ---------- Group directory state ----------
@@ -180,7 +177,6 @@ class CommunityHubProvider extends ChangeNotifier {
     }
 
     _groupsRequestedSearch = normalizedSearch;
-    _heldAccountKey = AccountIdentity.accountKey;
     _groupsLoading = true;
     _groupsError = null;
     notifyListeners();
@@ -215,12 +211,14 @@ class CommunityHubProvider extends ChangeNotifier {
     required int session,
   }) async {
     final epoch = _accountEpoch;
+    var dispatched = viewer;
     try {
       if (kDebugMode) {
         debugPrint(
             'CommunityHubProvider: groups fetch page=$targetPage search=${search.isNotEmpty}');
       }
       final results = await _apiService.listCommunityGroups(
+        onDispatch: () => dispatched = viewer,
         page: targetPage,
         limit: _groupsPageSize,
         search: search.isEmpty ? null : search,
@@ -270,6 +268,7 @@ class CommunityHubProvider extends ChangeNotifier {
       if (epoch == _accountEpoch && _groupsSession.isCurrent(session)) {
         _groupsLoading = false;
         notifyListeners();
+        if (dispatched != viewer) refreshViewer();
       }
     }
   }
@@ -311,8 +310,7 @@ class CommunityHubProvider extends ChangeNotifier {
       // Only the directory can tell whether a new group matches this search.
       // A GET started before creation cannot answer that question.
       _groupsRequest = null;
-      await loadGroups(refresh: true, loadMore: false);
-      if (epoch != _accountEpoch) return null;
+      unawaited(loadGroups(refresh: true, loadMore: false));
     } else {
       _replaceGroupSummary(summary);
     }
@@ -354,25 +352,51 @@ class CommunityHubProvider extends ChangeNotifier {
     }
   }
 
-  // A group's membership and feed are the signed-in account's view. A switch
-  // to another account (or sign-out) must not leave them on screen.
-  void _handleAccountIdentityChanged() {
-    final key = AccountIdentity.accountKey;
-    // A same-account change (wallet link, re-issued token) keeps the state.
-    if (key.isNotEmpty && key == _heldAccountKey) return;
-    _clearAccountState();
+  // Update membership without changing the displayed pages, query, cursor or errors.
+  @override
+  Future<void> refreshViewer() async {
+    if (_groupsLoading || !_groupsInitialized) return;
+    final revision = viewer;
+    final search = _currentSearchQuery;
+    final before = {for (final g in _groups) g.id: g};
+    final directory = _groupsSession.current;
+    final pages = before.isEmpty ? 1 : (before.length / _groupsPageSize).ceil();
+    try {
+      final updates = <String, CommunityGroupSummary>{};
+      for (var page = 1; page <= pages; page++) {
+        final rows = await _apiService.listCommunityGroups(
+            search: search.isEmpty ? null : search, page: page);
+        if (revision != viewer || !_groupsSession.isCurrent(directory)) return;
+        for (final row in rows) {
+          updates[row.id] = row;
+        }
+        if (rows.length < _groupsPageSize) break;
+      }
+      for (var i = 0; i < _groups.length; i++) {
+        final group = _groups[i];
+        final update = updates.remove(group.id);
+        if (update != null && identical(before[group.id], group)) {
+          _groups[i] = group.copyWith(
+              isOwner: update.isOwner,
+              isMember: update.isMember,
+              memberCount: update.memberCount);
+        }
+      }
+      _groups.addAll(updates.values.where((g) => g.isOwner || g.isMember));
+      notifyListeners();
+    } catch (_) {
+      // A failed viewer refresh leaves public results and Retry intact.
+    }
   }
 
-  void _clearAccountState() {
-    final signingIn =
-        _heldAccountKey.isEmpty && AccountIdentity.accountKey.isNotEmpty;
-    _accountEpoch++;
-    _heldAccountKey = AccountIdentity.accountKey;
-    if (!signingIn) {
-      _pendingCommentDraftPostId = null;
-      _pendingCommentDraft = null;
-      _pendingCommentDraftAt = null;
-    }
+  @override
+  void clearAccount() {
+    _draft = const CommunityPostDraft();
+    _pendingComposeIntent = null;
+    _pendingComposeIntentAt = null;
+    _pendingCommentDraftPostId = null;
+    _pendingCommentDraft = null;
+    _pendingCommentDraftAt = null;
     _groupsSession.start();
     _groupsRequest = null;
     _groupsRequestPage = null;
@@ -411,19 +435,6 @@ class CommunityHubProvider extends ChangeNotifier {
     _requestedArtFeedPageSize = 20;
     _requestedArtFeedSort = 'hybrid';
     _hasRequestedArtFeedFilters = false;
-    if (_draft.targetGroup != null) {
-      _draft = _draft.copyWith(clearGroup: true);
-    }
-    // Onboarding can start a session during build. Invalidate old requests
-    // synchronously, then notify before the next timer or frame.
-    if (signingIn) {
-      final epoch = _accountEpoch;
-      Future<void>.microtask(() {
-        if (epoch == _accountEpoch) notifyListeners();
-      });
-    } else {
-      notifyListeners();
-    }
   }
 
   // ---------- Group posts state ----------
@@ -567,6 +578,7 @@ class CommunityHubProvider extends ChangeNotifier {
     CommunityLocation? location,
     String? locationLabel,
   }) async {
+    final epoch = session;
     final created = await _apiService.createGroupPost(
       groupId,
       content: content,
@@ -590,6 +602,7 @@ class CommunityHubProvider extends ChangeNotifier {
       location: location,
       locationName: locationLabel ?? location?.name,
     );
+    if (epoch != session) return null;
     final existing = _groupPosts[groupId] ?? const [];
     _groupPosts[groupId] = [created, ...existing];
     ProfilePackageMutationTracker.postCreated(post: created);

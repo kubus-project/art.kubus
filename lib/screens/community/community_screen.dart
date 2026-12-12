@@ -85,6 +85,7 @@ import '../../widgets/community/community_composer_controls.dart';
 import '../../widgets/community/community_composer_layout.dart';
 import '../../widgets/community/community_expandable_fab.dart';
 import '../../widgets/community/community_group_card.dart';
+import '../../widgets/community/community_group_creation.dart';
 import '../../widgets/community/community_group_picker_content.dart';
 import '../../widgets/community/community_group_sections.dart';
 import '../../widgets/community/community_likes_sheet.dart';
@@ -194,15 +195,6 @@ class _CommunityScreenState extends State<CommunityScreen>
   );
   List<CommunityPost> _artFeedPosts = [];
   final Set<String> _expandedCommentPostIds = <String>{};
-  bool _reloadOpenThreads = false;
-
-  void _reloadVisibleThreads() {
-    if (!_reloadOpenThreads || _tabController.index >= 2) return;
-    _reloadOpenThreads = false;
-    for (final id in _expandedCommentPostIds) {
-      unawaited(context.read<CommunityCommentsProvider>().loadComments(id));
-    }
-  }
 
   final Map<String, TextEditingController> _inlineCommentControllers =
       <String, TextEditingController>{};
@@ -241,13 +233,9 @@ class _CommunityScreenState extends State<CommunityScreen>
       CommunityComposerMediaController(
     maxItems: communityComposerMaxMediaItems(),
   );
-  // Location selected by user when creating a new post; may be null.
-  // selectedLocation removed; location name is used in the UI when creating posts
-  String? _lastWalletAddress;
   AppRefreshProvider? _appRefreshProvider;
   int _lastCommunityRefreshVersion = 0;
   int _lastGlobalRefreshVersion = 0;
-  bool _communityReloadInFlight = false;
   bool _combinedFeedLoadInFlight = false;
 
   @override
@@ -272,26 +260,17 @@ class _CommunityScreenState extends State<CommunityScreen>
     final groupHub = context.read<CommunityHubProvider>();
     _groupSearchController =
         TextEditingController(text: groupHub.requestedGroupSearchQuery);
-    _stopGroupResetListener = groupHub.listenForAccountReset((fromGuest) {
+    _stopGroupResetListener = groupHub.listenForAccountReset(() {
       _groupSearchDebounce?.cancel();
       _groupSearchController.clear();
-      if (!fromGuest) {
-        for (final controller in _inlineCommentControllers.values) {
-          controller.clear();
-        }
-        _inlineReplyToCommentIds.clear();
+      _newPostController.clear();
+      _composerTagController?.clear();
+      _composerMentionController?.clear();
+      _composerMedia.clear(accountChanged: true);
+      for (final controller in _inlineCommentControllers.values) {
+        controller.clear();
       }
-      // Let both account-scoped providers finish invalidating old requests.
-      scheduleMicrotask(() {
-        if (!mounted) return;
-        _reloadOpenThreads = _expandedCommentPostIds.isNotEmpty;
-        _reloadVisibleThreads();
-        if (_tabController.index == _tabGroups) {
-          if (!groupHub.groupsInitialized && !groupHub.groupsLoading) {
-            unawaited(groupHub.loadGroups(loadMore: false));
-          }
-        }
-      });
+      _inlineReplyToCommentIds.clear();
     });
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(
@@ -305,12 +284,6 @@ class _CommunityScreenState extends State<CommunityScreen>
     _communityPosts = isSignedIn ? _followingFeedPosts : _discoverFeedPosts;
     _activeFeed =
         isSignedIn ? CommunityFeedType.following : CommunityFeedType.discover;
-    try {
-      _lastWalletAddress = Provider.of<WalletProvider>(
-        context,
-        listen: false,
-      ).currentWalletAddress;
-    } catch (_) {}
     _startInitialCommunityLoad();
 
     // Initialize bookmark and follow data
@@ -338,16 +311,6 @@ class _CommunityScreenState extends State<CommunityScreen>
         listen: false,
       );
       configProvider.addListener(_onConfigChanged);
-    });
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      try {
-        final walletProvider = Provider.of<WalletProvider>(
-          context,
-          listen: false,
-        );
-        walletProvider.addListener(_onWalletProviderChanged);
-      } catch (_) {}
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -384,7 +347,6 @@ class _CommunityScreenState extends State<CommunityScreen>
     final idx = _tabController.index;
     if (idx == _lastTabIndex) return;
     _lastTabIndex = idx;
-    _reloadVisibleThreads();
     if (idx == _tabFollowing) {
       _activateFeed(CommunityFeedType.following);
     } else if (idx == _tabForYou) {
@@ -500,12 +462,6 @@ class _CommunityScreenState extends State<CommunityScreen>
     } catch (_) {}
     _bellController.dispose();
     _messagePulseController.dispose();
-    try {
-      Provider.of<WalletProvider>(
-        context,
-        listen: false,
-      ).removeListener(_onWalletProviderChanged);
-    } catch (_) {}
     try {
       _appRefreshProvider?.removeListener(_onAppRefreshTriggered);
     } catch (_) {}
