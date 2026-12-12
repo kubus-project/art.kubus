@@ -238,10 +238,11 @@ void main() {
         FocusHighlightStrategy.alwaysTraditional;
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
-    // The side sits on the stadium edge, so the pixel is anti-aliased; judge
-    // it by being clearly family-teal rather than page-dark.
+    // At fractional button positions one edge pixel can be antialiased.
+    // At least one of the two pixels must carry the solid family focus blue.
     final lit = await _pixel(tester, x, y);
-    expect(lit[1], greaterThan(100), reason: 'focus side not painted: $lit');
+    final edge = await _pixel(tester, x - 1, y);
+    expect([edge, lit], contains(equals(_rgba(KubusColorRoles.dark.focus))));
 
     // Pointer-style focus (touch highlight) does not draw the keyboard side.
     FocusManager.instance.highlightStrategy =
@@ -265,8 +266,10 @@ void main() {
     await tester.pump();
     await tester.tap(find.byType(TextButton));
     await tester.pumpAndSettle();
-    expect(
-        await _pixel(tester, x, y), isNot(_rgba(KubusColorRoles.dark.focus)));
+    for (final dx in [x - 1, x]) {
+      expect(await _pixel(tester, dx, y),
+          isNot(_rgba(KubusColorRoles.dark.focus)));
+    }
   });
 
   testWidgets('the ring passes tight parent constraints to its child',

@@ -26,6 +26,29 @@ void main() {
   final header = find.byType(KubusFamilyHeader);
   final handle = find.byKey(const Key('family_handle'));
 
+  testWidgets('a profile name clears the handle and the system inset',
+      (tester) async {
+    for (final top in [0.0, 47.0]) {
+      await pumpWithIsland(
+        tester,
+        const KubusFamilyPull(
+          child: Scaffold(
+            body: SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Text('Profile name'),
+              ),
+            ),
+          ),
+        ),
+        insets: EdgeInsets.only(top: top),
+      );
+      final name = tester.getRect(find.text('Profile name'));
+      expect(name.top, top + 13);
+      expect(name.overlaps(tester.getRect(handle)), isFalse);
+    }
+  });
+
   testWidgets('a pull from the top edge brings it down, a push up closes it',
       (tester) async {
     await pumpWithIsland(tester, screen(),
@@ -42,6 +65,17 @@ void main() {
     expect(header, findsNothing);
   });
 
+  testWidgets('a slow pull still works after pausing before release',
+      (tester) async {
+    await pumpWithIsland(tester, screen());
+    final gesture = await tester.startGesture(tester.getCenter(handle));
+    await gesture.moveBy(const Offset(0, 60));
+    await tester.pump(const Duration(milliseconds: 300));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(header, findsOneWidget);
+  });
+
   testWidgets('the handle is visible, pressable and named', (tester) async {
     final semantics = tester.ensureSemantics();
     await pumpWithIsland(tester, screen());
@@ -51,6 +85,9 @@ void main() {
     await tester.tap(handle);
     await tester.pumpAndSettle();
     expect(header, findsOneWidget);
+    final caption = tester.element(find.text('the whole family'));
+    expect(DefaultTextStyle.of(caption).style.decoration,
+        isNot(TextDecoration.underline));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(header, findsNothing);

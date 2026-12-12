@@ -734,7 +734,8 @@ extension _DesktopSettingsScreenStatePart2 on _DesktopSettingsScreenState {
                   spacing: 12,
                   runSpacing: 12,
                   children: ThemeProvider.availableAccentColors.map((color) {
-                    final isSelected = themeProvider.accentColor == color;
+                    final isSelected =
+                        themeProvider.selectedAccentChoice == color;
                     return GestureDetector(
                       onTap: () {
                         themeProvider.setAccentColor(color);

@@ -24,11 +24,19 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
 
   // Getters
   ThemeMode get themeMode => _themeMode;
-  Color get accentColor => _accentColor;
+  // Store the default once so changing brightness also changes its shade.
+  Color _accentFor(Brightness brightness) =>
+      _accentColor == KubusProductPalette.activeLight &&
+              brightness == Brightness.dark
+          ? KubusProductPalette.activeDark
+          : _accentColor;
+
+  Color get accentColor => _accentFor(getCurrentBrightness());
+  Color get selectedAccentChoice => _accentColor;
   // Returns a contrasting text color suitable for accentColor (onAccent).
   // Uses the same WCAG-optimal resolver as the ColorScheme on* pairs so
   // accent foregrounds agree everywhere.
-  Color get onAccentColor => AppColorUtils.onColor(_accentColor);
+  Color get onAccentColor => AppColorUtils.onColor(accentColor);
 
   bool get isInitialized => _isInitialized;
 
@@ -84,7 +92,10 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
       // Load accent color
       final accentColorValue = prefs.getInt(_accentColorKey) ??
           KubusProductPalette.activeLight.toARGB32();
-      _accentColor = Color(accentColorValue);
+      // Preferences also contain the old default after a theme-only change.
+      _accentColor = accentColorValue == 0xFF00766A
+          ? KubusProductPalette.activeLight
+          : Color(accentColorValue);
 
       _isInitialized = true;
       notifyListeners();
@@ -160,7 +171,7 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
   /// focus (list tiles, chips, tabs, icon-less InkWells). Alpha is the lowest
   /// value at which the filled edge reaches 3:1 against the page (WCAG 1.4.11),
   /// checked by test/design/product_v5_focus_contrast_test.dart.
-  static const double _focusFillAlphaDark = 0.5;
+  static const double _focusFillAlphaDark = 0.8;
   static const double _focusFillAlphaLight = 0.8;
 
   /// Keyboard focus style for Material text buttons, for surfaces that replace
@@ -215,8 +226,8 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
   /// elevation, gradient or hairline comes from here. A field and a menu have
   /// the 2 px ink frame of the family; nothing else has a frame.
   ///
-  /// Structural roles stay fixed: primary and tertiary are kubus teal, secondary
-  /// is the family blue. The person's saved accent is provided separately
+  /// Primary, secondary and tertiary use the family blue.
+  /// The person's saved accent is provided separately
   /// through [KubusColorRoles] for explicit personal highlights.
   ThemeData _familyTheme({
     required KubusColorRoles roles,
@@ -263,7 +274,7 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
         error: roles.error,
         onError: roles.onError,
       ),
-      scaffoldBackgroundColor: roles.ground,
+      scaffoldBackgroundColor: family.ground,
       shadowColor: Colors.transparent,
       dividerTheme: const DividerThemeData(color: Colors.transparent),
       appBarTheme: AppBarTheme(
@@ -392,8 +403,8 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
       extensions: <ThemeExtension<dynamic>>[
         AppAnimationTheme.defaults,
         roles.copyWith(
-          userAccent: _accentColor,
-          onUserAccent: onAccentColor,
+          userAccent: _accentFor(scheme.brightness),
+          onUserAccent: AppColorUtils.onColor(_accentFor(scheme.brightness)),
         ),
       ],
     );

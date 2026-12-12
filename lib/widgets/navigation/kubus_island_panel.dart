@@ -36,7 +36,10 @@ Future<KubusPlace?> showKubusIslandPanel(
         still ? Duration.zero : const Duration(milliseconds: 140),
     transitionBuilder: (_, animation, __, child) =>
         FadeTransition(opacity: animation, child: child),
-    pageBuilder: (_, __, ___) => _IslandPanelPage(selected),
+    pageBuilder: (_, __, ___) => Material(
+      type: MaterialType.transparency,
+      child: _IslandPanelPage(selected),
+    ),
   );
   if (chosen is KubusFamilyMember) unawaited(openKubusFamilyMember(chosen));
   return chosen is KubusPlace ? chosen : null;
@@ -145,18 +148,43 @@ class KubusIslandPanel extends StatelessWidget {
               autofocus: identical(entry, first),
             ),
       ];
-      if (upright || group != KubusPlaceGroup.places) return own;
-      // On a phone the five places stand two to a line.
+      if (upright ||
+          group != KubusPlaceGroup.places ||
+          entries.any((e) => e.place.group == group && e.unread > 0) ||
+          MediaQuery.textScalerOf(context).scale(17) > 17) {
+        return own;
+      }
+      // Use the same single-column fallback if a localized name would
+      // split mid-word. Measure inside the panel's four-pixel rim.
       return [
-        for (var i = 0; i < own.length; i += 2)
-          Row(
-            children: [
-              Expanded(child: own[i]),
-              Expanded(
-                child: i + 1 < own.length ? own[i + 1] : const SizedBox(),
-              ),
-            ],
-          ),
+        LayoutBuilder(builder: (context, bounds) {
+          final room = bounds.maxWidth / 2 - _PlaceRow.labelInset;
+          final fits = own.every((row) =>
+              TextPainter.computeWidth(
+                text: TextSpan(text: row.entry.label, style: type.rowTitle),
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+              ).ceil() <=
+              room);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: fits
+                ? [
+                    for (var i = 0; i < own.length; i += 2)
+                      Row(
+                        children: [
+                          Expanded(child: own[i]),
+                          Expanded(
+                            child: i + 1 < own.length
+                                ? own[i + 1]
+                                : const SizedBox(),
+                          ),
+                        ],
+                      ),
+                  ]
+                : own,
+          );
+        }),
       ];
     }
 
@@ -209,6 +237,10 @@ class KubusIslandPanel extends StatelessWidget {
 }
 
 class _PlaceRow extends StatefulWidget {
+  static const double sidePadding = 12;
+  static const double iconSize = 24;
+  static const double labelInset = 2 * sidePadding + iconSize + KubusSpace.s13;
+
   const _PlaceRow({
     required this.entry,
     required this.height,
@@ -262,32 +294,31 @@ class _PlaceRowState extends State<_PlaceRow> {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: widget.height),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding:
+                const EdgeInsets.symmetric(horizontal: _PlaceRow.sidePadding),
             child: Row(
               children: [
-                KubusIcon(entry.place.glyph, color: ink),
+                KubusIcon(entry.place.glyph,
+                    color: ink, size: _PlaceRow.iconSize),
                 const SizedBox(width: KubusSpace.s13),
-                Flexible(
+                Expanded(
+                  flex: entry.detail == null ? 1 : 2,
                   child: Text(
                     entry.label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                     style: type.rowTitle.copyWith(color: ink),
                   ),
                 ),
                 if (entry.detail case final detail?) ...[
                   const SizedBox(width: KubusSpace.s13),
                   Expanded(
+                    flex: 5,
                     child: Text(
                       detail,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.right,
                       style: type.small.copyWith(color: quiet),
                     ),
                   ),
-                ] else if (entry.unread > 0 || entry.locked)
-                  const Spacer(),
+                ],
                 if (entry.unread > 0) ...[
                   const SizedBox(width: KubusSpace.s8),
                   KubusUnreadSquare(

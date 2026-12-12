@@ -13,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/qa_font_loader.dart';
 
-/// Wave 5A foundation: kubus teal is the family primary, blue the secondary,
+/// Family blue drives selection and focus in both themes,
 /// and metric tiles carry a visible contextual icon without clipping.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -22,11 +22,6 @@ void main() {
   // font would measure glyphs the product never draws.
   setUpAll(QaFontLoader.ensureLoaded);
   setUp(() => SharedPreferences.setMockInitialValues({}));
-
-  bool isTealHue(Color c) {
-    final hue = HSVColor.fromColor(c).hue;
-    return hue >= 165 && hue <= 185;
-  }
 
   bool isBlueHue(Color c) {
     final hue = HSVColor.fromColor(c).hue;
@@ -65,21 +60,24 @@ void main() {
   }
 
   group('palette and roles', () {
-    test('global active is kubus teal; secondary stays blue', () {
-      expect(KubusProductPalette.activeLight, const Color(0xFF00766A));
-      expect(KubusProductPalette.activeDark, const Color(0xFF4ECDC4));
+    test('one active blue and ink status text in both themes', () {
+      expect(KubusProductPalette.activeLight, const Color(0xFF1F5FD0));
+      expect(KubusProductPalette.activeDark, const Color(0xFF3F83FF));
       expect(KubusProductPalette.secondaryLight, const Color(0xFF1F5FD0));
       expect(KubusProductPalette.secondaryDark, const Color(0xFF3F83FF));
       for (final roles in [KubusColorRoles.light, KubusColorRoles.dark]) {
-        expect(isTealHue(roles.active), isTrue);
+        expect(isBlueHue(roles.active), isTrue);
+        expect(roles.likeAction, roles.active);
+        for (final status in [roles.success, roles.warning, roles.error]) {
+          expect(status, roles.foreground);
+        }
         expect(isBlueHue(roles.secondary), isTrue);
         expect(roles.focus, roles.active,
-            reason: 'focus follows the structural teal');
+            reason: 'focus follows the family blue');
       }
     });
 
-    test('screen accents: structural screens are teal, never the user accent',
-        () {
+    test('structural screens use blue independently of the user accent', () {
       final roles =
           KubusColorRoles.dark.copyWith(userAccent: const Color(0xFF7A2E2E));
       for (final key in ['home', 'settings', 'profile', 'wallet', 'map']) {
@@ -91,14 +89,14 @@ void main() {
 
     for (final brightness in Brightness.values) {
       testWidgets(
-          'ColorScheme wires teal primary and blue secondary '
+          'ColorScheme uses family blue '
           '(${brightness.name})', (tester) async {
         await pumpThemed(tester, const SizedBox(), brightness: brightness);
         final context = tester.element(find.byType(Scaffold));
         final scheme = Theme.of(context).colorScheme;
         final roles = KubusColorRoles.of(context);
         expect(scheme.primary, roles.active);
-        expect(isTealHue(scheme.primary), isTrue);
+        expect(isBlueHue(scheme.primary), isTrue);
         expect(scheme.secondary, roles.secondary);
         expect(isBlueHue(scheme.secondary), isTrue);
         expect(scheme.tertiary, roles.active);

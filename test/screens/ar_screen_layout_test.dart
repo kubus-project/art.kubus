@@ -62,6 +62,7 @@ Future<void> _pumpChrome(
         size: size,
         textScaler: TextScaler.linear(textScale),
         padding: const EdgeInsets.only(top: 24, bottom: 16),
+        viewPadding: EdgeInsets.only(bottom: tester.view.viewPadding.bottom),
       ),
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -115,6 +116,26 @@ const _placementActions = <ArSecondaryAction>[
 
 void main() {
   group('production AR chrome layout', () {
+    testWidgets('the mode dock clears the island and gesture area',
+        (tester) async {
+      tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+      addTearDown(tester.view.resetViewPadding);
+      await _pumpChrome(tester, const Size(390, 844), 1);
+      expect(tester.getBottomLeft(find.byType(ArModeDock)).dy,
+          lessThanOrEqualTo(844 - 34 - 8 - 56 - 34));
+    });
+
+    testWidgets(
+        'short screens can scroll enlarged controls clear of the island',
+        (tester) async {
+      await _pumpChrome(tester, const Size(320, 420), 2,
+          secondaryActions: _placementActions);
+      await tester.drag(find.byType(ArScreenChrome), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(find.byType(ArModeDock)).dy,
+          lessThanOrEqualTo(420 - 111));
+    });
+
     for (final entry in _sizes.entries) {
       for (final scale in _textScales) {
         testWidgets('no overflow at ${entry.key} @ ${scale}x text',

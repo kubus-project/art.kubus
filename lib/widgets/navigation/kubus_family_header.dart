@@ -43,7 +43,10 @@ Future<void> showKubusFamilyHeader(BuildContext context) async {
         ),
         const Align(
           alignment: Alignment.topCenter,
-          child: KubusFamilyHeader(),
+          child: Material(
+            type: MaterialType.transparency,
+            child: KubusFamilyHeader(),
+          ),
         ),
       ],
     ),
@@ -58,7 +61,7 @@ class KubusFamilyHeader extends StatelessWidget {
 
   static String lineOf(AppLocalizations l10n, KubusFamilyMember member) =>
       switch (member) {
-        KubusFamilyMember.kubus => l10n.familyKubusLine,
+        KubusFamilyMember.kubus => l10n.familyOverviewLine,
         KubusFamilyMember.art => l10n.familyArtLine,
         KubusFamilyMember.node => l10n.familyNodeLine,
         KubusFamilyMember.app => l10n.familyAppLine,
@@ -86,12 +89,9 @@ class KubusFamilyHeader extends StatelessWidget {
       explicitChildNodes: true,
       label: l10n.familyTitle,
       child: MapOverlayBlocker(
-        child: GestureDetector(
-          onVerticalDragEnd: (details) {
-            if ((details.primaryVelocity ?? 0) < 0) {
-              Navigator.of(context).maybePop();
-            }
-          },
+        child: _PullStrip(
+          upwards: true,
+          onPull: () => Navigator.of(context).maybePop(),
           child: KubusOffsetBlock(
             child: SizedBox(
               width: double.infinity,
@@ -179,11 +179,22 @@ class KubusFamilyPull extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final top = MediaQuery.viewPaddingOf(context).top;
+    final media = MediaQuery.of(context);
+    final top = media.viewPadding.top;
     void open() => unawaited(showKubusFamilyHeader(context));
     return Stack(
       children: [
-        Positioned.fill(child: child),
+        // Full-bleed backgrounds can reach the edge. SafeArea content such
+        // as the profile name must start below the handle and status inset.
+        Positioned.fill(
+          child: MediaQuery(
+            data: media.copyWith(
+              padding: media.padding.copyWith(top: top + _strip),
+              viewPadding: media.viewPadding.copyWith(top: top + _strip),
+            ),
+            child: child,
+          ),
+        ),
         Positioned(
           top: 0,
           left: 0,
@@ -228,11 +239,19 @@ class KubusFamilyPull extends StatelessWidget {
 }
 
 /// Takes a pull downwards and leaves every press to what lies under it.
-class _PullStrip extends StatelessWidget {
-  const _PullStrip({required this.onPull, this.child});
+class _PullStrip extends StatefulWidget {
+  const _PullStrip({required this.onPull, this.child, this.upwards = false});
 
   final VoidCallback onPull;
   final Widget? child;
+  final bool upwards;
+
+  @override
+  State<_PullStrip> createState() => _PullStripState();
+}
+
+class _PullStripState extends State<_PullStrip> {
+  double _travel = 0;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -243,10 +262,17 @@ class _PullStrip extends StatelessWidget {
           PointerDeviceKind.stylus,
           PointerDeviceKind.mouse,
         },
+        dragStartBehavior: DragStartBehavior.down,
+        onVerticalDragStart: (_) => _travel = 0,
+        onVerticalDragUpdate: (details) => _travel += details.delta.dy,
         onVerticalDragEnd: (details) {
-          if ((details.primaryVelocity ?? 0) > 0) onPull();
+          final direction = widget.upwards ? -1 : 1;
+          if (_travel * direction >= KubusSpace.s34 ||
+              (details.primaryVelocity ?? 0) * direction > 0) {
+            widget.onPull();
+          }
         },
-        child: child,
+        child: widget.child,
       );
 }
 

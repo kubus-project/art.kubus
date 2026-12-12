@@ -8,8 +8,8 @@ class KubusProductPalette {
   static const Color offsetBlockLight = Color(0xFFC9CEC7);
   static const Color offsetBlockDark = Color(0xFF3A4447);
 
-  static const Color groundLight = Color(0xFFEAECE7);
-  static const Color groundDark = Color(0xFF090C0E);
+  static const Color groundLight = surfaceLight;
+  static const Color groundDark = surfaceDark;
   static const Color surfaceLight = Color(0xFFF4F5F2);
   static const Color surfaceDark = Color(0xFF11181B);
   static const Color surfaceRaisedLight = Color(0xFFFFFFFF);
@@ -56,18 +56,11 @@ class KubusProductPalette {
   static const Color sentinelMemberLight = Color(0xFFB07800);
   static const Color sentinelMemberDark = Color(0xFFFFC233);
 
-  /// Family primary: kubus teal/turquoise. Light is one step deeper than
-  /// [KubusColors.accentTealLight] so it clears 4.5:1 on ground, surface and
-  /// under white text; dark is [KubusColors.accentTealDark] (9.3:1 on
-  /// surface). The exact values are a tested contract, see
-  /// docs/DESIGN_SYSTEM.md.
-  static const Color activeLight = Color(0xFF00766A);
-  static const Color activeDark = Color(0xFF4ECDC4);
-
-  /// Family secondary: blue, for information, analytics, institution and
-  /// secondary discovery context. Never the global active/selection role.
-  static const Color secondaryLight = Color(0xFF1F5FD0);
-  static const Color secondaryDark = Color(0xFF3F83FF);
+  /// Selection, links, focus and unread indicators across the family.
+  static const Color activeLight = Color(0xFF1F5FD0);
+  static const Color activeDark = Color(0xFF3F83FF);
+  static const Color secondaryLight = activeLight;
+  static const Color secondaryDark = activeDark;
   static const Color destructiveLight = Color(0xFFB3261E);
   static const Color destructiveDark = Color(0xFFFF6B6B);
   static const Color successLight = Color(0xFF267344);

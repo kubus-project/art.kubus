@@ -68,7 +68,7 @@ class KubusUprightIslands extends StatelessWidget {
           _ => (false, false),
         };
         final length = (showName ? named : bare) + (showSecond ? second : 0);
-        return Stack(
+        final rail = Stack(
           clipBehavior: Clip.none,
           children: [
             Positioned(
@@ -107,6 +107,12 @@ class KubusUprightIslands extends StatelessWidget {
               ),
             ),
           ],
+        );
+        if (free >= bare) return rail;
+        return SingleChildScrollView(
+          primary: false,
+          clipBehavior: Clip.none,
+          child: SizedBox(height: height + bare - free, child: rail),
         );
       },
     );

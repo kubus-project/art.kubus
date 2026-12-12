@@ -829,7 +829,15 @@ class _Icons extends StatelessWidget {
       spacing: 21,
       runSpacing: KubusSpace.s34,
       children: <Widget>[
-        for (final glyph in KubusGlyph.values)
+        for (final (glyph, direction) in <(KubusGlyph, AxisDirection?)>[
+          for (final glyph in KubusGlyph.values) (glyph, null),
+          for (final direction in [
+            AxisDirection.up,
+            AxisDirection.right,
+            AxisDirection.down,
+          ])
+            (KubusGlyph.back, direction),
+        ])
           SizedBox(
             width: 209,
             child: Column(
@@ -841,12 +849,14 @@ class _Icons extends StatelessWidget {
                     for (final size in const <double>[16, 20, 24, 32, 40])
                       Padding(
                         padding: const EdgeInsets.only(right: KubusSpace.s13),
-                        child: KubusIcon(glyph, size: size),
+                        child: direction == null
+                            ? KubusIcon(glyph, size: size)
+                            : KubusIcon.arrow(direction, size: size),
                       ),
                   ],
                 ),
                 const SizedBox(height: KubusSpace.s8),
-                Text(glyph.name, style: type.small),
+                Text(direction?.name ?? glyph.name, style: type.small),
               ],
             ),
           ),

@@ -8658,8 +8658,8 @@
   "@familyTitle": {
     "description": "Spoken name of the family header and of what opens it."
   },
-  "familyKubusLine": "the whole family",
-  "@familyKubusLine": {
+  "familyOverviewLine": "the whole family",
+  "@familyOverviewLine": {
     "description": "Under the word kubus in the family header."
   },
   "familyArtLine": "art on the map",
