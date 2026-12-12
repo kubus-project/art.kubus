@@ -20296,4 +20296,56 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artistStudioNewWorkLabel => 'Novo delo';
+
+  @override
+  String get islandGroupPlaces => 'Mesta';
+
+  @override
+  String get islandGroupYours => 'Tvoje';
+
+  @override
+  String get islandGroupLabs => 'Labs, devnet';
+
+  @override
+  String get islandStudio => 'Umetniški studio';
+
+  @override
+  String get islandInstitution => 'Institucijsko središče';
+
+  @override
+  String get islandGovernance => 'Upravljanje';
+
+  @override
+  String get islandSaved => 'Shranjeno';
+
+  @override
+  String get islandEverything => 'Vsa mesta';
+
+  @override
+  String islandNotificationsUnread(int count) {
+    return 'neprebrana: $count';
+  }
+
+  @override
+  String islandInvitesWaiting(int count) {
+    return 'čaka: $count';
+  }
+
+  @override
+  String get familyTitle => 'Družina kubus';
+
+  @override
+  String get familyKubusLine => 'vsa družina';
+
+  @override
+  String get familyArtLine => 'umetnost na zemljevidu';
+
+  @override
+  String get familyNodeLine => 'zaženi svoj node';
+
+  @override
+  String get familyAppLine => 'tukaj si';
+
+  @override
+  String get familySentinelLine => 'družina v številkah';
 }

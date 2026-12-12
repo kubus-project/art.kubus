@@ -8405,5 +8405,21 @@
   "spatialDraftUploadResume": "Izberi isto datoteko",
   "spatialDraftUploadRemoveTitle": "Odstrani zasebni osnutek",
   "spatialDraftUploadRemoveBody": "Želiš iz zasebnega osnutka odstraniti model in vse že naložene dele?",
-  "artistStudioNewWorkLabel": "Novo delo"
+  "artistStudioNewWorkLabel": "Novo delo",
+  "islandGroupPlaces": "Mesta",
+  "islandGroupYours": "Tvoje",
+  "islandGroupLabs": "Labs, devnet",
+  "islandStudio": "Umetniški studio",
+  "islandInstitution": "Institucijsko središče",
+  "islandGovernance": "Upravljanje",
+  "islandSaved": "Shranjeno",
+  "islandEverything": "Vsa mesta",
+  "islandNotificationsUnread": "neprebrana: {count}",
+  "islandInvitesWaiting": "čaka: {count}",
+  "familyTitle": "Družina kubus",
+  "familyKubusLine": "vsa družina",
+  "familyArtLine": "umetnost na zemljevidu",
+  "familyNodeLine": "zaženi svoj node",
+  "familyAppLine": "tukaj si",
+  "familySentinelLine": "družina v številkah"
 }

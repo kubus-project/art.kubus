@@ -86,7 +86,12 @@ class AppConfig {
   );
 
   /// Web3 and Marketplace features
-  static const bool enableWeb3 = true;
+  ///
+  /// Store builds pass `--dart-define=KUBUS_WEB3_ENABLED=false`.
+  static const bool enableWeb3 = bool.fromEnvironment(
+    'KUBUS_WEB3_ENABLED',
+    defaultValue: true,
+  );
   static const bool enableMarketplace = true;
   static const bool enableNFTMinting = true;
   static const bool enableEvents = true;

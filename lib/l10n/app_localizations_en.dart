@@ -20091,4 +20091,56 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artistStudioNewWorkLabel => 'New work';
+
+  @override
+  String get islandGroupPlaces => 'Places';
+
+  @override
+  String get islandGroupYours => 'Yours';
+
+  @override
+  String get islandGroupLabs => 'Labs, devnet';
+
+  @override
+  String get islandStudio => 'Artist studio';
+
+  @override
+  String get islandInstitution => 'Institution hub';
+
+  @override
+  String get islandGovernance => 'Governance';
+
+  @override
+  String get islandSaved => 'Saved';
+
+  @override
+  String get islandEverything => 'All places';
+
+  @override
+  String islandNotificationsUnread(int count) {
+    return '$count unread';
+  }
+
+  @override
+  String islandInvitesWaiting(int count) {
+    return '$count waiting';
+  }
+
+  @override
+  String get familyTitle => 'The kubus family';
+
+  @override
+  String get familyKubusLine => 'the whole family';
+
+  @override
+  String get familyArtLine => 'art on the map';
+
+  @override
+  String get familyNodeLine => 'run your own node';
+
+  @override
+  String get familyAppLine => 'you are here';
+
+  @override
+  String get familySentinelLine => 'the family in numbers';
 }
