@@ -377,6 +377,19 @@
   },
   "shareMessageFailedToast": "Pošiljanje sporočila ni uspelo.",
   "commonFeed": "Objave",
+  "communityFeedComposerEntry": "Deli svoje odkritje",
+  "communityForYouTab": "Zate",
+  "communityPostPinnedNote": "Pripeto",
+  "communityPostPinnedOnSurface": "Pripeto: {surface}",
+  "communityPostPromotedNote": "Izpostavljeno",
+  "communityOpenEventAction": "Odpri dogodek",
+  "communityPostContextPlace": "{place}",
+  "communityPostContextPlaceLabel": "Kraj: {place}",
+  "communityPostCategoryArtDrop": "Umetnost",
+  "communityPostCategoryArDrop": "AR umetnina",
+  "communityPostCategoryAnnouncement": "Obvestilo",
+  "communityPostCategorySuggestion": "Predlog",
+  "communityPostCategoryPoll": "Anketa",
   "commonGroup": "Skupina",
   "commonImage": "Slika",
   "commonCoverImage": "Naslovna slika",
@@ -3929,6 +3942,9 @@
   "postDetailLinkedArtworkLabel": "Povezano umetniško delo",
   "postDetailOriginalUnavailableMessage": "Izvirna objava ni več na voljo",
   "communityGroupsRefreshFailedToast": "Skupin ni bilo mogoče osvežiti.",
+  "communityGroupsLoadFailed": "Skupin ni bilo mogoče naložiti.",
+  "communityCommentsLoadFailed": "Komentarjev ni bilo mogoče naložiti.",
+  "communityCommentsRefreshFailed": "Komentarjev ni bilo mogoče osvežiti.",
   "communityGroupMembershipUpdateFailedToast": "Članstva ni bilo mogoče posodobiti.",
   "communityGroupNoDescription": "Opis ni na voljo.",
   "communityGroupLatestPostLabel": "Zadnja objava",
@@ -3941,17 +3957,16 @@
   "communityArtFeedLoadFailedError": "Umetniškega vira ni mogoče naložiti.",
   "communityArtFeedLoadFailedToast": "Umetniškega vira trenutno ni mogoče naložiti.",
   "communityFollowingFeedUnavailableToast": "Vir Spremljam ni na voljo. Poskusi znova pozneje.",
-  "communityDiscoverFeedUnavailableToast": "Vir Odkrij ni na voljo. Poskusi znova pozneje.",
+  "communityDiscoverFeedUnavailableToast": "Tvoj vir trenutno ni na voljo. Poskusi znova pozneje.",
   "communityScreenTitle": "Skupnost",
   "communityFollowingTab": "Spremljam",
-  "communityDiscoverTab": "Odkrij",
   "communityGroupsTab": "Skupine",
   "communityArtTab": "Umetnost",
   "communityFeedEmptyTitle": "Še ni objav",
   "communityFeedEmptyDescription": "Sledi ustvarjalcem, institucijam in skupinam, da vidiš njihove posodobitve.",
   "communityDiscoverEmptyTitle": "Za zdaj ni nič za odkriti",
   "communityDiscoverEmptyDescription": "Kmalu preveri znova za nove objave.",
-  "communityNewPostsBanner": "Pokaži {count, plural, =1{1 novo objavo} other{{count} novih objav}}",
+  "communityNewPostsBanner": "Pokaži {count, plural, one{{count} novo objavo} two{{count} novi objavi} few{{count} nove objave} other{{count} novih objav}}",
   "@communityNewPostsBanner": {
     "placeholders": {
       "count": {}
@@ -4075,7 +4090,7 @@
   "communityComposerCategoryPostLabel": "Objava",
   "communityComposerCategoryPostDescription": "Deli posodobitev s skupnostjo",
   "communityComposerCategoryArtDropLabel": "Deli umetnino",
-  "communityComposerCategoryArtDropDescription": "Deli novo umetnino ali zbirko",
+  "communityComposerCategoryArtDropDescription": "Deli umetnino, razstavo ali zbirko",
   "communityComposerCategoryArtReviewLabel": "Ocena umetnine",
   "communityComposerCategoryArtReviewDescription": "Deli oceno ali kritiko",
   "communityComposerCategoryEventLabel": "Dogodek",
@@ -4165,7 +4180,7 @@
   "@communityComposerMediaAddVideo": {
     "description": "0.8.2 community media"
   },
-  "communityComposerMediaLimitReached": "V objavo lahko dodate največ {max} predstavnih datotek.",
+  "communityComposerMediaLimitReached": "V objavo lahko dodaš največ {max} fotografij ali videoposnetkov.",
   "@communityComposerMediaLimitReached": {
     "placeholders": {
       "max": {
@@ -4187,14 +4202,14 @@
       }
     }
   },
-  "communityComposerValidationRejected": "Strežnik objave ni sprejel: {detail}. Osnutek je ohranjen.",
-  "@communityComposerValidationRejected": {
+  "communityComposerValidationRejected": "Strežnik objave ni sprejel. Osnutek je še vedno na voljo.",
+  "communityComposerContentRange": "Objava naj vsebuje od 1 do {maximum} znakov. Osnutek je še vedno na voljo.",
+  "@communityComposerContentRange": {
     "placeholders": {
-      "detail": {
-        "type": "String"
-      }
+      "maximum": { "type": "String" }
     }
   },
+  "communityComposerFileTooLarge": "Izberi manjšo datoteko. Osnutek je še vedno na voljo.",
   "communityComposerMediaCount": "Izbranih: {count} od {max}",
   "@communityComposerMediaCount": {
     "placeholders": {

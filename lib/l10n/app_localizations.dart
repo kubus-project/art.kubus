@@ -1419,6 +1419,84 @@ abstract class AppLocalizations {
   /// **'Feed'**
   String get commonFeed;
 
+  /// The composer entry under the Feed title.
+  ///
+  /// In en, this message translates to:
+  /// **'Share what you found'**
+  String get communityFeedComposerEntry;
+
+  /// The Feed section of posts picked for the reader.
+  ///
+  /// In en, this message translates to:
+  /// **'For you'**
+  String get communityForYouTab;
+
+  /// Note on a pinned post in the Feed.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned'**
+  String get communityPostPinnedNote;
+
+  /// Note on a post pinned to one section of the Feed. {surface} is that section's name as the reader sees it (For you, Following, Art; on desktop Discover, Following, Art). Keep the colon form so the name needs no case.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned: {surface}'**
+  String communityPostPinnedOnSurface(Object surface);
+
+  /// Note on a promoted post in the Feed.
+  ///
+  /// In en, this message translates to:
+  /// **'Promoted'**
+  String get communityPostPromotedNote;
+
+  /// The link under an event post in the Feed that opens the event.
+  ///
+  /// In en, this message translates to:
+  /// **'Open event'**
+  String get communityOpenEventAction;
+
+  /// The context line under a post's author when the post has a place (the place name as the person wrote it).
+  ///
+  /// In en, this message translates to:
+  /// **'at {place}'**
+  String communityPostContextPlace(Object place);
+
+  /// Spoken label of the place in a post's context line.
+  ///
+  /// In en, this message translates to:
+  /// **'Place: {place}'**
+  String communityPostContextPlaceLabel(Object place);
+
+  /// The kind of a post that shares an artwork, an exhibition or a collection (category art_drop), shown above the post. The app sets this kind from three places: the composer's category picker ('Share artwork', communityComposerCategoryArtDropLabel), an artwork's share action, and the Art section's add button. It is named like the Art section where these posts show (communityArtTab), so one word covers all three. Plain words, no 'drop' jargon.
+  ///
+  /// In en, this message translates to:
+  /// **'Art'**
+  String get communityPostCategoryArtDrop;
+
+  /// The kind of a post that places an artwork in AR (category ar_drop), shown above the post. A noun, like the other kinds. Keep 'AR' as is; no 'drop' jargon.
+  ///
+  /// In en, this message translates to:
+  /// **'AR artwork'**
+  String get communityPostCategoryArDrop;
+
+  /// The kind of a post that announces something (category announcement), shown above the post.
+  ///
+  /// In en, this message translates to:
+  /// **'Announcement'**
+  String get communityPostCategoryAnnouncement;
+
+  /// The kind of a post that suggests something (category suggestion), shown above the post.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggestion'**
+  String get communityPostCategorySuggestion;
+
+  /// The kind of a post that asks people to vote (category poll), shown above the post.
+  ///
+  /// In en, this message translates to:
+  /// **'Poll'**
+  String get communityPostCategoryPoll;
+
   /// No description provided for @commonGroup.
   ///
   /// In en, this message translates to:
@@ -17859,6 +17937,24 @@ abstract class AppLocalizations {
   /// **'Could not refresh groups.'**
   String get communityGroupsRefreshFailedToast;
 
+  /// No description provided for @communityGroupsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load groups.'**
+  String get communityGroupsLoadFailed;
+
+  /// No description provided for @communityCommentsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load comments.'**
+  String get communityCommentsLoadFailed;
+
+  /// No description provided for @communityCommentsRefreshFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not refresh comments.'**
+  String get communityCommentsRefreshFailed;
+
   /// No description provided for @communityGroupMembershipUpdateFailedToast.
   ///
   /// In en, this message translates to:
@@ -17934,7 +18030,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityDiscoverFeedUnavailableToast.
   ///
   /// In en, this message translates to:
-  /// **'Discover feed is unavailable. Please try again later.'**
+  /// **'Your feed is unavailable. Please try again later.'**
   String get communityDiscoverFeedUnavailableToast;
 
   /// No description provided for @communityScreenTitle.
@@ -17948,12 +18044,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Following'**
   String get communityFollowingTab;
-
-  /// No description provided for @communityDiscoverTab.
-  ///
-  /// In en, this message translates to:
-  /// **'Discover'**
-  String get communityDiscoverTab;
 
   /// No description provided for @communityGroupsTab.
   ///
@@ -18489,10 +18579,10 @@ abstract class AppLocalizations {
   /// **'Share artwork'**
   String get communityComposerCategoryArtDropLabel;
 
-  /// No description provided for @communityComposerCategoryArtDropDescription.
+  /// Description of the composer's 'Share artwork' category (art_drop). It names everything the kind covers: an artwork, an exhibition or a collection. The post then shows the kind communityPostCategoryArtDrop, named like the Art section (communityArtTab). Sharing an exhibition that exists belongs here; announcing a dated visit is the Event category. No 'drop' jargon.
   ///
   /// In en, this message translates to:
-  /// **'Share a new artwork, exhibition, or collection'**
+  /// **'Share an artwork, exhibition or collection'**
   String get communityComposerCategoryArtDropDescription;
 
   /// No description provided for @communityComposerCategoryArtReviewLabel.
@@ -18744,8 +18834,20 @@ abstract class AppLocalizations {
   /// No description provided for @communityComposerValidationRejected.
   ///
   /// In en, this message translates to:
-  /// **'The server did not accept this post: {detail}. Your draft is kept.'**
-  String communityComposerValidationRejected(String detail);
+  /// **'The server did not accept this post. You still have your draft.'**
+  String get communityComposerValidationRejected;
+
+  /// No description provided for @communityComposerContentRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Use 1 to {maximum} characters for your post. You still have your draft.'**
+  String communityComposerContentRange(String maximum);
+
+  /// No description provided for @communityComposerFileTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a smaller file. You still have your draft.'**
+  String get communityComposerFileTooLarge;
 
   /// No description provided for @communityComposerMediaCount.
   ///

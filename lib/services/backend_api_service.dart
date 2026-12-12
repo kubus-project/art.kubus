@@ -7823,30 +7823,22 @@ class BackendApiService
       );
       final dynamic payload =
           jsonData['data'] ?? jsonData['groups'] ?? jsonData['results'];
+      if (jsonData['success'] == false) {
+        throw const FormatException('Group request failed');
+      }
       final List<dynamic> rows;
       if (payload is List) {
         rows = payload;
       } else if (payload is Map<String, dynamic> && payload['data'] is List) {
         rows = payload['data'] as List<dynamic>;
       } else {
-        rows = <dynamic>[];
+        throw const FormatException('Missing group list');
       }
       return rows
           .whereType<Map<String, dynamic>>()
           .map(_communityGroupSummaryFromJson)
           .toList();
     } catch (e) {
-      final status = _tryParseRequestFailedStatus(e);
-      // Older deployments may not implement /api/groups yet, or the DB schema may be missing.
-      // Treat as "feature unavailable" instead of surfacing as a hard error.
-      if (status == 404 || status == 501 || status == 503) {
-        if (kDebugMode) {
-          AppConfig.debugPrint(
-            'BackendApiService: community groups unavailable (HTTP $status)',
-          );
-        }
-        return <CommunityGroupSummary>[];
-      }
       AppConfig.debugPrint('BackendApiService.listCommunityGroups failed: $e');
       rethrow;
     }
@@ -8324,7 +8316,10 @@ class BackendApiService
           'Unexpected response when creating comment: ${response.body}',
         );
       } else {
-        throw Exception('Failed to create comment: ${response.statusCode}');
+        throw BackendApiRequestException(
+            statusCode: response.statusCode,
+            path: '/api/community/posts/$postId/comments',
+            body: response.body);
       }
     } catch (e) {
       if (kDebugMode) {
@@ -8387,9 +8382,11 @@ class BackendApiService
     required String postId,
     int page = 1,
     int limit = 50,
+    bool allowSnapshot = true,
   }) async {
     try {
       return await _performPublicRead<List<Comment>>(
+        allowSnapshot: allowSnapshot,
         liveRead: (candidateBaseUrl) async {
           final uri = _buildApiUri(
             candidateBaseUrl,
@@ -8414,14 +8411,20 @@ class BackendApiService
             );
           }
           final parsed = jsonDecode(response.body);
-          final raw = parsed is Map<String, dynamic>
-              ? parsed['comments'] ??
-                  parsed['data'] ??
-                  parsed['result'] ??
-                  parsed['payload'] ??
-                  const <dynamic>[]
-              : const <dynamic>[];
-          if (raw is! List) return <Comment>[];
+          final raw =
+              parsed is Map<String, dynamic> && parsed['success'] != false
+                  ? parsed['comments'] ??
+                      parsed['data'] ??
+                      parsed['result'] ??
+                      parsed['payload']
+                  : null;
+          // A malformed answer is not evidence that a deletion succeeded.
+          if (raw is! List ||
+              raw.any((row) =>
+                  row is! Map<String, dynamic> ||
+                  (row['id']?.toString().trim() ?? '').isEmpty)) {
+            throw const FormatException('Invalid comment list');
+          }
           return _nestComments(
             raw
                 .whereType<Map<String, dynamic>>()
@@ -8440,6 +8443,9 @@ class BackendApiService
               )
               .map(_commentFromBackendJson)
               .toList(growable: false);
+          if (page == 1 && matching.isEmpty) {
+            throw const FormatException('No snapshot for this thread');
+          }
           final start = ((page - 1) * limit).clamp(0, matching.length).toInt();
           final end = (start + limit).clamp(0, matching.length).toInt();
           return _nestComments(matching.sublist(start, end));
@@ -8447,7 +8453,8 @@ class BackendApiService
       );
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getComments failed: $e');
-      return <Comment>[];
+      // Only a successful read can establish that there are no comments.
+      rethrow;
     }
   }
 
@@ -8458,11 +8465,18 @@ class BackendApiService
       try {
         await _ensureAuthWithStoredWallet();
       } catch (_) {}
-      await _delete(
+      final response = await _delete(
         Uri.parse('$baseUrl/api/community/comments/$commentId'),
         headers: _getHeaders(),
         isIdempotent: true,
       );
+      if (!_isSuccessStatus(response.statusCode)) {
+        throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: '/api/community/comments/$commentId',
+          body: response.body,
+        );
+      }
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.deleteComment failed: $e');
       rethrow;

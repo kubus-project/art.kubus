@@ -5,6 +5,7 @@ part of '../community_screen.dart';
 // the State's _applyState shim.
 extension _CommunityScreenStatePart1 on _CommunityScreenState {
   void _onGroupSearchChanged(String value) {
+    _applyState(() {});
     _groupSearchDebounce?.cancel();
     _groupSearchDebounce = Timer(const Duration(milliseconds: 350), () async {
       try {
@@ -372,7 +373,9 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             _communityPosts = alternative;
             try {
               _tabController.animateTo(
-                fallbackFeed == CommunityFeedType.following ? 0 : 1,
+                fallbackFeed == CommunityFeedType.following
+                    ? _tabFollowing
+                    : _tabForYou,
               );
             } catch (_) {}
           });
@@ -611,11 +614,17 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     // Scroll to top for visibility
     try {
       if (_feedScrollController.hasClients) {
-        _feedScrollController.animateTo(
-          0.0,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
+        // A scroll animation is not shortened by the framework under reduced
+        // motion: the list is at its top at once (contract 11).
+        if (MediaQuery.disableAnimationsOf(context)) {
+          _feedScrollController.jumpTo(0);
+        } else {
+          _feedScrollController.animateTo(
+            0.0,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOut,
+          );
+        }
       }
     } catch (_) {}
   }
@@ -653,123 +662,156 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   }
 
   Widget _buildAppBar() {
-    final themeProvider = Provider.of<ThemeProvider>(context);
     final l10n = AppLocalizations.of(context)!;
-    final isSmallScreen = MediaQuery.of(context).size.width < 375;
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        KubusHeaderMetrics.appBarHorizontalPaddingLg,
-        KubusHeaderMetrics.appBarHorizontalPaddingLg,
-        KubusHeaderMetrics.appBarHorizontalPaddingLg,
-        KubusSpacing.sm,
+    final iconColor = scheme.onSurface;
+    // The board's order is For you, Following, Groups, Art; the tabs and the
+    // swipe order follow it, so a swipe always lands on the neighbour listed
+    // above or below.
+    final me = Provider.of<ProfileProvider>(context).currentUser;
+    final sections = <CommunityFeedSection>[
+      CommunityFeedSection(label: l10n.communityForYouTab, index: _tabForYou),
+      CommunityFeedSection(
+        label: l10n.communityFollowingTab,
+        index: _tabFollowing,
       ),
-      // Flat screen header: title, context and actions sit on the page
-      // ground; no tinted glass slab or decorative icon tile.
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: KubusHeaderText(
-                  title: l10n.navigationScreenCommunity,
-                  subtitle: l10n.desktopCommunityHeaderSubtitle,
-                  kind: KubusHeaderKind.screen,
-                  titleColor: scheme.onSurface,
-                  subtitleColor: scheme.onSurface.withValues(alpha: 0.76),
-                  titleStyle: KubusTextStyles.sectionTitle.copyWith(
-                    color: scheme.onSurface,
-                  ),
-                  subtitleStyle: KubusTextStyles.sectionSubtitle.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.76),
-                  ),
-                  maxTitleLines: 1,
+      CommunityFeedSection(label: l10n.communityGroupsTab, index: _tabGroups),
+      CommunityFeedSection(label: l10n.communityArtTab, index: _tabArt),
+    ];
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        _feedHorizontalInset,
+        KubusSpacing.sm,
+        _feedHorizontalInset - CommunityFeedHeader.actionReach,
+        // Contract 7.6: content starts 34 px under the lowest corner element.
+        // Every section's list starts KubusSpacing.lg (24) down, so the head
+        // keeps the other 10.
+        _CommunityScreenState._feedHeadContentGap - KubusSpacing.lg,
+      ),
+      child: AnimatedBuilder(
+        animation: _tabController,
+        builder: (context, _) => CommunityFeedHeader(
+          title: l10n.commonFeed,
+          sections: sections,
+          selectedIndex: _tabController.index,
+          onSelectSection: (index) => _tabController.animateTo(index),
+          composerLabel: l10n.communityFeedComposerEntry,
+          // "Share what you found" is a post on every section; the + keeps the
+          // section's own options (create group, art drop, review).
+          onComposer: () => unawaited(_handleFeedFabPressed()),
+          search: _communitySearchVisible ? _buildCommunitySearchBar() : null,
+          composerAvatar: me == null
+              ? null
+              : KubusIdentityAvatar(
+                  avatarUrl: me.avatar,
+                  wallet: me.walletAddress,
+                  displayName: me.displayName,
+                  radius: 17,
+                  allowFabricatedFallback: true,
+                  fetchMissingAvatar: false,
+                  showStatusIndicator: false,
+                  cornerRadiusFactor: 0,
+                ),
+          actions: [
+            CommunityFeedActionButton(
+              // While search is open the same control closes it and says so.
+              tooltip: _communitySearchVisible
+                  ? l10n.commonClose
+                  : l10n.commonSearch,
+              icon: Icon(
+                _communitySearchVisible ? Icons.close : Icons.search,
+                color: iconColor,
+                size: 24,
+              ),
+              onPressed: _toggleCommunitySearch,
+            ),
+            CommunityFeedActionButton(
+              tooltip: l10n.commonNotifications,
+              unreadCount: _bellUnreadCount,
+              icon: ScaleTransition(
+                scale: _bellScale,
+                child: Icon(
+                  _bellUnreadCount > 0
+                      ? Icons.notifications
+                      : Icons.notifications_outlined,
+                  color: iconColor,
+                  size: 24,
                 ),
               ),
-              const SizedBox(width: KubusSpacing.sm),
-              Wrap(
-                spacing: KubusSpacing.xs,
-                runSpacing: KubusSpacing.xs,
-                alignment: WrapAlignment.end,
-                children: [
-                  TopBarIcon(
-                    tooltip: l10n.commonNotifications,
-                    icon: AnimatedBuilder(
-                      animation: _bellController,
-                      builder: (ctx, child) {
-                        final scale = _bellScale.value;
-                        return Transform.scale(
-                          scale: scale,
-                          child: Icon(
-                            _bellUnreadCount > 0
-                                ? Icons.notifications
-                                : Icons.notifications_outlined,
-                            color: scheme.onSurface,
-                            size: KubusHeaderMetrics.actionIcon,
-                          ),
-                        );
-                      },
+              onPressed: () => unawaited(_showNotifications()),
+            ),
+            Selector<NotificationProvider, int>(
+              selector: (_, np) => np.messageUnreadCount,
+              builder: (context, totalUnread, child) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!mounted) return;
+                  if (totalUnread > 0 && _messageScale.value == 1.0) {
+                    _messagePulseController.forward(from: 0.0);
+                  }
+                });
+                return CommunityFeedActionButton(
+                  tooltip: l10n.messagesTitle,
+                  unreadCount: totalUnread,
+                  icon: ScaleTransition(
+                    scale: _messageScale,
+                    child: Icon(
+                      totalUnread > 0
+                          ? Icons.chat_bubble
+                          : Icons.chat_bubble_outline,
+                      // Ink, as the bell: the mark alone says unread, in the
+                      // active role (contract 4.1).
+                      color: iconColor,
+                      size: 24,
                     ),
-                    onPressed: _showNotifications,
-                    badgeCount: _bellUnreadCount,
-                    badgeColor: themeProvider.accentColor,
                   ),
-                  Selector<NotificationProvider, int>(
-                    selector: (_, np) => np.messageUnreadCount,
-                    builder: (context, totalUnread, child) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (totalUnread > 0 && _messageScale.value == 1.0) {
-                          _messagePulseController.forward(from: 0.0);
-                        }
-                      });
-                      return TopBarIcon(
-                        tooltip: l10n.messagesTitle,
-                        icon: ScaleTransition(
-                          scale: _messageScale,
-                          child: Icon(
-                            totalUnread > 0
-                                ? Icons.chat_bubble
-                                : Icons.chat_bubble_outline,
-                            color: totalUnread > 0
-                                ? themeProvider.accentColor
-                                : scheme.onSurface,
-                            size: isSmallScreen ? 20 : 24,
-                          ),
-                        ),
-                        onPressed: _openMessagesOverlay,
-                        badgeCount: totalUnread,
-                        badgeColor: themeProvider.accentColor,
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: KubusSpacing.md),
-          _buildCommunitySearchBar(),
-          const SizedBox(height: KubusSpacing.sm),
-          _buildTabBar(),
-        ],
+                  onPressed: _openMessagesOverlay,
+                );
+              },
+            ),
+            CommunityFeedActionButton(
+              tooltip: l10n.communityFabNewPost,
+              icon: Icon(Icons.add, color: iconColor, size: 28),
+              onPressed: () => unawaited(_handleAddPressed()),
+            ),
+          ],
+        ),
       ),
     );
   }
 
+  void _toggleCommunitySearch() {
+    final opening = !_communitySearchVisible;
+    _applyState(() {
+      _communitySearchVisible = opening;
+      _communitySearchAutofocus = opening;
+    });
+    if (!opening) {
+      _communitySearchController.clearQueryWithContext(context);
+      FocusScope.of(context).unfocus();
+    }
+  }
+
   Widget _buildCommunitySearchBar() {
+    final l10n = AppLocalizations.of(context)!;
     return CommunitySearchBar(
       controller: _communitySearchController,
-      semanticsLabel: 'community_search_input',
-      hintText: AppLocalizations.of(context)!.commonSearchHint,
+      autofocus: _communitySearchAutofocus,
+      // The family's flat field, the same as the group search.
+      flat: true,
+      // Spoken as "Search"; no QA tool reads an id here.
+      semanticsLabel: l10n.commonSearch,
+      hintText: l10n.commonSearchHint,
       onSubmitted: (_) => _communitySearchController.onSubmitted(),
       trailingBuilder: (context, query) {
         if (query.trim().isEmpty) return const SizedBox.shrink();
-        final scheme = Theme.of(context).colorScheme;
         return IconButton(
-          tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
-          icon: Icon(Icons.close, color: scheme.onSurfaceVariant),
+          // The same name as the group search's own control.
+          tooltip: l10n.communityClearSearchTooltip,
+          style: _squareIconButtonStyle,
+          icon: Icon(
+            Icons.close,
+            color: KubusColorRoles.of(context).foregroundMuted,
+          ),
           onPressed: () =>
               _communitySearchController.clearQueryWithContext(context),
         );
@@ -880,85 +922,6 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     );
   }
 
-  Widget _buildTabBar() {
-    final l10n = AppLocalizations.of(context)!;
-    final tabs = <({String label, IconData icon})>[
-      (label: l10n.communityFollowingTab, icon: Icons.people_alt_outlined),
-      (label: l10n.communityDiscoverTab, icon: Icons.explore_outlined),
-      (label: l10n.communityGroupsTab, icon: Icons.groups_outlined),
-      (label: l10n.communityArtTab, icon: Icons.palette_outlined),
-    ];
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final labelStyle = KubusTypography.textTheme.labelSmall;
-        final scaledLabelFontSize = MediaQuery.textScalerOf(
-          context,
-        ).scale(labelStyle?.fontSize ?? 10.0);
-        final labelLineHeight =
-            scaledLabelFontSize * (labelStyle?.height ?? 1.2);
-        final measuredTabHeight = KubusHeaderMetrics.actionIcon +
-            KubusSpacing.xxs +
-            labelLineHeight * 2 +
-            KubusSpacing.md;
-        final tabHeight = measuredTabHeight < 60 ? 60.0 : measuredTabHeight;
-
-        final roles = KubusColorRoles.of(context);
-        final radius = BorderRadius.circular(KubusRadius.surface);
-
-        // Flat segmented control: neutral surface and hairline; the selected
-        // tab gets a restrained active tint and bold label (not colour only).
-        return Container(
-          clipBehavior: Clip.antiAlias,
-          padding: const EdgeInsets.all(KubusSpacing.xxs),
-          decoration: BoxDecoration(
-            color: roles.surface,
-            borderRadius: radius,
-            border: Border.all(color: roles.rule, width: KubusSizes.hairline),
-          ),
-          child: TabBar(
-            controller: _tabController,
-            // Keep all four destinations visible as equal segments on narrow
-            // phones; their labels wrap within the segment instead of scrolling.
-            isScrollable: false,
-            tabAlignment: TabAlignment.fill,
-            labelPadding: EdgeInsets.zero,
-            padding: EdgeInsets.zero,
-            indicator: BoxDecoration(
-              color: roles.active.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(KubusRadius.control + 2),
-            ),
-            indicatorPadding: const EdgeInsets.all(KubusSpacing.xxs),
-            indicatorSize: TabBarIndicatorSize.tab,
-            labelColor: roles.foreground,
-            unselectedLabelColor: roles.foregroundMuted,
-            labelStyle: KubusTypography.textTheme.labelSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-            unselectedLabelStyle: KubusTypography.textTheme.labelSmall
-                ?.copyWith(fontWeight: FontWeight.w600),
-            dividerHeight: 0,
-            overlayColor: WidgetStateProperty.all(Colors.transparent),
-            tabs: [
-              for (final tab in tabs)
-                Tab(
-                  height: tabHeight,
-                  iconMargin: const EdgeInsets.only(bottom: KubusSpacing.xxs),
-                  icon: Icon(tab.icon, size: KubusHeaderMetrics.actionIcon),
-                  child: Text(
-                    tab.label,
-                    maxLines: 2,
-                    softWrap: true,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   Widget _buildFeedTab() {
     final l10n = AppLocalizations.of(context)!;
     return _buildPostTimeline(
@@ -989,10 +952,10 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   }) {
     final filteredPosts = _filterPostsForQuery(_communityPosts);
     final hasQuery = _communitySearchQuery.isNotEmpty;
-    final horizontalInset = MediaQuery.sizeOf(context).width * 0.054;
+    final horizontalInset = _feedHorizontalInset;
 
     if (_isLoading) {
-      return const AppLoading();
+      return _buildSectionLoading();
     }
 
     if (filteredPosts.isEmpty) {
@@ -1008,13 +971,26 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.all(KubusSpacing.lg),
+                  padding: EdgeInsets.fromLTRB(
+                    _feedHorizontalInset,
+                    KubusSpacing.lg,
+                    _feedHorizontalInset,
+                    0,
+                  ),
                   child: _buildContributionCard(),
                 ),
-                SizedBox(
-                  height: MediaQuery.of(context).size.height * 0.6,
-                  width: double.infinity,
+                // The state stands right under the entry, not in the middle of
+                // a tall empty slot: it is the one message on the screen, and
+                // on a small phone a slot pushed it under the navigation.
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    _feedColumnExtraInset,
+                    KubusSpacing.md,
+                    _feedColumnExtraInset,
+                    0,
+                  ),
                   child: EmptyStateCard(
+                    flat: true,
                     icon: emptyIcon,
                     title: hasQuery ? l10n.commonNoResultsFound : emptyTitle,
                     description: hasQuery
@@ -1031,71 +1007,80 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
 
     return RefreshIndicator(
       onRefresh: onRefresh,
-      child: Stack(
-        children: [
-          ListView.builder(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              horizontalInset,
-              KubusSpacing.lg,
-              horizontalInset,
-              KubusSpacing.lg + KubusLayout.mainBottomNavBarHeight,
+      // The banner stands over the top of the list and is read before it; by
+      // position it would come after the last post.
+      child: KubusReadingOrder(
+        child: Stack(
+          children: [
+            KubusReadingOrderPart(
+              order: 1,
+              child: ListView.builder(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  // The posts' action row starts left of their column.
+                  horizontalInset - CommunityPostCard.flatActionReach,
+                  KubusSpacing.lg,
+                  horizontalInset,
+                  KubusSpacing.lg + KubusLayout.mainBottomNavBarHeight,
+                ),
+                itemCount: filteredPosts.length + 1,
+                itemBuilder: (context, index) {
+                  // One contextual contribution entry for this timeline.
+                  if (index == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.only(
+                        left: CommunityPostCard.flatActionReach,
+                      ),
+                      child: _buildContributionCard(),
+                    );
+                  }
+                  final postIndex = index - 1;
+                  return _buildPostCardForPost(filteredPosts[postIndex]);
+                },
+              ),
             ),
-            itemCount: filteredPosts.length + 1,
-            itemBuilder: (context, index) {
-              // One contextual contribution entry for this timeline.
-              if (index == 0) {
-                return _buildContributionCard();
-              }
-              final postIndex = index - 1;
-              return _buildPostCardForPost(filteredPosts[postIndex]);
-            },
-          ),
-          if (showBufferedBanner && _bufferedIncomingPosts.isNotEmpty)
-            Positioned(
-              top: 8,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: GestureDetector(
-                  onTap: _prependBufferedPosts,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: KubusSpacing.md,
-                      vertical: KubusSpacing.sm,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary,
-                      borderRadius: BorderRadius.circular(KubusRadius.xl),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.08),
-                          blurRadius: 6,
-                        ),
-                      ],
-                    ),
-                    child: Text(
-                      AppLocalizations.of(
-                        context,
-                      )!
+            if (showBufferedBanner && _bufferedIncomingPosts.isNotEmpty)
+              Positioned(
+                top: 8,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: KubusReadingOrderPart(
+                    order: 0,
+                    child: CommunityNewPostsBanner(
+                      label: AppLocalizations.of(context)!
                           .communityNewPostsBanner(
                               _bufferedIncomingPosts.length),
-                      style: KubusTypography.inter(
-                        color: Theme.of(context).colorScheme.onPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      onTap: _prependBufferedPosts,
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// A section before its first answer: the family's gather in the active
+  /// colour on the ground, the same in For you, Following, Groups and Art.
+  Widget _buildSectionLoading() {
+    return Center(
+      child: InlineLoading.square(
+        key: const ValueKey<String>('feed_section_loading'),
+        size: 40,
+        tileSize: 6,
+        color: KubusColorRoles.of(context).active,
+        semanticLabel: AppLocalizations.of(context)!.commonLoading,
       ),
     );
   }
 
   Widget _buildContributionCard() {
-    return const ContextualContributionCard(returnRoute: '/community');
+    return const ContextualContributionCard(
+      returnRoute: '/community',
+      flat: true,
+    );
   }
 
   Widget _buildGroupsTab() {
@@ -1103,32 +1088,41 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       builder: (context, hub, _) {
         final l10n = AppLocalizations.of(context)!;
         if (!hub.groupsInitialized && hub.groupsLoading) {
-          return const AppLoading();
+          return _buildSectionLoading();
         }
 
+        final edit = _groupSearchController.text.trim();
+        final requested = edit == hub.requestedGroupSearchQuery;
+        final matches = requested && edit == hub.currentGroupSearchQuery;
         final joinedGroups = hub.joinedGroups;
         final discoverableGroups = hub.discoverableGroups;
-        final hasGroups =
-            joinedGroups.isNotEmpty || discoverableGroups.isNotEmpty;
+        final hasGroups = matches &&
+            (joinedGroups.isNotEmpty || discoverableGroups.isNotEmpty);
         final listView = ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
+            _feedHorizontalInset,
             KubusSpacing.lg,
-            KubusSpacing.lg,
-            KubusSpacing.lg,
+            _feedHorizontalInset,
             KubusSpacing.lg + KubusLayout.mainBottomNavBarHeight,
           ),
           children: [
             _buildGroupDirectoryHeader(),
             const SizedBox(height: KubusSpacing.md),
-            _buildGroupSearchField(hub),
+            _buildGroupSearchField(),
             const SizedBox(height: KubusSpacing.md),
-            if (hub.groupsError != null)
-              _buildGroupErrorBanner(hub.groupsError!),
-            if (!hasGroups)
+            if (requested && hub.groupsError != null)
+              _buildGroupErrorBanner(hasGroups
+                  ? l10n.communityGroupsRefreshFailedToast
+                  : l10n.communityGroupsLoadFailed)
+            else if (matches &&
+                !hasGroups &&
+                hub.groupsInitialized &&
+                !hub.groupsLoading)
               Padding(
                 padding: const EdgeInsets.only(top: KubusSpacing.xl),
                 child: EmptyStateCard(
+                  flat: true,
                   icon: Icons.groups_outlined,
                   title: l10n.communityGroupsEmptyTitle,
                   description: hub.currentGroupSearchQuery.isEmpty
@@ -1140,34 +1134,36 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
               ),
             if (hasGroups)
               CommunityGroupSections(
+                flat: true,
                 joinedGroups: joinedGroups,
                 discoverableGroups: discoverableGroups,
                 cardBuilder: (group) => _buildGroupCard(group),
               ),
-            if (hub.groupsLoading && hasGroups)
+            if (requested && hub.groupsLoading)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.lg),
-                child: InlineLoading(
-                  expand: false,
-                  shape: BoxShape.circle,
-                  progress: null,
-                  tileSize: 3.5,
-                  color: Provider.of<ThemeProvider>(
-                    context,
-                    listen: false,
-                  ).accentColor,
+                child: Center(
+                  child: InlineLoading.square(
+                    key: const ValueKey<String>('group_paging_loading'),
+                    color: KubusColorRoles.of(context).active,
+                    semanticLabel: l10n.commonLoading,
+                  ),
                 ),
               ),
-            if (!hub.groupsLoading && hasGroups && !hub.hasMoreGroups)
+            if (!hub.groupsLoading &&
+                hub.groupsError == null &&
+                hasGroups &&
+                !hub.hasMoreGroups)
               Padding(
                 padding: const EdgeInsets.only(top: KubusSpacing.md),
                 child: Center(
                   child: Text(
                     l10n.communityGroupsEndOfDirectory,
-                    style: KubusTypography.textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.6),
+                    key: const ValueKey<String>('group_directory_end'),
+                    style: KubusTypography.content(
+                      fontSize: 15,
+                      height: 1.45,
+                      color: KubusColorRoles.of(context).foregroundMuted,
                     ),
                   ),
                 ),
@@ -1179,8 +1175,12 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
           onNotification: (notification) {
             if (notification.metrics.pixels >=
                     notification.metrics.maxScrollExtent - 160 &&
+                hasGroups &&
                 hub.hasMoreGroups &&
-                !hub.groupsLoading) {
+                !hub.groupsLoading &&
+                hub.groupsError == null &&
+                _groupSearchController.text.trim() ==
+                    hub.currentGroupSearchQuery) {
               hub.loadGroups(
                 search: hub.currentGroupSearchQuery,
                 loadMore: true,
@@ -1191,7 +1191,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
           child: RefreshIndicator(
             onRefresh: () => hub.loadGroups(
               refresh: true,
-              search: hub.currentGroupSearchQuery,
+              search: _groupSearchController.text.trim(),
               loadMore: false,
             ),
             child: listView,

@@ -6,9 +6,11 @@ import '../../utils/artwork_media_resolver.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
+import '../avatar_widget.dart';
 import '../identity/kubus_identity_avatar.dart';
 import '../map/kubus_map_glass_surface.dart';
 import '../common/kubus_cached_image.dart';
+import '../common/kubus_offset_block.dart';
 import '../map_overlay_blocker.dart';
 import 'kubus_search_bar.dart';
 import 'kubus_search_controller.dart';
@@ -246,6 +248,7 @@ class KubusSearchResultsOverlay extends StatelessWidget {
     this.useMapGlassSurface = false,
     this.enableBlur,
     this.panelRadius,
+    this.flat = false,
   });
 
   final KubusSearchController controller;
@@ -283,6 +286,11 @@ class KubusSearchResultsOverlay extends StatelessWidget {
   /// unrelated surface hanging off a rectangular input. Defaults to the panel
   /// token ([KubusRadius.lg]).
   final double? panelRadius;
+
+  /// The family's flat panel (the phone Feed): square, no hairline, the raised
+  /// surface standing on the 6/6 offset block of a floating object. Desktop and
+  /// the map keep the default panel.
+  final bool flat;
 
   /// The secondary line of a result row. An artwork names its recorded artist
   /// or says the author is unknown, never the uploader. A collection names its
@@ -352,18 +360,31 @@ class KubusSearchResultsOverlay extends StatelessWidget {
                     ),
                     child: _KubusDropdownSurface(
                       panelRadius: resolvedPanelRadius,
+                      flat: flat,
                       child: Builder(
                         builder: (context) {
-                          if (trimmed.length < controller.config.minChars) {
-                            return Padding(
-                              padding: const EdgeInsets.all(KubusSpacing.md),
-                              child: Text(
-                                minCharsHint,
-                                style: theme.textTheme.bodyMedium?.copyWith(
+                          // The flat panel's text is content type at 15 px or
+                          // more in the colour roles (contract 4.2).
+                          final roles = KubusColorRoles.of(context);
+                          final quietStyle = flat
+                              ? KubusTypography.content(
+                                  fontSize: 15,
+                                  height: 1.45,
+                                  color: roles.foregroundMuted,
+                                )
+                              : theme.textTheme.bodyMedium?.copyWith(
                                   color: scheme.onSurface.withValues(
                                     alpha: 0.6,
                                   ),
-                                ),
+                                );
+                          if (trimmed.length < controller.config.minChars) {
+                            return Padding(
+                              padding: const EdgeInsets.all(KubusSpacing.md),
+                              // Its own node: loose, it names the whole
+                              // screen behind the panel.
+                              child: Semantics(
+                                container: true,
+                                child: Text(minCharsHint, style: quietStyle),
                               ),
                             );
                           }
@@ -374,16 +395,21 @@ class KubusSearchResultsOverlay extends StatelessWidget {
                               explicitChildNodes: true,
                               liveRegion: true,
                               label: l10n.commonLoading,
-                              child: const Padding(
-                                padding: EdgeInsets.all(KubusSpacing.md),
-                                // A quiet bar, not a block that fills the list.
+                              child: Padding(
+                                padding: const EdgeInsets.all(KubusSpacing.md),
+                                // A quiet bar, not a block that fills the list;
+                                // square tiles in the flat panel.
                                 child: Center(
                                   heightFactor: 1,
-                                  child: InlineLoading(
-                                    width: 96,
-                                    height: KubusSpacing.sm,
-                                    tileSize: 4,
-                                  ),
+                                  child: flat
+                                      ? InlineLoading.square(
+                                          color: roles.active,
+                                        )
+                                      : const InlineLoading(
+                                          width: 96,
+                                          height: KubusSpacing.sm,
+                                          tileSize: 4,
+                                        ),
                                 ),
                               ),
                             );
@@ -404,19 +430,17 @@ class KubusSearchResultsOverlay extends StatelessWidget {
                                     children: [
                                       Icon(
                                         Icons.search_off,
-                                        color: scheme.onSurface.withValues(
-                                          alpha: 0.4,
-                                        ),
+                                        color: flat
+                                            ? roles.foregroundMuted
+                                            : scheme.onSurface.withValues(
+                                                alpha: 0.4,
+                                              ),
                                       ),
                                       const SizedBox(width: 12),
                                       Flexible(
                                         child: Text(
                                           noResultsText,
-                                          style: theme.textTheme.bodyMedium
-                                              ?.copyWith(
-                                            color: scheme.onSurface
-                                                .withValues(alpha: 0.6),
-                                          ),
+                                          style: quietStyle,
                                         ),
                                       ),
                                     ],
@@ -427,7 +451,6 @@ class KubusSearchResultsOverlay extends StatelessWidget {
                           }
 
                           final groups = groupSearchResults(state.results);
-                          final roles = KubusColorRoles.of(context);
                           final rows = <Widget>[];
                           for (final group in groups) {
                             rows.add(
@@ -435,6 +458,7 @@ class KubusSearchResultsOverlay extends StatelessWidget {
                                 label: searchGroupLabel(l10n, group.kind),
                                 count: group.results.length,
                                 isFirst: rows.isEmpty,
+                                flat: flat,
                               ),
                             );
                             for (final result in group.results) {
@@ -451,16 +475,24 @@ class KubusSearchResultsOverlay extends StatelessWidget {
                                     ),
                                     leading: KubusSearchResultLeading(
                                       result: result,
+                                      flat: flat,
                                     ),
                                     title: Text(
                                       result.label,
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style:
-                                          theme.textTheme.bodyMedium?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                        color: roles.foreground,
-                                      ),
+                                      style: flat
+                                          ? KubusTypography.content(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.3,
+                                              color: roles.foreground,
+                                            )
+                                          : theme.textTheme.bodyMedium
+                                              ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                              color: roles.foreground,
+                                            ),
                                     ),
                                     subtitle: detail.isEmpty
                                         ? null
@@ -468,10 +500,18 @@ class KubusSearchResultsOverlay extends StatelessWidget {
                                             detail,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                              color: roles.foregroundMuted,
-                                            ),
+                                            style: flat
+                                                ? KubusTypography.content(
+                                                    fontSize: 15,
+                                                    height: 1.3,
+                                                    color:
+                                                        roles.foregroundMuted,
+                                                  )
+                                                : theme.textTheme.bodySmall
+                                                    ?.copyWith(
+                                                    color:
+                                                        roles.foregroundMuted,
+                                                  ),
                                           ),
                                     onTap: () {
                                       (onDismiss ??
@@ -488,6 +528,9 @@ class KubusSearchResultsOverlay extends StatelessWidget {
                           return Semantics(
                             container: true,
                             label: l10n.searchResultsSemanticLabel,
+                            // Announced when it arrives, as the searching and
+                            // the no-match states above are.
+                            liveRegion: flat ? true : null,
                             explicitChildNodes: true,
                             child: Material(
                               type: MaterialType.transparency,
@@ -518,15 +561,39 @@ class KubusSearchResultsOverlay extends StatelessWidget {
 /// single hairline rule everywhere, including over the live map: map chips,
 /// labels and markers must never show through result text. It carries no
 /// shadow, in line with the flat map chrome (one surface level, one rule).
+///
+/// The [flat] panel is the family's floating sheet on a phone: square, no
+/// hairline, standing on the solid offset block instead.
 class _KubusDropdownSurface extends StatelessWidget {
-  const _KubusDropdownSurface({required this.panelRadius, required this.child});
+  const _KubusDropdownSurface({
+    required this.panelRadius,
+    required this.child,
+    this.flat = false,
+  });
 
   final BorderRadius panelRadius;
+  final bool flat;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
+    if (flat) {
+      return KubusOffsetBlock(
+        blockKey: const ValueKey<String>('search_results_offset_block'),
+        child: Material(
+          key: const ValueKey<String>('search_results_panel'),
+          color: roles.surfaceRaised,
+          elevation: 0,
+          shape: const RoundedRectangleBorder(),
+          clipBehavior: Clip.hardEdge,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: KubusSpacing.xs),
+            child: child,
+          ),
+        ),
+      );
+    }
     return Material(
       color: roles.surfaceRaised,
       elevation: 0,
@@ -598,20 +665,64 @@ String searchGroupLabel(AppLocalizations l10n, KubusSearchResultKind kind) {
 }
 
 /// Structural group heading (Space Mono register) with its result count.
+///
+/// In the [flat] panel (the phone Feed) it is a content heading instead:
+/// Sofia Sans 15/600 in sentence case, the count in the muted role, and space
+/// between groups instead of a rule (contract 4.2: Space Mono for machine
+/// values only; no hairlines inside content).
 class _SearchGroupHeading extends StatelessWidget {
   const _SearchGroupHeading({
     required this.label,
     required this.count,
     required this.isFirst,
+    this.flat = false,
   });
 
   final String label;
   final int count;
   final bool isFirst;
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
+    if (flat) {
+      return Semantics(
+        header: true,
+        child: Padding(
+          key: const ValueKey<String>('search_group_heading_flat'),
+          padding: EdgeInsets.fromLTRB(
+            KubusSpacing.md,
+            isFirst ? KubusSpacing.sm : KubusSpacing.lg,
+            KubusSpacing.md,
+            KubusSpacing.xs,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: KubusTypography.content(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
+                    color: roles.foreground,
+                  ),
+                ),
+              ),
+              Text(
+                '$count',
+                style: KubusTypography.content(
+                  fontSize: 15,
+                  height: 1.3,
+                  color: roles.foregroundMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Semantics(
       header: true,
       child: Container(
@@ -662,10 +773,18 @@ class _SearchGroupHeading extends StatelessWidget {
 /// its kind glyph on the same surface. A loading or failed image shows that
 /// same glyph, so the row keeps one 44 px slot and never shows a broken-image
 /// icon. Image candidates (IPFS gateways) come from [KubusCachedImage].
+///
+/// With [flat] (the phone Feed's panel) the avatar and the tile are squares
+/// with no border (contract 3.5 and 12).
 class KubusSearchResultLeading extends StatelessWidget {
-  const KubusSearchResultLeading({super.key, required this.result});
+  const KubusSearchResultLeading({
+    super.key,
+    required this.result,
+    this.flat = false,
+  });
 
   final KubusSearchResult result;
+  final bool flat;
 
   /// The image reference for a non-profile row, resolved for display.
   static String? previewUrlFor(KubusSearchResult result) {
@@ -713,6 +832,9 @@ class KubusSearchResultLeading extends StatelessWidget {
           isInstitution: result.authorRoles.isInstitution,
           isVerified: result.authorRoles.isVerified,
           radius: 22,
+          cornerRadiusFactor: flat ? 0 : AvatarWidget.defaultCornerRadiusFactor,
+          // The flat row's name stands beside it.
+          speakInitials: !flat,
           allowFabricatedFallback: true,
           enableProfileNavigation: false,
           showStatusIndicator: false,
@@ -725,12 +847,14 @@ class KubusSearchResultLeading extends StatelessWidget {
     return Container(
       width: 44,
       height: 44,
-      decoration: BoxDecoration(
-        color: roles.surface,
-        borderRadius: BorderRadius.circular(KubusRadius.surface),
-        border: Border.all(color: roles.rule, width: KubusSizes.hairline),
-      ),
-      clipBehavior: Clip.antiAlias,
+      decoration: flat
+          ? BoxDecoration(color: roles.surface)
+          : BoxDecoration(
+              color: roles.surface,
+              borderRadius: BorderRadius.circular(KubusRadius.surface),
+              border: Border.all(color: roles.rule, width: KubusSizes.hairline),
+            ),
+      clipBehavior: flat ? Clip.hardEdge : Clip.antiAlias,
       child: previewUrl == null || previewUrl.isEmpty
           ? _glyph(context)
           : KubusCachedImage(

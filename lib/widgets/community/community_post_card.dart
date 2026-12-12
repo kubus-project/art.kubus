@@ -1,5 +1,6 @@
 import 'package:art_kubus/models/community_group.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 
@@ -12,15 +13,20 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
+import '../../utils/profile_package_prefetcher.dart';
+import '../identity/kubus_identity_avatar.dart';
 import '../profile_identity_summary.dart';
 import 'community_post_caption.dart';
 import 'community_post_token_chip.dart';
 import 'community_post_media_carousel.dart';
+import '../common/kubus_flat_tap.dart';
 import '../common/kubus_focus_ring.dart';
 import '../../models/pending_action_intent.dart';
 import '../../providers/pending_action_provider.dart';
+import '../../screens/desktop/desktop_shell_scope.dart';
 import 'post_like_settlement.dart';
 
+part 'community_post_card_flat.dart';
 part 'community_post_card_interactions.dart';
 part 'community_post_card_metadata.dart';
 part 'community_post_card_secondary.dart';
@@ -49,7 +55,9 @@ class CommunityPostCard extends StatelessWidget {
     this.commentsExpanded = false,
     this.expandCaption = false,
     this.mediaBeforeCaption = false,
+    this.flatFeed = false,
     this.inlineComments,
+    this.pinnedSurfaceName,
   });
 
   final CommunityPost post;
@@ -81,10 +89,28 @@ class CommunityPostCard extends StatelessWidget {
   /// feed truncation never applies to the full post.
   final bool expandCaption;
   final bool mediaBeforeCaption;
+
+  /// The phone Feed's flat post (no card, full-width media, counts beside the
+  /// action icons). Other surfaces keep the card.
+  final bool flatFeed;
+
+  /// How far the flat post's action row starts left of its column: each icon
+  /// stands this far into its 48 px target. The caller gives the flat post this
+  /// much more room on the left, so the column itself stays on the gutter.
+  static const double flatActionReach = 20;
+
   final Widget? inlineComments;
+
+  /// The name the caller's screen gives the feed a post is pinned to, by the
+  /// backend's surface id (`discover`, `following`, `art`); null for an id it
+  /// has no section for. The desktop Community names its sections differently
+  /// from the phone Feed ("Discover" there, "For you" here). Unset, the phone
+  /// Feed's section names are used.
+  final String? Function(String surfaceId)? pinnedSurfaceName;
 
   @override
   Widget build(BuildContext context) {
+    if (flatFeed) return _FlatPostCard(card: this);
     final l10n = AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -263,16 +289,20 @@ class CommunityPostCard extends StatelessWidget {
                             _buildMetaBadge(
                               context,
                               icon: Icons.push_pin_outlined,
-                              label: post.feedPin.surface == null
-                                  ? 'Pinned'
-                                  : 'Pinned ${post.feedPin.surface}',
+                              label: _pinnedNoteLabel(
+                                context,
+                                l10n,
+                                post.feedPin.surface,
+                                surfaceName: pinnedSurfaceName,
+                              ),
                               color: scheme.tertiary,
                             ),
                           if (post.promotion.isPromoted)
                             _buildMetaBadge(
                               context,
                               icon: Icons.auto_awesome,
-                              label: 'Promoted',
+                              label:
+                                  l10n?.communityPostPromotedNote ?? 'Promoted',
                               color: accentColor,
                             ),
                         ],
@@ -313,8 +343,8 @@ class CommunityPostCard extends StatelessWidget {
                       Divider(color: scheme.outline.withValues(alpha: 0.5)),
                       const SizedBox(height: KubusSpacing.sm),
                     ],
-                    if (post.category.isNotEmpty &&
-                        post.category != 'post') ...[
+                    if (communityPostCategoryLabel(l10n, post.category)
+                        case final categoryLabel?) ...[
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: KubusSpacing.sm + KubusSpacing.xxs,
@@ -336,7 +366,7 @@ class CommunityPostCard extends StatelessWidget {
                             const SizedBox(
                                 width: KubusSpacing.xs + KubusSpacing.xxs),
                             Text(
-                              _formatCategoryLabel(post.category),
+                              categoryLabel,
                               style: KubusTextStyles.navMetaLabel.copyWith(
                                 fontWeight: FontWeight.w600,
                                 color: accentColor,
@@ -447,13 +477,23 @@ class _OpenPostSurface extends StatelessWidget {
   const _OpenPostSurface({
     required this.child,
     required this.onTap,
+    this.flat = false,
   });
 
   final Widget child;
   final VoidCallback onTap;
 
+  /// The phone Feed's: a button a keyboard reaches, with the square ink.
+  final bool flat;
+
   @override
   Widget build(BuildContext context) {
+    if (flat) {
+      return KubusFlatTap.around(
+        onTap: onTap,
+        child: SizedBox(width: double.infinity, child: child),
+      );
+    }
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -463,6 +503,54 @@ class _OpenPostSurface extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The desktop Community section a post is pinned to, by the backend's
+/// surface id, in the desktop tabs' own words ("Discover", "Following",
+/// "Art"); null for an id without a desktop section.
+String? desktopCommunityPinnedSurfaceName(
+  AppLocalizations l10n,
+  String surfaceId,
+) =>
+    switch (surfaceId) {
+      'discover' => l10n.desktopCommunityTabDiscover,
+      'following' => l10n.desktopCommunityTabFollowing,
+      'art' => l10n.desktopCommunityTabArt,
+      _ => null,
+    };
+
+/// The pinned note of a post. The backend names the feed a post is pinned to
+/// by an id (`discover`, `following`, `art`); a reader sees that feed's own
+/// section name on the screen they are on ("Pinned: For you" on the phone,
+/// "Pinned: Discover" on desktop), never the raw id. A screen can pass its own
+/// words through [surfaceName]; without them, a card inside the desktop shell
+/// (profile, post detail, any desktop surface) uses the desktop section names
+/// and a phone card the phone's. An id the screen has no section for reads as
+/// plain "Pinned".
+String _pinnedNoteLabel(
+  BuildContext context,
+  AppLocalizations? l10n,
+  String? surface, {
+  String? Function(String surfaceId)? surfaceName,
+}) {
+  final id = (surface ?? '').trim().toLowerCase();
+  final onDesktop =
+      context.getInheritedWidgetOfExactType<DesktopShellScope>() != null;
+  final names = surfaceName ??
+      (onDesktop && l10n != null
+          ? (String surfaceId) =>
+              desktopCommunityPinnedSurfaceName(l10n, surfaceId)
+          : null);
+  final name = names != null
+      ? (id.isEmpty ? null : names(id))
+      : switch (id) {
+          'discover' => l10n?.communityForYouTab ?? 'For you',
+          'following' => l10n?.communityFollowingTab ?? 'Following',
+          'art' => l10n?.communityArtTab ?? 'Art',
+          _ => null,
+        };
+  if (name == null) return l10n?.communityPostPinnedNote ?? 'Pinned';
+  return l10n?.communityPostPinnedOnSurface(name) ?? 'Pinned: $name';
 }
 
 String _timeAgo(
@@ -518,31 +606,64 @@ IconData _getCategoryIcon(String category) {
   }
 }
 
-String _formatCategoryLabel(String category) {
-  switch (category.toLowerCase()) {
-    case 'ar_drop':
-    case 'art_drop':
-      return 'AR Drop';
-    case 'art_review':
-      return 'Art Review';
-    case 'event':
-      return 'Event';
-    case 'poll':
-      return 'Poll';
-    case 'question':
-      return 'Question';
-    case 'announcement':
-      return 'Announcement';
-    case 'review':
-      return 'Review';
-    default:
-      return category
-          .replaceAll('_', ' ')
-          .split(' ')
-          .map((w) =>
-              w.isNotEmpty ? '${w[0].toUpperCase()}${w.substring(1)}' : w)
-          .join(' ');
-  }
+/// What names a post's place: the place's own name, or its coordinates when it
+/// has none (a machine value, contract 4.2). Null when there is neither, so no
+/// caller draws a pin with nothing beside it.
+({String text, bool isCoordinates})? communityPostPlace(
+  CommunityLocation? location,
+) {
+  final name = (location?.name ?? '').trim();
+  if (name.isNotEmpty) return (text: name, isCoordinates: false);
+  final lat = location?.lat;
+  final lng = location?.lng;
+  if (lat == null || lng == null) return null;
+  return (
+    text: '${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)}',
+    isCoordinates: true,
+  );
+}
+
+/// A place or a linked work with what stands after it (a distance, an artist):
+/// "Cukrarna \u00b7 1.2 km". Only coordinates are a machine value (contract
+/// 4.2); the words after them stay content type.
+TextSpan communityPostLineSpan(
+  String text, {
+  required TextStyle style,
+  bool isCoordinates = false,
+  String? suffix,
+}) =>
+    TextSpan(
+      style: style,
+      children: [
+        TextSpan(
+          text: text,
+          style: isCoordinates
+              ? KubusTypography.structural(fontWeight: FontWeight.w400)
+              : null,
+        ),
+        if (suffix != null) TextSpan(text: ' \u00b7 $suffix'),
+      ],
+    );
+
+/// The kind of a post (its backend category id) as a localised noun in
+/// sentence case: "Art review" / "Ocena umetnine". A plain post and an id the
+/// app does not know have no label (null): the raw id is never shown.
+String? communityPostCategoryLabel(AppLocalizations? l10n, String category) {
+  if (l10n == null) return null;
+  return switch (category.trim().toLowerCase()) {
+    'art_drop' => l10n.communityPostCategoryArtDrop,
+    'ar_drop' => l10n.communityPostCategoryArDrop,
+    'art_review' => l10n.communityComposerCategoryArtReviewLabel,
+    // The Art section's review button sets `review`, the composer
+    // `art_review`: both are a review of art and read as the same noun.
+    'review' => l10n.communityComposerCategoryArtReviewLabel,
+    'event' => l10n.commonEvent,
+    'question' => l10n.communityComposerCategoryQuestionLabel,
+    'announcement' => l10n.communityPostCategoryAnnouncement,
+    'suggestion' => l10n.communityPostCategorySuggestion,
+    'poll' => l10n.communityPostCategoryPoll,
+    _ => null,
+  };
 }
 
 List<CommunitySubjectRef> _resolveSubjectRefs(CommunityPost post) {
@@ -577,6 +698,8 @@ String _subjectTypeLabel(
       return localized.commonCollection;
     case 'institution':
       return localized.commonInstitution;
+    case 'event':
+      return localized.commonEvent;
     default:
       return localized.commonDetails;
   }

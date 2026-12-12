@@ -380,6 +380,67 @@
   },
   "shareMessageFailedToast": "Failed to send message.",
   "commonFeed": "Feed",
+  "communityFeedComposerEntry": "Share what you found",
+  "@communityFeedComposerEntry": {
+    "description": "The composer entry under the Feed title."
+  },
+  "communityForYouTab": "For you",
+  "@communityForYouTab": {
+    "description": "The Feed section of posts picked for the reader."
+  },
+  "communityPostPinnedNote": "Pinned",
+  "@communityPostPinnedNote": {
+    "description": "Note on a pinned post in the Feed."
+  },
+  "communityPostPinnedOnSurface": "Pinned: {surface}",
+  "@communityPostPinnedOnSurface": {
+    "description": "Note on a post pinned to one section of the Feed. {surface} is that section's name as the reader sees it (For you, Following, Art; on desktop Discover, Following, Art). Keep the colon form so the name needs no case.",
+    "placeholders": {
+      "surface": {}
+    }
+  },
+  "communityPostPromotedNote": "Promoted",
+  "@communityPostPromotedNote": {
+    "description": "Note on a promoted post in the Feed."
+  },
+  "communityOpenEventAction": "Open event",
+  "@communityOpenEventAction": {
+    "description": "The link under an event post in the Feed that opens the event."
+  },
+  "communityPostContextPlace": "at {place}",
+  "@communityPostContextPlace": {
+    "description": "The context line under a post's author when the post has a place (the place name as the person wrote it).",
+    "placeholders": {
+      "place": {}
+    }
+  },
+  "communityPostContextPlaceLabel": "Place: {place}",
+  "@communityPostContextPlaceLabel": {
+    "description": "Spoken label of the place in a post's context line.",
+    "placeholders": {
+      "place": {}
+    }
+  },
+  "communityPostCategoryArtDrop": "Art",
+  "@communityPostCategoryArtDrop": {
+    "description": "The kind of a post that shares an artwork, an exhibition or a collection (category art_drop), shown above the post. The app sets this kind from three places: the composer's category picker ('Share artwork', communityComposerCategoryArtDropLabel), an artwork's share action, and the Art section's add button. It is named like the Art section where these posts show (communityArtTab), so one word covers all three. Plain words, no 'drop' jargon."
+  },
+  "communityPostCategoryArDrop": "AR artwork",
+  "@communityPostCategoryArDrop": {
+    "description": "The kind of a post that places an artwork in AR (category ar_drop), shown above the post. A noun, like the other kinds. Keep 'AR' as is; no 'drop' jargon."
+  },
+  "communityPostCategoryAnnouncement": "Announcement",
+  "@communityPostCategoryAnnouncement": {
+    "description": "The kind of a post that announces something (category announcement), shown above the post."
+  },
+  "communityPostCategorySuggestion": "Suggestion",
+  "@communityPostCategorySuggestion": {
+    "description": "The kind of a post that suggests something (category suggestion), shown above the post."
+  },
+  "communityPostCategoryPoll": "Poll",
+  "@communityPostCategoryPoll": {
+    "description": "The kind of a post that asks people to vote (category poll), shown above the post."
+  },
   "commonGroup": "Group",
   "commonImage": "Image",
   "commonCoverImage": "Cover image",
@@ -4241,6 +4302,9 @@
   "postDetailLinkedArtworkLabel": "Linked artwork",
   "postDetailOriginalUnavailableMessage": "Original post is no longer available",
   "communityGroupsRefreshFailedToast": "Could not refresh groups.",
+  "communityGroupsLoadFailed": "Could not load groups.",
+  "communityCommentsLoadFailed": "Could not load comments.",
+  "communityCommentsRefreshFailed": "Could not refresh comments.",
   "communityGroupMembershipUpdateFailedToast": "Could not update group membership.",
   "communityGroupNoDescription": "No description provided.",
   "communityGroupLatestPostLabel": "Latest post",
@@ -4253,10 +4317,9 @@
   "communityArtFeedLoadFailedError": "Unable to load the art feed.",
   "communityArtFeedLoadFailedToast": "Unable to load the art feed right now.",
   "communityFollowingFeedUnavailableToast": "Following feed is unavailable. Please try again later.",
-  "communityDiscoverFeedUnavailableToast": "Discover feed is unavailable. Please try again later.",
+  "communityDiscoverFeedUnavailableToast": "Your feed is unavailable. Please try again later.",
   "communityScreenTitle": "Community",
   "communityFollowingTab": "Following",
-  "communityDiscoverTab": "Discover",
   "communityGroupsTab": "Groups",
   "communityArtTab": "Art",
   "communityFeedEmptyTitle": "No posts yet",
@@ -4387,7 +4450,10 @@
   "communityComposerCategoryPostLabel": "Post",
   "communityComposerCategoryPostDescription": "Share an update with the art community",
   "communityComposerCategoryArtDropLabel": "Share artwork",
-  "communityComposerCategoryArtDropDescription": "Share a new artwork, exhibition, or collection",
+  "communityComposerCategoryArtDropDescription": "Share an artwork, exhibition or collection",
+  "@communityComposerCategoryArtDropDescription": {
+    "description": "Description of the composer's 'Share artwork' category (art_drop). It names everything the kind covers: an artwork, an exhibition or a collection. The post then shows the kind communityPostCategoryArtDrop, named like the Art section (communityArtTab). Sharing an exhibition that exists belongs here; announcing a dated visit is the Event category. No 'drop' jargon."
+  },
   "communityComposerCategoryArtReviewLabel": "Art review",
   "communityComposerCategoryArtReviewDescription": "Share a review, context, or critique",
   "communityComposerCategoryEventLabel": "Event",
@@ -4499,14 +4565,14 @@
       }
     }
   },
-  "communityComposerValidationRejected": "The server did not accept this post: {detail}. Your draft is kept.",
-  "@communityComposerValidationRejected": {
+  "communityComposerValidationRejected": "The server did not accept this post. You still have your draft.",
+  "communityComposerContentRange": "Use 1 to {maximum} characters for your post. You still have your draft.",
+  "@communityComposerContentRange": {
     "placeholders": {
-      "detail": {
-        "type": "String"
-      }
+      "maximum": { "type": "String" }
     }
   },
+  "communityComposerFileTooLarge": "Choose a smaller file. You still have your draft.",
   "communityComposerMediaCount": "{count} of {max} selected",
   "@communityComposerMediaCount": {
     "placeholders": {

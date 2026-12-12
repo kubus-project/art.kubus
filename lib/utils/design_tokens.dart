@@ -772,6 +772,22 @@ class KubusTextStyles {
         height: 1.45,
       );
 
+  /// A list head on the family's flat surfaces (the phone Feed): Sofia Sans
+  /// 17/600, the size of body text at the weight of a control (contract 4.2).
+  static TextStyle get flatListHead => KubusTypography.content(
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+        height: 1.3,
+      );
+
+  /// A section head on the family's flat surfaces, over a list whose entries
+  /// carry [flatListHead]: the phone h3, Sofia Sans 21/800 (contract 4.2).
+  static TextStyle get flatSectionHead => KubusTypography.content(
+        fontSize: 21,
+        fontWeight: FontWeight.w800,
+        height: 1.2,
+      );
+
   static TextStyle get sectionTitle =>
       KubusTypography.textTheme.titleMedium!.copyWith(
         fontSize: KubusHeaderMetrics.sectionTitle,

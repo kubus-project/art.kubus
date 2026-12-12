@@ -3,27 +3,37 @@ part of '../community_screen.dart';
 // Extracted from community_screen.dart (godfile split). Same library:
 // private state access is intact. setState is routed through
 // the State's _applyState shim.
+
+/// Controls are square (contract 12): an icon button's hover, focus and press
+/// ink is a square, not Material's circle.
+const WidgetStatePropertyAll<OutlinedBorder> _squareButtonShape =
+    WidgetStatePropertyAll<OutlinedBorder>(RoundedRectangleBorder());
+
+/// The style of every icon button beside the Feed's flat controls.
+const ButtonStyle _squareIconButtonStyle =
+    ButtonStyle(shape: _squareButtonShape);
+
+/// An icon button that closes a line: its icon ends on the column's edge and
+/// the 48 px target reaches inwards (contract 4.3).
+const AlignmentGeometry _iconOnRightEdge = AlignmentDirectional.centerEnd;
+
 extension _CommunityScreenStatePart2 on _CommunityScreenState {
   Widget _buildGroupDirectoryHeader() {
-    final scheme = Theme.of(context).colorScheme;
+    final roles = KubusColorRoles.of(context);
     final l10n = AppLocalizations.of(context)!;
 
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.lg),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.48),
-        borderRadius: KubusRadius.circular(KubusRadius.lg),
-        border: Border.all(
-          color: scheme.outline.withValues(alpha: 0.16),
-          width: KubusSizes.hairline,
-        ),
-      ),
+    // Plain lines on the ground: no tile, fill, border or radius.
+    return Padding(
+      key: const ValueKey<String>('group_directory_header'),
+      // No space above: the list's own top puts the first line of every section
+      // 34 px under the head (contract 7.6).
+      padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
             Icons.groups_2_outlined,
-            color: scheme.primary,
+            color: roles.foreground,
             size: KubusHeaderMetrics.actionIcon,
           ),
           const SizedBox(width: KubusSpacing.md),
@@ -31,17 +41,27 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  l10n.communityGroupsDirectoryTitle,
-                  style: KubusTextStyles.sectionTitle.copyWith(
-                    color: scheme.onSurface,
+                Semantics(
+                  container: true,
+                  header: true,
+                  child: Text(
+                    l10n.communityGroupsDirectoryTitle,
+                    style: KubusTextStyles.flatSectionHead.copyWith(
+                      color: roles.foreground,
+                    ),
                   ),
                 ),
                 const SizedBox(height: KubusSpacing.xs),
-                Text(
-                  l10n.communityGroupsDirectoryDescription,
-                  style: KubusTextStyles.sectionSubtitle.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.72),
+                // No text below 15 px (contract 4.2), in the muted role.
+                Semantics(
+                  container: true,
+                  child: Text(
+                    l10n.communityGroupsDirectoryDescription,
+                    style: KubusTypography.content(
+                      fontSize: 15,
+                      height: 1.45,
+                      color: roles.foregroundMuted,
+                    ),
                   ),
                 ),
               ],
@@ -52,49 +72,35 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     );
   }
 
-  Widget _buildGroupSearchField(CommunityHubProvider hub) {
+  Widget _buildGroupSearchField() {
     final l10n = AppLocalizations.of(context)!;
-    final query = hub.currentGroupSearchQuery;
-    final scheme = Theme.of(context).colorScheme;
+    final query = _groupSearchController.text;
 
-    if (_groupSearchController.text != query) {
-      _groupSearchController.value = TextEditingValue(
-        text: query,
-        selection: TextSelection.collapsed(offset: query.length),
-      );
-    }
-
-    return TextField(
+    return KubusFlatFieldNode(
       controller: _groupSearchController,
-      onChanged: _onGroupSearchChanged,
-      style: KubusTypography.inter(
-        color: scheme.onSurface,
-      ),
-      decoration: InputDecoration(
-        prefixIcon: const Icon(Icons.search),
-        suffixIcon: query.isNotEmpty
-            ? IconButton(
-                tooltip: l10n.communityClearSearchTooltip,
-                onPressed: () {
-                  _groupSearchController.clear();
-                  _onGroupSearchChanged('');
-                },
-                icon: const Icon(Icons.clear),
-              )
-            : null,
-        hintText: l10n.communityGroupsSearchHint,
-        hintStyle: KubusTypography.inter(
-          color: scheme.onSurface.withValues(alpha: 0.56),
-        ),
-        filled: true,
-        fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
-        border: OutlineInputBorder(
-          borderRadius: KubusRadius.circular(KubusRadius.lg),
-          borderSide: BorderSide.none,
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: KubusSpacing.md,
-          vertical: 0,
+      name: l10n.communityGroupsSearchHint,
+      child: TextField(
+        controller: _groupSearchController,
+        onChanged: _onGroupSearchChanged,
+        style: kubusFlatFieldTextStyle(context),
+        cursorColor: KubusColorRoles.of(context).focus,
+        // The family's flat field, the same as the Feed's search: square, one
+        // ink edge, no fill.
+        decoration: kubusFlatFieldDecoration(
+          context,
+          hintText: l10n.communityGroupsSearchHint,
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: query.isNotEmpty
+              ? IconButton(
+                  tooltip: l10n.communityClearSearchTooltip,
+                  style: _squareIconButtonStyle,
+                  onPressed: () {
+                    _groupSearchController.clear();
+                    _onGroupSearchChanged('');
+                  },
+                  icon: const Icon(Icons.clear),
+                )
+              : null,
         ),
       ),
     );
@@ -104,28 +110,39 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     return Container(
+      key: const ValueKey<String>('group_error_banner'),
       padding: const EdgeInsets.all(KubusSpacing.md),
       margin: const EdgeInsets.only(bottom: KubusSpacing.sm + 4),
-      decoration: BoxDecoration(
-        color: scheme.errorContainer,
-        borderRadius: KubusRadius.circular(KubusRadius.lg),
-      ),
+      // A square block: no radius.
+      color: scheme.errorContainer,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(Icons.warning_amber_rounded, color: scheme.onErrorContainer),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              message,
-              style: KubusTypography.textTheme.bodyMedium?.copyWith(
-                color: scheme.onErrorContainer,
-                fontWeight: FontWeight.w600,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  message,
+                  // Contract 4.2: no text below 15 px.
+                  style: KubusTypography.content(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onErrorContainer,
+                  ),
+                ),
+                // Under the message, so neither squeezes the other at a large
+                // text size, and in the block's own ink: the active colour
+                // cannot be read on the error fill (contract 4.3).
+                KubusFlatLink(
+                  onPressed: () => _ensureGroupsLoaded(force: true),
+                  label: l10n.commonRetry,
+                  color: scheme.onErrorContainer,
+                ),
+              ],
             ),
-          ),
-          TextButton(
-            onPressed: () => _ensureGroupsLoaded(force: true),
-            child: Text(l10n.commonRetry),
           ),
         ],
       ),
@@ -149,12 +166,15 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
   Widget _buildArtTab() {
     final query = _communitySearchQuery.toLowerCase();
     return CommunityArtDiscoveryFeed(
-      padding: const EdgeInsets.fromLTRB(
+      // The Feed's own gutter, so Art lines up with the head and the other
+      // sections.
+      padding: EdgeInsets.fromLTRB(
+        _feedHorizontalInset,
         KubusSpacing.lg,
-        KubusSpacing.lg,
-        KubusSpacing.lg,
+        _feedHorizontalInset,
         KubusSpacing.lg + KubusLayout.mainBottomNavBarHeight,
       ),
+      flat: true,
       postBuilder: (context, post) => _buildArtPostCard(post),
       onRefresh: () => _ensureArtFeedLoaded(force: true),
       onUseMyLocation: () =>
@@ -204,149 +224,198 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     }).toList(growable: false);
   }
 
+  /// A post in the Art section, drawn like the Feed's own posts: plain lines
+  /// on the ground, full-width square media, no tile, border, radius or fill.
+  /// The same functions as before: author, share, media and View post open the
+  /// post, the group line opens the group, tags filter.
   Widget _buildArtPostCard(CommunityPost post) {
-    final themeProvider = Provider.of<ThemeProvider>(context, listen: false);
-    final scheme = Theme.of(context).colorScheme;
+    final roles = KubusColorRoles.of(context);
     final l10n = AppLocalizations.of(context)!;
     final media = communityPostMediaUrls(post);
+    // The post's kind in the reader's language; none for a plain post or an
+    // unknown id. Joined like the flat post's lines.
+    final categoryLabel = communityPostCategoryLabel(l10n, post.category);
+    final place = communityPostPlace(post.location);
+    final distance = post.distanceKm == null
+        ? null
+        : l10n.commonDistanceKmAway(post.distanceKm!.toStringAsFixed(1));
+    final hasWords = post.content.trim().isNotEmpty;
+    // The flat post's styles: no text below 15 px (contract 4.2).
+    final muted = KubusTypography.content(
+      fontSize: 15,
+      height: 1.45,
+      color: roles.foregroundMuted,
+    );
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: KubusSpacing.lg),
-      decoration: BoxDecoration(
-        color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(KubusRadius.xl),
-        border: Border.all(color: scheme.outline.withValues(alpha: 0.4)),
-      ),
+    return Padding(
+      key: ValueKey<String>('art_post_${post.id}'),
+      padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ListTile(
-            title: ProfileIdentitySummary(
-              identity: post.authorIdentityData,
-              avatarRadius: 22,
-              allowFabricatedFallback: true,
-              fetchMissingAvatar: false,
-              onTap: () =>
-                  openProfileIdentity(context, post.authorIdentityData),
-              titleStyle: KubusTypography.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: scheme.onPrimaryContainer,
-              ),
-              subtitleStyle: KubusTypography.textTheme.labelSmall?.copyWith(
-                color: scheme.onPrimaryContainer.withValues(alpha: 0.72),
-              ),
-            ),
-            subtitle: Text(
-              '${_getTimeAgo(post.timestamp)} - ${post.category}',
-              style: KubusTypography.textTheme.labelSmall?.copyWith(
-                color: scheme.onPrimaryContainer.withValues(alpha: 0.72),
-              ),
-            ),
-            trailing: IconButton(
-              tooltip: l10n.commonShare,
-              onPressed: () {
-                ShareService().showShareSheet(
-                  context,
-                  target: share_types.ShareTarget.post(
-                    postId: post.id,
-                    title: post.content,
+          // A plain row: a ListTile keeps a margin beside its trailing control,
+          // which cuts the author's name first at a large text size.
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
+            child: Row(
+              children: [
+                Expanded(
+                  // The two lines are sorted against each other alone: Share
+                  // stands between them in height, and by position all three
+                  // are one row with the time first.
+                  child: Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ProfileIdentitySummary(
+                          identity: post.authorIdentityData,
+                          avatarRadius: 22,
+                          allowFabricatedFallback: true,
+                          fetchMissingAvatar: false,
+                          // Avatars are squares (contract 12).
+                          cornerRadiusFactor: 0,
+                          minTapHeight: 48,
+                          onTap: () => openProfileIdentity(
+                              context, post.authorIdentityData),
+                          titleStyle: KubusTypography.content(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: roles.foreground,
+                          ),
+                          subtitleStyle: muted,
+                        ),
+                        Semantics(
+                          container: true,
+                          child: Text(
+                            [
+                              _getTimeAgo(post.timestamp),
+                              if (categoryLabel != null) categoryLabel,
+                            ].join(' \u00b7 '),
+                            key: const ValueKey<String>('art_post_subtitle'),
+                            style: muted,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  sourceScreen: 'community_art_feed',
-                );
-              },
-              icon: const Icon(Icons.share_outlined),
+                ),
+                IconButton(
+                  tooltip: l10n.commonShare,
+                  style: _squareIconButtonStyle,
+                  constraints:
+                      const BoxConstraints(minWidth: 48, minHeight: 48),
+                  padding: EdgeInsets.zero,
+                  alignment: _iconOnRightEdge,
+                  onPressed: () {
+                    ShareService().showShareSheet(
+                      context,
+                      target: share_types.ShareTarget.post(
+                        postId: post.id,
+                        title: post.content,
+                      ),
+                      sourceScreen: 'community_art_feed',
+                    );
+                  },
+                  icon: const Icon(Icons.share_outlined),
+                ),
+              ],
             ),
           ),
           if (media.isNotEmpty)
             CommunityPostMediaCarousel(
               mediaUrls: media,
+              squareCorners: true,
               onOpenMedia: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.all(KubusSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+          if (hasWords)
+            Padding(
+              padding: const EdgeInsets.only(top: KubusSpacing.md),
+              child: Semantics(
+                container: true,
+                child: Text(
                   post.content,
-                  style: KubusTypography.textTheme.bodyMedium?.copyWith(
-                    height: 1.4,
-                    color: scheme.onSurface,
+                  // 15 under media, 17 for a post of words, as the flat post.
+                  style: KubusTypography.content(
+                    fontSize: media.isNotEmpty ? 15 : 17,
+                    height: 1.45,
+                    color: roles.foreground,
                   ),
                 ),
-                const SizedBox(height: 12),
-                if (post.location != null || post.distanceKm != null)
-                  Row(
-                    children: [
-                      Icon(Icons.place,
-                          size: 18,
-                          color:
-                              themeProvider.accentColor.withValues(alpha: 0.9)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          [
-                            post.location?.name,
-                            post.distanceKm != null
-                                ? l10n.commonDistanceKmAway(
-                                    post.distanceKm!.toStringAsFixed(1))
-                                : null,
-                          ].whereType<String>().join(' - '),
-                          style: KubusTypography.textTheme.labelSmall?.copyWith(
-                            color: scheme.onPrimaryContainer
-                                .withValues(alpha: 0.68),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                if (post.tags.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: post.tags.map((tag) {
-                      return CommunityPostTokenChip(
-                        label: '#$tag',
-                        onTap: () => _filterByTag(tag),
-                      );
-                    }).toList(),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                Row(
+              ),
+            ),
+          if (place != null || distance != null)
+            Padding(
+              key: const ValueKey<String>('art_post_place'),
+              padding: const EdgeInsets.only(top: KubusSpacing.sm),
+              child: Semantics(
+                container: true,
+                child: Row(
                   children: [
-                    ElevatedButton.icon(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => PostDetailScreen(post: post),
+                    Icon(Icons.place, size: 18, color: roles.foregroundMuted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text.rich(
+                        communityPostLineSpan(
+                          place?.text ?? distance!,
+                          isCoordinates: place?.isCoordinates ?? false,
+                          suffix: place == null ? null : distance,
+                          style: muted,
                         ),
                       ),
-                      icon: const Icon(Icons.open_in_new, size: 18),
-                      label: Text(l10n.communityViewPostButton),
-                    ),
-                    const SizedBox(width: 12),
-                    OutlinedButton.icon(
-                      onPressed: post.group != null
-                          // A post's author is not the group owner, so the
-                          // summary carries no owner (see the helper).
-                          ? () => _openGroupFeed(
-                                communityGroupSummaryFromReference(
-                                  post.group!,
-                                ),
-                              )
-                          : null,
-                      icon: const Icon(Icons.groups_2_outlined, size: 18),
-                      label: Text(l10n.commonGroup),
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
+          if (post.tags.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: KubusSpacing.xs),
+              child: Wrap(
+                spacing: KubusSpacing.sm,
+                runSpacing: KubusSpacing.xs,
+                children: [
+                  for (final tag in post.tags)
+                    CommunityPostTokenChip(
+                      flat: true,
+                      label: '#$tag',
+                      onTap: () => _filterByTag(tag),
+                    ),
+                ],
+              ),
+            ),
+          // The post's text links (View post, and Group for a post in a
+          // group) in a Wrap: together they are wider than a phone column at
+          // large text sizes.
+          Wrap(
+            runSpacing: KubusSpacing.xs,
+            children: [
+              KubusFlatLink(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PostDetailScreen(post: post),
+                  ),
+                ),
+                icon: Icons.open_in_new,
+                label: l10n.communityViewPostButton,
+              ),
+              // Only a post in a group has a group to open: no dead link.
+              if (post.group != null)
+                KubusFlatLink(
+                  // A post's author is not the group owner, so the summary
+                  // carries no owner (see the helper).
+                  onPressed: () => _openGroupFeed(
+                    communityGroupSummaryFromReference(post.group!),
+                  ),
+                  icon: Icons.groups_2_outlined,
+                  label: l10n.commonGroup,
+                ),
+            ],
           ),
         ],
       ),
@@ -370,11 +439,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       return const SizedBox.shrink();
     }
     final post = _communityPosts[index];
-    final hydratedCommentCount = commentsProvider.totalCountForPost(post.id);
-    if (commentsProvider.hasLoadedComments(post.id) &&
-        post.commentCount != hydratedCommentCount) {
-      post.commentCount = hydratedCommentCount;
-    }
+    post.commentCount = commentsProvider.displayCountForPost(post.id,
+        knownCount: post.commentCount);
     final commentsExpanded = _expandedCommentPostIds.contains(post.id);
     return CommunityPostCard(
       post: post,
@@ -417,7 +483,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
         titleOverride: preview.title,
       ),
       commentsExpanded: commentsExpanded,
-      mediaBeforeCaption: true,
+      flatFeed: true,
       inlineComments: commentsExpanded ? _buildInlineComments(post) : null,
     );
   }
@@ -445,8 +511,6 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       post.id,
       () => TextEditingController(),
     );
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
 
     Future<void> submitInlineComment() async {
       final text = controller.text.trim();
@@ -470,20 +534,29 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       final messenger = ScaffoldMessenger.of(context);
       final commentsProvider = context.read<CommunityCommentsProvider>();
       final parentId = _inlineReplyToCommentIds[post.id];
+      final profile = context.read<ProfileProvider>();
       try {
         await commentsProvider.addComment(
+          isAuthor: (c) => profile.isCurrentAccountActor(
+              accountId: c.authorUserId, wallet: c.authorWallet),
+          waitForRecovery: true,
           postId: post.id,
           content: text,
           parentCommentId:
               parentId != null && parentId.isNotEmpty ? parentId : null,
         );
-        post.commentCount = commentsProvider.totalCountForPost(post.id);
-        ProfilePackageMutationTracker.postUpdated(post: post);
-        controller.clear();
-        if (mounted) {
-          context.read<CommunityHubProvider>().takeCommentDraftForAuth(post.id);
+        if (!mounted || _inlineCommentControllers[post.id] != controller) {
+          return;
         }
-        if (!mounted) return;
+        post.commentCount = commentsProvider.displayCountForPost(post.id,
+            knownCount: post.commentCount);
+        ProfilePackageMutationTracker.postUpdated(post: post);
+        context.read<CommunityHubProvider>().takeCommentDraftForAuth(post.id);
+        if (controller.text.trim() != text ||
+            _inlineReplyToCommentIds[post.id] != parentId) {
+          return;
+        }
+        controller.clear();
         _applyState(() {
           _inlineReplyToCommentIds.remove(post.id);
         });
@@ -498,135 +571,133 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       }
     }
 
+    // The comments open inside a flat post, so they are drawn like it: plain
+    // rows on the ground, square avatars, no glass, box, radius or rule, and
+    // every control a 48 px target.
+    final roles = KubusColorRoles.of(context);
+    TextStyle lineStyle(Color color, {FontWeight weight = FontWeight.w400}) =>
+        KubusTypography.content(
+          fontSize: 15,
+          fontWeight: weight,
+          height: 1.4,
+          color: color,
+        );
     Widget buildComment(Comment comment, {required int depth}) {
       final isReply = depth > 0;
-      final leftInset = (depth * 22.0).clamp(0.0, 44.0);
+      final leftInset = (depth * 21.0).clamp(0.0, 42.0);
       return Padding(
+        key: ValueKey<String>('inline_comment_${comment.id}'),
         padding: EdgeInsets.only(left: leftInset, bottom: KubusSpacing.sm),
-        child: LiquidGlassCard(
-          margin: EdgeInsets.zero,
-          padding: const EdgeInsets.all(KubusSpacing.sm),
-          borderRadius: BorderRadius.circular(KubusRadius.md),
-          backgroundColor:
-              scheme.surface.withValues(alpha: isReply ? 0.08 : 0.12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ProfileIdentitySummary(
-                      identity: comment.authorIdentityData,
-                      avatarRadius: isReply ? 12 : 14,
-                      allowFabricatedFallback: true,
-                      fetchMissingAvatar: false,
-                      onTap: () => openProfileIdentity(
-                        context,
-                        comment.authorIdentityData,
-                      ),
-                      titleStyle: KubusTextStyles.actionTileTitle.copyWith(
-                        fontSize: isReply ? 12 : 13,
-                        color: scheme.onSurface,
-                      ),
-                      subtitleStyle: KubusTextStyles.sectionSubtitle.copyWith(
-                        fontSize: isReply ? 11 : 12,
-                        color: scheme.onSurface.withValues(alpha: 0.62),
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.xxs),
-                    Text(
-                      comment.content,
-                      style: KubusTextStyles.sectionSubtitle.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.82),
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.xs),
-                    Row(
-                      children: [
-                        Tooltip(
-                          message: comment.isLiked
-                              ? l10n.commentUnlikeTooltip
-                              : l10n.commentLikeTooltip,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(KubusRadius.sm),
-                            onTap: () async {
-                              try {
-                                await context
-                                    .read<CommunityInteractionsProvider>()
-                                    .toggleCommentLike(
-                                      postId: post.id,
-                                      comment: comment,
-                                    );
-                                if (mounted) _applyState(() {});
-                              } catch (_) {
-                                if (!mounted) return;
-                                ScaffoldMessenger.of(context).showKubusSnackBar(
-                                  SnackBar(
-                                    content: Text(l10n
-                                        .postDetailUpdateCommentLikeFailedToast),
-                                  ),
-                                );
-                              }
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: KubusSpacing.xs,
-                                vertical: KubusSpacing.xxs,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    comment.isLiked
-                                        ? Icons.favorite
-                                        : Icons.favorite_border,
-                                    size: 15,
-                                    color: comment.isLiked
-                                        ? KubusColorRoles.of(context).likeAction
-                                        : scheme.onSurface
-                                            .withValues(alpha: 0.56),
-                                  ),
-                                  const SizedBox(width: KubusSpacing.xs),
-                                  Text(
-                                    '${comment.likeCount}',
-                                    style:
-                                        KubusTextStyles.compactBadge.copyWith(
-                                      color: scheme.onSurface
-                                          .withValues(alpha: 0.66),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: KubusSpacing.sm),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: KubusSpacing.sm,
-                            ),
-                          ),
-                          onPressed: () {
-                            _applyState(() {
-                              _inlineReplyToCommentIds[post.id] = comment.id;
-                              controller.text = '@${comment.authorName} ';
-                              controller.selection = TextSelection.collapsed(
-                                offset: controller.text.length,
-                              );
-                            });
-                          },
-                          child: Text(l10n.commonReply),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ProfileIdentitySummary(
+              identity: comment.authorIdentityData,
+              avatarRadius: isReply ? 12 : 14,
+              allowFabricatedFallback: true,
+              fetchMissingAvatar: false,
+              // Avatars are squares (contract 12).
+              cornerRadiusFactor: 0,
+              minTapHeight: 48,
+              onTap: () => openProfileIdentity(
+                context,
+                comment.authorIdentityData,
               ),
-            ],
-          ),
+              titleStyle: lineStyle(roles.foreground, weight: FontWeight.w800),
+              subtitleStyle: lineStyle(roles.foregroundMuted),
+            ),
+            const SizedBox(height: KubusSpacing.xxs),
+            // Its own node, so the words follow their author.
+            Semantics(
+              container: true,
+              child: Text(comment.content, style: lineStyle(roles.foreground)),
+            ),
+            Row(
+              children: [
+                Tooltip(
+                  message: comment.isLiked
+                      ? l10n.commentUnlikeTooltip
+                      : l10n.commentLikeTooltip,
+                  // The button below says what it is, its count and its state.
+                  excludeFromSemantics: true,
+                  child: KubusFlatTap(
+                    inkKey:
+                        ValueKey<String>('inline_comment_like_${comment.id}'),
+                    semanticLabel: [
+                      l10n.communityPostActionLike,
+                      if (comment.likeCount > 0)
+                        l10n.communityPostLikesCount(comment.likeCount),
+                    ].join(', '),
+                    toggled: comment.isLiked,
+                    onTap: () async {
+                      try {
+                        await context
+                            .read<CommunityInteractionsProvider>()
+                            .toggleCommentLike(
+                              postId: post.id,
+                              comment: comment,
+                            );
+                        if (mounted) _applyState(() {});
+                      } catch (_) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showKubusSnackBar(
+                          SnackBar(
+                            content: Text(
+                                l10n.postDetailUpdateCommentLikeFailedToast),
+                          ),
+                        );
+                      }
+                    },
+                    child: ConstrainedBox(
+                      constraints:
+                          const BoxConstraints(minWidth: 48, minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: KubusSpacing.sm),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // On the comment's own left edge.
+                            Icon(
+                              comment.isLiked
+                                  ? Icons.favorite
+                                  : Icons.favorite_border,
+                              size: 20,
+                              color: comment.isLiked
+                                  ? roles.likeAction
+                                  : roles.foreground,
+                            ),
+                            const SizedBox(width: KubusSpacing.sm),
+                            Text(
+                              '${comment.likeCount}',
+                              style: lineStyle(
+                                roles.foreground,
+                                weight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                KubusFlatLink(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KubusSpacing.sm,
+                  ),
+                  onPressed: () {
+                    _applyState(() {
+                      _inlineReplyToCommentIds[post.id] = comment.id;
+                      controller.text = '@${comment.authorName} ';
+                      controller.selection = TextSelection.collapsed(
+                        offset: controller.text.length,
+                      );
+                    });
+                  },
+                  label: l10n.commonReply,
+                ),
+              ],
+            ),
+          ],
         ),
       );
     }
@@ -647,57 +718,78 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
         final replyTarget = _inlineReplyToCommentIds[post.id];
 
         return Column(
+          key: ValueKey<String>('inline_comments_${post.id}'),
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Divider(color: scheme.outline.withValues(alpha: 0.18)),
+            // Space, not a rule, sets the comments apart from the post.
+            const SizedBox(height: KubusSpacing.sm),
             if (loading && comments.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: KubusSpacing.md),
-                child: Center(child: InlineLoading(width: 40, height: 40)),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: KubusSpacing.md),
+                child: Center(
+                  child: InlineLoading.square(
+                    key: const ValueKey<String>('inline_comments_loading'),
+                    size: 40,
+                    tileSize: 6,
+                    color: roles.active,
+                    semanticLabel: l10n.commonLoading,
+                  ),
+                ),
               )
-            else if (error != null && comments.isEmpty)
+            else if (error != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
-                child: Text(
-                  error,
-                  style: KubusTextStyles.sectionSubtitle.copyWith(
-                    color: scheme.error,
-                  ),
+                // Its own node, read here and not as the post's name.
+                child: Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: Text(
+                      comments.isEmpty
+                          ? l10n.communityCommentsLoadFailed
+                          : l10n.communityCommentsRefreshFailed,
+                      style: lineStyle(roles.error)),
                 ),
               )
             else if (comments.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
-                child: Text(
-                  l10n.postDetailNoCommentsDescription,
-                  style: KubusTextStyles.sectionSubtitle.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.62),
+                child: Semantics(
+                  container: true,
+                  child: Text(
+                    l10n.postDetailNoCommentsDescription,
+                    style: lineStyle(roles.foregroundMuted),
                   ),
                 ),
-              )
-            else
+              ),
+            if (comments.isNotEmpty)
               ...comments.expand((comment) => buildTree(comment, depth: 0)),
             if (replyTarget != null) ...[
               const SizedBox(height: KubusSpacing.xs),
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      l10n.communityReplyingToCommentLabel,
-                      style: KubusTextStyles.compactBadge.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.62),
+                    child: Semantics(
+                      container: true,
+                      child: Text(
+                        l10n.communityReplyingToCommentLabel,
+                        style: lineStyle(roles.foregroundMuted),
                       ),
                     ),
                   ),
                   IconButton(
-                    visualDensity: VisualDensity.compact,
+                    tooltip: l10n.commonCancel,
+                    padding: EdgeInsets.zero,
+                    alignment: _iconOnRightEdge,
+                    constraints:
+                        const BoxConstraints(minWidth: 48, minHeight: 48),
+                    style: _squareIconButtonStyle,
                     onPressed: () {
                       _applyState(() {
                         _inlineReplyToCommentIds.remove(post.id);
                         controller.clear();
                       });
                     },
-                    icon: const Icon(Icons.close, size: 18),
+                    icon: Icon(Icons.close, size: 20, color: roles.foreground),
                   ),
                 ],
               ),
@@ -706,35 +798,35 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
             Row(
               children: [
                 Expanded(
-                  child: TextField(
+                  child: KubusFlatFieldNode(
                     controller: controller,
-                    minLines: 1,
-                    maxLines: 3,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => submitInlineComment(),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: l10n.postDetailWriteCommentHint,
-                      hintStyle: TextStyle(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.56),
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(KubusRadius.md),
+                    name: l10n.postDetailWriteCommentHint,
+                    child: TextField(
+                      controller: controller,
+                      minLines: 1,
+                      maxLines: 3,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => submitInlineComment(),
+                      style: kubusFlatFieldTextStyle(context),
+                      cursorColor: roles.focus,
+                      // The family's flat field, as the Feed's search.
+                      decoration: kubusFlatFieldDecoration(
+                        context,
+                        hintText: l10n.postDetailWriteCommentHint,
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: KubusSpacing.sm),
-                KubusIconActionButton(
+                // No gap: the icon stands at the far end of its target.
+                IconButton(
                   tooltip: l10n.commonSend,
                   onPressed: submitInlineComment,
-                  icon: Icons.send_rounded,
+                  padding: EdgeInsets.zero,
+                  alignment: _iconOnRightEdge,
+                  constraints:
+                      const BoxConstraints(minWidth: 48, minHeight: 48),
+                  style: _squareIconButtonStyle,
+                  icon: Icon(Icons.send_rounded, color: roles.active),
                 ),
               ],
             ),
@@ -744,122 +836,72 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     );
   }
 
-  Widget _buildFloatingActionButton() {
-    final themeProvider = Provider.of<ThemeProvider>(context);
-    final scheme = Theme.of(context).colorScheme;
-    final animationTheme = context.animationTheme;
+  /// The "+" in the Feed head and the composer entry under the title. On the
+  /// two feeds it writes a post; on Groups and Art it offers what that place
+  /// can add, as the floating button used to.
+  Future<void> _handleAddPressed() async {
+    final tabIndex = _tabController.index;
     final l10n = AppLocalizations.of(context)!;
-    final int tabIndex = _tabController.index;
-
-    // Groups tab (index 2) and Art tab (index 3) get expandable FABs
-    if (tabIndex == 2) {
-      return _buildExpandableFab(
-        themeProvider: themeProvider,
-        scheme: scheme,
-        animationTheme: animationTheme,
-        mainIcon: Icons.add,
-        mainLabel: l10n.commonCreate,
-        options: [
-          CommunityFabOption(
-            icon: Icons.group_add_outlined,
-            label: l10n.communityFabCreateGroup,
-            onTap: () => unawaited(_handleCreateGroupPressed()),
-          ),
-          CommunityFabOption(
-            icon: Icons.post_add_outlined,
-            label: l10n.communityFabGroupPost,
-            onTap: () => unawaited(_handleGroupFabPressed()),
-          ),
-        ],
-      );
-    } else if (tabIndex == 3) {
-      return _buildExpandableFab(
-        themeProvider: themeProvider,
-        scheme: scheme,
-        animationTheme: animationTheme,
-        mainIcon: Icons.add,
-        mainLabel: l10n.commonCreate,
-        options: [
-          CommunityFabOption(
-            icon: Icons.place_outlined,
-            label: l10n.communityFabArtDrop,
-            onTap: () => unawaited(_handleArtFabPressed()),
-          ),
-          CommunityFabOption(
-            icon: Icons.rate_review_outlined,
-            label: l10n.communityFabPostReview,
-            onTap: () => unawaited(_handleReviewFabPressed()),
-          ),
-        ],
-      );
+    final List<CommunityFabOption> options;
+    if (tabIndex == _tabGroups) {
+      options = [
+        CommunityFabOption(
+          icon: Icons.group_add_outlined,
+          label: l10n.communityFabCreateGroup,
+          onTap: () => unawaited(_handleCreateGroupPressed()),
+        ),
+        CommunityFabOption(
+          icon: Icons.post_add_outlined,
+          label: l10n.communityFabGroupPost,
+          onTap: () => unawaited(_handleGroupFabPressed()),
+        ),
+      ];
+    } else if (tabIndex == _tabArt) {
+      options = [
+        CommunityFabOption(
+          icon: Icons.place_outlined,
+          label: l10n.communityFabArtDrop,
+          onTap: () => unawaited(_handleArtFabPressed()),
+        ),
+        CommunityFabOption(
+          icon: Icons.rate_review_outlined,
+          label: l10n.communityFabPostReview,
+          onTap: () => unawaited(_handleReviewFabPressed()),
+        ),
+      ];
+    } else {
+      return _handleFeedFabPressed();
     }
-
-    // Following/Discover tabs get simple FAB
-    final fab = FloatingActionButton.extended(
-      key: ValueKey('fab_$tabIndex'),
-      heroTag: 'community_fab_$tabIndex',
-      onPressed: () => unawaited(_handleFeedFabPressed()),
-      backgroundColor: themeProvider.accentColor,
-      icon: Icon(Icons.edit_outlined, color: scheme.onPrimary),
-      label: Text(
-        l10n.communityFabNewPost,
-        style: KubusTypography.textTheme.labelMedium?.copyWith(
-          fontWeight: FontWeight.w600,
-          color: scheme.onPrimary,
+    final roles = KubusColorRoles.of(context);
+    final chosen = await showModalBottomSheet<CommunityFabOption>(
+      context: context,
+      backgroundColor: roles.ground,
+      shape: const RoundedRectangleBorder(),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final option in options)
+              ListTile(
+                key: ValueKey<String>('feed_add_${option.label}'),
+                leading: Icon(option.icon, color: roles.foreground),
+                // A control: 15 at 600 (contract 4.2).
+                title: Text(
+                  option.label,
+                  style: KubusTypography.content(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: roles.foreground,
+                  ),
+                ),
+                minVerticalPadding: KubusSpacing.sm,
+                onTap: () => Navigator.of(sheetContext).pop(option),
+              ),
+          ],
         ),
       ),
     );
-
-    return AnimatedSwitcher(
-      duration: animationTheme.medium,
-      reverseDuration: animationTheme.short,
-      switchInCurve: animationTheme.emphasisCurve,
-      switchOutCurve: animationTheme.fadeCurve,
-      transitionBuilder: (child, animation) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: animationTheme.emphasisCurve,
-        );
-        return FadeTransition(
-          opacity: CurvedAnimation(
-            parent: animation,
-            curve: animationTheme.fadeCurve,
-          ),
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.9, end: 1).animate(curved),
-            child: child,
-          ),
-        );
-      },
-      child: fab,
-    );
-  }
-
-  Widget _buildExpandableFab({
-    required ThemeProvider themeProvider,
-    required ColorScheme scheme,
-    required AppAnimationTheme animationTheme,
-    required IconData mainIcon,
-    required String mainLabel,
-    required List<CommunityFabOption> options,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    return CommunityExpandableFab(
-      isExpanded: _isFabExpanded,
-      accentColor: themeProvider.accentColor,
-      scheme: scheme,
-      animationTheme: animationTheme,
-      mainIcon: mainIcon,
-      mainLabel: mainLabel,
-      closeLabel: l10n.commonClose,
-      mainHeroTag: 'community_fab_expandable',
-      optionHeroTagPrefix: 'fab_option_',
-      options: options,
-      variant: CommunityExpandableFabVariant.mobile,
-      onExpandedChanged: (expanded) {
-        _applyState(() => _isFabExpanded = expanded);
-      },
-    );
+    if (chosen != null && mounted) chosen.onTap();
   }
 
   void _showCreateGroupSheet() {

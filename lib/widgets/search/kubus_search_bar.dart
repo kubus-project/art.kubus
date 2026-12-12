@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_focus_ring.dart';
+import '../forms/kubus_form.dart'
+    show KubusFlatFieldNode, kubusFlatFieldEdgeWidth;
 import '../glass_components.dart';
 import '../map/kubus_map_glass_surface.dart';
 
@@ -25,7 +27,48 @@ class KubusSearchBarStyle {
     required this.suffixIconConstraints,
     this.textStyle,
     this.hintStyle,
+    this.flat = false,
   });
+
+  /// The family field of the draft boards: square, no fill but the ground,
+  /// no blur, one 2 px ink edge that turns to the focus role while the field
+  /// has focus ([kubusFlatFieldDecoration] draws the same field for a plain
+  /// `TextField`).
+  factory KubusSearchBarStyle.flat(KubusColorRoles roles) =>
+      KubusSearchBarStyle(
+        borderRadius: BorderRadius.zero,
+        backgroundColor: roles.ground,
+        borderColor: roles.foreground,
+        focusedBorderColor: roles.focus,
+        borderWidth: kubusFlatFieldEdgeWidth,
+        focusedBorderWidth: kubusFlatFieldEdgeWidth,
+        blurSigma: null,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 13),
+        boxShadow: null,
+        focusedBoxShadow: null,
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: KubusHeaderMetrics.actionHitArea,
+          minHeight: KubusHeaderMetrics.actionHitArea,
+        ),
+        suffixIconConstraints: const BoxConstraints(
+          minWidth: KubusHeaderMetrics.actionHitArea,
+          minHeight: KubusHeaderMetrics.actionHitArea,
+        ),
+        textStyle: KubusTypography.content(
+          fontSize: 17,
+          height: 1.35,
+          color: roles.foreground,
+        ),
+        hintStyle: KubusTypography.content(
+          fontSize: 17,
+          height: 1.35,
+          color: roles.foregroundMuted,
+        ),
+        flat: true,
+      );
+
+  /// Draws the field on the ground with no glass panel or blur under it.
+  final bool flat;
 
   final BorderRadius borderRadius;
   final Color backgroundColor;
@@ -298,13 +341,16 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
     final style = _resolveStyle(theme);
 
     final hasText = _controller.text.isNotEmpty;
+    // The flat family field draws its quiet icons in the muted role, the same
+    // colour the plain flat field (`kubusFlatFieldDecoration`) gives them.
+    final idleIconColor = style.flat
+        ? KubusColorRoles.of(context).foregroundMuted
+        : scheme.onSurface.withValues(alpha: 0.5);
 
     final leading = widget.leading ??
         Icon(
           Icons.search,
-          color: _isFocused
-              ? style.focusedBorderColor
-              : scheme.onSurface.withValues(alpha: 0.5),
+          color: _isFocused ? style.focusedBorderColor : idleIconColor,
         );
 
     Widget? trailing;
@@ -315,10 +361,15 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
     } else if (widget.showClearButton && hasText) {
       trailing = IconButton(
         tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
-        icon: Icon(
-          Icons.clear,
-          color: scheme.onSurface.withValues(alpha: 0.5),
-        ),
+        // A flat field's controls are square, not Material's round ink.
+        style: style.flat
+            ? const ButtonStyle(
+                shape: WidgetStatePropertyAll<OutlinedBorder>(
+                  RoundedRectangleBorder(),
+                ),
+              )
+            : null,
+        icon: Icon(Icons.clear, color: idleIconColor),
         onPressed: widget.enabled ? _handleClear : null,
       );
     }
@@ -341,7 +392,12 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
       onTap: widget.onTap,
       onChanged: _emitChanged,
       onSubmitted: widget.onSubmitted,
-      style: style.textStyle?.copyWith(color: scheme.onSurface),
+      // The flat field keeps its own ink text and the focus-role cursor, as
+      // the group search and the comment field do.
+      style: style.flat
+          ? style.textStyle
+          : style.textStyle?.copyWith(color: scheme.onSurface),
+      cursorColor: style.flat ? style.focusedBorderColor : null,
       decoration: InputDecoration(
         hintText: widget.hintText,
         hintStyle: style.hintStyle,
@@ -369,59 +425,76 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
     // the fill and the hairline share one box. A DecoratedBox around the field
     // would size to the field's intrinsic height and leave a second outline
     // offset from the first.
-    final Widget surface = widget.useMapGlassSurface
-        ? Align(alignment: Alignment.centerLeft, child: textField)
-        : LiquidGlassPanel(
-            padding: EdgeInsets.zero,
-            margin: EdgeInsets.zero,
-            borderRadius: style.borderRadius,
-            blurSigma: style.blurSigma ?? KubusGlassEffects.blurSigmaLight,
-            showBorder: false,
-            backgroundColor: style.backgroundColor,
-            fallbackMinOpacity: KubusGlassEffects.fallbackOpaqueOpacity,
-            enableBlur: widget.enableBlur,
-            child: wrapWithKubusMapGlassSheen(
-              show: false,
-              borderRadius: style.borderRadius,
-              isDark: theme.brightness == Brightness.dark,
-              showRim: false,
+    // The flat family field has no glass panel: the box below paints its
+    // ground fill and its one edge.
+    // It is one semantics node that keeps its name while it holds text; the
+    // other looks are named by the container below.
+    final Widget surface = style.flat
+        ? Align(
+            alignment: Alignment.centerLeft,
+            child: KubusFlatFieldNode(
+              controller: _controller,
+              name: widget.semanticsLabel ?? widget.hintText,
               child: textField,
             ),
-          );
+          )
+        : widget.useMapGlassSurface
+            ? Align(alignment: Alignment.centerLeft, child: textField)
+            : LiquidGlassPanel(
+                padding: EdgeInsets.zero,
+                margin: EdgeInsets.zero,
+                borderRadius: style.borderRadius,
+                blurSigma: style.blurSigma ?? KubusGlassEffects.blurSigmaLight,
+                showBorder: false,
+                backgroundColor: style.backgroundColor,
+                fallbackMinOpacity: KubusGlassEffects.fallbackOpaqueOpacity,
+                enableBlur: widget.enableBlur,
+                child: wrapWithKubusMapGlassSheen(
+                  show: false,
+                  borderRadius: style.borderRadius,
+                  isDark: theme.brightness == Brightness.dark,
+                  showRim: false,
+                  child: textField,
+                ),
+              );
 
     // The field is its own semantics container: its label and rect are the field
     // alone. Without a boundary, a neighbouring header label is merged into this
     // node and the engine sizes the text input to the whole map area.
+    final field = MouseRegion(
+      cursor: mouseCursor,
+      child: KubusFocusRing(
+        borderRadius: style.borderRadius,
+        enabled: widget.enabled,
+        child: AnimatedContainer(
+          duration: widget.animationDuration,
+          curve: widget.animationCurve,
+          decoration: BoxDecoration(
+            color: widget.useMapGlassSurface || style.flat
+                ? style.backgroundColor
+                : null,
+            borderRadius: style.borderRadius,
+            boxShadow: _isFocused ? style.focusedBoxShadow : style.boxShadow,
+          ),
+          // The boundary is painted over the field rather than laid out around
+          // it, so the 1px -> 2px focus ring never moves the text or the icons.
+          foregroundDecoration: BoxDecoration(
+            borderRadius: style.borderRadius,
+            border: Border.all(
+              color: effectiveBorderColor,
+              width: effectiveBorderWidth,
+            ),
+          ),
+          child: surface,
+        ),
+      ),
+    );
+    if (style.flat) return field;
     return Semantics(
       container: true,
       label: widget.semanticsLabel,
       textField: widget.semanticsLabel != null,
-      child: MouseRegion(
-        cursor: mouseCursor,
-        child: KubusFocusRing(
-          borderRadius: style.borderRadius,
-          enabled: widget.enabled,
-          child: AnimatedContainer(
-            duration: widget.animationDuration,
-            curve: widget.animationCurve,
-            decoration: BoxDecoration(
-              color: widget.useMapGlassSurface ? style.backgroundColor : null,
-              borderRadius: style.borderRadius,
-              boxShadow: _isFocused ? style.focusedBoxShadow : style.boxShadow,
-            ),
-            // The boundary is painted over the field rather than laid out around
-            // it, so the 1px -> 2px focus ring never moves the text or the icons.
-            foregroundDecoration: BoxDecoration(
-              borderRadius: style.borderRadius,
-              border: Border.all(
-                color: effectiveBorderColor,
-                width: effectiveBorderWidth,
-              ),
-            ),
-            child: surface,
-          ),
-        ),
-      ),
+      child: field,
     );
   }
 }

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../models/profile_identity_data.dart';
 import '../utils/profile_package_prefetcher.dart';
 import '../utils/user_profile_navigation.dart';
+import 'avatar_widget.dart';
+import 'common/kubus_flat_tap.dart';
 import 'identity/kubus_identity_avatar.dart';
 
 export '../models/profile_identity_data.dart';
@@ -27,6 +29,8 @@ class ProfileIdentitySummary extends StatelessWidget {
     this.titleSuffix,
     this.trailing,
     this.textAlign,
+    this.cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
+    this.minTapHeight = 0,
   });
 
   final ProfileIdentityData identity;
@@ -41,6 +45,16 @@ class ProfileIdentitySummary extends StatelessWidget {
   final Widget? titleSuffix;
   final Widget? trailing;
   final TextAlign? textAlign;
+
+  /// The avatar's corner, as a share of its edge. The family's flat surfaces
+  /// pass 0: avatars are squares there.
+  final double cornerRadiusFactor;
+
+  /// The least height of the tappable row. The flat surfaces pass 48, since a
+  /// small avatar beside a name without a handle is a 28 px target. With it
+  /// the row is one flat button ([KubusFlatTap]): its name, tap and keyboard
+  /// focus are one node.
+  final double minTapHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +103,9 @@ class ProfileIdentitySummary extends StatelessWidget {
       });
     }
 
+    final flatTap =
+        minTapHeight > 0 && trailing == null && resolvedOnTap != null;
+
     final child = switch (layout) {
       ProfileIdentityLayout.row => Row(
           children: [
@@ -105,6 +122,8 @@ class ProfileIdentitySummary extends StatelessWidget {
                       allowFabricatedFallback: allowFabricatedFallback,
                       fetchMissingAvatar: fetchMissingAvatar,
                       enableProfileNavigation: enableProfileNavigation,
+                      cornerRadiusFactor: cornerRadiusFactor,
+                      speakInitials: !flatTap,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -140,6 +159,8 @@ class ProfileIdentitySummary extends StatelessWidget {
                     allowFabricatedFallback: allowFabricatedFallback,
                     fetchMissingAvatar: fetchMissingAvatar,
                     enableProfileNavigation: enableProfileNavigation,
+                    cornerRadiusFactor: cornerRadiusFactor,
+                    speakInitials: !flatTap,
                   ),
                   const SizedBox(height: 10),
                   _IdentityTextBlock(
@@ -166,19 +187,29 @@ class ProfileIdentitySummary extends StatelessWidget {
       return child;
     }
 
+    void open() {
+      if (usesBuiltInNavigation) {
+        prefetchHighIntent();
+      }
+      resolvedOnTap();
+    }
+
+    final body = minTapHeight > 0
+        ? ConstrainedBox(
+            constraints: BoxConstraints(minHeight: minTapHeight),
+            child: child,
+          )
+        : child;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: usesBuiltInNavigation ? (_) => prefetchHighIntent() : null,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          if (usesBuiltInNavigation) {
-            prefetchHighIntent();
-          }
-          resolvedOnTap();
-        },
-        child: child,
-      ),
+      child: flatTap
+          ? KubusFlatTap(onTap: open, child: body)
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: open,
+              child: body,
+            ),
     );
   }
 }

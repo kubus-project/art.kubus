@@ -37,6 +37,13 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       commentsExpanded: commentsExpanded,
       mediaBeforeCaption: true,
       inlineComments: commentsExpanded ? _buildInlineComments(post) : null,
+      // The screen names its own sections, so the note does not depend on
+      // where the screen is hosted (the card's desktop-shell default uses the
+      // same words).
+      pinnedSurfaceName: (surfaceId) => desktopCommunityPinnedSurfaceName(
+        AppLocalizations.of(context)!,
+        surfaceId,
+      ),
     );
   }
 
@@ -234,20 +241,29 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       final messenger = ScaffoldMessenger.of(context);
       final commentsProvider = context.read<CommunityCommentsProvider>();
       final parentId = _inlineReplyToCommentIds[post.id];
+      final profile = context.read<ProfileProvider>();
       try {
         await commentsProvider.addComment(
+          isAuthor: (c) => profile.isCurrentAccountActor(
+              accountId: c.authorUserId, wallet: c.authorWallet),
+          waitForRecovery: true,
           postId: post.id,
           content: text,
           parentCommentId:
               parentId != null && parentId.isNotEmpty ? parentId : null,
         );
-        post.commentCount = commentsProvider.totalCountForPost(post.id);
-        ProfilePackageMutationTracker.postUpdated(post: post);
-        controller.clear();
-        if (mounted) {
-          context.read<CommunityHubProvider>().takeCommentDraftForAuth(post.id);
+        if (!mounted || _inlineCommentControllers[post.id] != controller) {
+          return;
         }
-        if (!mounted) return;
+        post.commentCount = commentsProvider.displayCountForPost(post.id,
+            knownCount: post.commentCount);
+        ProfilePackageMutationTracker.postUpdated(post: post);
+        context.read<CommunityHubProvider>().takeCommentDraftForAuth(post.id);
+        if (controller.text.trim() != text ||
+            _inlineReplyToCommentIds[post.id] != parentId) {
+          return;
+        }
+        controller.clear();
         _applyState(() {
           _inlineReplyToCommentIds.remove(post.id);
         });
@@ -419,11 +435,13 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
                 padding: EdgeInsets.symmetric(vertical: KubusSpacing.md),
                 child: Center(child: InlineLoading(width: 40, height: 40)),
               )
-            else if (error != null && comments.isEmpty)
+            else if (error != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
                 child: Text(
-                  error,
+                  comments.isEmpty
+                      ? l10n.communityCommentsLoadFailed
+                      : l10n.communityCommentsRefreshFailed,
                   style: KubusTextStyles.sectionSubtitle.copyWith(
                     color: scheme.error,
                   ),
@@ -438,8 +456,8 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
                     color: scheme.onSurface.withValues(alpha: 0.62),
                   ),
                 ),
-              )
-            else
+              ),
+            if (comments.isNotEmpty)
               ...comments.expand((comment) => buildTree(comment, depth: 0)),
             if (replyTarget != null) ...[
               const SizedBox(height: KubusSpacing.xs),

@@ -130,6 +130,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   late KubusSearchController _communitySearchController;
   late TextEditingController _messageSearchController;
   Timer? _groupSearchDebounce;
+  late final VoidCallback _stopGroupResetListener;
   final Set<String> _groupActionsInFlight = <String>{};
   bool _isFabExpanded = false;
   final List<String> _tabs = ['discover', 'following', 'groups', 'art'];
@@ -236,7 +237,13 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       setState(() {}); // refresh FAB options per tab like mobile
       _ensureActiveTabLoaded();
     });
-    _groupSearchController = TextEditingController();
+    final groupHub = context.read<CommunityHubProvider>();
+    _groupSearchController =
+        TextEditingController(text: groupHub.requestedGroupSearchQuery);
+    _stopGroupResetListener = groupHub.listenForAccountReset(() {
+      _groupSearchDebounce?.cancel();
+      _groupSearchController.clear();
+    });
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.community,
@@ -300,6 +307,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     _appRefreshProvider?.removeListener(_onAppRefreshTriggered);
     _animationController.dispose();
     _tabController.dispose();
+    _stopGroupResetListener();
     _groupSearchDebounce?.cancel();
     _groupSearchController.dispose();
     _communitySearchController

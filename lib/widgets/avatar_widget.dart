@@ -51,6 +51,10 @@ class AvatarWidget extends StatefulWidget {
   /// second request.
   final ValueChanged<User?>? onProfileResolved;
 
+  /// Off where the account's name stands beside the avatar: its initials are a
+  /// drawing of that name, not more text to read out.
+  final bool speakInitials;
+
   const AvatarWidget({
     super.key,
     this.avatarUrl,
@@ -70,6 +74,7 @@ class AvatarWidget extends StatefulWidget {
     this.isOnline,
     this.statusColor,
     this.onProfileResolved,
+    this.speakInitials = true,
   });
 
   @override
@@ -405,6 +410,7 @@ class _AvatarWidgetState extends State<AvatarWidget>
                   ),
                   alignment: Alignment.center,
                   child: Text(initials.isNotEmpty ? initials : 'U',
+                      semanticsLabel: widget.speakInitials ? null : '',
                       style: TextStyle(
                           fontSize: _initialsFontSize(),
                           fontWeight: FontWeight.w600)),
@@ -425,6 +431,7 @@ class _AvatarWidgetState extends State<AvatarWidget>
         ),
         alignment: Alignment.center,
         child: Text(initials.isNotEmpty ? initials : 'U',
+            semanticsLabel: widget.speakInitials ? null : '',
             style: TextStyle(
                 fontSize: _initialsFontSize(), fontWeight: FontWeight.w600)),
       );

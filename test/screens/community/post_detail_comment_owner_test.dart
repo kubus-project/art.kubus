@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/community_comments_provider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -10,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
@@ -121,6 +123,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService()
+      ..resetCredentialStoreForTesting()
       ..setHttpClient(MockClient(_handle))
       ..setAuthTokenForTesting('test-token');
   });
@@ -130,6 +133,87 @@ void main() {
     BackendApiService()
       ..setAuthTokenForTesting(null)
       ..setHttpClient(http.Client());
+  });
+
+  testWidgets('post detail deletion confirmed with a failed next read',
+      (tester) async {
+    var writes = 0;
+    var refreshes = 0;
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.method == 'DELETE') {
+        writes++;
+        return http.Response('', 204);
+      }
+      if (writes > 0 && request.url.path.endsWith('/comments')) {
+        refreshes++;
+        return http.Response('{"error":"private detail"}', 500);
+      }
+      return _handle(request);
+    }));
+    await _pumpAs(tester, _accountA);
+    final provider = tester
+        .element(find.byType(PostDetailScreen))
+        .read<CommunityCommentsProvider>();
+    final deletion = provider.deleteComment(postId: 'post-1', commentId: 'c1');
+    await _drain(tester);
+    expect(writes, 1);
+    expect(refreshes, 1);
+    await deletion;
+    expect(_menuOf('c1'), findsNothing);
+    expect(find.byType(CommunityCommentRow), findsOneWidget);
+    expect(find.text('Could not refresh comments.'), findsOneWidget);
+    expect(find.textContaining('private detail'), findsNothing);
+  });
+
+  for (final refused in [false, true]) {
+    test(
+        'lost POST or explicit rejection on the comments route, refused=$refused',
+        () async {
+      final methods = <String>[];
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (!request.url.path.endsWith('/comments')) return _handle(request);
+        methods.add(request.method);
+        if (request.method == 'POST') {
+          if (refused) return http.Response('{}', 422);
+          throw http.ClientException('response dropped');
+        }
+        if (methods.length == 1) return _json({'data': []});
+        return _handle(request);
+      }));
+      final provider = CommunityCommentsProvider();
+      addTearDown(provider.dispose);
+      await provider.loadComments('post-1');
+      final write = provider.addComment(
+          postId: 'post-1',
+          content: 'Comment by account A',
+          isAuthor: (row) => row.authorUserId == _accountA);
+      if (refused) {
+        await expectLater(write, throwsA(isA<BackendApiRequestException>()));
+        expect(provider.commentsForPost('post-1'), isEmpty);
+      } else {
+        await write;
+        expect(provider.commentsForPost('post-1').first.id, 'c1');
+      }
+      await provider.loadComments('post-1');
+      expect(methods, ['GET', 'POST', if (!refused) 'GET']);
+    });
+  }
+
+  test('post detail deletion rejected by the server keeps both comments',
+      () async {
+    final requests = <String>[];
+    BackendApiService().setHttpClient(MockClient((request) async {
+      requests.add(request.method);
+      if (request.method == 'DELETE') return http.Response('{}', 500);
+      return _handle(request);
+    }));
+    final provider = CommunityCommentsProvider();
+    addTearDown(provider.dispose);
+    await provider.loadComments('post-1');
+    await expectLater(provider.deleteComment(postId: 'post-1', commentId: 'c1'),
+        throwsA(isA<BackendApiRequestException>()));
+    expect(provider.commentsForPost('post-1'), hasLength(2));
+    expect(requests, ['GET', 'DELETE']);
   });
 
   testWidgets(

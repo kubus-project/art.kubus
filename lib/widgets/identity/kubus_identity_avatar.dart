@@ -194,6 +194,7 @@ class KubusIdentityAvatar extends StatefulWidget {
     this.borderWidth = 0,
     this.borderColor,
     this.cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
+    this.speakInitials = true,
   });
 
   /// The avatar of an account described by [identity]: wallet seed, initials,
@@ -209,6 +210,8 @@ class KubusIdentityAvatar extends StatefulWidget {
     bool showStatusIndicator = true,
     bool? isOnline,
     String? heroTag,
+    double cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
+    bool speakInitials = true,
   }) =>
       KubusIdentityAvatar(
         key: key,
@@ -238,6 +241,8 @@ class KubusIdentityAvatar extends StatefulWidget {
         showStatusIndicator: showStatusIndicator,
         isOnline: isOnline,
         heroTag: heroTag,
+        cornerRadiusFactor: cornerRadiusFactor,
+        speakInitials: speakInitials,
       );
 
   final String wallet;
@@ -267,6 +272,9 @@ class KubusIdentityAvatar extends StatefulWidget {
   final double borderWidth;
   final Color? borderColor;
   final double cornerRadiusFactor;
+
+  /// See [AvatarWidget.speakInitials]. The role badge keeps its own label.
+  final bool speakInitials;
 
   @override
   State<KubusIdentityAvatar> createState() => _KubusIdentityAvatarState();
@@ -366,6 +374,7 @@ class _KubusIdentityAvatarState extends State<KubusIdentityAvatar> {
       borderWidth: widget.borderWidth,
       borderColor: widget.borderColor,
       cornerRadiusFactor: widget.cornerRadiusFactor,
+      speakInitials: widget.speakInitials,
       // The avatar's own lookup resolves the profile; take its roles.
       onProfileResolved: widget.resolveCachedRoles ? _onProfileResolved : null,
     );

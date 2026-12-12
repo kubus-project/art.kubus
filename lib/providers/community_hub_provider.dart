@@ -78,6 +78,7 @@ class CommunityHubProvider extends ChangeNotifier {
   CommunityHubProvider({BackendApiService? apiService})
       : _apiService = apiService ?? BackendApiService() {
     AccountIdentity.addListener(_handleAccountIdentityChanged);
+    AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
   }
 
   final BackendApiService _apiService;
@@ -88,9 +89,25 @@ class CommunityHubProvider extends ChangeNotifier {
   String _heldAccountKey = AccountIdentity.accountKey;
   int _accountEpoch = 0;
 
+  /// Keep mounted search fields in step with account resets, without
+  /// replacing an active edit on an ordinary directory notification.
+  VoidCallback listenForAccountReset(VoidCallback reset) {
+    var epoch = _accountEpoch;
+    void listener() {
+      if (epoch == _accountEpoch) return;
+      epoch = _accountEpoch;
+      reset();
+    }
+
+    addListener(listener);
+    return () => removeListener(listener);
+  }
+
   @override
   void dispose() {
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
+    _accountEpoch++;
     super.dispose();
   }
 
@@ -114,6 +131,11 @@ class CommunityHubProvider extends ChangeNotifier {
   bool get hasMoreGroups => _groupsProgress.hasMore;
   String? get groupsError => _groupsError;
   String get currentGroupSearchQuery => _currentSearchQuery;
+
+  /// The search to restore or retry, even before its first successful page.
+  String get requestedGroupSearchQuery => groupsLoading || groupsError != null
+      ? _groupsRequestedSearch
+      : currentGroupSearchQuery;
 
   /// Groups the caller belongs to or owns.
   List<CommunityGroupSummary> get joinedGroups =>
@@ -320,6 +342,8 @@ class CommunityHubProvider extends ChangeNotifier {
   }
 
   void _clearAccountState() {
+    final signingIn =
+        _heldAccountKey.isEmpty && AccountIdentity.accountKey.isNotEmpty;
     _accountEpoch++;
     _heldAccountKey = AccountIdentity.accountKey;
     _groupsSession.start();
@@ -363,7 +387,16 @@ class CommunityHubProvider extends ChangeNotifier {
     if (_draft.targetGroup != null) {
       _draft = _draft.copyWith(clearGroup: true);
     }
-    notifyListeners();
+    // Onboarding can start a session during build. Invalidate old requests
+    // synchronously, then notify before the next timer or frame.
+    if (signingIn) {
+      final epoch = _accountEpoch;
+      Future<void>.microtask(() {
+        if (epoch == _accountEpoch) notifyListeners();
+      });
+    } else {
+      notifyListeners();
+    }
   }
 
   // ---------- Group posts state ----------

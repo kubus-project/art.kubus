@@ -616,6 +616,14 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
   void _filterByTag(String tag) {
     final cleaned = tag.replaceAll('#', '').trim();
     if (cleaned.isEmpty) return;
+    // The filter is a search query: open the field so it is visible and can be
+    // cleared with the Close control.
+    if (!_communitySearchVisible) {
+      _applyState(() {
+        _communitySearchVisible = true;
+        _communitySearchAutofocus = false;
+      });
+    }
     _communitySearchController.setQuery(context, '#$cleaned');
   }
 

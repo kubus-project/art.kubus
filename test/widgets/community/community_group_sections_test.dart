@@ -15,6 +15,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/secure_storage_absent.dart';
+import '../../support/semantics_tree.dart';
 
 const _account = '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f';
 
@@ -96,6 +97,7 @@ Widget _host(CommunityHubProvider hub) {
           builder: (context, hub, _) => ListView(
             children: [
               CommunityGroupSections(
+                flat: true,
                 joinedGroups: hub.joinedGroups,
                 discoverableGroups: hub.discoverableGroups,
                 cardBuilder: (group) => CommunityGroupCard(
@@ -159,6 +161,125 @@ void main() {
     expect(find.text('Group g-open'), findsOneWidget);
     expect(find.text(_l10n.commonJoin), findsOneWidget);
     expect(find.text(_l10n.commonJoined), findsOneWidget);
+  });
+
+  testWidgets(
+      'the phone group card is flat: no chip, tile, border or radius, and its '
+      'actions are 48 px links', (tester) async {
+    final hub = await loadedHub(_api());
+    addTearDown(hub.dispose);
+    await tester.pumpWidget(_host(hub));
+    await tester.pumpAndSettle();
+
+    final cards = find.byType(CommunityGroupCard);
+    expect(cards, findsWidgets);
+    expect(
+        find.descendant(of: cards, matching: find.byType(Chip)), findsNothing);
+    expect(find.descendant(of: cards, matching: find.byType(ElevatedButton)),
+        findsNothing);
+    expect(find.descendant(of: cards, matching: find.byType(OutlinedButton)),
+        findsNothing);
+    for (final box in tester.widgetList<DecoratedBox>(
+      find.descendant(of: cards, matching: find.byType(DecoratedBox)),
+    )) {
+      final decoration = box.decoration;
+      if (decoration is! BoxDecoration) continue;
+      expect(decoration.border, isNull, reason: '$decoration');
+      expect(decoration.borderRadius, isNull, reason: '$decoration');
+      expect(decoration.gradient, isNull);
+    }
+    // Every action keeps its place and a 48 px target.
+    for (final label in [
+      _l10n.commonJoin,
+      _l10n.commonJoined,
+      _l10n.communityOpenGroupFeedButton,
+    ]) {
+      final action = find.ancestor(
+        of: find.text(label).first,
+        matching: find.byType(TextButton),
+      );
+      expect(action, findsWidgets, reason: label);
+      expect(tester.getSize(action.first).height, greaterThanOrEqualTo(48),
+          reason: label);
+    }
+    // Names are list heads, 17/600, under section heads of 21/800 (contract
+    // 4.2): 21 px to the first name, 34 px above the second head.
+    final yours = find.text(_l10n.communityGroupsJoinedSectionTitle);
+    final discover = find.text(_l10n.communityGroupsDiscoverSectionTitle);
+    for (final (head, size, weight) in <(Finder, double, FontWeight)>[
+      (find.text('Group g-open'), 17, FontWeight.w600),
+      (yours, 21, FontWeight.w800),
+      (discover, 21, FontWeight.w800),
+    ]) {
+      final style = tester.widget<Text>(head).style!;
+      expect(style.fontSize, size, reason: '$head');
+      expect(style.fontWeight, weight, reason: '$head');
+    }
+    expect(
+        tester.getTopLeft(find.text('Group g-joined')).dy -
+            tester.getBottomLeft(yours).dy,
+        21);
+    final joinedOpenLink = find
+        .ancestor(
+          of: find.text(_l10n.communityOpenGroupFeedButton).first,
+          matching: find.byType(TextButton),
+        )
+        .first;
+    expect(
+        tester.getTopLeft(discover).dy -
+            tester.getBottomLeft(joinedOpenLink).dy,
+        34);
+    // The plain facts stay readable on their own.
+    expect(find.text(_l10n.commonPublic), findsWidgets);
+    expect(find.textContaining('member'), findsWidgets);
+  });
+
+  testWidgets(
+      'a screen reader gets a heading over each list and one node per group',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    final hub = await loadedHub(_api());
+    addTearDown(hub.dispose);
+    await tester.pumpWidget(_host(hub));
+    await tester.pumpAndSettle();
+    for (final head in <String>[
+      _l10n.communityGroupsJoinedSectionTitle,
+      _l10n.communityGroupsDiscoverSectionTitle,
+    ]) {
+      expect(spokenNode(tester, head).flagsCollection.isHeader, isTrue,
+          reason: head);
+    }
+    for (final (name, other) in const <(String, String)>[
+      ('Group g-open', 'Group g-joined'),
+      ('Group g-joined', 'Group g-open'),
+    ]) {
+      expect(
+          spokenNode(tester, RegExp('^$name')).label, isNot(contains(other)));
+    }
+    semantics.dispose();
+  });
+
+  testWidgets(
+      'at a large text size Join moves under the group and leaves the name the '
+      'whole column', (tester) async {
+    tester.view.physicalSize = const Size(320, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final hub = await loadedHub(_api());
+    addTearDown(hub.dispose);
+    for (final (scale, below) in const <(double, bool)>[
+      (1, false),
+      (1.8, true),
+    ]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      await tester.pumpWidget(_host(hub));
+      await tester.pumpAndSettle();
+      final name = tester.getRect(find.text('Group g-open'));
+      final join = tester.getRect(find.text(_l10n.commonJoin));
+      expect(join.top > name.bottom, below, reason: 'at ${scale}x');
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets(

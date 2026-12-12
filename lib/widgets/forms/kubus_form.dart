@@ -94,6 +94,92 @@ InputDecoration kubusFieldDecoration(
   );
 }
 
+/// The edge of the family field (draft boards: a square field with one 2 px
+/// ink edge, no fill, no radius).
+const double kubusFlatFieldEdgeWidth = 2;
+
+/// The family's flat field for a plain [TextField] on the ground (the phone
+/// Feed's group search and comment field): square, no fill, one 2 px ink edge
+/// that turns to the focus role with focus. The Feed's search bar draws the
+/// same field through `KubusSearchBarStyle.flat`.
+InputDecoration kubusFlatFieldDecoration(
+  BuildContext context, {
+  String? hintText,
+  Widget? prefixIcon,
+  Widget? suffixIcon,
+}) {
+  final roles = KubusColorRoles.of(context);
+  OutlineInputBorder edge(Color color) => OutlineInputBorder(
+        borderRadius: BorderRadius.zero,
+        borderSide: BorderSide(color: color, width: kubusFlatFieldEdgeWidth),
+      );
+  return InputDecoration(
+    filled: false,
+    isDense: true,
+    hintText: hintText,
+    // The hint is the field's only label: at a large text size it wraps and
+    // the field grows, it is not cut. "Search community groups" takes three
+    // lines at 320 px and 1.8x text.
+    hintMaxLines: 3,
+    hintStyle: KubusTypography.content(
+      fontSize: 17,
+      height: 1.35,
+      color: roles.foregroundMuted,
+    ),
+    prefixIcon: prefixIcon,
+    prefixIconColor: roles.foregroundMuted,
+    prefixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+    suffixIcon: suffixIcon,
+    suffixIconColor: roles.foregroundMuted,
+    suffixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
+    border: edge(roles.foreground),
+    enabledBorder: edge(roles.foreground),
+    disabledBorder: edge(roles.foregroundMuted),
+    focusedBorder: edge(roles.focus),
+    errorBorder: edge(roles.error),
+    focusedErrorBorder: edge(roles.error),
+  );
+}
+
+/// A flat field as its own semantics node: the node's rect is the field alone
+/// (merged into the content around it, the field takes that content's whole
+/// rect on the web), and it keeps its [name] once typed text hides the hint
+/// that names the empty field.
+class KubusFlatFieldNode extends StatelessWidget {
+  const KubusFlatFieldNode({
+    super.key,
+    required this.controller,
+    required this.name,
+    required this.child,
+  });
+
+  final TextEditingController controller;
+
+  /// The field's hint text.
+  final String name;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: controller,
+        builder: (context, child) => Semantics(
+          container: true,
+          label: controller.text.isEmpty ? null : name,
+          child: child,
+        ),
+        child: child,
+      );
+}
+
+/// Text typed into the family's flat field.
+TextStyle kubusFlatFieldTextStyle(BuildContext context) =>
+    KubusTypography.content(
+      fontSize: 17,
+      height: 1.35,
+      color: KubusColorRoles.of(context).foreground,
+    );
+
 /// Content text style for values typed into a field.
 TextStyle kubusFieldTextStyle(BuildContext context, {bool enabled = true}) {
   final roles = KubusColorRoles.of(context);

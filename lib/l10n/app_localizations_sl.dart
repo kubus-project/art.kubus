@@ -774,6 +774,51 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonFeed => 'Objave';
 
   @override
+  String get communityFeedComposerEntry => 'Deli svoje odkritje';
+
+  @override
+  String get communityForYouTab => 'Zate';
+
+  @override
+  String get communityPostPinnedNote => 'Pripeto';
+
+  @override
+  String communityPostPinnedOnSurface(Object surface) {
+    return 'Pripeto: $surface';
+  }
+
+  @override
+  String get communityPostPromotedNote => 'Izpostavljeno';
+
+  @override
+  String get communityOpenEventAction => 'Odpri dogodek';
+
+  @override
+  String communityPostContextPlace(Object place) {
+    return '$place';
+  }
+
+  @override
+  String communityPostContextPlaceLabel(Object place) {
+    return 'Kraj: $place';
+  }
+
+  @override
+  String get communityPostCategoryArtDrop => 'Umetnost';
+
+  @override
+  String get communityPostCategoryArDrop => 'AR umetnina';
+
+  @override
+  String get communityPostCategoryAnnouncement => 'Obvestilo';
+
+  @override
+  String get communityPostCategorySuggestion => 'Predlog';
+
+  @override
+  String get communityPostCategoryPoll => 'Anketa';
+
+  @override
   String get commonGroup => 'Skupina';
 
   @override
@@ -10349,6 +10394,17 @@ class AppLocalizationsSl extends AppLocalizations {
       'Skupin ni bilo mogoče osvežiti.';
 
   @override
+  String get communityGroupsLoadFailed => 'Skupin ni bilo mogoče naložiti.';
+
+  @override
+  String get communityCommentsLoadFailed =>
+      'Komentarjev ni bilo mogoče naložiti.';
+
+  @override
+  String get communityCommentsRefreshFailed =>
+      'Komentarjev ni bilo mogoče osvežiti.';
+
+  @override
   String get communityGroupMembershipUpdateFailedToast =>
       'Članstva ni bilo mogoče posodobiti.';
 
@@ -10395,16 +10451,13 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get communityDiscoverFeedUnavailableToast =>
-      'Vir Odkrij ni na voljo. Poskusi znova pozneje.';
+      'Tvoj vir trenutno ni na voljo. Poskusi znova pozneje.';
 
   @override
   String get communityScreenTitle => 'Skupnost';
 
   @override
   String get communityFollowingTab => 'Spremljam';
-
-  @override
-  String get communityDiscoverTab => 'Odkrij';
 
   @override
   String get communityGroupsTab => 'Skupine';
@@ -10432,7 +10485,9 @@ class AppLocalizationsSl extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count novih objav',
-      one: '1 novo objavo',
+      few: '$count nove objave',
+      two: '$count novi objavi',
+      one: '$count novo objavo',
     );
     return 'Pokaži $_temp0';
   }
@@ -10717,7 +10772,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get communityComposerCategoryArtDropDescription =>
-      'Deli novo umetnino ali zbirko';
+      'Deli umetnino, razstavo ali zbirko';
 
   @override
   String get communityComposerCategoryArtReviewLabel => 'Ocena umetnine';
@@ -10867,7 +10922,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String communityComposerMediaLimitReached(int max) {
-    return 'V objavo lahko dodate največ $max predstavnih datotek.';
+    return 'V objavo lahko dodaš največ $max fotografij ali videoposnetkov.';
   }
 
   @override
@@ -10876,9 +10931,17 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String communityComposerValidationRejected(String detail) {
-    return 'Strežnik objave ni sprejel: $detail. Osnutek je ohranjen.';
+  String get communityComposerValidationRejected =>
+      'Strežnik objave ni sprejel. Osnutek je še vedno na voljo.';
+
+  @override
+  String communityComposerContentRange(String maximum) {
+    return 'Objava naj vsebuje od 1 do $maximum znakov. Osnutek je še vedno na voljo.';
   }
+
+  @override
+  String get communityComposerFileTooLarge =>
+      'Izberi manjšo datoteko. Osnutek je še vedno na voljo.';
 
   @override
   String communityComposerMediaCount(int count, int max) {

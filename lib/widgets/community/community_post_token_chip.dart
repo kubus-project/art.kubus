@@ -2,16 +2,27 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_flat_tap.dart';
 
 class CommunityPostTokenChip extends StatelessWidget {
-  const CommunityPostTokenChip({super.key, required this.label, this.onTap});
+  const CommunityPostTokenChip({
+    super.key,
+    required this.label,
+    this.onTap,
+    this.flat = false,
+  });
 
   final String label;
   final VoidCallback? onTap;
 
+  /// The phone Feed's plain link word: active-colour text, a 48 px tap height,
+  /// no border, fill or radius.
+  final bool flat;
+
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
+    if (flat) return _buildFlat(context, roles);
     final radius = BorderRadius.circular(KubusRadius.control);
     const padding = EdgeInsets.symmetric(
       horizontal: KubusSpacing.sm + KubusSpacing.xxs,
@@ -48,6 +59,45 @@ class CommunityPostTokenChip extends StatelessWidget {
           focusColor: roles.active.withValues(alpha: 0.14),
           borderRadius: radius,
           child: chip,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFlat(BuildContext context, KubusColorRoles roles) {
+    final text = Padding(
+      padding: const EdgeInsets.only(right: KubusSpacing.xs),
+      child: Text(
+        label,
+        style: KubusTypography.content(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          height: 1.3,
+          color: roles.active,
+        ),
+      ),
+    );
+    const minTarget = BoxConstraints(minHeight: 48, minWidth: 48);
+    if (onTap == null) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Semantics(
+          container: true,
+          child: Align(widthFactor: 1, child: text),
+        ),
+      );
+    }
+    return KubusFlatTap(
+      onTap: onTap!,
+      semanticLabel: label,
+      child: ConstrainedBox(
+        constraints: minTarget,
+        // A word narrower than its target starts at the target's edge, so the
+        // first one stands on the column's.
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          widthFactor: 1,
+          child: text,
         ),
       ),
     );

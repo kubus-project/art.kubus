@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/community_group.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
+import '../common/kubus_flat_link.dart';
 
 enum CommunityGroupCardVariant {
   mobile,
@@ -37,147 +39,7 @@ class CommunityGroupCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
 
-    if (_isMobile) {
-      return Container(
-        margin: const EdgeInsets.only(bottom: 18),
-        padding: const EdgeInsets.all(KubusSpacing.lg),
-        decoration: BoxDecoration(
-          color: scheme.primaryContainer,
-          borderRadius: KubusRadius.circular(18),
-          border: Border.all(color: scheme.outline.withValues(alpha: 0.5)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        group.name,
-                        style: KubusTypography.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        group.description?.isNotEmpty == true
-                            ? group.description!
-                            : l10n.communityGroupNoDescription,
-                        style: KubusTypography.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.7),
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                if (_isMobile) ...[
-                  const SizedBox(width: 12),
-                  ElevatedButton.icon(
-                    onPressed: group.isOwner ||
-                            isMembershipActionInFlight ||
-                            onToggleMembership == null
-                        ? null
-                        : onToggleMembership,
-                    icon: Icon(
-                      group.isMember ? Icons.check : Icons.group_add,
-                      size: 16,
-                    ),
-                    label: Text(_membershipLabel(l10n)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor:
-                          group.isMember ? scheme.surface : accentColor,
-                      foregroundColor:
-                          group.isMember ? scheme.onSurface : scheme.onPrimary,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                      textStyle: KubusTypography.textTheme.labelMedium,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                Chip(
-                  avatar: Icon(
-                    group.isPublic ? Icons.public : Icons.lock,
-                    size: 16,
-                  ),
-                  label: Text(
-                    group.isPublic ? l10n.commonPublic : l10n.commonPrivate,
-                  ),
-                ),
-                Chip(
-                  avatar: const Icon(Icons.people_alt, size: 16),
-                  label: Text(l10n.commonMembersCount(group.memberCount)),
-                ),
-              ],
-            ),
-            if (group.latestPost != null) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(KubusSpacing.md),
-                decoration: BoxDecoration(
-                  color: scheme.surface,
-                  borderRadius: KubusRadius.circular(KubusRadius.md + 2),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.communityGroupLatestPostLabel,
-                      style: KubusTypography.textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurface.withValues(alpha: 0.6),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      group.latestPost?.content?.isNotEmpty == true
-                          ? group.latestPost!.content!
-                          : '-',
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: KubusTypography.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    if (group.latestPost?.createdAt != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        _formatTimeAgo(group.latestPost!.createdAt!),
-                        style: KubusTypography.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.5),
-                          fontSize: 10,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: onOpenGroupFeed,
-              icon: const Icon(Icons.forum_outlined, size: 18),
-              label: Text(l10n.communityOpenGroupFeedButton),
-            ),
-          ],
-        ),
-      );
-    }
+    if (_isMobile) return _buildFlat(context, l10n);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -303,6 +165,123 @@ class CommunityGroupCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  /// The phone Feed's Groups section: plain lines on the ground, no tile,
+  /// border, radius, chip or fill. Controls are text links with a 48 px target.
+  Widget _buildFlat(BuildContext context, AppLocalizations l10n) {
+    final roles = KubusColorRoles.of(context);
+    final canToggle = !(group.isOwner ||
+        isMembershipActionInFlight ||
+        onToggleMembership == null);
+    // Contract 4.2: no text below 15 px, so meta, body and links share the
+    // flat post's 15 px content styles.
+    TextStyle muted() => KubusTypography.content(
+          fontSize: 15,
+          height: 1.45,
+          color: roles.foregroundMuted,
+        );
+    // At a large text size the action would squeeze the name beside it to a
+    // few letters, so it moves under the group with the other link.
+    final actionBelow = MediaQuery.textScalerOf(context).scale(15) > 20;
+    Widget membership(EdgeInsetsGeometry padding) => KubusFlatLink(
+          onPressed: canToggle ? onToggleMembership : null,
+          icon: group.isMember ? Icons.check : Icons.group_add,
+          label: _membershipLabel(l10n),
+          padding: padding,
+        );
+    // One node per group: its lines, then its two links.
+    return Semantics(
+      container: true,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: KubusSpacing.xl),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        group.name,
+                        style: KubusTextStyles.flatListHead.copyWith(
+                          color: roles.foreground,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        group.description?.isNotEmpty == true
+                            ? group.description!
+                            : l10n.communityGroupNoDescription,
+                        style: muted(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                if (!actionBelow) ...[
+                  const SizedBox(width: KubusSpacing.sm),
+                  // Its label ends on the column's edge.
+                  membership(
+                    const EdgeInsets.only(left: KubusSpacing.sm + 4),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: KubusSpacing.xs),
+            Wrap(
+              spacing: KubusSpacing.md,
+              runSpacing: KubusSpacing.xs,
+              children: [
+                Text(
+                  group.isPublic ? l10n.commonPublic : l10n.commonPrivate,
+                  style: muted(),
+                ),
+                Text(l10n.commonMembersCount(group.memberCount),
+                    style: muted()),
+              ],
+            ),
+            if (group.latestPost != null) ...[
+              const SizedBox(height: KubusSpacing.md),
+              Text(
+                l10n.communityGroupLatestPostLabel,
+                style: muted().copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                group.latestPost?.content?.isNotEmpty == true
+                    ? group.latestPost!.content!
+                    : '-',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: KubusTypography.content(
+                  fontSize: 15,
+                  height: 1.45,
+                  color: roles.foreground,
+                ),
+              ),
+              if (group.latestPost?.createdAt != null) ...[
+                const SizedBox(height: 4),
+                Text(_formatTimeAgo(group.latestPost!.createdAt!),
+                    style: muted()),
+              ],
+            ],
+            const SizedBox(height: KubusSpacing.xs),
+            if (actionBelow) membership(EdgeInsets.zero),
+            KubusFlatLink(
+              onPressed: onOpenGroupFeed,
+              icon: Icons.forum_outlined,
+              label: l10n.communityOpenGroupFeedButton,
+              padding: EdgeInsets.zero,
+            ),
+          ],
         ),
       ),
     );

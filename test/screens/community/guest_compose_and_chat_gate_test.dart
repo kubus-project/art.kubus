@@ -81,7 +81,8 @@ void main() {
       size: const Size(390, 844),
     );
 
-    await tester.tap(find.byType(FloatingActionButton).first);
+    // The Feed's "+" (the floating button was replaced by it).
+    await tester.tap(find.byTooltip('New post'));
     await tester.pumpAndSettle();
 
     expect(find.text('Create a free account to write a post'), findsOneWidget);
