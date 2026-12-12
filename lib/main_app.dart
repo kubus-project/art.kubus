@@ -30,7 +30,10 @@ import 'widgets/common/kubus_family_brand.dart';
 import 'widgets/glass_components.dart';
 import 'widgets/kubus_button.dart';
 import 'utils/kubus_color_roles.dart';
-import 'widgets/navigation/kubus_mobile_navigation_bar.dart';
+import 'widgets/navigation/kubus_family_header.dart';
+import 'widgets/navigation/kubus_island.dart';
+import 'widgets/navigation/kubus_island_host.dart';
+import 'widgets/navigation/kubus_place.dart';
 import 'widgets/mobile_shell_exit_scope.dart';
 import 'widgets/user_persona_onboarding_gate.dart';
 import 'widgets/tutorial/tutorial_overlay_controller.dart';
@@ -187,7 +190,13 @@ class _MainAppState extends State<MainApp> {
         // Keep heavy AR resources out of the tree unless the AR tab is active.
         children: _buildScreens(currentIndex),
       ),
-      bottomNavigationBar: keyboardVisible ? null : _buildBottomNavigationBar(),
+      bottomNavigationBar: keyboardVisible
+          ? null
+          : KubusPhoneIsland(
+              current: KubusPlace.main[currentIndex],
+              onMainPlace: (place) =>
+                  _handleNavTap(KubusPlace.main.indexOf(place)),
+            ),
     );
 
     // On web, MapLibre is rendered via a platform view (MapLibre GL JS).
@@ -198,9 +207,11 @@ class _MainAppState extends State<MainApp> {
     // through" so the web map remains visible.
     final shell = UserPersonaOnboardingGate(
       child: MobileShellExitScope(
-        child: mapNeedsPlatformViewBackgroundPassthrough
-            ? scaffold
-            : KubusProductBackground(child: scaffold),
+        child: KubusFamilyPull(
+          child: mapNeedsPlatformViewBackgroundPassthrough
+              ? scaffold
+              : KubusProductBackground(child: scaffold),
+        ),
       ),
     );
 
@@ -257,58 +268,6 @@ class _MainAppState extends State<MainApp> {
         child: screens[tabIndex],
       );
     });
-  }
-
-  Widget _buildBottomNavigationBar() {
-    final l10n = AppLocalizations.of(context)!;
-    final currentIndex = context.watch<MainTabProvider>().currentIndex;
-    final unreadTotal = context.select<NotificationProvider, int>(
-      (provider) => provider.totalUnreadCount,
-    );
-    final isSignedIn = context.select<ProfileProvider, bool>(
-      (p) => p.isSignedIn,
-    );
-    return KubusMobileNavigationBar(
-      semanticLabel: l10n.mobileNavSemanticLabel,
-      selectedIndex: currentIndex,
-      onSelected: _handleNavTap,
-      destinations: [
-        KubusMobileNavigationDestination(
-          key: const Key('mobile_nav_map'),
-          icon: Icons.explore_outlined,
-          selectedIcon: Icons.explore,
-          label: l10n.mobileNavMap,
-        ),
-        KubusMobileNavigationDestination(
-          key: const Key('mobile_nav_ar'),
-          icon: Icons.view_in_ar_outlined,
-          selectedIcon: Icons.view_in_ar,
-          label: l10n.mobileNavAr,
-        ),
-        KubusMobileNavigationDestination(
-          key: const Key('mobile_nav_community'),
-          icon: Icons.people_outline,
-          selectedIcon: Icons.people,
-          label: l10n.mobileNavCommunity,
-          badgeCount: unreadTotal,
-          badgeSemanticLabel: unreadTotal > 0
-              ? l10n.mobileNavCommunityUnreadSemantics(unreadTotal)
-              : null,
-        ),
-        KubusMobileNavigationDestination(
-          key: const Key('mobile_nav_home'),
-          icon: Icons.home_outlined,
-          selectedIcon: Icons.home,
-          label: l10n.mobileNavHome,
-        ),
-        KubusMobileNavigationDestination(
-          key: const Key('mobile_nav_profile'),
-          icon: Icons.person_outline,
-          selectedIcon: Icons.person,
-          label: isSignedIn ? l10n.mobileNavProfile : l10n.mobileNavAccount,
-        ),
-      ],
-    );
   }
 
   void _handleNavTap(int index) {
@@ -446,14 +405,15 @@ class GuestAccountScreen extends StatelessWidget {
     final roles = KubusColorRoles.of(context);
     final textTheme = Theme.of(context).textTheme;
     return SafeArea(
+      bottom: false,
       child: Align(
         alignment: const Alignment(0, -0.2),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             KubusSpacing.lg,
             KubusSpacing.lg,
             KubusSpacing.lg,
-            KubusLayout.mainBottomNavBarHeight + KubusSpacing.lg,
+            KubusIslandMetrics.contentClearance(context),
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
@@ -504,7 +464,6 @@ class GuestAccountScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: KubusSpacing.lg),
-                Divider(height: 1, thickness: 1, color: roles.rule),
                 const SizedBox(height: KubusSpacing.xs),
                 // Language, appearance, accessibility and analytics consent
                 // apply without an account, so settings stay reachable.

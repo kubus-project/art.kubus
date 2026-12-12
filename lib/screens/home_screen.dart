@@ -84,6 +84,7 @@ import '../services/share/share_types.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../widgets/common/kubus_flat_panel.dart';
 import '../widgets/common/kubus_entity_card.dart';
+import '../widgets/navigation/kubus_island.dart';
 
 @visibleForTesting
 bool shouldShowHomeStatCardIcon({
@@ -436,7 +437,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final animationTheme = context.animationTheme;
     final keyboardVisible = KeyboardInsetResolver.isKeyboardVisible(context);
-    final bottomSafeInset = MediaQuery.of(context).padding.bottom;
     final profileProvider = Provider.of<ProfileProvider>(context);
     final l10n = AppLocalizations.of(context)!;
     // Guests are welcomed to the product rather than addressed as "there".
@@ -497,8 +497,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 padding +
                                     (keyboardVisible
                                         ? 0
-                                        : KubusLayout.mainBottomNavBarHeight +
-                                            bottomSafeInset),
+                                        : KubusIslandMetrics.contentClearance(
+                                            context)),
                               ),
                               sliver: SliverList(
                                 delegate: SliverChildListDelegate(
@@ -817,7 +817,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 size: KubusHeaderMetrics.actionIcon,
                               ),
                               onPressed: () {
-                                _showNotificationsBottomSheet(context);
+                                showKubusNotifications(context);
                               },
                               badgeCount: np.unreadCount,
                               badgeColor: Provider.of<ThemeProvider>(
@@ -1962,42 +1962,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   // Navigation and interaction methods
-  Future<void> _showNotificationsBottomSheet(BuildContext context) async {
-    final activityProvider = context.read<RecentActivityProvider>();
-    final notificationProvider = context.read<NotificationProvider>();
-
-    if (activityProvider.initialized) {
-      await activityProvider.refresh(force: true);
-    } else {
-      await activityProvider.initialize(force: true);
-    }
-
-    if (!context.mounted) return;
-
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        return ChangeNotifierProvider.value(
-          value: activityProvider,
-          child: _NotificationsBottomSheet(
-            showUnreadOnly: false,
-            onActivitySelected: (activity) async {
-              Navigator.of(sheetContext).pop();
-              await ActivityNavigation.open(context, activity);
-            },
-          ),
-        );
-      },
-    );
-
-    if (!context.mounted) return;
-
-    await notificationProvider.markViewed();
-    activityProvider.markAllNotificationsReadLocally();
-  }
-
   // Canonical wallet capability acquisition, shared with the rest of the
   // app. This used to push an informational Web3 onboarding screen straight
   // into wallet creation/connection, bypassing the contextual account gate
@@ -2350,26 +2314,6 @@ class ActivityScreen extends StatefulWidget {
 
   @override
   State<ActivityScreen> createState() => _ActivityScreenState();
-}
-
-class _NotificationsBottomSheet extends StatelessWidget {
-  const _NotificationsBottomSheet({
-    required this.onActivitySelected,
-    this.showUnreadOnly = false,
-  });
-
-  final Future<void> Function(RecentActivity activity) onActivitySelected;
-  final bool showUnreadOnly;
-
-  @override
-  Widget build(BuildContext context) {
-    return KubusNotificationsSheet(
-      // Mobile notifications should show actual notifications, not the unified
-      // activity timeline (which includes the user's own actions).
-      unreadOnly: showUnreadOnly,
-      onNotificationSelected: onActivitySelected,
-    );
-  }
 }
 
 class _ActivityScreenState extends State<ActivityScreen> {

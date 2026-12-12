@@ -6,8 +6,10 @@ import 'package:art_kubus/models/artwork_comment.dart';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/attendance_provider.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/task_provider.dart';
@@ -24,7 +26,8 @@ import 'package:art_kubus/utils/share_deep_link_navigation.dart';
 import 'package:art_kubus/widgets/detail/subject_action_group.dart';
 import 'package:art_kubus/widgets/artwork_gallery_view.dart';
 import 'package:art_kubus/widgets/artwork_private_preview_image.dart';
-import 'package:art_kubus/widgets/navigation/kubus_mobile_navigation_bar.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_host.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -153,34 +156,6 @@ class _TestMobileShell extends StatelessWidget {
   final Future<void> Function(BuildContext context, int index)
       openArtworkFromTab;
 
-  static const _destinations = <KubusMobileNavigationDestination>[
-    KubusMobileNavigationDestination(
-      icon: Icons.explore_outlined,
-      selectedIcon: Icons.explore,
-      label: 'Map',
-    ),
-    KubusMobileNavigationDestination(
-      icon: Icons.view_in_ar_outlined,
-      selectedIcon: Icons.view_in_ar,
-      label: 'AR',
-    ),
-    KubusMobileNavigationDestination(
-      icon: Icons.people_outline,
-      selectedIcon: Icons.people,
-      label: 'Community',
-    ),
-    KubusMobileNavigationDestination(
-      icon: Icons.home_outlined,
-      selectedIcon: Icons.home,
-      label: 'Home',
-    ),
-    KubusMobileNavigationDestination(
-      icon: Icons.person_outline,
-      selectedIcon: Icons.person,
-      label: 'Profile',
-    ),
-  ];
-
   @override
   Widget build(BuildContext context) {
     return Consumer<MainTabProvider>(
@@ -188,7 +163,7 @@ class _TestMobileShell extends StatelessWidget {
         body: IndexedStack(
           index: tabs.index,
           children: [
-            for (var index = 0; index < _destinations.length; index++)
+            for (var index = 0; index < KubusPlace.main.length; index++)
               _TestTab(
                 key: ValueKey('tab-$index'),
                 index: index,
@@ -196,10 +171,9 @@ class _TestMobileShell extends StatelessWidget {
               ),
           ],
         ),
-        bottomNavigationBar: KubusMobileNavigationBar(
-          destinations: _destinations,
-          selectedIndex: tabs.index,
-          onSelected: tabs.setIndex,
+        bottomNavigationBar: KubusPhoneIsland(
+          current: KubusPlace.main[tabs.index],
+          onMainPlace: (place) => tabs.setIndex(place.index),
         ),
       ),
     );
@@ -223,6 +197,8 @@ Widget _appHarness({
       ChangeNotifierProvider(create: (_) => TaskProvider()),
       ChangeNotifierProvider(create: (_) => AttendanceProvider()),
       ChangeNotifierProvider.value(value: tabs),
+      ChangeNotifierProvider(create: (_) => NotificationProvider()),
+      ChangeNotifierProvider(create: (_) => CollabProvider()),
       ChangeNotifierProvider(create: (_) => MapDeepLinkProvider()),
     ],
     child: MaterialApp(
@@ -362,14 +338,14 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
 
         expect(tabs.index, entry.key);
-        expect(find.byType(KubusMobileNavigationBar), findsOneWidget);
+        expect(find.byType(KubusPhoneIsland), findsOneWidget);
         expect(
           tester
-              .widget<KubusMobileNavigationBar>(
-                find.byType(KubusMobileNavigationBar),
+              .widget<KubusPhoneIsland>(
+                find.byType(KubusPhoneIsland),
               )
-              .selectedIndex,
-          entry.key,
+              .current,
+          KubusPlace.main[entry.key],
         );
         expect(find.text('tab-${entry.key}-count-1'), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -422,11 +398,11 @@ void main() {
     expect(tabs.index, 4);
     expect(
       tester
-          .widget<KubusMobileNavigationBar>(
-            find.byType(KubusMobileNavigationBar),
+          .widget<KubusPhoneIsland>(
+            find.byType(KubusPhoneIsland),
           )
-          .selectedIndex,
-      4,
+          .current,
+      KubusPlace.profile,
     );
     expect(tester.takeException(), isNull);
   });

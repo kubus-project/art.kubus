@@ -8,8 +8,10 @@ import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
-import 'package:art_kubus/screens/desktop/components/desktop_navigation.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_entries.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import '../../support/account_session_fixture.dart';
 
 /// Serves one authenticated account at a time. The email session has no wallet.
@@ -108,16 +110,10 @@ void main() {
 
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<void> pumpRail(WidgetTester tester, ProfileProvider profile) async {
+  Future<void> pumpIsland(WidgetTester tester, ProfileProvider profile) async {
     SharedPreferences.setMockInitialValues(const <String, Object>{});
     await tester.binding.setSurfaceSize(const Size(1440, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final controller = AnimationController(
-      vsync: tester,
-      duration: Duration.zero,
-      value: 1,
-    );
-    addTearDown(controller.dispose);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -133,22 +129,15 @@ void main() {
           home: Scaffold(
             body: Align(
               alignment: Alignment.centerLeft,
-              child: DesktopNavigation(
-                items: const <DesktopNavItem>[],
-                activeAccent: Colors.teal,
-                selectedIndex: 0,
-                onItemSelected: (_) {},
-                isExpanded: true,
-                expandAnimation: controller,
-                onToggleExpand: () {},
-                onProfileTap: () {},
-                onSettingsTap: () {},
-                onNotificationsTap: () {},
-                onWalletTap: () {},
-                isProfileSelected: false,
-                isNotificationsSelected: false,
-                isSettingsSelected: false,
-                isCollabInvitesSelected: false,
+              child: Builder(
+                builder: (context) => KubusIslandPanel(
+                  entries: watchKubusIslandEntries(
+                    context,
+                    selected: const {KubusPlace.home},
+                    desktop: true,
+                  ),
+                  upright: true,
+                ),
               ),
             ),
           ),
@@ -169,16 +158,16 @@ void main() {
     // async; inside it the test would hang until the timeout.
     await tester.runAsync(() => profile.loadAuthenticatedProfile());
 
-    await pumpRail(tester, profile);
+    await pumpIsland(tester, profile);
 
-    expect(find.text('Alice'), findsOneWidget);
+    expect(find.textContaining('Alice'), findsOneWidget);
     expect(find.text('Sign in'), findsNothing);
   });
 
   testWidgets('a guest sees Sign in', (tester) async {
     final profile = ProfileProvider(apiService: _EmailSessionApi());
 
-    await pumpRail(tester, profile);
+    await pumpIsland(tester, profile);
 
     expect(find.text('Sign in'), findsOneWidget);
   });
@@ -190,15 +179,15 @@ void main() {
     final api = _EmailSessionApi()..account = _aliceAccount();
     final profile = ProfileProvider(apiService: api);
     await tester.runAsync(() => profile.loadAuthenticatedProfile());
-    await pumpRail(tester, profile);
-    expect(find.text('Alice'), findsOneWidget);
+    await pumpIsland(tester, profile);
+    expect(find.textContaining('Alice'), findsOneWidget);
 
     profile.signOut();
     await tester.pump();
 
     expect(find.text('Sign in'), findsOneWidget);
-    expect(find.text('Alice'), findsNothing);
-    expect(find.text('@alice'), findsNothing);
+    expect(find.textContaining('Alice'), findsNothing);
+    expect(find.textContaining('@alice'), findsNothing);
   });
 
   testWidgets(
@@ -216,9 +205,9 @@ void main() {
     expect(profile.heldProfile?.username, 'qa088_artist');
     expect(profile.currentUser, isNull);
 
-    await pumpRail(tester, profile);
+    await pumpIsland(tester, profile);
 
     expect(find.text('Sign in'), findsOneWidget);
-    expect(find.text('@qa088_artist'), findsNothing);
+    expect(find.textContaining('@qa088_artist'), findsNothing);
   });
 }
