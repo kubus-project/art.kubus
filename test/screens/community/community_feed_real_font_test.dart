@@ -439,12 +439,14 @@ void main() {
       (Locale('en'), 390, 1, Brightness.dark),
       (Locale('sl'), 320, 1.8, Brightness.light),
     ]) {
+      // Tall enough at large text that the banner is in the picture.
+      final height = scale == 1 ? 844 : 1800;
       final name = 'groups-error-${locale.languageCode}-${width.toInt()}'
-          'x844-${brightness.name}${scale == 1 ? '' : '-${scale}x'}';
+          'x$height-${brightness.name}${scale == 1 ? '' : '-${scale}x'}';
       testWidgets(name, (tester) async {
         final errors = await _pumpFeed(
           tester,
-          size: Size(width, 844),
+          size: Size(width, height.toDouble()),
           locale: locale,
           textScale: scale,
           brightness: brightness,
