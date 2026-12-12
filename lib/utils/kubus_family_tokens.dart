@@ -106,6 +106,11 @@ class KubusFamilyColors {
 
   static KubusFamilyColors of(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? dark : light;
+
+  /// The other theme's colours, for a member square standing on [ink]: the
+  /// island is dark in the light theme and light in the dark one.
+  static KubusFamilyColors onInk(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? light : dark;
 }
 
 /// The one spacing scale: 8, 13, 21, 34, 55, 89, 144.
