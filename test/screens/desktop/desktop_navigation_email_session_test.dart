@@ -147,6 +147,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
   }
 
+  void expectAlice(WidgetTester tester) {
+    final row = find.byKey(const Key('island_open_profile'));
+    expect(find.text('@alice'), findsOneWidget);
+    expect(find.textContaining('Alice'), findsNothing);
+    expect(tester.getSemantics(row).label, 'Profile, Alice @alice');
+  }
+
   testWidgets(
       'an email session without a wallet shows the account, not Sign in',
       (tester) async {
@@ -160,7 +167,7 @@ void main() {
 
     await pumpIsland(tester, profile);
 
-    expect(find.textContaining('Alice'), findsOneWidget);
+    expectAlice(tester);
     expect(find.text('Sign in'), findsNothing);
   });
 
@@ -180,7 +187,7 @@ void main() {
     final profile = ProfileProvider(apiService: api);
     await tester.runAsync(() => profile.loadAuthenticatedProfile());
     await pumpIsland(tester, profile);
-    expect(find.textContaining('Alice'), findsOneWidget);
+    expectAlice(tester);
 
     profile.signOut();
     await tester.pump();
@@ -188,6 +195,9 @@ void main() {
     expect(find.text('Sign in'), findsOneWidget);
     expect(find.textContaining('Alice'), findsNothing);
     expect(find.textContaining('@alice'), findsNothing);
+    expect(
+        tester.getSemantics(find.byKey(const Key('island_open_profile'))).label,
+        'Sign in');
   });
 
   testWidgets(

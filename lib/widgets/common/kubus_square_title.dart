@@ -501,15 +501,17 @@ class RenderKubusSquareTitle extends RenderBox
     }
 
     final beside = _one(_Slot.beside);
+    Size? stacked;
     if (beside != null) {
-      final data = lay(
-        beside,
-        BoxConstraints(maxWidth: math.max(0, content - ramp.end - clear)),
-      );
-      top = math.max(top, cornerBottom + data.height / 2 - ramp.inkMiddle);
-      final y = top + ramp.inkMiddle - data.height / 2;
-      offsets[beside] = Offset(content - data.width, y);
-      cornerBottom = y + data.height;
+      final data = lay(beside, BoxConstraints(maxWidth: content));
+      if (data.width + ramp.end + clear <= content) {
+        top = math.max(top, cornerBottom + data.height / 2 - ramp.inkMiddle);
+        final y = top + ramp.inkMiddle - data.height / 2;
+        offsets[beside] = Offset(content - data.width, y);
+        cornerBottom = y + data.height;
+      } else {
+        stacked = data;
+      }
     }
 
     // Then what stands under it.
@@ -562,6 +564,11 @@ class RenderKubusSquareTitle extends RenderBox
       }
     }
 
+    if (stacked != null) {
+      bottom += clear;
+      offsets[beside!] = Offset(content - stacked.width, bottom);
+      bottom += stacked.height;
+    }
     final heading = _one(_Slot.heading)!;
     lay(heading, BoxConstraints.tight(Size(ramp.width, ramp.lowest)));
     offsets[heading] = Offset(0, top);

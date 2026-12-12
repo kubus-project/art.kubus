@@ -15,6 +15,25 @@ import 'kubus_island.dart';
 import 'kubus_island_entries.dart';
 import 'kubus_place.dart';
 
+/// Resolve the scrim and its spoken action again when the navigator's
+/// inherited theme or locale changes, even while the sheet remains open.
+class KubusShellDialog<T> extends RawDialogRoute<T> {
+  KubusShellDialog({
+    required super.pageBuilder,
+    required super.transitionBuilder,
+    required super.transitionDuration,
+  });
+
+  @override
+  String? get barrierLabel => navigator == null
+      ? null
+      : AppLocalizations.of(navigator!.context)!.commonClose;
+
+  @override
+  Color? get barrierColor =>
+      navigator == null ? null : kubusIslandBarrier(navigator!.context);
+}
+
 /// Opens the island: every place by name, with its unread number and its lock,
 /// and the family under them. [selected] are the places the person is in.
 ///
@@ -25,13 +44,9 @@ Future<KubusPlace?> showKubusIslandPanel(
   BuildContext context,
   Set<KubusPlace> selected,
 ) async {
-  final l10n = AppLocalizations.of(context)!;
   final still = MediaQuery.disableAnimationsOf(context);
-  final chosen = await showGeneralDialog<Object>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: l10n.commonClose,
-    barrierColor: kubusIslandBarrier(context),
+  final chosen = await Navigator.of(context, rootNavigator: true)
+      .push(KubusShellDialog<Object>(
     transitionDuration:
         still ? Duration.zero : const Duration(milliseconds: 140),
     transitionBuilder: (_, animation, __, child) =>
@@ -40,7 +55,7 @@ Future<KubusPlace?> showKubusIslandPanel(
       type: MaterialType.transparency,
       child: _IslandPanelPage(selected),
     ),
-  );
+  ));
   if (chosen is KubusFamilyMember) unawaited(openKubusFamilyMember(chosen));
   return chosen is KubusPlace ? chosen : null;
 }
@@ -87,7 +102,7 @@ class _IslandPanelPage extends StatelessWidget {
         ),
         Positioned(
           top: insets.top + KubusSpace.s21,
-          bottom: bottom,
+          bottom: bottom + MediaQuery.viewInsetsOf(context).bottom,
           left: upright ? KubusIslandMetrics.uprightX(size.width) : 0,
           right: upright ? null : 0,
           child: Align(
@@ -113,7 +128,7 @@ class _IslandPanelPage extends StatelessWidget {
 }
 
 /// The open island itself.
-class KubusIslandPanel extends StatelessWidget {
+class KubusIslandPanel extends StatefulWidget {
   const KubusIslandPanel({
     super.key,
     required this.entries,
@@ -126,7 +141,52 @@ class KubusIslandPanel extends StatelessWidget {
   final bool upright;
 
   @override
+  State<KubusIslandPanel> createState() => _KubusIslandPanelState();
+}
+
+class _KubusIslandPanelState extends State<KubusIslandPanel> {
+  final _keys = <KubusPlace, GlobalKey>{};
+  final _scroll = ScrollController();
+  double _trim = 0;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  // Measure the real localized rows, including wraps. At rest an overflowing
+  // list ends halfway through a place, never in the gap between groups.
+  void _measure(Duration _) {
+    if (!mounted || !_scroll.hasClients) return;
+    final position = _scroll.position;
+    final room = position.viewportDimension + _trim;
+    var trim = double.infinity;
+    if (position.maxScrollExtent > _trim) {
+      final viewport =
+          position.context.storageContext.findRenderObject()! as RenderBox;
+      final origin = viewport.localToGlobal(Offset.zero).dy;
+      for (final key in _keys.values) {
+        final box = key.currentContext?.findRenderObject() as RenderBox?;
+        if (box == null) continue;
+        final middle = box.localToGlobal(box.size.center(Offset.zero)).dy -
+            origin +
+            position.pixels;
+        if (middle <= room && middle >= 88 && room - middle < trim) {
+          trim = room - middle;
+        }
+      }
+    }
+    if (!trim.isFinite) trim = 0;
+    if ((trim - _trim).abs() > .5) setState(() => _trim = trim);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final entries = widget.entries;
+    final upright = widget.upright;
+    MediaQuery.of(context);
+    WidgetsBinding.instance.addPostFrameCallback(_measure);
     final l10n = AppLocalizations.of(context)!;
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
@@ -143,6 +203,7 @@ class KubusIslandPanel extends StatelessWidget {
         for (final entry in entries)
           if (entry.place.group == group)
             _PlaceRow(
+              key: _keys.putIfAbsent(entry.place, () => GlobalKey()),
               entry: entry,
               height: rowHeight,
               autofocus: identical(entry, first),
@@ -194,44 +255,54 @@ class KubusIslandPanel extends StatelessWidget {
       namesRoute: true,
       explicitChildNodes: true,
       label: l10n.islandEverything,
-      child: MapOverlayBlocker(
-        child: KubusOffsetBlock(
-          color: colors.ink,
-          child: FocusTraversalGroup(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(4, 4, 4, KubusSpace.s13),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final group in KubusPlaceGroup.values)
-                    if (rows(group) case final own when own.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          KubusSpace.s13,
-                          KubusSpace.s13,
-                          KubusSpace.s13,
-                          KubusSpace.s8,
-                        ),
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            group.label(l10n),
-                            style: type.smallStrong
-                                .copyWith(color: colors.islandRest),
-                          ),
-                        ),
-                      ),
-                      ...own,
-                    ],
-                  const SizedBox(height: KubusSpace.s21),
-                  _FamilyRow(semanticLabel: l10n.familyTitle),
-                ],
+      child: Padding(
+          padding: EdgeInsets.only(top: _trim),
+          child: MapOverlayBlocker(
+            child: KubusOffsetBlock(
+              color: colors.ink,
+              child: FocusTraversalGroup(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(
+                      child: SingleChildScrollView(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final group in KubusPlaceGroup.values)
+                          if (rows(group) case final own
+                              when own.isNotEmpty) ...[
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                KubusSpace.s13,
+                                KubusSpace.s13,
+                                KubusSpace.s13,
+                                KubusSpace.s8,
+                              ),
+                              child: Semantics(
+                                header: true,
+                                child: Text(
+                                  group.label(l10n),
+                                  style: type.smallStrong
+                                      .copyWith(color: colors.islandRest),
+                                ),
+                              ),
+                            ),
+                            ...own,
+                          ],
+                      ],
+                    ),
+                  )),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                        4, KubusSpace.s21, 4, KubusSpace.s13),
+                    child: _FamilyRow(semanticLabel: l10n.familyTitle),
+                  )
+                ]),
               ),
             ),
-          ),
-        ),
-      ),
+          )),
     );
   }
 }
@@ -242,6 +313,7 @@ class _PlaceRow extends StatefulWidget {
   static const double labelInset = 2 * sidePadding + iconSize + KubusSpace.s13;
 
   const _PlaceRow({
+    super.key,
     required this.entry,
     required this.height,
     required this.autofocus,
@@ -261,11 +333,25 @@ class _PlaceRowState extends State<_PlaceRow> {
   @override
   void initState() {
     super.initState();
+    _focus.addListener(_reveal);
     if (widget.autofocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focus.requestFocus();
       });
     }
+  }
+
+  void _reveal() {
+    if (!_focus.hasFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_focus.hasFocus) return;
+      final scroll = Scrollable.of(context).position;
+      final box = context.findRenderObject()!;
+      scroll.ensureVisible(box,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+      scroll.ensureVisible(box,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+    });
   }
 
   @override
@@ -277,6 +363,7 @@ class _PlaceRowState extends State<_PlaceRow> {
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
+    _reveal();
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
     final ink = entry.selected ? colors.ink : colors.ground;
@@ -302,23 +389,20 @@ class _PlaceRowState extends State<_PlaceRow> {
                     color: ink, size: _PlaceRow.iconSize),
                 const SizedBox(width: KubusSpace.s13),
                 Expanded(
-                  flex: entry.detail == null ? 1 : 2,
-                  child: Text(
-                    entry.label,
-                    style: type.rowTitle.copyWith(color: ink),
-                  ),
-                ),
-                if (entry.detail case final detail?) ...[
-                  const SizedBox(width: KubusSpace.s13),
-                  Expanded(
-                    flex: 5,
-                    child: Text(
-                      detail,
-                      textAlign: TextAlign.right,
-                      style: type.small.copyWith(color: quiet),
-                    ),
-                  ),
-                ],
+                    child: Wrap(
+                  spacing: KubusSpace.s13,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(entry.label,
+                        style: type.rowTitle.copyWith(color: ink)),
+                    if (entry.detail case final detail?)
+                      Padding(
+                          padding: const EdgeInsets.only(right: 1),
+                          child: Text(detail,
+                              style: type.small.copyWith(color: quiet))),
+                  ],
+                )),
                 if (entry.unread > 0) ...[
                   const SizedBox(width: KubusSpace.s8),
                   KubusUnreadSquare(

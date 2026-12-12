@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -161,10 +162,21 @@ class KubusIsland extends StatelessWidget {
     bool showName,
   ) =>
       showName && entry.selected
-          ? 2 * KubusSpace.s13 +
-              _icon +
-              KubusSpace.s8 +
-              _nameWidth(context, entry.label)
+          ? math.max(
+              // The upright rail reserves the board length even when a
+              // translated name is shorter. Longer names grow the cell.
+              switch (entry.place) {
+                KubusPlace.map => 92.0,
+                KubusPlace.home => 101.0,
+                KubusPlace.community => 144.0,
+                KubusPlace.profile => 110.0,
+                _ => KubusIslandMetrics.cell,
+              },
+              2 * KubusSpace.s13 +
+                  _icon +
+                  KubusSpace.s8 +
+                  _nameWidth(context, entry.label),
+            )
           : KubusIslandMetrics.cell;
 
   @override
@@ -210,21 +222,30 @@ class KubusIsland extends StatelessWidget {
   }
 
   Widget _phoneCell(BuildContext context, KubusIslandEntry entry, double room) {
-    if (!entry.selected || !showName) return _cell(context, entry);
+    final compact = MediaQuery.sizeOf(context).width < 360;
+    final cell = compact ? 44.0 : KubusIslandMetrics.cell;
+    if (!entry.selected || !showName) return _cell(context, entry, width: cell);
     final name = _nameWidth(context, entry.label);
     final free = math.max(
       KubusIslandMetrics.cell,
-      room - (entries.length - 1) * KubusIslandMetrics.cell,
+      room - (entries.length - 1) * cell,
     );
     final whole = _icon + KubusSpace.s8 + name;
-    final width = math.min(
-      free,
-      math.max(KubusIslandMetrics.currentWidth, whole + 2 * KubusSpace.s13),
-    );
+    final width = compact
+        ? free
+        : math.min(
+            free,
+            math.max(
+                KubusIslandMetrics.currentWidth, whole + 2 * KubusSpace.s13),
+          );
     return _cell(
       context,
       entry,
       width: width,
+      showGlyph: whole + 12 <= width,
+      // Center the row on whole pixels at 1x. A fractional origin blurs
+      // vertical strokes even with Sofia Sans at its true 800 weight.
+      labelWidth: (name / 2).ceilToDouble() * 2,
       name: true,
     );
   }
@@ -235,6 +256,8 @@ class KubusIsland extends StatelessWidget {
     double width = KubusIslandMetrics.cell,
     double height = KubusIslandMetrics.cell,
     bool name = false,
+    bool showGlyph = true,
+    double? labelWidth,
   }) {
     final colors = KubusFamilyColors.of(context);
     final l10n = AppLocalizations.of(context)!;
@@ -249,64 +272,73 @@ class KubusIsland extends StatelessWidget {
       entry.place.glyph,
       color: entry.selected ? colors.ink : colors.islandRest,
     );
-    return KubusPressable(
-      key: entry.key,
-      label: entry.semanticLabel,
-      tooltip: name ? l10n.islandEverything : entry.label,
-      selected: entry.selected,
-      onPressed: () => onPressed(entry.place),
-      onHold: onOpen,
-      holdHint: l10n.islandEverything,
-      focusGap: -4,
-      focusColor: entry.selected ? null : colors.ground,
-      child: ColoredBox(
-        color: entry.selected ? colors.ground : colors.ink,
-        child: SizedBox(
-          width: width,
-          height: height,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              if (!name)
-                glyph
-              else
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal:
-                        axis == Axis.horizontal ? KubusIslandMetrics.edge : 0,
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: axis == Axis.horizontal
-                        ? Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              glyph,
-                              const SizedBox(width: KubusSpace.s8),
-                              label,
-                            ],
-                          )
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              glyph,
-                              const SizedBox(height: KubusSpace.s8),
-                              RotatedBox(quarterTurns: 3, child: label),
-                            ],
-                          ),
-                  ),
-                ),
-              if (entry.unread > 0 && !entry.selected)
-                Positioned(
-                  top: KubusSpace.s8 - 2,
-                  right: 10 - 2,
-                  child: KubusUnreadSquare(ring: colors.ink),
-                ),
-            ],
+    return CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.contextMenu): onOpen,
+          const SingleActivator(LogicalKeyboardKey.f10, shift: true): onOpen,
+        },
+        child: KubusPressable(
+          key: entry.key,
+          label: entry.semanticLabel,
+          tooltip: entry.label,
+          selected: entry.selected,
+          onPressed: () => onPressed(entry.place),
+          onHold: onOpen,
+          holdHint: l10n.islandEverything,
+          hint: '${l10n.islandEverything} (Shift+F10)',
+          focusGap: -4,
+          focusColor: entry.selected ? null : colors.ground,
+          child: ColoredBox(
+            color: entry.selected ? colors.ground : colors.ink,
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (!name)
+                    glyph
+                  else
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: axis == Axis.horizontal
+                            ? KubusIslandMetrics.edge
+                            : 0,
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: axis == Axis.horizontal
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (showGlyph) ...[
+                                    glyph,
+                                    const SizedBox(width: KubusSpace.s8),
+                                  ],
+                                  SizedBox(width: labelWidth, child: label),
+                                ],
+                              )
+                            : Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  glyph,
+                                  const SizedBox(height: KubusSpace.s8),
+                                  RotatedBox(quarterTurns: 3, child: label),
+                                ],
+                              ),
+                      ),
+                    ),
+                  if (entry.unread > 0 && !entry.selected)
+                    Positioned(
+                      top: KubusSpace.s8 - 2,
+                      right: 10 - 2,
+                      child: KubusUnreadSquare(ring: colors.ink),
+                    ),
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
-    );
+        ));
   }
 }
 
@@ -320,7 +352,7 @@ class KubusUnreadSquare extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
         decoration: BoxDecoration(
-          color: KubusFamilyColors.of(context).active,
+          color: KubusFamilyColors.light.active,
           border: Border.all(
             color: ring,
             width: 2,

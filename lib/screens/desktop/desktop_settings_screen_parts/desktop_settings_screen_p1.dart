@@ -221,8 +221,12 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   }
 
   List<_SettingsItem> _settingsItems(AppLocalizations l10n) => [
-        _SettingsItem(l10n.settingsWalletSectionTitle,
-            Icons.account_balance_wallet_outlined, 0),
+        if (AppConfig.allowsDestination('wallet'))
+          _SettingsItem(l10n.settingsWalletSectionTitle,
+              Icons.account_balance_wallet_outlined, 0),
+        if (!AppConfig.allowsDestination('wallet') &&
+            AppConfig.isFeatureEnabled('availabilityNodes'))
+          _SettingsItem(l10n.availabilityNodeNavTitle, Icons.dns_outlined, 10),
         _SettingsItem(
             l10n.settingsAppearanceSectionTitle, Icons.palette_outlined, 1),
         _SettingsItem(l10n.permissionsNotificationsTitle,
@@ -627,8 +631,16 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
         return _buildAboutSettings();
       case 9:
         return _buildDangerZoneSettings();
+      case 10:
+        return _buildSettingsRow(
+          _availabilityNodeNavTitle(context),
+          _availabilityNodeNavSubtitle(context),
+          Icons.dns_outlined,
+          onTap: () =>
+              Navigator.of(context).pushNamed('/settings/availability-node'),
+        );
       default:
-        return _buildWalletSettings(themeProvider);
+        return _buildAppearanceSettings(themeProvider);
     }
   }
 

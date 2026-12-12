@@ -6,6 +6,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../config/config.dart';
 import '../features/map/shared/map_screen_shared_helpers.dart';
 import '../models/recent_activity.dart';
+import '../providers/recent_activity_provider.dart';
 import '../providers/profile_provider.dart';
 import '../screens/community/post_detail_screen.dart';
 import '../screens/activity/saved_items_screen.dart';
@@ -29,6 +30,7 @@ class ActivityNavigation {
     BuildContext context,
     RecentActivity activity,
   ) async {
+    if (!isActivityAvailable(activity)) return false;
     // IMPORTANT:
     // Use the caller's BuildContext for DesktopShellScope lookups.
     // `NavigatorState.context` points at the Navigator widget above the shell,
@@ -68,6 +70,7 @@ class ActivityNavigation {
         }
         break;
       case ActivityCategory.reward:
+        if (!AppConfig.allowsDestination('wallet')) return false;
         await _openWallet(context, navigator);
         return true;
       case ActivityCategory.follow:

@@ -83,7 +83,11 @@ stand on `KubusOffsetBlock`, 6 px down and right on phones and 8 px on desktop.
 ### Navigation
 
 `KubusIsland` keeps Map, AR, Community, Home and Profile in tab order.
-Use 48 px targets, a 4 px inner edge and a 56 px plate. Keep the phone plate
+Use 48 px targets, a 4 px inner edge and a 56 px plate. Below 360 px the
+four icon cells are 44 px wide. The named cell takes the remaining width.
+Keep the 15 px, weight 800 label and drop its icon if the pair will not fit
+with 6 px side padding. Leave at least 8 px outside the plate and block.
+Keep the phone plate
 centred 21 px above the bottom or 8 px above the gesture area, whichever is
 higher. Hide it for the keyboard. Use `KubusIslandMetrics.slot` for tools and
 sheets and `contentClearance` for lists. The last item ends 34 px above the
@@ -92,12 +96,18 @@ x 40 and reserves space for both blocks. Short windows retain all destinations
 through the open island.
 
 Show the current icon and name together. Other places have tooltips and spoken
-names. Unread uses an 8 px blue square with a 2 px ring. Include the count in
-the accessible name and open panel. Press the active place, hold or right-click
-to open all places. Keep authentication, feature switches and continuation
-intact. Invites require a session. Labs requires web3.
+names. Unread uses an 8 px light-theme active blue square in both themes
+with a 2 px plate-colour ring. Include the count in the accessible name and
+open panel. Hold, right-click, use the context-menu key or Shift+F10 on any
+cell to open all places. Enter activates the place, returning from a secondary
+page or opening the list on its own root. Pin the family below the scrolling
+list and reveal keyboard focus. Invites require a session. Use
+`AppConfig.allowsDestination` for routes, suggestions, remembered visits and
+cards. Keep visits hidden by a build switch in storage.
 
-Pull or press the top handle, or press the desktop family square. The open
+Pull or press the top handle, or press the desktop family square. Give the
+handle 89 × 44 px below the status inset. Screen controls take priority
+inside it. Paint the top inset and 13 px strip in ground except on Map. The open
 island also lists the four family words and sentinel's watchful eyes. Use
 `KubusFamilyWord` for the marks and burst. Keep the family burst and gaze
 steps under reduced motion. Show other shell transitions instantly.

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/account_verification.dart';
+import '../../config/config.dart';
 import '../../providers/account_verification_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
@@ -74,7 +75,9 @@ class ArtistVerificationPanel extends StatelessWidget {
         case ArtistVerificationStatus.notApplied:
           statusLabel = l10n.verificationStatusNotApplied;
           tone = KubusStatusTone.neutral;
-          detail = l10n.verificationArtistDetailNotApplied;
+          detail = AppConfig.allowsDestination('wallet')
+              ? l10n.verificationArtistDetailNotApplied
+              : l10n.storeArtistApply;
           ctaLabel = l10n.verificationArtistCtaApply;
           ctaIcon = Icons.send_rounded;
           primary = true;
@@ -115,7 +118,9 @@ class ArtistVerificationPanel extends StatelessWidget {
 
     return KubusStatusPanel(
       title: l10n.verificationArtistCardTitle,
-      description: l10n.verificationArtistCardSubtitle,
+      description: AppConfig.allowsDestination('wallet')
+          ? l10n.verificationArtistCardSubtitle
+          : l10n.storeArtistReview,
       statusLabel: statusLabel,
       tone: tone,
       isLoading: provider.isLoading,

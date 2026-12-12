@@ -144,17 +144,28 @@ class _KubusFamilyWordState extends State<KubusFamilyWord>
   void initState() {
     super.initState();
     _ticker = createTicker(_tick);
+    _syncEyes();
+    if (widget.focused) _aimAll();
+  }
+
+  void _syncEyes() {
+    _eyes?.stop();
+    _eyes = null;
     if (widget.member == KubusFamilyMember.sentinel) {
       _eyes = _Eyes(() => _repaint.value++)..start();
     }
-    if (widget.focused) _aimAll();
   }
 
   @override
   void didUpdateWidget(KubusFamilyWord old) {
     super.didUpdateWidget(old);
     if (old.member != widget.member) {
+      _release?.cancel();
+      _ticker.stop();
+      _syncEyes();
       _burst = KubusWordBurst(widget.member);
+      if (widget.focused) _aimAll();
+      return;
     }
     if (old.focused != widget.focused) {
       widget.focused ? _aimAll() : _home();

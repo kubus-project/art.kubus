@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/mobile_shell_registry.dart';
+import '../../config/config.dart';
 import '../../core/shell_entry_screen.dart';
 import '../../core/shell_routes.dart';
 import '../../providers/main_tab_provider.dart';
@@ -26,6 +27,7 @@ class HomeQuickActionExecutor {
     String key, {
     required HomeQuickActionSurface source,
   }) async {
+    if (!AppConfig.allowsDestination(key)) return false;
     final definition = HomeQuickActionRegistry.maybeOf(key);
     if (definition == null) {
       _showUnknownAction(context, key);

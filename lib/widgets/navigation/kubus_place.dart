@@ -130,7 +130,6 @@ List<KubusPlace> resolveKubusPlaces({
   bool? nodes,
   bool? invites,
 }) {
-  final hasWeb3 = web3 ?? AppConfig.isFeatureEnabled('web3');
   final hasNodes = nodes ?? AppConfig.isFeatureEnabled('availabilityNodes');
   final hasInvites = invites ?? AppConfig.isFeatureEnabled('collabInvites');
   return [
@@ -138,7 +137,7 @@ List<KubusPlace> resolveKubusPlaces({
       if (switch (place) {
         KubusPlace.node => hasNodes,
         KubusPlace.invites => hasInvites && signedIn,
-        _ => place.group != KubusPlaceGroup.labs || hasWeb3,
+        _ => AppConfig.allowsDestination(place.route ?? place.name, web3: web3),
       })
         place,
   ];
@@ -155,6 +154,7 @@ class KubusIslandEntry {
     this.selected = false,
     this.lockedLabel,
     this.detail,
+    this.spokenDetail,
   });
 
   final KubusPlace place;
@@ -171,6 +171,7 @@ class KubusIslandEntry {
 
   /// A second piece of information in the open island, such as the handle.
   final String? detail;
+  final String? spokenDetail;
 
   bool get locked => lockedLabel != null;
 
@@ -180,6 +181,6 @@ class KubusIslandEntry {
         label,
         if (unread > 0) unreadLabel ?? '$unread',
         if (lockedLabel != null) lockedLabel!,
-        if (detail != null) detail!,
+        if (detail != null) spokenDetail ?? detail!,
       ].join(', ');
 }

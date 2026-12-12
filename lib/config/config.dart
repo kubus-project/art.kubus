@@ -512,6 +512,36 @@ class AppConfig {
   // HELPER METHODS
   // ===========================================
 
+  /// Build capability shared by route paths and persisted Home action keys.
+  /// The Node alias under /wallet is an independent workspace.
+  static bool allowsDestination(String destination, {bool? web3}) {
+    if (web3 ?? isFeatureEnabled('web3')) return true;
+    final path = destination.toLowerCase();
+    final key = path.startsWith('/') ? path.substring(1) : path;
+    if (key == 'wallet/availability-node') return true;
+    if (key.startsWith('en/collectibles/') ||
+        key.startsWith('sl/zbirateljski-predmeti/')) {
+      return false;
+    }
+    return !const {
+      'web3',
+      'wallet',
+      'connect-wallet',
+      'connect_wallet',
+      'wallet_connect',
+      'import-wallet',
+      'marketplace',
+      'dao',
+      'dao_hub',
+      'governance',
+      'editions',
+      'mint',
+      'nft',
+      'n',
+      'collectibles',
+    }.contains(key.split('/').first);
+  }
+
   /// Check if feature is enabled
   static bool isFeatureEnabled(String feature) {
     switch (feature) {

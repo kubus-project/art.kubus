@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -16,11 +17,8 @@ import 'kubus_island_panel.dart';
 /// under it, its handle and a push upwards close it.
 Future<void> showKubusFamilyHeader(BuildContext context) async {
   final still = MediaQuery.disableAnimationsOf(context);
-  final member = await showGeneralDialog<KubusFamilyMember>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: AppLocalizations.of(context)!.commonClose,
-    barrierColor: kubusIslandBarrier(context),
+  final member = await Navigator.of(context, rootNavigator: true)
+      .push(KubusShellDialog<KubusFamilyMember>(
     transitionDuration:
         still ? Duration.zero : const Duration(milliseconds: 210),
     transitionBuilder: (_, animation, __, child) => SlideTransition(
@@ -50,7 +48,7 @@ Future<void> showKubusFamilyHeader(BuildContext context) async {
         ),
       ],
     ),
-  );
+  ));
   if (member != null) unawaited(openKubusFamilyMember(member));
 }
 
@@ -97,7 +95,10 @@ class KubusFamilyHeader extends StatelessWidget {
               width: double.infinity,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height - KubusSpace.s34,
+                  maxHeight: (MediaQuery.sizeOf(context).height -
+                          MediaQuery.viewInsetsOf(context).bottom -
+                          KubusSpace.s34)
+                      .clamp(44.0, double.infinity),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -169,9 +170,10 @@ class KubusPullHandle extends StatelessWidget {
 /// top edge of the screen be pulled down. The handle can also be pressed, and
 /// the open island lists the family too.
 class KubusFamilyPull extends StatelessWidget {
-  const KubusFamilyPull({super.key, required this.child});
+  const KubusFamilyPull({super.key, required this.child, this.map = false});
 
   final Widget child;
+  final bool map;
 
   /// How far the top edge can be pulled from, under the phone's own status bar.
   static const double _strip = KubusSpace.s13;
@@ -182,7 +184,7 @@ class KubusFamilyPull extends StatelessWidget {
     final media = MediaQuery.of(context);
     final top = media.viewPadding.top;
     void open() => unawaited(showKubusFamilyHeader(context));
-    return Stack(
+    return _PullStack(
       children: [
         // Full-bleed backgrounds can reach the edge. SafeArea content such
         // as the profile name must start below the handle and status inset.
@@ -200,10 +202,17 @@ class KubusFamilyPull extends StatelessWidget {
           left: 0,
           right: 0,
           height: top + _strip,
-          child: _PullStrip(onPull: open),
+          child: IgnorePointer(
+            child: ColoredBox(
+              key: const Key('family_ground'),
+              color: map
+                  ? Colors.transparent
+                  : KubusFamilyColors.of(context).ground,
+            ),
+          ),
         ),
         Positioned(
-          top: 0,
+          top: top,
           left: 0,
           right: 0,
           child: Align(
@@ -219,11 +228,11 @@ class KubusFamilyPull extends StatelessWidget {
                   focusGap: -2,
                   child: SizedBox(
                     width: KubusSpace.s89,
-                    height: top + _strip,
+                    height: 44,
                     child: const Align(
-                      alignment: Alignment(0, 1),
+                      alignment: Alignment.topCenter,
                       child: Padding(
-                        padding: EdgeInsets.only(bottom: 4),
+                        padding: EdgeInsets.only(top: 5),
                         child: KubusPullHandle(),
                       ),
                     ),
@@ -233,8 +242,46 @@ class KubusFamilyPull extends StatelessWidget {
             ),
           ),
         ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: top + _strip,
+          child: _PullStrip(onPull: open),
+        ),
       ],
     );
+  }
+}
+
+// Paint the handle last, but enter the gesture arena after the screen.
+// A search field or header action gets first refusal, even inside the 89×44
+// target. An opaque Scaffold alone must not swallow a tap in empty space.
+class _PullStack extends Stack {
+  const _PullStack({required super.children});
+
+  @override
+  RenderStack createRenderObject(BuildContext context) => _RenderPullStack(
+        textDirection: Directionality.of(context),
+      );
+}
+
+class _RenderPullStack extends RenderStack {
+  _RenderPullStack({required super.textDirection});
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    var hit = false;
+    for (final child in getChildrenAsList()) {
+      final offset = (child.parentData! as StackParentData).offset;
+      hit = result.addWithPaintOffset(
+            offset: offset,
+            position: position,
+            hitTest: (result, point) => child.hitTest(result, position: point),
+          ) ||
+          hit;
+    }
+    return hit;
   }
 }
 

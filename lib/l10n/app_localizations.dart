@@ -33069,6 +33069,24 @@ abstract class AppLocalizations {
   /// **'Editors review every artist before they can publish original work. You do not need a wallet to apply.'**
   String get verificationArtistCardSubtitle;
 
+  /// No description provided for @storeArtistReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Editors review every artist before they can publish original work.'**
+  String get storeArtistReview;
+
+  /// No description provided for @storeArtistApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Send your portfolio, medium and a short statement.'**
+  String get storeArtistApply;
+
+  /// No description provided for @storeStudioGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload, organise and describe your artworks.'**
+  String get storeStudioGallery;
+
   /// No description provided for @verificationStatusNotApplied.
   ///
   /// In en, this message translates to:

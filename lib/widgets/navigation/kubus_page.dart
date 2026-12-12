@@ -25,7 +25,7 @@ import 'kubus_place.dart';
 /// A phone page opened over the tabs carries its own island. On desktop the
 /// shell has it; a screen built on this frame `implements KubusIslandAware`, so
 /// the shell gives it the whole window and puts Back where the family square is.
-class KubusPage extends StatelessWidget {
+class KubusPage extends StatefulWidget {
   const KubusPage({
     super.key,
     required this.title,
@@ -75,9 +75,10 @@ class KubusPage extends StatelessWidget {
   final Future<void> Function()? onRefresh;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: _build);
+  State<KubusPage> createState() => _KubusPageState();
 
-  Widget _build(BuildContext context, BoxConstraints constraints) {
+  Widget _build(
+      BuildContext context, BoxConstraints constraints, GlobalKey contentKey) {
     final media = MediaQuery.of(context);
     final uprightInset = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
     // A panel beside the page, or a small desktop window, can leave less than
@@ -98,8 +99,11 @@ class KubusPage extends StatelessWidget {
     Widget page = _scroll(
       context,
       grid,
+      contentKey: contentKey,
       top: media.padding.top +
-          (phoneIsland ? KubusSpace.s8 : KubusFamilySquare.top),
+          (phoneIsland
+              ? KubusSpace.s8 + (isTab ? 0 : KubusSpace.s13)
+              : KubusFamilySquare.top),
       bottom: keyboard
           ? KubusSpace.s21
           : phoneIsland
@@ -132,7 +136,9 @@ class KubusPage extends StatelessWidget {
         ],
       );
     }
-    if (phoneIsland && !isTab) page = KubusFamilyPull(child: page);
+    if (phoneIsland && !isTab) {
+      page = KubusFamilyPull(map: place == KubusPlace.map, child: page);
+    }
 
     return MediaQuery(
       data: media.copyWith(
@@ -152,6 +158,7 @@ class KubusPage extends StatelessWidget {
   Widget _scroll(
     BuildContext context,
     KubusGrid grid, {
+    required GlobalKey contentKey,
     required double top,
     required double bottom,
     required Widget? back,
@@ -174,7 +181,7 @@ class KubusPage extends StatelessWidget {
         left: grid.isDesktop ? 0 : grid.readingX,
         right: grid.gutter,
       ),
-      sliver: SliverMainAxisGroup(slivers: slivers),
+      sliver: SliverMainAxisGroup(key: contentKey, slivers: slivers),
     );
     final room = SliverToBoxAdapter(child: SizedBox(height: bottom));
 
@@ -222,4 +229,15 @@ class KubusPage extends StatelessWidget {
       ],
     );
   }
+}
+
+class _KubusPageState extends State<KubusPage> {
+  // The reading column moves into a different sliver group at 1024.
+  final _content = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) =>
+            widget._build(context, constraints, _content),
+      );
 }

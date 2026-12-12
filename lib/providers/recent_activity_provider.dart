@@ -8,12 +8,23 @@ import '../l10n/app_localizations.dart';
 import '../l10n/app_localizations_en.dart';
 import '../l10n/app_localizations_sl.dart';
 import '../models/recent_activity.dart';
+import '../config/config.dart';
 import '../utils/reward_semantics.dart';
 import '../services/backend_api_service.dart';
 import '../services/push_notification_service.dart';
 import '../services/user_action_service.dart';
 import 'notification_provider.dart';
 import '../utils/creator_display_format.dart';
+
+bool isActivityAvailable(RecentActivity activity) {
+  if (AppConfig.allowsDestination('web3')) return true;
+  if (activity.category == ActivityCategory.nft) return false;
+  final url =
+      activity.actionUrl ?? activity.metadata['actionUrl']?.toString() ?? '';
+  final uri = Uri.tryParse(url.trim().toLowerCase());
+  if (uri == null) return true;
+  return AppConfig.allowsDestination(uri.scheme == 'app' ? uri.host : uri.path);
+}
 
 class RecentActivityProvider extends ChangeNotifier {
   RecentActivityProvider({
@@ -109,7 +120,7 @@ class RecentActivityProvider extends ChangeNotifier {
       final actions = await _actions.getRecentActions(limit: 30);
       final mapped = _mapActivities([...remote, ...local, ...actions]);
       final merged = _preserveLocalReadState(mapped);
-      _activities = merged.take(_maxItems).toList();
+      _activities = merged.where(isActivityAvailable).take(_maxItems).toList();
       _lastSync = DateTime.now();
       _error = null;
       _debugRefreshCount++;

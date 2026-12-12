@@ -8092,6 +8092,9 @@
   "moderationRestorationUnderReview": "Vsebina še ni obnovljena; obnova se pregleduje.",
   "verificationArtistCardTitle": "Preverjanje umetnikov",
   "verificationArtistCardSubtitle": "Uredniki pregledajo vsakega umetnika, preden lahko objavlja izvirna dela. Za prijavo denarnica ni potrebna.",
+  "storeArtistReview": "Uredniki pregledajo vsakega umetnika, preden lahko objavlja izvirna dela.",
+  "storeArtistApply": "Pošlji portfolio, medij in kratko izjavo.",
+  "storeStudioGallery": "Naloži, uredi in opiši svoje umetnine.",
   "verificationStatusNotApplied": "NI PRIJAVE",
   "verificationStatusPending": "ČAKA NA PREGLED",
   "verificationStatusApproved": "PREVERJENO",
@@ -8419,7 +8422,7 @@
   "familyTitle": "Družina kubus",
   "familyOverviewLine": "vsa družina",
   "familyArtLine": "umetnost na zemljevidu",
-  "familyNodeLine": "zaženi svoj node",
+  "familyNodeLine": "zaženi svoje vozlišče",
   "familyAppLine": "tukaj si",
   "familySentinelLine": "družina v številkah"
 }

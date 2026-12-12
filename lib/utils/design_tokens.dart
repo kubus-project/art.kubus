@@ -449,6 +449,8 @@ class KubusTypography {
         fontFamily: contentFamily,
         fontSize: fontSize,
         fontWeight: fontWeight,
+        // Flutter maps fontWeight to Sofia's wght axis. Pinning a second
+        // variation here would override later copyWith(fontWeight: ...) calls.
         color: color,
         height: height,
         letterSpacing: letterSpacing,
@@ -515,8 +517,7 @@ class KubusTypography {
     double? height,
     double? letterSpacing,
   }) {
-    return TextStyle(
-      fontFamily: 'Sofia Sans',
+    return content(
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,
@@ -547,69 +548,56 @@ class KubusTypography {
     // Important: build a color-agnostic text theme so it can inherit the active
     // ThemeData text colors (fixes dark-mode regressions where GoogleFonts
     // defaults to light theme colors).
-    return const TextTheme(
-      displayLarge: TextStyle(
-        fontFamily: contentFamily,
+    return TextTheme(
+      displayLarge: content(
         fontWeight: FontWeight.bold,
         fontSize: 32,
       ),
-      displayMedium: TextStyle(
-        fontFamily: contentFamily,
+      displayMedium: content(
         fontWeight: FontWeight.bold,
         fontSize: 28,
       ),
-      displaySmall: TextStyle(
-        fontFamily: contentFamily,
+      displaySmall: content(
         fontWeight: FontWeight.bold,
         fontSize: 24,
       ),
-      headlineMedium: TextStyle(
-        fontFamily: contentFamily,
+      headlineMedium: content(
         fontWeight: FontWeight.w700,
         fontSize: 20,
       ),
-      headlineSmall: TextStyle(
-        fontFamily: contentFamily,
+      headlineSmall: content(
         fontWeight: FontWeight.w600,
         fontSize: 18,
       ),
-      titleLarge: TextStyle(
-        fontFamily: contentFamily,
+      titleLarge: content(
         fontWeight: FontWeight.w600,
         fontSize: 18,
       ),
-      titleMedium: TextStyle(
-        fontFamily: contentFamily,
+      titleMedium: content(
         fontWeight: FontWeight.w600,
         fontSize: 16,
       ),
-      bodyLarge: TextStyle(
-        fontFamily: contentFamily,
+      bodyLarge: content(
         fontWeight: FontWeight.w400,
         fontSize: 16,
       ),
-      bodyMedium: TextStyle(
-        fontFamily: contentFamily,
+      bodyMedium: content(
         fontWeight: FontWeight.w400,
         fontSize: 14,
       ),
-      bodySmall: TextStyle(
-        fontFamily: contentFamily,
+      bodySmall: content(
         fontWeight: FontWeight.w400,
         fontSize: 12,
       ),
-      labelLarge: TextStyle(
-        fontFamily: contentFamily,
+      labelLarge: content(
         fontWeight: FontWeight.w600,
         fontSize: 14,
       ),
-      labelMedium: TextStyle(
-        fontFamily: contentFamily,
+      labelMedium: content(
         fontWeight: FontWeight.w500,
         fontSize: 12,
       ),
-      labelSmall: TextStyle(
-        fontFamily: contentFamily,
+      labelSmall: content(
         fontWeight: FontWeight.w500,
         fontSize: 10,
       ),

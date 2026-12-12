@@ -77,9 +77,18 @@ void main() {
   });
 
   test('every desktop route belongs to one of the five', () {
-    for (final place in KubusPlace.values) {
-      if (place.route == null) continue;
-      expect(KubusPlace.main, contains(KubusPlace.ofRoute(place.route!)));
+    for (final entry in const {
+      '/explore': KubusPlace.map,
+      '/ar': KubusPlace.ar,
+      '/community': KubusPlace.community,
+      '/home': KubusPlace.home,
+      '/institution': KubusPlace.home,
+      '/kubus-node': KubusPlace.home,
+      '/wallet': KubusPlace.home,
+      '/marketplace': KubusPlace.home,
+      '/governance': KubusPlace.home,
+    }.entries) {
+      expect(KubusPlace.ofRoute(entry.key), entry.value);
     }
     expect(KubusPlace.ofRoute('/messages'), KubusPlace.community);
     expect(KubusPlace.ofRoute('/artist-studio'), KubusPlace.profile);

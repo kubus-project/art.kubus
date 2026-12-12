@@ -1,3 +1,4 @@
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_action_tile.dart';
 import 'package:flutter/material.dart';
@@ -50,7 +51,7 @@ void main() {
       // the harness hook collects errors would hang the test.
       FlutterError.onError = prior;
       expect(errors, isEmpty, reason: errors.join(' | '));
-      expect(tileCount, visited.length);
+      expect(tileCount, AppConfig.enableWeb3 ? visited.length : 5);
       for (final width in widths) {
         expect(width, lessThanOrEqualTo(cap + 0.5));
       }

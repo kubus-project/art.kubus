@@ -8,6 +8,7 @@ import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../core/place_navigation.dart';
+import '../../config/config.dart';
 import '../../core/public_entry_navigation.dart';
 import '../../providers/app_refresh_provider.dart';
 import '../../providers/chat_provider.dart';
@@ -130,6 +131,24 @@ class _DesktopShellState extends State<DesktopShell> {
   /// Stack of screens pushed via DesktopShellScope.pushScreen
   /// When empty, shows the route-based screen from _buildCurrentScreen
   final List<Widget> _screenStack = [];
+  // Local history lets the route consult the page's own PopScope before
+  // removing an in-shell page. An enclosing veto would mask that decision.
+  final List<LocalHistoryEntry> _history = [];
+
+  bool _pageRefusesDeparture() {
+    if (_screenStack.isEmpty) return false;
+    final route = ModalRoute.of(context);
+    if (route?.popDisposition != RoutePopDisposition.doNotPop) return false;
+    route!.onPopInvokedWithResult(false, null);
+    return true;
+  }
+
+  void _clearScreens() {
+    while (_history.isNotEmpty) {
+      _history.removeLast().remove();
+    }
+    _screenStack.clear();
+  }
 
   BuildContext? _shellScopeContext;
   String? _lastDeepLinkSignature;
@@ -183,6 +202,7 @@ class _DesktopShellState extends State<DesktopShell> {
     }
     _shellScopeContext = null;
     _tutorialOverlayController.dispose();
+    _clearScreens();
     super.dispose();
   }
 
@@ -203,6 +223,15 @@ class _DesktopShellState extends State<DesktopShell> {
           ? ShellRouteNavigation.canonicalForward
           : ShellRouteNavigation.forward,
     );
+    late final LocalHistoryEntry entry;
+    entry = LocalHistoryEntry(
+      impliesAppBarDismissal: false,
+      onRemove: () {
+        if (mounted && _history.lastOrNull == entry) _popScreenFromStack();
+      },
+    );
+    _history.add(entry);
+    ModalRoute.of(context)?.addLocalHistoryEntry(entry);
     setState(() {
       _screenStack.add(screen);
       if (!_dispatchingInitialCanonicalEntry) {
@@ -220,6 +249,7 @@ class _DesktopShellState extends State<DesktopShell> {
         ShellRouteNavigation.back,
       );
       setState(() {
+        _history.removeLast().remove();
         _screenStack.removeLast();
         _canonicalPublicEntryTarget = null;
       });
@@ -230,6 +260,8 @@ class _DesktopShellState extends State<DesktopShell> {
 
   /// Navigate to a specific route within the shell (clears screen stack)
   void _navigateToRoute(String route) {
+    if (!AppConfig.allowsDestination(route)) return;
+    if (_pageRefusesDeparture()) return;
     if (route != _activeRoute || _screenStack.isNotEmpty) {
       PublicEntryNavigation.instance.recordShellRouteNavigation(
         ShellRouteNavigation.forward,
@@ -244,7 +276,7 @@ class _DesktopShellState extends State<DesktopShell> {
     }
     setState(() {
       _activeRoute = route;
-      _screenStack.clear();
+      _clearScreens();
       if (!_dispatchingInitialCanonicalEntry) {
         _canonicalPublicEntryTarget = null;
       }
@@ -354,6 +386,8 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _goToPlace(KubusPlace place) {
+    if (!AppConfig.allowsDestination(place.route ?? place.name)) return;
+    if (place != KubusPlace.notifications && _pageRefusesDeparture()) return;
     final isSignedIn = context.read<ProfileProvider>().isSignedIn;
     if (place.needsAccount && !isSignedIn) {
       unawaited(_promptSignInFor(place));
@@ -415,7 +449,7 @@ class _DesktopShellState extends State<DesktopShell> {
 
     setState(() {
       _activeRoute = route;
-      _screenStack.clear();
+      _clearScreens();
       _canonicalPublicEntryTarget = null;
     });
     _syncTelemetry();
@@ -518,7 +552,8 @@ class _DesktopShellState extends State<DesktopShell> {
 
   bool _isSavedScreenActive() {
     final top = _screenStack.lastOrNull;
-    return top is DesktopSubScreen && top.child is SavedItemsScreen;
+    return top is SavedItemsScreen ||
+        (top is DesktopSubScreen && top.child is SavedItemsScreen);
   }
 
   Widget _buildCurrentScreen(String route) {
@@ -662,218 +697,268 @@ class _DesktopShellState extends State<DesktopShell> {
     final isCompact = DesktopBreakpoints.isCompact(context);
     final isLarge = DesktopBreakpoints.isLarge(context);
     final isExpanded = DesktopBreakpoints.isExpanded(context);
+    final media = MediaQuery.of(context);
+    final panelDuration = media.disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    final fadeDuration = media.disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 150);
+    final messengerPadding = isCanonicalPublicEntry
+        ? media.padding
+        : media.padding
+            .copyWith(left: KubusIslandMetrics.uprightInset(media.size.width));
     const functionsPanelWidthLarge = 380.0;
     const functionsPanelWidthExpanded = 320.0;
     const functionsPanelWidthMedium = 300.0;
 
-    return PopScope<Object?>(
-      canPop: _screenStack.isEmpty,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _popScreenFromStack();
-      },
-      child: UserPersonaOnboardingGate(
-        child: TutorialOverlayScope(
-          controller: _tutorialOverlayController,
-          child: DesktopShellScope(
-            pushScreen: _pushScreenToStack,
-            popScreen: _popScreenFromStack,
-            navigateToRoute: _navigateToRoute,
-            openNotifications: () => unawaited(_toggleNotificationsPanel()),
-            openFunctionsPanel: _openFunctionsPanel,
-            setFunctionsPanelContent: _setFunctionsPanelContent,
-            closeFunctionsPanel: _closeFunctionsPanel,
-            canPop: _screenStack.isNotEmpty,
-            isCanonicalPublicEntry:
-                isCanonicalPublicEntry && _screenStack.isNotEmpty,
-            onOpenPublicEntryNavigation:
-                isCanonicalPublicEntry ? () => unawaited(_openPlaces()) : null,
-            child: Builder(
-              builder: (shellContext) {
-                _shellScopeContext = shellContext;
-                DesktopShellRegistry.instance.register(shellContext);
-                final openingPublicEntry =
-                    _maybeConsumePendingDeepLink(shellContext);
-                final Widget mainScreen;
-                if (_screenStack.isNotEmpty) {
-                  mainScreen = _screenStack.last;
-                } else if (openingPublicEntry) {
-                  // The requested detail owns this entry. Mounting Home for
-                  // the startup frame would start requests for a hidden page.
-                  mainScreen = const SizedBox.expand();
-                } else {
-                  mainScreen = _buildCurrentScreen(effectiveRoute);
-                }
+    return UserPersonaOnboardingGate(
+      child: TutorialOverlayScope(
+        controller: _tutorialOverlayController,
+        child: DesktopShellScope(
+          pushScreen: _pushScreenToStack,
+          popScreen: () {
+            if (!_pageRefusesDeparture()) _popScreenFromStack();
+          },
+          navigateToRoute: _navigateToRoute,
+          openNotifications: () => unawaited(_toggleNotificationsPanel()),
+          openFunctionsPanel: _openFunctionsPanel,
+          setFunctionsPanelContent: _setFunctionsPanelContent,
+          closeFunctionsPanel: _closeFunctionsPanel,
+          canPop: _screenStack.isNotEmpty,
+          isCanonicalPublicEntry:
+              isCanonicalPublicEntry && _screenStack.isNotEmpty,
+          onOpenPublicEntryNavigation:
+              isCanonicalPublicEntry ? () => unawaited(_openPlaces()) : null,
+          child: Builder(
+            builder: (shellContext) {
+              _shellScopeContext = shellContext;
+              DesktopShellRegistry.instance.register(shellContext);
+              final openingPublicEntry =
+                  _maybeConsumePendingDeepLink(shellContext);
+              final Widget mainScreen;
+              if (_screenStack.isNotEmpty) {
+                final top = _screenStack.last;
+                mainScreen = top is SavedItemsScreen && top.embedded
+                    ? _savedPage(shellContext, top)
+                    : top;
+              } else if (openingPublicEntry) {
+                // The requested detail owns this entry. Mounting Home for
+                // the startup frame would start requests for a hidden page.
+                mainScreen = const SizedBox.expand();
+              } else {
+                mainScreen = _buildCurrentScreen(effectiveRoute);
+              }
 
-                return Stack(
-                  children: [
-                    Positioned.fill(
-                      child: ColoredBox(
-                        key: const ValueKey<String>(
-                          'desktop-shell-fallback-backdrop',
+              return FocusTraversalGroup(
+                  policy: OrderedTraversalPolicy(),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: ColoredBox(
+                          key: const ValueKey<String>(
+                            'desktop-shell-fallback-backdrop',
+                          ),
+                          color: isCanonicalPublicEntry
+                              ? KubusColorRoles.of(context).surface
+                              : KubusColorRoles.of(context).ground,
                         ),
-                        color: isCanonicalPublicEntry
-                            ? KubusColorRoles.of(context).surface
-                            : KubusColorRoles.of(context).ground,
                       ),
-                    ),
-                    _ordered(
-                      2,
-                      Scaffold(
-                        backgroundColor: Colors.transparent,
-                        body: Row(
-                          children: [
-                            // Main content area (dominant workspace)
-                            Expanded(
-                              child: isCanonicalPublicEntry
-                                  ? Center(
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 1216,
-                                        ),
-                                        child: mainScreen,
+                      _ordered(
+                        2,
+                        MediaQuery(
+                            data: media.copyWith(padding: messengerPadding),
+                            child: Scaffold(
+                              backgroundColor: Colors.transparent,
+                              // Messenger surfaces use the rail safe area. Pages
+                              // already handle the inset, including full-bleed maps.
+                              body: Builder(
+                                  builder: (bodyContext) => MediaQuery(
+                                      data: MediaQuery.of(bodyContext).copyWith(
+                                        padding:
+                                            MediaQuery.paddingOf(bodyContext)
+                                                .copyWith(
+                                                    left: media.padding.left),
                                       ),
-                                    )
-                                  : _clearOfIsland(context, mainScreen),
-                            ),
-
-                            // Functions panel (contextual panels like Notifications)
-                            // Keep available on medium widths too, otherwise notification
-                            // actions can appear to do nothing on narrower desktop windows.
-                            if (!isCompact && !isCanonicalPublicEntry)
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 220),
-                                curve: Curves.easeOutCubic,
-                                width: _functionsPanel ==
-                                        DesktopFunctionsPanel.none
-                                    ? 0
-                                    : (isLarge
-                                        ? functionsPanelWidthLarge
-                                        : (isExpanded
-                                            ? functionsPanelWidthExpanded
-                                            : functionsPanelWidthMedium)),
-                                child: ClipRect(
-                                  child: IgnorePointer(
-                                    ignoring: _functionsPanel ==
-                                        DesktopFunctionsPanel.none,
-                                    child: AnimatedOpacity(
-                                      opacity: _functionsPanel ==
-                                              DesktopFunctionsPanel.none
-                                          ? 0
-                                          : 1,
-                                      duration:
-                                          const Duration(milliseconds: 150),
-                                      child: Builder(
-                                        builder: (context) {
-                                          final panel = AnimatedSwitcher(
-                                            duration: const Duration(
-                                              milliseconds: 220,
-                                            ),
-                                            switchInCurve: Curves.easeOutCubic,
-                                            switchOutCurve: Curves.easeInCubic,
-                                            child: switch (_functionsPanel) {
-                                              DesktopFunctionsPanel
-                                                    .notifications =>
-                                                DesktopNotificationsPanel(
-                                                  key: const ValueKey<String>(
-                                                    'functions_notifications',
-                                                  ),
-                                                  onClose: _closeFunctionsPanel,
-                                                  onRefresh: () => context
-                                                      .read<
-                                                          RecentActivityProvider>()
-                                                      .refresh(force: true),
-                                                  onMarkAllRead: () async {
-                                                    final activityProvider =
-                                                        context.read<
-                                                            RecentActivityProvider>();
-                                                    await context
-                                                        .read<
-                                                            NotificationProvider>()
-                                                        .markViewed(
-                                                          syncServer: true,
-                                                        );
-                                                    activityProvider
-                                                        .markAllReadLocally();
-                                                  },
-                                                  onActivitySelected:
-                                                      (activity) async {
-                                                    final parentContext =
-                                                        context;
-                                                    _closeFunctionsPanel();
-                                                    await ActivityNavigation
-                                                        .open(
-                                                      parentContext,
-                                                      activity,
-                                                    );
-                                                  },
-                                                ),
-                                              DesktopFunctionsPanel
-                                                    .exploreNearby =>
-                                                _functionsPanelContent ??
-                                                    const SizedBox.shrink(
-                                                      key: ValueKey<String>(
-                                                        'functions_explore_nearby_empty',
+                                      child: Row(
+                                        children: [
+                                          // Main content area (dominant workspace)
+                                          Expanded(
+                                            child: isCanonicalPublicEntry
+                                                ? Center(
+                                                    child: ConstrainedBox(
+                                                      constraints:
+                                                          const BoxConstraints(
+                                                        maxWidth: 1216,
                                                       ),
+                                                      child: mainScreen,
                                                     ),
-                                              DesktopFunctionsPanel.none =>
-                                                const SizedBox.shrink(
-                                                  key: ValueKey<String>(
-                                                    'functions_empty',
+                                                  )
+                                                : _clearOfIsland(
+                                                    context, mainScreen),
+                                          ),
+
+                                          // Functions panel (contextual panels like Notifications)
+                                          // Keep available on medium widths too, otherwise notification
+                                          // actions can appear to do nothing on narrower desktop windows.
+                                          if (!isCompact &&
+                                              !isCanonicalPublicEntry)
+                                            AnimatedContainer(
+                                              duration: panelDuration,
+                                              curve: Curves.easeOutCubic,
+                                              width: _functionsPanel ==
+                                                      DesktopFunctionsPanel.none
+                                                  ? 0
+                                                  : (isLarge
+                                                      ? functionsPanelWidthLarge
+                                                      : (isExpanded
+                                                          ? functionsPanelWidthExpanded
+                                                          : functionsPanelWidthMedium)),
+                                              child: ClipRect(
+                                                child: IgnorePointer(
+                                                  ignoring: _functionsPanel ==
+                                                      DesktopFunctionsPanel
+                                                          .none,
+                                                  child: AnimatedOpacity(
+                                                    opacity: _functionsPanel ==
+                                                            DesktopFunctionsPanel
+                                                                .none
+                                                        ? 0
+                                                        : 1,
+                                                    duration: fadeDuration,
+                                                    child: Builder(
+                                                      builder: (context) {
+                                                        final panel =
+                                                            AnimatedSwitcher(
+                                                          duration:
+                                                              panelDuration,
+                                                          switchInCurve: Curves
+                                                              .easeOutCubic,
+                                                          switchOutCurve: Curves
+                                                              .easeInCubic,
+                                                          child: switch (
+                                                              _functionsPanel) {
+                                                            DesktopFunctionsPanel
+                                                                  .notifications =>
+                                                              DesktopNotificationsPanel(
+                                                                key:
+                                                                    const ValueKey<
+                                                                        String>(
+                                                                  'functions_notifications',
+                                                                ),
+                                                                onClose:
+                                                                    _closeFunctionsPanel,
+                                                                onRefresh: () => context
+                                                                    .read<
+                                                                        RecentActivityProvider>()
+                                                                    .refresh(
+                                                                        force:
+                                                                            true),
+                                                                onMarkAllRead:
+                                                                    () async {
+                                                                  final activityProvider =
+                                                                      context.read<
+                                                                          RecentActivityProvider>();
+                                                                  await context
+                                                                      .read<
+                                                                          NotificationProvider>()
+                                                                      .markViewed(
+                                                                        syncServer:
+                                                                            true,
+                                                                      );
+                                                                  activityProvider
+                                                                      .markAllReadLocally();
+                                                                },
+                                                                onActivitySelected:
+                                                                    (activity) async {
+                                                                  final parentContext =
+                                                                      context;
+                                                                  _closeFunctionsPanel();
+                                                                  await ActivityNavigation
+                                                                      .open(
+                                                                    parentContext,
+                                                                    activity,
+                                                                  );
+                                                                },
+                                                              ),
+                                                            DesktopFunctionsPanel
+                                                                  .exploreNearby =>
+                                                              _functionsPanelContent ??
+                                                                  const SizedBox
+                                                                      .shrink(
+                                                                    key: ValueKey<
+                                                                        String>(
+                                                                      'functions_explore_nearby_empty',
+                                                                    ),
+                                                                  ),
+                                                            DesktopFunctionsPanel
+                                                                  .none =>
+                                                              const SizedBox
+                                                                  .shrink(
+                                                                key: ValueKey<
+                                                                    String>(
+                                                                  'functions_empty',
+                                                                ),
+                                                              ),
+                                                          },
+                                                        );
+
+                                                        if (!kIsWeb ||
+                                                            _functionsPanel ==
+                                                                DesktopFunctionsPanel
+                                                                    .none) {
+                                                          return RepaintBoundary(
+                                                              child: panel);
+                                                        }
+                                                        return RepaintBoundary(
+                                                          child:
+                                                              PointerInterceptor(
+                                                            child: panel,
+                                                          ),
+                                                        );
+                                                      },
+                                                    ),
                                                   ),
                                                 ),
-                                            },
-                                          );
-
-                                          if (!kIsWeb ||
-                                              _functionsPanel ==
-                                                  DesktopFunctionsPanel.none) {
-                                            return RepaintBoundary(
-                                                child: panel);
-                                          }
-                                          return RepaintBoundary(
-                                            child: PointerInterceptor(
-                                              child: panel,
+                                              ),
                                             ),
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
+                                        ],
+                                      ))),
+                            )),
                       ),
-                    ),
-                    if (!isCanonicalPublicEntry)
-                      Positioned(
-                        left: KubusIslandMetrics.uprightX(
-                          MediaQuery.sizeOf(context).width,
-                        ),
-                        top: 0,
-                        bottom: 0,
-                        width: KubusIslandMetrics.thickness,
-                        child: _ordered(
-                          1,
-                          KubusUprightIslands(
-                            selected: _selectedPlaces(),
-                            onPressed: _onPlacePressed,
-                            onOpen: () => unawaited(_openPlaces()),
-                            onBack: _screenStack.lastOrNull is KubusIslandAware
-                                ? _popScreenFromStack
-                                : null,
+                      if (!isCanonicalPublicEntry)
+                        Positioned(
+                          left: KubusIslandMetrics.uprightX(
+                            MediaQuery.sizeOf(context).width,
+                          ),
+                          top: 0,
+                          bottom: media.viewInsets.bottom,
+                          width: KubusIslandMetrics.thickness,
+                          child: _ordered(
+                            1,
+                            KubusUprightIslands(
+                              selected: _selectedPlaces(),
+                              onPressed: _onPlacePressed,
+                              onOpen: () => unawaited(_openPlaces()),
+                              onBack:
+                                  _screenStack.lastOrNull is KubusIslandAware
+                                      ? () {
+                                          if (!_pageRefusesDeparture()) {
+                                            _popScreenFromStack();
+                                          }
+                                        }
+                                      : null,
+                            ),
                           ),
                         ),
+                      Positioned.fill(
+                        child: TutorialOverlayPresenter(
+                          controller: _tutorialOverlayController,
+                        ),
                       ),
-                    Positioned.fill(
-                      child: TutorialOverlayPresenter(
-                        controller: _tutorialOverlayController,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+                    ],
+                  ));
+            },
           ),
         ),
       ),
@@ -983,21 +1068,25 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _showSaved() {
+    _pushScreenToStack(const SavedItemsScreen(embedded: true));
+  }
+
+  Widget _savedPage(BuildContext context, SavedItemsScreen page) {
     final l10n = AppLocalizations.of(context)!;
-    _pushScreenToStack(
-      DesktopSubScreen(
-        title: l10n.profileMenuSavedItemsTitle,
-        actions: context.read<SavedItemsProvider>().totalSavedCount == 0
-            ? null
-            : [
-                IconButton(
-                  tooltip: l10n.savedItemsClearAllTooltip,
-                  onPressed: () => showSavedItemsClearAllDialog(context),
-                  icon: const Icon(Icons.delete_outline),
-                ),
-              ],
-        child: const SavedItemsScreen(embedded: true),
-      ),
+    final empty = context.select<SavedItemsProvider, bool>(
+        (items) => items.totalSavedCount == 0);
+    return DesktopSubScreen(
+      title: l10n.profileMenuSavedItemsTitle,
+      actions: empty
+          ? null
+          : [
+              IconButton(
+                tooltip: l10n.savedItemsClearAllTooltip,
+                onPressed: () => showSavedItemsClearAllDialog(context),
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
+      child: page,
     );
   }
 
@@ -1027,7 +1116,7 @@ class _DesktopShellState extends State<DesktopShell> {
     );
     setState(() {
       _activeRoute = _walletRoute;
-      _screenStack.clear();
+      _clearScreens();
     });
     _syncTelemetry();
   }

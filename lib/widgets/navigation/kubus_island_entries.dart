@@ -72,6 +72,9 @@ List<KubusIslandEntry> watchKubusIslandEntries(
               ? l10n.commonSignIn
               : null,
           detail: place == KubusPlace.profile && desktop && handle != null
+              ? '@$handle'
+              : null,
+          spokenDetail: place == KubusPlace.profile && desktop && handle != null
               ? '${account.name ?? ''} @$handle'.trim()
               : null,
         );

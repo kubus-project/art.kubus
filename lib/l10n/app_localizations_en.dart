@@ -19111,6 +19111,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'Editors review every artist before they can publish original work. You do not need a wallet to apply.';
 
   @override
+  String get storeArtistReview =>
+      'Editors review every artist before they can publish original work.';
+
+  @override
+  String get storeArtistApply =>
+      'Send your portfolio, medium and a short statement.';
+
+  @override
+  String get storeStudioGallery =>
+      'Upload, organise and describe your artworks.';
+
+  @override
   String get verificationStatusNotApplied => 'NOT APPLIED';
 
   @override

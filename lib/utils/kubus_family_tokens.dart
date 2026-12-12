@@ -201,16 +201,13 @@ class KubusFamilyType {
     Color color, [
     double tracking = 0,
   ]) =>
-      TextStyle(
-        fontFamily: KubusTypography.contentFamily,
+      KubusTypography.content(
         fontSize: size,
         height: line / size,
-        // The boards share the line's spare room evenly above and below.
-        leadingDistribution: TextLeadingDistribution.even,
         fontWeight: weight,
         letterSpacing: tracking,
         color: color,
-      );
+      ).copyWith(leadingDistribution: TextLeadingDistribution.even);
 
   /// The name of one work, show, place or person at the head of its page.
   TextStyle get objectTitle => _wide
