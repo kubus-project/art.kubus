@@ -137,7 +137,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                 // text size, and in the block's own ink: the active colour
                 // cannot be read on the error fill (contract 4.3).
                 KubusFlatLink(
-                  onPressed: () => _ensureGroupsLoaded(force: true),
+                  onPressed: () =>
+                      context.read<CommunityHubProvider>().retryGroups(),
                   label: l10n.commonRetry,
                   color: scheme.onErrorContainer,
                 ),
@@ -513,6 +514,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     );
 
     Future<void> submitInlineComment() async {
+      final commentsProvider = context.read<CommunityCommentsProvider>();
+      final session = commentsProvider.session;
       final text = controller.text.trim();
       if (text.isEmpty) return;
       // Guests meet the account gate before a comment is sent. The text stays
@@ -530,22 +533,21 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
             .read<CommunityHubProvider>()
             .rememberCommentDraftForAuth(post.id, controller.text),
       );
-      if (!authenticated || !mounted) return;
+      if (!authenticated || !mounted || commentsProvider.session != session) {
+        return;
+      }
       final messenger = ScaffoldMessenger.of(context);
-      final commentsProvider = context.read<CommunityCommentsProvider>();
       final parentId = _inlineReplyToCommentIds[post.id];
-      final profile = context.read<ProfileProvider>();
       try {
         await commentsProvider.addComment(
-          isAuthor: (c) => profile.isCurrentAccountActor(
-              accountId: c.authorUserId, wallet: c.authorWallet),
-          waitForRecovery: true,
           postId: post.id,
           content: text,
           parentCommentId:
               parentId != null && parentId.isNotEmpty ? parentId : null,
         );
-        if (!mounted || _inlineCommentControllers[post.id] != controller) {
+        if (!mounted ||
+            commentsProvider.session != session ||
+            _inlineCommentControllers[post.id] != controller) {
           return;
         }
         post.commentCount = commentsProvider.displayCountForPost(post.id,
@@ -560,13 +562,18 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
         _applyState(() {
           _inlineReplyToCommentIds.remove(post.id);
         });
+      } on CommentWriteCancelled {
+        return;
       } catch (e) {
         if (kDebugMode) {
           debugPrint('CommunityScreen: inline comment failed: $e');
         }
-        if (!mounted) return;
+        if (!mounted || commentsProvider.session != session) return;
         messenger.showKubusSnackBar(
-          SnackBar(content: Text(l10n.postDetailAddCommentFailedToast)),
+          SnackBar(
+              content: Text(e is CommentSendUnconfirmed
+                  ? l10n.postDetailCommentSendUnconfirmed
+                  : l10n.postDetailAddCommentFailedToast)),
         );
       }
     }
@@ -723,7 +730,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
           children: [
             // Space, not a rule, sets the comments apart from the post.
             const SizedBox(height: KubusSpacing.sm),
-            if (loading && comments.isEmpty)
+            if (comments.isEmpty &&
+                (loading ||
+                    (error == null &&
+                        !commentsProvider.hasLoadedComments(post.id))))
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: KubusSpacing.md),
                 child: Center(

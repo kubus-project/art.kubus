@@ -194,6 +194,16 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
 
   // Inline comments state (matching mobile behavior)
   final Set<String> _expandedCommentPostIds = <String>{};
+  bool _reloadOpenThreads = false;
+
+  void _reloadVisibleThreads() {
+    if (!_reloadOpenThreads || _tabController.index >= 2) return;
+    _reloadOpenThreads = false;
+    for (final id in _expandedCommentPostIds) {
+      unawaited(context.read<CommunityCommentsProvider>().loadComments(id));
+    }
+  }
+
   final Map<String, TextEditingController> _inlineCommentControllers =
       <String, TextEditingController>{};
   final Map<String, String?> _inlineReplyToCommentIds = <String, String?>{};
@@ -236,13 +246,31 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       }
       setState(() {}); // refresh FAB options per tab like mobile
       _ensureActiveTabLoaded();
+      _reloadVisibleThreads();
     });
     final groupHub = context.read<CommunityHubProvider>();
     _groupSearchController =
         TextEditingController(text: groupHub.requestedGroupSearchQuery);
-    _stopGroupResetListener = groupHub.listenForAccountReset(() {
+    _stopGroupResetListener = groupHub.listenForAccountReset((fromGuest) {
       _groupSearchDebounce?.cancel();
       _groupSearchController.clear();
+      if (!fromGuest) {
+        for (final controller in _inlineCommentControllers.values) {
+          controller.clear();
+        }
+        _inlineReplyToCommentIds.clear();
+      }
+      // Let both account-scoped providers finish invalidating old requests.
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        _reloadOpenThreads = _expandedCommentPostIds.isNotEmpty;
+        _reloadVisibleThreads();
+        if (_tabs[_tabController.index] == 'groups') {
+          if (!groupHub.groupsInitialized && !groupHub.groupsLoading) {
+            unawaited(groupHub.loadGroups(loadMore: false));
+          }
+        }
+      });
     });
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(

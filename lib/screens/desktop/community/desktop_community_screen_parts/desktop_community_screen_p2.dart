@@ -795,7 +795,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         final isLoading = communityProvider.groupsLoading;
         final error = communityProvider.groupsError;
 
-        if (isLoading && !communityProvider.groupsInitialized) {
+        if (!communityProvider.groupsInitialized) {
           return _buildLoadingState(
               themeProvider, l10n.desktopCommunityLoadingGroupsLabel);
         }
@@ -881,8 +881,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                     retain
                         ? l10n.communityGroupsRefreshFailedToast
                         : l10n.communityGroupsLoadFailed,
-                    () => communityProvider.loadGroups(
-                        refresh: true, loadMore: false),
+                    communityProvider.retryGroups,
                     title: retain ? l10n.desktopCommunityTabGroups : null);
                 return retain ? Column(children: [retry, sections()]) : retry;
               }

@@ -91,12 +91,15 @@ class CommunityHubProvider extends ChangeNotifier {
 
   /// Keep mounted search fields in step with account resets, without
   /// replacing an active edit on an ordinary directory notification.
-  VoidCallback listenForAccountReset(VoidCallback reset) {
+  VoidCallback listenForAccountReset(void Function(bool fromGuest) reset) {
     var epoch = _accountEpoch;
+    var guest = AccountIdentity.accountKey.isEmpty;
     void listener() {
       if (epoch == _accountEpoch) return;
       epoch = _accountEpoch;
-      reset();
+      final signingIn = guest && _heldAccountKey.isNotEmpty;
+      guest = _heldAccountKey.isEmpty;
+      reset(signingIn);
     }
 
     addListener(listener);
@@ -130,6 +133,8 @@ class CommunityHubProvider extends ChangeNotifier {
   bool get groupsInitialized => _groupsInitialized;
   bool get hasMoreGroups => _groupsProgress.hasMore;
   String? get groupsError => _groupsError;
+
+  Future<void> retryGroups() => loadGroups(loadMore: _nextGroupsPage > 1);
   String get currentGroupSearchQuery => _currentSearchQuery;
 
   /// The search to restore or retry, even before its first successful page.
@@ -285,13 +290,30 @@ class CommunityHubProvider extends ChangeNotifier {
     bool isPublic = true,
     String? coverImage,
   }) async {
-    final summary = await _apiService.createCommunityGroup(
-      name: name,
-      description: description,
-      isPublic: isPublic,
-      coverImage: coverImage,
-    );
-    if (summary != null) {
+    final epoch = _accountEpoch;
+    final CommunityGroupSummary? summary;
+    try {
+      summary = await _apiService.createCommunityGroup(
+        name: name,
+        description: description,
+        isPublic: isPublic,
+        coverImage: coverImage,
+      );
+    } catch (_) {
+      if (epoch != _accountEpoch) return null;
+      rethrow;
+    }
+    if (epoch != _accountEpoch) return null;
+    if (summary == null) return null;
+    if (_groupsLoading ||
+        _groupsRequestedSearch.isNotEmpty ||
+        _currentSearchQuery.isNotEmpty) {
+      // Only the directory can tell whether a new group matches this search.
+      // A GET started before creation cannot answer that question.
+      _groupsRequest = null;
+      await loadGroups(refresh: true, loadMore: false);
+      if (epoch != _accountEpoch) return null;
+    } else {
       _replaceGroupSummary(summary);
     }
     return summary;
@@ -346,6 +368,11 @@ class CommunityHubProvider extends ChangeNotifier {
         _heldAccountKey.isEmpty && AccountIdentity.accountKey.isNotEmpty;
     _accountEpoch++;
     _heldAccountKey = AccountIdentity.accountKey;
+    if (!signingIn) {
+      _pendingCommentDraftPostId = null;
+      _pendingCommentDraft = null;
+      _pendingCommentDraftAt = null;
+    }
     _groupsSession.start();
     _groupsRequest = null;
     _groupsRequestPage = null;

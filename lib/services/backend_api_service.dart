@@ -121,6 +121,15 @@ bool _isNoArtistApplicationBody(String body) {
   }
 }
 
+/// A preflight refusal (including snapshot mode) and a definite server
+/// rejection have no missing acknowledgement to check.
+bool isUncertainCommentResponse(Object error) => switch (error) {
+      TimeoutException() || http.ClientException() || FormatException() => true,
+      BackendApiRequestException(:final statusCode) =>
+        const {0, 408, 502, 504, 522, 524}.contains(statusCode),
+      _ => false,
+    };
+
 class BackendApiRequestException implements Exception {
   final int statusCode;
   final String path;
@@ -7835,7 +7844,7 @@ class BackendApiService
         throw const FormatException('Missing group list');
       }
       return rows
-          .whereType<Map<String, dynamic>>()
+          .cast<Map<String, dynamic>>()
           .map(_communityGroupSummaryFromJson)
           .toList();
     } catch (e) {
@@ -8312,9 +8321,7 @@ class BackendApiService
             return _commentFromBackendJson(parsed);
           }
         }
-        throw Exception(
-          'Unexpected response when creating comment: ${response.body}',
-        );
+        throw const FormatException('Missing created comment');
       } else {
         throw BackendApiRequestException(
             statusCode: response.statusCode,
@@ -8335,6 +8342,7 @@ class BackendApiService
     required String commentId,
     required String content,
   }) async {
+    _throwIfIpfsFallbackUnavailable('Comments');
     try {
       try {
         await _ensureAuthWithStoredWallet();
@@ -8360,9 +8368,7 @@ class BackendApiService
             return _commentFromBackendJson(parsed);
           }
         }
-        throw Exception(
-          'Unexpected response when editing comment: ${response.body}',
-        );
+        throw const FormatException('Missing edited comment');
       }
 
       throw BackendApiRequestException(
@@ -8383,6 +8389,7 @@ class BackendApiService
     int page = 1,
     int limit = 50,
     bool allowSnapshot = true,
+    void Function()? onSnapshot,
   }) async {
     try {
       return await _performPublicRead<List<Comment>>(
@@ -8446,6 +8453,7 @@ class BackendApiService
           if (page == 1 && matching.isEmpty) {
             throw const FormatException('No snapshot for this thread');
           }
+          onSnapshot?.call();
           final start = ((page - 1) * limit).clamp(0, matching.length).toInt();
           final end = (start + limit).clamp(0, matching.length).toInt();
           return _nestComments(matching.sublist(start, end));
@@ -8461,6 +8469,7 @@ class BackendApiService
   /// Delete a comment
   /// DELETE /api/community/comments/:id
   Future<void> deleteComment(String commentId) async {
+    _throwIfIpfsFallbackUnavailable('Comments');
     try {
       try {
         await _ensureAuthWithStoredWallet();

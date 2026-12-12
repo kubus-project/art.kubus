@@ -107,6 +107,7 @@ void main() {
       'lost',
       'unavailable',
       'malformed',
+      'non-object',
       'late'
     ]) {
       test('directory $action preserves matching data on $failure', () async {
@@ -126,6 +127,11 @@ void main() {
               return _json({}, status: 503);
             case 'malformed':
               return _json({'success': false});
+            case 'non-object':
+              return _json({
+                'success': true,
+                'data': [null]
+              });
             default:
               if (!started.isCompleted) started.complete();
               return gate.future;
@@ -203,6 +209,60 @@ void main() {
         expect(provider.errorForPost('post'), isNull);
         expect(provider.commentsForPost('post').single.content, 'Saved');
       }
+    });
+  }
+
+  test('late group creation supersedes an older matching search', () async {
+    final old = Completer<http.Response>();
+    final started = Completer<void>();
+    final api = _GroupsApi((request) async {
+      if (request.method == 'POST') {
+        return _json({'data': _groupJson('lake', isMember: true)}, status: 201);
+      }
+      if (!started.isCompleted) {
+        started.complete();
+        return old.future;
+      }
+      return _groupList([_groupJson('lake', isMember: true)]);
+    });
+    final hub = _hubFor(api);
+    addTearDown(hub.dispose);
+    final pending = hub.loadGroups(loadMore: false, search: 'lake');
+    await started.future;
+    final creation = hub.createGroup(name: 'Group lake');
+    await Future<void>.delayed(Duration.zero);
+    old.complete(_groupList([]));
+    await pending;
+    await creation;
+    expect(api.listRequests, 2);
+    expect(hub.currentGroupSearchQuery, 'lake');
+    expect(hub.groups.single.id, 'lake');
+  });
+
+  for (final change in ['account', 'refused', 'search', 'matching']) {
+    test('late group creation respects current $change', () async {
+      final gate = Completer<http.Response>();
+      final api = _GroupsApi((request) async {
+        if (request.method == 'POST') return gate.future;
+        return _groupList([_groupJson('river')]);
+      });
+      final hub = _hubFor(api);
+      addTearDown(hub.dispose);
+      final creation = hub.createGroup(name: 'Group lakes');
+      final switched = change == 'account' || change == 'refused';
+      if (switched) {
+        AccountIdentity.setAccountKey(_accountB);
+        AccountIdentity.notifyListenersChanged();
+      }
+      await hub.loadGroups(
+          loadMore: false, search: change == 'search' ? 'river' : '');
+      gate.complete(change == 'refused'
+          ? _json({}, status: 403)
+          : _json({'data': _groupJson('lakes', isMember: true)}, status: 201));
+      final result = await creation;
+      expect(result?.id, switched ? null : 'lakes');
+      expect(hub.groups.map((g) => g.id),
+          [if (change == 'matching') 'lakes', 'river']);
     });
   }
 

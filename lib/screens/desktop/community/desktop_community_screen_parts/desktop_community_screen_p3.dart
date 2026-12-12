@@ -220,6 +220,8 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     final scheme = theme.colorScheme;
 
     Future<void> submitInlineComment() async {
+      final commentsProvider = context.read<CommunityCommentsProvider>();
+      final session = commentsProvider.session;
       final text = controller.text.trim();
       if (text.isEmpty) return;
       // Guests meet the account gate before a comment is sent. The text stays
@@ -237,22 +239,21 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
             .read<CommunityHubProvider>()
             .rememberCommentDraftForAuth(post.id, controller.text),
       );
-      if (!authenticated || !mounted) return;
+      if (!authenticated || !mounted || commentsProvider.session != session) {
+        return;
+      }
       final messenger = ScaffoldMessenger.of(context);
-      final commentsProvider = context.read<CommunityCommentsProvider>();
       final parentId = _inlineReplyToCommentIds[post.id];
-      final profile = context.read<ProfileProvider>();
       try {
         await commentsProvider.addComment(
-          isAuthor: (c) => profile.isCurrentAccountActor(
-              accountId: c.authorUserId, wallet: c.authorWallet),
-          waitForRecovery: true,
           postId: post.id,
           content: text,
           parentCommentId:
               parentId != null && parentId.isNotEmpty ? parentId : null,
         );
-        if (!mounted || _inlineCommentControllers[post.id] != controller) {
+        if (!mounted ||
+            commentsProvider.session != session ||
+            _inlineCommentControllers[post.id] != controller) {
           return;
         }
         post.commentCount = commentsProvider.displayCountForPost(post.id,
@@ -267,13 +268,18 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
         _applyState(() {
           _inlineReplyToCommentIds.remove(post.id);
         });
+      } on CommentWriteCancelled {
+        return;
       } catch (e) {
         if (kDebugMode) {
           debugPrint('DesktopCommunityScreen: inline comment failed: $e');
         }
-        if (!mounted) return;
+        if (!mounted || commentsProvider.session != session) return;
         messenger.showKubusSnackBar(
-          SnackBar(content: Text(l10n.postDetailAddCommentFailedToast)),
+          SnackBar(
+              content: Text(e is CommentSendUnconfirmed
+                  ? l10n.postDetailCommentSendUnconfirmed
+                  : l10n.postDetailAddCommentFailedToast)),
         );
       }
     }
@@ -430,7 +436,10 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Divider(color: scheme.outline.withValues(alpha: 0.18)),
-            if (loading && comments.isEmpty)
+            if (comments.isEmpty &&
+                (loading ||
+                    (error == null &&
+                        !commentsProvider.hasLoadedComments(post.id))))
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: KubusSpacing.md),
                 child: Center(child: InlineLoading(width: 40, height: 40)),

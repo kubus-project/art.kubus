@@ -3904,6 +3904,7 @@
   "postDetailRetryLikeFailedToast": "Ponovni poskus ni uspel.",
   "postDetailCommentAddedToast": "Komentar dodan",
   "postDetailAddCommentFailedToast": "Komentarja ni bilo mogoče dodati.",
+  "postDetailCommentSendUnconfirmed": "Nismo mogli potrditi, da je komentar poslan. Preden ga pošlješ znova, preveri komentarje.",
   "postDetailUpdateCommentLikeFailedToast": "Všečka ni bilo mogoče posodobiti.",
   "postDetailLoadLikesFailedMessage": "Všečkov ni bilo mogoče naložiti.",
   "postDetailNoLikesTitle": "Še ni všečkov",
