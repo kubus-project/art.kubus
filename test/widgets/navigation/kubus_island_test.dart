@@ -1,0 +1,605 @@
+import 'dart:ui' as ui;
+
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_family_word.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_host.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/account_session_fixture.dart';
+import '../../support/island_harness.dart';
+import '../../support/qa_font_loader.dart';
+import '../../support/signed_in_profile.dart';
+
+Finder cell(KubusPlace place) => find.byKey(Key('island_${place.name}'));
+Finder row(KubusPlace place) => find.byKey(Key('island_open_${place.name}'));
+
+Widget phone({
+  KubusPlace current = KubusPlace.map,
+  ValueChanged<KubusPlace>? onMainPlace,
+}) =>
+    Scaffold(
+      extendBody: true,
+      body: const SizedBox.expand(),
+      bottomNavigationBar: KubusPhoneIsland(
+          current: current, onMainPlace: onMainPlace ?? (_) {}),
+    );
+
+Widget desktop({
+  Set<KubusPlace> selected = const {KubusPlace.home},
+  ValueChanged<KubusPlace>? onPressed,
+  VoidCallback? onOpen,
+}) =>
+    Scaffold(
+      body: Stack(
+        children: [
+          Positioned(
+            left: 40,
+            top: 0,
+            bottom: 0,
+            width: KubusIslandMetrics.thickness,
+            child: KubusUprightIslands(
+              selected: selected,
+              onPressed: onPressed ?? (_) {},
+              onOpen: onOpen ?? () {},
+            ),
+          ),
+        ],
+      ),
+    );
+
+/// A shell that opens the island the way the desktop shell does.
+Widget opener(Set<KubusPlace> selected, ValueChanged<KubusPlace?> chosen) =>
+    Scaffold(
+      body: Center(
+        child: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async =>
+                chosen(await showKubusIslandPanel(context, selected)),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+
+void main() {
+  setUpAll(QaFontLoader.ensureLoaded);
+  tearDown(AccountSessionFixture.end);
+
+  group('on a phone', () {
+    for (final locale in const [Locale('en'), Locale('sl')]) {
+      for (final width in const <double>[320, 360, 390, 430]) {
+        testWidgets('five places at $width in ${locale.languageCode}',
+            (tester) async {
+          KubusPlace? pressed;
+          for (final current in KubusPlace.main) {
+            await pumpWithIsland(
+              tester,
+              phone(current: current, onMainPlace: (place) => pressed = place),
+              size: Size(width, 700),
+              locale: locale,
+            );
+            final l10n =
+                AppLocalizations.of(tester.element(find.byType(KubusIsland)))!;
+            final island = tester.getRect(find.byType(KubusIsland));
+            expect(island.height, 56);
+            expect(island.bottom, 700 - 21);
+            expect(island.center.dx, width / 2);
+            expect(island.left, greaterThanOrEqualTo(8));
+
+            // The current place by name, the others by icon.
+            for (final place in KubusPlace.main) {
+              final size = tester.getSize(cell(place));
+              expect(size.height, 48);
+              expect(size.width, greaterThanOrEqualTo(48));
+              final name = find.descendant(
+                of: cell(place),
+                matching: find.byType(Text),
+              );
+              expect(name, place == current ? findsOneWidget : findsNothing);
+            }
+            final name = find.descendant(
+              of: cell(current),
+              matching: find.byType(Text),
+            );
+            expect(
+              tester.getSize(name).width,
+              lessThanOrEqualTo(tester.getSize(cell(current)).width),
+            );
+            final other =
+                KubusPlace.main.firstWhere((place) => place != current);
+            await tester.tap(cell(other));
+            expect(pressed, other);
+            expect(l10n.mobileNavMap, isNotEmpty);
+            expect(tester.takeException(), isNull);
+          }
+        });
+      }
+    }
+
+    testWidgets('it is the board: 328 wide, the current cell 128',
+        (tester) async {
+      await pumpWithIsland(tester, phone());
+
+      final island = tester.getRect(find.byType(KubusIsland));
+      expect(island, const Rect.fromLTWH(31, 767, 328, 56));
+      expect(tester.getSize(cell(KubusPlace.map)), const Size(128, 48));
+      expect(tester.getSize(cell(KubusPlace.home)), const Size(48, 48));
+    });
+
+    testWidgets('it stands 8 over the gesture bar and tells the shell its room',
+        (tester) async {
+      await pumpWithIsland(
+        tester,
+        phone(),
+        insets: const EdgeInsets.only(top: 47, bottom: 34),
+      );
+
+      expect(tester.getRect(find.byType(KubusIsland)).bottom, 844 - 42);
+      final body = tester.element(
+        find
+            .descendant(
+              of: find.byType(Scaffold),
+              matching: find.byType(SizedBox),
+            )
+            .first,
+      );
+      expect(MediaQuery.paddingOf(body).bottom, 42 + 56 + 13);
+      expect(KubusIslandMetrics.contentClearance(body), 42 + 56 + 34);
+    });
+
+    testWidgets('lists that keep the constant free clear the island',
+        (tester) async {
+      await pumpWithIsland(tester, phone());
+      final island = tester.getRect(find.byType(KubusIsland));
+      expect(
+        844 - KubusLayout.mainBottomNavBarHeight,
+        lessThanOrEqualTo(island.top - 13),
+      );
+    });
+
+    testWidgets('a button with a name and a selected state for a screen reader',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpWithIsland(tester, phone());
+
+      final current = tester.getSemantics(cell(KubusPlace.map));
+      expect(current.label, 'Map');
+      expect(current.flagsCollection.isButton, isTrue);
+      expect(current.flagsCollection.isSelected, ui.Tristate.isTrue);
+      expect(
+        current.getSemanticsData().hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+      expect(
+        current.getSemanticsData().hasAction(SemanticsAction.longPress),
+        isTrue,
+      );
+      final other = tester.getSemantics(cell(KubusPlace.home));
+      expect(other.label, 'Home');
+      expect(other.flagsCollection.isSelected, ui.Tristate.isFalse);
+      expect(find.bySemanticsLabel('Main navigation'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('unread is a square on Community and a spoken number',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpWithIsland(tester, phone(), messages: 2, activity: 1);
+
+      expect(
+        find.descendant(
+          of: cell(KubusPlace.community),
+          matching: find.byType(KubusUnreadSquare),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSemantics(cell(KubusPlace.community)).label,
+        'Community, 3 unread messages and notifications',
+      );
+
+      // The board shows no square on the place the person is in.
+      await pumpWithIsland(
+        tester,
+        phone(current: KubusPlace.community),
+        messages: 2,
+        activity: 1,
+      );
+      expect(find.byType(KubusUnreadSquare), findsNothing);
+      expect(
+        tester.getSemantics(cell(KubusPlace.community)).label,
+        'Community, 3 unread messages and notifications',
+      );
+      handle.dispose();
+    });
+
+    testWidgets('a visitor has an account place instead of a profile',
+        (tester) async {
+      await pumpWithIsland(tester, phone(current: KubusPlace.profile));
+      expect(find.text('Account'), findsOneWidget);
+
+      await pumpWithIsland(
+        tester,
+        phone(current: KubusPlace.profile),
+        profile: signedInProfile(accountId: 'user-a'),
+      );
+      expect(find.text('Profile'), findsOneWidget);
+    });
+
+    testWidgets('large text stays inside a 320 px screen', (tester) async {
+      for (final current in KubusPlace.main) {
+        await pumpWithIsland(
+          tester,
+          phone(current: current),
+          size: const Size(320, 700),
+          locale: const Locale('sl'),
+          textScale: 2,
+        );
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getSize(find.byType(KubusIsland)).width,
+          lessThanOrEqualTo(304),
+        );
+      }
+    });
+
+    testWidgets('the keyboard walks the places in order and presses them',
+        (tester) async {
+      KubusPlace? pressed;
+      await pumpWithIsland(tester, phone(onMainPlace: (p) => pressed = p));
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(() => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(pressed, KubusPlace.ar);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      expect(pressed, KubusPlace.community);
+    });
+
+    testWidgets('holding any place and pressing the current one open it all',
+        (tester) async {
+      KubusPlace? pressed;
+      await pumpWithIsland(tester, phone(onMainPlace: (p) => pressed = p));
+
+      await tester.longPress(cell(KubusPlace.home));
+      await tester.pumpAndSettle();
+      expect(find.byType(KubusIslandPanel), findsOneWidget);
+      expect(pressed, isNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(KubusIslandPanel), findsNothing);
+
+      await tester.tap(cell(KubusPlace.map));
+      await tester.pumpAndSettle();
+      expect(find.byType(KubusIslandPanel), findsOneWidget);
+
+      await tester.tap(row(KubusPlace.community));
+      await tester.pumpAndSettle();
+      expect(find.byType(KubusIslandPanel), findsNothing);
+      expect(pressed, KubusPlace.community);
+    });
+
+    for (final size in const [Size(320, 568), Size(390, 844), Size(844, 390)]) {
+      testWidgets('open, it fits $size and can reach its last row',
+          (tester) async {
+        await pumpWithIsland(
+          tester,
+          phone(),
+          size: size,
+          locale: const Locale('sl'),
+          profile: signedInProfile(accountId: 'user-a'),
+        );
+        await tester.longPress(cell(KubusPlace.map));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        final panel = tester.getRect(find.byType(KubusIslandPanel));
+        expect(panel.top, greaterThanOrEqualTo(21));
+        expect(panel.bottom, size.height - 21);
+        final eyes = find.byKey(const Key('family_sentinel'));
+        await tester.ensureVisible(eyes);
+        await tester.pump();
+        expect(panel.contains(tester.getCenter(eyes)), isTrue);
+      });
+    }
+  });
+
+  group('on desktop', () {
+    const size = Size(1440, 900);
+
+    testWidgets('it is the board: two upright islands under the family square',
+        (tester) async {
+      await pumpWithIsland(
+        tester,
+        desktop(),
+        size: size,
+        profile: signedInProfile(accountId: 'user-a'),
+      );
+
+      expect(
+        tester.getRect(find.byKey(const Key('family_square'))),
+        const Rect.fromLTWH(40, 40, 56, 48),
+      );
+      final islands = find.byType(KubusIsland);
+      expect(islands, findsNWidgets(2));
+      final first = tester.getRect(islands.first);
+      final second = tester.getRect(islands.last);
+      expect((first.left, first.width), (40, 56));
+      expect(second.top - first.bottom, 21);
+      expect(second.height, 8 + 5 * 48);
+      expect((first.top + second.bottom) / 2, closeTo(450, 0.5));
+      // The name of the current place is written upwards.
+      expect(
+        find.ancestor(
+          of: find.text('Home'),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is RotatedBox && widget.quarterTurns == 3,
+          ),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('every place is a named button, the bell and the gear too',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      final pressed = <KubusPlace>[];
+      await pumpWithIsland(
+        tester,
+        desktop(
+          selected: {KubusPlace.home, KubusPlace.notifications},
+          onPressed: pressed.add,
+        ),
+        size: size,
+        activity: 4,
+        messages: 2,
+        profile: signedInProfile(accountId: 'user-a'),
+      );
+
+      for (final place in [...KubusPlace.main, ...KubusPlace.beside]) {
+        final node = tester.getSemantics(cell(place));
+        expect(node.flagsCollection.isButton, isTrue, reason: place.name);
+        expect(node.label, isNotEmpty);
+        await tester.tap(cell(place));
+      }
+      expect(pressed, [...KubusPlace.main, ...KubusPlace.beside]);
+      expect(
+        tester.getSemantics(cell(KubusPlace.notifications)).label,
+        'Notifications, 4 unread',
+      );
+      expect(
+        tester
+            .getSemantics(cell(KubusPlace.notifications))
+            .flagsCollection
+            .isSelected,
+        ui.Tristate.isTrue,
+      );
+      // The bell has its own number here, so Community counts messages only.
+      expect(
+        tester.getSemantics(cell(KubusPlace.community)).label,
+        'Community, 2 unread messages',
+      );
+      handle.dispose();
+    });
+
+    testWidgets('a pointer over an icon reads its name', (tester) async {
+      await pumpWithIsland(tester, desktop(), size: size);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(cell(KubusPlace.settings)));
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Settings'), findsOneWidget);
+    });
+
+    testWidgets('a right click opens everything', (tester) async {
+      var opened = 0;
+      await pumpWithIsland(tester, desktop(onOpen: () => opened++), size: size);
+      await tester.tap(cell(KubusPlace.map), buttons: kSecondaryButton);
+      expect(opened, 1);
+    });
+
+    testWidgets('a low window drops the name, then the second island',
+        (tester) async {
+      for (final (height, islands, name) in const [
+        (900.0, 2, true),
+        (700.0, 2, false),
+        (560.0, 1, true),
+        (420.0, 1, false),
+      ]) {
+        await pumpWithIsland(
+          tester,
+          desktop(selected: {KubusPlace.community}),
+          size: Size(1200, height),
+          profile: signedInProfile(accountId: 'user-a'),
+        );
+        expect(find.byType(KubusIsland), findsNWidgets(islands),
+            reason: '$height');
+        expect(find.text('Community'), name ? findsOneWidget : findsNothing,
+            reason: '$height');
+        final last = tester.getRect(find.byType(KubusIsland).last);
+        expect(last.bottom, lessThanOrEqualTo(height - 21));
+        expect(
+          tester.getRect(find.byType(KubusIsland).first).top,
+          greaterThanOrEqualTo(
+            tester.getRect(find.byKey(const Key('family_square'))).bottom + 8,
+          ),
+        );
+      }
+    });
+  });
+
+  group('held open on desktop', () {
+    const size = Size(1440, 900);
+
+    Future<void> open(
+      WidgetTester tester, {
+      Set<KubusPlace> selected = const {KubusPlace.home},
+      ValueChanged<KubusPlace?>? chosen,
+      bool signedIn = true,
+      int messages = 0,
+      Locale locale = const Locale('en'),
+    }) async {
+      await pumpWithIsland(
+        tester,
+        opener(selected, chosen ?? (_) {}),
+        size: size,
+        locale: locale,
+        messages: messages,
+        profile: signedIn ? signedInProfile(accountId: 'user-a') : null,
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    for (final locale in const [Locale('en'), Locale('sl')]) {
+      testWidgets('every place by name in ${locale.languageCode}',
+          (tester) async {
+        await open(tester, locale: locale, messages: 2);
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(KubusIslandPanel)),
+        )!;
+        final panel = tester.getRect(find.byType(KubusIslandPanel));
+        expect((panel.left, panel.width), (40, 280));
+        expect(panel.center.dy, closeTo(450, 0.5));
+        expect(panel.height, lessThanOrEqualTo(858));
+
+        for (final place in resolveKubusPlaces(signedIn: true)) {
+          expect(row(place), findsOneWidget, reason: place.name);
+          expect(
+            find.descendant(
+              of: row(place),
+              matching: find.text(place.label(l10n)),
+            ),
+            findsOneWidget,
+          );
+        }
+        for (final group in KubusPlaceGroup.values) {
+          expect(find.text(group.label(l10n)), findsOneWidget);
+        }
+        expect(
+          find.descendant(
+            of: row(KubusPlace.community),
+            matching: find.text('2'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Fixture @fixture'), findsOneWidget);
+        expect(find.byType(KubusFamilyWord), findsNWidgets(5));
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a visitor sees what needs an account, with a lock',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      KubusPlace? picked;
+      await open(tester, signedIn: false, chosen: (place) => picked = place);
+
+      for (final place in resolveKubusPlaces(signedIn: false)) {
+        expect(
+          find.descendant(
+            of: row(place),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is KubusIcon && widget.glyph == KubusGlyph.lock,
+            ),
+          ),
+          place.needsAccount ? findsOneWidget : findsNothing,
+          reason: place.name,
+        );
+      }
+      expect(row(KubusPlace.invites), findsNothing);
+      expect(
+        tester.getSemantics(row(KubusPlace.studio)).label,
+        'Artist studio, Sign in',
+      );
+      await tester.tap(row(KubusPlace.studio));
+      await tester.pumpAndSettle();
+      expect(picked, KubusPlace.studio);
+      handle.dispose();
+    });
+
+    testWidgets(
+        'the current place has the focus and the keyboard goes on from it',
+        (tester) async {
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(() => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic);
+      KubusPlace? picked;
+      await open(tester, chosen: (place) => picked = place);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(picked, KubusPlace.profile);
+    });
+
+    testWidgets('Escape and a press beside it close it with nothing chosen',
+        (tester) async {
+      var answers = 0;
+      await open(tester, chosen: (place) {
+        expect(place, isNull);
+        answers++;
+      });
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(KubusIslandPanel), findsNothing);
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(1000, 400));
+      await tester.pumpAndSettle();
+      expect(find.byType(KubusIslandPanel), findsNothing);
+      expect(answers, 2);
+    });
+  });
+
+  testWidgets('the island is ink in both themes, on the solid offset block',
+      (tester) async {
+    for (final brightness in Brightness.values) {
+      final colors = brightness == Brightness.dark
+          ? KubusFamilyColors.dark
+          : KubusFamilyColors.light;
+      await pumpWithIsland(tester, phone(), brightness: brightness);
+      final icon = tester.widget<KubusIcon>(
+        find.descendant(
+          of: cell(KubusPlace.home),
+          matching: find.byType(KubusIcon),
+        ),
+      );
+      expect(icon.color, colors.islandRest);
+      final current = tester.widget<KubusIcon>(
+        find.descendant(
+          of: cell(KubusPlace.map),
+          matching: find.byType(KubusIcon),
+        ),
+      );
+      expect(current.color, colors.ink);
+      expect(
+        find.descendant(
+          of: find.byType(KubusIsland),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsNothing,
+      );
+    }
+  });
+}
