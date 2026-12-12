@@ -1,0 +1,331 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+
+import '../../l10n/app_localizations.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_family_word.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_offset_block.dart';
+import '../common/kubus_pressable.dart';
+import '../map_overlay_blocker.dart';
+import 'kubus_island_panel.dart';
+
+/// Pulls the family header down over the current screen. Escape, Back, a press
+/// under it, its handle and a push upwards close it.
+Future<void> showKubusFamilyHeader(BuildContext context) async {
+  final still = MediaQuery.disableAnimationsOf(context);
+  final member = await showGeneralDialog<KubusFamilyMember>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: AppLocalizations.of(context)!.commonClose,
+    barrierColor: kubusIslandBarrier(context),
+    transitionDuration:
+        still ? Duration.zero : const Duration(milliseconds: 210),
+    transitionBuilder: (_, animation, __, child) => SlideTransition(
+      position: Tween(begin: const Offset(0, -1), end: Offset.zero).animate(
+        CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+      ),
+      child: child,
+    ),
+    pageBuilder: (dialogContext, _, __) => Stack(
+      children: [
+        Positioned.fill(
+          child: ExcludeSemantics(
+            child: MapOverlayBlocker(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(dialogContext).maybePop(),
+              ),
+            ),
+          ),
+        ),
+        const Align(
+          alignment: Alignment.topCenter,
+          child: KubusFamilyHeader(),
+        ),
+      ],
+    ),
+  );
+  if (member != null) unawaited(openKubusFamilyMember(member));
+}
+
+/// The family: the four square words and the eyes of sentinel, each with one
+/// line under it. This product's square keeps its colour.
+class KubusFamilyHeader extends StatelessWidget {
+  const KubusFamilyHeader({super.key});
+
+  static String lineOf(AppLocalizations l10n, KubusFamilyMember member) =>
+      switch (member) {
+        KubusFamilyMember.kubus => l10n.familyKubusLine,
+        KubusFamilyMember.art => l10n.familyArtLine,
+        KubusFamilyMember.node => l10n.familyNodeLine,
+        KubusFamilyMember.app => l10n.familyAppLine,
+        KubusFamilyMember.sentinel => l10n.familySentinelLine,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final grid = KubusGrid.of(context);
+    final insets = MediaQuery.viewPaddingOf(context);
+    final links = [
+      for (final member in KubusFamilyMember.values)
+        KubusFamilyLink(
+          member,
+          cell: 4,
+          line: lineOf(l10n, member),
+          onPressed: () => Navigator.of(context).pop(member),
+        ),
+    ];
+    return Semantics(
+      container: true,
+      scopesRoute: true,
+      namesRoute: true,
+      explicitChildNodes: true,
+      label: l10n.familyTitle,
+      child: MapOverlayBlocker(
+        child: GestureDetector(
+          onVerticalDragEnd: (details) {
+            if ((details.primaryVelocity ?? 0) < 0) {
+              Navigator.of(context).maybePop();
+            }
+          },
+          child: KubusOffsetBlock(
+            child: SizedBox(
+              width: double.infinity,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height - KubusSpace.s34,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(
+                          grid.gutter,
+                          insets.top + KubusSpace.s34,
+                          grid.gutter,
+                          KubusSpace.s8,
+                        ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: grid.isPhone
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    for (final (i, link) in links.indexed) ...[
+                                      if (i > 0)
+                                        const SizedBox(height: KubusSpace.s21),
+                                      link,
+                                    ],
+                                  ],
+                                )
+                              : Wrap(
+                                  spacing: KubusSpace.s55,
+                                  runSpacing: KubusSpace.s21,
+                                  crossAxisAlignment: WrapCrossAlignment.end,
+                                  children: links,
+                                ),
+                        ),
+                      ),
+                    ),
+                    KubusPressable(
+                      label: l10n.commonClose,
+                      tooltip: l10n.commonClose,
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      focusGap: -4,
+                      child: const SizedBox(
+                        width: KubusSpace.s89,
+                        height: 44,
+                        child: Center(child: KubusPullHandle()),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The small bar that says a thing can be pulled.
+class KubusPullHandle extends StatelessWidget {
+  const KubusPullHandle({super.key});
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: KubusFamilyColors.of(context).secondary,
+        child: const SizedBox(width: 34, height: 4),
+      );
+}
+
+/// Puts the visible handle of the family header on a phone screen, and lets the
+/// top edge of the screen be pulled down. The handle can also be pressed, and
+/// the open island lists the family too.
+class KubusFamilyPull extends StatelessWidget {
+  const KubusFamilyPull({super.key, required this.child});
+
+  final Widget child;
+
+  /// How far the top edge can be pulled from, under the phone's own status bar.
+  static const double _strip = KubusSpace.s13;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final top = MediaQuery.viewPaddingOf(context).top;
+    void open() => unawaited(showKubusFamilyHeader(context));
+    return Stack(
+      children: [
+        Positioned.fill(child: child),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: top + _strip,
+          child: _PullStrip(onPull: open),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: MapOverlayBlocker(
+              child: _PullStrip(
+                onPull: open,
+                child: KubusPressable(
+                  key: const Key('family_handle'),
+                  label: l10n.familyTitle,
+                  tooltip: l10n.familyTitle,
+                  onPressed: open,
+                  focusGap: -2,
+                  child: SizedBox(
+                    width: KubusSpace.s89,
+                    height: top + _strip,
+                    child: const Align(
+                      alignment: Alignment(0, 1),
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: 4),
+                        child: KubusPullHandle(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Takes a pull downwards and leaves every press to what lies under it.
+class _PullStrip extends StatelessWidget {
+  const _PullStrip({required this.onPull, this.child});
+
+  final VoidCallback onPull;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        excludeFromSemantics: true,
+        supportedDevices: const {
+          PointerDeviceKind.touch,
+          PointerDeviceKind.stylus,
+          PointerDeviceKind.mouse,
+        },
+        onVerticalDragEnd: (details) {
+          if ((details.primaryVelocity ?? 0) > 0) onPull();
+        },
+        child: child,
+      );
+}
+
+/// Back on desktop: the arrow on the plate the family square stands on.
+class KubusBackSquare extends StatelessWidget {
+  const KubusBackSquare({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return MapOverlayBlocker(
+      child: KubusPressable(
+        key: const Key('page_back'),
+        label: l10n.commonBack,
+        tooltip: l10n.commonBack,
+        onPressed: onPressed,
+        child: KubusOffsetBlock(
+          child: SizedBox.fromSize(
+            size: KubusFamilySquare.size,
+            child: const Center(child: KubusIcon(KubusGlyph.back)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The family square, top left on desktop: four small squares in the family's
+/// colours that open the family header.
+class KubusFamilySquare extends StatelessWidget {
+  const KubusFamilySquare({super.key});
+
+  static const Size size = Size(56, 48);
+  static const double top = 40;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    Widget square(Color color) =>
+        ColoredBox(color: color, child: const SizedBox.square(dimension: 8));
+    return MapOverlayBlocker(
+      child: KubusPressable(
+        key: const Key('family_square'),
+        label: l10n.familyTitle,
+        tooltip: l10n.familyTitle,
+        onPressed: () => unawaited(showKubusFamilyHeader(context)),
+        child: KubusOffsetBlock(
+          child: SizedBox.fromSize(
+            size: size,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 2,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 2,
+                    children: [
+                      square(colors.kubusMember),
+                      square(colors.artMember),
+                    ],
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 2,
+                    children: [
+                      square(colors.nodeMember),
+                      square(colors.appMember),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
