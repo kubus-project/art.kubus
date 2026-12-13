@@ -8,10 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
-/// Hotfix requirement E: the floating quick card must never scroll internally,
-/// must keep a useful media area, and must stay inside its bounds on compact and
-/// short viewports. The reserved height and the rendered layout both come from
-/// [MarkerOverlayCardMetrics], so these tests assert they agree.
+/// Narrow cards reflow without reducing the requested text size.
 
 ArtMarker _eventMarker({
   String description = 'A short marker description.',
@@ -222,7 +219,7 @@ void main() {
       );
     });
 
-    testWidgets('an irreducible card scales into a short viewport',
+    testWidgets('a short viewport scrolls to the action without reducing type',
         (tester) async {
       final marker = _eventMarker(description: _words(120));
 
@@ -235,8 +232,10 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(FittedBox), findsOneWidget);
-      expect(find.text('More info'), findsOneWidget);
+      expect(find.byType(FittedBox), findsNothing);
+      await tester.ensureVisible(find.text('More info'));
+      await tester.pumpAndSettle();
+      expect(find.text('More info').hitTestable(), findsOneWidget);
     });
 
     test('a short description produces a short card, not an empty one', () {
@@ -388,7 +387,7 @@ void main() {
   });
 
   group('rendered card', () {
-    testWidgets('contains no internal vertical scroller', (tester) async {
+    testWidgets('narrow fallback has one reading direction', (tester) async {
       final marker = _eventMarker(description: _words(160));
       await tester.pumpWidget(
         _host(
@@ -398,9 +397,9 @@ void main() {
         ),
       );
 
-      expect(find.byType(SingleChildScrollView), findsNothing);
       expect(find.byType(ListView), findsNothing);
-      expect(find.byType(Scrollable), findsNothing);
+      expect(tester.widget<Scrollable>(find.byType(Scrollable)).axisDirection,
+          AxisDirection.down);
       expect(tester.takeException(), isNull);
     });
 
@@ -570,7 +569,9 @@ void main() {
           isNull,
           reason: 'overflow at ${size.width}x${size.height}',
         );
-        expect(find.byType(SingleChildScrollView), findsNothing);
+        await tester.ensureVisible(find.text('More info'));
+        await tester.pumpAndSettle();
+        expect(find.text('More info').hitTestable(), findsOneWidget);
         expect(find.text('More info'), findsOneWidget);
       }
     });
@@ -597,7 +598,9 @@ void main() {
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(SingleChildScrollView), findsNothing);
+      await tester.ensureVisible(find.text('More info'));
+      await tester.pumpAndSettle();
+      expect(find.text('More info').hitTestable(), findsOneWidget);
     });
 
     testWidgets('mobile and desktop widths use the same presentation rules',
@@ -623,7 +626,9 @@ void main() {
         );
         await tester.pump();
         expect(tester.takeException(), isNull);
-        expect(find.byType(SingleChildScrollView), findsNothing);
+        await tester.ensureVisible(find.text('More info'));
+        await tester.pumpAndSettle();
+        expect(find.text('More info').hitTestable(), findsOneWidget);
         expect(
           tester
               .getSize(

@@ -1,10 +1,11 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
-import '../../../utils/design_tokens.dart';
-import '../../../utils/kubus_map_tokens.dart';
-import '../../common/kubus_screen_header.dart';
-import '../kubus_map_chrome.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../common/kubus_icon.dart';
+import '../../common/kubus_pressable.dart';
+import '../../common/kubus_square_title.dart';
+import '../map_family_chrome.dart';
 import 'kubus_nearby_art_panel_types.dart';
 
 class KubusNearbyArtPanelHeader extends StatelessWidget {
@@ -46,191 +47,138 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final isMobile = layout == KubusNearbyArtPanelLayout.mobileBottomSheet;
-    final title =
-        isMobile ? l10n.mapNearbyArtTitle : l10n.arNearbyArtworksTitle;
-
-    final subtitle = (() {
-      if (viewportScope) return l10n.mapFilterScopeCurrentViewport;
-
-      if (isMobile && discoveryProgress != null) {
-        return l10n.mapResultsDiscoveredLabel(
-          artworkCount,
-          ((discoveryProgress ?? 0) * 100).round(),
-        );
-      }
-
-      return '${l10n.mapNearbyRadiusTitle}: ${radiusKm.toStringAsFixed(1)} km';
-    })();
-
-    final headerText = KeyedSubtree(
-      key: titleKey,
-      child: KubusHeaderText(
-        title: title,
-        subtitle: subtitle,
-        kind: KubusHeaderKind.section,
-        titleColor: scheme.onSurface,
-        subtitleColor: scheme.onSurfaceVariant,
-      ),
-    );
-    final titleControl = isMobile && onExpand != null
-        ? Semantics(
-            button: true,
-            label: '$title. $subtitle. ${l10n.commonExpand}',
-            child: InkWell(
-              onTap: onExpand,
-              borderRadius: BorderRadius.circular(KubusRadius.md),
-              child: headerText,
-            ),
-          )
-        : headerText;
-
-    final headerRow = Row(
-      children: [
-        if (!isMobile) ...[
-          Icon(
-            Icons.auto_awesome,
-            color: accentColor,
-            size: KubusHeaderMetrics.actionIcon - KubusSpacing.xxs,
-          ),
-          const SizedBox(width: KubusSpacing.sm),
-        ],
-        Expanded(child: titleControl),
-        if (isMobile) ...[
-          _glassIconButton(
-            context,
-            icon: Icons.radar,
-            tooltip: viewportScope
-                ? l10n.mapFilterScopeCurrentViewport
-                : l10n.mapNearbyRadiusTooltip(radiusKm.toInt()),
-            onTap: viewportScope ? null : onRadiusTap,
-          ),
-          const SizedBox(width: KubusSpacing.sm),
-          _glassIconButton(
-            context,
-            icon: useGrid ? Icons.view_list : Icons.grid_view,
-            tooltip: useGrid
-                ? l10n.mapShowListViewTooltip
-                : l10n.mapShowGridViewTooltip,
-            onTap: onToggleGrid,
-          ),
-          const SizedBox(width: KubusSpacing.sm),
+    final sl = mapSl(context);
+    final mobile = layout == KubusNearbyArtPanelLayout.mobileBottomSheet;
+    final c = KubusFamilyColors.of(context);
+    final t = KubusFamilyType.of(context);
+    final km =
+        '${radiusKm.toStringAsFixed(radiusKm == radiusKm.round() ? 0 : 1)} km';
+    final scope = viewportScope
+        ? (sl ? 'na zemljevidu' : 'on the map')
+        : (sl ? 'v krogu $km' : 'within $km');
+    final percent =
+        discoveryProgress == null ? null : (discoveryProgress! * 100).round();
+    final label =
+        '$artworkCount $scope${percent == null ? '' : sl ? ' · odkritih $percent %' : ' · $percent% found'}';
+    final count =
+        Text(label, style: t.smallStrong.copyWith(color: c.secondary));
+    final order = sort == KubusNearbyArtSort.nearest
+        ? (sl ? 'Najbližje' : 'Nearest')
+        : sort.label(l10n);
+    final tools = Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 9,
+        children: [
+          if (onRadiusTap != null)
+            KubusPressable(
+                key: const ValueKey('nearby.radius'),
+                label: viewportScope
+                    ? l10n.mapFilterScopeCurrentViewport
+                    : l10n.mapNearbyRadiusTooltip(radiusKm.toInt()),
+                onPressed: onRadiusTap,
+                child: ColoredBox(
+                    color: c.ink,
+                    child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 13, vertical: 11.5),
+                        child: Text(
+                            viewportScope ? (sl ? 'Območje' : 'Map area') : km,
+                            style: t.control.copyWith(color: c.ground))))),
+          if (!mobile &&
+              radiusKm < 10 &&
+              !viewportScope &&
+              MediaQuery.textScalerOf(context).scale(17) <= 17)
+            const SizedBox(width: 32),
+          MapSquare(
+              useGrid
+                  ? l10n.mapShowListViewTooltip
+                  : l10n.mapShowGridViewTooltip,
+              useGrid ? KubusGlyph.layers : KubusGlyph.list,
+              onToggleGrid),
           PopupMenuButton<KubusNearbyArtSort>(
-            tooltip: l10n.mapSortResultsTooltip,
-            onSelected: onSortChanged,
-            itemBuilder: (context) => [
-              for (final s in KubusNearbyArtSort.values)
-                PopupMenuItem(
-                  value: s,
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(s.label(l10n))),
-                      if (s == sort) Icon(Icons.check, color: scheme.primary),
-                    ],
-                  ),
-                ),
-            ],
-            child: _glassIconButton(
-              context,
-              icon: Icons.sort,
               tooltip: l10n.mapSortResultsTooltip,
-              onTap: null,
-            ),
-          ),
-        ] else ...[
-          IconButton(
-            tooltip: l10n.commonClose,
-            onPressed: onClose,
-            icon: Icon(Icons.close, color: scheme.onSurfaceVariant),
-          ),
-        ],
-      ],
-    );
-
-    if (isMobile) {
-      return KeyedSubtree(
-        key: measurementKey,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            KubusSpacing.md,
-            KubusSpacing.md - KubusSpacing.xxs,
-            KubusSpacing.md,
-            0,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: ExcludeSemantics(
-                  child: Container(
-                    width: KubusHeaderMetrics.searchBarHeight,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: scheme.outlineVariant.withValues(alpha: 0.85),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: KubusSpacing.md - KubusSpacing.xxs),
-              headerRow,
-              const SizedBox(height: KubusSpacing.sm),
-            ],
-          ),
-        ),
-      );
-    }
-
+              onSelected: onSortChanged,
+              initialValue: sort,
+              itemBuilder: (context) => [
+                    for (final s in KubusNearbyArtSort.values)
+                      PopupMenuItem(
+                          value: s, child: Text(s.label(l10n), style: t.body))
+                  ],
+              child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 5,
+                      children: [
+                        Flexible(child: Text(order, style: t.smallStrong)),
+                        const KubusIcon(KubusGlyph.chevron, size: 14)
+                      ]))),
+        ]);
+    final word = KubusSquareTitle(
+        title: sl ? 'Blizu' : 'Near', square: mobile ? 8 : 10, contentGap: 0);
+    final title = KeyedSubtree(
+        key: titleKey,
+        child: onExpand == null
+            ? word
+            : Semantics(
+                button: true,
+                label: l10n.commonCollapse,
+                onTap: onExpand,
+                child: GestureDetector(onTap: onExpand, child: word)));
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        KubusSpacing.md,
-        KubusSpacing.md,
-        KubusSpacing.md,
-        KubusSpacing.sm + KubusSpacing.xxs,
-      ),
-      child: headerRow,
-    );
-  }
-
-  /// Flat map-chrome control: one hairline surface, a 48px touch target, and
-  /// no glass fill inside the glass sheet. With no [onTap] it draws no ink well,
-  /// so an enclosing [PopupMenuButton] keeps the tap.
-  Widget _glassIconButton(
-    BuildContext context, {
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback? onTap,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    final radius = BorderRadius.circular(KubusMapMetrics.headerSurfaceRadius);
-    final content = SizedBox(
-      width: KubusMapMetrics.mobileControlSize,
-      height: KubusMapMetrics.mobileControlSize,
-      child: Center(
-        child: Icon(
-          icon,
-          size: KubusHeaderMetrics.actionIcon - KubusSpacing.xxs,
-          color: onTap == null ? scheme.onSurfaceVariant : scheme.onSurface,
-        ),
-      ),
-    );
-    final control = onTap == null
-        ? content
-        : Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: radius,
-              onTap: onTap,
-              child: content,
-            ),
-          );
-    final button = buildKubusMapChromeSurface(
-      context: context,
-      borderRadius: radius,
-      child: control,
-    );
-
-    return Tooltip(message: tooltip, child: button);
+        key: measurementKey,
+        padding: const EdgeInsets.symmetric(horizontal: 21),
+        child: LayoutBuilder(builder: (context, box) {
+          if (!mobile &&
+              box.maxWidth >= 280 &&
+              MediaQuery.textScalerOf(context).scale(17) <= 17 &&
+              radiusKm < 10 &&
+              !viewportScope &&
+              sort == KubusNearbyArtSort.nearest) {
+            return SizedBox(
+                height: 314,
+                child: Stack(children: [
+                  Positioned(
+                      top: 6,
+                      left: 0,
+                      right: 0,
+                      child: Row(children: [
+                        Expanded(child: count),
+                        if (onClose != null)
+                          MapSquare(l10n.commonClose, KubusGlyph.close, onClose)
+                      ])),
+                  Positioned(top: 29, left: 0, right: 0, child: title),
+                  Positioned(top: 234, left: 0, right: 0, child: tools)
+                ]));
+          }
+          if (box.maxWidth >= 340 &&
+              mobile &&
+              !sl &&
+              !viewportScope &&
+              radiusKm < 10 &&
+              sort == KubusNearbyArtSort.nearest &&
+              MediaQuery.textScalerOf(context).scale(17) <= 17) {
+            return SizedBox(
+                height: 190,
+                child: Stack(children: [
+                  Positioned(top: 3, left: 0, right: 0, child: title),
+                  Positioned(top: 13, left: 0, child: count),
+                  Positioned(top: 92, left: 129, right: 0, child: tools)
+                ]));
+          }
+          return Padding(
+              padding: const EdgeInsets.only(top: 13, bottom: 21),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Expanded(child: count),
+                      if (onClose != null)
+                        MapSquare(l10n.commonClose, KubusGlyph.close, onClose)
+                    ]),
+                    title,
+                    tools
+                  ]));
+        }));
   }
 }

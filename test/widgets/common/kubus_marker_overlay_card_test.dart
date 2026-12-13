@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io' as io;
-
+import '../../support/qa_font_loader.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/features/map/shared/marker_overlay_card_metrics.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
@@ -78,6 +79,7 @@ Widget _wrap(Widget child, {ThemeMode themeMode = ThemeMode.light}) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
 
   setUpAll(() async {
     _imageServer = await io.HttpServer.bind(io.InternetAddress.loopbackIPv4, 0);
@@ -100,6 +102,71 @@ void main() {
     await _imageServer.close(force: true);
   });
 
+  testWidgets(
+      'two preview lines keep the 288px panel below its marker and the action order follows the board',
+      (tester) async {
+    final tapped = <String>[];
+    const ids = [
+      'marker_directions',
+      'marker_save',
+      'marker_share',
+      'marker_comments',
+      'marker_like',
+      'marker_info'
+    ];
+    final marker = ArtMarker(
+        id: 'work',
+        name: 'Cyanometer',
+        description: 'A column that measures the blue of the sky every hour.',
+        position: const LatLng(46, 14),
+        type: ArtMarkerType.artwork,
+        createdAt: DateTime(2026),
+        createdBy: 'fixture');
+    await tester.pumpWidget(_wrap(SizedBox(
+        width: 348,
+        child: KubusMarkerOverlayCard(
+          marker: marker,
+          displayTitle: marker.name,
+          baseColor: Colors.teal,
+          linkedSubjectTypeLabel: 'Installation',
+          distanceText: '330 m',
+          canPresentExhibition: true,
+          onClose: () {},
+          onPrimaryAction: () {},
+          primaryActionIcon: Icons.info_outline,
+          primaryActionLabel: 'View details',
+          nearbyCount: 12,
+          onNearby: () => tapped.add('nearby'),
+          maxHeight: 420,
+          actions: [
+            for (final id in ids)
+              MarkerOverlayActionSpec(
+                  icon: Icons.info,
+                  id: id,
+                  label: '4',
+                  tooltip: id,
+                  onTap: () => tapped.add(id),
+                  isActive: false,
+                  activeColor: Colors.blue)
+          ],
+        ))));
+    await tester.pumpAndSettle();
+    final rect =
+        tester.getRect(find.byKey(const Key('marker_overlay_card_surface')));
+    expect(rect.size, const Size(348, 288));
+    final order = [ids[4], ids[3], ids[1], ids[2], ids[0], ids[5]];
+    var x = rect.left;
+    for (final id in order) {
+      final target = find.byTooltip(id);
+      final point = tester.getCenter(target);
+      expect(point.dx, greaterThan(x));
+      x = point.dx;
+      await tester.tap(target);
+    }
+    await tester.tap(find.text('12 nearby'));
+    expect(tapped, [...order, 'nearby']);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('approved map card aligns the cover, title and pager at 348px',
       (tester) async {
     await tester.pumpWidget(_wrap(SizedBox(
@@ -532,9 +599,7 @@ void main() {
       );
 
       expect(find.byType(FittedBox), findsNothing);
-      // The floating quick card must never scroll internally; the composition
-      // shrinks deliberately instead.
-      expect(find.byType(SingleChildScrollView), findsNothing);
+      expect(find.byType(SingleChildScrollView), findsOneWidget);
       expect(find.byType(GlassSurface), findsNothing);
 
       final imageWidget = tester.widget<KubusCachedImage>(
@@ -757,7 +822,7 @@ void main() {
       );
 
       final subtitleWidget = tester.widget<Text>(find.text(subtitle));
-      expect(subtitleWidget.maxLines, 2);
+      expect(subtitleWidget.maxLines, isNull);
     },
   );
 
@@ -1092,7 +1157,7 @@ void main() {
       final label = find.text('More info');
       final text = tester.widget<Text>(label);
       expect(text.style?.color,
-          Theme.of(tester.element(label)).colorScheme.surface);
+          KubusFamilyColors.of(tester.element(label)).ground);
       return text.style?.color;
     }
 
@@ -1141,7 +1206,7 @@ void main() {
       );
 
       expect(find.byType(KubusCachedImage), findsNothing);
-      expect(find.byIcon(Icons.auto_awesome), findsOneWidget);
+      expect(find.byKey(const Key('marker_overlay_media')), findsOneWidget);
     },
   );
 }

@@ -1,19 +1,21 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import '../../../features/map/controller/kubus_map_controller.dart';
-import '../../../utils/app_color_utils.dart';
-import '../../../utils/design_tokens.dart';
-import '../../../utils/kubus_map_tokens.dart';
-import '../kubus_map_chrome.dart';
+
+import '../../../utils/kubus_family_tokens.dart';
+import '../../common/kubus_icon.dart';
+import '../../common/kubus_offset_block.dart';
+import '../map_family_chrome.dart';
+
 import 'map_view_mode_controls.dart';
 
 /// Layout variants for [KubusMapPrimaryControls].
 ///
 /// - [mobileRightRail] matches the vertical control stack used in `MapScreen`.
-/// - [desktopToolbar] matches the horizontal glass toolbar used in
-///   `DesktopMapScreen`.
+/// - [desktopToolbar] places zoom above creation on desktop.
 enum KubusMapPrimaryControlsLayout { mobileRightRail, desktopToolbar }
 
 /// Unified primary map controls used by both mobile + desktop map screens.
@@ -52,6 +54,7 @@ class KubusMapPrimaryControls extends StatelessWidget {
     this.isometricViewTooltipWhenActive,
     this.isometricViewTooltipWhenInactive,
     this.showZoomControls = true,
+    this.showCreate = true,
     this.showSecondaryTools = false,
     this.onOpenSecondaryTools,
     this.secondaryToolsKey,
@@ -127,7 +130,7 @@ class KubusMapPrimaryControls extends StatelessWidget {
 
   /// Touch layouts can hide dedicated zoom controls in favour of pinch zoom
   /// while retaining them inside a progressively disclosed tools surface.
-  final bool showZoomControls;
+  final bool showZoomControls, showCreate;
 
   /// Compact entry point for secondary controls on touch layouts.
   final bool showSecondaryTools;
@@ -183,397 +186,77 @@ class KubusMapPrimaryControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    switch (layout) {
-      case KubusMapPrimaryControlsLayout.mobileRightRail:
-        return _buildMobileRightRail(context);
-      case KubusMapPrimaryControlsLayout.desktopToolbar:
-        return _buildDesktopToolbar(context);
-    }
-  }
-
-  Widget _buildMobileRightRail(BuildContext context) {
-    final resolvedButtonSize = buttonSize ?? KubusMapMetrics.chromeControlSize;
-    final hasModeControls =
-        showIsometricViewToggle && onToggleIsometricView != null;
-    // One flat cluster: buttons are separated by hairlines, not by gaps.
-    Widget rule() => KubusMapChromeRule(
-          axis: Axis.horizontal,
-          length: resolvedButtonSize - KubusSpacing.sm,
-        );
-
-    final children = <Widget>[];
-
-    children.add(
-      ValueListenableBuilder<double>(
-        valueListenable: controller.bearingDegrees,
-        builder: (context, bearing, _) {
-          if (bearing.abs() <= bearingVisibleThresholdDegrees) {
-            return const SizedBox.shrink();
-          }
-          return Column(
-            children: [
-              Semantics(
-                label: resetBearingSemanticLabel,
-                button: true,
-                child: _KubusSquareControlButton.mobile(
-                  size: resolvedButtonSize,
-                  icon: Icons.explore,
-                  tooltip: resetBearingTooltip,
-                  onTap: () => unawaited(controller.resetBearing()),
-                ),
-              ),
-              rule(),
-            ],
-          );
-        },
-      ),
-    );
-
-    if (hasModeControls) {
-      children.add(
-        MapViewModeControls(
-          density: MapViewModeControlsDensity.mobileRail,
-          showIsometricViewToggle: showIsometricViewToggle,
-          isometricViewActive: isometricViewActive,
-          onToggleIsometricView: onToggleIsometricView,
-          isometricViewIcon: Icons.filter_tilt_shift,
-          isometricViewTooltip: _resolveTooltip(
-            active: isometricViewActive,
-            fallback: isometricViewTooltip,
-            whenActive: isometricViewTooltipWhenActive,
-            whenInactive: isometricViewTooltipWhenInactive,
-          ),
-          gap: 0,
-          buttonBuilder: (context, spec) {
-            final button = _KubusSquareControlButton.mobile(
-              size: resolvedButtonSize,
-              icon: spec.icon,
-              tooltip: spec.tooltip,
-              onTap: spec.onPressed,
-              active: spec.active,
-            );
-            final semanticButton = Semantics(
-              label: spec.tooltip,
-              button: true,
-              selected: spec.active,
-              child: button,
-            );
-            if (spec.controlKey == null) return semanticButton;
-            return KeyedSubtree(key: spec.controlKey, child: semanticButton);
-          },
-        ),
-      );
-      children.add(rule());
-    }
-
-    if (showZoomControls) {
-      children.add(
-        Semantics(
-          label: zoomInTooltip,
-          button: true,
-          child: _KubusSquareControlButton.mobile(
-            size: resolvedButtonSize,
-            icon: Icons.add,
-            tooltip: zoomInTooltip,
-            onTap: () => unawaited(_zoomBy(delta: zoomStep)),
-          ),
-        ),
-      );
-      children.add(rule());
-
-      children.add(
-        Semantics(
-          label: zoomOutTooltip,
-          button: true,
-          child: _KubusSquareControlButton.mobile(
-            size: resolvedButtonSize,
-            icon: Icons.remove,
-            tooltip: zoomOutTooltip,
-            onTap: () => unawaited(_zoomBy(delta: -zoomStep)),
-          ),
-        ),
-      );
-      children.add(rule());
-    }
-
-    if (showSecondaryTools && onOpenSecondaryTools != null) {
-      children.add(
-        Semantics(
-          label: secondaryToolsTooltip,
-          button: true,
-          child: KeyedSubtree(
-            key: secondaryToolsKey,
-            child: _KubusSquareControlButton.mobile(
-              size: resolvedButtonSize,
-              icon: Icons.tune,
-              tooltip: secondaryToolsTooltip,
-              onTap: onOpenSecondaryTools,
-            ),
-          ),
-        ),
-      );
-      children.add(rule());
-    }
-
-    children.add(
-      Semantics(
-        label: centerOnMeTooltip,
-        button: true,
-        selected: centerOnMeActive,
-        child: KeyedSubtree(
-          key: centerOnMeKey,
-          child: _KubusSquareControlButton.mobile(
-            size: resolvedButtonSize,
-            icon: Icons.my_location,
-            tooltip: centerOnMeTooltip,
-            onTap: onCenterOnMe,
-            active: centerOnMeActive,
-          ),
-        ),
-      ),
-    );
-    children.add(rule());
-
-    children.add(
-      Semantics(
-        label: createMarkerTooltip,
-        button: true,
-        selected: createMarkerHighlighted,
-        child: KeyedSubtree(
-          key: createMarkerKey,
-          child: _KubusSquareControlButton.mobile(
-            size: resolvedButtonSize,
-            icon: createMarkerIcon ?? Icons.add,
-            tooltip: createMarkerTooltip,
-            onTap: onCreateMarker,
-            // Visual parity with the desktop toolbar's
-            // `createMarkerHighlighted` state.
-            active: createMarkerHighlighted,
-            activeTint: createMarkerActiveTint,
-            activeIconColor: createMarkerActiveIconColor,
-          ),
-        ),
-      ),
-    );
-
-    return buildKubusMapChromeSurface(
-      context: context,
-      borderRadius: BorderRadius.circular(KubusRadius.surface),
-      child: Column(
+    final desktop = layout == KubusMapPrimaryControlsLayout.desktopToolbar;
+    final colors = KubusFamilyColors.of(context);
+    final create = KubusOffsetBlock(
+        color: colors.artMember,
+        child: MapSquare(createMarkerTooltip, KubusGlyph.add, onCreateMarker,
+            key: createMarkerKey,
+            selected: createMarkerHighlighted,
+            color: colors.ground));
+    return Column(
         mainAxisSize: MainAxisSize.min,
-        children: children,
-      ),
-    );
-  }
-
-  Widget _buildDesktopToolbar(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-
-    final resolvedButtonSize = buttonSize ?? KubusMapMetrics.chromeControlSize;
-    final resolvedPadding = desktopToolbarPadding ??
-        const EdgeInsets.symmetric(
-          horizontal: KubusSpacing.sm,
-          vertical: KubusSpacing.xs + KubusSpacing.xxs,
-        );
-    final resolvedRadius = desktopToolbarRadius ?? KubusRadius.md;
-
-    final accent = accentColor ?? scheme.primary;
-    final hasModeControls =
-        showIsometricViewToggle && onToggleIsometricView != null;
-
-    Widget buildDivider() {
-      return KubusMapChromeRule(length: KubusSpacing.lg + KubusSpacing.xxs);
-    }
-
-    final rowChildren = <Widget>[];
-
-    if (hasModeControls) {
-      rowChildren.add(
-        MapViewModeControls(
-          density: MapViewModeControlsDensity.desktopToolbar,
-          showIsometricViewToggle: showIsometricViewToggle,
-          isometricViewActive: isometricViewActive,
-          onToggleIsometricView: onToggleIsometricView,
-          isometricViewIcon: Icons.filter_tilt_shift,
-          isometricViewTooltip: _resolveTooltip(
-            active: isometricViewActive,
-            fallback: isometricViewTooltip,
-            whenActive: isometricViewTooltipWhenActive,
-            whenInactive: isometricViewTooltipWhenInactive,
-          ),
-          appendTrailingSeparator: true,
-          separatorBuilder: (context) => buildDivider(),
-          buttonBuilder: (context, spec) {
-            final button = _KubusSquareControlButton.desktop(
-              size: resolvedButtonSize,
-              accent: accent,
-              icon: spec.icon,
-              tooltip: spec.tooltip,
-              onTap: spec.onPressed,
-              active: spec.active,
-            );
-            final semanticButton = Semantics(
-              label: spec.tooltip,
-              button: true,
-              selected: spec.active,
-              child: button,
-            );
-            if (spec.controlKey == null) return semanticButton;
-            return KeyedSubtree(key: spec.controlKey, child: semanticButton);
-          },
-        ),
-      );
-    }
-
-    if (showNearbyToggle && onToggleNearby != null) {
-      final tooltip = _resolveTooltip(
-        active: nearbyActive,
-        fallback: nearbyTooltip,
-        whenActive: nearbyTooltipWhenActive,
-        whenInactive: nearbyTooltipWhenInactive,
-      );
-
-      final idleTint = scheme.surface.withValues(alpha: isDark ? 0.16 : 0.12);
-
-      rowChildren.add(
-        Semantics(
-          label: tooltip,
-          button: true,
-          selected: nearbyActive,
-          child: KeyedSubtree(
-            key: nearbyKey,
-            child: _KubusSquareControlButton.desktop(
-              size: resolvedButtonSize,
-              accent: accent,
-              icon: nearbyIcon,
-              tooltip: tooltip,
-              onTap: onToggleNearby,
-              active: nearbyActive,
-              // Keep the button background visually stable; the active state is
-              // primarily communicated via the icon accent.
-              activeTint: idleTint,
-              activeIconColor: accent,
-            ),
-          ),
-        ),
-      );
-      rowChildren.add(buildDivider());
-    }
-
-    rowChildren.add(
-      Semantics(
-        label: zoomOutTooltip,
-        button: true,
-        child: _KubusSquareControlButton.desktop(
-          size: resolvedButtonSize,
-          accent: accent,
-          icon: Icons.remove,
-          tooltip: zoomOutTooltip,
-          onTap: () => unawaited(_zoomBy(delta: -zoomStep)),
-        ),
-      ),
-    );
-
-    rowChildren.add(
-      Semantics(
-        label: zoomInTooltip,
-        button: true,
-        child: _KubusSquareControlButton.desktop(
-          size: resolvedButtonSize,
-          accent: accent,
-          icon: Icons.add,
-          tooltip: zoomInTooltip,
-          onTap: () => unawaited(_zoomBy(delta: zoomStep)),
-        ),
-      ),
-    );
-
-    rowChildren.add(
-      ValueListenableBuilder<double>(
-        valueListenable: controller.bearingDegrees,
-        builder: (context, bearing, _) {
-          if (bearing.abs() <= bearingVisibleThresholdDegrees) {
-            return const SizedBox.shrink();
-          }
-          return Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              buildDivider(),
-              Semantics(
-                label: resetBearingSemanticLabel,
-                button: true,
-                child: _KubusSquareControlButton.desktop(
-                  size: resolvedButtonSize,
-                  accent: accent,
-                  icon: Icons.explore,
-                  tooltip: resetBearingTooltip,
-                  onTap: () => unawaited(controller.resetBearing()),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-
-    rowChildren.add(buildDivider());
-
-    rowChildren.add(
-      Semantics(
-        label: createMarkerTooltip,
-        button: true,
-        selected: createMarkerHighlighted,
-        child: KeyedSubtree(
-          key: createMarkerKey,
-          child: _KubusSquareControlButton.desktop(
-            size: resolvedButtonSize,
-            accent: accent,
-            icon: createMarkerIcon ?? Icons.add,
-            tooltip: createMarkerTooltip,
-            onTap: onCreateMarker,
-            active: createMarkerHighlighted,
-            activeTint: createMarkerActiveTint ??
-                accent.withValues(alpha: isDark ? 0.24 : 0.20),
-            activeIconColor: createMarkerActiveIconColor ??
-                AppColorUtils.contrastText(accent),
-          ),
-        ),
-      ),
-    );
-
-    rowChildren.add(buildDivider());
-
-    rowChildren.add(
-      Semantics(
-        label: centerOnMeTooltip,
-        button: true,
-        selected: centerOnMeActive,
-        child: KeyedSubtree(
-          key: centerOnMeKey,
-          child: _KubusSquareControlButton.desktop(
-            size: resolvedButtonSize,
-            accent: accent,
-            icon: Icons.my_location,
-            tooltip: centerOnMeTooltip,
-            onTap: onCenterOnMe,
-            active: centerOnMeActive,
-            activeIconColor: AppColorUtils.contrastText(accent),
-          ),
-        ),
-      ),
-    );
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.basic,
-      child: buildKubusMapChromeSurface(
-        context: context,
-        borderRadius: BorderRadius.circular(resolvedRadius),
-        padding: resolvedPadding,
-        child: Row(mainAxisSize: MainAxisSize.min, children: rowChildren),
-      ),
-    );
+        spacing: desktop ? 21 : 24,
+        children: [
+          KubusOffsetBlock(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (showIsometricViewToggle && onToggleIsometricView != null)
+              MapViewModeControls(
+                  density: MapViewModeControlsDensity.mobileRail,
+                  showIsometricViewToggle: true,
+                  isometricViewActive: isometricViewActive,
+                  onToggleIsometricView: onToggleIsometricView,
+                  isometricViewIcon: Icons.filter_tilt_shift,
+                  isometricViewTooltip: _resolveTooltip(
+                      active: isometricViewActive,
+                      fallback: isometricViewTooltip,
+                      whenActive: isometricViewTooltipWhenActive,
+                      whenInactive: isometricViewTooltipWhenInactive),
+                  buttonBuilder: (context, spec) => MapSquare(
+                      spec.tooltip, null, spec.onPressed,
+                      selected: spec.active,
+                      child: Text(spec.active ? '3D' : '2D',
+                          style: KubusFamilyType.of(context).smallStrong))),
+            ValueListenableBuilder<double>(
+                valueListenable: controller.bearingDegrees,
+                builder: (context, bearing, _) => MapSquare(resetBearingTooltip,
+                    null, () => unawaited(controller.resetBearing()),
+                    child: Transform.rotate(
+                        angle: -bearing * math.pi / 180,
+                        child: const KubusIcon(KubusGlyph.compass, size: 20)))),
+            MapSquare(centerOnMeTooltip, KubusGlyph.locate, onCenterOnMe,
+                key: centerOnMeKey,
+                selected: centerOnMeActive,
+                color: centerOnMeActive ? colors.active : colors.ink),
+          ])),
+          if (showCreate && !desktop) create,
+          if (showZoomControls)
+            KubusOffsetBlock(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+              MapSquare(zoomInTooltip, KubusGlyph.add,
+                  () => unawaited(_zoomBy(delta: zoomStep))),
+              MapSquare(zoomOutTooltip, KubusGlyph.minus,
+                  () => unawaited(_zoomBy(delta: -zoomStep))),
+            ])),
+          if (showCreate && desktop) create,
+          if (showNearbyToggle && onToggleNearby != null)
+            KubusOffsetBlock(
+                child: MapSquare(
+                    _resolveTooltip(
+                        active: nearbyActive,
+                        fallback: nearbyTooltip,
+                        whenActive: nearbyTooltipWhenActive,
+                        whenInactive: nearbyTooltipWhenInactive),
+                    KubusGlyph.list,
+                    onToggleNearby,
+                    key: nearbyKey,
+                    selected: nearbyActive)),
+          if (showSecondaryTools)
+            KubusOffsetBlock(
+                child: MapSquare(secondaryToolsTooltip, KubusGlyph.more,
+                    onOpenSecondaryTools,
+                    key: secondaryToolsKey)),
+        ]);
   }
 
   Future<void> _zoomBy({required double delta}) async {
@@ -590,59 +273,5 @@ class KubusMapPrimaryControls extends StatelessWidget {
   }) {
     final resolved = active ? whenActive : whenInactive;
     return resolved ?? fallback ?? '';
-  }
-}
-
-class _KubusSquareControlButton extends StatelessWidget {
-  const _KubusSquareControlButton.mobile({
-    required this.size,
-    required this.icon,
-    required this.tooltip,
-    this.onTap,
-    this.active = false,
-    this.activeTint,
-    this.activeIconColor,
-  }) : accent = null;
-
-  const _KubusSquareControlButton.desktop({
-    required this.size,
-    required this.accent,
-    required this.icon,
-    required this.tooltip,
-    this.onTap,
-    this.active = false,
-    this.activeTint,
-    this.activeIconColor,
-  });
-
-  final double size;
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback? onTap;
-  final bool active;
-
-  final Color? accent;
-
-  /// Kept for call-site compatibility. The chrome selected state always uses
-  /// the accent at one low strength, so a custom fill is not drawn.
-  final Color? activeTint;
-  final Color? activeIconColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final resolvedAccent = accent ?? scheme.primary;
-    // Flat chrome button: no border, shadow or glass of its own. The selected
-    // state is the only accent use; hover and focus stay neutral.
-    return KubusMapChromeIconButton(
-      icon: icon,
-      onPressed: onTap,
-      tooltip: tooltip,
-      size: size,
-      active: active,
-      accentColor: resolvedAccent,
-      iconColor: scheme.onSurface,
-      activeIconColor: activeIconColor,
-    );
   }
 }

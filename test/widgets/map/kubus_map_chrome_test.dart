@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' show Tristate;
 
 import 'package:art_kubus/features/map/controller/kubus_map_controller.dart';
+import 'package:art_kubus/widgets/map/map_family_chrome.dart';
 import 'package:art_kubus/features/map/map_layers_manager.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/activation_prompt_provider.dart';
@@ -24,7 +25,7 @@ import 'package:art_kubus/widgets/app_logo.dart';
 import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
 import 'package:art_kubus/widgets/map/kubus_activation_prompt_card.dart';
 import 'package:art_kubus/widgets/map/kubus_map_chrome.dart';
-import 'package:art_kubus/widgets/search/kubus_search_bar.dart';
+import 'package:art_kubus/widgets/map/map_desktop_chrome.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -185,8 +186,8 @@ void main() {
 
   group('map chrome: control cluster', () {
     testWidgets(
-        'desktop cluster is one flat surface with grouped, labelled controls '
-        'in reading order', (tester) async {
+        'desktop map controls follow the vertical board and keyboard order',
+        (tester) async {
       final semantics = tester.ensureSemantics();
       final controller = _buildMapController();
       addTearDown(controller.dispose);
@@ -222,28 +223,28 @@ void main() {
       expect(find.byType(BackdropFilter), findsNothing);
 
       // Every desktop chrome control clears the 48px map chrome target.
-      final buttons = find.byType(KubusMapChromeIconButton);
-      expect(buttons, findsNWidgets(5));
-      for (var i = 0; i < 5; i++) {
+      final buttons = find.byType(MapSquare);
+      expect(buttons, findsNWidgets(6));
+      for (var i = 0; i < 6; i++) {
         final size = tester.getSize(buttons.at(i));
         expect(size.width, greaterThanOrEqualTo(48), reason: 'button $i');
         expect(size.height, greaterThanOrEqualTo(48), reason: 'button $i');
       }
 
-      // Reading order: left to right, nearby -> zoom out -> zoom in ->
-      // create marker -> center on me. Groups are separated by hairlines.
-      const labels = <String>[
-        'Nearby art',
-        'Zoom out',
-        'Zoom in',
-        'Create marker here',
+      const labels = [
+        'Reset bearing',
         'Center on me',
+        'Zoom in',
+        'Zoom out',
+        'Create marker here',
+        'Nearby art'
       ];
-      double xOf(String label) =>
-          tester.getTopLeft(find.bySemanticsLabel(label).first).dx;
-      final xs = labels.map(xOf).toList();
-      for (var i = 1; i < xs.length; i++) {
-        expect(xs[i], greaterThan(xs[i - 1]), reason: '${labels[i]} order');
+      final tops = labels
+          .map((label) =>
+              tester.getTopLeft(find.bySemanticsLabel(label).first).dy)
+          .toList();
+      for (var i = 1; i < tops.length; i++) {
+        expect(tops[i] - tops[i - 1], i == 2 || i == 4 || i == 5 ? 69 : 48);
       }
 
       // Keyboard focus follows the same order.
@@ -252,11 +253,10 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
         final focused = FocusManager.instance.primaryFocus?.context;
-        final button =
-            focused?.findAncestorWidgetOfExactType<KubusMapChromeIconButton>();
+        final button = focused?.findAncestorWidgetOfExactType<MapSquare>();
         if (button != null &&
-            (visited.isEmpty || visited.last != button.tooltip)) {
-          visited.add(button.tooltip);
+            (visited.isEmpty || visited.last != button.label)) {
+          visited.add(button.label);
         }
       }
       expect(visited, labels);
@@ -270,7 +270,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('mobile rail is one flat cluster with 48px targets',
+    testWidgets('phone family rail keeps the compass and six square targets',
         (tester) async {
       final controller = _buildMapController();
       addTearDown(controller.dispose);
@@ -286,6 +286,10 @@ void main() {
                 onCenterOnMe: () {},
                 onCreateMarker: () {},
                 centerOnMeActive: false,
+                showIsometricViewToggle: true,
+                isometricViewTooltip: 'Switch to 2D',
+                isometricViewActive: true,
+                onToggleIsometricView: () {},
                 buttonSize: 48,
                 zoomInTooltip: 'Zoom in',
                 zoomOutTooltip: 'Zoom out',
@@ -299,17 +303,23 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(BackdropFilter), findsNothing);
-      final buttons = find.byType(KubusMapChromeIconButton);
-      expect(buttons, findsNWidgets(4));
-      for (var i = 0; i < 4; i++) {
-        expect(tester.getSize(buttons.at(i)).height, greaterThanOrEqualTo(48));
+      final buttons = find.byType(MapSquare);
+      expect(buttons, findsNWidgets(6));
+      final origin = tester.getTopLeft(buttons.first);
+      for (final (i, offset) in [0, 48, 96, 168, 240, 288].indexed) {
+        expect(tester.getSize(buttons.at(i)), const Size.square(48));
+        expect(tester.getTopLeft(buttons.at(i)),
+            origin + Offset(0, offset.toDouble()));
       }
-      // Vertical order: zoom in above zoom out, create marker last.
-      double yOf(String label) =>
-          tester.getTopLeft(find.bySemanticsLabel(label).first).dy;
-      expect(yOf('Zoom in'), lessThan(yOf('Zoom out')));
-      expect(yOf('Zoom out'), lessThan(yOf('Center on me')));
-      expect(yOf('Center on me'), lessThan(yOf('Create marker here')));
+      expect(find.text('3D'), findsOneWidget);
+      expect(tester.widgetList<MapSquare>(buttons).map((b) => b.label), [
+        'Switch to 2D',
+        'Reset bearing',
+        'Center on me',
+        'Create marker here',
+        'Zoom in',
+        'Zoom out'
+      ]);
     });
   });
 
@@ -405,11 +415,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
 
       expect(find.byType(DesktopMapScreen), findsOneWidget);
-      // Map header: the title, and no brand mark beside it.
-      expect(find.text('Discover'), findsOneWidget);
+      expect(find.byType(MapSearchRow), findsOneWidget);
+      expect(find.text('Discover'), findsNothing);
       expect(find.byType(AppLogo), findsNothing);
       // The visible credit is present once in the composition.
-      expect(find.byType(KubusMapAttributionControl), findsOneWidget);
+      expect(find.byType(MapDesktopCredit), findsOneWidget);
     });
   });
 
@@ -506,16 +516,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(seconds: 1));
 
-      final bar = tester.getSize(find.byType(KubusSearchBar).first);
+      final bar = tester.getSize(find.byType(TextField).first);
       final node = tester.getSemantics(find.byType(EditableText).first);
-      // The field's own node is the immediate semantics parent of the editable.
-      // Before the fix that parent was the merged title ("Discover").
-      final parent = node.parent;
-      expect(parent, isNotNull);
-      expect(parent!.label, isNot(contains('Discover')));
-      expect(parent.label, contains('Search artworks'));
-      expect(parent.rect.height, lessThanOrEqualTo(bar.height + 1));
-      expect(parent.rect.width, lessThanOrEqualTo(bar.width + 1));
+      // Flutter can merge the hint with the editable node or expose it
+      // through a field-sized ancestor. Never accept a screen-sized label.
+      var field = node;
+      while (!field.label.contains('Search art and artists') &&
+          field.parent != null) {
+        field = field.parent!;
+      }
+      expect(field.label, contains('Search art and artists'));
+      expect(field.label, isNot(contains('Discover')));
+      expect(field.rect.height, lessThanOrEqualTo(bar.height + 1));
+      expect(field.rect.width, lessThanOrEqualTo(bar.width + 1));
       handle.dispose();
     });
   });
