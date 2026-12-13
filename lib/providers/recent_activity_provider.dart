@@ -8,12 +8,16 @@ import '../l10n/app_localizations.dart';
 import '../l10n/app_localizations_en.dart';
 import '../l10n/app_localizations_sl.dart';
 import '../models/recent_activity.dart';
+import '../config/config.dart';
 import '../utils/reward_semantics.dart';
 import '../services/backend_api_service.dart';
 import '../services/push_notification_service.dart';
 import '../services/user_action_service.dart';
 import 'notification_provider.dart';
 import '../utils/creator_display_format.dart';
+
+bool isActivityAvailable(RecentActivity activity) =>
+    AppConfig.allowsDestination(AppDestination.resolve(activity));
 
 class RecentActivityProvider extends ChangeNotifier {
   RecentActivityProvider({
@@ -109,7 +113,7 @@ class RecentActivityProvider extends ChangeNotifier {
       final actions = await _actions.getRecentActions(limit: 30);
       final mapped = _mapActivities([...remote, ...local, ...actions]);
       final merged = _preserveLocalReadState(mapped);
-      _activities = merged.take(_maxItems).toList();
+      _activities = merged.where(isActivityAvailable).take(_maxItems).toList();
       _lastSync = DateTime.now();
       _error = null;
       _debugRefreshCount++;
@@ -211,7 +215,10 @@ class RecentActivityProvider extends ChangeNotifier {
         _string(raw['interactionType']) ??
         _string(raw['eventType']) ??
         'system';
-    final data = _extractData(raw['data']);
+    final data = <String, dynamic>{
+      ..._extractData(raw['payload']),
+      ..._extractData(raw['data']),
+    };
     final customMetadata = _extractData(raw['metadata']);
     final sender = _extractData(raw['sender']);
 
@@ -280,8 +287,33 @@ class RecentActivityProvider extends ChangeNotifier {
         (isLikelyInAppNotification ? false : true);
 
     final metadata = <String, dynamic>{
+      // Some server notices carry the typed IDs at the top level.
+      for (final key in const [
+        'postId',
+        'post_id',
+        'artworkId',
+        'artwork_id',
+        'eventId',
+        'event_id',
+        'markerId',
+        'marker_id',
+        'userId',
+        'user_id',
+        'conversationId',
+        'conversation_id',
+        'entityType',
+        'entityId',
+        'entity_type',
+        'entity_id',
+        'targetType',
+        'targetId',
+        'target_type',
+        'target_id',
+      ])
+        if (raw.containsKey(key)) key: raw[key],
       ...customMetadata,
       ...data,
+      'type': data['type'] ?? customMetadata['type'] ?? type,
       if (raw.containsKey('source')) 'source': raw['source'],
       if (sender.isNotEmpty) 'sender': sender,
       if (raw.containsKey('extra')) 'extra': raw['extra'],
@@ -428,7 +460,8 @@ class RecentActivityProvider extends ChangeNotifier {
       case ActivityCategory.reward:
         final amount =
             data['amount'] ?? data['rewards'] ?? data['rewardTokens'];
-        return hasExplicitKub8ActivityAmount(
+        return AppConfig.allowsDestination(AppDestination.wallet) &&
+                hasExplicitKub8ActivityAmount(
                   data,
                   isAchievement: false,
                   activityType: activityType,
@@ -462,11 +495,12 @@ class RecentActivityProvider extends ChangeNotifier {
         if (title == null || title.isEmpty) {
           return 'You unlocked a new achievement';
         }
-        if (!hasExplicitKub8ActivityAmount(
-          data,
-          isAchievement: true,
-          activityType: activityType,
-        )) {
+        if (!AppConfig.allowsDestination(AppDestination.wallet) ||
+            !hasExplicitKub8ActivityAmount(
+              data,
+              isAchievement: true,
+              activityType: activityType,
+            )) {
           return title;
         }
         final amount = data['rewardTokens'] ?? data['amount'];

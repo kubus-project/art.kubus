@@ -24,7 +24,10 @@ Only release and emergency hotfix pull requests target `master`.
 - Import `package:art_kubus/widgets/kubus_kit.dart` for the canonical component set; its dartdoc has the component decision table.
 - Never inline `Color(0x...)`, raw `Border.all`/`BorderSide` colors, `BackdropFilter`, raw progress indicators, or `GoogleFonts.*` in widgets — enforced by `packages/kubus_lints`. There are no grandfathered files: `tool/kubus_lint_ratchet.json` is at zero for every rule and CI (`scripts/kubus-lint-ratchet.mjs --check`) fails any increase.
 - Contextual colors are fine but must be defined centrally (`KubusColorRoles`, `KubusAccentGradients`, `design_tokens.dart`). Borders go through `KubusBorders.*`.
-- Tokens live in `lib/utils/design_tokens.dart`:
+- Family screens use `lib/utils/kubus_family_tokens.dart`, `KubusPage` and
+  `KubusIcon`. Reserve `KubusIslandMetrics.contentClearance(context)` for the
+  last item and `slot(context)` for tools. Use the same family blue for active
+  controls in all screens. Existing token names live in `lib/utils/design_tokens.dart`:
 	- `KubusColors` (brand palette + semantic colors)
 	- `KubusSpacing`, `KubusRadius`, `KubusTypography`, `KubusGradients`, `KubusGlassEffects`, `KubusLayout`, `KubusBorders`
 - Semantic role mapping lives in `lib/utils/kubus_color_roles.dart`:
@@ -40,7 +43,8 @@ Only release and emergency hotfix pull requests target `master`.
 - Theme source of truth: `lib/providers/themeprovider.dart`.
 	- Uses `KubusColors` + `KubusTypography` and injects `KubusColorRoles` via `ThemeExtension`.
 	- Accent colors are constrained in `ThemeProvider.availableAccentColors`.
-- UI must use `Theme.of(context).colorScheme.*` or `ThemeProvider.accentColor`.
+- Use `KubusFamilyColors.of(context)` and theme roles. Reserve the saved
+  personal accent for explicitly personal highlights.
 
 ## Feature flags & config
 - Feature flags live in `lib/config/config.dart` (`AppConfig.isFeatureEnabled(...)`).

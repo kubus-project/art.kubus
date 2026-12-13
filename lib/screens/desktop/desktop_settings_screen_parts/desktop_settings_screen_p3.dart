@@ -558,16 +558,18 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
               l10n.desktopSettingsFeatureArDiscoveryTitle,
               l10n.desktopSettingsFeatureArDiscoveryDescription),
           const SizedBox(height: KubusSpacing.md),
-          _buildFeatureItem(
-              Icons.account_balance_wallet,
-              l10n.desktopSettingsFeatureWeb3IntegrationTitle,
-              l10n.desktopSettingsFeatureWeb3IntegrationDescription),
-          const SizedBox(height: KubusSpacing.md),
-          _buildFeatureItem(
-              Icons.auto_awesome,
-              l10n.desktopSettingsFeatureNftMintingTitle,
-              l10n.desktopSettingsFeatureNftMintingDescription),
-          const SizedBox(height: KubusSpacing.md),
+          if (AppConfig.allowsDestination('web3')) ...[
+            _buildFeatureItem(
+                Icons.account_balance_wallet,
+                l10n.desktopSettingsFeatureWeb3IntegrationTitle,
+                l10n.desktopSettingsFeatureWeb3IntegrationDescription),
+            const SizedBox(height: KubusSpacing.md),
+            _buildFeatureItem(
+                Icons.auto_awesome,
+                l10n.desktopSettingsFeatureNftMintingTitle,
+                l10n.desktopSettingsFeatureNftMintingDescription),
+            const SizedBox(height: KubusSpacing.md),
+          ],
           _buildFeatureItem(
               Icons.groups,
               l10n.desktopSettingsFeatureCommunityTitle,

@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart' as foundation;
 
+import 'app_destination.dart';
+export 'app_destination.dart';
+
 /// Production-ready configuration for art.kubus app
 /// Manages feature flags, debug settings, and environment configuration
 class AppConfig {
@@ -86,7 +89,12 @@ class AppConfig {
   );
 
   /// Web3 and Marketplace features
-  static const bool enableWeb3 = true;
+  ///
+  /// Store builds pass `--dart-define=KUBUS_WEB3_ENABLED=false`.
+  static const bool enableWeb3 = bool.fromEnvironment(
+    'KUBUS_WEB3_ENABLED',
+    defaultValue: true,
+  );
   static const bool enableMarketplace = true;
   static const bool enableNFTMinting = true;
   static const bool enableEvents = true;
@@ -507,6 +515,11 @@ class AppConfig {
   // HELPER METHODS
   // ===========================================
 
+  static bool allowsDestination(Object address, {bool? web3}) {
+    final destination = AppDestination.resolve(address);
+    return !destination.requiresWeb3 || (web3 ?? isFeatureEnabled('web3'));
+  }
+
   /// Check if feature is enabled
   static bool isFeatureEnabled(String feature) {
     switch (feature) {
@@ -541,7 +554,8 @@ class AppConfig {
       case 'multiAuth':
         return enableMultiAuthEntry;
       case 'walletBackupOnboarding':
-        return enableWalletBackupOnboarding;
+        return enableWalletBackupOnboarding &&
+            allowsDestination(AppDestination.wallet);
       case 'encryptedWalletBackup':
         return enableEncryptedWalletBackup;
       case 'walletBackupPasskeyWeb':

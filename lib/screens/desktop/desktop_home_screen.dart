@@ -766,7 +766,9 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen>
                             color: Theme.of(context).colorScheme.onSurface,
                           ),
                           compact: false,
-                          footer: user != null && web3Provider.hasWalletIdentity
+                          footer: user != null &&
+                                  AppConfig.allowsDestination('wallet') &&
+                                  web3Provider.hasWalletIdentity
                               ? Wrap(
                                   spacing: KubusSpacing.sm,
                                   runSpacing: KubusSpacing.xxs,

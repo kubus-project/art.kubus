@@ -101,9 +101,8 @@ void main() {
           'shape', () {
         final provider = ThemeProvider();
         final theme = dark ? provider.darkTheme : provider.lightTheme;
-        final expected = RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(KubusRadius.control),
-        );
+        const expected =
+            RoundedRectangleBorder(borderRadius: BorderRadius.zero);
         final none = <WidgetState>{};
         final shapes = <String, OutlinedBorder?>{
           'text': theme.textButtonTheme.style?.shape?.resolve(none),

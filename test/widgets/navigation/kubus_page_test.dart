@@ -1,0 +1,295 @@
+import 'package:art_kubus/core/mobile_shell_registry.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
+import 'package:art_kubus/widgets/navigation/kubus_page.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/island_harness.dart';
+import '../../support/qa_font_loader.dart';
+
+const _last = Key('last_row');
+
+List<Widget> _rows(int count) => [
+      SliverList.builder(
+        itemCount: count,
+        itemBuilder: (context, index) => SizedBox(
+          key: index == count - 1 ? _last : Key('row_$index'),
+          height: 48,
+          child: const Placeholder(),
+        ),
+      ),
+    ];
+
+Widget _page({bool isTab = false, int rows = 40, Widget? top}) => Builder(
+      builder: (context) => KubusPage(
+        title: AppLocalizations.of(context)!.settingsTitle,
+        place: KubusPlace.home,
+        isTab: isTab,
+        slivers: [
+          if (top != null) SliverToBoxAdapter(child: top),
+          ..._rows(rows),
+        ],
+      ),
+    );
+
+Widget _inShell(Widget page, {double inset = 125}) => KubusIslandScope(
+      uprightInset: inset,
+      openPlaces: () {},
+      child: page,
+    );
+
+void main() {
+  setUpAll(QaFontLoader.ensureLoaded);
+
+  final title = find.byType(KubusSquareTitle);
+  final back = find.byKey(const Key('page_back'));
+  Finder first() => find.byKey(const Key('row_0'));
+
+  for (final locale in const [Locale('en'), Locale('sl')]) {
+    for (final width in const <double>[320, 360, 390, 430]) {
+      for (final isTab in const [true, false]) {
+        testWidgets(
+            'phone $width ${locale.languageCode} '
+            '${isTab ? 'falling' : 'rising'}: title, content, clearance',
+            (tester) async {
+          await pumpWithIsland(
+            tester,
+            _page(isTab: isTab),
+            size: Size(width, 844),
+            locale: locale,
+          );
+          expect(tester.takeException(), isNull);
+
+          final slant = tester.widget<KubusSquareTitle>(title).slant;
+          expect(slant, isTab ? KubusSlant.falling : KubusSlant.rising);
+          expect(back, isTab ? findsNothing : findsOneWidget);
+          final content = tester.getRect(first());
+          expect(content.left, 21);
+          expect(content.right, width - 21);
+          expect(content.top, closeTo(tester.getRect(title).bottom, 0.5));
+
+          // The last row can be scrolled clear of the island.
+          await tester.fling(
+            find.byType(CustomScrollView),
+            const Offset(0, -4000),
+            6000,
+          );
+          await tester.pumpAndSettle();
+          final last = tester.getRect(find.byKey(_last));
+          expect(844 - last.bottom, greaterThanOrEqualTo(89));
+          expect(844 - last.bottom, closeTo(21 + 56 + 34, 0.01));
+          if (!isTab) {
+            final island = tester.getRect(find.byType(KubusIsland));
+            expect(island.top - last.bottom, closeTo(34, 0.01));
+          }
+        });
+      }
+    }
+  }
+
+  testWidgets('the gesture bar and the notch are kept free', (tester) async {
+    await pumpWithIsland(
+      tester,
+      _page(),
+      insets: const EdgeInsets.only(top: 59, bottom: 34),
+    );
+    expect(tester.getRect(back).top, greaterThanOrEqualTo(59));
+    await tester.fling(
+      find.byType(CustomScrollView),
+      const Offset(0, -4000),
+      6000,
+    );
+    await tester.pumpAndSettle();
+    final island = tester.getRect(find.byType(KubusIsland));
+    expect(island.bottom, 844 - 42);
+    expect(island.top - tester.getRect(find.byKey(_last)).bottom, 34);
+  });
+
+  testWidgets('with the keyboard open the island goes and the field is seen',
+      (tester) async {
+    await pumpWithIsland(
+      tester,
+      _page(top: const TextField(key: Key('field'))),
+    );
+    await tester.tap(find.byKey(const Key('field')));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 336);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(KubusIsland), findsNothing);
+    expect(
+      tester.getRect(find.byKey(const Key('field'))).bottom,
+      lessThanOrEqualTo(844 - 336),
+    );
+    await tester.fling(
+      find.byType(CustomScrollView),
+      const Offset(0, -4000),
+      6000,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byKey(_last)).bottom, 844 - 336 - 21);
+  });
+
+  testWidgets('large text does not break the frame', (tester) async {
+    await pumpWithIsland(
+      tester,
+      _page(),
+      size: const Size(320, 700),
+      locale: const Locale('sl'),
+      textScale: 2,
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(back).left, greaterThanOrEqualTo(0));
+  });
+
+  testWidgets('Back leaves; a page may take it over', (tester) async {
+    await pumpWithIsland(
+      tester,
+      Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => _page()),
+            ),
+            child: const Text('go'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    expect(find.byType(KubusPage), findsOneWidget);
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(find.byType(KubusPage), findsNothing);
+  });
+
+  testWidgets('tablet: the title on the gutter, content one third across',
+      (tester) async {
+    await pumpWithIsland(tester, _page(), size: const Size(820, 1180));
+    final grid = KubusGrid.forWidth(820);
+    expect(tester.getRect(first()).left, closeTo(grid.x(2), 0.01));
+    expect(tester.getRect(first()).right, closeTo(820 - 40, 0.01));
+    expect(find.byType(KubusIsland), findsOneWidget);
+  });
+
+  for (final locale in const [Locale('en'), Locale('sl')]) {
+    for (final isTab in const [true, false]) {
+      testWidgets(
+          'desktop ${locale.languageCode} ${isTab ? 'falling' : 'rising'}: '
+          'title from column 2, content from column 5', (tester) async {
+        await pumpWithIsland(
+          tester,
+          _inShell(_page(isTab: isTab)),
+          size: const Size(1440, 900),
+          locale: locale,
+        );
+        expect(tester.takeException(), isNull);
+        final grid = KubusGrid.forWidth(1440);
+        final word = tester.getRect(title);
+        expect(word.left, closeTo(155.08, 0.1));
+        expect(word.top, 40);
+        expect(word.right, lessThanOrEqualTo(grid.readingX));
+        final content = tester.getRect(first());
+        expect(content.left, closeTo(500, 1));
+        expect(content.right, 1400);
+        expect(content.top, 40);
+        // The shell has the island and Back.
+        expect(find.byType(KubusIsland), findsNothing);
+        expect(back, findsNothing);
+      });
+    }
+  }
+
+  testWidgets('a page over the whole desktop window has its own Back square',
+      (tester) async {
+    await pumpWithIsland(tester, _page(), size: const Size(1440, 900));
+    expect(find.byType(KubusBackSquare), findsOneWidget);
+    expect(tester.getRect(back), const Rect.fromLTWH(40, 40, 56, 48));
+  });
+
+  testWidgets('a window too narrow for twelve columns starts after the island',
+      (tester) async {
+    await pumpWithIsland(
+      tester,
+      _inShell(_page(), inset: 96),
+      size: const Size(940, 800),
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(title).left, greaterThanOrEqualTo(96));
+    expect(tester.getRect(first()).left, greaterThan(96 + 200));
+    expect(tester.getRect(first()).right, 900);
+  });
+
+  group('a page over the tabs', () {
+    Future<MainTabProvider> open(WidgetTester tester, {Widget? page}) async {
+      final tabs = MainTabProvider()..setIndex(3);
+      await pumpWithIsland(
+        tester,
+        Builder(
+          builder: (context) {
+            MobileShellRegistry.instance.register(context);
+            return Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => page ?? _page()),
+                ),
+                child: const Text('go'),
+              ),
+            );
+          },
+        ),
+        tabs: tabs,
+      );
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      return tabs;
+    }
+
+    testWidgets('keeps its place on the island and the family handle',
+        (tester) async {
+      await open(tester);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('island_home')),
+          matching: find.text('Home'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('family_handle')), findsOneWidget);
+    });
+
+    for (final (key, index) in const [('home', 3), ('community', 2)]) {
+      testWidgets('its island goes back to $key', (tester) async {
+        final tabs = await open(tester);
+        await tester.tap(find.byKey(Key('island_$key')));
+        await tester.pumpAndSettle();
+        expect(find.byType(KubusPage), findsNothing);
+        expect(tabs.index, index);
+      });
+    }
+
+    testWidgets('that asks before it is left stays, and so does the tab',
+        (tester) async {
+      var asked = 0;
+      final tabs = await open(
+        tester,
+        page: PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (_, __) => asked++,
+          child: _page(),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('island_community')));
+      await tester.pumpAndSettle();
+      expect(asked, 1);
+      expect(find.byType(KubusPage), findsOneWidget);
+      expect(tabs.index, 3);
+    });
+  });
+}

@@ -149,11 +149,11 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
   Widget _buildArtTab() {
     final query = _communitySearchQuery.toLowerCase();
     return CommunityArtDiscoveryFeed(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         KubusSpacing.lg,
         KubusSpacing.lg,
         KubusSpacing.lg,
-        KubusSpacing.lg + KubusLayout.mainBottomNavBarHeight,
+        KubusIslandMetrics.contentClearance(context),
       ),
       postBuilder: (context, post) => _buildArtPostCard(post),
       onRefresh: () => _ensureArtFeedLoaded(force: true),

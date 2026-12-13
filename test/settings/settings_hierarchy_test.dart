@@ -1,7 +1,9 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/providers/email_preferences_provider.dart';
+import 'package:art_kubus/providers/glass_capabilities_provider.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/navigation_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
@@ -76,7 +78,8 @@ void main() {
           create: (_) =>
               WalletProvider(solanaWalletService: solana, deferInit: true),
         ),
-        ChangeNotifierProvider(create: (_) => PlatformProvider()),
+        ChangeNotifierProvider.value(value: PlatformProvider()),
+        ChangeNotifierProvider(create: (_) => GlassCapabilitiesProvider()),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
         ChangeNotifierProvider(create: (_) => NavigationProvider()),
         ChangeNotifierProvider(create: (_) => LocaleProvider()),
@@ -135,11 +138,15 @@ void main() {
     }
 
     // Essential mail: on, locked, and explained.
-    expect(find.text(l10n.settingsEmailGroupEssentialNote), findsOneWidget);
+    expect(
+        find.text(AppConfig.enableWeb3
+            ? l10n.settingsEmailGroupEssentialNote
+            : l10n.settingsStoreEssentialNote),
+        findsOneWidget);
     final essentialRows = find.byWidgetPredicate(
       (w) => w is SharedSettingsToggleRow && w.mandatory,
     );
-    expect(essentialRows, findsNWidgets(3));
+    expect(essentialRows, findsNWidgets(AppConfig.enableWeb3 ? 3 : 2));
     for (final row in essentialRows.evaluate()) {
       final toggle = tester.widget<Switch>(
         find.descendant(

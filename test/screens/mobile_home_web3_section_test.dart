@@ -1,6 +1,7 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_persona.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -133,6 +134,12 @@ void main() {
         find.byKey(const ValueKey<String>('home_web3_marketplace'));
 
     expect(artistFinder, findsOneWidget);
+    if (!AppConfig.enableWeb3) {
+      expect(institutionFinder, findsOneWidget);
+      expect(daoFinder, findsNothing);
+      expect(marketplaceFinder, findsNothing);
+      return;
+    }
     expect(daoFinder, findsOneWidget);
     expect(institutionFinder, findsOneWidget);
     expect(marketplaceFinder, findsOneWidget);
@@ -179,10 +186,11 @@ void main() {
       find.byKey(const ValueKey<String>('home_web3_institution')),
       findsNothing,
     );
-    expect(find.byKey(const ValueKey<String>('home_web3_dao')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('home_web3_dao')),
+        AppConfig.enableWeb3 ? findsOneWidget : findsNothing);
     expect(
       find.byKey(const ValueKey<String>('home_web3_marketplace')),
-      findsOneWidget,
+      AppConfig.enableWeb3 ? findsOneWidget : findsNothing,
     );
   });
 }

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/cache_provider.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
@@ -83,7 +84,8 @@ void main() {
 
     expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.text('Continue with email'), findsOneWidget);
-    expect(find.text('Use wallet'), findsOneWidget);
+    expect(find.text('Use wallet'),
+        AppConfig.enableWeb3 ? findsOneWidget : findsNothing);
     expect(find.text('Show other options'), findsNothing);
   });
 
@@ -191,6 +193,11 @@ void main() {
     await tester.pumpWidget(
       _buildApp(child: const SignInScreen(embedded: true)),
     );
+    if (!AppConfig.enableWeb3) {
+      expect(find.text('Use wallet'), findsNothing);
+      expect(find.byType(ConnectWallet), findsNothing);
+      return;
+    }
     await tester.tap(find.text('Use wallet'));
     await tester.pump();
 
@@ -225,7 +232,8 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Continue with Google'), findsOneWidget);
       expect(find.text('Continue with email'), findsOneWidget);
-      expect(find.text('Use wallet'), findsOneWidget);
+      expect(find.text('Use wallet'),
+          AppConfig.enableWeb3 ? findsOneWidget : findsNothing);
     }
   });
 

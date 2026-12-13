@@ -30,7 +30,14 @@ void main() {
         final previousOnError = FlutterError.onError;
         final errors = await pumpProductSurface(
           tester,
-          child: const CommunityScreen(),
+          child: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                viewPadding: const EdgeInsets.only(bottom: 34),
+              ),
+              child: const CommunityScreen(),
+            ),
+          ),
           size: const Size(320, 844),
           locale: entry.locale,
           textScale: entry.textScale,
@@ -58,6 +65,10 @@ void main() {
         }
 
         final context = tester.element(find.byType(CommunityScreen));
+        // 34 gesture inset, 8 gap, 56 island, then 13 clear of its top.
+        final compose = find.byType(FloatingActionButton);
+        expect(tester.getBottomLeft(compose).dy,
+            lessThanOrEqualTo(844 - 34 - 8 - 56 - 13));
         final l10n = AppLocalizations.of(context)!;
         for (final label in <String>[
           l10n.communityFollowingTab,
