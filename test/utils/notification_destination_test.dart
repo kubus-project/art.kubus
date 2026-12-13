@@ -19,6 +19,7 @@ import 'package:art_kubus/core/app_initializer.dart';
 import 'package:art_kubus/main.dart' show ArtKubus;
 import 'package:art_kubus/models/recent_activity.dart';
 import 'package:art_kubus/screens/node/kubus_node_screen.dart';
+import 'package:art_kubus/screens/settings/availability_node_operator_screen.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_connect_wallet_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
@@ -191,6 +192,15 @@ void main() {
             ['/en/collectibles', '/sl/zbirateljski-predmeti', '/mint']
           ),
           (
+            AppDestination.ordinary,
+            null,
+            AvailabilityNodeOperatorScreen,
+            [
+              '/settings/availability-node/advanced',
+              'app://settings/availability-node/advanced',
+            ]
+          ),
+          (
             AppDestination.node,
             null,
             KubusNodeScreen,
@@ -200,6 +210,7 @@ void main() {
               '/settings/availability-node',
               'app://settings/availability-node',
               '/kubus-node',
+              'availability-node',
               '/availability-node',
               '/node'
             ]
@@ -416,6 +427,10 @@ void main() {
           for (final url in urls) {
             final result = AppDestination.resolve(url);
             expect((result.kind, result.id), (kind, id), reason: url);
+            if (screen == AvailabilityNodeOperatorScreen) {
+              expect(result.uri.path, '/settings/availability-node/advanced',
+                  reason: url);
+            }
             final route = ArtKubus.buildRoute(RouteSettings(name: url))
                 as MaterialPageRoute;
             final page = route.builder(context);

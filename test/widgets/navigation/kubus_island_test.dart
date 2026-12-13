@@ -775,6 +775,21 @@ void main() {
     });
   });
 
+  testWidgets('island barrier uses family ground and ink at the board alphas',
+      (tester) async {
+    for (final brightness in Brightness.values) {
+      await pumpWithIsland(tester, phone(), brightness: brightness);
+      final context = tester.element(cell(KubusPlace.map));
+      final colors = KubusFamilyColors.of(context);
+      expect(
+        kubusIslandBarrier(context),
+        brightness == Brightness.dark
+            ? colors.ground.withAlpha(166)
+            : colors.ink.withAlpha(89),
+      );
+    }
+  });
+
   testWidgets('the island is ink in both themes, on the solid offset block',
       (tester) async {
     for (final brightness in Brightness.values) {

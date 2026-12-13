@@ -68,10 +68,12 @@ Future<KubusPlace?> showKubusIslandPanel(
 
 /// What the page under the open island or the family header looks through: the
 /// dark boards darken it more than the light ones.
-Color kubusIslandBarrier(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xA6000000)
-        : const Color(0x5911181B);
+Color kubusIslandBarrier(BuildContext context) {
+  final colors = KubusFamilyColors.of(context);
+  return Theme.of(context).brightness == Brightness.dark
+      ? colors.ground.withAlpha(166)
+      : colors.ink.withAlpha(89);
+}
 
 /// Opens a member's website. The app itself is where the person already is.
 Future<void> openKubusFamilyMember(KubusFamilyMember member) async {
