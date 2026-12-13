@@ -4,6 +4,7 @@ import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/community_subject.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -185,6 +186,22 @@ class _GatedLikeMutationApi extends _FakeBackendApiService {
   }
 }
 
+class _Wallet extends WalletProvider {
+  _Wallet(String? address)
+      : _address = address,
+        super(deferInit: true);
+
+  String? _address;
+
+  @override
+  String? get currentWalletAddress => _address;
+
+  void switchTo(String? address) {
+    _address = address;
+    notifyListeners();
+  }
+}
+
 void main() {
   tearDown(AccountIdentity.resetForTesting);
 
@@ -219,6 +236,90 @@ void main() {
     AccountIdentity.setAccountKey('account-A');
 
     expect(provider.cachedPostState(post.id), isNotNull);
+  });
+
+  test('switching linked wallets clears the previous viewer flags', () {
+    AccountIdentity.setAccountKey('account-A');
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet('wallet-A');
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    final post = _post(id: 'wallet-switch');
+    provider.hydratePostsFromServer([post]);
+    final session = provider.session;
+
+    wallet.switchTo('wallet-B');
+
+    expect(provider.cachedPostState(post.id), isNull);
+    expect(provider.session, session + 1);
+  });
+
+  test('unlinking the active wallet clears the previous viewer flags', () {
+    AccountIdentity.setAccountKey('account-A');
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet('wallet-B');
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    final post = _post(id: 'wallet-unlink');
+    provider.hydratePostsFromServer([post]);
+    final session = provider.session;
+
+    wallet.switchTo(null);
+
+    expect(provider.cachedPostState(post.id), isNull);
+    expect(provider.session, session + 1);
+  });
+
+  test('notifying the same linked wallet does not reset viewer state', () {
+    AccountIdentity.setAccountKey('account-A');
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet('wallet-A');
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    final post = _post(id: 'wallet-same');
+    provider.hydratePostsFromServer([post]);
+    final session = provider.session;
+
+    wallet.switchTo(' wallet-A ');
+
+    expect(provider.cachedPostState(post.id), isNotNull);
+    expect(provider.session, session);
+  });
+
+  test('linking the first wallet clears walletless viewer flags', () {
+    AccountIdentity.setAccountKey('account-A');
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet(null);
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    final post = _post(id: 'first-wallet-link');
+    provider.hydratePostsFromServer([post]);
+    final session = provider.session;
+
+    wallet.switchTo('wallet-A');
+
+    expect(provider.cachedPostState(post.id), isNull);
+    expect(provider.session, session + 1);
+  });
+
+  test('wallet changes for a guest do not reset public interaction state', () {
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet('wallet-A');
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    final post = _post(id: 'guest-wallet-change');
+    provider.hydratePostsFromServer([post]);
+    final session = provider.session;
+
+    wallet.switchTo('wallet-B');
+
+    expect(provider.cachedPostState(post.id), isNotNull);
+    expect(provider.session, session);
   });
 
   test('a same-account identity notification keeps interaction state', () {
