@@ -20378,16 +20378,16 @@ class AppLocalizationsSl extends AppLocalizations {
   String get familySentinelLine => 'družina v številkah';
 
   @override
-  String get mapSearchFieldHint => 'Išči dela in umetnike';
+  String get mapSearchFieldHint => 'Išči umetnine in umetnike';
 
   @override
-  String get mapSearchFieldLabel => 'Išči dela, umetnike, kraje in dogodke';
+  String get mapSearchFieldLabel => 'Išči umetnine, umetnike, kraje in dogodke';
 
   @override
   String get mapCredits => 'Viri zemljevida';
 
   @override
-  String get mapViewPlace => 'Ogled lokacije';
+  String get mapViewPlace => 'Poglej kraj';
 
   @override
   String mapCardNearbyCount(int count) {
@@ -20406,7 +20406,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mapSearchPeople => 'Ljudje';
 
   @override
-  String get mapSearchArtworks => 'Dela';
+  String get mapSearchArtworks => 'Umetnine';
 
   @override
   String mapSearchResultSummary(int count) {
@@ -20418,20 +20418,18 @@ class AppLocalizationsSl extends AppLocalizations {
       two: '$count rezultata',
       one: '$count rezultat',
     );
-    return '$_temp0 · Za iskanje vnesi vsaj 2 znaka';
+    return '$_temp0 · Vnesi vsaj 2 znaka';
   }
 
   @override
-  String get mapSearchLoadFailed =>
-      'Rezultatov iskanja ni bilo mogoče naložiti.';
+  String get mapSearchLoadFailed => 'Iskanje ni uspelo.';
 
   @override
-  String get mapFilterLoadFailed =>
-      'Krajev za izbrane filtre ni bilo mogoče naložiti.';
+  String get mapFilterLoadFailed => 'Za te filtre ne moremo prikazati krajev.';
 
   @override
   String mapFilterOnMapCount(int count) {
-    return 'Na zemljevidu: $count';
+    return '$count na zemljevidu';
   }
 
   @override
@@ -20451,7 +20449,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mapFilterWhere => 'Kje';
 
   @override
-  String get mapFilterAreaChoice => 'Na zemljevidu';
+  String get mapFilterAreaChoice => 'Vidno območje';
 
   @override
   String get mapFilterFoundByYou => 'Tvoja odkritja';
@@ -20479,10 +20477,10 @@ class AppLocalizationsSl extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Skritih vrst: $count',
-      few: 'Skrite vrste: $count',
-      two: 'Skriti vrsti: $count',
-      one: 'Skrita vrsta: $count',
+      other: '$count skritih vrst',
+      few: '$count skrite vrste',
+      two: '$count skriti vrsti',
+      one: '$count skrita vrsta',
     );
     return '$_temp0';
   }
@@ -20494,13 +20492,13 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mapFilterDrop => 'Izdaja';
 
   @override
-  String get mapFilterArExperience => 'Izkušnja AR';
+  String get mapFilterArExperience => 'Izkušnja v AR';
 
   @override
-  String get mapNearTitle => 'Blizu';
+  String get mapNearTitle => 'V bližini';
 
   @override
-  String get mapNearArea => 'Območje';
+  String get mapNearArea => 'Vidno območje';
 
   @override
   String mapNearAreaCount(int count) {
@@ -20509,12 +20507,12 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String mapNearRadiusCount(int count, String distance) {
-    return '$count v krogu $distance';
+    return '$count v polmeru $distance';
   }
 
   @override
   String mapNearProgress(String summary, int percent) {
-    return '$summary · odkritih $percent %';
+    return '$summary · odkritja: $percent %';
   }
 
   @override
@@ -20524,7 +20522,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mapViewModeTilted => '3D';
 
   @override
-  String get mapRouteFrom => 'Od tvoje lokacije do';
+  String get mapRouteFrom => 'Od tu do cilja';
 
   @override
   String get mapRouteWalk => 'Peš';
@@ -20540,7 +20538,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String mapRouteArrival(String distance, String time) {
-    return '$distance · prihod $time';
+    return '$distance · prihod ob $time';
   }
 
   @override

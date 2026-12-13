@@ -202,7 +202,7 @@ void main() {
 
     expect(find.text('Znotraj 5 km od vas, potrebna lokacija'), findsOneWidget);
     expect(find.text('Iskanje: mural'), findsOneWidget);
-    expect(find.text('Skrita vrsta: 1'), findsOneWidget);
+    expect(find.text('1 skrita vrsta'), findsOneWidget);
     expect(find.text('Ponastavi vse'), findsOneWidget);
   });
 

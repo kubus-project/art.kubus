@@ -107,12 +107,23 @@ class _MapSearchRowState extends State<MapSearchRow> {
                       link: link,
                       child: LayoutBuilder(builder: (context, box) {
                         controller.reportFieldWidth(link, box.maxWidth);
+                        final scaler = MediaQuery.textScalerOf(context);
+                        final tight = box.maxWidth < scaler.scale(202);
+                        // Allow for the leading inset, search icon and gap.
+                        // Measure only when layout changes, outside the query listener.
+                        bool fits(TextStyle style) =>
+                            TextPainter.computeWidth(
+                                text: TextSpan(
+                                    text: l.mapSearchFieldHint, style: style),
+                                textDirection: Directionality.of(context),
+                                textScaler: scaler) <=
+                            box.maxWidth - 41;
+                        final smaller = !tight && !fits(type.body);
+                        final compact = tight || (smaller && !fits(type.small));
                         return ListenableBuilder(
                             listenable: controller,
                             builder: (context, _) {
                               final clear = controller.state.query.isNotEmpty;
-                              final tight = box.maxWidth <
-                                  MediaQuery.textScalerOf(context).scale(202);
                               return SizedBox(
                                   height: MapSearchRow.height(context),
                                   child: Row(children: [
@@ -137,18 +148,20 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                                     TextInputAction.search,
                                                 onChanged: (v) => controller
                                                     .onQueryChanged(context, v),
-                                                onSubmitted: widget.onSubmitted ??
-                                                    (_) => controller
-                                                        .onSubmitted(),
+                                                onSubmitted:
+                                                    widget.onSubmitted ??
+                                                        (_) => controller
+                                                            .onSubmitted(),
                                                 decoration: InputDecoration.collapsed(
-                                                    hintText: tight
+                                                    hintText: compact
                                                         ? l.commonSearch
                                                         : l.mapSearchFieldHint,
-                                                    hintStyle: type.body
+                                                    hintStyle: (smaller && !compact
+                                                            ? type.small
+                                                            : type.body)
                                                         .copyWith(
                                                             height: 1.2,
-                                                            color: colors
-                                                                .secondary))))),
+                                                            color: colors.secondary))))),
                                     if (clear)
                                       MapSquare(
                                           l.mapClearSearchTooltip,

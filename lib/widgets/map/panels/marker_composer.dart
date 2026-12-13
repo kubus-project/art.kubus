@@ -89,7 +89,7 @@ class MarkerComposer extends StatelessWidget {
   final Widget link, placement;
   final String coordinates, submitLabel;
   final List<MarkerFlag> flags;
-  final VoidCallback submit;
+  final VoidCallback? submit;
   final VoidCallback? close, onDelete;
   final Widget? cover, extra, manual;
   final bool showHeader, pinnedHere, draggable;
@@ -247,7 +247,7 @@ class MarkerComposer extends StatelessWidget {
             label: submitLabel,
             onPressed: submit,
             child: Container(
-                color: c.ink,
+                color: submit == null ? c.secondary : c.ink,
                 alignment: Alignment.center,
                 constraints: const BoxConstraints(minHeight: 55),
                 child: Text(submitLabel,

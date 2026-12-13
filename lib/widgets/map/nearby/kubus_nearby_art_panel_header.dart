@@ -112,7 +112,12 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                       ]))),
         ]);
     final word = KubusSquareTitle(
-        title: l10n.mapNearTitle, square: mobile ? 8 : 10, contentGap: 0);
+        title: l10n.mapNearTitle,
+        // The desktop header has 205 px between the title and tool origins.
+        // Let the square font step down for longer translated headings.
+        maxWidth: mobile ? null : 218,
+        square: mobile ? 8 : 10,
+        contentGap: 0);
     final title = KeyedSubtree(
         key: titleKey,
         child: onExpand == null

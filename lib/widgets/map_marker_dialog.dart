@@ -143,7 +143,13 @@ class MapMarkerDialog extends StatelessWidget {
               initialSubjectType: initialSubjectType,
               allowedSubjectTypes: allowedSubjectTypes,
               blockedArtworkIds: blockedArtworkIds,
-              onSubmit: (result) => Navigator.of(context).pop(result),
+              onSubmit: (result) async {
+                // The caller persists the draft after pop. Keep the form
+                // disabled until the sheet has left the navigator.
+                final route = ModalRoute.of(context);
+                Navigator.of(context).pop(result);
+                await route?.completed;
+              },
               onCancel: () => Navigator.of(context).maybePop(),
             )));
   }

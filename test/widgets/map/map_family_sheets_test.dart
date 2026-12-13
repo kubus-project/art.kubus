@@ -1,5 +1,6 @@
 import 'package:art_kubus/features/map/filters/map_filter_state.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/map/map_desktop_chrome.dart';
 import 'package:art_kubus/widgets/map/map_result_rows.dart';
 import 'package:art_kubus/widgets/map/filters/kubus_map_filter_content.dart';
@@ -21,6 +22,41 @@ void main() {
     expect(frame.fitsSelection(1440), isTrue);
     expect(MapDesktopFrame(920, 135).fitsSelection(920), isFalse);
     expect(MapDesktopFrame(920, 135).left, 135);
+  });
+  testWidgets('desktop 075 keeps the nearby title clear of the radius',
+      (tester) async {
+    for (final locale in ['sl', 'en']) {
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(locale),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+            body: SizedBox(
+                width: 324,
+                child: KubusNearbyArtPanelHeader(
+                  layout: KubusNearbyArtPanelLayout.desktopSidePanel,
+                  titleKey: null,
+                  measurementKey: null,
+                  artworkCount: 8,
+                  discoveryProgress: .42,
+                  viewportScope: false,
+                  radiusKm: 1,
+                  useGrid: false,
+                  sort: KubusNearbyArtSort.nearest,
+                  accentColor: ThemeData.light().colorScheme.primary,
+                  onClose: () {},
+                  onRadiusTap: () {},
+                  onExpand: () {},
+                  onToggleGrid: () {},
+                  onSortChanged: (_) {},
+                ))),
+      ));
+      await tester.pumpAndSettle();
+      final title = tester.getRect(find.byType(KubusSquareTitle));
+      final button =
+          tester.getRect(find.byKey(const ValueKey('nearby.radius')));
+      expect(title.bottom, lessThanOrEqualTo(button.top), reason: locale);
+    }
   });
   testWidgets(
       'desktop 120 keeps the result summary on one line in both locales',

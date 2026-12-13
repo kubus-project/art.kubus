@@ -34,7 +34,7 @@ class KubusMarkerFormContent extends StatefulWidget {
   final MarkerSubjectType initialSubjectType;
   final Set<MarkerSubjectType>? allowedSubjectTypes;
   final Set<String> blockedArtworkIds;
-  final ValueChanged<MapMarkerFormResult> onSubmit;
+  final Future<void> Function(MapMarkerFormResult) onSubmit;
   final VoidCallback onCancel;
 
   /// When true, the header row (title, refresh, close) is rendered by this
@@ -77,6 +77,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
   bool _isCommunity = false;
   bool _active = true;
   bool _nearby = true;
+  bool _submitting = false;
   final _radius = TextEditingController(text: '50');
   Uint8List? _coverImageBytes;
   String? _coverImageFileName;
@@ -482,7 +483,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
             collaborate: (v) => setState(() => _isCommunity = v),
             requireNearby: (v) => setState(() => _nearby = v)),
         submitLabel: l.mapMarkerAdd,
-        submit: _submit);
+        submit: _submitting ? null : _submit);
   }
 
   /// Display name of the signed-in profile, or null for a guest or a profile
@@ -503,7 +504,8 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_submitting) return;
     final l10n = AppLocalizations.of(context)!;
     if (!_formKey.currentState!.validate()) return;
     if (_isStreetArtSelection() && _coverImageBytes == null) {
@@ -537,37 +539,42 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
     final authoredBySelf =
         _authoredBySelf && selfName != null && _isStreetArtSelection();
 
-    widget.onSubmit(
-      MapMarkerFormResult(
-        title: _titleController.text.trim(),
-        description: _descriptionController.text.trim(),
-        category: _categoryController.text.trim(),
-        markerType: _selectedMarkerType,
-        subjectType: _selectedSubjectType,
-        subject: _selectedSubject,
-        linkedArtwork: _selectedArAsset,
-        isPublic: _isPublic,
-        isCommunity: _isCommunity,
-        isActive: _active,
-        requiresProximity: _nearby,
-        activationRadius: double.tryParse(_radius.text.trim()) ?? 50,
-        positionOverride: manualPosition,
-        coverImageBytes: _coverImageBytes,
-        coverImageFileName: _coverImageFileName,
-        coverImageFileType: _coverImageFileType,
-        artistName: authoredBySelf
-            ? selfName
-            : _artistNameController.text.trim().isNotEmpty
-                ? _artistNameController.text.trim()
-                : null,
-        authoredBySelf: authoredBySelf,
-        imageAuthor: _imageAuthorController.text.trim().isNotEmpty
-            ? _imageAuthorController.text.trim()
-            : null,
-        imageLicense: _imageLicenseController.text.trim().isNotEmpty
-            ? _imageLicenseController.text.trim()
-            : null,
-      ),
-    );
+    setState(() => _submitting = true);
+    try {
+      await widget.onSubmit(
+        MapMarkerFormResult(
+          title: _titleController.text.trim(),
+          description: _descriptionController.text.trim(),
+          category: _categoryController.text.trim(),
+          markerType: _selectedMarkerType,
+          subjectType: _selectedSubjectType,
+          subject: _selectedSubject,
+          linkedArtwork: _selectedArAsset,
+          isPublic: _isPublic,
+          isCommunity: _isCommunity,
+          isActive: _active,
+          requiresProximity: _nearby,
+          activationRadius: double.tryParse(_radius.text.trim()) ?? 50,
+          positionOverride: manualPosition,
+          coverImageBytes: _coverImageBytes,
+          coverImageFileName: _coverImageFileName,
+          coverImageFileType: _coverImageFileType,
+          artistName: authoredBySelf
+              ? selfName
+              : _artistNameController.text.trim().isNotEmpty
+                  ? _artistNameController.text.trim()
+                  : null,
+          authoredBySelf: authoredBySelf,
+          imageAuthor: _imageAuthorController.text.trim().isNotEmpty
+              ? _imageAuthorController.text.trim()
+              : null,
+          imageLicense: _imageLicenseController.text.trim().isNotEmpty
+              ? _imageLicenseController.text.trim()
+              : null,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 }
