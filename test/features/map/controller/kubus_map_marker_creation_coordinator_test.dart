@@ -54,6 +54,9 @@ void main() {
       markerType: ArtMarkerType.streetArt,
       subjectType: MarkerSubjectType.streetArt,
       isPublic: true,
+      isActive: false,
+      requiresProximity: false,
+      activationRadius: 30,
       isCommunity: false,
       coverImageBytes: Uint8List.fromList(const <int>[1, 2, 3]),
       coverImageFileName: 'cover.jpg',
@@ -138,8 +141,14 @@ void main() {
           required double scale,
           required String? modelCID,
           required String? modelURL,
+          required bool isActive,
+          required bool requiresProximity,
+          required double activationRadius,
         }) async {
           expect(location, snappedPosition);
+          expect(activationRadius, 30);
+          expect(isActive, isFalse);
+          expect(requiresProximity, isFalse);
           expect(artworkId, createdArtwork.id);
           persistedMetadata = metadata;
           return persistedMarker;
@@ -200,6 +209,9 @@ void main() {
           required double scale,
           required String? modelCID,
           required String? modelURL,
+          required bool isActive,
+          required bool requiresProximity,
+          required double activationRadius,
         }) async {
           return null;
         },
@@ -242,6 +254,9 @@ void main() {
           required double scale,
           required String? modelCID,
           required String? modelURL,
+          required bool isActive,
+          required bool requiresProximity,
+          required double activationRadius,
         }) async {
           persistenceCalls++;
           return marker();
@@ -290,6 +305,9 @@ void main() {
         required double scale,
         required String? modelCID,
         required String? modelURL,
+        required bool isActive,
+        required bool requiresProximity,
+        required double activationRadius,
       }) async =>
           marker(),
     );

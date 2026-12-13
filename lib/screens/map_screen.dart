@@ -126,6 +126,7 @@ import '../widgets/map_overlay_blocker.dart';
 import '../widgets/map/navigation/kubus_walking_navigation_panel.dart';
 import '../widgets/map/navigation/kubus_walking_navigation_binding.dart';
 import '../widgets/map/map_family_chrome.dart';
+import '../widgets/map/map_world_chrome.dart';
 import '../widgets/navigation/kubus_island.dart';
 import '../utils/media_url_resolver.dart';
 import '../utils/kubus_family_tokens.dart';
@@ -2751,6 +2752,9 @@ class _MapScreenState extends State<MapScreen>
       if (PublicFallbackService().isIpfsFallbackMode) return;
       switch (overviewOutcome) {
         case KubusMapOverviewRefresh.applied:
+          if (isMapWorld(_lastZoom)) {
+            _safeSetState(() {});
+          }
           if (_filterRequestFailed) {
             _safeSetState(() => _filterRequestFailed = false);
           }
@@ -3674,7 +3678,8 @@ class _MapScreenState extends State<MapScreen>
         onRefreshSubjects: ({bool force = false}) =>
             _refreshMarkerSubjectData(force: force),
         initialPosition: targetPosition,
-        allowManualPosition: false,
+        allowManualPosition: true,
+        mapCenter: position,
         initialSubjectType: initialSubjectType,
         allowedSubjectTypes: allowedSubjectTypes,
         blockedArtworkIds: _artMarkers
@@ -4501,7 +4506,52 @@ class _MapScreenState extends State<MapScreen>
                           },
                         ),
                       ),
-                    if (ui.contextSurface == MapContextSurface.none ||
+                    if (!_isWalkingFocusedMode &&
+                        isMapWorld(_lastZoom) &&
+                        ui.contextSurface == MapContextSurface.none)
+                      Positioned(
+                          left: 21,
+                          right: 15,
+                          bottom: KubusIslandMetrics.slot(context),
+                          child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                  maxHeight: math.max(
+                                      48,
+                                      constraints.maxHeight -
+                                          KubusIslandMetrics.slot(context) -
+                                          media.padding.top -
+                                          150)),
+                              child: MapWorldPanel(
+                                  focus: mapWorldShortcut(
+                                      _kubusMapController, markerOverview),
+                                  showNote: _kubusMapController.reduceMotion,
+                                  tools: MapWorldTools(
+                                      controller: _kubusMapController,
+                                      locate: () =>
+                                          unawaited(_handleCenterOnMeTap()),
+                                      create: () => unawaited(
+                                          _handleCurrentLocationTap()),
+                                      filters: () => _openTemporarySurface(
+                                          MapContextSurface.filters),
+                                      more: () => showWorldActions(context,
+                                          tilted: _isometricViewEnabled,
+                                          toggle: AppConfig.isFeatureEnabled(
+                                                  'mapIsometricView')
+                                              ? () => _setIsometricViewEnabled(
+                                                  !_isometricViewEnabled)
+                                              : null)),
+                                  nearby: () {
+                                    _openTemporarySurface(
+                                        MapContextSurface.nearby,
+                                        collapseNearby: false);
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback((_) {
+                                      if (mounted) {
+                                        unawaited(_moveNearbySheet(.542));
+                                      }
+                                    });
+                                  })))
+                    else if (ui.contextSurface == MapContextSurface.none ||
                         ui.contextSurface == MapContextSurface.nearby ||
                         ui.contextSurface == MapContextSurface.markerPreview)
                       _buildPrimaryControls(
@@ -4514,7 +4564,8 @@ class _MapScreenState extends State<MapScreen>
                     // suppressed so only the map, the route, the instruction
                     // panel, and the exit affordance remain.
                     if (!_isWalkingFocusedMode &&
-                        (ui.contextSurface == MapContextSurface.none ||
+                        ((ui.contextSurface == MapContextSurface.none &&
+                                !isMapWorld(_lastZoom)) ||
                             ui.contextSurface == MapContextSurface.nearby ||
                             ui.contextSurface ==
                                 MapContextSurface.markerPreview))
@@ -4532,7 +4583,8 @@ class _MapScreenState extends State<MapScreen>
                     // (which is one control height tall), so it never covers map
                     // chrome or credit.
                     if (!_isWalkingFocusedMode &&
-                        ui.contextSurface == MapContextSurface.none)
+                        ui.contextSurface == MapContextSurface.none &&
+                        !isMapWorld(_lastZoom))
                       Positioned(
                         left: 0,
                         // Stops short of the control rail (its inset, its 48px
@@ -4743,6 +4795,7 @@ class _MapScreenState extends State<MapScreen>
     }
   }
 
+  bool _wasWorld = false;
   void _handleCameraIdle() {
     if (!mounted) return;
     // The settled viewport's programme is read whether or not the nearby panel
@@ -4758,6 +4811,9 @@ class _MapScreenState extends State<MapScreen>
     // actually settled at, so take it from the controller, which tracks every
     // frame, before anything below decides what to draw.
     final settled = _kubusMapController.camera.zoom;
+    if (isMapWorld(settled) || _wasWorld) {
+      _safeSetState(() => _wasWorld = isMapWorld(settled));
+    }
     if (_kubusMapController.hasCameraFrame &&
         settled.isFinite &&
         (settled - _lastZoom).abs() > 0.001) {
@@ -5807,7 +5863,8 @@ class _MapScreenState extends State<MapScreen>
         (mapContextAllowsDiscoveryChrome(activeSurface) ||
             activeSurface == MapContextSurface.markerPreview);
 
-    final top = MediaQuery.paddingOf(context).top + 24;
+    final top =
+        MediaQuery.paddingOf(context).top + (isMapWorld(_lastZoom) ? 21 : 24);
     final sheetTop = top + MapSearchRow.height(context) + 24;
     final filters = activeSurface == MapContextSurface.filters;
     final results = activeSurface == MapContextSurface.searchResults;
@@ -5853,9 +5910,9 @@ class _MapScreenState extends State<MapScreen>
                       }))
         else if (activeSurface == MapContextSurface.none || showDiscovery)
           Positioned(
-              top: sheetTop,
+              top: isMapWorld(_lastZoom) ? sheetTop - 21 : sheetTop,
               left: 21,
-              right: 82,
+              right: isMapWorld(_lastZoom) ? 21 : 82,
               child: ConstrainedBox(
                   key: _searchExtraContentKey,
                   constraints: BoxConstraints(
@@ -5870,6 +5927,7 @@ class _MapScreenState extends State<MapScreen>
                               if (_notice case final notice?)
                                 _buildNotice(notice),
                               KubusMapConstraintStripBinding(
+                                  world: isMapWorld(_lastZoom),
                                   searchController: _mapSearchController,
                                   filters: _filterState,
                                   hasLocation: _currentPosition != null,
@@ -6213,6 +6271,7 @@ class _MapScreenState extends State<MapScreen>
     return MapSearchRow(
         controller: _mapSearchController,
         focus: _mapSearchFocusNode,
+        desktop: isMapWorld(_lastZoom),
         filters: _filterState.activeFilterCount,
         filterKey: _tutorialFilterButtonKey,
         open: active,

@@ -6,8 +6,7 @@ import '../../../models/art_marker.dart';
 
 /// Marker level of detail. One identity, three costs:
 ///
-/// * [far]  cheap GPU dots (data colour, cluster size); no marker artwork is
-///   rendered or registered.
+/// * [far]  GPU dots for individual records and count stacks for groups.
 /// * [mid]  the canonical kubus marker (category shape, signal ring, promotion).
 /// * [close] the canonical kubus marker with the artwork cover inside its
 ///   geometry, for every eligible individual marker in view.
@@ -45,7 +44,7 @@ abstract final class KubusMarkerLod {
     return KubusMarkerLodTier.close;
   }
 
-  /// Whether marker artwork (icon images) must exist for non-selected markers.
+  /// Whether individual, non-selected marker images are needed.
   ///
   /// True from the start of the blend band, so the canonical markers are
   /// registered before the opacity ramp reveals them.
@@ -269,8 +268,9 @@ abstract final class KubusMarkerLod {
     String? selectedId,
   }) {
     final Object revealed = entryOpacity;
+    final stack = <Object>['case', isCluster, entryOpacity, 0.0];
     final Object hidden = selectedId == null || selectedId.isEmpty
-        ? 0.0
+        ? stack
         : <Object>[
             'case',
             <Object>[
@@ -279,7 +279,7 @@ abstract final class KubusMarkerLod {
               selectedId,
             ],
             entryOpacity,
-            0.0,
+            stack,
           ];
     return <Object>[
       'interpolate',
@@ -292,92 +292,21 @@ abstract final class KubusMarkerLod {
     ];
   }
 
-  /// Hitbox anchor: at far zoom the target is the dot itself, from the blend
-  /// band on it covers the badge that floats above the dot.
-  ///
-  /// A low-zoom overview node has no badge at any zoom (it is only a dot), so
-  /// its target stays on the dot.
+  static const isCluster = <Object>[
+    '==',
+    <Object>['get', 'kind'],
+    'cluster'
+  ];
+
+  /// Stacks are bottom anchored from world zoom onwards. Individual markers
+  /// keep their original dot-to-badge handoff.
   static Object hitboxAnchorExpression() => <Object>[
         'step',
         <Object>['zoom'],
-        'center',
+        <Object>['case', isCluster, 'bottom', 'center'],
         blendStartZoom,
-        <Object>[
-          'case',
-          <Object>[
-            '==',
-            <Object>['get', 'overview'],
-            true,
-          ],
-          'center',
-          'bottom',
-        ],
+        'bottom'
       ];
-
-  /// Largest radius a far cluster dot may reach and how fast it grows with the
-  /// square root of its member count. Deliberately modest (final 0.8.1): at
-  /// world scale a big dot would cover a whole region and hide the geography
-  /// the clustering exists to preserve.
-  static const double farClusterMaxRadius = 10.0;
-  static const double farClusterGrowth = 0.8;
-
-  /// Radius of the data-coloured dot. Clusters scale with the square root of
-  /// their member count so density stays legible without any artwork.
-  static Object dotRadiusExpression({
-    required double dotRadius,
-    required double clusterDotRadius,
-  }) {
-    final Object farCluster = <Object>[
-      'min',
-      farClusterMaxRadius,
-      <Object>[
-        '+',
-        clusterDotRadius,
-        <Object>[
-          '*',
-          farClusterGrowth,
-          <Object>[
-            'sqrt',
-            <Object>[
-              'coalesce',
-              <Object>['get', 'clusterCount'],
-              1,
-            ],
-          ],
-        ],
-      ],
-    ];
-    Object radius(Object cluster) => <Object>[
-          'case',
-          <Object>[
-            '==',
-            <Object>['get', 'kind'],
-            'cluster',
-          ],
-          cluster,
-          dotRadius,
-        ];
-    // A low-zoom overview node is a dot that never turns into a badge, so it
-    // keeps the count-sized radius at every zoom instead of shrinking to the
-    // plain coordinate dot under a badge from the mid level.
-    final Object nearCluster = <Object>[
-      'case',
-      <Object>[
-        '==',
-        <Object>['get', 'overview'],
-        true,
-      ],
-      farCluster,
-      clusterDotRadius,
-    ];
-    return <Object>[
-      'interpolate',
-      <Object>['linear'],
-      <Object>['zoom'],
-      3,
-      radius(farCluster),
-      blendEndZoom,
-      radius(nearCluster),
-    ];
-  }
+  static Object dotRadiusExpression({required double dotRadius}) =>
+      <Object>['case', isCluster, 0.0, dotRadius];
 }
