@@ -526,6 +526,8 @@
   "authHighlightNoFees": "Za prijavo ni provizije",
   "authHighlightControl": "Raziskuj umetnost in skupnost brez denarnice",
   "authStoreMethods": "Prijavi se z e-pošto ali Googlom",
+  "authStoreRegistration": "Ustvari račun z e-pošto ali Googlom",
+  "authRegistrationFree": "Ustvarjanje računa je brezplačno",
   "authStoreDiscovery": "Odkrivaj umetnost, ustvarjalce in ustanove v svoji bližini.",
   "authStoreCommunity": "Sodeluj v skupnosti",
   "settingsStoreSecurityNote": "Nujna varnostna obvestila o računu vedno prejemaš po e-pošti.",

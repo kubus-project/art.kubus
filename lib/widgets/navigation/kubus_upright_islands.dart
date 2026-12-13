@@ -116,10 +116,12 @@ class KubusUprightIslands extends StatelessWidget {
                 ),
               ],
             );
-            if (free >= bare) return rail;
             return SingleChildScrollView(
               primary: false,
-              child: SizedBox(height: height + bare - free, child: rail),
+              child: SizedBox(
+                height: height + math.max(0.0, bare - free),
+                child: rail,
+              ),
             );
           },
         ));

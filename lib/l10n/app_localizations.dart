@@ -2253,6 +2253,18 @@ abstract class AppLocalizations {
   /// **'Sign in with email or Google'**
   String get authStoreMethods;
 
+  /// No description provided for @authStoreRegistration.
+  ///
+  /// In en, this message translates to:
+  /// **'Create an account with email or Google'**
+  String get authStoreRegistration;
+
+  /// No description provided for @authRegistrationFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Creating an account is free'**
+  String get authRegistrationFree;
+
   /// No description provided for @authStoreDiscovery.
   ///
   /// In en, this message translates to:
@@ -2280,7 +2292,7 @@ abstract class AppLocalizations {
   /// No description provided for @authHighlightOnboardingOptions.
   ///
   /// In en, this message translates to:
-  /// **'Choose email, Google, or wallet sign-in'**
+  /// **'Choose email, Google, or a wallet'**
   String get authHighlightOnboardingOptions;
 
   /// No description provided for @authHighlightKeysLocal.

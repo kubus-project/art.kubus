@@ -49,6 +49,7 @@ import 'package:art_kubus/widgets/onboarding/onboarding_wallet_connect_step.dart
 import 'package:art_kubus/widgets/user_persona_picker_content.dart';
 import 'package:art_kubus/widgets/wallet_backup_prompts.dart';
 import 'package:flutter/foundation.dart';
+import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/inline_loading.dart';
 import 'package:geolocator/geolocator.dart';
@@ -316,7 +317,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   String _accountBody(AppLocalizations l10n) =>
       AppConfig.allowsDestination(AppDestination.wallet)
           ? l10n.onboardingFlowAccountBody
-          : l10n.authStoreMethods;
+          : l10n.authStoreRegistration;
 
   bool get _accountRequiresWalletSetup {
     if (!AppConfig.allowsDestination(AppDestination.wallet)) return false;
@@ -517,6 +518,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   bool get _requiresVerificationStep {
     final persona = _effectivePersona;
     return persona == UserPersona.creator || persona == UserPersona.institution;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    context
+        .read<DeferredOnboardingProvider?>()
+        ?.trackAccountStep(ModalRoute.of(context));
   }
 
   @override
@@ -4767,7 +4776,9 @@ class _FinishVerificationSignInPanelState
       if (!mounted) return;
       if (_isEmailPasswordNotConfigured(error)) {
         setState(() {
-          _inlineError = l10n.authWalletOnlyAccountSignInHint;
+          _inlineError = AppConfig.allowsDestination(AppDestination.wallet)
+              ? l10n.authWalletOnlyAccountSignInHint
+              : l10n.authEmailSignInFailed;
         });
         return;
       }

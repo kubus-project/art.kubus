@@ -1233,6 +1233,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authStoreMethods => 'Sign in with email or Google';
 
   @override
+  String get authStoreRegistration => 'Create an account with email or Google';
+
+  @override
+  String get authRegistrationFree => 'Creating an account is free';
+
+  @override
   String get authStoreDiscovery =>
       'Discover local art, artists and institutions.';
 
@@ -1249,7 +1255,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authHighlightOnboardingOptions =>
-      'Choose email, Google, or wallet sign-in';
+      'Choose email, Google, or a wallet';
 
   @override
   String get authHighlightKeysLocal => 'Private keys stay with you';

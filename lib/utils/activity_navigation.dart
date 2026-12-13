@@ -4,6 +4,18 @@ import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 
 import '../config/config.dart';
+import '../core/shell_entry_screen.dart';
+import '../screens/art/artwork_detail_route.dart';
+import '../screens/collab/invites_inbox_screen.dart';
+import '../screens/community/messages_screen.dart';
+import '../screens/desktop/community/desktop_community_screen.dart';
+import '../screens/desktop/desktop_shell.dart';
+import '../screens/desktop/web3/desktop_connect_wallet_screen.dart';
+import '../screens/events/event_detail_screen.dart';
+import '../screens/events/exhibition_detail_screen.dart';
+import '../screens/events/exhibition_list_screen.dart';
+import '../screens/web3/dao/governance_hub.dart';
+import '../screens/web3/wallet/connectwallet_screen.dart';
 import '../features/map/shared/map_screen_shared_helpers.dart';
 import '../models/recent_activity.dart';
 import '../screens/node/kubus_node_screen.dart';
@@ -19,108 +31,130 @@ import '../services/share/share_types.dart';
 import 'artwork_navigation.dart';
 import 'share_deep_link_navigation.dart';
 import 'user_profile_navigation.dart';
-import '../screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../widgets/map/dialogs/street_art_claims_dialog.dart';
 
 class ActivityNavigation {
   ActivityNavigation._();
 
-  static Future<bool> open(
-    BuildContext context,
-    RecentActivity activity,
-  ) async {
-    final destination = AppDestination.resolve(activity);
+  static Future<bool> open(BuildContext context, RecentActivity activity) =>
+      openDestination(context, AppDestination.resolve(activity));
+
+  static Future<bool> openDestination(
+      BuildContext context, ResolvedDestination destination) async {
     if (!AppConfig.allowsDestination(destination)) return false;
-    // IMPORTANT:
-    // Use the caller's BuildContext for DesktopShellScope lookups.
-    // `NavigatorState.context` points at the Navigator widget above the shell,
-    // which cannot see DesktopShellScope and would cause fullscreen pushes.
+    final id = destination.id;
+    final kind = destination.kind;
     final navigator = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final l10n = AppLocalizations.of(context)!;
-    final metadata = Map<String, dynamic>.from(activity.metadata);
-    final address = AppDestination.address(activity);
-    final id = address != null && address.pathSegments.length >= 2
-        ? address.pathSegments[1]
-        : null;
-    final query = address?.queryParameters ?? const <String, String>{};
-    switch (destination) {
-      case AppDestination.node:
-        final shell = DesktopShellScope.of(context);
-        if (shell != null) {
-          shell.navigateToRoute('/kubus-node');
-        } else {
-          await navigator
-              .push(MaterialPageRoute(builder: (_) => const KubusNodeScreen()));
-        }
-        return true;
-      case AppDestination.wallet:
-        await _openWallet(context, navigator);
-        return true;
-      case AppDestination.marketplace:
-        await _openMarketplace(context, navigator);
-        return true;
-      case AppDestination.marker:
-        if (id != null) {
+    final shell = DesktopShellScope.of(context);
+    if (id != null) {
+      switch (kind) {
+        case AppDestination.marker:
           await _openMarker(context, id);
-          if (context.mounted &&
-              (query['open']?.trim().toLowerCase() == 'claims' ||
-                  query['claims'] == '1')) {
+          if (context.mounted && destination.openClaims) {
             await _openStreetArtClaims(context, id);
           }
           return true;
-        }
-      case AppDestination.post:
-      case AppDestination.comment:
-        final postId = destination == AppDestination.comment
-            ? _extractPostId(metadata) ?? query['postId'] ?? query['post_id']
-            : id ?? _extractPostId(metadata);
-        if (postId != null) {
-          await _openPost(context, navigator, postId);
+        case AppDestination.artwork:
+        case AppDestination.mintedArtwork:
+          await openArtwork(context, id, source: 'activity');
           return true;
-        }
-      case AppDestination.mintedArtwork:
-      case AppDestination.artwork:
-        final artworkId = id ?? _extractArtworkId(metadata);
-        if (artworkId != null) {
-          await _openArtwork(context, navigator, artworkId);
+        case AppDestination.profile:
+          await UserProfileNavigation.open(context, userId: id);
           return true;
-        }
-      case AppDestination.profile:
-        final user = id ?? _extractUserId(metadata);
-        if (user != null) {
-          await _openUserProfile(context, navigator, user);
+        case AppDestination.collection:
+        case AppDestination.institution:
+        case AppDestination.collectible:
+          await ShareDeepLinkNavigation.open(context, destination.entity!);
           return true;
-        }
-      case AppDestination.saved:
-        await _openCollections(context, navigator);
-        return true;
-      case AppDestination.achievement:
-        await _openAchievements(context, navigator);
-        return true;
-      default:
-        break;
+        default:
+          break;
+      }
     }
-
-    // Older entries may have an entity ID but no action URL.
     if (!context.mounted) return false;
-    if (_extractUserId(metadata) case final user?) {
-      await _openUserProfile(context, navigator, user);
+    final desktopRoute = switch (kind) {
+      AppDestination.node => '/kubus-node',
+      AppDestination.wallet => '/wallet',
+      AppDestination.marketplace => '/marketplace',
+      AppDestination.governance => '/governance',
+      _ => null,
+    };
+    if (shell != null && desktopRoute != null) {
+      shell.navigateToRoute(desktopRoute);
       return true;
     }
-    if (_extractPostId(metadata) case final post?) {
-      await _openPost(context, navigator, post);
-      return true;
+    final screen = screenFor(context, destination);
+    if (screen == null) {
+      ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
+          content: Text(AppLocalizations.of(context)!
+              .activityNavigationUnableToOpenToast)));
+      return false;
     }
-    if (_extractArtworkId(metadata) case final artwork?) {
-      await _openArtwork(context, navigator, artwork);
-      return true;
+    if (shell != null && screen is! ShellEntryScreen) {
+      final l = AppLocalizations.of(context)!;
+      final title = switch (kind) {
+        AppDestination.post => l.commonPost,
+        AppDestination.achievement => l.userProfileAchievementsTitle,
+        _ => l.commonDetails,
+      };
+      shell.pushScreen(DesktopSubScreen(title: title, child: screen));
+    } else {
+      await navigator.push(MaterialPageRoute(builder: (_) => screen));
     }
-    messenger.showKubusSnackBar(
-      SnackBar(content: Text(l10n.activityNavigationUnableToOpenToast)),
-    );
-    return false;
+    return true;
+  }
+
+  /// Also used by the named-route builder after it handles public entry.
+  /// Missing IDs open the matching list, never a sender or a different entity.
+  static Widget? screenFor(
+      BuildContext context, ResolvedDestination destination) {
+    final id = destination.id;
+    final kind = destination.kind;
+    return switch (kind) {
+      AppDestination.ordinary => null,
+      AppDestination.node => const KubusNodeScreen(),
+      AppDestination.connectWallet ||
+      AppDestination.importWallet =>
+        DesktopBreakpoints.isDesktop(context)
+            ? DesktopConnectWalletScreen(
+                initialStep: kind == AppDestination.importWallet ? 1 : 0)
+            : ConnectWallet(
+                initialStep: kind == AppDestination.importWallet ? 1 : 0),
+      AppDestination.wallet => const WalletHome(),
+      AppDestination.marketplace ||
+      AppDestination.collectible =>
+        const Marketplace(),
+      AppDestination.governance => const GovernanceHub(),
+      AppDestination.web3 => Scaffold(
+          body: Center(
+              child:
+                  Text(AppLocalizations.of(context)!.web3DashboardComingSoon))),
+      AppDestination.messages => DesktopBreakpoints.isDesktop(context)
+          ? DesktopCommunityScreen(
+              initialShowMessages: true, initialConversationId: id)
+          : MessagesScreen(initialConversationId: id),
+      AppDestination.invites => const InvitesInboxScreen(),
+      AppDestination.saved ||
+      AppDestination.collection =>
+        const SavedItemsScreen(),
+      AppDestination.achievement => const AchievementsPage(),
+      AppDestination.marker => const ShellEntryScreen.map(),
+      AppDestination.post when id != null => PostDetailScreen(postId: id),
+      AppDestination.post ||
+      AppDestination.profile =>
+        const ShellEntryScreen.community(),
+      AppDestination.event when id != null => EventDetailScreen(eventId: id),
+      AppDestination.exhibition when id != null => ExhibitionDetailScreen(
+          exhibitionId: id, attendanceMarkerId: destination.attendanceMarkerId),
+      AppDestination.exhibition => const ExhibitionListScreen(canCreate: false),
+      AppDestination.artwork when id != null => buildArtworkDetailRoute(context,
+          artworkId: id, attendanceMarkerId: destination.attendanceMarkerId),
+      AppDestination.artwork ||
+      AppDestination.mintedArtwork ||
+      AppDestination.institution ||
+      AppDestination.event =>
+        const ShellEntryScreen(mobileTabIndex: 3, desktopInitialIndex: 0),
+    };
   }
 
   static Future<void> _openMarker(
@@ -170,184 +204,5 @@ class ActivityNavigation {
       isMarkerOwner: isMarkerOwner,
       canUseDaoReviewActions: false,
     );
-  }
-
-  static Future<void> _openPost(
-    BuildContext context,
-    NavigatorState navigator,
-    String postId,
-  ) async {
-    final l10n = AppLocalizations.of(context);
-
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      shellScope.pushScreen(
-        DesktopSubScreen(
-          title: l10n?.commonPost ?? 'Post',
-          child: PostDetailScreen(postId: postId),
-        ),
-      );
-      return;
-    }
-
-    await navigator.push(
-        MaterialPageRoute(builder: (_) => PostDetailScreen(postId: postId)));
-  }
-
-  static Future<void> _openArtwork(
-    BuildContext context,
-    NavigatorState navigator,
-    String artworkId,
-  ) async {
-    await openArtwork(context, artworkId, source: 'activity');
-  }
-
-  static Future<void> _openUserProfile(
-    BuildContext context,
-    NavigatorState navigator,
-    String userId,
-  ) async {
-    await UserProfileNavigation.open(context, userId: userId);
-  }
-
-  static Future<void> _openWallet(
-    BuildContext context,
-    NavigatorState navigator,
-  ) async {
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      shellScope.navigateToRoute('/wallet');
-      return;
-    }
-
-    await navigator.push(MaterialPageRoute(builder: (_) => const WalletHome()));
-  }
-
-  static Future<void> _openCollections(
-    BuildContext context,
-    NavigatorState navigator,
-  ) async {
-    final l10n = AppLocalizations.of(context);
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      shellScope.pushScreen(
-        DesktopSubScreen(
-          title: l10n?.commonDetails ?? 'Details',
-          child: const SavedItemsScreen(),
-        ),
-      );
-      return;
-    }
-
-    await navigator
-        .push(MaterialPageRoute(builder: (_) => const SavedItemsScreen()));
-  }
-
-  static Future<void> _openAchievements(
-    BuildContext context,
-    NavigatorState navigator,
-  ) async {
-    final l10n = AppLocalizations.of(context);
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      shellScope.pushScreen(
-        DesktopSubScreen(
-          title: l10n?.userProfileAchievementsTitle ?? 'Achievements',
-          child: const AchievementsPage(),
-        ),
-      );
-      return;
-    }
-
-    await navigator
-        .push(MaterialPageRoute(builder: (_) => const AchievementsPage()));
-  }
-
-  static Future<void> _openMarketplace(
-    BuildContext context,
-    NavigatorState navigator,
-  ) async {
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      shellScope.navigateToRoute('/marketplace');
-      return;
-    }
-
-    await navigator
-        .push(MaterialPageRoute(builder: (_) => const Marketplace()));
-  }
-
-  static String? _extractPostId(Map<String, dynamic> metadata) {
-    return _firstNonEmpty([
-      metadata['postId'],
-      metadata['post_id'],
-      metadata['postID'],
-      metadata['parentPostId'],
-      metadata['targetPostId'],
-      metadata['commentPostId'],
-      metadata['targetId'] != null && _string(metadata['targetType']) == 'post'
-          ? metadata['targetId']
-          : null,
-      metadata['target_id'] != null &&
-              _string(metadata['target_type']) == 'post'
-          ? metadata['target_id']
-          : null,
-    ]);
-  }
-
-  static String? _extractArtworkId(Map<String, dynamic> metadata) {
-    return _firstNonEmpty([
-      metadata['artworkId'],
-      metadata['artwork_id'],
-      metadata['targetId'] != null &&
-              _string(metadata['targetType']) == 'artwork'
-          ? metadata['targetId']
-          : null,
-      metadata['target_id'] != null &&
-              _string(metadata['target_type']) == 'artwork'
-          ? metadata['target_id']
-          : null,
-    ]);
-  }
-
-  static String? _extractUserId(Map<String, dynamic> metadata) {
-    final sender = metadata['sender'];
-    if (sender is Map) {
-      final senderId = _firstNonEmpty([
-        sender['walletAddress'],
-        sender['wallet_address'],
-        sender['wallet'],
-        sender['id'],
-      ]);
-      if (senderId != null) {
-        return senderId;
-      }
-    }
-    return _firstNonEmpty([
-      metadata['userId'],
-      metadata['user_id'],
-      metadata['walletAddress'],
-      metadata['wallet_address'],
-      metadata['targetWallet'],
-      metadata['followerWallet'],
-      metadata['target_wallet'],
-    ]);
-  }
-
-  static String? _firstNonEmpty(Iterable<dynamic> values) {
-    for (final value in values) {
-      final str = _string(value);
-      if (str != null && str.isNotEmpty) {
-        return str;
-      }
-    }
-    return null;
-  }
-
-  static String? _string(dynamic value) {
-    if (value == null) return null;
-    final str = value.toString().trim();
-    if (str.isEmpty) return null;
-    return str;
   }
 }

@@ -32,7 +32,7 @@ import 'widgets/kubus_button.dart';
 import 'utils/kubus_color_roles.dart';
 import 'widgets/navigation/kubus_family_header.dart';
 import 'widgets/navigation/kubus_island.dart';
-import 'widgets/navigation/kubus_island_host.dart';
+import 'widgets/navigation/kubus_island_mount.dart';
 import 'widgets/navigation/kubus_place.dart';
 import 'widgets/mobile_shell_exit_scope.dart';
 import 'widgets/user_persona_onboarding_gate.dart';

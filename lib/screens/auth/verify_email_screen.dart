@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../providers/deferred_onboarding_provider.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
@@ -40,6 +42,14 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   bool _resending = false;
   bool _checkingStatus = false;
   String? _inlineError;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    context
+        .read<DeferredOnboardingProvider?>()
+        ?.trackAccountStep(ModalRoute.of(context));
+  }
 
   @override
   void initState() {

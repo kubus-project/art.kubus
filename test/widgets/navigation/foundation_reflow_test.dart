@@ -2,7 +2,7 @@ import 'package:art_kubus/widgets/common/kubus_family_word.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
-import 'package:art_kubus/widgets/navigation/kubus_island_host.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
@@ -15,6 +15,49 @@ import '../../support/island_harness.dart';
 import '../../support/qa_font_loader.dart';
 
 void main() {
+  testWidgets('rail height focus', (t) async {
+    await pumpWithIsland(
+        t,
+        Stack(children: [
+          Positioned(
+              left: 21,
+              top: 0,
+              bottom: 0,
+              width: 56,
+              child: KubusUprightIslands(
+                  selected: {KubusPlace.home},
+                  onPressed: (_) {},
+                  onOpen: () {}))
+        ]),
+        size: const Size(920, 660),
+        insets: const EdgeInsets.only(top: 44, bottom: 34));
+    for (var i = 0; i < 6; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pumpAndSettle();
+    }
+    final prior = FocusManager.instance.primaryFocus;
+    expect(
+        t
+            .getRect(find.byKey(const Key("island_profile")))
+            .contains(prior!.rect.center),
+        isTrue);
+    for (final (height, ime) in [
+      (660.0, 200.0),
+      (660.0, 250.0),
+      (660.0, 360.0),
+      (660.0, 0.0),
+      (430.0, 0.0),
+      (660.0, 0.0)
+    ]) {
+      t.view.viewInsets = FakeViewPadding(bottom: ime);
+      t.view.physicalSize = Size(920, height);
+      await t.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus, same(prior));
+      expect(
+          prior.rect.bottom, lessThanOrEqualTo(height - (ime > 34 ? ime : 34)));
+      expect(prior.rect.top, greaterThanOrEqualTo(44));
+    }
+  });
   setUpAll(QaFontLoader.ensureLoaded);
   const page = KubusPage(title: 'Edit', place: KubusPlace.home, slivers: [
     SliverToBoxAdapter(child: TextField()),
