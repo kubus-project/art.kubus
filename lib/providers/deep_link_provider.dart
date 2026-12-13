@@ -1,6 +1,7 @@
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../config/config.dart';
 import '../services/share/share_deep_link_parser.dart';
 
 class DeepLinkProvider extends ChangeNotifier {
@@ -10,6 +11,7 @@ class DeepLinkProvider extends ChangeNotifier {
   ShareDeepLinkTarget? get pending => _pending;
 
   void setPending(ShareDeepLinkTarget? target) {
+    if (target != null && !AppConfig.allowsDestination(target)) return;
     if (_signatureFor(_pending) == _signatureFor(target)) return;
     _pending = target;
     _notifySafely();

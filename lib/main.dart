@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:isolate';
-import 'package:art_kubus/screens/events/event_detail_screen.dart';
-import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
+import 'screens/desktop/desktop_shell_registry.dart';
+import 'utils/activity_navigation.dart';
 import 'package:art_kubus/widgets/app_loading.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -97,17 +97,11 @@ import 'screens/auth/email_verification_success_screen.dart';
 import 'screens/onboarding/onboarding_flow_screen.dart';
 import 'screens/account_closure_status_screen.dart';
 import 'screens/art/ar_screen.dart';
-import 'screens/art/artwork_detail_route.dart';
 import 'screens/desktop/desktop_shell.dart';
-import 'screens/desktop/community/desktop_community_screen.dart';
-import 'screens/community/messages_screen.dart';
-import 'screens/node/kubus_node_screen.dart';
 import 'screens/spatial/spatial_library_detail_screen.dart';
 import 'screens/spatial/spatial_library_screen.dart';
 import 'screens/settings/availability_node_operator_screen.dart';
 import 'screens/support_center_screen.dart';
-import 'screens/desktop/web3/desktop_connect_wallet_screen.dart';
-import 'screens/web3/wallet/connectwallet_screen.dart';
 import 'screens/web3/promotions/promotion_checkout_return_screen.dart';
 // user_service initialization moved to profile and wallet flows.
 import 'services/guest_session_service.dart';
@@ -130,8 +124,6 @@ import 'widgets/security_gate_overlay.dart';
 import 'widgets/analytics_consent_prompt.dart';
 import 'widgets/auth/pending_action_continuation.dart';
 
-import 'screens/collab/invites_inbox_screen.dart';
-import 'services/share/share_deep_link_parser.dart';
 import 'features/map/navigation/walking_navigation_debug_harness.dart';
 import 'screens/debug/walking_route_render_harness_screen.dart';
 import 'providers/activation_prompt_provider.dart';
@@ -1008,6 +1000,8 @@ bool isAppForegroundState(AppLifecycleState state) =>
     state == AppLifecycleState.resumed;
 
 class ArtKubus extends StatefulWidget {
+  static Route<dynamic> buildRoute(RouteSettings settings) =>
+      _ArtKubusState._buildAppRoute(settings);
   const ArtKubus({super.key});
 
   @override
@@ -1050,7 +1044,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     navigatorKey: appNavigatorKey,
     initialConfiguration: _webInitialRoute,
     onGenerateInitialRoutes: _generateInitialRoutes,
-    onGenerateRoute: _buildAppRoute,
+    onGenerateRoute: ArtKubus.buildRoute,
     observers: <NavigatorObserver>[
       _telemetryObserver,
       appRouteObserver,
@@ -1120,7 +1114,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     navigator.pushAndRemoveUntil(route, (_) => false);
   }
 
-  Map<String, WidgetBuilder> get _namedRoutes => {
+  static Map<String, WidgetBuilder> get _namedRoutes => {
         ...ShellRoutes.builders,
         '/ar': (context) => const ARScreen(),
         // A localSpatialId argument opens straight to that capture, so the
@@ -1136,109 +1130,11 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
               ? const SpatialLibraryScreen()
               : SpatialLibraryDetailScreen(localSpatialId: localSpatialId);
         },
-        '/artwork': (context) {
-          final args = ModalRoute.of(context)?.settings.arguments;
-          String? artworkId;
-          String? attendanceMarkerId;
-          if (args is Map) {
-            final raw = args['artworkId'] ?? args['id'] ?? args['artwork_id'];
-            if (raw != null) {
-              artworkId = raw.toString();
-            }
-            final rawMarker = args['attendanceMarkerId'] ??
-                args['markerId'] ??
-                args['marker_id'];
-            if (rawMarker != null) {
-              attendanceMarkerId = rawMarker.toString();
-            }
-          } else if (args is String) {
-            artworkId = args;
-          }
-          artworkId = artworkId?.trim();
-          attendanceMarkerId = attendanceMarkerId?.trim();
-          if (artworkId == null || artworkId.isEmpty) {
-            final l10n = AppLocalizations.of(context)!;
-            return Scaffold(body: Center(child: Text(l10n.artworkNotFound)));
-          }
-          return buildArtworkDetailRoute(
-            context,
-            artworkId: artworkId,
-            showAppBar: true,
-            attendanceMarkerId: attendanceMarkerId,
-          );
-        },
-        '/messages': (context) {
-          final route = ModalRoute.of(context);
-          final args = route?.settings.arguments;
-          final uri = Uri.tryParse(route?.settings.name ?? '');
-          final rawConversationId = args is Map
-              ? (args['conversationId'] ??
-                  args['conversation_id'] ??
-                  args['targetId'])
-              : uri?.queryParameters['conversationId'];
-          final conversationId = rawConversationId?.toString().trim();
-          final initialConversationId =
-              conversationId != null && conversationId.isNotEmpty
-                  ? conversationId
-                  : null;
-          return DesktopBreakpoints.isDesktop(context)
-              ? DesktopCommunityScreen(
-                  initialShowMessages: true,
-                  initialConversationId: initialConversationId,
-                )
-              : MessagesScreen(initialConversationId: initialConversationId);
-        },
-        '/exhibition': (context) {
-          final args = ModalRoute.of(context)?.settings.arguments;
-          String? exhibitionId;
-          String? attendanceMarkerId;
-          if (args is Map) {
-            final raw =
-                args['exhibitionId'] ?? args['id'] ?? args['exhibition_id'];
-            if (raw != null) {
-              exhibitionId = raw.toString();
-            }
-            final rawMarker = args['attendanceMarkerId'] ??
-                args['markerId'] ??
-                args['marker_id'];
-            if (rawMarker != null) {
-              attendanceMarkerId = rawMarker.toString();
-            }
-          } else if (args is String) {
-            exhibitionId = args;
-          }
-          exhibitionId = exhibitionId?.trim();
-          attendanceMarkerId = attendanceMarkerId?.trim();
-          if (exhibitionId == null || exhibitionId.isEmpty) {
-            final l10n = AppLocalizations.of(context)!;
-            return Scaffold(body: Center(child: Text(l10n.exhibitionNotFound)));
-          }
-          return ExhibitionDetailScreen(
-            exhibitionId: exhibitionId,
-            attendanceMarkerId: (attendanceMarkerId?.isNotEmpty ?? false)
-                ? attendanceMarkerId
-                : null,
-          );
-        },
-        '/connect-wallet': (context) => DesktopBreakpoints.isDesktop(context)
-            ? const DesktopConnectWalletScreen()
-            : const ConnectWallet(),
-        '/wallet/availability-node': (context) => const KubusNodeScreen(),
-        '/settings/availability-node': (context) => const KubusNodeScreen(),
         // The operator-token workflow is advanced setup, not the node's front
         // door. It keeps its own route rather than being what "kubus Node"
         // opens onto.
         '/settings/availability-node/advanced': (context) =>
             const AvailabilityNodeOperatorScreen(),
-        '/wallet_connect': (context) => DesktopBreakpoints.isDesktop(context)
-            ? const DesktopConnectWalletScreen()
-            : const ConnectWallet(),
-        '/connect_wallet': (context) => DesktopBreakpoints.isDesktop(context)
-            ? const DesktopConnectWalletScreen()
-            : const ConnectWallet(),
-        '/import-wallet': (context) => DesktopBreakpoints.isDesktop(context)
-            ? const DesktopConnectWalletScreen(initialStep: 1)
-            : const ConnectWallet(initialStep: 1),
         // Post-auth return target for Support Center continuations. Arguments are
         // string-only and identify the section and request, never the draft.
         '/account-closure': (context) => const AccountClosureStatusScreen(),
@@ -1378,14 +1274,10 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
                 sessionId?.trim().isNotEmpty == true ? sessionId!.trim() : null,
           );
         },
-        '/web3': (context) {
-          final l10n = AppLocalizations.of(context)!;
-          return Scaffold(
-              body: Center(child: Text(l10n.web3DashboardComingSoon)));
-        },
       };
 
-  Route<dynamic> _buildAppRoute(RouteSettings settings) {
+  static Route<dynamic> _buildAppRoute(RouteSettings settings,
+      {ResolvedDestination? resolved}) {
     final name = (settings.name ?? '').trim();
     if (name.isEmpty) {
       return MaterialPageRoute(
@@ -1394,7 +1286,15 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       );
     }
 
-    final uri = Uri.tryParse(name) ?? Uri(path: name);
+    final destination =
+        resolved ?? AppDestination.resolve(name, arguments: settings.arguments);
+    final uri = destination.uri;
+    if (!AppConfig.allowsDestination(destination)) {
+      return MaterialPageRoute(
+        builder: (_) => const AppInitializer(),
+        settings: const RouteSettings(name: '/'),
+      );
+    }
 
     final mapCamera = MapEntryCamera.fromUri(uri);
     if (mapCamera != null) {
@@ -1477,41 +1377,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       );
     }
 
-    // Canonical exhibition URLs: /exhibition?id=<id> and /exhibition/<id>.
-    // Share links (/x/<id>) keep flowing through ShareDeepLinkParser below.
-    if (uri.path == '/exhibition' || uri.path.startsWith('/exhibition/')) {
-      String exhibitionId = (uri.queryParameters['id'] ??
-              uri.queryParameters['exhibitionId'] ??
-              uri.queryParameters['exhibition_id'] ??
-              '')
-          .trim();
-      if (exhibitionId.isEmpty &&
-          uri.pathSegments.length >= 2 &&
-          uri.pathSegments.first == 'exhibition') {
-        exhibitionId = uri.pathSegments[1].trim();
-      }
-      final markerId = (uri.queryParameters['markerId'] ??
-              uri.queryParameters['marker_id'] ??
-              '')
-          .trim();
-      if (exhibitionId.isNotEmpty) {
-        return MaterialPageRoute(
-          builder: (_) => ExhibitionDetailScreen(
-            exhibitionId: exhibitionId,
-            attendanceMarkerId: markerId.isEmpty ? null : markerId,
-          ),
-          settings: RouteSettings(
-            name: '/exhibition',
-            arguments: {
-              'exhibitionId': exhibitionId,
-              if (markerId.isNotEmpty) 'attendanceMarkerId': markerId,
-            },
-          ),
-        );
-      }
-    }
-
-    final target = const ShareDeepLinkParser().parse(uri);
+    final target = destination.target;
     if (target != null) {
       return MaterialPageRoute(
         builder: (_) => DeepLinkBootstrapScreen(
@@ -1524,6 +1390,13 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       );
     }
 
+    if (destination.kind != AppDestination.ordinary) {
+      return MaterialPageRoute(
+        builder: (context) =>
+            ActivityNavigation.screenFor(context, destination)!,
+        settings: settings,
+      );
+    }
     final namedRouteBuilder = _namedRoutes[uri.path];
     if (namedRouteBuilder != null) {
       return MaterialPageRoute(builder: namedRouteBuilder, settings: settings);
@@ -1540,12 +1413,15 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   List<Route<dynamic>> _generateInitialRoutes(String initialRoute) {
     var normalized = initialRoute.trim().isEmpty ? '/' : initialRoute.trim();
     var uri = Uri.tryParse(normalized) ?? Uri(path: normalized);
-    final isPublicDeepLink = const ShareDeepLinkParser().parse(uri) != null;
+    var destination = AppDestination.resolve(uri);
+    final isPublicDeepLink =
+        AppConfig.allowsDestination(destination) && destination.target != null;
     final startupBrowserRoute =
         PublicEntryNavigation.instance.takeStartupBrowserRouteFor(uri.path);
     if (isPublicDeepLink && startupBrowserRoute != null) {
       normalized = startupBrowserRoute;
       uri = Uri.parse(startupBrowserRoute);
+      destination = AppDestination.resolve(uri);
     }
 
     // Mobile cold start. `main()` has no launch URL to freeze on Android/iOS,
@@ -1577,12 +1453,14 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     }
 
     return <Route<dynamic>>[
-      _buildAppRoute(RouteSettings(
-        name: normalized,
-        arguments: kIsWeb && _webInitialRoute.desktopShell
-            ? {'restoreDesktopShell': true}
-            : null,
-      )),
+      _buildAppRoute(
+          RouteSettings(
+            name: normalized,
+            arguments: kIsWeb && _webInitialRoute.desktopShell
+                ? {'restoreDesktopShell': true}
+                : null,
+          ),
+          resolved: destination),
     ];
   }
 
@@ -1654,84 +1532,39 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     // several seconds). Deferring behind `AppStartupGate` stops that navigation
     // from racing AppInitializer's own route push and landing the visitor on
     // an unrelated screen — see `AppStartupGate` for the full rationale.
-    handler.onNavigate = (route, params) {
+    handler.onNavigate = (destination) {
       AppStartupGate.runWhenReady(
-        () => _dispatchNotificationRoute(route, params),
-      );
+          () => _dispatchNotificationRoute(destination));
     };
-
     handler.initialize();
   }
 
-  void _dispatchNotificationRoute(String route, Map<String, dynamic> params) {
+  void _dispatchNotificationRoute(ResolvedDestination destination) {
     final navigator = appNavigatorKey.currentState;
     if (navigator == null) return;
-
-    if (route == '/messages') {
-      unawaited(_dispatchMessageNotificationRoute(navigator, params));
+    if (destination.kind == AppDestination.messages) {
+      unawaited(_dispatchMessageNotificationRoute(navigator, destination));
       return;
     }
-
-    if (route == '/collab_invite') {
-      final rawType = (params['entityType'] ?? '').toString();
-      final rawId = (params['entityId'] ?? '').toString();
-
-      final entityType = rawType.trim().toLowerCase();
-      final entityId = rawId.trim();
-
-      if (entityId.isEmpty) {
-        navigator.push(
-          MaterialPageRoute(builder: (_) => const InvitesInboxScreen()),
-        );
-        return;
-      }
-
-      if (entityType == 'events' || entityType == 'event') {
-        navigator.push(
-          MaterialPageRoute(
-            builder: (_) => EventDetailScreen(eventId: entityId),
-          ),
-        );
-        return;
-      }
-
-      if (entityType == 'exhibitions' || entityType == 'exhibition') {
-        navigator.push(
-          MaterialPageRoute(
-            builder: (_) => ExhibitionDetailScreen(exhibitionId: entityId),
-          ),
-        );
-        return;
-      }
-
-      navigator.push(
-        MaterialPageRoute(builder: (_) => const InvitesInboxScreen()),
-      );
+    if (destination.kind == AppDestination.ordinary) {
+      navigator.push(_buildAppRoute(
+          RouteSettings(name: destination.uri.toString()),
+          resolved: destination));
       return;
     }
-
-    // Best-effort fallback to named routes.
-    try {
-      navigator.pushNamed(route, arguments: params);
-    } catch (_) {
-      // Ignore unknown routes.
+    final context =
+        DesktopShellRegistry.instance.context ?? navigator.overlay?.context;
+    if (context != null) {
+      unawaited(ActivityNavigation.openDestination(context, destination));
     }
   }
 
   Future<void> _dispatchMessageNotificationRoute(
     NavigatorState navigator,
-    Map<String, dynamic> params,
+    ResolvedDestination destination,
   ) async {
     final context = navigator.context;
-    final rawConversationId = params['conversationId'] ??
-        params['conversation_id'] ??
-        params['targetId'];
-    final conversationId = rawConversationId?.toString().trim();
-    final safeConversationId = conversationId != null &&
-            conversationId.isNotEmpty &&
-            conversationId.length <= 128
-        ? conversationId
-        : null;
+    final safeConversationId = destination.id;
     final arguments = <String, String>{
       if (safeConversationId != null) 'conversationId': safeConversationId,
     };
@@ -1746,7 +1579,9 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       sourceScreen: 'notification_direct_message',
     );
     if (!allowed || !context.mounted || !navigator.mounted) return;
-    await navigator.pushNamed('/messages', arguments: arguments);
+    await navigator.push(_buildAppRoute(
+        RouteSettings(name: '/messages', arguments: arguments),
+        resolved: destination));
   }
 
   @override
@@ -1880,7 +1715,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
             themeMode: themeProvider.themeMode,
             builder: buildApp,
             onGenerateInitialRoutes: _generateInitialRoutes,
-            onGenerateRoute: _buildAppRoute,
+            onGenerateRoute: ArtKubus.buildRoute,
           );
         }
         return app;

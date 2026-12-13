@@ -18,6 +18,7 @@ import '../screens/events/event_detail_screen.dart';
 import '../screens/events/exhibition_detail_screen.dart';
 import '../services/share/share_types.dart';
 import 'artwork_navigation.dart';
+import '../config/config.dart';
 import 'institution_navigation.dart';
 import 'user_profile_navigation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -28,6 +29,9 @@ class ShareDeepLinkNavigation {
     ShareDeepLinkTarget target, {
     bool ensureShell = true,
   }) async {
+    if (!AppConfig.allowsDestination(target)) {
+      return;
+    }
     StartupTrace.publicEntry('entity_navigation',
         entityType: target.type.name,
         route: const ShareDeepLinkCodec()

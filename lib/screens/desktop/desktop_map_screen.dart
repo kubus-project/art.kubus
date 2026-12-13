@@ -80,6 +80,7 @@ import '../../utils/app_color_utils.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/media_url_resolver.dart';
+import '../../widgets/navigation/kubus_island.dart';
 import 'desktop_shell.dart';
 import 'art/desktop_artwork_detail_screen.dart';
 import '../events/event_detail_screen.dart';
@@ -152,6 +153,8 @@ import '../../widgets/search/kubus_search_controller.dart';
 import '../../widgets/search/kubus_search_result.dart';
 import '../../widgets/map/panels/kubus_detail_panel.dart';
 import '../../features/map/nearby/nearby_art_controller.dart';
+import '../../features/map/nearby/public_programme_flag_tracker.dart';
+import '../../features/map/nearby/public_programme_flags.dart';
 import '../../features/map/nearby/public_programme_viewport_loader.dart';
 import '../../widgets/map/nearby/kubus_nearby_art_panel.dart';
 import '../map_core/map_marker_interaction_controller.dart';
@@ -221,7 +224,7 @@ class _MapTutorialTargetRectResult {
   final Rect? rect;
 }
 
-class DesktopMapScreen extends StatefulWidget {
+class DesktopMapScreen extends StatefulWidget implements KubusIslandAware {
   final LatLng? initialCenter;
   final double? initialZoom;
   final bool autoFollow;
@@ -268,6 +271,17 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   late final MapDataCoordinator _mapDataCoordinator;
   late final NearbyArtController _nearbyArtController;
   List<PublicVenueProjection> _programmeVenues = const [];
+  // What each venue's programme looks like on its institution marker (see
+  // public_programme_flags.dart). Applied to the loaded markers only inside
+  // the visible-marker computation; the loaded marker list itself is not
+  // touched, so a viewport refresh can never lose or duplicate a flag.
+  Map<String, ProgrammeFlags> _programmeFlags =
+      const <String, ProgrammeFlags>{};
+  final ProgrammeFlagDecorator _programmeFlagDecorator =
+      ProgrammeFlagDecorator();
+  // Recomputes the flags from the loaded venues as the clock passes the start
+  // or end of a programme, and decides what a failed read does to them.
+  late final ProgrammeFlagsTracker _programmeFlagsTracker;
   late final PublicProgrammeViewportLoader _programmeViewportLoader;
   late final MapMarkerLinkedSubjectCoordinator _linkedSubjectCoordinator;
   late final MapUiStateCoordinator _mapUiStateCoordinator;
@@ -601,13 +615,29 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   @override
   void initState() {
     super.initState();
+    _programmeFlagsTracker = ProgrammeFlagsTracker(
+      includeEvents: () => AppConfig.isFeatureEnabled('events'),
+      includeExhibitions: () => AppConfig.isFeatureEnabled('exhibitions'),
+      onChanged: _applyProgrammeFlags,
+      // The failed reads have run out and the flags are gone: read again
+      // without waiting for the camera to move.
+      onExpired: _scheduleProgrammeVenueLoad,
+      now: () => debugProgrammeClockForTest?.call() ?? DateTime.now(),
+    );
     _programmeViewportLoader = PublicProgrammeViewportLoader(
-      fetch: BackendApiService().getPublicVenueProjectionsInBounds,
-      onLoading: () => _safeSetState(() => _programmeVenues = const []),
-      onLoaded: (venues) => _safeSetState(() => _programmeVenues = venues),
-      onFailure: (error) => AppConfig.debugPrint(
-        'DesktopMapScreen: nearby programme read failed: $error',
-      ),
+      fetch: (bounds, read) =>
+          (debugProgrammeFetchForTest ?? _fetchProgrammeVenues)(bounds, read),
+      onLoading: () => _setProgrammeVenues(const []),
+      onLoaded: (venues) {
+        _setProgrammeVenues(venues);
+        _programmeFlagsTracker.update(venues);
+      },
+      onFailure: (error) {
+        AppConfig.debugPrint(
+          'DesktopMapScreen: nearby programme read failed: $error',
+        );
+        _programmeFlagsTracker.recordFailure();
+      },
     );
     final fallbackService = PublicFallbackService();
     _lastObservedIpfsFallbackMode = fallbackService.isIpfsFallbackMode;
@@ -1647,10 +1677,188 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     // into the DesktopShell's functions sidebar so the map stays full width.
   }
 
+  /// The programme flags changed (a read, the clock, or a failure): redraw the
+  /// institution markers. Replaces the previous flags wholesale: a venue that
+  /// left the read, or lost its programme, loses its flags.
+  void _applyProgrammeFlags(Map<String, ProgrammeFlags> flags) {
+    if (!mounted) return;
+    _programmeFlags = flags;
+    _applyVisibleMarkers();
+    unawaited(
+      _syncMapMarkersSafe(themeProvider: context.read<ThemeProvider>()),
+    );
+  }
+
+  @visibleForTesting
+  void debugApplyProgrammeVenuesForTest(List<PublicVenueProjection> venues) =>
+      _programmeFlagsTracker.update(venues);
+
+  @visibleForTesting
+  void debugRecordProgrammeFailureForTest() =>
+      _programmeFlagsTracker.recordFailure();
+
+  @visibleForTesting
+  Map<String, String> get debugMarkerFlagKeysForTest => <String, String>{
+        for (final rendered in _kubusMapController.buildRenderedMarkers())
+          rendered.marker.id: rendered.marker.programmeFlags.key,
+      };
+
+  /// The map settled. The viewport's programme is read whether or not the
+  /// nearby panel is open: it also decides the flags on the institution
+  /// markers.
+  void _handleCameraIdle() {
+    if (!mounted) return;
+    // This comes first because it needs no platform view: it measures the
+    // viewport itself once its wait is over.
+    _scheduleProgrammeVenueLoad();
+    if (_mapController == null) return;
+    final wasProgrammatic = _kubusMapController.programmaticCameraMove;
+    if (wasProgrammatic) _mapEngagement.resetBaseline();
+    _kubusMapController.handleCameraIdle(
+      fromProgrammaticMove: wasProgrammatic,
+    );
+    if (_kubusMapController.hasCameraFrame) {
+      _sessionMemory?.rememberCamera(
+        _kubusMapController.camera.center,
+        _kubusMapController.camera.zoom,
+      );
+    }
+    if (_styleInitialized) {
+      _queueMarkerVisualRefreshForZoom(_cameraZoom);
+      // Close-level covers are chosen from what the settled viewport
+      // holds, so a pan that ends at cover scale re-plans
+      // (and prefetches) them once.
+      if (KubusMarkerLod.plansCoversAt(
+        _cameraZoom,
+        hasSelection: _kubusMapController.selectedMarkerId != null,
+      )) {
+        _requestMarkerVisualSync();
+      }
+      unawaited(_renderCoordinator.updateRenderMode());
+    }
+    if (_isNearbyPanelOpen && _userLocation == null) {
+      final nextAnchor = _effectiveCenter;
+      final currentAnchor = _nearbySidebarAnchor;
+      final anchorChanged = currentAnchor == null ||
+          (currentAnchor.latitude - nextAnchor.latitude).abs() > 0.000001 ||
+          (currentAnchor.longitude - nextAnchor.longitude).abs() > 0.000001;
+      if (anchorChanged) {
+        _safeSetState(() => _nearbySidebarAnchor = nextAnchor);
+      }
+    }
+    _queueMarkerRefresh(fromGesture: false);
+  }
+
+  Future<List<PublicVenueProjection>> _fetchProgrammeVenues(
+    GeoBounds bounds,
+    ProgrammeReadControl read,
+  ) =>
+      BackendApiService().getPublicVenueProjectionsInBounds(
+        bounds,
+        isSuperseded: () => read.isSuperseded,
+        onTruncated: read.markTruncated,
+      );
+
+  /// Holds the venues of the last read. Only the nearby panel shows them, so
+  /// the screen is rebuilt for them only while that panel is up; a panel that
+  /// opens later reads what is held.
+  void _setProgrammeVenues(List<PublicVenueProjection> venues) {
+    if (_programmeVenues.isEmpty && venues.isEmpty) return;
+    if (_isNearbyPanelOpen) {
+      _programmeVenuesRebuilds += 1;
+      _safeSetState(() => _programmeVenues = venues);
+    } else {
+      _programmeVenues = venues;
+    }
+  }
+
+  int _programmeVenuesRebuilds = 0;
+
+  /// How often a programme read rebuilt the screen. For tests.
+  @visibleForTesting
+  int get debugProgrammeVenuesRebuildsForTest => _programmeVenuesRebuilds;
+
+  /// Opens the nearby panel as a user would. For tests.
+  @visibleForTesting
+  void debugOpenNearbyPanelForTest() {
+    _openNearbyArtPanel();
+  }
+
+  /// A venue read to use in place of the backend's, for tests.
+  @visibleForTesting
+  Future<List<PublicVenueProjection>> Function(
+    GeoBounds bounds,
+    ProgrammeReadControl read,
+  )? debugProgrammeFetchForTest;
+
+  /// The clock the programme flags read, in place of the real one, for tests.
+  @visibleForTesting
+  DateTime Function()? debugProgrammeClockForTest;
+
+  /// A viewport to report in place of the platform map's, for tests.
+  @visibleForTesting
+  GeoBounds? debugVisibleBoundsForTest;
+
+  @visibleForTesting
+  void debugHandleCameraIdleForTest() => _handleCameraIdle();
+
+  @visibleForTesting
+  void debugHandleLifecycleForTest(AppLifecycleState state) =>
+      didChangeAppLifecycleState(state);
+
+  @visibleForTesting
+  List<PublicVenueProjection> get debugProgrammeVenuesForTest =>
+      _programmeVenues;
+
+  /// Back in the foreground: apply what the clock did meanwhile, and when the
+  /// last read is older than the tracker's interval read again, as the area it
+  /// covered may have a programme it did not have.
+  void _refreshProgrammeAfterResume() {
+    _programmeFlagsTracker.refresh();
+    if (!_programmeFlagsTracker.isStale) return;
+    _programmeViewportLoader.invalidate();
+    _scheduleProgrammeVenueLoad();
+  }
+
+  /// The map is hidden (another tab or route on top, or the app in the
+  /// background): the programme read waits and the flags stand still. Nothing
+  /// is scheduled, sent, retried or redrawn until the map is visible again.
+  void _suspendProgramme() {
+    _programmeViewportLoader.suspend();
+    _programmeFlagsTracker.suspend();
+  }
+
+  /// The map is visible again: the flags are recomputed from the venues held
+  /// and the viewport is read once.
+  void _resumeProgramme() {
+    if (!_programmeViewportLoader.resume()) return;
+    _programmeFlagsTracker.resume();
+    _scheduleProgrammeVenueLoad();
+  }
+
   Future<void> _loadProgrammeVenuesForViewport() async {
+    if (!_pollingEnabled) {
+      _suspendProgramme();
+      return;
+    }
     final bounds = await _getVisibleGeoBounds();
     if (!mounted || bounds == null) return;
     await _programmeViewportLoader.load(bounds);
+  }
+
+  /// Camera idles come in bursts (a fling, a zoom, a recentre), so the
+  /// programme read waits for the camera to have been still for a moment.
+  /// Programmatic moves are not skipped: a search, a deep link or the first
+  /// recentre lands somewhere new and its institutions need their flags.
+  void _scheduleProgrammeVenueLoad() {
+    if (!_pollingEnabled) {
+      _suspendProgramme();
+      return;
+    }
+    _programmeViewportLoader.scheduleLoad(() async {
+      if (!mounted) return null;
+      return _getVisibleGeoBounds();
+    });
   }
 
   void _closeNearbyArtPanel() {
@@ -1963,9 +2171,13 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _isAppForeground = state != AppLifecycleState.paused &&
-        state != AppLifecycleState.inactive;
+    // Only `resumed` is foreground: on the web a hidden browser tab reports
+    // `hidden`, which must stop the polling as `paused` and `inactive` do.
+    _isAppForeground = state == AppLifecycleState.resumed;
     _handleActiveStateChanged();
+    // Timers do not run while the app is suspended: what the clock did to the
+    // programme flags in the meantime is applied now.
+    if (state == AppLifecycleState.resumed) _refreshProgrammeAfterResume();
     super.didChangeAppLifecycleState(state);
   }
 
@@ -2044,8 +2256,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   void _handleActiveStateChanged() {
     if (_pollingEnabled) {
       _resumePolling();
+      _resumeProgramme();
     } else {
       _pausePolling();
+      _suspendProgramme();
     }
     _renderCoordinator.updateAmbientTicker();
   }
@@ -2318,6 +2532,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     );
   }
 
+  /// The map runs under the upright island; everything standing on its left
+  /// edge starts after it.
+  double get _islandInset =>
+      KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
+
   Widget _buildWalkingNavigationOverlay() {
     return KubusWalkingNavigationBinding(
       coordinator: _walkingCoordinator,
@@ -2325,7 +2544,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         if (!navigation.isVisible) return const SizedBox.shrink();
         return Positioned(
           top: KubusMapMetrics.desktopContextPanelTopInset,
-          left: 0,
+          left: _islandInset,
           right: 0,
           child: Align(
             alignment: Alignment.topCenter,
@@ -2367,8 +2586,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     await _kubusMapController.fitBounds(
       bounds.southWest,
       bounds.northEast,
-      padding: const EdgeInsets.only(
-        left: _walkingRouteOverviewSidePadding,
+      padding: EdgeInsets.only(
+        left: _walkingRouteOverviewSidePadding + _islandInset,
         right: KubusSpacing.xl,
         top: KubusSpacing.xl,
         bottom: _walkingRouteOverviewBottomPadding,
@@ -2484,6 +2703,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       _markerSyncEngine.syncMarkers(themeProvider: themeProvider);
 
   Future<GeoBounds?> _getVisibleGeoBounds() async {
+    final override = debugVisibleBoundsForTest;
+    if (override != null) return override;
     final controller = _mapController;
     if (controller == null) return null;
     try {
@@ -2662,6 +2883,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
   @override
   void dispose() {
+    _programmeViewportLoader.dispose();
+    _programmeFlagsTracker.dispose();
     PublicFallbackService().removeListener(_handlePublicFallbackModeChanged);
     PublicEntryNavigation.instance.release(_publicMarkerUrlClaim);
     _publicMarkerUrlClaim = null;
@@ -2841,7 +3064,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                       duration: mapMotion.panelEnter.duration,
                       curve: mapMotion.panelEnter.curve,
                       left: _isLeftPanelVisible
-                          ? 0
+                          ? _islandInset
                           : -(contextPanelWidth +
                               KubusMapMetrics.desktopChromeInset),
                       top: KubusMapMetrics.desktopContextPanelTopInset,
@@ -2909,10 +3132,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                     // clear. Declared before that cluster so the controls
                     // always render above it.
                     Positioned(
-                      left: _hasLeftDetailPanel
-                          ? contextPanelWidth +
-                              KubusMapMetrics.desktopChromeInset
-                          : KubusMapMetrics.desktopChromeInset,
+                      left: math.max(
+                            _islandInset,
+                            KubusMapMetrics.desktopChromeInset,
+                          ) +
+                          (_hasLeftDetailPanel ? contextPanelWidth : 0),
                       bottom: KubusMapMetrics.desktopChromeInset +
                           KubusHeaderMetrics.actionHitArea +
                           KubusSpacing.sm,
@@ -2925,10 +3149,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                       ),
                     ),
                     Positioned(
-                      left: _hasLeftDetailPanel
-                          ? contextPanelWidth +
-                              KubusMapMetrics.desktopChromeInset
-                          : KubusMapMetrics.desktopChromeInset,
+                      left: math.max(
+                            _islandInset,
+                            KubusMapMetrics.desktopChromeInset,
+                          ) +
+                          (_hasLeftDetailPanel ? contextPanelWidth : 0),
                       right: showLocalNearbyPanel
                           ? contextPanelWidth +
                               KubusMapMetrics.desktopChromeInset
@@ -3086,49 +3311,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               _lastCameraZoomBucket = bucket;
             }
           },
-          onCameraIdle: () {
-            if (_mapController == null) return;
-            if (_isNearbyPanelOpen) {
-              unawaited(_loadProgrammeVenuesForViewport());
-            }
-            final wasProgrammatic = _kubusMapController.programmaticCameraMove;
-            if (wasProgrammatic) _mapEngagement.resetBaseline();
-            _kubusMapController.handleCameraIdle(
-              fromProgrammaticMove: wasProgrammatic,
-            );
-            if (_kubusMapController.hasCameraFrame) {
-              _sessionMemory?.rememberCamera(
-                _kubusMapController.camera.center,
-                _kubusMapController.camera.zoom,
-              );
-            }
-            if (_styleInitialized) {
-              _queueMarkerVisualRefreshForZoom(_cameraZoom);
-              // Close-level covers are chosen from what the settled viewport
-              // holds, so a pan that ends at cover scale re-plans
-              // (and prefetches) them once.
-              if (KubusMarkerLod.plansCoversAt(
-                _cameraZoom,
-                hasSelection: _kubusMapController.selectedMarkerId != null,
-              )) {
-                _requestMarkerVisualSync();
-              }
-              unawaited(_renderCoordinator.updateRenderMode());
-            }
-            if (_isNearbyPanelOpen && _userLocation == null) {
-              final nextAnchor = _effectiveCenter;
-              final currentAnchor = _nearbySidebarAnchor;
-              final anchorChanged = currentAnchor == null ||
-                  (currentAnchor.latitude - nextAnchor.latitude).abs() >
-                      0.000001 ||
-                  (currentAnchor.longitude - nextAnchor.longitude).abs() >
-                      0.000001;
-              if (anchorChanged) {
-                _safeSetState(() => _nearbySidebarAnchor = nextAnchor);
-              }
-            }
-            _queueMarkerRefresh(fromGesture: false);
-          },
+          onCameraIdle: _handleCameraIdle,
           onMapClick: (dynamic point, _) {
             if (_isCreateMarkerPanelOpen) return;
             unawaited(_markerInteractionController.handleMapClick(point));
@@ -3323,8 +3506,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         sidePanelAnimated: true,
         positionAnimationDuration: mapMotion.panelEnter.duration,
         positionAnimationCurve: mapMotion.panelEnter.curve,
-        panelInsets: const EdgeInsets.fromLTRB(
-          KubusSpacing.lg,
+        panelInsets: EdgeInsets.fromLTRB(
+          math.max(_islandInset, KubusSpacing.lg),
           KubusSpacing.sm + KubusSpacing.xs,
           KubusSpacing.lg,
           0,
@@ -3339,7 +3522,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           vertical: KubusSpacing.md,
         ),
         rightInset: nearbyPanelOpen ? contextPanelWidth : 0,
-        // The shell rail owns the brand mark; the map header is title only.
+        // The family square carries the brand; the map header is title only.
         leading: Semantics(
           header: true,
           child: Text(
@@ -4007,7 +4190,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     }
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
-    final exhibitionAccent = AppColorUtils.exhibitionColor;
+    final exhibitionAccent = KubusColorRoles.of(context).exhibition;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // Format date range
@@ -5341,7 +5524,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       if (selectedId != null) selectedId,
       if (_directTargetMarkerId != null) _directTargetMarkerId!,
     };
-    return filterVisibleMapMarkers(
+    final visible = filterVisibleMapMarkers(
       markers: _artMarkers,
       context: KubusMapFilterContext(
         state: _filterState,
@@ -5358,6 +5541,14 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           defaultMarkerIsArCapable(marker) ||
           (artworkFor(marker)?.arEnabled ?? false),
       alwaysIncludeMarkerIds: pinnedIds.isEmpty ? null : pinnedIds,
+    );
+    // Flags are applied after the filters: a programme marker is left out only
+    // when the institution marker that carries its flag is itself drawn.
+    return _programmeFlagDecorator.apply(
+      visible,
+      _programmeFlags,
+      institutionProgrammeIds: _programmeFlagsTracker.institutionProgrammeIds,
+      keepIds: pinnedIds,
     );
   }
 
@@ -5390,6 +5581,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     }
 
     unawaited(_loadMarkersForCurrentView(force: true));
+  }
+
+  @visibleForTesting
+  void debugSetFilterStateForTest(KubusMapFilterState next) {
+    _safeSetState(() => _filterState = next);
+    _applyVisibleMarkers();
   }
 
   @visibleForTesting
@@ -6174,13 +6371,16 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         final zoomFactor = (_cameraZoom / 15.0).clamp(0.5, 1.5);
         return baseOffset * zoomFactor;
       })(),
-      horizontalPadding: MapOverlaySizing.resolveMarkerOverlayCardLayout(
-        constraints: const BoxConstraints(maxWidth: 1000, maxHeight: 800),
-        media: MediaQuery.of(context),
-        isDesktop: true,
-        rightSidebarOpen: _isRightSidebarOpen,
-        leftPanelOpen: _isLeftPanelVisible,
-      ).horizontalPadding,
+      horizontalPadding: math.max(
+        _islandInset,
+        MapOverlaySizing.resolveMarkerOverlayCardLayout(
+          constraints: const BoxConstraints(maxWidth: 1000, maxHeight: 800),
+          media: MediaQuery.of(context),
+          isDesktop: true,
+          rightSidebarOpen: _isRightSidebarOpen,
+          leftPanelOpen: _isLeftPanelVisible,
+        ).horizontalPadding,
+      ),
       topPadding: MapOverlaySizing.resolveMarkerOverlayCardLayout(
         constraints: const BoxConstraints(maxWidth: 1000, maxHeight: 800),
         media: MediaQuery.of(context),

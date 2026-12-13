@@ -4,6 +4,7 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/models/protected_action_requirements.dart';
 import 'package:art_kubus/models/user_persona.dart';
+import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
@@ -54,6 +55,14 @@ class _EmailVerificationSuccessScreenState
   bool _continuing = false;
   String? _error;
   Timer? _autoContinueTimer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    context
+        .read<DeferredOnboardingProvider?>()
+        ?.trackAccountStep(ModalRoute.of(context));
+  }
 
   @override
   void initState() {

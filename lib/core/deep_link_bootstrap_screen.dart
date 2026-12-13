@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/foundation.dart';
 
+import '../config/config.dart';
 import '../providers/deep_link_provider.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/events_provider.dart';
@@ -54,6 +55,7 @@ class _DeepLinkBootstrapScreenState extends State<DeepLinkBootstrapScreen> {
     super.didChangeDependencies();
     if (_seeded) return;
     _seeded = true;
+    if (!AppConfig.allowsDestination(widget.target)) return;
     StartupTrace.publicEntry('web_received',
         uri: widget.initialUri, entityType: widget.target.type.name);
     if (kDebugMode) {

@@ -173,7 +173,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
         _feedHorizontalInset,
         KubusSpacing.lg,
         _feedHorizontalInset,
-        KubusSpacing.lg + KubusLayout.mainBottomNavBarHeight,
+        KubusIslandMetrics.contentClearance(context),
       ),
       flat: true,
       postBuilder: (context, post) => _buildArtPostCard(post),

@@ -1278,6 +1278,30 @@ class AppLocalizationsSl extends AppLocalizations {
       'Raziskuj umetnost in skupnost brez denarnice';
 
   @override
+  String get authStoreMethods => 'Prijavi se z e-pošto ali Googlom';
+
+  @override
+  String get authStoreRegistration => 'Ustvari račun z e-pošto ali Googlom';
+
+  @override
+  String get authRegistrationFree => 'Ustvarjanje računa je brezplačno';
+
+  @override
+  String get authStoreDiscovery =>
+      'Odkrivaj umetnost, ustvarjalce in ustanove v svoji bližini.';
+
+  @override
+  String get authStoreCommunity => 'Sodeluj v skupnosti';
+
+  @override
+  String get settingsStoreSecurityNote =>
+      'Nujna varnostna obvestila o računu vedno prejemaš po e-pošti.';
+
+  @override
+  String get settingsStoreEssentialNote =>
+      'Ta sporočila varujejo tvoj račun in potrjujejo tvoja dejanja. Ne moreš jih izklopiti.';
+
+  @override
   String get authHighlightOnboardingOptions =>
       'Izberi e-pošto, Google ali denarnico';
 
@@ -18184,6 +18208,37 @@ class AppLocalizationsSl extends AppLocalizations {
   String get institutionNotionProgramme => 'Program';
 
   @override
+  String venueProgrammeExhibitionsCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count razstav',
+      few: '$count razstave',
+      two: '$count razstavi',
+      one: '$count razstava',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String venueProgrammeEventsCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count dogodkov',
+      few: '$count dogodki',
+      two: '$count dogodka',
+      one: '$count dogodek',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String venueProgrammeOnNow(String summary) {
+    return 'Zdaj: $summary';
+  }
+
+  @override
   String get dashboardNotionNumbers => 'Številke';
 
   @override
@@ -19347,6 +19402,16 @@ class AppLocalizationsSl extends AppLocalizations {
       'Uredniki pregledajo vsakega umetnika, preden lahko objavlja izvirna dela. Za prijavo denarnica ni potrebna.';
 
   @override
+  String get storeArtistReview =>
+      'Uredniki pregledajo vsakega umetnika, preden lahko objavlja izvirna dela.';
+
+  @override
+  String get storeArtistApply => 'Pošlji portfolio, medij in kratko izjavo.';
+
+  @override
+  String get storeStudioGallery => 'Naloži, uredi in opiši svoje umetnine.';
+
+  @override
   String get verificationStatusNotApplied => 'NI PRIJAVE';
 
   @override
@@ -20332,4 +20397,56 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artistStudioNewWorkLabel => 'Novo delo';
+
+  @override
+  String get islandGroupPlaces => 'Mesta';
+
+  @override
+  String get islandGroupYours => 'Tvoje';
+
+  @override
+  String get islandGroupLabs => 'Labs, devnet';
+
+  @override
+  String get islandStudio => 'Umetniški studio';
+
+  @override
+  String get islandInstitution => 'Institucijsko središče';
+
+  @override
+  String get islandGovernance => 'Upravljanje';
+
+  @override
+  String get islandSaved => 'Shranjeno';
+
+  @override
+  String get islandEverything => 'Vsa mesta';
+
+  @override
+  String islandNotificationsUnread(int count) {
+    return 'neprebrana: $count';
+  }
+
+  @override
+  String islandInvitesWaiting(int count) {
+    return 'čaka: $count';
+  }
+
+  @override
+  String get familyTitle => 'Družina kubus';
+
+  @override
+  String get familyOverviewLine => 'vsa družina';
+
+  @override
+  String get familyArtLine => 'umetnost na zemljevidu';
+
+  @override
+  String get familyNodeLine => 'zaženi svoje vozlišče';
+
+  @override
+  String get familyAppLine => 'tukaj si';
+
+  @override
+  String get familySentinelLine => 'družina v številkah';
 }

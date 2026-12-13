@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
@@ -171,6 +172,10 @@ void main() {
         localeCode: 'en',
       ),
     );
+    if (!AppConfig.enableWeb3) {
+      expect(collectible.target, isNull);
+      return;
+    }
     expect(collectible.target?.type, 'collectible');
     expect(collectible.target?.path, '/en/collectibles/nft-1');
   });

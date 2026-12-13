@@ -84,6 +84,7 @@ import '../services/share/share_types.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../widgets/common/kubus_flat_panel.dart';
 import '../widgets/common/kubus_entity_card.dart';
+import '../widgets/navigation/kubus_island.dart';
 
 @visibleForTesting
 bool shouldShowHomeStatCardIcon({
@@ -167,6 +168,8 @@ class HomeWeb3CardStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final nodeEnabled = AppConfig.isFeatureEnabled('availabilityNodes');
+    final workspaceUnlocked =
+        !AppConfig.allowsDestination('wallet') || isEffectivelyConnected;
     final orderedCards = resolveHomeWeb3CardOrder(
       persona: persona,
       isArtist: isArtist,
@@ -186,10 +189,10 @@ class HomeWeb3CardStrip extends StatelessWidget {
               subtitle: l10n.homeWeb3ArtistSubtitle,
               icon: Icons.palette,
               color: roles.web3ArtistStudioAccent,
-              onTap: isEffectivelyConnected
+              onTap: workspaceUnlocked
                   ? onOpenArtistStudio
                   : onShowWalletOnboarding,
-              isLocked: !isEffectivelyConnected,
+              isLocked: !workspaceUnlocked,
               cardKey: const ValueKey<String>('home_web3_artist'),
             ),
           );
@@ -201,10 +204,10 @@ class HomeWeb3CardStrip extends StatelessWidget {
               subtitle: l10n.homeWeb3InstitutionSubtitle,
               icon: Icons.museum,
               color: roles.web3InstitutionAccent,
-              onTap: isEffectivelyConnected
+              onTap: workspaceUnlocked
                   ? onOpenInstitutionHub
                   : onShowWalletOnboarding,
-              isLocked: !isEffectivelyConnected,
+              isLocked: !workspaceUnlocked,
               cardKey: const ValueKey<String>('home_web3_institution'),
             ),
           );
@@ -266,7 +269,10 @@ class HomeWeb3CardStrip extends StatelessWidget {
     return KubusShadowSafeStrip(
       equalHeight: true,
       gap: KubusSpacing.sm,
-      children: orderedCards.map(buildWeb3CardEntry).toList(growable: false),
+      children: orderedCards
+          .where(AppConfig.allowsDestination)
+          .map(buildWeb3CardEntry)
+          .toList(growable: false),
     );
   }
 }
@@ -436,7 +442,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final animationTheme = context.animationTheme;
     final keyboardVisible = KeyboardInsetResolver.isKeyboardVisible(context);
-    final bottomSafeInset = MediaQuery.of(context).padding.bottom;
     final profileProvider = Provider.of<ProfileProvider>(context);
     final l10n = AppLocalizations.of(context)!;
     // Guests are welcomed to the product rather than addressed as "there".
@@ -497,8 +502,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 padding +
                                     (keyboardVisible
                                         ? 0
-                                        : KubusLayout.mainBottomNavBarHeight +
-                                            bottomSafeInset),
+                                        : KubusIslandMetrics.contentClearance(
+                                            context)),
                               ),
                               sliver: SliverList(
                                 delegate: SliverChildListDelegate(
@@ -708,6 +713,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                   isInstitution: isInstitution,
                                   compact: true,
                                   footer: user != null &&
+                                          AppConfig.allowsDestination(
+                                              'wallet') &&
                                           web3Provider.hasWalletIdentity
                                       ? Wrap(
                                           spacing: KubusSpacing.sm,
@@ -817,7 +824,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 size: KubusHeaderMetrics.actionIcon,
                               ),
                               onPressed: () {
-                                _showNotificationsBottomSheet(context);
+                                showKubusNotifications(context);
                               },
                               badgeCount: np.unreadCount,
                               badgeColor: Provider.of<ThemeProvider>(
@@ -1574,56 +1581,58 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
-                  child: Text(
-                    l10n.homeWeb3SectionTitle,
-                    style: KubusTextStyles.screenTitle.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
+            if (AppConfig.allowsDestination('web3')) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      l10n.homeWeb3SectionTitle,
+                      style: KubusTextStyles.screenTitle.copyWith(
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
                     ),
                   ),
-                ),
-                if (!hasWalletIdentity)
-                  Builder(
-                    builder: (context) {
-                      final roles = KubusColorRoles.of(context);
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: KubusSpacing.sm,
-                          vertical: KubusSpacing.xs,
-                        ),
-                        decoration: BoxDecoration(
-                          color: roles.lockedFeature.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(KubusRadius.sm),
-                          border: Border.all(
-                            color: roles.lockedFeature.withValues(alpha: 0.3),
+                  if (!hasWalletIdentity)
+                    Builder(
+                      builder: (context) {
+                        final roles = KubusColorRoles.of(context);
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: KubusSpacing.sm,
+                            vertical: KubusSpacing.xs,
                           ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.lock,
-                              size: 12,
-                              color: roles.lockedFeature,
+                          decoration: BoxDecoration(
+                            color: roles.lockedFeature.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(KubusRadius.sm),
+                            border: Border.all(
+                              color: roles.lockedFeature.withValues(alpha: 0.3),
                             ),
-                            Text(
-                              l10n.homeAccountRequiredLabel,
-                              style: KubusTextStyles.badgeCount.copyWith(
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.lock,
+                                size: 12,
                                 color: roles.lockedFeature,
-                                fontWeight: FontWeight.w500,
                               ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
+                              Text(
+                                l10n.homeAccountRequiredLabel,
+                                style: KubusTextStyles.badgeCount.copyWith(
+                                  color: roles.lockedFeature,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
             HomeWeb3CardStrip(
               isEffectivelyConnected: hasWalletIdentity,
               persona: profileProvider.userPersona,
@@ -1962,42 +1971,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   // Navigation and interaction methods
-  Future<void> _showNotificationsBottomSheet(BuildContext context) async {
-    final activityProvider = context.read<RecentActivityProvider>();
-    final notificationProvider = context.read<NotificationProvider>();
-
-    if (activityProvider.initialized) {
-      await activityProvider.refresh(force: true);
-    } else {
-      await activityProvider.initialize(force: true);
-    }
-
-    if (!context.mounted) return;
-
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        return ChangeNotifierProvider.value(
-          value: activityProvider,
-          child: _NotificationsBottomSheet(
-            showUnreadOnly: false,
-            onActivitySelected: (activity) async {
-              Navigator.of(sheetContext).pop();
-              await ActivityNavigation.open(context, activity);
-            },
-          ),
-        );
-      },
-    );
-
-    if (!context.mounted) return;
-
-    await notificationProvider.markViewed();
-    activityProvider.markAllNotificationsReadLocally();
-  }
-
   // Canonical wallet capability acquisition, shared with the rest of the
   // app. This used to push an informational Web3 onboarding screen straight
   // into wallet creation/connection, bypassing the contextual account gate
@@ -2350,26 +2323,6 @@ class ActivityScreen extends StatefulWidget {
 
   @override
   State<ActivityScreen> createState() => _ActivityScreenState();
-}
-
-class _NotificationsBottomSheet extends StatelessWidget {
-  const _NotificationsBottomSheet({
-    required this.onActivitySelected,
-    this.showUnreadOnly = false,
-  });
-
-  final Future<void> Function(RecentActivity activity) onActivitySelected;
-  final bool showUnreadOnly;
-
-  @override
-  Widget build(BuildContext context) {
-    return KubusNotificationsSheet(
-      // Mobile notifications should show actual notifications, not the unified
-      // activity timeline (which includes the user's own actions).
-      unreadOnly: showUnreadOnly,
-      onNotificationSelected: onActivitySelected,
-    );
-  }
 }
 
 class _ActivityScreenState extends State<ActivityScreen> {

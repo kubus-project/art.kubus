@@ -68,6 +68,7 @@ import '../../core/shell_routes.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../widgets/common/kubus_action_tile.dart';
 import '../activity/advanced_analytics_screen.dart';
+import '../../widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 
@@ -250,7 +251,6 @@ class _ProfileScreenState extends State<ProfileScreen>
     final profileProvider = Provider.of<ProfileProvider>(context);
     final verification = Provider.of<AccountVerificationProvider>(context);
     final keyboardVisible = KeyboardInsetResolver.isKeyboardVisible(context);
-    final bottomSafeInset = MediaQuery.of(context).padding.bottom;
     final isArtist = _hasArtistRole(profileProvider, verification);
     final isInstitution = _hasInstitutionRole(profileProvider, verification);
 
@@ -289,8 +289,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                         child: SizedBox(
                           height: keyboardVisible
                               ? KubusSpacing.none
-                              : KubusLayout.mainBottomNavBarHeight +
-                                  bottomSafeInset,
+                              : KubusIslandMetrics.contentClearance(context),
                         ),
                       ),
                     ],
@@ -1736,11 +1735,14 @@ class _ProfileScreenState extends State<ProfileScreen>
               // grid above already shows both; performance keeps only the
               // metrics that appear nowhere else on the page.
               _buildPerformanceCard(
-                AppLocalizations.of(
-                  context,
-                )!
-                    .profilePerformanceCreatedOwnedTitle,
-                '$createdLabel / $ownedLabel',
+                AppConfig.allowsDestination('editions')
+                    ? AppLocalizations.of(context)!
+                        .profilePerformanceCreatedOwnedTitle
+                    : AppLocalizations.of(context)!
+                        .desktopProfilePerformanceCreatedTitle,
+                AppConfig.allowsDestination('editions')
+                    ? '$createdLabel / $ownedLabel'
+                    : createdLabel,
                 Icons.auto_fix_high,
                 null,
               ),
@@ -1789,7 +1791,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
 
     // Make KUB8-related cards tappable to open wallet
-    if (title.contains('KUB8')) {
+    if (AppConfig.allowsDestination('wallet') && title.contains('KUB8')) {
       return GestureDetector(
         onTap: () {
           Navigator.push(

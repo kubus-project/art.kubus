@@ -560,7 +560,7 @@ class _ShowRow extends StatelessWidget {
                         Row(children: [
                           SizedBox.square(
                               dimension: 13,
-                              child: ColoredBox(color: roles.achievementGold)),
+                              child: ColoredBox(color: roles.exhibition)),
                           const SizedBox(width: 8),
                           Expanded(
                               child: Text(caption,

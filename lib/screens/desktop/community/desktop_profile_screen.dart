@@ -1628,11 +1628,12 @@ class _ProfileScreenState extends State<ProfileScreen>
                   createdLabel,
                   Icons.create_outlined,
                 ),
-                _buildPerformanceStatCard(
-                  l10n.desktopProfilePerformanceNftsOwnedTitle,
-                  nftsLabel,
-                  Icons.token_outlined,
-                ),
+                if (AppConfig.allowsDestination('editions'))
+                  _buildPerformanceStatCard(
+                    l10n.desktopProfilePerformanceNftsOwnedTitle,
+                    nftsLabel,
+                    Icons.token_outlined,
+                  ),
                 _buildPerformanceStatCard(
                   l10n.profilePerformancePublicStreetArtAddedTitle,
                   publicStreetArtAddedLabel,

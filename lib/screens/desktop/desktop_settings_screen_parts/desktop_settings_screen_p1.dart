@@ -221,8 +221,12 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
   }
 
   List<_SettingsItem> _settingsItems(AppLocalizations l10n) => [
-        _SettingsItem(l10n.settingsWalletSectionTitle,
-            Icons.account_balance_wallet_outlined, 0),
+        if (AppConfig.allowsDestination('wallet'))
+          _SettingsItem(l10n.settingsWalletSectionTitle,
+              Icons.account_balance_wallet_outlined, 0),
+        if (!AppConfig.allowsDestination('wallet') &&
+            AppConfig.isFeatureEnabled('availabilityNodes'))
+          _SettingsItem(l10n.availabilityNodeNavTitle, Icons.dns_outlined, 10),
         _SettingsItem(
             l10n.settingsAppearanceSectionTitle, Icons.palette_outlined, 1),
         _SettingsItem(l10n.permissionsNotificationsTitle,
@@ -339,7 +343,10 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
               },
               itemBuilder: (context) => [
                 for (final item in items)
-                  PopupMenuItem(value: item.index, child: Text(item.title)),
+                  PopupMenuItem(
+                      value: item.index,
+                      child: KubusFamilyBrandText(item.title,
+                          semanticsLabel: item.title)),
                 const PopupMenuDivider(),
                 PopupMenuItem(
                   value: logoutIndex,
@@ -354,7 +361,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
                 padding: const EdgeInsets.all(KubusSpacing.md),
                 child: Row(
                   children: [
-                    Expanded(child: Text(selected.title)),
+                    Expanded(
+                        child: KubusFamilyBrandText(selected.title,
+                            semanticsLabel: selected.title)),
                     const Icon(Icons.arrow_drop_down),
                   ],
                 ),
@@ -416,8 +425,9 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
                   ),
                   const SizedBox(width: KubusSpacing.md),
                   Expanded(
-                    child: Text(
+                    child: KubusFamilyBrandText(
                       item.title,
+                      semanticsLabel: item.title,
                       style: DetailTypography.body(context).copyWith(
                         color: isSelected
                             ? roles.foreground
@@ -627,8 +637,16 @@ extension _DesktopSettingsScreenStatePart1 on _DesktopSettingsScreenState {
         return _buildAboutSettings();
       case 9:
         return _buildDangerZoneSettings();
+      case 10:
+        return _buildSettingsRow(
+          _availabilityNodeNavTitle(context),
+          _availabilityNodeNavSubtitle(context),
+          Icons.dns_outlined,
+          onTap: () =>
+              Navigator.of(context).pushNamed('/settings/availability-node'),
+        );
       default:
-        return _buildWalletSettings(themeProvider);
+        return _buildAppearanceSettings(themeProvider);
     }
   }
 

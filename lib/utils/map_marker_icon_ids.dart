@@ -2,13 +2,22 @@
 class MapMarkerIconIds {
   const MapMarkerIconIds._();
 
+  /// Suffix that distinguishes a badge drawn with programme flags (see
+  /// `public_programme_flags.dart`) from the plain one. Empty for no flags, so
+  /// every id of an unflagged marker is what it always was; otherwise
+  /// `_fl<key>`, so a venue that gains or loses programme gets a different id
+  /// and MapLibre can never keep showing the old image.
+  static String _flagSuffix(String flagKey) =>
+      flagKey.isEmpty ? '' : '_fl$flagKey';
+
   static String markerBase({
     required String typeName,
     required String tierName,
     required bool isDark,
     bool promoted = false,
+    String flagKey = '',
   }) {
-    return 'mk_${typeName}_${tierName}_${isDark ? 'd' : 'l'}_${promoted ? 'pro' : 'std'}';
+    return 'mk_${typeName}_${tierName}_${isDark ? 'd' : 'l'}_${promoted ? 'pro' : 'std'}${_flagSuffix(flagKey)}';
   }
 
   static String markerSelected({
@@ -16,8 +25,9 @@ class MapMarkerIconIds {
     required String tierName,
     required bool isDark,
     bool promoted = false,
+    String flagKey = '',
   }) {
-    return 'mk_${typeName}_${tierName}_sel_${isDark ? 'd' : 'l'}_${promoted ? 'pro' : 'std'}';
+    return 'mk_${typeName}_${tierName}_sel_${isDark ? 'd' : 'l'}_${promoted ? 'pro' : 'std'}${_flagSuffix(flagKey)}';
   }
 
   /// Visual renderer version for combined cluster badges.
@@ -53,9 +63,10 @@ class MapMarkerIconIds {
     required int coverHash,
     required bool isDark,
     required bool selected,
+    String flagKey = '',
   }) {
     return 'mc_${markerId}_${coverHash.toRadixString(36)}'
-        '_${selected ? 'sel_' : ''}${isDark ? 'd' : 'l'}';
+        '_${selected ? 'sel_' : ''}${isDark ? 'd' : 'l'}${_flagSuffix(flagKey)}';
   }
 
   /// True for ids produced by [markerCover].

@@ -580,7 +580,7 @@ class _KubusDropdownSurface extends StatelessWidget {
     final roles = KubusColorRoles.of(context);
     if (flat) {
       return KubusOffsetBlock(
-        blockKey: const ValueKey<String>('search_results_offset_block'),
+        key: const ValueKey<String>('search_results_offset_block'),
         child: Material(
           key: const ValueKey<String>('search_results_panel'),
           color: roles.surfaceRaised,
