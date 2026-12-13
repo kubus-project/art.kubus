@@ -7,7 +7,7 @@ import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_family_word.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
-import 'package:art_kubus/widgets/navigation/kubus_island_host.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
@@ -773,6 +773,21 @@ void main() {
       expect(find.byType(KubusIslandPanel), findsNothing);
       expect(answers, 2);
     });
+  });
+
+  testWidgets('island barrier uses family ground and ink at the board alphas',
+      (tester) async {
+    for (final brightness in Brightness.values) {
+      await pumpWithIsland(tester, phone(), brightness: brightness);
+      final context = tester.element(cell(KubusPlace.map));
+      final colors = KubusFamilyColors.of(context);
+      expect(
+        kubusIslandBarrier(context),
+        brightness == Brightness.dark
+            ? colors.ground.withAlpha(166)
+            : colors.ink.withAlpha(89),
+      );
+    }
   });
 
   testWidgets('the island is ink in both themes, on the solid offset block',

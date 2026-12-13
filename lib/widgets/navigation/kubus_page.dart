@@ -10,7 +10,7 @@ import '../common/kubus_icon.dart';
 import '../common/kubus_square_title.dart';
 import 'kubus_family_header.dart';
 import 'kubus_island.dart';
-import 'kubus_island_host.dart';
+import 'kubus_island_mount.dart';
 import 'kubus_place.dart';
 
 /// The frame of a screen: the square title with its corners, Back, the content

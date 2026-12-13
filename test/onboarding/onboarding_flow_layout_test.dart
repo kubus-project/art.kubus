@@ -1033,6 +1033,11 @@ void main() {
     var statusChecks = 0;
     final confirmStatusReady = Completer<void>();
     _installBackendMock((request) async {
+      if (request.url.path == '/api/auth/login/email') {
+        return http.Response(
+            '{"errorCode":"EMAIL_PASSWORD_NOT_CONFIGURED"}', 400,
+            headers: {'content-type': 'application/json'});
+      }
       if (request.url.path == '/api/auth/email-status') {
         statusChecks += 1;
         await confirmStatusReady.future;
@@ -1076,6 +1081,21 @@ void main() {
     expect(state.debugVerificationConfirmInFlight, isFalse);
     expect(find.text('Pick your role'), findsNothing);
     expect(find.text('Sign in to finish'), findsOneWidget);
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
+    await tester.enterText(find.byType(TextField).last, 'test-only-password');
+    final submit = find.widgetWithText(KubusButton, l10n.commonSignIn).last;
+    await tester.ensureVisible(submit);
+    await tester.pump();
+    await tester.tap(submit);
+    await _pumpUntilFound(
+        tester,
+        find.text(AppConfig.enableWeb3
+            ? l10n.authWalletOnlyAccountSignInHint
+            : l10n.authEmailSignInFailed));
+    expect(find.text(l10n.authWalletOnlyAccountSignInHint),
+        AppConfig.enableWeb3 ? findsOneWidget : findsNothing);
   });
 
   testWidgets(

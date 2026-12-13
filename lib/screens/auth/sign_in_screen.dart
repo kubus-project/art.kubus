@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/config.dart';
 import '../../services/auth_redirect_controller.dart';
+import '../../providers/deferred_onboarding_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/google_auth_service.dart';
@@ -37,6 +38,17 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 String signInCancellationRoute(String? redirectRoute) {
   final normalized = (redirectRoute ?? '').trim();
   return normalized.isEmpty ? '/main' : normalized;
+}
+
+@visibleForTesting
+String signInPasskeyError(AppLocalizations l10n, Object error) {
+  final failure = mapBackendPasskeyException(error);
+  if (!AppConfig.allowsDestination(AppDestination.wallet) &&
+      (failure.code == PasskeyErrorCode.unavailable ||
+          failure.code == PasskeyErrorCode.unknown)) {
+    return '${l10n.authPasskeySignInFailed}. ${l10n.authStoreMethods}';
+  }
+  return failure.message;
 }
 
 class SignInScreen extends StatefulWidget {
@@ -103,6 +115,16 @@ class _SignInScreenState extends State<SignInScreen> {
       widget.googleAuthOrigin == 'onboarding'
           ? AuthOrigin.googleOnboarding
           : AuthOrigin.google;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.embedded) {
+      context
+          .read<DeferredOnboardingProvider?>()
+          ?.trackAccountStep(ModalRoute.of(context));
+    }
+  }
 
   @override
   void initState() {
@@ -373,7 +395,9 @@ class _SignInScreenState extends State<SignInScreen> {
         ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(
             content: Text(
-              l10n.authWalletOnlyAccountSignInHint,
+              AppConfig.allowsDestination(AppDestination.wallet)
+                  ? l10n.authWalletOnlyAccountSignInHint
+                  : l10n.authEmailSignInFailed,
             ),
           ),
           tone: KubusSnackBarTone.error,
@@ -441,7 +465,7 @@ class _SignInScreenState extends State<SignInScreen> {
       await _handleAuthSuccess(result, origin: AuthOrigin.passkey);
       unawaited(TelemetryService().trackSignInSuccess(method: 'passkey'));
     } catch (e) {
-      final message = passkeyUserMessage(e);
+      final message = signInPasskeyError(l10n, e);
       unawaited(TelemetryService().trackSignInFailure(
         method: 'passkey',
         errorClass:

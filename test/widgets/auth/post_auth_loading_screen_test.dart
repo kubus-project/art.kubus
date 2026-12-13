@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/protected_action_requirements.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
@@ -478,7 +479,7 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('a wallet sign-in still says it is securing the wallet', (
+  testWidgets('wallet progress uses the build-specific security label', (
     tester,
   ) async {
     final completer = Completer<PostAuthResult>();
@@ -497,7 +498,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('Securing wallet'), findsWidgets);
+    expect(find.text('Securing wallet'),
+        AppConfig.enableWeb3 ? findsWidgets : findsNothing);
+    if (!AppConfig.enableWeb3) {
+      expect(find.text('Securing account'), findsWidgets);
+    }
     completer.complete(const PostAuthResult(completed: false));
     await tester.pump();
   });
