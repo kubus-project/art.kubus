@@ -1,0 +1,353 @@
+import 'package:flutter/material.dart';
+import '../models/recent_activity.dart';
+import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
+import '../l10n/app_localizations.dart';
+import '../providers/artwork_provider.dart';
+import '../providers/exhibitions_provider.dart';
+import '../providers/profile_provider.dart';
+import '../providers/stats_provider.dart';
+import '../providers/recent_activity_provider.dart';
+import '../services/stats_api_service.dart';
+import '../utils/home_activity_cards.dart';
+import '../utils/kubus_color_roles.dart';
+import '../utils/kubus_family_tokens.dart';
+import '../widgets/home/home_parts.dart';
+import 'web3/institution/institution_analytics.dart';
+import 'activity/advanced_analytics_screen.dart';
+
+bool homeHasPublicCounter(
+    HomeActivityMetric metric, Map<String, int>? counters) {
+  final key = switch (metric) {
+    HomeActivityMetric.views => 'viewsReceived',
+    HomeActivityMetric.likes => 'likesReceived',
+    HomeActivityMetric.visitors => 'visitorsReceived',
+    _ => metric.name,
+  };
+  return counters?.containsKey(key) ?? false;
+}
+
+class HomeMetrics extends StatelessWidget {
+  const HomeMetrics({super.key, required this.retry, this.desktopAction});
+  final VoidCallback retry;
+  final ValueChanged<HomeActivityCardAction>? desktopAction;
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final profileProvider = context.watch<ProfileProvider>();
+    final statsProvider = context.watch<StatsProvider>();
+    final activityProvider = context.watch<RecentActivityProvider>();
+    final exhibitionsProvider = context.watch<ExhibitionsProvider>();
+    final artworkProvider = context.watch<ArtworkProvider>();
+    final wallet = (profileProvider.currentUser?.walletAddress ?? '').trim();
+    if (!profileProvider.isSignedIn || wallet.isEmpty) {
+      return HomeMessage(l10n.homeNoStatsAvailableDescription);
+    }
+    final publicSnapshot = statsProvider.getSnapshot(
+      entityType: 'user',
+      entityId: wallet,
+      metrics: homeActivityPublicSnapshotMetrics,
+      scope: 'public',
+    );
+    final publicLoading = statsProvider.isSnapshotLoading(
+          entityType: 'user',
+          entityId: wallet,
+          metrics: homeActivityPublicSnapshotMetrics,
+          scope: 'public',
+        ) &&
+        publicSnapshot == null;
+
+    final privateSnapshot = statsProvider.getSnapshot(
+      entityType: 'user',
+      entityId: wallet,
+      metrics: homeActivityPrivateSnapshotMetrics,
+      scope: 'private',
+    );
+    final privateSnapshotLoading = statsProvider.isSnapshotLoading(
+          entityType: 'user',
+          entityId: wallet,
+          metrics: homeActivityPrivateSnapshotMetrics,
+          scope: 'private',
+        ) &&
+        privateSnapshot == null;
+
+    final discoveredFromStats =
+        privateSnapshot?.counters['artworksDiscovered'] ?? 0;
+    final discoveredFromProfile =
+        profileProvider.currentUser?.stats?.artworksDiscovered ?? 0;
+    final discoveredFromLocal =
+        (discoveredFromStats == 0 && discoveredFromProfile == 0)
+            ? artworkProvider.artworks.where((a) => a.isDiscovered).length
+            : 0;
+    final discoveredCount = [
+      discoveredFromStats,
+      discoveredFromProfile,
+      discoveredFromLocal,
+    ].reduce((best, value) => value > best ? value : best);
+    final localArSessions = activityProvider.activities
+        .where((activity) => activity.category == ActivityCategory.ar)
+        .length;
+    final arSessionsFromStats = privateSnapshot?.counters['arSessions'] ?? 0;
+    final arSessionsCount =
+        arSessionsFromStats > 0 ? arSessionsFromStats : localArSessions;
+    final arSessionsLoading =
+        (privateSnapshotLoading && arSessionsFromStats == 0) ||
+            (arSessionsFromStats == 0 &&
+                localArSessions == 0 &&
+                activityProvider.isLoading &&
+                activityProvider.activities.isEmpty);
+
+    final nowUtc = DateTime.now().toUtc();
+    final programViewsSeries = statsProvider.getSeries(
+      entityType: 'user',
+      entityId: wallet,
+      metric: 'viewsReceived',
+      bucket: 'month',
+      timeframe: 'all',
+      from: homeActivityProgramViewsFromUtc().toIso8601String(),
+      to: homeActivityProgramViewsToUtc(nowUtc).toIso8601String(),
+      groupBy: 'targetType',
+      scope: 'private',
+    );
+    final programViewsLoading = statsProvider.analyticsEnabled &&
+        programViewsSeries == null &&
+        statsProvider.isSeriesLoading(
+          entityType: 'user',
+          entityId: wallet,
+          metric: 'viewsReceived',
+          bucket: 'month',
+          timeframe: 'all',
+          from: homeActivityProgramViewsFromUtc().toIso8601String(),
+          to: homeActivityProgramViewsToUtc(nowUtc).toIso8601String(),
+          groupBy: 'targetType',
+          scope: 'private',
+        );
+
+    final cards = buildHomeActivityCards(
+      l10n: l10n,
+      roles: KubusColorRoles.of(context),
+      persona: profileProvider.userPersona,
+      isArtist: profileProvider.currentUser?.isArtist ?? false,
+      isInstitution: profileProvider.currentUser?.isInstitution ?? false,
+      source: HomeActivitySourceData(
+        publicCounters: publicSnapshot?.counters ?? const <String, int>{},
+        publicLoading: publicLoading,
+        discoveredCount: discoveredCount,
+        discoveredLoading: privateSnapshotLoading && discoveredCount == 0,
+        arSessions: arSessionsCount,
+        arSessionsLoading: arSessionsLoading,
+        exhibitionsCount: exhibitionsProvider.myExhibitions.length,
+        exhibitionsLoading: exhibitionsProvider.isMyExhibitionsLoading &&
+            exhibitionsProvider.myExhibitions.isEmpty,
+        programViews: sumHomeProgramViews(programViewsSeries),
+        programViewsLoading: programViewsLoading,
+      ),
+    );
+    final wide = KubusGrid.of(context).isDesktop;
+    final numbers = <HomeNumber>[];
+    for (final card in cards) {
+      final label = switch (card.metric) {
+        HomeActivityMetric.views =>
+          wide ? l10n.homeBoardWorkViews : l10n.homeBoardViews,
+        HomeActivityMetric.likes => l10n.homeBoardLikes,
+        HomeActivityMetric.discovered =>
+          wide ? l10n.homeBoardDiscovered : l10n.homeBoardFound,
+        HomeActivityMetric.arSessions =>
+          wide ? l10n.homeBoardArFound : l10n.homeBoardInAr,
+        _ => card.label,
+      };
+      final known = switch (card.metric) {
+        HomeActivityMetric.discovered => discoveredCount > 0 ||
+            privateSnapshot?.counters.containsKey('artworksDiscovered') ==
+                true ||
+            profileProvider.currentUser?.stats?.artworksDiscovered != null,
+        HomeActivityMetric.arSessions => arSessionsCount > 0 ||
+            privateSnapshot?.counters.containsKey('arSessions') == true,
+        HomeActivityMetric.exhibitions =>
+          !exhibitionsProvider.isMyExhibitionsLoading &&
+              exhibitionsProvider.error == null,
+        HomeActivityMetric.programViews => programViewsSeries != null,
+        _ => homeHasPublicCounter(card.metric, publicSnapshot?.counters),
+      };
+      final value = card.isLoading
+          ? l10n.commonLoading
+          : !known
+              ? l10n.commonNotAvailableShort
+              : NumberFormat.compact(locale: l10n.localeName)
+                  .format(card.value);
+      final action = card.action;
+      numbers.add(HomeNumber(value, label,
+          press: action == null ? null : () => _open(context, action)));
+    }
+    final failed = statsProvider.snapshotError(
+                entityType: 'user',
+                entityId: wallet,
+                metrics: homeActivityPublicSnapshotMetrics,
+                scope: 'public') !=
+            null ||
+        statsProvider.snapshotError(
+                entityType: 'user',
+                entityId: wallet,
+                metrics: homeActivityPrivateSnapshotMetrics,
+                scope: 'private') !=
+            null;
+    final first = cards
+        .map((e) => e.action)
+        .whereType<HomeActivityCardAction>()
+        .firstOrNull;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (wide)
+        Align(alignment: Alignment.centerRight, child: ifLink(context, first))
+      else
+        HomeHeading(l10n.homeBoardNumbers,
+            action: l10n.analyticsTabTrends,
+            press: first == null ? null : () => _open(context, first)),
+      const SizedBox(height: 3),
+      HomeNumbers(numbers),
+      if (failed) HomeMessage(l10n.commonNotAvailable, retry: retry),
+    ]);
+  }
+
+  Widget ifLink(BuildContext context, HomeActivityCardAction? action) =>
+      action == null
+          ? const SizedBox.shrink()
+          : HomeLink(AppLocalizations.of(context)!.analyticsTabTrends,
+              () => _open(context, action));
+  void _open(BuildContext context, HomeActivityCardAction action) {
+    if (desktopAction != null) {
+      desktopAction!(action);
+      return;
+    }
+    if (action.type == HomeActivityCardActionType.institutionAnalytics) {
+      Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) =>
+              const Scaffold(body: SafeArea(child: InstitutionAnalytics()))));
+      return;
+    }
+    final statType = action.statType;
+    if (statType == null) return;
+    final wallet =
+        context.read<ProfileProvider>().currentUser?.walletAddress.trim() ?? '';
+    final statsProvider = context.read<StatsProvider>();
+    final l10n = AppLocalizations.of(context)!;
+    final displayTitle = labelForHomeActivityStatType(statType, l10n);
+    final metric = StatsApiService.metricFromUiStatType(
+      statType,
+    );
+    const bucket = 'day';
+    const timeframe = '7d';
+    final now = DateTime.now().toUtc();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final currentTo = today.add(const Duration(days: 1));
+    final currentFrom = currentTo.subtract(
+      const Duration(days: 7),
+    );
+
+    void fetch() => statsProvider.ensureSeries(
+          entityType: 'user',
+          entityId: wallet,
+          metric: metric,
+          bucket: bucket,
+          timeframe: timeframe,
+          from: currentFrom.toIso8601String(),
+          to: currentTo.toIso8601String(),
+          scope: 'private',
+        );
+    if (statsProvider.analyticsEnabled) fetch();
+    showDialog<void>(
+        context: context,
+        builder: (dialogContext) {
+          final type = KubusFamilyType.of(context);
+          return AlertDialog(
+              backgroundColor: KubusFamilyColors.of(context).ground,
+              title: Text(l10n.homeStatsTrendTitle(displayTitle),
+                  style: type.subheading),
+              content: SingleChildScrollView(
+                  child: ListenableBuilder(
+                      listenable: statsProvider,
+                      builder: (_, __) {
+                        if (!statsProvider.analyticsEnabled) {
+                          return HomeMessage(l10n.commonNotAvailable);
+                        }
+                        final series = statsProvider.getSeries(
+                          entityType: 'user',
+                          entityId: wallet,
+                          metric: metric,
+                          bucket: bucket,
+                          timeframe: timeframe,
+                          from: currentFrom.toIso8601String(),
+                          to: currentTo.toIso8601String(),
+                          scope: 'private',
+                        );
+                        final isLoading = statsProvider.isSeriesLoading(
+                          entityType: 'user',
+                          entityId: wallet,
+                          metric: metric,
+                          bucket: bucket,
+                          timeframe: timeframe,
+                          from: currentFrom.toIso8601String(),
+                          to: currentTo.toIso8601String(),
+                          scope: 'private',
+                        );
+                        final error = statsProvider.seriesError(
+                          entityType: 'user',
+                          entityId: wallet,
+                          metric: metric,
+                          bucket: bucket,
+                          timeframe: timeframe,
+                          from: currentFrom.toIso8601String(),
+                          to: currentTo.toIso8601String(),
+                          scope: 'private',
+                        );
+                        if (series == null || series.series.isEmpty) {
+                          return HomeMessage(
+                              isLoading
+                                  ? l10n.commonLoading
+                                  : l10n.commonNotAvailable,
+                              retry: error == null ? null : fetch);
+                        }
+                        final days = <DateTime, int>{};
+                        for (final point in series.series) {
+                          final date = DateUtils.dateOnly(point.t.toUtc());
+                          days[date] = (days[date] ?? 0) + point.v;
+                        }
+                        final maxValue =
+                            days.values.reduce((a, b) => a > b ? a : b);
+                        return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (final date in days.keys.toList()
+                                ..sort()) ...[
+                                Text(
+                                    [
+                                      DateFormat.MMMd(l10n.localeName)
+                                          .format(date),
+                                      days[date].toString()
+                                    ].join(' · '),
+                                    style: type.body),
+                                FractionallySizedBox(
+                                    widthFactor: maxValue > 0
+                                        ? (days[date]! / maxValue).clamp(0, 1)
+                                        : 0,
+                                    child: ColoredBox(
+                                        color: KubusFamilyColors.of(context)
+                                            .active,
+                                        child: const SizedBox(height: 8))),
+                                const SizedBox(height: 8),
+                              ]
+                            ]);
+                      })),
+              actions: [
+                HomeLink(l10n.commonClose, () => Navigator.pop(dialogContext)),
+                HomeLink(l10n.homeViewAdvancedButton, () {
+                  Navigator.pop(dialogContext);
+                  Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) =>
+                              AdvancedAnalyticsScreen(statType: statType)));
+                }, ink: true)
+              ]);
+        });
+  }
+}

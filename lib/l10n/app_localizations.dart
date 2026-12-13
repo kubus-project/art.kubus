@@ -108,6 +108,312 @@ abstract class AppLocalizations {
     Locale('sl')
   ];
 
+  /// No description provided for @homeBoardPeople.
+  ///
+  /// In en, this message translates to:
+  /// **'People'**
+  String get homeBoardPeople;
+
+  /// No description provided for @homeBoardStudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Studio'**
+  String get homeBoardStudio;
+
+  /// No description provided for @homeBoardDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'{meters} m'**
+  String homeBoardDistance(int meters);
+
+  /// No description provided for @homeBoardLately.
+  ///
+  /// In en, this message translates to:
+  /// **'Lately'**
+  String get homeBoardLately;
+
+  /// No description provided for @homeBoardNumbers.
+  ///
+  /// In en, this message translates to:
+  /// **'Your numbers'**
+  String get homeBoardNumbers;
+
+  /// No description provided for @homeBoardNear.
+  ///
+  /// In en, this message translates to:
+  /// **'Near'**
+  String get homeBoardNear;
+
+  /// No description provided for @homeBoardFollow.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow'**
+  String get homeBoardFollow;
+
+  /// No description provided for @homeBoardOnMap.
+  ///
+  /// In en, this message translates to:
+  /// **'On the map'**
+  String get homeBoardOnMap;
+
+  /// No description provided for @homeBoardFind.
+  ///
+  /// In en, this message translates to:
+  /// **'Find more'**
+  String get homeBoardFind;
+
+  /// No description provided for @homeBoardFollowing.
+  ///
+  /// In en, this message translates to:
+  /// **'New from what you follow'**
+  String get homeBoardFollowing;
+
+  /// No description provided for @homeBoardArrange.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrange home'**
+  String get homeBoardArrange;
+
+  /// No description provided for @homeBoardWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'This week'**
+  String get homeBoardWeek;
+
+  /// No description provided for @homeBoardToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get homeBoardToday;
+
+  /// No description provided for @homeBoardPast.
+  ///
+  /// In en, this message translates to:
+  /// **'Past'**
+  String get homeBoardPast;
+
+  /// No description provided for @homeBoardClosing.
+  ///
+  /// In en, this message translates to:
+  /// **'Closing'**
+  String get homeBoardClosing;
+
+  /// No description provided for @homeBoardNow.
+  ///
+  /// In en, this message translates to:
+  /// **'On now'**
+  String get homeBoardNow;
+
+  /// No description provided for @homeBoardLastDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Last day'**
+  String get homeBoardLastDay;
+
+  /// No description provided for @homeBoardAllWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{All {count} this week} other{All {count} this week}}'**
+  String homeBoardAllWeek(int count);
+
+  /// No description provided for @homeBoardNoEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'No events in this group.'**
+  String get homeBoardNoEvents;
+
+  /// No description provided for @homeBoardLabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Labs, on devnet'**
+  String get homeBoardLabs;
+
+  /// No description provided for @homeBoardLabsShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Labs, devnet'**
+  String get homeBoardLabsShort;
+
+  /// No description provided for @homeBoardCollect.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive and collect'**
+  String get homeBoardCollect;
+
+  /// No description provided for @homeBoardProposals.
+  ///
+  /// In en, this message translates to:
+  /// **'Proposals'**
+  String get homeBoardProposals;
+
+  /// No description provided for @homeBoardTrending.
+  ///
+  /// In en, this message translates to:
+  /// **'Trending art'**
+  String get homeBoardTrending;
+
+  /// No description provided for @homeBoardTop.
+  ///
+  /// In en, this message translates to:
+  /// **'Top artists'**
+  String get homeBoardTop;
+
+  /// No description provided for @homeBoardPlatform.
+  ///
+  /// In en, this message translates to:
+  /// **'On kubus'**
+  String get homeBoardPlatform;
+
+  /// No description provided for @homeBoardHardware.
+  ///
+  /// In en, this message translates to:
+  /// **'Your hardware on the network'**
+  String get homeBoardHardware;
+
+  /// No description provided for @homeBoardSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search art, artists and places'**
+  String get homeBoardSearch;
+
+  /// No description provided for @homeBoardUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates'**
+  String get homeBoardUpdates;
+
+  /// No description provided for @homeBoardNotify.
+  ///
+  /// In en, this message translates to:
+  /// **'What to notify'**
+  String get homeBoardNotify;
+
+  /// No description provided for @homeBoardEarlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get homeBoardEarlier;
+
+  /// No description provided for @homeBoardUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} unread update} other{{count} unread updates}}'**
+  String homeBoardUnread(int count);
+
+  /// No description provided for @homeBoardWorks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} work} other{{count} works}}'**
+  String homeBoardWorks(int count);
+
+  /// No description provided for @homeBoardViews.
+  ///
+  /// In en, this message translates to:
+  /// **'views'**
+  String get homeBoardViews;
+
+  /// No description provided for @homeBoardLikes.
+  ///
+  /// In en, this message translates to:
+  /// **'likes'**
+  String get homeBoardLikes;
+
+  /// No description provided for @homeBoardFound.
+  ///
+  /// In en, this message translates to:
+  /// **'found'**
+  String get homeBoardFound;
+
+  /// No description provided for @homeBoardInAr.
+  ///
+  /// In en, this message translates to:
+  /// **'in AR'**
+  String get homeBoardInAr;
+
+  /// No description provided for @homeBoardArtworks.
+  ///
+  /// In en, this message translates to:
+  /// **'artworks'**
+  String get homeBoardArtworks;
+
+  /// No description provided for @homeBoardReady.
+  ///
+  /// In en, this message translates to:
+  /// **'ready for AR'**
+  String get homeBoardReady;
+
+  /// No description provided for @homeBoardPosts.
+  ///
+  /// In en, this message translates to:
+  /// **'posts'**
+  String get homeBoardPosts;
+
+  /// No description provided for @homeBoardGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'active groups'**
+  String get homeBoardGroups;
+
+  /// No description provided for @homeBoardYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'yesterday'**
+  String get homeBoardYesterday;
+
+  /// No description provided for @homeBoardHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} h'**
+  String homeBoardHours(int count);
+
+  /// No description provided for @homeBoardSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'events saved'**
+  String get homeBoardSaved;
+
+  /// No description provided for @homeBoardDiscovered.
+  ///
+  /// In en, this message translates to:
+  /// **'works found'**
+  String get homeBoardDiscovered;
+
+  /// No description provided for @homeBoardArFound.
+  ///
+  /// In en, this message translates to:
+  /// **'found in AR'**
+  String get homeBoardArFound;
+
+  /// No description provided for @homeBoardWorkViews.
+  ///
+  /// In en, this message translates to:
+  /// **'views of your work'**
+  String get homeBoardWorkViews;
+
+  /// No description provided for @homeBoardGreeting.
+  ///
+  /// In en, this message translates to:
+  /// **'{greeting}, {name}'**
+  String homeBoardGreeting(String greeting, String name);
+
+  /// No description provided for @homeBoardWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'{address} · {network}'**
+  String homeBoardWallet(String address, String network);
+
+  /// No description provided for @homeBoardAllRead.
+  ///
+  /// In en, this message translates to:
+  /// **'All updates read.'**
+  String get homeBoardAllRead;
+
+  /// No description provided for @homeBoardActionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This update is unavailable.'**
+  String get homeBoardActionFailed;
+
   /// No description provided for @appTagline.
   ///
   /// In en, this message translates to:

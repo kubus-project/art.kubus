@@ -1,0 +1,111 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import '../../l10n/app_localizations.dart';
+import '../../models/recent_activity.dart';
+import '../../providers/recent_activity_provider.dart';
+import '../../utils/activity_navigation.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_icon.dart';
+import '../navigation/kubus_page.dart';
+import '../navigation/kubus_place.dart';
+import 'home_parts.dart';
+
+KubusGlyph activityGlyph(RecentActivity a) {
+  final kind = (a.metadata['type'] ?? a.metadata['entityType'] ?? '')
+      .toString()
+      .toLowerCase();
+  if (kind.contains('event')) return KubusGlyph.event;
+  if (kind.contains('institution')) return KubusGlyph.institution;
+  if (kind.contains('invite')) return KubusGlyph.invite;
+  return switch (a.category) {
+    ActivityCategory.like => KubusGlyph.like,
+    ActivityCategory.comment || ActivityCategory.mention => KubusGlyph.comment,
+    ActivityCategory.discovery || ActivityCategory.ar => KubusGlyph.check,
+    ActivityCategory.follow => KubusGlyph.profile,
+    ActivityCategory.save => KubusGlyph.save,
+    ActivityCategory.share => KubusGlyph.repost,
+    ActivityCategory.achievement || ActivityCategory.reward => KubusGlyph.award,
+    _ => KubusGlyph.bell
+  };
+}
+
+String homeTime(AppLocalizations l, DateTime stamp, DateTime now) {
+  final local = stamp.toLocal();
+  final diff = now.difference(local);
+  if (diff.inMinutes < 1) return l.commonJustNow;
+  if (diff.inHours < 1) return l.commonTimeAgoMinutes(diff.inMinutes);
+  if (DateUtils.isSameDay(now, local)) return l.homeBoardHours(diff.inHours);
+  if (DateUtils.isSameDay(DateTime(now.year, now.month, now.day - 1), local)) {
+    return l.homeBoardYesterday;
+  }
+  return (diff.inDays < 7
+          ? DateFormat.E(l.localeName)
+          : DateFormat.yMMMd(l.localeName))
+      .format(local);
+}
+
+class HomeActivity extends StatelessWidget {
+  const HomeActivity({super.key, this.more});
+  final VoidCallback? more;
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<RecentActivityProvider>();
+    final l = AppLocalizations.of(context)!;
+    final rows = provider.activities;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (more != null) ...[
+        HomeHeading(l.homeBoardLately, press: more),
+        const SizedBox(height: 3)
+      ],
+      if (rows.isEmpty)
+        HomeMessage(
+            provider.isLoading
+                ? l.commonLoading
+                : provider.error != null
+                    ? l.homeUnableToLoadActivityTitle
+                    : l.homeNoRecentActivityDescription,
+            retry: provider.error == null
+                ? null
+                : () => provider.refresh(force: true)),
+      for (final a in rows.take(more == null ? rows.length : 3))
+        Padding(
+            padding: EdgeInsets.only(
+                right:
+                    more == null || KubusGrid.of(context).isDesktop ? 0 : 29),
+            child: HomeRow(
+                HomeEntry(
+                    [
+                      a.title,
+                      if (more == null && a.description.isNotEmpty)
+                        a.description
+                    ].join('\n'),
+                    () => ActivityNavigation.open(context, a),
+                    detail: homeTime(l, a.timestamp, DateTime.now()),
+                    glyph: activityGlyph(a)),
+                height: KubusGrid.of(context).isDesktop ? 52 : 56))
+    ]);
+  }
+}
+
+class ActivityScreen extends StatelessWidget {
+  const ActivityScreen({super.key, this.embedded = false});
+  final bool embedded;
+  @override
+  Widget build(BuildContext context) {
+    Future<void> refresh() =>
+        context.read<RecentActivityProvider>().refresh(force: true);
+    if (embedded) {
+      return RefreshIndicator(
+          onRefresh: refresh,
+          child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: const [HomeActivity()]));
+    }
+    return KubusPage(
+        title: AppLocalizations.of(context)!.homeBoardLately,
+        place: KubusPlace.home,
+        onRefresh: refresh,
+        slivers: const [SliverToBoxAdapter(child: HomeActivity())]);
+  }
+}
