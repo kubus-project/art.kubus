@@ -212,6 +212,9 @@ class _CommunityScreenState extends State<CommunityScreen>
   // Change detection snapshot only; the live answer always comes from
   // ProfileProvider.isSignedIn.
   bool? _lastObservedProfileSignedIn;
+  bool _awaitingProfileHydrationAfterReset = false;
+  bool _manualDiscoverSelectionAfterReset = false;
+  bool _applyingProfileDefault = false;
   // Avatar cache removed - ChatProvider or UserService are used for user avatars
   // Scroll controller for the feed to detect when user is away from top
   late ScrollController _feedScrollController;
@@ -267,6 +270,8 @@ class _CommunityScreenState extends State<CommunityScreen>
     _groupSearchController =
         TextEditingController(text: groupHub.requestedGroupSearchQuery);
     _stopGroupResetListener = groupHub.listenForAccountReset(() {
+      _awaitingProfileHydrationAfterReset = false;
+      _manualDiscoverSelectionAfterReset = false;
       _following.reset();
       _discover.reset();
       _bufferedIncomingPosts.clear();
@@ -291,6 +296,7 @@ class _CommunityScreenState extends State<CommunityScreen>
           context,
           listen: false,
         ).isSignedIn;
+        _awaitingProfileHydrationAfterReset = !isSignedIn;
         final feedChanged = _selectFeedForProfile(isSignedIn);
         if (!feedChanged) _startInitialCommunityLoad(startupWork: false);
       });
@@ -364,6 +370,7 @@ class _CommunityScreenState extends State<CommunityScreen>
     final idx = _tabController.index;
     if (idx == _lastTabIndex) return;
     _lastTabIndex = idx;
+    _recordManualDiscoverSelection(idx);
     if (idx == _tabFollowing) {
       _activateFeed(CommunityFeedType.following);
     } else if (idx == _tabForYou) {
@@ -373,6 +380,19 @@ class _CommunityScreenState extends State<CommunityScreen>
     } else if (idx == _tabArt) {
       _ensureArtFeedLoaded();
     }
+  }
+
+  void _recordManualDiscoverSelection(int index) {
+    if (index == _tabForYou &&
+        _awaitingProfileHydrationAfterReset &&
+        !_applyingProfileDefault) {
+      _manualDiscoverSelectionAfterReset = true;
+    }
+  }
+
+  void _selectSectionFromHeader(int index) {
+    _recordManualDiscoverSelection(index);
+    _tabController.animateTo(index);
   }
 
   /// Selects the default feed from the profile owner's current answer. Returns
@@ -388,7 +408,12 @@ class _CommunityScreenState extends State<CommunityScreen>
     // default so the tab and the requested feed stay aligned.
     if (_tabController.index > _tabFollowing) return false;
     if (_tabController.index == targetIndex) return false;
-    _tabController.index = targetIndex;
+    _applyingProfileDefault = true;
+    try {
+      _tabController.index = targetIndex;
+    } finally {
+      _applyingProfileDefault = false;
+    }
     return true;
   }
 
@@ -412,7 +437,15 @@ class _CommunityScreenState extends State<CommunityScreen>
     _followMotionSetting();
     final isSignedIn = Provider.of<ProfileProvider>(context).isSignedIn;
     if (_lastObservedProfileSignedIn != isSignedIn) {
-      _selectFeedForProfile(isSignedIn);
+      final preserveManualDiscover = isSignedIn &&
+          _awaitingProfileHydrationAfterReset &&
+          _manualDiscoverSelectionAfterReset;
+      _awaitingProfileHydrationAfterReset = false;
+      if (preserveManualDiscover) {
+        _lastObservedProfileSignedIn = isSignedIn;
+      } else {
+        _selectFeedForProfile(isSignedIn);
+      }
     }
     _likeSettlements.attach(readPendingActionsOrNull(context));
     if (!_animationsInitialized) {
