@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../config/config.dart';
+import 'map_world_style.dart';
 
 class MapStyleService {
   MapStyleService._();
@@ -209,6 +210,7 @@ class MapStyleService {
         'horizon-fog-blend': 0,
         'atmosphere-blend': 0,
       };
+      applyMapWorldStyle(decoded, dark: dark);
       return jsonEncode(decoded);
     } on FormatException {
       return styleJson;

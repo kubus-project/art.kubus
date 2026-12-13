@@ -12400,6 +12400,7 @@ class BackendApiService
     required String query,
     int limit = 10,
     bool includeCollections = false,
+    bool throwOnFailure = false,
   }) async {
     try {
       final queryParams = <String, String>{
@@ -12456,11 +12457,9 @@ class BackendApiService
           return suggestions.whereType<Map<String, dynamic>>().toList();
         }
       }
-      AppConfig.debugPrint(
-        'BackendApiService.getSearchSuggestions: unexpected payload for "$query"',
-      );
-      return const [];
+      throw const FormatException('Missing search suggestions');
     } catch (e) {
+      if (throwOnFailure) rethrow;
       AppConfig.debugPrint(
         'BackendApiService.getSearchSuggestions failed for "$query": $e',
       );

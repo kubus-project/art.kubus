@@ -219,8 +219,8 @@ class KubusMapMarkerSyncEngine {
           .map((m) => m.marker.copyWith(position: m.position))
           .toList(growable: false);
 
-      // Level of detail. Far: data-coloured dots only, no marker artwork for
-      // anything but the selected marker. Mid/close: the canonical marker.
+      // Far zoom keeps singles as dots and groups as count stacks.
+      // Mid and close zoom use the canonical individual marker.
       // Close: a bounded set of markers carry their artwork cover inside the
       // canonical geometry. The selected marker is pinned out of clusters at
       // every level so it can never be absorbed into a count badge.
@@ -352,19 +352,6 @@ class KubusMapMarkerSyncEngine {
                   mapController.visibleMarkerIds.contains(marker.id))) {
             return Future.value(<String, dynamic>{});
           }
-          if (!needsArtwork) {
-            final entry = kubusClusterEntryValues(cluster, renderById);
-            return kubusFarClusterFeature(
-              cluster: cluster,
-              isDark: isDark,
-              scheme: scheme,
-              roles: roles,
-              resolveMarkerIcon: KubusMapMarkerHelpers.resolveArtMarkerIcon,
-              blankIconId: blankIconId,
-              entryScale: entry.scale,
-              entryOpacity: entry.opacity,
-            );
-          }
           return clusterFeatureFor(
             cluster: cluster,
             scheme: scheme,
@@ -429,7 +416,7 @@ class KubusMapMarkerSyncEngine {
     }
   }
 
-  /// Draws the low-zoom overview: one far dot per node, plus the selected marker
+  /// Draws a count stack per overview node, plus the selected marker
   /// pinned out of every node so it is never swallowed into an aggregate.
   Future<void> _syncOverview({
     required MapMarkerOverview overview,
@@ -456,66 +443,59 @@ class KubusMapMarkerSyncEngine {
         if (node.restrictedTo(typeIsVisible) case final visible?) visible,
     ];
     final features = <Map<String, dynamic>>[];
-    // Overview data can outlive the far LOD while detail is loading. Give its
-    // exact aggregates canonical badges instead of invisible hitbox images.
-    // Reuse the existing category/count cache and render one image at a time.
+    // Aggregates keep their stacks through the overview/detail handoff.
     for (final node in nodes) {
-      String? artworkIconId;
-      if (KubusMarkerLod.needsMarkerArtwork(zoom)) {
-        final counts = <ArtMarkerType, int>{};
-        final types = node.types.isEmpty
-            ? <String, int>{node.dominantType: node.count}
-            : node.types;
-        for (final entry in types.entries) {
-          final type = ArtMarker.parseMarkerType(entry.key, null);
-          counts.update(type, (count) => count + entry.value,
-              ifAbsent: () => entry.value);
-        }
-        final categories = counts.entries.toList()
-          ..sort((a, b) {
-            final count = b.value.compareTo(a.value);
-            return count != 0 ? count : a.key.index.compareTo(b.key.index);
-          });
-        final breakdown = <KubusClusterCategory>[
-          for (final entry in categories)
-            KubusClusterCategory(type: entry.key, count: entry.value),
+      final counts = <ArtMarkerType, int>{};
+      final types = node.types.isEmpty
+          ? <String, int>{node.dominantType: node.count}
+          : node.types;
+      for (final entry in types.entries) {
+        final type = ArtMarker.parseMarkerType(entry.key, null);
+        counts.update(type, (count) => count + entry.value,
+            ifAbsent: () => entry.value);
+      }
+      final categories = counts.entries.toList()
+        ..sort((a, b) {
+          final count = b.value.compareTo(a.value);
+          return count != 0 ? count : a.key.index.compareTo(b.key.index);
+        });
+      final breakdown = <KubusClusterCategory>[
+        for (final entry in categories)
+          KubusClusterCategory(type: entry.key, count: entry.value),
+      ];
+      final iconId = MapMarkerIconIds.cluster(
+        categorySignature: kubusClusterCategorySignature(breakdown),
+        label: '${node.count}',
+        isDark: isDark,
+      );
+      if (!host.registeredMapImages.contains(iconId)) {
+        final badges = <ClusterCategoryBadge>[
+          for (final entry in categories.take(kKubusClusterMaxBadgeCategories))
+            ClusterCategoryBadge(
+              shape: ArtMapMarkerShape.forType(entry.key),
+              color: AppColorUtils.markerSubjectColor(
+                  markerType: entry.key.name, scheme: scheme, roles: roles),
+              count: entry.value,
+              icon: KubusMapMarkerHelpers.resolveArtMarkerIcon(entry.key),
+            ),
         ];
-        final iconId = MapMarkerIconIds.cluster(
-          categorySignature: kubusClusterCategorySignature(breakdown),
-          label: node.count > 99 ? '99+' : '${node.count}',
+        final bytes = await ArtMarkerCubeIconRenderer.renderClusterPng(
+          count: node.count,
+          baseColor: badges.first.color,
+          categories: badges,
+          scheme: scheme,
           isDark: isDark,
+          pixelRatio: host.markerPixelRatio(),
         );
-        if (!host.registeredMapImages.contains(iconId)) {
-          final badges = <ClusterCategoryBadge>[
-            for (final entry
-                in categories.take(kKubusClusterMaxBadgeCategories))
-              ClusterCategoryBadge(
-                shape: ArtMapMarkerShape.forType(entry.key),
-                color: AppColorUtils.markerSubjectColor(
-                    markerType: entry.key.name, scheme: scheme, roles: roles),
-                count: entry.value,
-                icon: KubusMapMarkerHelpers.resolveArtMarkerIcon(entry.key),
-              ),
-          ];
-          final bytes = await ArtMarkerCubeIconRenderer.renderClusterPng(
-            count: node.count,
-            baseColor: badges.first.color,
-            categories: badges,
-            scheme: scheme,
-            isDark: isDark,
-            pixelRatio: host.markerPixelRatio(),
-          );
-          if (shouldAbort() || !isCurrentSource()) return;
-          await controller.addImage(iconId, bytes);
-          if (shouldAbort() || !isCurrentSource()) return;
-          host.registeredMapImages.add(iconId);
-        }
-        artworkIconId = iconId;
+        if (shouldAbort() || !isCurrentSource()) return;
+        await controller.addImage(iconId, bytes);
+        if (shouldAbort() || !isCurrentSource()) return;
+        host.registeredMapImages.add(iconId);
       }
       features.add(kubusOverviewNodeFeature(
         node: node,
         blankIconId: blankIconId,
-        artworkIconId: artworkIconId,
+        artworkIconId: iconId,
         colorHex: MapLibreStyleUtils.hexRgb(
           AppColorUtils.markerSubjectColor(
             markerType: node.dominantType,

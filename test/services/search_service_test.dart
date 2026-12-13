@@ -3,6 +3,9 @@ import 'package:art_kubus/services/search_service.dart';
 import 'package:art_kubus/widgets/search/kubus_search_config.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeBackendApiService implements BackendApiService {
   _FakeBackendApiService(this.suggestions);
@@ -28,6 +31,7 @@ class _FakeBackendApiService implements BackendApiService {
     required String query,
     int limit = 10,
     bool includeCollections = false,
+    bool throwOnFailure = false,
   }) async {
     lastIncludeCollections = includeCollections;
     return suggestions;
@@ -43,6 +47,27 @@ class _FakeBackendApiService implements BackendApiService {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('map search propagates request failure and accepts an empty success',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    var fail = true;
+    final api = BackendApiService()..setAuthTokenForTesting(null);
+    api.setHttpClient(MockClient((request) async => fail
+        ? http.Response('{}', 400)
+        : http.Response('{"suggestions":[]}', 200)));
+    addTearDown(() => api.setHttpClient(http.Client()));
+    final service = SearchService(backendApi: api);
+    Future<List<KubusSearchResult>> fetch(KubusSearchScope scope) =>
+        service.fetchResults(
+            snapshot: const SearchContextSnapshot(),
+            query: 'synthetic',
+            config: KubusSearchConfig(scope: scope));
+    expect(await fetch(KubusSearchScope.home), isEmpty);
+    await expectLater(fetch(KubusSearchScope.map), throwsA(isA<Exception>()));
+    fail = false;
+    expect(await fetch(KubusSearchScope.map), isEmpty);
+  });
   group('community post rows', () {
     const video = 'https://cdn.kubus.site/uploads/clip.mp4';
     const poster = 'https://cdn.kubus.site/uploads/clip-still.jpg';

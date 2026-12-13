@@ -1,12 +1,9 @@
 import 'dart:async';
 
-import 'package:art_kubus/widgets/glass_components.dart';
-
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import '../../widgets/inline_loading.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 import 'package:provider/provider.dart';
@@ -22,13 +19,14 @@ import '../../providers/wallet_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/storage_config.dart';
 import '../../services/telemetry/telemetry_uuid.dart';
-import '../../utils/design_tokens.dart';
 import '../../utils/map_marker_subject_loader.dart';
 import '../../utils/marker_subject_utils.dart';
 import '../../utils/maplibre_style_utils.dart';
 import '../../widgets/art_map_view.dart';
-import '../../widgets/creator/creator_kit.dart';
-import '../../widgets/common/subject_options_sheet.dart';
+import '../../widgets/map/panels/marker_composer.dart';
+import '../../widgets/map/panels/kubus_marker_form_content_parts.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 
 class MarkerEditorView extends StatefulWidget {
@@ -597,7 +595,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     final controller = TextEditingController();
     final focusNode = FocusNode();
     try {
-      return await showKubusDialog<MarkerSubjectOption>(
+      return await showDialog<MarkerSubjectOption>(
         context: context,
         builder: (dialogContext) {
           return StatefulBuilder(
@@ -610,10 +608,13 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
                           o.title.toLowerCase().contains(query) ||
                           o.subtitle.toLowerCase().contains(query))
                       .toList(growable: false);
-              final dialogScheme = Theme.of(context).colorScheme;
-
-              return KubusAlertDialog(
-                title: Text(title),
+              final c = KubusFamilyColors.of(context),
+                  t = KubusFamilyType.of(context);
+              return AlertDialog(
+                shape: const RoundedRectangleBorder(),
+                backgroundColor: c.ground,
+                surfaceTintColor: c.ground,
+                title: Text(title, style: t.rowTitle),
                 content: SizedBox(
                   width: 520,
                   child: Column(
@@ -622,24 +623,26 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
                       TextField(
                         controller: controller,
                         focusNode: focusNode,
-                        decoration: _creatorInputDecoration(
-                          dialogScheme,
-                          hintText: hintText,
-                          prefixIcon: const Icon(Icons.search),
-                          isDense: true,
-                        ),
+                        style: t.body,
+                        decoration: InputDecoration(
+                            hintText: hintText,
+                            prefixIcon: const KubusIcon(KubusGlyph.search),
+                            enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.zero,
+                                borderSide: BorderSide(color: c.ink, width: 2)),
+                            focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.zero,
+                                borderSide:
+                                    BorderSide(color: c.active, width: 2))),
                         onChanged: (_) => setStateDialog(() {}),
                       ),
-                      const SizedBox(height: KubusSpacing.md),
+                      const SizedBox(height: 13),
                       Flexible(
                         child: filtered.isEmpty
                             ? Center(
                                 child: Text(
                                   l10n.manageMarkersSearchNoResults,
-                                  style: KubusTypography.inter(
-                                    color: dialogScheme.onSurface
-                                        .withValues(alpha: 0.6),
-                                  ),
+                                  style: t.small,
                                 ),
                               )
                             : ListView.separated(
@@ -651,14 +654,15 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
                                   final option = filtered[index];
                                   final isSelected = selected?.id == option.id;
                                   return ListTile(
-                                    dense: true,
                                     selected: isSelected,
                                     title: Text(option.title,
+                                        style: t.body,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis),
                                     subtitle: option.subtitle.trim().isEmpty
                                         ? null
                                         : Text(option.subtitle,
+                                            style: t.small,
                                             maxLines: 2,
                                             overflow: TextOverflow.ellipsis),
                                     onTap: () =>
@@ -673,7 +677,8 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.of(dialogContext).pop(),
-                    child: Text(l10n.manageMarkersCancelButton),
+                    child:
+                        Text(l10n.manageMarkersCancelButton, style: t.control),
                   ),
                 ],
               );
@@ -684,48 +689,6 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     } finally {
       controller.dispose();
       focusNode.dispose();
-    }
-  }
-
-  String _subjectTypeLabel(AppLocalizations l10n, MarkerSubjectType type) {
-    switch (type) {
-      case MarkerSubjectType.artwork:
-        return l10n.mapMarkerSubjectTypeArtwork;
-      case MarkerSubjectType.exhibition:
-        return l10n.mapMarkerSubjectTypeExhibition;
-      case MarkerSubjectType.institution:
-        return l10n.mapMarkerSubjectTypeInstitution;
-      case MarkerSubjectType.event:
-        return l10n.mapMarkerSubjectTypeEvent;
-      case MarkerSubjectType.group:
-        return l10n.mapMarkerSubjectTypeGroup;
-      case MarkerSubjectType.misc:
-        return l10n.mapMarkerSubjectTypeMisc;
-      case MarkerSubjectType.streetArt:
-        return l10n.mapMarkerSubjectTypeStreetArt;
-    }
-  }
-
-  String _describeMarkerType(AppLocalizations l10n, ArtMarkerType type) {
-    switch (type) {
-      case ArtMarkerType.artwork:
-        return l10n.mapMarkerLayerArtwork;
-      case ArtMarkerType.institution:
-        return l10n.mapMarkerLayerInstitution;
-      case ArtMarkerType.event:
-        return l10n.mapMarkerLayerEvent;
-      case ArtMarkerType.exhibition:
-        return l10n.commonExhibition;
-      case ArtMarkerType.residency:
-        return l10n.mapMarkerLayerResidency;
-      case ArtMarkerType.drop:
-        return l10n.mapMarkerLayerDropReward;
-      case ArtMarkerType.experience:
-        return l10n.mapMarkerLayerArExperience;
-      case ArtMarkerType.other:
-        return l10n.mapMarkerLayerOther;
-      case ArtMarkerType.streetArt:
-        return l10n.mapMarkerLayerStreetArt;
     }
   }
 
@@ -1000,27 +963,6 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     }
   }
 
-  Future<void> _showMarkerOptions() async {
-    final marker = widget.marker;
-    if (marker == null || marker.id.isEmpty) return;
-
-    final l10n = AppLocalizations.of(context)!;
-    await showSubjectOptionsSheet(
-      context: context,
-      title: marker.name.isNotEmpty ? marker.name : l10n.manageMarkersEditTitle,
-      subtitle: l10n.mapMarkerLayerArtwork,
-      actions: [
-        SubjectOptionsAction(
-          id: 'delete',
-          icon: Icons.delete_outline,
-          label: l10n.manageMarkersDeleteButton,
-          isDestructive: true,
-          onSelected: () => _delete(),
-        ),
-      ],
-    );
-  }
-
   Future<void> _delete() async {
     final marker = widget.marker;
     if (marker == null || marker.id.isEmpty) return;
@@ -1030,25 +972,29 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     }
 
     final l10n = AppLocalizations.of(context)!;
-    final navigator = Navigator.of(context);
+    final c = KubusFamilyColors.of(context), t = KubusFamilyType.of(context);
     _deleteDialogOpenMarkerIds.add(marker.id);
-    final confirm = await showKubusDialog<bool>(
+    final confirm = await showDialog<bool>(
       context: context,
-      builder: (_) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.manageMarkersDeleteConfirmTitle),
-        content: Text(l10n.manageMarkersDeleteConfirmBody),
-        actions: [
-          TextButton(
-            onPressed: () => navigator.pop(false),
-            child: Text(l10n.manageMarkersCancelButton),
-          ),
-          FilledButton(
-            onPressed: () => navigator.pop(true),
-            child: Text(l10n.manageMarkersDeleteButton),
-          ),
-        ],
-      ),
+      builder: (dialog) => AlertDialog(
+          shape: const RoundedRectangleBorder(),
+          backgroundColor: c.ground,
+          surfaceTintColor: c.ground,
+          title: Text(l10n.manageMarkersDeleteConfirmTitle, style: t.rowTitle),
+          content: Text(l10n.manageMarkersDeleteConfirmBody, style: t.body),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: Text(l10n.manageMarkersCancelButton, style: t.control)),
+            FilledButton(
+                style: FilledButton.styleFrom(
+                    minimumSize: const Size(44, 48),
+                    backgroundColor: c.ink,
+                    shape: const RoundedRectangleBorder()),
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(l10n.manageMarkersDeleteButton,
+                    style: t.control.copyWith(color: c.ground))),
+          ]),
     ).whenComplete(() {
       _deleteDialogOpenMarkerIds.remove(marker.id);
     });
@@ -1087,45 +1033,6 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   // Shared InputDecoration matching Creator Design Kit styling
   // ---------------------------------------------------------------------------
 
-  InputDecoration _creatorInputDecoration(
-    ColorScheme scheme, {
-    String? labelText,
-    Widget? suffixIcon,
-    Widget? prefixIcon,
-    String? hintText,
-    bool isDense = false,
-  }) {
-    return InputDecoration(
-      labelText: labelText,
-      hintText: hintText,
-      suffixIcon: suffixIcon,
-      prefixIcon: prefixIcon,
-      isDense: isDense,
-      filled: true,
-      fillColor: scheme.onSurface.withValues(alpha: 0.04),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        borderSide: BorderSide(color: scheme.outline.withValues(alpha: 0.25)),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        borderSide: BorderSide(color: scheme.outline.withValues(alpha: 0.25)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        borderSide: BorderSide(color: scheme.primary),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        borderSide: BorderSide(color: scheme.error),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        borderSide: BorderSide(color: scheme.error),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -1140,522 +1047,203 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
             ? LatLng(lat, lng)
             : _position;
 
-    final header = widget.showHeader
-        ? Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.isNew
-                      ? l10n.manageMarkersNewButton
-                      : l10n.manageMarkersEditTitle,
-                  style: KubusTextStyles.sectionTitle
-                      .copyWith(color: scheme.onSurface),
-                ),
-              ),
-              if (!widget.isNew)
-                IconButton(
-                  tooltip: l10n.commonActions,
-                  onPressed: _saving ? null : _showMarkerOptions,
-                  icon: const Icon(Icons.more_horiz),
-                ),
-              if (widget.onClose != null)
-                IconButton(
-                  tooltip: l10n.manageMarkersCloseTooltip,
-                  onPressed: _saving ? null : widget.onClose,
-                  icon: const Icon(Icons.close),
-                ),
-            ],
-          )
-        : const SizedBox.shrink();
-
-    final subjectTypeLabel = _subjectTypeLabel(l10n, _subjectType);
+    final subjectTypeLabel = markerSubjectLabel(l10n, _subjectType);
     final subjectOptions =
         _subjectOptionsByType[_subjectType] ?? const <MarkerSubjectOption>[];
-
+    final requiredSubject = _subjectSelectionRequired(_subjectType);
+    final t = KubusFamilyType.of(context);
     return AbsorbPointer(
-      absorbing: _saving,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (widget.showHeader) ...[
-              header,
-              const CreatorFieldSpacing(),
-            ],
-
-            // ---- Map (kept outside any CreatorSection) ----
-            SizedBox(
-              height: MediaQuery.sizeOf(context).width >= 900 ? 320 : 220,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(KubusRadius.lg),
-                child: ArtMapView(
-                  initialCenter: markerPosition,
-                  initialZoom: 15,
-                  minZoom: 3,
-                  maxZoom: 24,
-                  isDarkMode: isDarkMode,
-                  styleAsset:
-                      tileProviders.mapStyleAsset(isDarkMode: isDarkMode),
-                  onMapCreated: (controller) {
-                    _mapController = controller;
-                    _styleReady = false;
-                  },
-                  onStyleLoaded: () {
-                    unawaited(
-                      _handleMapStyleLoaded(
-                        scheme: scheme,
-                      ).then((_) => _syncEditorPositionOnMap()),
-                    );
-                  },
-                  onMapClick: (_, point) {
-                    setState(() {
-                      _position = point;
-                      _latController.text = point.latitude.toStringAsFixed(6);
-                      _lngController.text = point.longitude.toStringAsFixed(6);
-                    });
-                    unawaited(_syncEditorPositionOnMap());
-                  },
-                  rotateGesturesEnabled: false,
-                  compassEnabled: false,
-                ),
-              ),
-            ),
-            const CreatorFieldSpacing(),
-
-            // ---- Form ----
-            Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // ==========================================================
-                  // Subject section
-                  // ==========================================================
-                  CreatorSection(
-                    title: l10n.mapMarkerDialogSubjectTypeLabel,
+        absorbing: _saving,
+        child: MarkerComposer(
+            formKey: _formKey,
+            close: widget.showHeader ? widget.onClose : null,
+            onDelete: widget.isNew ? null : _delete,
+            subject: _subjectType,
+            types: _allowedSubjectTypes,
+            changeSubject: _applySubjectType,
+            layer: _markerType,
+            layers: _allowedMarkerTypes,
+            changeLayer: (value) => setState(() => _markerType = value),
+            title: _nameController,
+            description: _descriptionController,
+            category: _categoryController,
+            link: MarkerDisclosure(
+                key: ValueKey(_subjectType),
+                label: l10n.mapMarkerLinkExisting,
+                open: requiredSubject,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.mapMarkerDialogAttachHint,
-                              style: KubusTextStyles.detailCaption.copyWith(
-                                fontWeight: FontWeight.w500,
-                                color: scheme.onSurface.withValues(alpha: 0.7),
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: l10n.mapMarkerDialogRefreshSubjectsTooltip,
-                            onPressed: _refreshingSubjects
-                                ? null
-                                : () =>
-                                    unawaited(_refreshSubjects(force: true)),
-                            icon: _refreshingSubjects
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: InlineLoading(tileSize: 4))
-                                : const Icon(Icons.refresh),
-                          ),
-                        ],
-                      ),
-                      const CreatorFieldSpacing(),
-
-                      // Subject type dropdown
-                      CreatorDropdown<MarkerSubjectType>(
-                        label: l10n.mapMarkerDialogSubjectTypeLabel,
-                        value: _subjectType,
-                        enabled: !_saving,
-                        items: _allowedSubjectTypes
-                            .map(
-                              (type) => DropdownMenuItem<MarkerSubjectType>(
-                                value: type,
-                                child: Text(
-                                  _subjectTypeLabel(l10n, type),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            )
-                            .toList(growable: false),
-                        onChanged: (value) {
-                          if (value == null) return;
-                          _applySubjectType(value);
-                        },
-                      ),
-                      const CreatorFieldSpacing(),
-
-                      // Subject selection (required) or misc hint
-                      if (_subjectSelectionRequired(_subjectType)) ...[
+                      Row(children: [
+                        Expanded(
+                            child: Text(l10n.mapMarkerDialogAttachHint,
+                                style: t.small)),
+                        MarkerRefresh(
+                            refreshing: _refreshingSubjects,
+                            refresh: () => _refreshSubjects(force: true))
+                      ]),
+                      if (!requiredSubject)
+                        MarkerLinkOptions(
+                            types: _allowedSubjectTypes,
+                            select: _applySubjectType),
+                      if (requiredSubject)
                         if (subjectOptions.isEmpty)
-                          Padding(
-                            padding:
-                                const EdgeInsets.only(bottom: KubusSpacing.xs),
-                            child: Text(
+                          Text(
                               l10n.mapMarkerDialogNoSubjectsAvailable(
                                   subjectTypeLabel),
-                              style: KubusTextStyles.detailLabel.copyWith(
-                                color: scheme.onSurface.withValues(alpha: 0.65),
-                              ),
-                            ),
-                          )
+                              style: t.body)
                         else
-                          InkWell(
-                            borderRadius: BorderRadius.circular(KubusRadius.md),
-                            onTap: _saving
-                                ? null
-                                : () async {
-                                    final picked = await _pickOption(
-                                      l10n: l10n,
-                                      title: l10n.manageMarkersPickSubjectTitle(
-                                          subjectTypeLabel),
-                                      hintText:
-                                          l10n.manageMarkersSearchSubjectsHint,
-                                      options: subjectOptions,
-                                      selected: _subject,
-                                    );
-                                    if (!mounted || picked == null) return;
-                                    _applySubjectSelection(picked);
-                                  },
-                            child: InputDecorator(
-                              decoration: _creatorInputDecoration(
-                                scheme,
-                                labelText:
-                                    l10n.mapMarkerDialogSubjectRequiredLabel(
-                                        subjectTypeLabel),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          (_subject?.title ??
-                                                  l10n.mapMarkerDialogSelectSubjectToast)
-                                              .trim(),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style:
-                                              KubusTextStyles.actionTileTitle,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: KubusSpacing.sm),
-                                  Icon(Icons.chevron_right,
-                                      color: scheme.onSurface
-                                          .withValues(alpha: 0.6)),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ] else ...[
-                        Padding(
-                          padding:
-                              const EdgeInsets.only(bottom: KubusSpacing.xs),
-                          child: Text(
-                            _subjectType == MarkerSubjectType.streetArt
+                          ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                  _subject?.title ??
+                                      l10n.mapMarkerDialogSelectSubjectToast,
+                                  style: t.control),
+                              subtitle: _subject == null
+                                  ? null
+                                  : Text(_subject!.subtitle, style: t.small),
+                              onTap: () async {
+                                final picked = await _pickOption(
+                                  l10n: l10n,
+                                  title: l10n.manageMarkersPickSubjectTitle(
+                                      subjectTypeLabel),
+                                  hintText:
+                                      l10n.manageMarkersSearchSubjectsHint,
+                                  options: subjectOptions,
+                                  selected: _subject,
+                                );
+                                if (!mounted || picked == null) return;
+                                _applySubjectSelection(picked);
+                              })
+                      else
+                        Text(
+                            _isStreetArtSelection
                                 ? l10n.mapMarkerDialogStreetArtHint
                                 : l10n.mapMarkerDialogMiscHint,
-                            style: KubusTextStyles.detailLabel.copyWith(
-                              color: scheme.onSurface.withValues(alpha: 0.65),
-                            ),
-                          ),
-                        ),
-                      ],
-
-                      // Optional AR asset linking
-                      if (_showOptionalArAsset(_subjectType)) ...[
-                        const CreatorFieldSpacing(),
+                            style: t.body),
+                      if (_showOptionalArAsset(_subjectType))
                         if (_arEnabledArtworks.isEmpty)
-                          Text(
-                            l10n.mapMarkerDialogNoArEnabledArtworksHint,
-                            style: KubusTextStyles.detailLabel.copyWith(
-                              color: scheme.onSurface.withValues(alpha: 0.65),
-                            ),
-                          )
+                          Text(l10n.mapMarkerDialogNoArEnabledArtworksHint,
+                              style: t.body)
                         else
-                          InkWell(
-                            borderRadius: BorderRadius.circular(KubusRadius.md),
-                            onTap: _saving
-                                ? null
-                                : () async {
-                                    final options = _arEnabledArtworks
-                                        .map(
-                                          (a) => MarkerSubjectOption(
-                                            type: MarkerSubjectType.artwork,
-                                            id: a.id,
-                                            title: a.title,
-                                            subtitle: a.description,
-                                          ),
-                                        )
-                                        .toList(growable: false);
-                                    final selected = (_linkedArtworkId ?? '')
-                                            .trim()
-                                            .isEmpty
-                                        ? null
-                                        : options
-                                            .where(
-                                                (o) => o.id == _linkedArtworkId)
-                                            .cast<MarkerSubjectOption?>()
-                                            .firstOrNull;
+                          ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                  _linkedArtwork?.title ??
+                                      l10n.manageMarkersPickArAssetPlaceholder,
+                                  style: t.control),
+                              subtitle: Text(
+                                  l10n.mapMarkerDialogLinkedArAssetTitle,
+                                  style: t.small),
+                              trailing: (_linkedArtworkId ?? '').isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: l10n
+                                          .manageMarkersClearSelectionTooltip,
+                                      icon: const KubusIcon(KubusGlyph.close),
+                                      onPressed: () => setState(() {
+                                            _linkedArtworkCleared = true;
+                                            _linkedArtwork = null;
+                                            _linkedArtworkId = null;
+                                          })),
+                              onTap: () async {
+                                final options = _arEnabledArtworks
+                                    .map(
+                                      (a) => MarkerSubjectOption(
+                                        type: MarkerSubjectType.artwork,
+                                        id: a.id,
+                                        title: a.title,
+                                        subtitle: a.description,
+                                      ),
+                                    )
+                                    .toList(growable: false);
+                                final selected = (_linkedArtworkId ?? '')
+                                        .trim()
+                                        .isEmpty
+                                    ? null
+                                    : options
+                                        .where((o) => o.id == _linkedArtworkId)
+                                        .cast<MarkerSubjectOption?>()
+                                        .firstOrNull;
 
-                                    final picked = await _pickOption(
-                                      l10n: l10n,
-                                      title: l10n.manageMarkersPickArAssetTitle,
-                                      hintText:
-                                          l10n.manageMarkersSearchArAssetsHint,
-                                      options: options,
-                                      selected: selected,
-                                    );
-                                    if (!mounted || picked == null) return;
-                                    setState(() {
-                                      _linkedArtworkCleared = false;
-                                      _linkedArtworkId = picked.id;
-                                      _linkedArtwork = findArtworkById(
-                                          _arEnabledArtworks, picked.id);
-                                    });
-                                  },
-                            child: InputDecorator(
-                              decoration: _creatorInputDecoration(
-                                scheme,
-                                labelText:
-                                    l10n.mapMarkerDialogLinkedArAssetTitle,
-                                suffixIcon:
-                                    (_linkedArtworkId ?? '').trim().isEmpty
-                                        ? null
-                                        : IconButton(
-                                            tooltip: l10n
-                                                .manageMarkersClearSelectionTooltip,
-                                            onPressed: () => setState(() {
-                                              _linkedArtworkCleared = true;
-                                              _linkedArtwork = null;
-                                              _linkedArtworkId = null;
-                                            }),
-                                            icon: const Icon(Icons.clear),
-                                          ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      (_linkedArtwork?.title ??
-                                              l10n.manageMarkersPickArAssetPlaceholder)
-                                          .trim(),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: KubusTextStyles.actionTileTitle,
-                                    ),
-                                  ),
-                                  const SizedBox(width: KubusSpacing.sm),
-                                  Icon(Icons.chevron_right,
-                                      color: scheme.onSurface
-                                          .withValues(alpha: 0.6)),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ],
-                  ),
-                  const CreatorSectionSpacing(),
-
-                  // ==========================================================
-                  // Details section
-                  // ==========================================================
-                  CreatorSection(
-                    title: l10n.commonDetails,
-                    children: [
-                      CreatorTextField(
-                        controller: _categoryController,
-                        label: l10n.mapMarkerDialogCategoryLabel,
-                        enabled: !_saving,
-                      ),
-                      const CreatorFieldSpacing(),
-                      CreatorDropdown<ArtMarkerType>(
-                        label: l10n.mapMarkerDialogMarkerLayerLabel,
-                        value: _markerType,
-                        enabled: !_saving,
-                        items: _allowedMarkerTypes
-                            .map(
-                              (type) => DropdownMenuItem(
-                                value: type,
-                                child: Text(
-                                  _describeMarkerType(l10n, type),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            )
-                            .toList(growable: false),
-                        onChanged: (value) {
-                          if (value == null) return;
-                          setState(() => _markerType = value);
-                        },
-                      ),
-                      const CreatorFieldSpacing(),
-                      CreatorTextField(
-                        controller: _nameController,
-                        label: l10n.mapMarkerDialogMarkerTitleLabel,
-                        enabled: !_saving,
-                        validator: (value) {
-                          final v = (value ?? '').trim();
-                          if (v.isEmpty) {
-                            return l10n.mapMarkerDialogEnterTitleError;
-                          }
-                          if (v.length < 3) {
-                            return l10n.mapMarkerDialogTitleMinLengthError(3);
-                          }
-                          return null;
-                        },
-                      ),
-                      const CreatorFieldSpacing(),
-                      CreatorDescriptionTextField(
-                        controller: _descriptionController,
-                        label: l10n.mapMarkerDialogDescriptionLabel,
-                        enabled: !_saving,
-                        validator: (value) {
-                          final v = (value ?? '').trim();
-                          if (v.isEmpty) {
-                            return l10n.mapMarkerDialogEnterDescriptionError;
-                          }
-                          if (v.length >
-                              CreatorDescriptionTextField
-                                  .maxDescriptionLength) {
-                            return l10n.creatorDescriptionTooLongError;
-                          }
-                          if (v.length < 10) {
-                            return l10n
-                                .mapMarkerDialogDescriptionMinLengthError(10);
-                          }
-                          return null;
-                        },
-                      ),
-                      if (_isStreetArtSelection) ...[
-                        const CreatorFieldSpacing(),
-                        CreatorCoverImagePicker(
-                          imageBytes: _coverImageBytes,
-                          uploadLabel: l10n.mapMarkerDialogUploadCover,
-                          changeLabel: l10n.mapMarkerDialogChangeCover,
-                          removeTooltip: l10n.mapMarkerDialogRemoveCoverTooltip,
-                          onPick: _pickCoverImage,
-                          onRemove: _clearCoverImageSelection,
-                        ),
-                        const SizedBox(height: KubusSpacing.xs),
-                        Text(
-                          l10n.mapMarkerDialogStreetArtCoverRequiredHint,
-                          style: KubusTextStyles.detailCaption.copyWith(
-                            color: scheme.onSurface.withValues(alpha: 0.7),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const CreatorSectionSpacing(),
-
-                  // ==========================================================
-                  // Location section
-                  // ==========================================================
-                  CreatorSection(
-                    title: l10n.desktopSettingsLocationLabel,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: CreatorTextField(
-                              controller: _latController,
-                              label: l10n.mapMarkerDialogLatitudeLabel,
-                              enabled: !_saving,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                      decimal: true, signed: true),
-                              onChanged: (_) => _updatePositionFromFields(),
-                            ),
-                          ),
-                          const SizedBox(width: KubusSpacing.md),
-                          Expanded(
-                            child: CreatorTextField(
-                              controller: _lngController,
-                              label: l10n.mapMarkerDialogLongitudeLabel,
-                              enabled: !_saving,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                      decimal: true, signed: true),
-                              onChanged: (_) => _updatePositionFromFields(),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const CreatorSectionSpacing(),
-
-                  // ==========================================================
-                  // Settings section
-                  // ==========================================================
-                  CreatorSection(
-                    title: l10n.settingsTitle,
-                    children: [
-                      CreatorTextField(
-                        controller: _activationRadiusController,
-                        label: l10n.manageMarkersActivationRadiusLabel,
-                        enabled: !_saving,
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                      ),
-                      const CreatorFieldSpacing(),
-                      CreatorSwitchTile(
-                        title: l10n.manageMarkersPublishedToggleTitle,
-                        value: _isActive,
-                        onChanged: (value) => setState(() => _isActive = value),
-                      ),
-                      const CreatorFieldSpacing(),
-                      CreatorSwitchTile(
-                        title: l10n.mapMarkerDialogPublicMarkerTitle,
-                        subtitle: l10n.mapMarkerDialogPublicMarkerSubtitle,
-                        value: _isPublic,
-                        onChanged: (value) => setState(() => _isPublic = value),
-                      ),
-                      const CreatorFieldSpacing(),
-                      CreatorSwitchTile(
-                        title: l10n.mapMarkerCommunityLabel,
-                        value: _isCommunity,
-                        onChanged: (value) =>
-                            setState(() => _isCommunity = value),
-                      ),
-                      const CreatorFieldSpacing(),
-                      CreatorSwitchTile(
-                        title: l10n.manageMarkersRequiresProximityTitle,
-                        subtitle: l10n.manageMarkersRequiresProximitySubtitle,
-                        value: _requiresProximity,
-                        onChanged: (value) =>
-                            setState(() => _requiresProximity = value),
-                      ),
-                    ],
-                  ),
-                  const CreatorSectionSpacing(),
-
-                  // ==========================================================
-                  // Footer actions
-                  // ==========================================================
-                  CreatorFooterActions(
-                    primaryLabel: widget.isNew
-                        ? l10n.manageMarkersCreateButton
-                        : l10n.manageMarkersSaveButton,
-                    onPrimary: _saving ? null : _save,
-                    primaryLoading: _saving,
-                  ),
-                ],
-              ),
+                                final picked = await _pickOption(
+                                  l10n: l10n,
+                                  title: l10n.manageMarkersPickArAssetTitle,
+                                  hintText:
+                                      l10n.manageMarkersSearchArAssetsHint,
+                                  options: options,
+                                  selected: selected,
+                                );
+                                if (!mounted || picked == null) return;
+                                setState(() {
+                                  _linkedArtworkCleared = false;
+                                  _linkedArtworkId = picked.id;
+                                  _linkedArtwork = findArtworkById(
+                                      _arEnabledArtworks, picked.id);
+                                });
+                              }),
+                    ])),
+            cover: _isStreetArtSelection
+                ? MarkerCover(
+                    bytes: _coverImageBytes,
+                    pick: _pickCoverImage,
+                    remove: _clearCoverImageSelection,
+                    existing: _existingCoverImageUrl == null
+                        ? null
+                        : Image.network(
+                            StorageConfig.resolveUrl(_existingCoverImageUrl!) ??
+                                _existingCoverImageUrl!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                                const SizedBox.shrink()))
+                : null,
+            placement: ArtMapView(
+              initialCenter: markerPosition,
+              initialZoom: 15,
+              minZoom: 3,
+              maxZoom: 24,
+              isDarkMode: isDarkMode,
+              styleAsset: tileProviders.mapStyleAsset(isDarkMode: isDarkMode),
+              onMapCreated: (controller) {
+                _mapController = controller;
+                _styleReady = false;
+              },
+              onStyleLoaded: () {
+                unawaited(
+                  _handleMapStyleLoaded(
+                    scheme: scheme,
+                  ).then((_) => _syncEditorPositionOnMap()),
+                );
+              },
+              onMapClick: (_, point) {
+                setState(() {
+                  _position = point;
+                  _latController.text = point.latitude.toStringAsFixed(6);
+                  _lngController.text = point.longitude.toStringAsFixed(6);
+                });
+                unawaited(_syncEditorPositionOnMap());
+              },
+              rotateGesturesEnabled: false,
+              compassEnabled: false,
             ),
-          ],
-        ),
-      ),
-    );
+            coordinates: markerCoordinateText(markerPosition),
+            manual: MarkerCoordinates(
+                lat: _latController,
+                lng: _lngController,
+                onChanged: (_) => _updatePositionFromFields()),
+            radius: _activationRadiusController,
+            flags: markerFlags(l10n,
+                active: _isActive,
+                public: _isPublic,
+                community: _isCommunity,
+                proximity: _requiresProximity,
+                publish: (v) => setState(() => _isActive = v),
+                visibility: (v) => setState(() => _isPublic = v),
+                collaborate: (v) => setState(() => _isCommunity = v),
+                requireNearby: (v) => setState(() => _requiresProximity = v)),
+            submitLabel:
+                widget.isNew ? l10n.mapMarkerAdd : l10n.manageMarkersSaveButton,
+            submit: _save));
   }
 }
 

@@ -24,9 +24,10 @@ import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/utils/geo_bounds.dart';
 import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
 import 'package:art_kubus/screens/map_screen.dart';
-import 'package:art_kubus/widgets/map/kubus_map_chrome.dart';
-import 'package:art_kubus/widgets/art_map_view.dart';
+import 'package:art_kubus/widgets/map/map_family_chrome.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/art_map_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -225,14 +226,24 @@ void main() {
     final renderedMap = tester.widget<ArtMapView>(find.byType(ArtMapView));
     expect(renderedMap.initialCenter, const ll.LatLng(46.05, 14.51));
     expect(renderedMap.initialZoom, 12);
-    final credit = tester.getRect(find.byType(KubusMapAttributionControl));
-    final nearbyPanel = tester.getRect(find.byType(KubusNearbyArtPanel));
+    // The phone map keeps its map credit in the nearby row of the sheet:
+    // one info target beside the "near you" control. The row's geometry is
+    // pinned in map_family_chrome_test; here the mounted screen must carry it
+    // (the sheet holds it off stage while it is open).
+    expect(find.byType(KubusNearbyArtPanel), findsOneWidget);
+    final peek = find.byType(MapNearbyPeek, skipOffstage: false);
+    expect(peek, findsOneWidget);
     expect(
-      nearbyPanel.top - credit.bottom,
-      closeTo(14, 1),
-      reason: 'the rendered info target stays 14px above the Nearby sheet',
+      find.descendant(
+        of: peek,
+        matching: find.byWidgetPredicate(
+          (w) => w is KubusIcon && w.glyph == KubusGlyph.info,
+          skipOffstage: false,
+        ),
+        skipOffstage: false,
+      ),
+      findsOneWidget,
     );
-    expect(find.byIcon(Icons.info_outline), findsOneWidget);
   });
 
   testWidgets('DesktopMapScreen mounts on web without exceptions',

@@ -20242,4 +20242,242 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get familySentinelLine => 'the family in numbers';
+
+  @override
+  String get mapSearchFieldHint => 'Search art and artists';
+
+  @override
+  String get mapSearchFieldLabel => 'Search art, artists, places and events';
+
+  @override
+  String get mapCredits => 'Map credits';
+
+  @override
+  String get mapViewPlace => 'View place';
+
+  @override
+  String mapCardNearbyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nearby',
+      one: '$count nearby',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapSearchPeople => 'People';
+
+  @override
+  String get mapSearchArtworks => 'Artworks';
+
+  @override
+  String mapSearchResultSummary(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count results',
+      one: '$count result',
+    );
+    return '$_temp0 · type at least 2 characters';
+  }
+
+  @override
+  String get mapSearchLoadFailed => 'We couldn’t load search results.';
+
+  @override
+  String get mapFilterLoadFailed =>
+      'We couldn’t load places for these filters.';
+
+  @override
+  String mapFilterOnMapCount(int count) {
+    return '$count on the map';
+  }
+
+  @override
+  String mapFilterShowPlaces(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Show $count places',
+      one: 'Show $count place',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapFilterWhere => 'Where';
+
+  @override
+  String get mapFilterAreaChoice => 'Map area';
+
+  @override
+  String get mapFilterFoundByYou => 'Found by you';
+
+  @override
+  String get mapFilterNotYet => 'Not yet';
+
+  @override
+  String get mapFilterFound => 'Found';
+
+  @override
+  String get mapFilterWhatToShow => 'What to show';
+
+  @override
+  String get mapFilterAlso => 'Also';
+
+  @override
+  String get mapFilterReadyForAr => 'Ready for AR';
+
+  @override
+  String get mapFilterSavedByMe => 'Saved by me';
+
+  @override
+  String mapFilterHiddenKinds(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kinds hidden',
+      one: '$count kind hidden',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapFilterInstitution => 'Institution';
+
+  @override
+  String get mapFilterDrop => 'Drop';
+
+  @override
+  String get mapFilterArExperience => 'AR experience';
+
+  @override
+  String get mapNearTitle => 'Near';
+
+  @override
+  String get mapNearArea => 'Map area';
+
+  @override
+  String mapNearAreaCount(int count) {
+    return '$count on the map';
+  }
+
+  @override
+  String mapNearRadiusCount(int count, String distance) {
+    return '$count within $distance';
+  }
+
+  @override
+  String mapNearProgress(String summary, int percent) {
+    return '$summary · $percent% found';
+  }
+
+  @override
+  String get mapViewModeFlat => '2D';
+
+  @override
+  String get mapViewModeTilted => '3D';
+
+  @override
+  String get mapRouteFrom => 'From where you are to';
+
+  @override
+  String get mapRouteWalk => 'Walk';
+
+  @override
+  String get mapRouteBike => 'Bike';
+
+  @override
+  String get mapRouteCar => 'Car';
+
+  @override
+  String get mapRouteStart => 'Start';
+
+  @override
+  String mapRouteArrival(String distance, String time) {
+    return '$distance · arrive $time';
+  }
+
+  @override
+  String get mapRouteOnTheWay => 'On the way';
+
+  @override
+  String get mapRouteExternalModes => 'Bike and car · Google Maps';
+
+  @override
+  String get mapRouteExternalNotice => 'This route opens in Google Maps.';
+
+  @override
+  String get mapRouteOpenGoogleMaps => 'Open in Google Maps';
+
+  @override
+  String get mapMarkerHere => 'What is here';
+
+  @override
+  String get mapMarkerPinned => 'Pinned where you stand · you can move it';
+
+  @override
+  String get mapMarkerPinPosition => 'Pinned here · you can move it';
+
+  @override
+  String get mapMarkerGroupOther => 'Group or other';
+
+  @override
+  String get mapMarkerLinkExisting =>
+      'Link an existing work, place or AR scene';
+
+  @override
+  String get mapMarkerCoverNeeded => 'Cover photo, needed for street art';
+
+  @override
+  String get mapMarkerLayer => 'Layer';
+
+  @override
+  String mapMarkerDrag(String coordinates) {
+    return '$coordinates · drag the map to move it';
+  }
+
+  @override
+  String get mapMarkerRange => 'Shows up within';
+
+  @override
+  String get mapMarkerPublishedHint => 'Visible on the map now';
+
+  @override
+  String get mapMarkerPublicHint => 'Anyone can find it';
+
+  @override
+  String get mapMarkerCommunityAdd => 'Community can add to it';
+
+  @override
+  String get mapMarkerNeedsYou => 'Needs you nearby';
+
+  @override
+  String get mapMarkerRadiusHint => 'Opens only within the radius';
+
+  @override
+  String get mapMarkerAdd => 'Add marker';
+
+  @override
+  String get mapGlobeReducedMotion =>
+      'Under reduced motion the zoom jumps without the camera flight.';
+
+  @override
+  String mapGlobeRecords(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count records',
+      one: '$count record',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapGlobeOpen => 'Zoom in to open them.';
+
+  @override
+  String get mapMarkerPlace => 'Place';
 }

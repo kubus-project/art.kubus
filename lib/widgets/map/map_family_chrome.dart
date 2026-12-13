@@ -1,0 +1,327 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../l10n/app_localizations.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_offset_block.dart';
+import '../common/kubus_pressable.dart';
+import '../navigation/kubus_family_header.dart';
+import '../search/kubus_search_controller.dart';
+import 'dialogs/kubus_map_attribution_dialog.dart';
+
+class MapSquare extends StatelessWidget {
+  const MapSquare(this.label, this.glyph, this.press,
+      {super.key, this.color, this.selected, this.child, this.size = 24});
+  final String label;
+  final KubusGlyph? glyph;
+  final VoidCallback? press;
+  final Color? color;
+  final bool? selected;
+  final Widget? child;
+  final double size;
+  @override
+  Widget build(BuildContext context) => KubusPressable(
+      label: label,
+      tooltip: label,
+      selected: selected,
+      onPressed: press,
+      focusGap: -2,
+      child: SizedBox.square(
+          dimension: 48,
+          child: Center(
+              child: child ?? KubusIcon(glyph!, color: color, size: size))));
+}
+
+class MapSearchRow extends StatefulWidget {
+  const MapSearchRow(
+      {super.key,
+      required this.controller,
+      required this.focus,
+      required this.filters,
+      required this.toggle,
+      this.filterKey,
+      this.onSubmitted,
+      this.open = false,
+      this.desktop = false});
+  final KubusSearchController controller;
+  final FocusNode focus;
+  final ValueChanged<String>? onSubmitted;
+  final int filters;
+  final Key? filterKey;
+  final VoidCallback toggle;
+  final bool open, desktop;
+  static double height(BuildContext context) =>
+      math.max(48, MediaQuery.textScalerOf(context).scale(23) + 8);
+  @override
+  State<MapSearchRow> createState() => _MapSearchRowState();
+}
+
+class _MapSearchRowState extends State<MapSearchRow> {
+  final link = LayerLink();
+  void sync() =>
+      widget.controller.updateFieldFocus(link, widget.focus.hasFocus);
+  @override
+  void initState() {
+    super.initState();
+    widget.focus.addListener(sync);
+  }
+
+  @override
+  void didUpdateWidget(MapSearchRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focus != widget.focus ||
+        oldWidget.controller != widget.controller) {
+      oldWidget.focus.removeListener(sync);
+      oldWidget.controller.updateFieldFocus(link, false);
+      widget.focus.addListener(sync);
+      if (widget.focus.hasFocus) sync();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.focus.removeListener(sync);
+    widget.controller.updateFieldFocus(link, false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final l = AppLocalizations.of(context)!;
+    final controller = widget.controller;
+    final filterInk = widget.open ? colors.ink : colors.ground;
+    return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 13,
+        children: [
+          if (!widget.desktop)
+            const SizedBox.square(dimension: 48, child: KubusFamilySquare()),
+          Expanded(
+              child: KubusOffsetBlock(
+                  child: CompositedTransformTarget(
+                      link: link,
+                      child: LayoutBuilder(builder: (context, box) {
+                        controller.reportFieldWidth(link, box.maxWidth);
+                        final scaler = MediaQuery.textScalerOf(context);
+                        final tight = box.maxWidth < scaler.scale(202);
+                        // Allow for the leading inset, search icon and gap.
+                        const inset = 13.0, icon = 20.0, gap = 8.0;
+                        // Measure only when layout changes, outside the query listener.
+                        bool fits(TextStyle style) =>
+                            TextPainter.computeWidth(
+                                text: TextSpan(
+                                    text: l.mapSearchFieldHint, style: style),
+                                textDirection: Directionality.of(context),
+                                textScaler: scaler) <=
+                            box.maxWidth - (inset + icon + gap);
+                        final smaller = !tight && !fits(type.body);
+                        final compact = tight || (smaller && !fits(type.small));
+                        return ListenableBuilder(
+                            listenable: controller,
+                            builder: (context, _) {
+                              final clear = controller.state.query.isNotEmpty;
+                              return SizedBox(
+                                  height: MapSearchRow.height(context),
+                                  child: Row(children: [
+                                    const SizedBox(width: inset),
+                                    if (!clear || !tight) ...[
+                                      KubusIcon(KubusGlyph.search,
+                                          size: icon, color: colors.secondary),
+                                      const SizedBox(width: gap)
+                                    ],
+                                    Expanded(
+                                        child: Semantics(
+                                            container: true,
+                                            label: l.mapSearchFieldLabel,
+                                            child: TextField(
+                                                controller:
+                                                    controller.textController,
+                                                focusNode: widget.focus,
+                                                style: type.body
+                                                    .copyWith(height: 1.2),
+                                                cursorColor: colors.active,
+                                                textInputAction:
+                                                    TextInputAction.search,
+                                                onChanged: (v) => controller
+                                                    .onQueryChanged(context, v),
+                                                onSubmitted:
+                                                    widget.onSubmitted ??
+                                                        (_) => controller
+                                                            .onSubmitted(),
+                                                decoration: InputDecoration.collapsed(
+                                                    hintText: compact
+                                                        ? l.commonSearch
+                                                        : l.mapSearchFieldHint,
+                                                    hintStyle: (smaller && !compact
+                                                            ? type.small
+                                                            : type.body)
+                                                        .copyWith(
+                                                            height: 1.2,
+                                                            color: colors.secondary))))),
+                                    if (clear)
+                                      MapSquare(
+                                          l.mapClearSearchTooltip,
+                                          KubusGlyph.close,
+                                          () => controller
+                                              .clearQueryWithContext(context),
+                                          size: 18),
+                                  ]));
+                            });
+                      })))),
+          KubusOffsetBlock(
+              color: widget.open ? colors.ground : colors.ink,
+              child: MapSquare(
+                  widget.open
+                      ? l.mapHideFiltersTooltip
+                      : widget.filters == 0
+                          ? l.mapShowFiltersTooltip
+                          : l.mapFilterActiveCountLabel(widget.filters),
+                  null,
+                  widget.toggle,
+                  key: widget.filterKey,
+                  selected: widget.open,
+                  child: widget.filters > 0 &&
+                          MediaQuery.textScalerOf(context).scale(15) > 19
+                      ? Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                              KubusIcon(KubusGlyph.filter,
+                                  size: 16, color: filterInk),
+                              Text('${widget.filters}',
+                                  style: type.smallStrong
+                                      .copyWith(height: 1, color: filterInk))
+                            ])
+                      : Stack(alignment: Alignment.center, children: [
+                          SizedBox.square(
+                              dimension: 48,
+                              child: Center(
+                                  child: KubusIcon(KubusGlyph.filter,
+                                      color: filterInk))),
+                          if (widget.filters > 0)
+                            Positioned(
+                                top: 0,
+                                right: 4,
+                                child: Text('${widget.filters}',
+                                    style: type.smallStrong
+                                        .copyWith(color: filterInk))),
+                        ])))
+        ]);
+  }
+}
+
+class MapNearbyPeek extends StatelessWidget {
+  const MapNearbyPeek(
+      {super.key, required this.count, required this.expand, this.titleKey});
+  final int count;
+  final VoidCallback expand;
+  final Key? titleKey;
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final c = KubusFamilyColors.of(context);
+    final l = AppLocalizations.of(context)!;
+    final near = l.mapFilterNearby;
+    final credits = l.mapCredits;
+    final compact = MediaQuery.textScalerOf(context).scale(145) >
+        (MediaQuery.sizeOf(context).width - 55) / 2;
+    return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 21),
+        child: Row(spacing: 13, children: [
+          Expanded(
+              child: KubusOffsetBlock(
+                  child: KubusPressable(
+                      key: titleKey,
+                      label: l.mapCardNearbyCount(count),
+                      onPressed: expand,
+                      child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 55),
+                          child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 13),
+                              child: Row(spacing: 13, children: [
+                                if (!compact) const KubusIcon(KubusGlyph.list),
+                                Expanded(
+                                    child: Text(near, style: type.control)),
+                                if (!compact)
+                                  Text('$count',
+                                      style: type.control
+                                          .copyWith(color: c.secondary)),
+                              ])))))),
+          Expanded(
+              child: KubusPressable(
+                  label: credits,
+                  onPressed: () =>
+                      unawaited(showKubusMapAttributionDialog(context)),
+                  child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 55),
+                      child: Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          spacing: 8,
+                          children: [
+                            KubusIcon(KubusGlyph.info,
+                                size: 16, color: c.secondary),
+                            Flexible(
+                                child: Text(credits,
+                                    style: type.small,
+                                    textAlign: TextAlign.end)),
+                          ])))),
+        ]));
+  }
+}
+
+class MapProximityNotice extends StatelessWidget {
+  const MapProximityNotice(
+      {super.key,
+      required this.cover,
+      required this.name,
+      required this.meters,
+      required this.view});
+  final Widget cover;
+  final String name;
+  final int meters;
+  final VoidCallback view;
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final l = AppLocalizations.of(context)!;
+    final large = MediaQuery.textScalerOf(context).scale(15) > 18;
+    final copy = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l.mapArArtworkNearbyTitle, style: type.small),
+          Text('$name · ${l.commonDistanceM(meters)}', style: type.rowTitle)
+        ]);
+    final action = KubusPressable(
+        label: l.commonView,
+        onPressed: view,
+        child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 59),
+            child: Center(
+                widthFactor: 1,
+                child: Text(l.commonView,
+                    style: type.control.copyWith(
+                        color: KubusFamilyColors.of(context).active,
+                        decoration: TextDecoration.underline)))));
+    return KubusOffsetBlock(
+        child: large
+            ? Padding(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [copy, action]))
+            : Row(children: [
+                SizedBox.square(dimension: 64, child: cover),
+                const SizedBox(width: 13),
+                Expanded(child: copy),
+                action,
+                const SizedBox(width: 8)
+              ]));
+  }
+}
