@@ -13,7 +13,7 @@ import 'package:art_kubus/screens/web3/dao/governance_hub.dart';
 import 'package:art_kubus/screens/web3/achievements/achievements_page.dart';
 import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
-import 'package:art_kubus/widgets/notifications/kubus_notifications_sheet.dart';
+import 'package:art_kubus/utils/notification_activity_filter.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/core/app_initializer.dart';
 import 'package:art_kubus/main.dart' show ArtKubus;
@@ -477,8 +477,7 @@ void main() {
               final stored = AppDestination.resolve(item);
               expect((stored.kind, stored.id), (kind, id), reason: url);
               expect(isActivityAvailable(item), allowed, reason: url);
-              expect(KubusNotificationsSheet.isNotificationItem(item), allowed,
-                  reason: url);
+              expect(isNotificationActivity(item), allowed, reason: url);
               ResolvedDestination? pushed;
               handler.onNavigate = (d) => pushed = d;
               handler.handleNotificationPayloadForTesting(jsonEncode(notice));

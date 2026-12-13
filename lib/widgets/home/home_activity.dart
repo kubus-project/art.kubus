@@ -6,6 +6,7 @@ import '../../models/recent_activity.dart';
 import '../../providers/recent_activity_provider.dart';
 import '../../utils/activity_navigation.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/home_day_clock.dart';
 import '../common/kubus_icon.dart';
 import '../navigation/kubus_page.dart';
 import '../navigation/kubus_place.dart';
@@ -45,17 +46,41 @@ String homeTime(AppLocalizations l, DateTime stamp, DateTime now) {
       .format(local);
 }
 
-class HomeActivity extends StatelessWidget {
+class HomeActivity extends StatefulWidget {
   const HomeActivity({super.key, this.more});
   final VoidCallback? more;
+  @override
+  State<HomeActivity> createState() => _HomeActivityState();
+}
+
+class _HomeActivityState extends State<HomeActivity> {
+  late final HomeDayClock _dayClock;
+
+  @override
+  void initState() {
+    super.initState();
+    _dayClock = HomeDayClock()..addListener(_onDayChanged);
+  }
+
+  void _onDayChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _dayClock.removeListener(_onDayChanged);
+    _dayClock.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<RecentActivityProvider>();
     final l = AppLocalizations.of(context)!;
     final rows = provider.activities;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (more != null) ...[
-        HomeHeading(l.homeBoardLately, press: more),
+      if (widget.more != null) ...[
+        HomeHeading(l.homeBoardLately, press: widget.more),
         const SizedBox(height: 3)
       ],
       if (rows.isEmpty)
@@ -68,19 +93,22 @@ class HomeActivity extends StatelessWidget {
             retry: provider.error == null
                 ? null
                 : () => provider.refresh(force: true)),
-      for (final a in rows.take(more == null ? rows.length : 3))
+      for (final a in rows.take(widget.more == null ? rows.length : 3))
         Padding(
+            key: ValueKey<String>('activity:${a.id}'),
             padding: EdgeInsets.only(
-                right:
-                    more == null || KubusGrid.of(context).isDesktop ? 0 : 29),
+                right: widget.more == null || KubusGrid.of(context).isDesktop
+                    ? 0
+                    : 29),
             child: HomeRow(
                 HomeEntry(
                     [
                       a.title,
-                      if (more == null && a.description.isNotEmpty)
+                      if (widget.more == null && a.description.isNotEmpty)
                         a.description
                     ].join('\n'),
                     () => ActivityNavigation.open(context, a),
+                    id: a.id,
                     detail: homeTime(l, a.timestamp, DateTime.now()),
                     glyph: activityGlyph(a)),
                 height: KubusGrid.of(context).isDesktop ? 52 : 56))
@@ -88,14 +116,31 @@ class HomeActivity extends StatelessWidget {
   }
 }
 
-class ActivityScreen extends StatelessWidget {
+class ActivityScreen extends StatefulWidget {
   const ActivityScreen({super.key, this.embedded = false});
   final bool embedded;
+  @override
+  State<ActivityScreen> createState() => _ActivityScreenState();
+}
+
+class _ActivityScreenState extends State<ActivityScreen> {
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.embedded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          context.read<RecentActivityProvider>().refresh(force: true);
+        }
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     Future<void> refresh() =>
         context.read<RecentActivityProvider>().refresh(force: true);
-    if (embedded) {
+    if (widget.embedded) {
       return RefreshIndicator(
           onRefresh: refresh,
           child: ListView(

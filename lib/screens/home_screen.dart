@@ -100,10 +100,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final wallet = profile.isSignedIn
         ? profile.currentUser?.walletAddress.trim() ?? ''
         : '';
-    final identity = '${profile.currentUser?.id}:${profile.isSignedIn}:$wallet';
+    final accountId = profile.currentUser?.accountId?.trim() ?? '';
+    final identity = '$accountId:${profile.isSignedIn}:$wallet';
     if (identity != _identity) {
       _identity = identity;
-      _stories = HomeStories(signedIn: profile.isSignedIn, wallet: wallet);
+      _stories = HomeStories(
+          signedIn: profile.isSignedIn, wallet: wallet, accountId: accountId);
       _lastHomeActivityWallet = wallet;
       if (wallet.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -124,9 +126,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _refreshStories() {
     final profile = context.read<ProfileProvider>();
+    final wallet = profile.isSignedIn
+        ? profile.currentUser?.walletAddress.trim() ?? ''
+        : '';
     setState(() => _stories = HomeStories(
-        signedIn: profile.isSignedIn, wallet: _lastHomeActivityWallet));
+        signedIn: profile.isSignedIn,
+        wallet: wallet,
+        accountId: profile.currentUser?.accountId?.trim() ?? ''));
+    _lastHomeActivityWallet = wallet;
   }
+
+  void _retryStoryPart(VoidCallback retry) => setState(retry);
 
   void _refresh() {
     _refreshStories();
@@ -244,6 +254,7 @@ class _HomeScreenState extends State<HomeScreen> {
             fallbackLabel: l.desktopHomeCreatorFallbackName);
         (groups[item.entityType] ??= []).add(HomeEntry(
             item.title, () => _openRail(item),
+            id: item.id,
             photo: HomePhoto(image),
             detail: item.promotion.isPromoted
                 ? [l.markerBadgePromoted, author?.label ?? item.subtitle]
@@ -263,7 +274,8 @@ class _HomeScreenState extends State<HomeScreen> {
       shortcuts.add((
         id: key,
         label: label,
-        child: HomeRow(HomeEntry(label, () => _action(key)), arrow: true)
+        child:
+            HomeRow(HomeEntry(label, () => _action(key), id: key), arrow: true)
       ));
     }
     final unlocked = !AppConfig.allowsDestination('wallet') ||
@@ -282,7 +294,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final activity = HomeActivity(
         more: desktop?.onActivity ?? () => _push(const ActivityScreen()));
     final metrics = HomeMetrics(
-        retry: () => _loadStats(force: true), desktopAction: desktop?.onMetric);
+        key: ValueKey<String>('home-metrics:${user?.accountId ?? ''}:$wallet'),
+        retry: () => _loadStats(force: true),
+        desktopAction: desktop?.onMetric);
     final walletLine = AppConfig.allowsDestination('wallet') &&
             web.hasWalletIdentity &&
             wallet.isNotEmpty
@@ -304,8 +318,16 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
 
-    section('programme', l.homeRailEventsTitle,
-        HomeProgrammeChapter(stories, stair, _refreshStories, _event));
+    section(
+        'programme',
+        l.homeRailEventsTitle,
+        HomeProgrammeChapter(
+          stories,
+          stair,
+          () => _retryStoryPart(stories.retryEvents),
+          _event,
+          more: () => _action('map'),
+        ));
     final origin = context.watch<WalkingNavigationProvider?>()?.currentPosition;
     final near = origin == null
         ? <HomeEntry>[]
@@ -316,6 +338,7 @@ class _HomeScreenState extends State<HomeScreen> {
             .take(4)
             .map((a) => HomeEntry(
                 a.title, () => openArtwork(context, a.id, source: 'home_near'),
+                id: a.id,
                 detail: l.homeBoardDistance(a.getDistanceFrom(origin).round()),
                 photo:
                     HomePhoto(ArtworkMediaResolver.resolveCover(artwork: a))))
@@ -330,7 +353,14 @@ class _HomeScreenState extends State<HomeScreen> {
         'follow',
         l.homeBoardFollow,
         HomeFollow(
-            stories, () => _action('community'), _refreshStories, _event));
+          stories,
+          () => _action('community'),
+          () => _action('map'),
+          () => _retryStoryPart(stories.retryPeople),
+          () => _retryStoryPart(stories.retryFollowedPosts),
+          () => _retryStoryPart(stories.retryEvents),
+          _event,
+        ));
     if (desktop != null) {
       section(
           'panels', l.homeBoardTrending, HomeReading(desktop.panels(activity)));
@@ -347,7 +377,15 @@ class _HomeScreenState extends State<HomeScreen> {
                         wallet: walletLine,
                         activity: activity,
                         metrics: metrics),
-                feed: HomeFeed(stories, _refreshStories, _event),
+                feed: HomeFeed(
+                  stories,
+                  () => _action('community'),
+                  () => _retryStoryPart(stories.retryPosts),
+                  () => _retryStoryPart(stories.retryPeople),
+                  () => _retryStoryPart(stories.retryFollowedPosts),
+                  () => _retryStoryPart(stories.retryEvents),
+                  _event,
+                ),
                 community: () => _action('community')),
             falls: true,
             centered: true));
@@ -417,7 +455,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       shortcuts: shortcuts,
                       slot: 'quick',
                       shortcutsTitle: actionTitle,
-                      owner: user?.id ?? 'guest')),
+                      owner: user?.accountId ?? 'guest')),
               if (searching)
                 Positioned.fill(
                     child: HomeSearch(

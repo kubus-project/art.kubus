@@ -3114,6 +3114,19 @@ class BackendApiService
         .toList(growable: false);
   }
 
+  Future<List<Map<String, dynamic>>?> _loadSnapshotDatasetMapsIfAvailable(
+    String datasetKey,
+  ) async {
+    final records = await _publicFallbackService.loadDatasetArrayIfAvailable(
+      datasetKey,
+    );
+    if (records == null) return null;
+    return records
+        .whereType<Map>()
+        .map((entry) => Map<String, dynamic>.from(entry))
+        .toList(growable: false);
+  }
+
   Future<http.Response> _sendWrite(
     String method,
     String path, {
@@ -9929,6 +9942,57 @@ class BackendApiService
     String? hostUserId,
     int limit = 50,
     int offset = 0,
+  }) =>
+      _listEvents(
+        upcoming: upcoming,
+        from: from,
+        to: to,
+        lat: lat,
+        lng: lng,
+        radiusKm: radiusKm,
+        hostUserId: hostUserId,
+        limit: limit,
+        offset: offset,
+        preserveFailure: false,
+      );
+
+  /// Home needs to distinguish an empty programme from an unavailable read.
+  /// Other callers keep [listEvents]'s established empty-on-failure contract.
+  Future<List<Map<String, dynamic>>> listEventsForHome({
+    bool? upcoming,
+    String? from,
+    String? to,
+    double? lat,
+    double? lng,
+    double? radiusKm,
+    String? hostUserId,
+    int limit = 50,
+    int offset = 0,
+  }) =>
+      _listEvents(
+        upcoming: upcoming,
+        from: from,
+        to: to,
+        lat: lat,
+        lng: lng,
+        radiusKm: radiusKm,
+        hostUserId: hostUserId,
+        limit: limit,
+        offset: offset,
+        preserveFailure: true,
+      );
+
+  Future<List<Map<String, dynamic>>> _listEvents({
+    bool? upcoming,
+    String? from,
+    String? to,
+    double? lat,
+    double? lng,
+    double? radiusKm,
+    String? hostUserId,
+    required int limit,
+    required int offset,
+    required bool preserveFailure,
   }) async {
     try {
       final query = <String, String>{'limit': '$limit', 'offset': '$offset'};
@@ -9973,6 +10037,13 @@ class BackendApiService
 
           if (response.statusCode == 404) {
             _eventsApiAvailable = null;
+            if (preserveFailure) {
+              throw BackendApiRequestException(
+                statusCode: response.statusCode,
+                path: uri.path,
+                body: response.body,
+              );
+            }
             return [];
           }
 
@@ -10029,13 +10100,26 @@ class BackendApiService
             }
 
             _eventsApiAvailable = null;
+            if (preserveFailure) {
+              throw BackendApiRequestException(
+                statusCode: retryRes.statusCode,
+                path: retryUri.path,
+                body: retryRes.body,
+              );
+            }
             return [];
           }
 
           throw Exception('Request failed: ${response.statusCode}');
         },
         snapshotRead: () async {
-          var events = await _loadSnapshotDatasetMaps('events');
+          final availableEvents = preserveFailure
+              ? await _loadSnapshotDatasetMapsIfAvailable('events')
+              : await _loadSnapshotDatasetMaps('events');
+          if (preserveFailure && availableEvents == null) {
+            throw StateError('Public events snapshot is unavailable');
+          }
+          var events = availableEvents ?? const <Map<String, dynamic>>[];
           events = events.where((entry) {
             if (hostUserId != null &&
                 hostUserId.trim().isNotEmpty &&
@@ -10062,9 +10146,11 @@ class BackendApiService
           final end = (start + limit).clamp(0, events.length).toInt();
           return events.sublist(start, end);
         },
+        allowSnapshot: true,
       );
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.listEvents failed: $e');
+      if (preserveFailure) rethrow;
       return [];
     }
   }

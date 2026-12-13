@@ -1,12 +1,41 @@
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import '../support/account_notifications_fixture.dart';
+import '../support/account_session_fixture.dart';
+
+RecentActivityProvider signedInActivityProvider({
+  String accountId = syntheticNotificationAccount,
+}) {
+  AccountSessionFixture.start(accountId: accountId);
+  final profile = ProfileProvider()
+    ..setCurrentUser(UserProfile(
+      id: 'profile-$accountId',
+      userId: accountId,
+      walletAddress: '',
+      username: 'test-account',
+      displayName: 'Test account',
+      bio: '',
+      avatar: '',
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    ));
+  final provider = RecentActivityProvider()..bindProfileProvider(profile);
+  addTearDown(() {
+    provider.dispose();
+    profile.dispose();
+  });
+  return provider;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -17,6 +46,11 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await AccountCacheStore.resetForTesting();
     BackendApiService().setAuthTokenForTesting(null);
+    BackendApiService().setHttpClient(MockClient((_) async => http.Response(
+          '{"success":true,"data":[]}',
+          200,
+          headers: const {'content-type': 'application/json'},
+        )));
   });
 
   tearDown(() async {
@@ -36,7 +70,7 @@ void main() {
       },
     ]);
 
-    final provider = RecentActivityProvider();
+    final provider = signedInActivityProvider();
 
     await provider.refresh(force: true);
 
@@ -72,7 +106,7 @@ void main() {
           ...fields,
         },
     ]);
-    final provider = RecentActivityProvider();
+    final provider = signedInActivityProvider();
     await provider.refresh(force: true);
     expect(provider.activities.map((item) {
       final destination = AppDestination.resolve(item);
@@ -110,7 +144,7 @@ void main() {
             'data': {'action_url': url}
         },
     ]);
-    final provider = RecentActivityProvider();
+    final provider = signedInActivityProvider();
     await provider.refresh(force: true);
     expect(provider.activities.map((a) => a.actionUrl),
         unorderedEquals([if (AppConfig.enableWeb3) ...blocked, ...allowed]));
@@ -132,7 +166,7 @@ void main() {
       },
     ]);
 
-    final provider = RecentActivityProvider();
+    final provider = signedInActivityProvider();
 
     await provider.refresh(force: true);
 
@@ -151,7 +185,7 @@ void main() {
       },
     ]);
 
-    final provider = RecentActivityProvider();
+    final provider = signedInActivityProvider();
     await provider.refresh(force: true);
 
     expect(provider.activities.single.description, 'You have new recognition');
@@ -178,7 +212,7 @@ void main() {
       },
     ]);
 
-    final provider = RecentActivityProvider();
+    final provider = signedInActivityProvider();
     await provider.refresh(force: true);
 
     if (!AppConfig.enableWeb3) {
@@ -202,7 +236,7 @@ void main() {
     ]);
     BackendApiService().setAuthTokenForTesting(null);
 
-    final provider = RecentActivityProvider();
+    final provider = signedInActivityProvider(accountId: 'another-account');
     await provider.refresh(force: true);
 
     expect(provider.activities, isEmpty);

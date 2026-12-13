@@ -13,6 +13,7 @@ import '../utils/reward_semantics.dart';
 import '../services/backend_api_service.dart';
 import '../services/push_notification_service.dart';
 import '../services/user_action_service.dart';
+import 'profile_provider.dart';
 import 'notification_provider.dart';
 import '../utils/creator_display_format.dart';
 
@@ -38,10 +39,16 @@ class RecentActivityProvider extends ChangeNotifier {
   List<RecentActivity> _activities = const [];
   bool _isLoading = false;
   bool _initialized = false;
-  bool _initializing = false;
   String? _error;
   DateTime? _lastSync;
   DateTime? _lastRefreshStartedAt;
+  ProfileProvider? _profileProvider;
+  VoidCallback? _profileListener;
+  String? _ownerAccountId;
+  String? _initializingAccountId;
+  int _ownerEpoch = 0;
+  int _refreshRequestVersion = 0;
+  bool _disposed = false;
   NotificationProvider? _notificationProvider;
   Timer? _refreshDebounce;
 
@@ -54,25 +61,102 @@ class RecentActivityProvider extends ChangeNotifier {
     return languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
   }
 
-  List<RecentActivity> get activities => List.unmodifiable(_activities);
+  String? _profileAccountId() {
+    final profile = _profileProvider;
+    if (profile == null || !profile.isSignedIn) return null;
+    final accountId = profile.currentUser?.accountId?.trim();
+    return accountId == null || accountId.isEmpty ? null : accountId;
+  }
+
+  bool get _currentOwnerMatches =>
+      _ownerAccountId != null && _ownerAccountId == _profileAccountId();
+
+  List<RecentActivity> get activities => _currentOwnerMatches
+      ? List.unmodifiable(_activities)
+      : const <RecentActivity>[];
   List<RecentActivity> get unreadActivities =>
-      List.unmodifiable(_activities.where((activity) => !activity.isRead));
-  bool get isLoading => _isLoading;
-  bool get initialized => _initialized;
-  String? get error => _error;
-  DateTime? get lastSync => _lastSync;
-  bool get hasUnread => _activities.any((activity) => !activity.isRead);
+      List.unmodifiable(activities.where((activity) => !activity.isRead));
+  bool get isLoading => _currentOwnerMatches && _isLoading;
+  bool get initialized => _ownerAccountId == null
+      ? _initialized
+      : _currentOwnerMatches && _initialized;
+  String? get error => _currentOwnerMatches ? _error : null;
+  DateTime? get lastSync => _currentOwnerMatches ? _lastSync : null;
+  bool get hasUnread => activities.any((activity) => !activity.isRead);
+
+  void bindProfileProvider(ProfileProvider provider) {
+    if (identical(_profileProvider, provider)) return;
+    final previous = _profileProvider;
+    final listener = _profileListener;
+    if (previous != null && listener != null) {
+      previous.removeListener(listener);
+    }
+    _profileProvider = provider;
+    _profileListener = _handleProfileProviderChange;
+    provider.addListener(_profileListener!);
+    if (_syncProfileOwner()) _notifyAfterProfileChange();
+  }
+
+  bool _syncProfileOwner() {
+    final nextAccountId = _profileAccountId();
+    if (nextAccountId == _ownerAccountId) return false;
+    _ownerAccountId = nextAccountId;
+    _ownerEpoch++;
+    _refreshRequestVersion++;
+    _activities = const <RecentActivity>[];
+    _isLoading = false;
+    _initialized = nextAccountId == null;
+    _error = null;
+    _lastSync = null;
+    _lastRefreshStartedAt = null;
+    _initializingAccountId = null;
+    _refreshDebounce?.cancel();
+    _refreshDebounce = null;
+    return true;
+  }
+
+  void _handleProfileProviderChange() {
+    if (!_syncProfileOwner()) return;
+    _notifyAfterProfileChange();
+    if (_ownerAccountId != null) unawaited(initialize(force: true));
+  }
+
+  void _notifyAfterProfileChange() {
+    Future<void>.microtask(() {
+      if (!_disposed) notifyListeners();
+    });
+  }
 
   Future<void> initialize({bool force = false}) async {
-    if (_initializing) return;
+    if (_syncProfileOwner()) _notifyAfterProfileChange();
+    final ownerAccountId = _ownerAccountId;
+    if (ownerAccountId == null) {
+      _initialized = true;
+      return;
+    }
+    if (_initializingAccountId == ownerAccountId) return;
     if (_initialized && !force) return;
-    _initializing = true;
+    final ownerEpoch = _ownerEpoch;
+    _initializingAccountId = ownerAccountId;
     try {
       await refresh(force: true);
-      _initialized = true;
+      if (_ownerEpoch == ownerEpoch && _ownerAccountId == ownerAccountId) {
+        _initialized = true;
+      }
     } finally {
-      _initializing = false;
+      if (_ownerEpoch == ownerEpoch &&
+          _initializingAccountId == ownerAccountId) {
+        _initializingAccountId = null;
+      }
     }
+  }
+
+  bool _isCurrentRefresh(String accountId, int ownerEpoch, int requestVersion) {
+    return !_disposed &&
+        _ownerEpoch == ownerEpoch &&
+        _ownerAccountId == accountId &&
+        _refreshRequestVersion == requestVersion &&
+        _profileAccountId() == accountId;
   }
 
   void bindNotificationProvider(NotificationProvider? provider) {
@@ -88,6 +172,15 @@ class RecentActivityProvider extends ChangeNotifier {
   }
 
   Future<void> refresh({bool force = false}) async {
+    if (_syncProfileOwner()) _notifyAfterProfileChange();
+    final ownerAccountId = _ownerAccountId;
+    if (ownerAccountId == null || !_currentOwnerMatches) {
+      _activities = const <RecentActivity>[];
+      _isLoading = false;
+      _error = null;
+      _initialized = true;
+      return;
+    }
     if (_isLoading && !force) return;
     final now = DateTime.now();
     if (!force && _lastRefreshStartedAt != null) {
@@ -97,6 +190,8 @@ class RecentActivityProvider extends ChangeNotifier {
         return;
       }
     }
+    final ownerEpoch = _ownerEpoch;
+    final requestVersion = ++_refreshRequestVersion;
     _lastRefreshStartedAt = now;
     _isLoading = true;
     if (_activities.isEmpty) {
@@ -104,37 +199,42 @@ class RecentActivityProvider extends ChangeNotifier {
     }
 
     try {
-      await _backend.loadAuthToken();
-      final hasSession = await _backend.restoreExistingSession();
-      final remote = hasSession
-          ? await _backend.getNotifications(limit: 100)
-          : const <Map<String, dynamic>>[];
+      final remote = await _backend.getNotifications(limit: 100);
+      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        return;
+      }
       final local = await _pushNotifications.getInAppNotifications();
-      final actions = await _actions.getRecentActions(limit: 30);
+      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        return;
+      }
+      final actions = await _actions.getRecentActions(
+        accountId: ownerAccountId,
+        limit: 30,
+      );
+      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        return;
+      }
       final mapped = _mapActivities([...remote, ...local, ...actions]);
       final merged = _preserveLocalReadState(mapped);
       _activities = merged.where(isActivityAvailable).take(_maxItems).toList();
       _lastSync = DateTime.now();
       _error = null;
+      _initialized = true;
       _debugRefreshCount++;
     } catch (e, st) {
-      if (kDebugMode) {
+      if (_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion) &&
+          kDebugMode) {
         debugPrint('RecentActivityProvider.refresh error: $e\n$st');
       }
-      _error = 'Unable to load your recent activity';
+      if (_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        _error = 'Unable to load your recent activity';
+      }
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
-  }
-
-  void markAllReadLocally() {
-    if (!hasUnread) return;
-    _activities = _activities
-        .map((activity) =>
-            activity.isRead ? activity : activity.copyWith(isRead: true))
-        .toList(growable: false);
-    notifyListeners();
   }
 
   /// Mark only notifications as read locally.
@@ -144,6 +244,7 @@ class RecentActivityProvider extends ChangeNotifier {
   /// specifically "Notifications" should mark only notification entries as
   /// read so we don't accidentally mutate the semantics of user-action items.
   void markAllNotificationsReadLocally() {
+    if (!_currentOwnerMatches) return;
     var changed = false;
     _activities = _activities.map((activity) {
       if (activity.isRead) return activity;
@@ -514,8 +615,12 @@ class RecentActivityProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    final profile = _profileProvider;
+    final listener = _profileListener;
+    if (profile != null && listener != null) profile.removeListener(listener);
     _notificationProvider?.removeListener(_handleNotificationProviderChange);
     _refreshDebounce?.cancel();
+    _disposed = true;
     super.dispose();
   }
 }

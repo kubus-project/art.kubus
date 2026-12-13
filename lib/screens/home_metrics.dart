@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import '../core/shell_routes.dart';
 import '../models/recent_activity.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
@@ -12,7 +15,9 @@ import '../services/stats_api_service.dart';
 import '../utils/home_activity_cards.dart';
 import '../utils/kubus_color_roles.dart';
 import '../utils/kubus_family_tokens.dart';
+import '../utils/activity_navigation.dart';
 import '../widgets/home/home_parts.dart';
+import '../widgets/home/home_activity.dart' show activityGlyph;
 import 'web3/institution/institution_analytics.dart';
 import 'activity/advanced_analytics_screen.dart';
 
@@ -26,6 +31,13 @@ bool homeHasPublicCounter(
   };
   return counters?.containsKey(key) ?? false;
 }
+
+List<RecentActivity> homeStatsMilestones(Iterable<RecentActivity> activities) =>
+    activities
+        .where((activity) =>
+            activity.category == ActivityCategory.achievement ||
+            activity.category == ActivityCategory.reward)
+        .toList(growable: false);
 
 class HomeMetrics extends StatelessWidget {
   const HomeMetrics({super.key, required this.retry, this.desktopAction});
@@ -226,8 +238,13 @@ class HomeMetrics extends StatelessWidget {
     }
     final statType = action.statType;
     if (statType == null) return;
-    final wallet =
-        context.read<ProfileProvider>().currentUser?.walletAddress.trim() ?? '';
+    final profile = context.read<ProfileProvider>();
+    final ownerAccountId = profile.currentUser?.accountId;
+    final wallet = profile.currentUser?.walletAddress.trim() ?? '';
+    bool isCurrentOwner() =>
+        profile.isSignedIn &&
+        profile.currentUser?.accountId == ownerAccountId &&
+        profile.currentUser?.walletAddress.trim() == wallet;
     final statsProvider = context.read<StatsProvider>();
     final l10n = AppLocalizations.of(context)!;
     final displayTitle = labelForHomeActivityStatType(statType, l10n);
@@ -243,16 +260,20 @@ class HomeMetrics extends StatelessWidget {
       const Duration(days: 7),
     );
 
-    void fetch() => statsProvider.ensureSeries(
-          entityType: 'user',
-          entityId: wallet,
-          metric: metric,
-          bucket: bucket,
-          timeframe: timeframe,
-          from: currentFrom.toIso8601String(),
-          to: currentTo.toIso8601String(),
-          scope: 'private',
-        );
+    void fetch() {
+      if (!isCurrentOwner()) return;
+      unawaited(statsProvider.ensureSeries(
+        entityType: 'user',
+        entityId: wallet,
+        metric: metric,
+        bucket: bucket,
+        timeframe: timeframe,
+        from: currentFrom.toIso8601String(),
+        to: currentTo.toIso8601String(),
+        scope: 'private',
+      ));
+    }
+
     if (statsProvider.analyticsEnabled) fetch();
     showDialog<void>(
         context: context,
@@ -264,8 +285,15 @@ class HomeMetrics extends StatelessWidget {
                   style: type.subheading),
               content: SingleChildScrollView(
                   child: ListenableBuilder(
-                      listenable: statsProvider,
+                      listenable: Listenable.merge(<Listenable>[
+                        statsProvider,
+                        profile,
+                        context.read<RecentActivityProvider>(),
+                      ]),
                       builder: (_, __) {
+                        if (!isCurrentOwner()) {
+                          return HomeMessage(l10n.commonNotAvailable);
+                        }
                         if (!statsProvider.analyticsEnabled) {
                           return HomeMessage(l10n.commonNotAvailable);
                         }
@@ -299,51 +327,93 @@ class HomeMetrics extends StatelessWidget {
                           to: currentTo.toIso8601String(),
                           scope: 'private',
                         );
-                        if (series == null || series.series.isEmpty) {
-                          return HomeMessage(
-                              isLoading
-                                  ? l10n.commonLoading
-                                  : l10n.commonNotAvailable,
-                              retry: error == null ? null : fetch);
-                        }
                         final days = <DateTime, int>{};
-                        for (final point in series.series) {
-                          final date = DateUtils.dateOnly(point.t.toUtc());
-                          days[date] = (days[date] ?? 0) + point.v;
+                        if (series != null) {
+                          for (final point in series.series) {
+                            final date = DateUtils.dateOnly(point.t.toUtc());
+                            days[date] = (days[date] ?? 0) + point.v;
+                          }
                         }
-                        final maxValue =
-                            days.values.reduce((a, b) => a > b ? a : b);
+                        final maxValue = days.isEmpty
+                            ? 0
+                            : days.values.reduce((a, b) => a > b ? a : b);
+                        final milestones = homeStatsMilestones(
+                            context.read<RecentActivityProvider>().activities);
+                        final recentActivity =
+                            context.read<RecentActivityProvider>();
                         return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              for (final date in days.keys.toList()
-                                ..sort()) ...[
-                                Text(
-                                    [
-                                      DateFormat.MMMd(l10n.localeName)
-                                          .format(date),
-                                      days[date].toString()
-                                    ].join(' · '),
-                                    style: type.body),
-                                FractionallySizedBox(
-                                    widthFactor: maxValue > 0
-                                        ? (days[date]! / maxValue).clamp(0, 1)
-                                        : 0,
-                                    child: ColoredBox(
-                                        color: KubusFamilyColors.of(context)
-                                            .active,
-                                        child: const SizedBox(height: 8))),
-                                const SizedBox(height: 8),
-                              ]
+                              if (series == null || series.series.isEmpty)
+                                HomeMessage(
+                                    isLoading
+                                        ? l10n.commonLoading
+                                        : l10n.commonNotAvailable,
+                                    retry: error == null ? null : fetch)
+                              else
+                                for (final date in days.keys.toList()
+                                  ..sort()) ...[
+                                  Text(
+                                      [
+                                        DateFormat.MMMd(l10n.localeName)
+                                            .format(date),
+                                        days[date].toString()
+                                      ].join(' · '),
+                                      style: type.body),
+                                  FractionallySizedBox(
+                                      widthFactor: maxValue > 0
+                                          ? (days[date]! / maxValue).clamp(0, 1)
+                                          : 0,
+                                      child: ColoredBox(
+                                          color: KubusFamilyColors.of(context)
+                                              .active,
+                                          child: const SizedBox(height: 8))),
+                                  const SizedBox(height: 8),
+                                ],
+                              const SizedBox(height: KubusSpace.s34),
+                              Semantics(
+                                  header: true,
+                                  child: Text(l10n.homeRecentMilestonesTitle,
+                                      style: type.subheading)),
+                              const SizedBox(height: KubusSpace.s13),
+                              if (recentActivity.error != null)
+                                HomeMessage(l10n.homeUnableToLoadActivityTitle,
+                                    retry: () =>
+                                        recentActivity.refresh(force: true))
+                              else if (!recentActivity.initialized ||
+                                  recentActivity.isLoading &&
+                                      milestones.isEmpty)
+                                HomeMessage(l10n.commonLoading)
+                              else if (milestones.isEmpty)
+                                HomeMessage(l10n.homeStatsNoMilestonesYet)
+                              else
+                                for (final milestone in milestones.take(5))
+                                  Padding(
+                                    key: ValueKey<String>(
+                                        'milestone:${milestone.id}'),
+                                    padding: const EdgeInsets.only(
+                                        bottom: KubusSpace.s13),
+                                    child: HomeRow(HomeEntry(
+                                      milestone.title,
+                                      () => ActivityNavigation.open(
+                                          context, milestone),
+                                      id: milestone.id,
+                                      detail: milestone.description,
+                                      glyph: activityGlyph(milestone),
+                                    )),
+                                  )
                             ]);
                       })),
               actions: [
                 HomeLink(l10n.commonClose, () => Navigator.pop(dialogContext)),
                 HomeLink(l10n.homeViewAdvancedButton, () {
+                  if (!isCurrentOwner()) return;
                   Navigator.pop(dialogContext);
                   Navigator.push(
                       context,
                       MaterialPageRoute(
+                          settings:
+                              const RouteSettings(name: ShellRoutes.analytics),
                           builder: (_) =>
                               AdvancedAnalyticsScreen(statType: statType)));
                 }, ink: true)

@@ -400,6 +400,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
                   entry.title,
                   () => openArtwork(context, entry.artworkId!,
                       source: 'desktop_home_trending'),
+                  id: entry.artworkId,
                   photo: HomePhoto(entry.imageUrl),
                   trailing: entry.subtitle)
         ];
@@ -449,6 +450,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         (row['artworksCount'] ?? row['artworks_count'] ?? '').toString());
     return HomeEntry(
         identity.label, () => openProfileIdentity(context, identity),
+        id: identity.userId ?? identity.walletSeed,
         photo: HomePhoto(identity.avatarUrl),
         detail: count == null ? null : l.homeBoardWorks(count));
   }

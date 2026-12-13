@@ -65,7 +65,7 @@ class HomeLink extends StatelessWidget {
     if (icon != null) {
       child = Row(mainAxisSize: MainAxisSize.min, children: [
         KubusIcon(icon!, size: 20, color: colors.active),
-        const SizedBox(width: 8),
+        const SizedBox(width: KubusSpace.s8),
         Flexible(child: child)
       ]);
     }
@@ -73,7 +73,7 @@ class HomeLink extends StatelessWidget {
       child = ColoredBox(
           color: colors.ink,
           child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 21),
+              padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
               child: child));
     }
     return KubusPressable(label: label, onPressed: press, child: child);
@@ -87,7 +87,7 @@ class HomeMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 13,
+          spacing: KubusSpace.s13,
           children: [
             KubusFamilyBrandText(text, style: KubusFamilyType.of(context).body),
             if (retry != null)
@@ -139,7 +139,8 @@ class HomePhoto extends StatelessWidget {
 
 class HomeEntry {
   const HomeEntry(this.title, this.press,
-      {this.detail, this.photo, this.glyph, this.trailing});
+      {this.id, this.detail, this.photo, this.glyph, this.trailing});
+  final String? id;
   final String title;
   final String? detail;
   final Widget? photo;
@@ -166,6 +167,7 @@ class HomeRow extends StatelessWidget {
         style: type.body.copyWith(height: 21 / 17));
     final note = Text(entry.detail ?? '', style: type.small);
     return KubusPressable(
+        key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
         label: entry.label,
         onPressed: entry.press,
         child: ConstrainedBox(
@@ -175,7 +177,7 @@ class HomeRow extends StatelessWidget {
                 SizedBox.square(dimension: 55, child: entry.photo)
               else if (entry.glyph != null)
                 KubusIcon(entry.glyph!, size: 24),
-              const SizedBox(width: 13),
+              const SizedBox(width: KubusSpace.s13),
               Expanded(
                   child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -186,14 +188,14 @@ class HomeRow extends StatelessWidget {
                             if (compact && entry.detail != null) note
                           ]))),
               if (!compact && entry.detail != null) ...[
-                const SizedBox(width: 13),
+                const SizedBox(width: KubusSpace.s13),
                 ConstrainedBox(
                     constraints: BoxConstraints(
                         maxWidth: MediaQuery.sizeOf(context).width * .33),
                     child: note)
               ],
               if (arrow) ...[
-                const SizedBox(width: 13),
+                const SizedBox(width: KubusSpace.s13),
                 const KubusIcon(KubusGlyph.chevron, size: 16, quarterTurns: 3)
               ]
             ])));
@@ -204,9 +206,9 @@ class HomeGrid extends StatelessWidget {
   const HomeGrid(this.children,
       {super.key,
       this.count = 3,
-      this.gap = 13,
+      this.gap = KubusSpace.s13,
       this.minimum = 86,
-      this.rowGap = 21});
+      this.rowGap = KubusSpace.s21});
   final List<Widget> children;
   final int count;
   final double gap, minimum, rowGap;
@@ -245,9 +247,10 @@ class _HomeGalleryState extends State<HomeGallery> {
               : widget.more,
           action: all ? AppLocalizations.of(context)!.commonClose : null),
       SizedBox(height: wide ? 6 : 3),
-      HomeGrid(gap: wide ? 21 : 13, [
+      HomeGrid(gap: wide ? KubusSpace.s21 : KubusSpace.s13, [
         for (final item in widget.items.take(all ? widget.items.length : 3))
           KubusPressable(
+              key: ValueKey<String>('gallery:${item.id ?? item.title}'),
               label: item.label,
               onPressed: item.press,
               child: Column(
@@ -256,7 +259,7 @@ class _HomeGalleryState extends State<HomeGallery> {
                     AspectRatio(
                         aspectRatio: 1,
                         child: item.photo ?? const HomePhoto(null)),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: KubusSpace.s8),
                     Text(item.title, style: type.smallStrong),
                     if (item.detail != null)
                       Text(item.detail!, style: type.small)
@@ -285,7 +288,7 @@ class HomeNumbers extends StatelessWidget {
         gap: platform
             ? 0
             : wide
-                ? 21
+                ? KubusSpace.s21
                 : 12,
         minimum: 76,
         rowGap: 17,
@@ -321,7 +324,7 @@ class HomeChoices extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
-    return Wrap(spacing: 8, runSpacing: 8, children: [
+    return Wrap(spacing: KubusSpace.s8, runSpacing: KubusSpace.s8, children: [
       for (final (i, label) in labels.indexed)
         KubusPressable(
             label: label,
@@ -332,7 +335,8 @@ class HomeChoices extends StatelessWidget {
                 child: Container(
                     constraints:
                         const BoxConstraints(minWidth: 44, minHeight: 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 13),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
                     child: Center(
                         widthFactor: 1,
                         heightFactor: 1,
@@ -356,24 +360,30 @@ class HomeNear extends StatelessWidget {
           AppLocalizations.of(context)!.mapDiscoveryPathIdleSubtitle);
     }
     final count = KubusGrid.of(context).isDesktop ? 4 : 2;
-    return HomeGrid(count: count, gap: count == 4 ? 21 : 13, minimum: 110, [
-      for (final (i, item) in items.take(4).indexed)
-        KubusPressable(
-            label: item.label,
-            onPressed: item.press,
-            child: Padding(
-                padding: EdgeInsets.only(top: 34.0 * (count - 1 - i % count)),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AspectRatio(
-                          aspectRatio: 209 / 260,
-                          child: item.photo ?? const HomePhoto(null)),
-                      const SizedBox(height: 8),
-                      Text(item.title, style: type.rowTitle),
-                      if (item.detail != null)
-                        Text(item.detail!, style: type.small)
-                    ])))
-    ]);
+    return HomeGrid(
+        count: count,
+        gap: count == 4 ? KubusSpace.s21 : KubusSpace.s13,
+        minimum: 110,
+        [
+          for (final (i, item) in items.take(4).indexed)
+            KubusPressable(
+                key: ValueKey<String>('near:${item.id ?? item.title}'),
+                label: item.label,
+                onPressed: item.press,
+                child: Padding(
+                    padding: EdgeInsets.only(
+                        top: KubusSpace.s34 * (count - 1 - i % count)),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          AspectRatio(
+                              aspectRatio: 209 / 260,
+                              child: item.photo ?? const HomePhoto(null)),
+                          const SizedBox(height: KubusSpace.s8),
+                          Text(item.title, style: type.rowTitle),
+                          if (item.detail != null)
+                            Text(item.detail!, style: type.small)
+                        ])))
+        ]);
   }
 }

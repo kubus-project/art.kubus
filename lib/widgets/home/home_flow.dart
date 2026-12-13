@@ -47,13 +47,13 @@ class HomeHeader extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 48),
             child: Row(children: [
               if (!wide) SizedBox.square(dimension: 34, child: photo),
-              const SizedBox(width: 13),
+              const SizedBox(width: KubusSpace.s13),
               Expanded(
                   child: KubusFamilyBrandText(name,
                       style: type.rowTitle,
                       textAlign: wide ? TextAlign.end : TextAlign.start)),
               if (wide) ...[
-                const SizedBox(width: 13),
+                const SizedBox(width: KubusSpace.s13),
                 SizedBox.square(dimension: 48, child: photo)
               ]
             ])));
@@ -74,7 +74,8 @@ class HomeHeader extends StatelessWidget {
     ];
     if (separate && !wide) {
       return Padding(
-          padding: const EdgeInsets.fromLTRB(21, 10, 8, 10),
+          padding:
+              const EdgeInsets.fromLTRB(KubusSpace.s21, 10, KubusSpace.s8, 10),
           child: Column(children: [
             identity,
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
@@ -84,8 +85,9 @@ class HomeHeader extends StatelessWidget {
           ]));
     }
     return Padding(
-        padding:
-            wide ? EdgeInsets.zero : const EdgeInsets.fromLTRB(21, 10, 8, 10),
+        padding: wide
+            ? EdgeInsets.zero
+            : const EdgeInsets.fromLTRB(KubusSpace.s21, 10, KubusSpace.s8, 10),
         child: Row(children: [
           if (wide) ...[
             Expanded(
@@ -94,18 +96,19 @@ class HomeHeader extends StatelessWidget {
                     onPressed: search,
                     child: KubusOffsetBlock(
                         child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 13),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: KubusSpace.s13),
                             child: ConstrainedBox(
                                 constraints:
                                     const BoxConstraints(minHeight: 48),
                                 child: Row(children: [
                                   const KubusIcon(KubusGlyph.search),
-                                  const SizedBox(width: 13),
+                                  const SizedBox(width: KubusSpace.s13),
                                   Expanded(
                                       child: Text(l.homeBoardSearch,
                                           style: type.body))
                                 ])))))),
-            const SizedBox(width: 21)
+            const SizedBox(width: KubusSpace.s21)
           ] else ...[
             Expanded(child: identity),
             HomeSquare(KubusGlyph.search, l.homeBoardSearch, search)
@@ -138,7 +141,7 @@ class HomeWallet extends StatelessWidget {
                       child: Text(label,
                           style: type.small
                               .copyWith(fontWeight: FontWeight.w800))),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: KubusSpace.s8),
                   KubusIcon(KubusGlyph.share,
                       size: 16, color: KubusFamilyColors.of(context).secondary),
                 ]))));
@@ -198,7 +201,7 @@ class HomeChapter extends StatelessWidget {
       word,
       if (separateLink && link != null)
         HomeReading(Padding(
-            padding: const EdgeInsets.only(bottom: 21),
+            padding: const EdgeInsets.only(bottom: KubusSpace.s21),
             child: Align(alignment: Alignment.centerLeft, child: link!))),
       HomeReading(child),
     ]);
@@ -237,7 +240,7 @@ class _HomeTabsState extends State<HomeTabs> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       HomeChoices([l.gallerySectionStats, l.commonFeed], tab,
           (i) => setState(() => tab = i)),
-      const SizedBox(height: 21),
+      const SizedBox(height: KubusSpace.s21),
       if (tab == 0)
         widget.stats
       else ...[
@@ -379,7 +382,7 @@ class _HomeFlowState extends State<HomeFlow> {
                         HomeReading(Align(
                             alignment: Alignment.centerLeft,
                             child: HomeLink(l.commonRefresh, widget.refresh!))),
-                      const SizedBox(height: 34),
+                      const SizedBox(height: KubusSpace.s34),
                       HomeReading(KubusPressable(
                           label: l.homeBoardArrange,
                           onPressed: () => arrange(sections, shortcuts),
@@ -394,7 +397,7 @@ class _HomeFlowState extends State<HomeFlow> {
                                           MainAxisAlignment.center,
                                       children: [
                                         const KubusIcon(KubusGlyph.edit),
-                                        const SizedBox(width: 8),
+                                        const SizedBox(width: KubusSpace.s8),
                                         Flexible(
                                             child: Text(l.homeBoardArrange,
                                                 style:
@@ -428,7 +431,7 @@ class _ArrangeState extends State<_Arrange> {
               constraints: const BoxConstraints(minHeight: 56),
               child: Row(children: [
                 const KubusIcon(KubusGlyph.drag),
-                const SizedBox(width: 13),
+                const SizedBox(width: KubusSpace.s13),
                 Expanded(
                     child: Text(items[i].label,
                         style: KubusFamilyType.of(context).rowTitle))
@@ -439,17 +442,20 @@ class _ArrangeState extends State<_Arrange> {
     return Scaffold(
         backgroundColor: KubusFamilyColors.of(context).ground,
         body: SafeArea(
-            child: ListView(padding: const EdgeInsets.all(21), children: [
-          Row(children: [
-            HomeSquare(
-                KubusGlyph.back, l.commonBack, () => Navigator.pop(context)),
-            Expanded(child: HomeHeading(l.homeBoardArrange))
-          ]),
-          list(widget.sections),
-          HomeHeading(widget.title),
-          list(widget.shortcuts),
-          HomeLink(l.commonDone, () => Navigator.pop(context, true), ink: true)
-        ])));
+            child: ListView(
+                padding: const EdgeInsets.all(KubusSpace.s21),
+                children: [
+              Row(children: [
+                HomeSquare(KubusGlyph.back, l.commonBack,
+                    () => Navigator.pop(context)),
+                Expanded(child: HomeHeading(l.homeBoardArrange))
+              ]),
+              list(widget.sections),
+              HomeHeading(widget.title),
+              list(widget.shortcuts),
+              HomeLink(l.commonDone, () => Navigator.pop(context, true),
+                  ink: true)
+            ])));
   }
 }
 
