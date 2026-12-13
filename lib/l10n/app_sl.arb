@@ -538,6 +538,13 @@
   "authHighlightSignInMethods": "Prijava z e-pošto, Googlom ali denarnico",
   "authHighlightNoFees": "Za prijavo ni provizije",
   "authHighlightControl": "Raziskuj umetnost in skupnost brez denarnice",
+  "authStoreMethods": "Prijavi se z e-pošto ali Googlom",
+  "authStoreRegistration": "Ustvari račun z e-pošto ali Googlom",
+  "authRegistrationFree": "Ustvarjanje računa je brezplačno",
+  "authStoreDiscovery": "Odkrivaj umetnost, ustvarjalce in ustanove v svoji bližini.",
+  "authStoreCommunity": "Sodeluj v skupnosti",
+  "settingsStoreSecurityNote": "Nujna varnostna obvestila o računu vedno prejemaš po e-pošti.",
+  "settingsStoreEssentialNote": "Ta sporočila varujejo tvoj račun in potrjujejo tvoja dejanja. Ne moreš jih izklopiti.",
   "authHighlightOnboardingOptions": "Izberi e-pošto, Google ali denarnico",
   "authHighlightKeysLocal": "Zasebni ključi ostanejo pri tebi",
   "authHighlightOptionalWeb3": "Denarnica, izdaje in upravljanje, ko jih potrebuješ",
@@ -7556,6 +7563,26 @@
   },
   "studioNotionPractice": "Ustvarjanje",
   "institutionNotionProgramme": "Program",
+  "venueProgrammeExhibitionsCount": "{count, plural, one{{count} razstava} two{{count} razstavi} few{{count} razstave} other{{count} razstav}}",
+  "@venueProgrammeExhibitionsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "venueProgrammeEventsCount": "{count, plural, one{{count} dogodek} two{{count} dogodka} few{{count} dogodki} other{{count} dogodkov}}",
+  "@venueProgrammeEventsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "venueProgrammeOnNow": "Zdaj: {summary}",
+  "@venueProgrammeOnNow": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
   "dashboardNotionNumbers": "Številke",
   "dashboardNotionInfrastructure": "Infrastruktura",
   "dashboardNumbersCaption": "Števila iz dejavnosti na vašem javnem profilu art.kubus.",
@@ -8088,6 +8115,9 @@
   "moderationRestorationUnderReview": "Vsebina še ni obnovljena; obnova se pregleduje.",
   "verificationArtistCardTitle": "Preverjanje umetnikov",
   "verificationArtistCardSubtitle": "Uredniki pregledajo vsakega umetnika, preden lahko objavlja izvirna dela. Za prijavo denarnica ni potrebna.",
+  "storeArtistReview": "Uredniki pregledajo vsakega umetnika, preden lahko objavlja izvirna dela.",
+  "storeArtistApply": "Pošlji portfolio, medij in kratko izjavo.",
+  "storeStudioGallery": "Naloži, uredi in opiši svoje umetnine.",
   "verificationStatusNotApplied": "NI PRIJAVE",
   "verificationStatusPending": "ČAKA NA PREGLED",
   "verificationStatusApproved": "PREVERJENO",
@@ -8401,5 +8431,21 @@
   "spatialDraftUploadResume": "Izberi isto datoteko",
   "spatialDraftUploadRemoveTitle": "Odstrani zasebni osnutek",
   "spatialDraftUploadRemoveBody": "Želiš iz zasebnega osnutka odstraniti model in vse že naložene dele?",
-  "artistStudioNewWorkLabel": "Novo delo"
+  "artistStudioNewWorkLabel": "Novo delo",
+  "islandGroupPlaces": "Mesta",
+  "islandGroupYours": "Tvoje",
+  "islandGroupLabs": "Labs, devnet",
+  "islandStudio": "Umetniški studio",
+  "islandInstitution": "Institucijsko središče",
+  "islandGovernance": "Upravljanje",
+  "islandSaved": "Shranjeno",
+  "islandEverything": "Vsa mesta",
+  "islandNotificationsUnread": "neprebrana: {count}",
+  "islandInvitesWaiting": "čaka: {count}",
+  "familyTitle": "Družina kubus",
+  "familyOverviewLine": "vsa družina",
+  "familyArtLine": "umetnost na zemljevidu",
+  "familyNodeLine": "zaženi svoje vozlišče",
+  "familyAppLine": "tukaj si",
+  "familySentinelLine": "družina v številkah"
 }

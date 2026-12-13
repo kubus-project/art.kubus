@@ -250,12 +250,8 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
             ),
           ),
         if (isMobile)
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: KubusLayout.mainBottomNavBarHeight +
-                  MediaQuery.of(context).padding.bottom,
-            ),
-          ),
+          // The sheet already stands above the island.
+          const SliverToBoxAdapter(child: SizedBox(height: KubusSpacing.xl)),
       ],
     );
   }

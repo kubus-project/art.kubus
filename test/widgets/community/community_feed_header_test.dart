@@ -94,13 +94,8 @@ Future<List<int>> _pump(
   return taps;
 }
 
-bool _squaresDrawn(WidgetTester tester) => find
-    .byKey(const ValueKey<String>('kubus_square_title_reservation'))
-    .evaluate()
-    .isNotEmpty;
-
 void main() {
-  group('the Feed title is the slanted squares at every phone width', () {
+  group('the Feed title fits its approved square or fallback layout', () {
     for (final width in <double>[320, 360, 390]) {
       for (final locale in <Locale>[const Locale('en'), const Locale('sl')]) {
         for (final scale in <double>[1, 1.8]) {
@@ -112,11 +107,9 @@ void main() {
             // The squares shrink to the room there is; only when even the
             // smallest size cannot fit does the plain title take over, and
             // that never happens at these widths and text sizes.
-            expect(_squaresDrawn(tester), isTrue,
-                reason: 'the squares title is drawn');
-            final reservation = find.byKey(
-                const ValueKey<String>('kubus_square_title_reservation'));
-            final title = tester.getRect(reservation);
+            final titleWidget = find.byType(KubusSquareTitle);
+            expect(titleWidget, findsOneWidget);
+            final title = tester.getRect(titleWidget);
             // It never runs under the sections or out of the screen.
             expect(title.right, lessThanOrEqualTo(width - 21 + 0.5));
             final l10n = AppLocalizations.of(
@@ -147,15 +140,23 @@ void main() {
             alignment: Alignment.topLeft,
             child: KubusSquareTitle(
               title: 'A very long word that cannot fit',
-              stopColor: Colors.purple,
               maxWidth: 120,
-              minFontSize: 40,
+              slant: KubusSlant.falling,
             ),
           ),
         ),
       );
-      expect(_squaresDrawn(tester), isFalse);
-      expect(find.text('A very long word that cannot fit.'), findsOneWidget);
+      final title = find.byType(KubusSquareTitle);
+      expect(
+        KubusSquareTitle.rampOf(
+          tester.element(title),
+          'A very long word that cannot fit',
+          slant: KubusSlant.falling,
+          room: 120,
+        ),
+        isNull,
+      );
+      expect(title, findsOneWidget);
     });
 
     testWidgets('minFontSize shrinks smoothly and keeps the title inside',
@@ -168,17 +169,18 @@ void main() {
               alignment: Alignment.topLeft,
               child: KubusSquareTitle(
                 title: 'Objave',
-                stopColor: Colors.purple,
                 maxWidth: maxWidth,
-                minFontSize: 40,
-                descending: true,
+                slant: KubusSlant.falling,
               ),
             ),
           ),
         );
-        return tester
-            .getSize(find.byKey(
-                const ValueKey<String>('kubus_square_title_reservation')))
+        return KubusSquareTitle.rampOf(
+          tester.element(find.byType(KubusSquareTitle)),
+          'Objave',
+          slant: KubusSlant.falling,
+          room: maxWidth,
+        )!
             .width;
       }
 

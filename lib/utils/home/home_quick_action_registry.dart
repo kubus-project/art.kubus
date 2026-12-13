@@ -5,6 +5,7 @@ import '../../screens/activity/advanced_stats_screen.dart';
 import '../../screens/community/profile_screen.dart';
 import '../../screens/desktop/desktop_settings_screen.dart';
 import '../../screens/settings_screen.dart';
+import '../../config/config.dart';
 import '../../screens/web3/achievements/achievements_page.dart';
 import '../../screens/web3/artist/artist_studio.dart';
 import '../../screens/web3/dao/governance_hub.dart';
@@ -205,9 +206,11 @@ class HomeQuickActionRegistry {
     ),
   };
 
-  static bool contains(String key) => _definitions.containsKey(key);
+  static bool contains(String key) =>
+      _definitions.containsKey(key) && AppConfig.allowsDestination(key);
 
-  static HomeQuickActionDefinition? maybeOf(String key) => _definitions[key];
+  static HomeQuickActionDefinition? maybeOf(String key) =>
+      contains(key) ? _definitions[key] : null;
 
   static HomeQuickActionDefinition of(String key) {
     final definition = maybeOf(key);
@@ -218,7 +221,7 @@ class HomeQuickActionRegistry {
   }
 
   static List<String> knownKeys() => List<String>.unmodifiable(
-        _definitions.keys,
+        _definitions.keys.where(contains),
       );
 }
 

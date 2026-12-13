@@ -1275,8 +1275,32 @@ class AppLocalizationsEn extends AppLocalizations {
       'Explore art and community without a wallet';
 
   @override
+  String get authStoreMethods => 'Sign in with email or Google';
+
+  @override
+  String get authStoreRegistration => 'Create an account with email or Google';
+
+  @override
+  String get authRegistrationFree => 'Creating an account is free';
+
+  @override
+  String get authStoreDiscovery =>
+      'Discover local art, artists and institutions.';
+
+  @override
+  String get authStoreCommunity => 'Take part in the community';
+
+  @override
+  String get settingsStoreSecurityNote =>
+      'Critical account security emails are always enabled.';
+
+  @override
+  String get settingsStoreEssentialNote =>
+      'These emails protect your account and confirm your actions. You cannot turn them off.';
+
+  @override
   String get authHighlightOnboardingOptions =>
-      'Choose email, Google, or wallet sign-in';
+      'Choose email, Google, or a wallet';
 
   @override
   String get authHighlightKeysLocal => 'Private keys stay with you';
@@ -17991,6 +18015,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get institutionNotionProgramme => 'Programme';
 
   @override
+  String venueProgrammeExhibitionsCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count exhibitions',
+      one: '1 exhibition',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String venueProgrammeEventsCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count events',
+      one: '1 event',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String venueProgrammeOnNow(String summary) {
+    return 'On now: $summary';
+  }
+
+  @override
   String get dashboardNotionNumbers => 'Numbers';
 
   @override
@@ -19147,6 +19198,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'Editors review every artist before they can publish original work. You do not need a wallet to apply.';
 
   @override
+  String get storeArtistReview =>
+      'Editors review every artist before they can publish original work.';
+
+  @override
+  String get storeArtistApply =>
+      'Send your portfolio, medium and a short statement.';
+
+  @override
+  String get storeStudioGallery =>
+      'Upload, organise and describe your artworks.';
+
+  @override
   String get verificationStatusNotApplied => 'NOT APPLIED';
 
   @override
@@ -20127,4 +20190,56 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artistStudioNewWorkLabel => 'New work';
+
+  @override
+  String get islandGroupPlaces => 'Places';
+
+  @override
+  String get islandGroupYours => 'Yours';
+
+  @override
+  String get islandGroupLabs => 'Labs, devnet';
+
+  @override
+  String get islandStudio => 'Artist studio';
+
+  @override
+  String get islandInstitution => 'Institution hub';
+
+  @override
+  String get islandGovernance => 'Governance';
+
+  @override
+  String get islandSaved => 'Saved';
+
+  @override
+  String get islandEverything => 'All places';
+
+  @override
+  String islandNotificationsUnread(int count) {
+    return '$count unread';
+  }
+
+  @override
+  String islandInvitesWaiting(int count) {
+    return '$count waiting';
+  }
+
+  @override
+  String get familyTitle => 'The kubus family';
+
+  @override
+  String get familyOverviewLine => 'the whole family';
+
+  @override
+  String get familyArtLine => 'art on the map';
+
+  @override
+  String get familyNodeLine => 'run your own node';
+
+  @override
+  String get familyAppLine => 'you are here';
+
+  @override
+  String get familySentinelLine => 'the family in numbers';
 }

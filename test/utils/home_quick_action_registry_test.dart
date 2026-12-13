@@ -1,3 +1,4 @@
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/providers/navigation_provider.dart';
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
@@ -10,12 +11,18 @@ void main() {
   test('every navigation screen definition is represented in registry', () {
     expect(
       HomeQuickActionRegistry.knownKeys().toSet(),
-      NavigationProvider.screenDefinitions.keys.toSet(),
+      NavigationProvider.screenDefinitions.keys.toSet().difference(
+          AppConfig.enableWeb3
+              ? <String>{}
+              : {'wallet', 'marketplace', 'dao_hub'}),
     );
 
     final provider = NavigationProvider();
     for (final key in NavigationProvider.screenDefinitions.keys) {
-      expect(provider.isKnownQuickActionKey(key), isTrue);
+      expect(
+          provider.isKnownQuickActionKey(key),
+          AppConfig.enableWeb3 ||
+              !{'wallet', 'marketplace', 'dao_hub'}.contains(key));
     }
   });
 
@@ -81,9 +88,7 @@ void main() {
       'analytics',
       'stats',
       'achievements',
-      'marketplace',
-      'wallet',
-      'dao_hub',
+      if (AppConfig.enableWeb3) ...['marketplace', 'wallet', 'dao_hub'],
       'studio',
       'institution_hub',
     ]) {

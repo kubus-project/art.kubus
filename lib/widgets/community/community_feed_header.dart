@@ -230,9 +230,6 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
 
   @override
   Widget build(BuildContext context) {
-    final stop = Theme.of(context).brightness == Brightness.dark
-        ? KubusProductPalette.appMemberDark
-        : KubusProductPalette.appMemberLight;
     return LayoutBuilder(
       builder: (context, constraints) {
         const reach = CommunityFeedHeader.actionReach;
@@ -244,17 +241,11 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
         final twoColumns = leftWidth >= _minLeftColumn;
         Widget title(double maxWidth) => KubusSquareTitle(
               title: widget.title,
-              stopColor: stop,
-              fontSize: 96,
-              // A long word or large text shrinks the squares to fit the
-              // column; only below this size does the plain title take over.
-              minFontSize: 40,
+              slant: KubusSlant.falling,
+              // The head owns the space below its title (4 px here), so do
+              // not add the shared title's default 34 px content gap too.
+              contentGap: 0,
               maxWidth: maxWidth,
-              descending: true,
-              scaleWithText: false,
-              fallbackStyle: KubusTextStyles.sectionTitle.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
             );
 
         final Widget body;
@@ -275,22 +266,22 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: Padding(
-                        // 13 px, not 21: with 21 the Slovene head ("Objave.",
-                        // the wider title) ended at 286 px on a 390x844 phone,
-                        // over contract 7.6's third (281). The falling ramp
-                        // still clears the 48 px actions over its low end.
-                        padding: const EdgeInsets.only(top: 13),
-                        child: KubusReadingOrderPart(
-                          order: 1,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              title(leftWidth > 300 ? 300 : leftWidth),
-                              const SizedBox(height: KubusSpacing.xs),
-                              _composerEntry(context),
-                            ],
-                          ),
+                      // The shared title keeps its own free space around the
+                      // word (the base's geometry), so the head adds none
+                      // above it: with 13 px here the Slovene head
+                      // ("Objave.", the wider title) ended at 291 px on a
+                      // 390x844 phone, over contract 7.6's third (281). The
+                      // falling ramp still clears the 48 px actions over its
+                      // low end.
+                      child: KubusReadingOrderPart(
+                        order: 1,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            title(leftWidth > 300 ? 300 : leftWidth),
+                            const SizedBox(height: KubusSpacing.xs),
+                            _composerEntry(context),
+                          ],
                         ),
                       ),
                     ),

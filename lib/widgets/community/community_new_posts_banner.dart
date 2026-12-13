@@ -57,7 +57,7 @@ class CommunityNewPostsBanner extends StatelessWidget {
     // island stands on. The block is painted outside the button's box, so the
     // banner's box is the button alone and it centres on the screen.
     return KubusOffsetBlock(
-      blockKey: const ValueKey<String>('new_posts_offset_block'),
+      key: const ValueKey<String>('new_posts_offset_block'),
       child: button,
     );
   }

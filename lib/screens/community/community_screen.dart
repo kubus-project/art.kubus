@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import '../../widgets/community/community_post_media_carousel.dart';
 import '../../widgets/community/community_post_token_chip.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';

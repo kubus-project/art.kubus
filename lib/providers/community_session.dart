@@ -18,6 +18,8 @@ abstract class CommunitySession extends ChangeNotifier {
   String _address = '';
   int _session = 0;
   int _viewer = 0;
+  bool _identityResetPendingWallet = false;
+  bool _walletResetPendingIdentity = false;
 
   int get session => _session;
   int get viewer => _viewer;
@@ -35,14 +37,27 @@ abstract class CommunitySession extends ChangeNotifier {
     final address = _wallet?.currentWalletAddress?.trim() ?? '';
     if (address == _address) return;
     _address = address;
-    if (signedIn) _resetSession();
+    if (!signedIn || _identityResetPendingWallet) return;
+    _walletResetPendingIdentity = true;
+    _resetSession();
+    _clearResetCoalescingNextTurn();
   }
 
   void _identityChanged() {
     final next = AccountIdentity.accountKey;
     if (_account == next) return;
     _account = next;
+    if (_walletResetPendingIdentity) return;
+    _identityResetPendingWallet = true;
     _resetSession();
+    _clearResetCoalescingNextTurn();
+  }
+
+  void _clearResetCoalescingNextTurn() {
+    scheduleMicrotask(() {
+      _identityResetPendingWallet = false;
+      _walletResetPendingIdentity = false;
+    });
   }
 
   void _resetSession() {

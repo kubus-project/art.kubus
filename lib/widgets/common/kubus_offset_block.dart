@@ -1,54 +1,69 @@
 import 'package:flutter/material.dart';
 
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 
-/// A floating object on a phone stands on one solid block of the offset
-/// colour, [extent] px right and down, the object's own size, with no blur or
-/// shadow (contract 3.6). The block is painted outside the object's box, so
-/// the layout box is the object alone and it centres and aligns as the object.
+/// A solid plate standing on the offset block: 6 px right and down, 8 on
+/// desktop.
+///
+/// Only for things that float over the page: the island, a floating sheet, the
+/// map tools, a selected card. The block is painted outside the layout box, so
+/// leave [depth] free on the right and below.
 class KubusOffsetBlock extends StatelessWidget {
   const KubusOffsetBlock({
     super.key,
     required this.child,
-    this.extent = phoneExtent,
-    this.blockKey,
+    this.color,
+    this.depth,
   });
 
-  /// The offset of a floating object on a phone.
-  static const double phoneExtent = 6;
-
   final Widget child;
-  final double extent;
 
-  /// The key of the block itself, for tests and QA.
-  final Key? blockKey;
+  /// The plate under [child]. Defaults to the ground colour.
+  final Color? color;
 
-  /// The offset colour for the current brightness.
-  static Color colorOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
-          ? KubusProductPalette.offsetBlockDark
-          : KubusProductPalette.offsetBlockLight;
+  /// Defaults to [depthOf].
+  final double? depth;
+
+  static const double phoneDepth = 6;
+  static const double desktopDepth = 8;
+
+  static double depthOf(BuildContext context) =>
+      KubusGrid.of(context).isDesktop ? desktopDepth : phoneDepth;
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      // The object gets the constraints the block's parent gives, unchanged:
-      // a tight width stays tight, so a short child (a one-line hint in the
-      // search panel) still fills it and the block keeps the object's size.
-      fit: StackFit.passthrough,
-      children: [
-        Positioned(
-          left: extent,
-          top: extent,
-          right: -extent,
-          bottom: -extent,
-          child: IgnorePointer(
-            child: ColoredBox(key: blockKey, color: colorOf(context)),
-          ),
-        ),
-        child,
-      ],
+    final colors = KubusFamilyColors.of(context);
+    return CustomPaint(
+      painter: KubusOffsetBlockPainter(
+        plate: color ?? colors.ground,
+        block: colors.offset,
+        depth: depth ?? depthOf(context),
+      ),
+      child: child,
     );
   }
+}
+
+class KubusOffsetBlockPainter extends CustomPainter {
+  const KubusOffsetBlockPainter({
+    required this.plate,
+    required this.block,
+    required this.depth,
+  });
+
+  final Color plate;
+  final Color block;
+  final double depth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas
+      ..drawRect(rect.translate(depth, depth), Paint()..color = block)
+      ..drawRect(rect, Paint()..color = plate);
+  }
+
+  @override
+  bool shouldRepaint(KubusOffsetBlockPainter old) =>
+      old.plate != plate || old.block != block || old.depth != depth;
 }

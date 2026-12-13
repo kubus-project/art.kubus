@@ -7,6 +7,17 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   const parser = BrowserEntryRouteInformationParser();
 
+  test('browser history keeps the entity from the resolved app address', () {
+    for (final (url, kind, id) in [
+      ('app://ar_event/Event42', 'event', 'Event42'),
+      ('app://community/comments/Other?postId=Post42', 'post', 'Post42'),
+      ('app://community/comments/Other', null, null),
+    ]) {
+      final entry = BrowserEntryRoute.fromUri(Uri.parse(url));
+      expect((entry.entityType, entry.entityId), (kind, id), reason: url);
+    }
+  });
+
   test('English and Slovenian public routes round-trip query and fragment',
       () async {
     for (final url in <String>[

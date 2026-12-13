@@ -654,8 +654,8 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           child: Padding(
-            padding: const EdgeInsets.only(
-              bottom: KubusLayout.mainBottomNavBarHeight,
+            padding: EdgeInsets.only(
+              bottom: KubusIslandMetrics.contentClearance(context),
             ),
             child: Column(
               children: [
@@ -710,7 +710,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                   horizontalInset - CommunityPostCard.flatActionReach,
                   KubusSpacing.lg,
                   horizontalInset,
-                  KubusSpacing.lg + KubusLayout.mainBottomNavBarHeight,
+                  KubusIslandMetrics.contentClearance(context),
                 ),
                 itemCount: filteredPosts.length + 1,
                 itemBuilder: (context, index) {
@@ -794,7 +794,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             _feedHorizontalInset,
             KubusSpacing.lg,
             _feedHorizontalInset,
-            KubusSpacing.lg + KubusLayout.mainBottomNavBarHeight,
+            KubusIslandMetrics.contentClearance(context),
           ),
           children: [
             _buildGroupDirectoryHeader(),

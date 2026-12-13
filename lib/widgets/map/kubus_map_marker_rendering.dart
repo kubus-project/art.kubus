@@ -282,12 +282,14 @@ Future<void> kubusPreregisterMarkerIcons({
           tierName: tier.name,
           isDark: isDark,
           promoted: marker.isPromoted,
+          flagKey: marker.programmeFlags.key,
         );
         final selectedIconId = MapMarkerIconIds.markerSelected(
           typeName: typeName,
           tierName: tier.name,
           isDark: isDark,
           promoted: marker.isPromoted,
+          flagKey: marker.programmeFlags.key,
         );
 
         if (!registeredMapImages.contains(baseIconId)) {
@@ -352,12 +354,14 @@ Future<void> kubusPreregisterMarkerIcons({
           tierName: tier.name,
           isDark: isDark,
           promoted: marker.isPromoted,
+          flagKey: marker.programmeFlags.key,
         );
         final selectedIconId = MapMarkerIconIds.markerSelected(
           typeName: typeName,
           tierName: tier.name,
           isDark: isDark,
           promoted: marker.isPromoted,
+          flagKey: marker.programmeFlags.key,
         );
 
         if (!registeredMapImages.contains(baseIconId)) {
@@ -464,6 +468,8 @@ Future<void> kubusPreregisterMarkerIcons({
               forceGlow: task.selected,
               showPromotionStar: marker.isPromoted,
               pixelRatio: pixelRatio,
+              exhibitionFlag: marker.programmeFlags.hasExhibition,
+              eventFlag: marker.programmeFlags.hasEvent,
             );
           } else {
             return;

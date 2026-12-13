@@ -36,6 +36,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
@@ -81,6 +82,64 @@ void main() {
   });
 
   tearDown(() => SocketService.debugDisableConnect = false);
+
+  for (final entry in <({Locale locale, double textScale})>[
+    (locale: const Locale('en'), textScale: 1),
+    (locale: const Locale('sl'), textScale: 1.8),
+  ]) {
+    testWidgets(
+      'four Community tabs fill a 320px phone in '
+      '${entry.locale.languageCode} at ${entry.textScale}x text',
+      (tester) async {
+        final previousOnError = FlutterError.onError;
+        final errors = await pumpProductSurface(
+          tester,
+          child: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                viewPadding: const EdgeInsets.only(bottom: 34),
+              ),
+              child: const CommunityScreen(),
+            ),
+          ),
+          size: const Size(320, 844),
+          locale: entry.locale,
+          textScale: entry.textScale,
+          settle: const Duration(milliseconds: 400),
+        );
+        FlutterError.onError = previousOnError;
+
+        final context = tester.element(find.byType(CommunityScreen));
+        final l10n = AppLocalizations.of(context)!;
+        final sectionLabels = <String>[
+          l10n.communityForYouTab,
+          l10n.communityFollowingTab,
+          l10n.communityGroupsTab,
+          l10n.communityArtTab,
+        ];
+        for (final label in sectionLabels) {
+          expect(find.text(label), findsOneWidget);
+          expect(
+              tester.getRect(find.text(label)).right, lessThanOrEqualTo(299));
+        }
+        // The base places Add in the Feed head, above the section labels.
+        final add = find.byTooltip(l10n.communityFabNewPost);
+        expect(add, findsOneWidget);
+        expect(
+          tester
+              .getRect(find.descendant(
+                of: add,
+                matching: find.byIcon(Icons.add),
+              ))
+              .right,
+          lessThanOrEqualTo(299),
+        );
+        expect(find.byType(FloatingActionButton), findsNothing);
+        expect(errors, isEmpty);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
 
   for (final entry in <({Locale locale, double textScale})>[
     (locale: const Locale('en'), textScale: 1),
@@ -1390,13 +1449,21 @@ void main() {
       final block =
           find.byKey(const ValueKey<String>('search_results_offset_block'));
       expect(block, findsOneWidget);
-      expect(tester.widget<ColoredBox>(block).color,
-          KubusProductPalette.offsetBlockLight);
-      final panelRect = tester.getRect(panel);
-      final blockRect = tester.getRect(block);
-      expect(blockRect.left - panelRect.left, 6);
-      expect(blockRect.top - panelRect.top, 6);
-      expect(blockRect.size, panelRect.size);
+      final painter = tester
+          .widget<CustomPaint>(
+            find.descendant(
+              of: block,
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is CustomPaint &&
+                    widget.painter is KubusOffsetBlockPainter,
+              ),
+            ),
+          )
+          .painter! as KubusOffsetBlockPainter;
+      expect(painter.block, KubusProductPalette.offsetBlockLight);
+      expect(painter.depth, KubusOffsetBlock.phoneDepth);
+      expect(tester.getSize(block), tester.getSize(panel));
 
       // The clear control beside the field is square, in the muted role.
       final clear = find.ancestor(
@@ -1472,8 +1539,19 @@ void main() {
       final block =
           find.byKey(const ValueKey<String>('search_results_offset_block'));
       expect(tester.getSize(block), tester.getSize(panel));
-      expect(tester.getTopLeft(block) - tester.getTopLeft(panel),
-          const Offset(6, 6));
+      final painter = tester
+          .widget<CustomPaint>(
+            find.descendant(
+              of: block,
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is CustomPaint &&
+                    widget.painter is KubusOffsetBlockPainter,
+              ),
+            ),
+          )
+          .painter! as KubusOffsetBlockPainter;
+      expect(painter.depth, KubusOffsetBlock.phoneDepth);
       expect(errors, isEmpty);
       await _closeFeed(tester);
     });

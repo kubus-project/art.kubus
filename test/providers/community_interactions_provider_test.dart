@@ -306,6 +306,22 @@ void main() {
     expect(provider.session, session + 1);
   });
 
+  test('one wallet then account change coalesces to one session reset', () {
+    AccountIdentity.setAccountKey('account-A');
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet('wallet-A');
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    final session = provider.session;
+
+    wallet.switchTo('wallet-B');
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+
+    expect(provider.session, session + 1);
+  });
+
   test('wallet changes for a guest do not reset public interaction state', () {
     final provider = CommunityInteractionsProvider();
     final wallet = _Wallet('wallet-A');
