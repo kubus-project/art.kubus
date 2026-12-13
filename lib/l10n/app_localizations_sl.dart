@@ -9,6 +9,197 @@ class AppLocalizationsSl extends AppLocalizations {
   AppLocalizationsSl([String locale = 'sl']) : super(locale);
 
   @override
+  String get homeBoardPeople => 'Ljudje';
+
+  @override
+  String get homeBoardStudio => 'Atelje';
+
+  @override
+  String homeBoardDistance(int meters) {
+    return '$meters m';
+  }
+
+  @override
+  String get homeBoardLately => 'Zadnje dejavnosti';
+
+  @override
+  String get homeBoardNumbers => 'Tvoje številke';
+
+  @override
+  String get homeBoardNear => 'Blizu';
+
+  @override
+  String get homeBoardFollow => 'Sledim';
+
+  @override
+  String get homeBoardOnMap => 'Na zemljevidu';
+
+  @override
+  String get homeBoardFind => 'Poišči več';
+
+  @override
+  String get homeBoardFollowing => 'Novosti računov, ki jim slediš';
+
+  @override
+  String get homeBoardArrange => 'Uredi domačo stran';
+
+  @override
+  String get homeBoardWeek => 'Ta teden';
+
+  @override
+  String get homeBoardToday => 'Danes';
+
+  @override
+  String get homeBoardPast => 'Pretekli';
+
+  @override
+  String get homeBoardClosing => 'Kmalu konec';
+
+  @override
+  String get homeBoardNow => 'V teku';
+
+  @override
+  String get homeBoardLastDay => 'Zadnji dan';
+
+  @override
+  String homeBoardAllWeek(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Vseh $count dogodkov ta teden',
+      few: 'Vsi $count dogodki ta teden',
+      two: 'Oba dogodka ta teden',
+      one: '$count dogodek ta teden',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeBoardNoEvents => 'V tej skupini ni dogodkov.';
+
+  @override
+  String get homeBoardLabs => 'Laboratorij na omrežju devnet';
+
+  @override
+  String get homeBoardLabsShort => 'Laboratorij, devnet';
+
+  @override
+  String get homeBoardCollect => 'Arhiviraj in zbiraj';
+
+  @override
+  String get homeBoardProposals => 'Predlogi';
+
+  @override
+  String get homeBoardTrending => 'Priljubljena dela';
+
+  @override
+  String get homeBoardTop => 'Najbolj priljubljeni umetniki';
+
+  @override
+  String get homeBoardPlatform => 'Na platformi kubus';
+
+  @override
+  String get homeBoardHardware => 'Tvoja oprema v omrežju';
+
+  @override
+  String get homeBoardSearch => 'Išči dela, umetnike in kraje';
+
+  @override
+  String get homeBoardUpdates => 'Novosti';
+
+  @override
+  String get homeBoardNotify => 'Obvestila o dejavnostih';
+
+  @override
+  String get homeBoardEarlier => 'Prej';
+
+  @override
+  String homeBoardUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count neprebranih novosti',
+      few: '$count neprebrane novosti',
+      two: '$count neprebrani novosti',
+      one: '$count neprebrana novost',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeBoardWorks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count del',
+      few: '$count dela',
+      two: '$count deli',
+      one: '$count delo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeBoardViews => 'ogledi';
+
+  @override
+  String get homeBoardLikes => 'všečki';
+
+  @override
+  String get homeBoardFound => 'odkritja';
+
+  @override
+  String get homeBoardInAr => 'v AR';
+
+  @override
+  String get homeBoardArtworks => 'dela';
+
+  @override
+  String get homeBoardReady => 'na voljo v AR';
+
+  @override
+  String get homeBoardPosts => 'objave';
+
+  @override
+  String get homeBoardGroups => 'aktivne skupine';
+
+  @override
+  String get homeBoardYesterday => 'včeraj';
+
+  @override
+  String homeBoardHours(int count) {
+    return '$count h';
+  }
+
+  @override
+  String get homeBoardSaved => 'shranjeni dogodki';
+
+  @override
+  String get homeBoardDiscovered => 'odkrita dela';
+
+  @override
+  String get homeBoardArFound => 'odkritja v AR';
+
+  @override
+  String get homeBoardWorkViews => 'ogledi tvojih del';
+
+  @override
+  String homeBoardGreeting(String greeting, String name) {
+    return '$greeting, $name';
+  }
+
+  @override
+  String homeBoardWallet(String address, String network) {
+    return '$address · $network';
+  }
+
+  @override
+  String get homeBoardAllRead => 'Vse novosti so prebrane.';
+
+  @override
+  String get homeBoardActionFailed => 'Ta novost ni na voljo.';
+
+  @override
   String get appTagline => 'kubus - tvoj sopotnik v umetnosti.';
 
   @override

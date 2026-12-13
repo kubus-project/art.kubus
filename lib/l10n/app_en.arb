@@ -1,5 +1,105 @@
 {
   "@@locale": "en",
+  "homeBoardPeople": "People",
+  "homeBoardStudio": "Studio",
+  "homeBoardDistance": "{meters} m",
+  "@homeBoardDistance": {"placeholders":{"meters":{"type":"int"}}},
+  "homeBoardLately": "Lately",
+  "homeBoardNumbers": "Your numbers",
+  "homeBoardNear": "Near",
+  "homeBoardFollow": "Follow",
+  "homeBoardOnMap": "On the map",
+  "homeBoardFind": "Find more",
+  "homeBoardFollowing": "New from what you follow",
+  "homeBoardArrange": "Arrange home",
+  "homeBoardWeek": "This week",
+  "homeBoardToday": "Today",
+  "homeBoardPast": "Past",
+  "homeBoardClosing": "Closing",
+  "homeBoardNow": "On now",
+  "homeBoardLastDay": "Last day",
+  "homeBoardAllWeek": "{count, plural, one{All {count} this week} other{All {count} this week}}",
+  "@homeBoardAllWeek": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeBoardNoEvents": "No events in this group.",
+  "homeBoardLabs": "Labs, on devnet",
+  "homeBoardLabsShort": "Labs, devnet",
+  "homeBoardCollect": "Archive and collect",
+  "homeBoardProposals": "Proposals",
+  "homeBoardTrending": "Trending art",
+  "homeBoardTop": "Top artists",
+  "homeBoardPlatform": "On kubus",
+  "homeBoardHardware": "Your hardware on the network",
+  "homeBoardSearch": "Search art, artists and places",
+  "homeBoardUpdates": "Updates",
+  "homeBoardNotify": "What to notify",
+  "homeBoardEarlier": "Earlier",
+  "homeBoardUnread": "{count, plural, one{{count} unread update} other{{count} unread updates}}",
+  "@homeBoardUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeBoardWorks": "{count, plural, one{{count} work} other{{count} works}}",
+  "@homeBoardWorks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeBoardViews": "views",
+  "homeBoardLikes": "likes",
+  "homeBoardFound": "found",
+  "homeBoardInAr": "in AR",
+  "homeBoardArtworks": "artworks",
+  "homeBoardReady": "ready for AR",
+  "homeBoardPosts": "posts",
+  "homeBoardGroups": "active groups",
+  "homeBoardYesterday": "yesterday",
+  "homeBoardHours": "{count} h",
+  "@homeBoardHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeBoardSaved": "events saved",
+  "homeBoardDiscovered": "works found",
+  "homeBoardArFound": "found in AR",
+  "homeBoardWorkViews": "views of your work",
+  "homeBoardGreeting": "{greeting}, {name}",
+  "@homeBoardGreeting": {
+    "placeholders": {
+      "greeting": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeBoardWallet": "{address} · {network}",
+  "@homeBoardWallet": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "homeBoardAllRead": "All updates read.",
+  "homeBoardActionFailed": "This update is unavailable.",
   "appTagline": "kubus - your art companion.",
   "appTaglineSupport": "Discover public art, artists, institutions and community stories on an open cultural map.",
   "exploreOnlyAppTitle": "art.kubus - Explore",

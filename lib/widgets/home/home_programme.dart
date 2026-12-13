@@ -1,0 +1,246 @@
+import 'package:flutter/material.dart';
+import '../../l10n/app_localizations.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_pressable.dart';
+
+import 'package:intl/intl.dart';
+import 'package:timezone/timezone.dart' as tz;
+import '../../models/event.dart';
+import 'home_parts.dart';
+import '../../utils/kubus_color_roles.dart';
+
+enum HomeGroup { week, opening, closing, now, past }
+
+DateTime _day(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+
+bool homeScheduled(KubusEvent event) =>
+    event.isPublished &&
+    event.id.trim().isNotEmpty &&
+    event.title.trim().isNotEmpty &&
+    (event.scheduleStatus ?? 'scheduled') == 'scheduled' &&
+    event.startSchedule != null &&
+    event.scheduleLocation != null;
+
+/// Local calendar dates, never elapsed 24-hour periods across a DST boundary.
+Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
+  final zone = event.scheduleLocation;
+  final start = event.startSchedule;
+  if (!homeScheduled(event) || zone == null || start == null) return {};
+  final today = _day(tz.TZDateTime.from(instant, zone));
+  final monday = today.subtract(Duration(days: today.weekday - 1));
+  final sunday = monday.add(const Duration(days: 6));
+  final s = _day(start.forDisplay(zone));
+  final end = event.endSchedule?.forDisplay(zone);
+  var e = end == null ? s : _day(end);
+  if (end != null &&
+      e.isAfter(s) &&
+      end.hour == 0 &&
+      end.minute == 0 &&
+      end.second == 0 &&
+      end.millisecond == 0 &&
+      end.microsecond == 0) {
+    e = e.subtract(const Duration(days: 1));
+  }
+  if (e.isBefore(s)) e = s;
+  if (e.isBefore(today)) return {HomeGroup.past};
+  if (s.isAfter(sunday)) return {};
+  return {
+    HomeGroup.week,
+    if (!s.isAfter(today)) HomeGroup.now,
+    if (e.isAfter(s)) ...[
+      if (!s.isBefore(monday)) HomeGroup.opening,
+      if (!e.isAfter(sunday)) HomeGroup.closing,
+    ]
+  };
+}
+
+/// Sort by local wall time, so travel between time zones cannot move an
+/// event to a different day in the programme.
+List<KubusEvent> homeEventsFor(
+    Iterable<KubusEvent> events, HomeGroup group, DateTime now) {
+  final rows = <({KubusEvent event, bool ongoing, DateTime key})>[];
+  for (final event in events) {
+    if (!homeEventGroups(event, now).contains(group)) continue;
+    final zone = event.scheduleLocation!;
+    final today = _day(tz.TZDateTime.from(now, zone));
+    final start = event.startSchedule!.forDisplay(zone);
+    final end = event.endSchedule?.forDisplay(zone) ?? start;
+    final ongoing = group == HomeGroup.week &&
+        _day(start).isBefore(today.subtract(Duration(days: today.weekday - 1)));
+    final byEnd = ongoing ||
+        group == HomeGroup.closing ||
+        group == HomeGroup.now ||
+        group == HomeGroup.past;
+    final date = byEnd && !_day(end).isBefore(_day(start)) ? end : start;
+    final key = _day(date).add(
+        Duration(hours: date.hour, minutes: date.minute, seconds: date.second));
+    rows.add((event: event, ongoing: ongoing, key: key));
+  }
+  rows.sort((a, b) {
+    if (a.ongoing != b.ongoing) return a.ongoing ? 1 : -1;
+    final byTime = group == HomeGroup.past
+        ? b.key.compareTo(a.key)
+        : a.key.compareTo(b.key);
+    if (byTime != 0) return byTime;
+    final byName = a.event.title.compareTo(b.event.title);
+    return byName != 0 ? byName : a.event.id.compareTo(b.event.id);
+  });
+  return [for (final row in rows) row.event];
+}
+
+class HomeProgramme extends StatefulWidget {
+  const HomeProgramme(this.events, this.open,
+      {super.key, this.now, this.more, this.save});
+  final Widget Function(KubusEvent)? save;
+  final List<KubusEvent> events;
+  final ValueChanged<KubusEvent> open;
+  final DateTime? now;
+  final VoidCallback? more;
+  @override
+  State<HomeProgramme> createState() => _HomeProgrammeState();
+}
+
+class _HomeProgrammeState extends State<HomeProgramme> {
+  int tab = 0;
+  bool all = false;
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    final now = widget.now ?? DateTime.now();
+    final matches = homeEventsFor(widget.events, HomeGroup.values[tab], now);
+    final wide = KubusGrid.of(context).isDesktop;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      HomeChoices(
+          [
+            l.homeBoardWeek,
+            l.eventRelationTypeOpening,
+            l.homeBoardClosing,
+            l.homeBoardNow,
+            l.homeBoardPast
+          ],
+          tab,
+          (i) => setState(() {
+                tab = i;
+                all = false;
+              })),
+      const SizedBox(height: 34),
+      if (matches.isEmpty)
+        HomeMessage(l.homeBoardNoEvents)
+      else
+        HomeGrid(count: wide ? 2 : 1, minimum: 255, gap: 21, [
+          for (final event in matches.take(all ? matches.length : 6))
+            Builder(builder: (_) {
+              final zone = event.scheduleLocation;
+              final closing = tab == HomeGroup.closing.index;
+              final clock =
+                  (closing ? event.endSchedule : event.startSchedule) ??
+                      event.startSchedule!;
+              final date = clock.forDisplay(zone);
+              final weekday = closing
+                  ? l.homeBoardLastDay
+                  : DateFormat.E(l.localeName).format(date);
+              final midnight = closing &&
+                  date.hour == 0 &&
+                  date.minute == 0 &&
+                  date.second == 0 &&
+                  date.millisecond == 0 &&
+                  date.microsecond == 0;
+              final day = midnight
+                  ? _day(date).subtract(const Duration(days: 1))
+                  : _day(date);
+              final detail = [
+                event.venue?.name ?? event.locationName ?? event.city,
+                if (clock.hasTime && !midnight)
+                  DateFormat.Hm(l.localeName).format(date)
+              ].whereType<String>().join(' · ');
+              final stacked = MediaQuery.textScalerOf(context).scale(17) > 22;
+              return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                        child: KubusPressable(
+                            label: [
+                              event.title,
+                              DateFormat.yMMMd(l.localeName).format(day),
+                              detail
+                            ].join(', '),
+                            onPressed: () => widget.open(event),
+                            child: ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(minHeight: 76),
+                                child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (!stacked) ...[
+                                        SizedBox(
+                                            width:
+                                                MediaQuery.textScalerOf(context)
+                                                    .scale(55),
+                                            child: Column(children: [
+                                              Text(weekday,
+                                                  style: type.smallStrong),
+                                              Text(day.day.toString(),
+                                                  style: type.numeral)
+                                            ])),
+                                        const SizedBox(width: 13)
+                                      ],
+                                      Expanded(
+                                          child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                            if (stacked)
+                                              Text([weekday, day.day].join(' '),
+                                                  style: type.smallStrong),
+                                            Text(event.title,
+                                                style: type.rowTitle),
+                                            Row(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  if (detail.isNotEmpty) ...[
+                                                    Padding(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .only(top: 4),
+                                                        child: ColoredBox(
+                                                            color: KubusColorRoles
+                                                                    .of(context)
+                                                                .statCoral,
+                                                            child:
+                                                                const SizedBox
+                                                                    .square(
+                                                                    dimension:
+                                                                        13))),
+                                                    const SizedBox(width: 8)
+                                                  ],
+                                                  Expanded(
+                                                      child: Text(detail,
+                                                          style: type.small))
+                                                ])
+                                          ])),
+                                      const SizedBox(width: 13),
+                                      if (widget.save == null)
+                                        const KubusIcon(KubusGlyph.chevron,
+                                            size: 16, quarterTurns: 3)
+                                    ])))),
+                    if (widget.save != null) widget.save!(event)
+                  ]);
+            })
+        ]),
+      if (matches.length > 6 || widget.more != null)
+        HomeLink(
+            all
+                ? l.commonClose
+                : tab == 0 && matches.length > 6
+                    ? l.homeBoardAllWeek(matches.length)
+                    : l.mapFilterAll,
+            matches.length > 6
+                ? () => setState(() => all = !all)
+                : widget.more!)
+    ]);
+  }
+}

@@ -9,6 +9,191 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get homeBoardPeople => 'People';
+
+  @override
+  String get homeBoardStudio => 'Studio';
+
+  @override
+  String homeBoardDistance(int meters) {
+    return '$meters m';
+  }
+
+  @override
+  String get homeBoardLately => 'Lately';
+
+  @override
+  String get homeBoardNumbers => 'Your numbers';
+
+  @override
+  String get homeBoardNear => 'Near';
+
+  @override
+  String get homeBoardFollow => 'Follow';
+
+  @override
+  String get homeBoardOnMap => 'On the map';
+
+  @override
+  String get homeBoardFind => 'Find more';
+
+  @override
+  String get homeBoardFollowing => 'New from what you follow';
+
+  @override
+  String get homeBoardArrange => 'Arrange home';
+
+  @override
+  String get homeBoardWeek => 'This week';
+
+  @override
+  String get homeBoardToday => 'Today';
+
+  @override
+  String get homeBoardPast => 'Past';
+
+  @override
+  String get homeBoardClosing => 'Closing';
+
+  @override
+  String get homeBoardNow => 'On now';
+
+  @override
+  String get homeBoardLastDay => 'Last day';
+
+  @override
+  String homeBoardAllWeek(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'All $count this week',
+      one: 'All $count this week',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeBoardNoEvents => 'No events in this group.';
+
+  @override
+  String get homeBoardLabs => 'Labs, on devnet';
+
+  @override
+  String get homeBoardLabsShort => 'Labs, devnet';
+
+  @override
+  String get homeBoardCollect => 'Archive and collect';
+
+  @override
+  String get homeBoardProposals => 'Proposals';
+
+  @override
+  String get homeBoardTrending => 'Trending art';
+
+  @override
+  String get homeBoardTop => 'Top artists';
+
+  @override
+  String get homeBoardPlatform => 'On kubus';
+
+  @override
+  String get homeBoardHardware => 'Your hardware on the network';
+
+  @override
+  String get homeBoardSearch => 'Search art, artists and places';
+
+  @override
+  String get homeBoardUpdates => 'Updates';
+
+  @override
+  String get homeBoardNotify => 'What to notify';
+
+  @override
+  String get homeBoardEarlier => 'Earlier';
+
+  @override
+  String homeBoardUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unread updates',
+      one: '$count unread update',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeBoardWorks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count works',
+      one: '$count work',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeBoardViews => 'views';
+
+  @override
+  String get homeBoardLikes => 'likes';
+
+  @override
+  String get homeBoardFound => 'found';
+
+  @override
+  String get homeBoardInAr => 'in AR';
+
+  @override
+  String get homeBoardArtworks => 'artworks';
+
+  @override
+  String get homeBoardReady => 'ready for AR';
+
+  @override
+  String get homeBoardPosts => 'posts';
+
+  @override
+  String get homeBoardGroups => 'active groups';
+
+  @override
+  String get homeBoardYesterday => 'yesterday';
+
+  @override
+  String homeBoardHours(int count) {
+    return '$count h';
+  }
+
+  @override
+  String get homeBoardSaved => 'events saved';
+
+  @override
+  String get homeBoardDiscovered => 'works found';
+
+  @override
+  String get homeBoardArFound => 'found in AR';
+
+  @override
+  String get homeBoardWorkViews => 'views of your work';
+
+  @override
+  String homeBoardGreeting(String greeting, String name) {
+    return '$greeting, $name';
+  }
+
+  @override
+  String homeBoardWallet(String address, String network) {
+    return '$address · $network';
+  }
+
+  @override
+  String get homeBoardAllRead => 'All updates read.';
+
+  @override
+  String get homeBoardActionFailed => 'This update is unavailable.';
+
+  @override
   String get appTagline => 'kubus - your art companion.';
 
   @override
