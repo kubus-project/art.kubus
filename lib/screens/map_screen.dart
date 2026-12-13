@@ -31,7 +31,7 @@ import '../features/map/shared/marker_overlay_card_metrics.dart';
 import '../features/map/shared/map_passive_chrome_visibility.dart';
 import '../features/map/shared/map_recenter_controller.dart';
 import '../features/map/shared/map_recenter_feedback.dart';
-import '../features/map/shared/map_search_filter_assembly.dart';
+import '../widgets/map/map_result_rows.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/task_provider.dart';
 import '../providers/wallet_provider.dart';
@@ -125,7 +125,10 @@ import '../widgets/kubus_snackbar.dart';
 import '../widgets/map_overlay_blocker.dart';
 import '../widgets/map/navigation/kubus_walking_navigation_panel.dart';
 import '../widgets/map/navigation/kubus_walking_navigation_binding.dart';
-import '../widgets/search/kubus_general_search.dart';
+import '../widgets/map/map_family_chrome.dart';
+import '../widgets/navigation/kubus_island.dart';
+import '../utils/media_url_resolver.dart';
+import '../utils/kubus_family_tokens.dart';
 import '../widgets/search/kubus_search_config.dart';
 import '../widgets/search/kubus_search_controller.dart';
 import '../widgets/search/kubus_search_result.dart';
@@ -135,18 +138,15 @@ import '../widgets/tutorial/tutorial_overlay_controller.dart';
 import '../widgets/tutorial/tutorial_overlay_scope.dart';
 import '../widgets/map/filters/kubus_map_constraint_strip.dart';
 import '../widgets/map/filters/kubus_map_filter_content.dart';
-import '../widgets/map/controls/kubus_map_primary_controls.dart'
-    show KubusMapPrimaryControlsLayout;
-import '../widgets/map/dialogs/kubus_map_attribution_dialog.dart';
-import '../widgets/map/kubus_map_chrome.dart';
+import '../widgets/map/controls/kubus_map_primary_controls.dart';
+
 import '../widgets/map/dialogs/street_art_claims_dialog.dart';
 import '../widgets/map/glass/kubus_map_platform_backdrop_mount.dart';
 import '../widgets/map/kubus_map_glass_surface.dart';
-import '../widgets/common/kubus_filter_panel.dart';
-import '../widgets/common/kubus_glass_icon_button.dart';
-import '../widgets/common/kubus_map_controls.dart';
+import '../widgets/common/kubus_offset_block.dart';
+import '../widgets/map/navigation/map_route_sheet.dart';
 import '../widgets/common/kubus_marker_overlay_card.dart';
-import '../widgets/common/kubus_search_overlay_scaffold.dart';
+
 import '../widgets/map/overlays/kubus_marker_overlay_card_wrapper.dart'
     as overlay_wrapper;
 import 'map/marker_info_detail_screen.dart';
@@ -441,15 +441,8 @@ class _MapScreenState extends State<MapScreen>
   final GlobalKey _searchExtraContentKey = GlobalKey();
   final GlobalKey _discoveryCardKey = GlobalKey();
   final GlobalKey _primaryControlsKey = GlobalKey();
-  bool _railMeasurementScheduled = false;
-  String? _lastRailMeasurementSignature;
-  // Rail geometry captured after layout. The rail builder reads these instead
-  // of other subtrees' GlobalKeys: a keyed subtree removed earlier in the same
-  // build pass stays reachable through its key until it unmounts, and by then
-  // its render object is detached, so reading its geometry throws.
-  double _measuredTopChromeBottom = 0.0;
-  double _measuredRailHeight = 0.0;
-  final GlobalKey _tutorialMapToolsButtonKey = GlobalKey();
+  Timer? _noticeTimer;
+  (ArtMarker, int)? _notice;
   final GlobalKey _nearbyPeekKey = GlobalKey();
   final ValueNotifier<MapMarkerChromeOcclusionPlan>
       _markerChromeOcclusionNotifier =
@@ -560,6 +553,8 @@ class _MapScreenState extends State<MapScreen>
   static const Duration _markerRefreshInterval =
       MapScreenConstants.markerRefreshInterval;
   bool _isLoadingMarkers = false; // Tracks the latest marker request
+  bool _filterRequestFailed = false;
+  bool _filterLoading = false;
   int _markerRequestId = 0;
   bool _lastObservedIpfsFallbackMode = false;
 
@@ -1283,18 +1278,26 @@ class _MapScreenState extends State<MapScreen>
       _mapUiStateCoordinator.clearSuspendedSurface();
     }
     try {
-      final motion = KubusMapMotion.fromMediaQuery(
-        animationTheme: context.animationTheme,
-        mediaQuery: MediaQuery.of(context),
-      ).panelEnter;
-      await _sheetController.animateTo(
-        target.clamp(_nearbySheetMinExtent, _nearbySheetMax).toDouble(),
-        duration: motion.duration,
-        curve: motion.curve,
-      );
+      await _moveNearbySheet(target);
     } catch (_) {
       // The sheet can detach during route changes; its next mount starts at the
       // compact extent, so no recovery mutation is needed.
+    }
+  }
+
+  Future<void> _moveNearbySheet(double target) async {
+    if (!mounted || !_sheetController.isAttached) return;
+    final extent =
+        target.clamp(_nearbySheetMinExtent, _nearbySheetMax).toDouble();
+    final motion = KubusMapMotion.fromMediaQuery(
+      animationTheme: context.animationTheme,
+      mediaQuery: MediaQuery.of(context),
+    ).panelEnter;
+    if (motion.duration == Duration.zero) {
+      _sheetController.jumpTo(extent);
+    } else {
+      await _sheetController.animateTo(extent,
+          duration: motion.duration, curve: motion.curve);
     }
   }
 
@@ -1305,17 +1308,7 @@ class _MapScreenState extends State<MapScreen>
     }
     _suppressNearbySurfaceSync = true;
     try {
-      if (_sheetController.isAttached) {
-        final motion = KubusMapMotion.fromMediaQuery(
-          animationTheme: context.animationTheme,
-          mediaQuery: MediaQuery.of(context),
-        ).panelEnter;
-        await _sheetController.animateTo(
-          _nearbySheetMinExtent,
-          duration: motion.duration,
-          curve: motion.curve,
-        );
-      }
+      await _moveNearbySheet(_nearbySheetMinExtent);
       _setSheetBlocking(false, _nearbySheetMinExtent);
     } catch (_) {
       // The sheet can detach during route changes; its next mount starts at
@@ -2094,7 +2087,10 @@ class _MapScreenState extends State<MapScreen>
       _loadedViewportBounds = null;
       _loadedViewportZoomBucket = null;
     }
-    setState(() => _filterState = next);
+    setState(() {
+      _filterState = next;
+      if (requiresDataReload) _filterRequestFailed = false;
+    });
     if (layersChanged) {
       _kubusMapController.setMarkerTypeVisibility(_markerLayerVisibility);
       _renderCoordinator.requestStyleUpdate(force: true);
@@ -2194,13 +2190,7 @@ class _MapScreenState extends State<MapScreen>
               MapContextSurface.nearby,
               collapseNearby: false,
             );
-            try {
-              _sheetController.animateTo(
-                0.50.clamp(_nearbySheetMinExtent, _nearbySheetMax).toDouble(),
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
-              );
-            } catch (_) {}
+            unawaited(_moveNearbySheet(0.542));
           },
         ),
       ),
@@ -2217,7 +2207,6 @@ class _MapScreenState extends State<MapScreen>
           onTargetTap: () {
             if (!mounted) return;
             _openTemporarySurface(MapContextSurface.filters);
-            _scheduleFilterPanelBackdropSync();
           },
         ),
       ),
@@ -2272,6 +2261,7 @@ class _MapScreenState extends State<MapScreen>
 
   @override
   void dispose() {
+    _noticeTimer?.cancel();
     _programmeViewportLoader.dispose();
     _programmeFlagsTracker.dispose();
     PublicFallbackService().removeListener(_handlePublicFallbackModeChanged);
@@ -2761,6 +2751,9 @@ class _MapScreenState extends State<MapScreen>
       if (PublicFallbackService().isIpfsFallbackMode) return;
       switch (overviewOutcome) {
         case KubusMapOverviewRefresh.applied:
+          if (_filterRequestFailed) {
+            _safeSetState(() => _filterRequestFailed = false);
+          }
           unawaited(_syncMapMarkers(themeProvider: themeProvider));
           _loadedViewportBounds = queryBounds;
           _loadedViewportZoomBucket = bucket;
@@ -2792,6 +2785,13 @@ class _MapScreenState extends State<MapScreen>
 
     final requestId = ++_markerRequestId;
     _isLoadingMarkers = true;
+    final requestedFilters = _filterState;
+    var failed = false;
+    _filterLoading = true;
+    if (_mapUiStateCoordinator.value.contextSurface ==
+        MapContextSurface.filters) {
+      _safeSetState(() {});
+    }
     final dev.TimelineTask? timeline = MapPerformanceDebug.isEnabled
         ? (dev.TimelineTask()..start('MapScreen.loadArtMarkers'))
         : null;
@@ -2816,6 +2816,7 @@ class _MapScreenState extends State<MapScreen>
               forceRefresh: force,
               zoomBucket: bucket,
               filtersKey: _markerQueryFiltersKey(),
+              onFailure: () => failed = true,
             )
           : await MapMarkerHelper.loadAndHydrateMarkers(
               artworkProvider: artworkProvider,
@@ -2826,6 +2827,7 @@ class _MapScreenState extends State<MapScreen>
               forceRefresh: force,
               zoomBucket: bucket,
               filtersKey: _markerQueryFiltersKey(),
+              onFailure: () => failed = true,
             );
 
       if (!mounted) return;
@@ -2903,11 +2905,25 @@ class _MapScreenState extends State<MapScreen>
         _loadedViewportZoomBucket = null;
       }
     } catch (e) {
+      failed = true;
       AppConfig.debugPrint('MapScreen: error loading markers: $e');
     } finally {
       timeline?.finish();
       if (requestId == _markerRequestId) {
         _isLoadingMarkers = false;
+        _filterLoading = false;
+        if (mounted &&
+            requestedFilters.scope == _filterState.scope &&
+            (useBoundsQuery ||
+                requestedFilters.nearMeRadiusKm ==
+                    _filterState.nearMeRadiusKm)) {
+          _filterRequestFailed = failed;
+        }
+        if (mounted &&
+            _mapUiStateCoordinator.value.contextSurface ==
+                MapContextSurface.filters) {
+          _safeSetState(() {});
+        }
       }
       _flushPendingTargetMarkerLoad();
       // Schedule flush for next frame to avoid tight retry loop on repeated errors.
@@ -3159,8 +3175,6 @@ class _MapScreenState extends State<MapScreen>
 
   void _showProximityNotification(ArtMarker marker, double distance) {
     if (!mounted) return;
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
 
     // On web the push channel requires a service worker; skip if unsupported to avoid console spam.
     if (!kIsWeb) {
@@ -3173,41 +3187,11 @@ class _MapScreenState extends State<MapScreen>
       });
     }
 
-    // Also show in-app SnackBar
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.showKubusSnackBar(
-      SnackBar(
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.mapArArtworkNearbyTitle,
-              style: KubusTypography.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: scheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              l10n.mapArArtworkNearbySubtitle(marker.name, distance.round()),
-              style: KubusTypography.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-        duration: const Duration(seconds: 4),
-        action: SnackBarAction(
-          label: l10n.commonView,
-          onPressed: () {
-            messenger.hideCurrentSnackBar();
-            unawaited(_handleMarkerPrimaryAction(marker));
-          },
-        ),
-      ),
-      tone: KubusSnackBarTone.neutral,
-    );
+    _noticeTimer?.cancel();
+    setState(() => _notice = (marker, distance.round()));
+    _noticeTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _notice = null);
+    });
   }
 
   void _handleMarkerTap(
@@ -4418,7 +4402,10 @@ class _MapScreenState extends State<MapScreen>
       artworks,
       basePosition: _currentPosition,
     );
-    final discoveryProgress = taskProvider.getOverallProgress();
+    final discoveryProgress = filteredArtworks.isEmpty
+        ? null
+        : filteredArtworks.where((artwork) => artwork.isDiscovered).length /
+            filteredArtworks.length;
     final isLoadingArtworks = artworkProvider.isLoading('load_artworks');
     final l10n = AppLocalizations.of(context)!;
     final tutorialBindings = _buildMapTutorialStepBindings(l10n);
@@ -4433,7 +4420,7 @@ class _MapScreenState extends State<MapScreen>
             final sheetExtent = _nearbySheetExtentNotifier.value;
             final reservedBottom = _isWalkingFocusedMode
                 ? media.viewPadding.bottom
-                : media.padding.bottom;
+                : KubusIslandMetrics.contentClearance(context);
             final usableHeight = math.max(
               0.0,
               constraints.maxHeight - reservedBottom,
@@ -4539,7 +4526,7 @@ class _MapScreenState extends State<MapScreen>
                         reservedBottom: reservedBottom,
                       ),
                     if (!_isWalkingFocusedMode)
-                      _buildTopOverlays(theme, themeProvider, taskProvider),
+                      _buildTopOverlays(theme, taskProvider),
                     // Engagement prompt. Only in the plain browse state, and
                     // seated above the Nearby peek, the nav bar and the map credit
                     // (which is one control height tall), so it never covers map
@@ -5123,16 +5110,19 @@ class _MapScreenState extends State<MapScreen>
   /// cannot live inside it: without this the user could be left on a chrome-less
   /// map with no way back.
   Widget _buildWalkingExitButton() {
-    final l10n = AppLocalizations.of(context)!;
     return Positioned(
-      left: KubusSpacing.md,
-      top: MediaQuery.paddingOf(context).top + KubusSpacing.sm,
-      child: KubusGlassIconButton(
-        icon: Icons.arrow_back_rounded,
-        tooltip: l10n.commonBack,
-        onPressed: _exitWalkingNavigationScreen,
-      ),
-    );
+        left: 21,
+        right: 21,
+        top: MediaQuery.paddingOf(context).top + 24,
+        child: ConstrainedBox(
+            constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * .29),
+            child: SingleChildScrollView(
+                clipBehavior: Clip.none,
+                child: MapRouteHeader(
+                    destination:
+                        widget.walkingNavigationIntent!.destinationLabel,
+                    close: _exitWalkingNavigationScreen))));
   }
 
   void _exitWalkingNavigationScreen() {
@@ -5150,11 +5140,15 @@ class _MapScreenState extends State<MapScreen>
       builder: (context, navigation) {
         if (!navigation.isVisible) return const SizedBox.shrink();
         return Positioned(
-          left: KubusSpacing.md,
-          right: KubusSpacing.md,
-          top: MediaQuery.paddingOf(context).top + 76,
-          child: Align(
-            alignment: Alignment.topCenter,
+          left: 21,
+          right: 21,
+          bottom: MediaQuery.sizeOf(context).height >= 700
+              ? KubusIslandMetrics.contentClearance(context)
+              : MediaQuery.viewPaddingOf(context).bottom + 21,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+                maxHeight: math.min(navigation.hasActiveRoute ? 240.0 : 342.0,
+                    MediaQuery.sizeOf(context).height * .48)),
             child: KubusWalkingNavigationPanel(
               navigation: navigation,
               onEnd: () => _endWalkingNavigation(navigation),
@@ -5479,7 +5473,7 @@ class _MapScreenState extends State<MapScreen>
       markerOffset: sizing.markerOffset,
       horizontalPadding: sizing.horizontalPadding,
       topPadding: sizing.topPadding,
-      bottomPadding: sizing.bottomPadding,
+      bottomPadding: KubusIslandMetrics.contentClearance(context),
       animation: overlay_wrapper.KubusMarkerOverlayAnimationConfig.fromMotion(
         mapMotion.overlayReposition,
       ),
@@ -5645,6 +5639,14 @@ class _MapScreenState extends State<MapScreen>
         distanceText: pageDistanceText,
         onClose: _dismissSelectedMarker,
         onOpenDetails: openDetails,
+        nearbyCount: _filterArtworks(context.read<ArtworkProvider>().artworks,
+                basePosition: _currentPosition)
+            .length,
+        onNearby: () {
+          _mapUiStateCoordinator.clearSuspendedSurface();
+          _nearbySheetExtentBeforeMarker = 0.542;
+          _dismissSelectedMarker();
+        },
         fallbackFocusNode: _mapSearchFocusNode,
         // The mobile map has no root Escape handler; the card closes itself.
         escapeCloses: true,
@@ -5795,10 +5797,8 @@ class _MapScreenState extends State<MapScreen>
 
   Widget _buildTopOverlays(
     ThemeData theme,
-    ThemeProvider themeProvider,
     TaskProvider? taskProvider,
   ) {
-    final l10n = AppLocalizations.of(context)!;
     final discoveryTaskCount =
         taskProvider?.getActiveTaskProgress().length ?? 0;
     final hasDiscovery = discoveryTaskCount > 0;
@@ -5807,65 +5807,83 @@ class _MapScreenState extends State<MapScreen>
         (mapContextAllowsDiscoveryChrome(activeSurface) ||
             activeSurface == MapContextSurface.markerPreview);
 
-    return KubusMapSearchOverlayAssembly(
-      controller: _mapSearchController,
-      layout: KubusSearchOverlayLayout.topOverlay,
-      searchField: _buildPassiveMapChrome(
-        measurementKey: _searchSurfaceKey,
-        isOccluded: (plan) => plan.searchOccluded,
-        child: _buildSearchCard(),
-      ),
-      accentColor: themeProvider.accentColor,
-      minCharsHint: l10n.mapSearchMinCharsHint,
-      noResultsText: l10n.mapNoSuggestions,
-      // Keep the suggestions panel on the same radius as the field it hangs
-      // off, so the header reads as one rectangular composition.
-      dropdownRadius: KubusMapMetrics.headerSurfaceRadius,
-      onDismiss: _dismissSearchResults,
-      onResultTap: (result) {
-        unawaited(_handleSearchResultTap(result));
-      },
-      // The extra content host is ALWAYS mounted so the filter panel keeps a
-      // stable parent (matching the nearby art panel / marker info card
-      // lifecycle). The panel's own keyed AnimatedSwitcher (see
-      // [_buildFilterPanel]) is the single open/close mechanism, so the parent
-      // never tears the whole subtree down on close — which previously left the
-      // glass/backdrop region to initialize late (looking unblurred) and could
-      // leave a ghost sheen/backdrop when the subtree was yanked mid-animation.
-      // Section gap is owned here (the scaffold gap is suppressed via
-      // sectionGap: 0) so a collapsed panel adds zero height.
-      sectionGap: 0,
-      extraContent: KeyedSubtree(
-        key: _searchExtraContentKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // What is narrowing the map, with a clear for each. Hidden while the
-            // filter panel is open (it already shows and resets the same state)
-            // and while a marker card is open (the card is anchored over this
-            // area and would cover the chips).
-            if (activeSurface != MapContextSurface.filters &&
-                activeSurface != MapContextSurface.markerPreview)
-              KubusMapConstraintStripBinding(
-                searchController: _mapSearchController,
-                filters: _filterState,
-                hasLocation: _currentPosition != null,
-                onFiltersChanged: _handleFilterStateChanged,
-                accentColor: themeProvider.accentColor,
-              ),
-            _buildFilterPanel(theme),
-            if (showDiscovery) ...[
-              const SizedBox(height: KubusSpacing.sm),
-              _buildPassiveMapChrome(
-                measurementKey: _discoveryCardKey,
-                isOccluded: (plan) => plan.discoveryOccluded,
-                child: _buildDiscoveryCard(theme, taskProvider),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
+    final top = MediaQuery.paddingOf(context).top + 24;
+    final sheetTop = top + MapSearchRow.height(context) + 24;
+    final filters = activeSurface == MapContextSurface.filters;
+    final results = activeSurface == MapContextSurface.searchResults;
+    return Positioned.fill(child: LayoutBuilder(builder: (context, box) {
+      final media = MediaQuery.of(context);
+      final keyboard = math.max(
+          0.0, media.viewInsets.bottom - (media.size.height - box.maxHeight));
+      final bottom =
+          math.max(keyboard, KubusIslandMetrics.contentClearance(context));
+      return Stack(children: [
+        Positioned(
+            top: top,
+            left: 21,
+            right: 21,
+            child: MapOverlayBlocker(
+                child: _buildPassiveMapChrome(
+                    measurementKey: _searchSurfaceKey,
+                    isOccluded: (plan) => plan.searchOccluded,
+                    child: _buildSearchCard()))),
+        if (filters || results)
+          Positioned(
+              top: sheetTop,
+              left: 0,
+              right: 0,
+              bottom:
+                  math.min(bottom, math.max(0.0, box.maxHeight - sheetTop - 1)),
+              child: filters
+                  ? _buildFilterPanel()
+                  : ListenableBuilder(
+                      listenable: _mapSearchController,
+                      builder: (context, _) {
+                        final state = _mapSearchController.state;
+                        return MapSearchSheet(
+                            results: state.results,
+                            loading: state.isFetching,
+                            onRetry: state.failed
+                                ? () => _mapSearchController.retry(context)
+                                : null,
+                            location: _currentPosition,
+                            onDismiss: _dismissSearchResults,
+                            select: (result) =>
+                                unawaited(_handleSearchResultTap(result)));
+                      }))
+        else if (activeSurface == MapContextSurface.none || showDiscovery)
+          Positioned(
+              top: sheetTop,
+              left: 21,
+              right: 82,
+              child: ConstrainedBox(
+                  key: _searchExtraContentKey,
+                  constraints: BoxConstraints(
+                      maxHeight:
+                          math.max(0, box.maxHeight - bottom - sheetTop - 88)),
+                  child: SingleChildScrollView(
+                      clipBehavior: Clip.none,
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (activeSurface == MapContextSurface.none) ...[
+                              if (_notice case final notice?)
+                                _buildNotice(notice),
+                              KubusMapConstraintStripBinding(
+                                  searchController: _mapSearchController,
+                                  filters: _filterState,
+                                  hasLocation: _currentPosition != null,
+                                  onFiltersChanged: _handleFilterStateChanged)
+                            ],
+                            if (showDiscovery)
+                              _buildPassiveMapChrome(
+                                  measurementKey: _discoveryCardKey,
+                                  isOccluded: (plan) => plan.discoveryOccluded,
+                                  child:
+                                      _buildDiscoveryCard(theme, taskProvider))
+                          ]))))
+      ]);
+    }));
   }
 
   Future<void> _openMarkerPrimaryTarget(
@@ -6170,90 +6188,42 @@ class _MapScreenState extends State<MapScreen>
     }
   }
 
+  Widget _buildNotice((ArtMarker, int) notice) {
+    final url = MediaUrlResolver.resolveDisplayUrl(notice.$1.coverImageUrl,
+        maxWidth: 128);
+    final plain = ColoredBox(color: KubusFamilyColors.of(context).photo);
+    return MapProximityNotice(
+        name: notice.$1.name,
+        meters: notice.$2,
+        cover: url == null
+            ? plain
+            : Image.network(url,
+                fit: BoxFit.cover, errorBuilder: (_, __, ___) => plain),
+        view: () {
+          _noticeTimer?.cancel();
+          setState(() => _notice = null);
+          unawaited(_handleMarkerPrimaryAction(notice.$1));
+        });
+  }
+
   Widget _buildSearchCard() {
-    final l10n = AppLocalizations.of(context)!;
-    final hintColor = Theme.of(context).colorScheme.onSurfaceVariant;
-    // Slightly taller, more tappable search bar on small screens.
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isCompact = screenWidth < 380;
-    final fieldHeight =
-        isCompact ? KubusHeaderMetrics.searchBarHeight + 6 : null;
-    return KubusGeneralSearch(
-      controller: _mapSearchController,
-      focusNode: _mapSearchFocusNode,
-      hintText: l10n.mapSearchHint,
-      semanticsLabel: l10n.mapSearchHint,
-      enableBlur: kubusMapBlurEnabled(context),
-      useMapGlassSurface: true,
-      borderRadius: KubusMapMetrics.headerSurfaceRadius,
-      height: fieldHeight,
-      onSubmitted: (_) => _mapSearchController.onSubmitted(),
-      trailingBuilder: (context, query) {
-        if (query.trim().isNotEmpty) {
-          return _buildSearchClearToggle(l10n, hintColor);
-        }
-
-        return _buildSearchFilterToggle(l10n, hintColor);
-      },
-    );
-  }
-
-  /// Clear control for the search field.
-  ///
-  /// Uses the same canonical [KubusGlassIconButton] as
-  /// [_buildSearchFilterToggle] (same 44px tap target, same rectangular
-  /// radius) so the two trailing controls swap in and out without the field
-  /// chrome jumping between a bare Material icon button and the map's glass
-  /// language.
-  Widget _buildSearchClearToggle(AppLocalizations l10n, Color hintColor) {
-    return KubusMapChromeIconButton(
-      icon: Icons.close,
-      tooltip: l10n.mapClearSearchTooltip,
-      semanticsLabel: l10n.mapClearSearchTooltip,
-      size: KubusMapMetrics.mobileControlSize,
-      iconColor: hintColor,
-      borderRadius: KubusMapMetrics.headerSurfaceRadius,
-      tooltipPreferBelow: false,
-      tooltipVerticalOffset: 18,
-      tooltipMargin: const EdgeInsets.symmetric(horizontal: 24),
-      onPressed: () => _mapSearchController.clearQueryWithContext(context),
-    );
-  }
-
-  Widget _buildSearchFilterToggle(AppLocalizations l10n, Color hintColor) {
-    final accent = context.read<ThemeProvider>().accentColor;
     final active = _mapUiStateCoordinator.value.contextSurface ==
         MapContextSurface.filters;
-    final activeFilterCount = _filterState.activeFilterCount;
-
-    return KeyedSubtree(
-      key: _tutorialFilterButtonKey,
-      child: KubusMapChromeIconButton(
-        icon: active ? Icons.filter_alt_off : Icons.filter_alt,
-        tooltip:
-            active ? l10n.mapHideFiltersTooltip : l10n.mapShowFiltersTooltip,
-        semanticsLabel: activeFilterCount == 0
-            ? l10n.mapFiltersTitle
-            : l10n.mapFilterActiveCountLabel(activeFilterCount),
-        active: active,
-        badgeCount: activeFilterCount,
-        size: KubusMapMetrics.mobileControlSize,
-        accentColor: accent,
-        iconColor: hintColor,
-        borderRadius: KubusMapMetrics.headerSurfaceRadius,
-        tooltipPreferBelow: false,
-        tooltipVerticalOffset: 18,
-        tooltipMargin: const EdgeInsets.symmetric(horizontal: 24),
-        onPressed: () {
+    return MapSearchRow(
+        controller: _mapSearchController,
+        focus: _mapSearchFocusNode,
+        filters: _filterState.activeFilterCount,
+        filterKey: _tutorialFilterButtonKey,
+        open: active,
+        toggle: () {
+          _mapSearchFocusNode.unfocus();
+          _mapSearchController.dismissOverlay();
           if (active) {
             _closeTemporarySurface(MapContextSurface.filters);
           } else {
             _openTemporarySurface(MapContextSurface.filters);
-            _scheduleFilterPanelBackdropSync();
           }
-        },
-      ),
-    );
+        });
   }
 
   Future<void> _handleSearchResultTap(KubusSearchResult result) async {
@@ -6440,87 +6410,20 @@ class _MapScreenState extends State<MapScreen>
     return tempMarker;
   }
 
-  /// Stable map-overlay filter panel.
-  ///
-  /// This shares the lifecycle and glass language of the working nearby art
-  /// panel and marker info cards:
-  /// - it is always present in the layout and animates its own open/close via a
-  ///   keyed [AnimatedSwitcher], so toggling never leaves stale glass/sheen and
-  ///   the panel is torn down cleanly on close;
-  /// - it routes through [KubusFilterPanel.useMapGlassSurface] with the default
-  ///   blur policy and platform backdrop region enabled, letting the centralized
-  ///   [resolveKubusMapBlurDecision] decide the surface (mobile native MapLibre
-  ///   gets the safe sheen/tint fallback, desktop/web get real/platform blur
-  ///   where safe, unsafe WebGL/Firefox falls back). The call site no longer
-  ///   hard-disables blur.
-  Widget _buildFilterPanel(ThemeData theme) {
-    final animation = context.animationTheme;
-    final panelMotion = KubusMapMotion.fromMediaQuery(
-      animationTheme: animation,
-      mediaQuery: MediaQuery.of(context),
-    ).panelEnter;
-    return AnimatedSwitcher(
-      duration: panelMotion.duration,
-      switchInCurve: panelMotion.curve,
-      switchOutCurve: panelMotion.curve,
-      transitionBuilder: (child, anim) => FadeTransition(
-        opacity: anim,
-        child: AnimatedBuilder(
-          animation: anim,
-          child: child,
-          builder: (context, child) => ClipRect(
-            child: Align(
-              // Keep the reveal anchored below the search bar across Flutter
-              // versions whose SizeTransition alignment API differs.
-              alignment: Alignment.topLeft,
-              heightFactor: anim.value,
-              child: child,
-            ),
-          ),
-        ),
-      ),
-      child: _mapUiStateCoordinator.value.contextSurface ==
-              MapContextSurface.filters
-          ? KeyedSubtree(
-              key: const ValueKey<String>('map_filter_panel_open'),
-              // The gap to the search bar lives inside the animated child so the
-              // collapsed state contributes zero height (no permanent gap below
-              // the search bar) while the open state animates gap + card as one.
-              child: Padding(
-                padding: const EdgeInsets.only(top: KubusSpacing.sm),
-                child: _buildFilterPanelCard(theme),
-              ),
-            )
-          : const SizedBox.shrink(
-              key: ValueKey<String>('map_filter_panel_closed'),
-            ),
-    );
-  }
-
-  /// Forces the platform backdrop region tracker to re-measure the filter panel
-  /// after its open animation settles.
-  ///
-  /// The web platform backdrop host syncs DOM regions from a post-frame
-  /// callback during widget build. While the panel is animating in via the
-  /// [AnimatedSwitcher]'s [SizeTransition], the panel's render box is not yet at
-  /// its final size and the subtree is not rebuilt, so the region would
-  /// otherwise stay stale (looking unblurred) until an unrelated interaction
-  /// triggered a rebuild. A short post-animation rebuild re-runs the tracker at
-  /// the final size. No-op on mobile/desktop, where the panel uses the
-  /// sheen/tint fallback (no DOM backdrop region).
-  void _scheduleFilterPanelBackdropSync() {
-    if (!kIsWeb) return;
-    final settle =
-        context.animationTheme.medium + const Duration(milliseconds: 32);
-    Future.delayed(settle, () {
-      if (!mounted ||
-          _mapUiStateCoordinator.value.contextSurface !=
-              MapContextSurface.filters) {
-        return;
-      }
-      setState(() {});
-    });
-  }
+  Widget _buildFilterPanel() => MapOverlayBlocker(
+      child: KubusOffsetBlock(
+          child: SingleChildScrollView(
+              primary: false,
+              child: KubusMapFilterContent(
+                  state: _filterState,
+                  onChanged: _handleFilterStateChanged,
+                  resultCount: _computeVisibleMarkers().length,
+                  loading: _filterLoading,
+                  onRetry: _filterRequestFailed && !_filterLoading
+                      ? () => unawaited(_loadMarkersForCurrentView(force: true))
+                      : null,
+                  onShow: () =>
+                      _closeTemporarySurface(MapContextSurface.filters)))));
 
   /// Re-measures the Discovery Path card's platform backdrop region across its
   /// open/close size animation so the web DOM blur tracks the card instead of
@@ -6537,51 +6440,6 @@ class _MapScreenState extends State<MapScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) => resync());
     Future.delayed(medium ~/ 2, resync);
     Future.delayed(medium + const Duration(milliseconds: 32), resync);
-  }
-
-  Widget _buildFilterPanelCard(ThemeData theme) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = theme.colorScheme;
-
-    // The mobile filter panel lives in the top-overlay column, which sits in a
-    // `Positioned` with only top/left/right — i.e. it has no bounded height. Cap
-    // the panel so its internal SingleChildScrollView actually scrolls (by touch
-    // drag / wheel) instead of growing past the viewport. Room is reserved above
-    // for the search field + quick-filter chips and below for the nearby sheet.
-    final media = MediaQuery.of(context);
-    final available =
-        media.size.height - media.padding.top - media.padding.bottom;
-    final maxAllowed = math.max(1.0, available * 0.7);
-    final minAllowed = math.min(220.0, maxAllowed);
-    final maxPanelHeight =
-        (available - 220).clamp(minAllowed, maxAllowed).toDouble();
-
-    return KubusFilterPanel(
-      title: l10n.mapFiltersTitle,
-      onClose: () => _closeTemporarySurface(MapContextSurface.filters),
-      closeTooltip: l10n.commonClose,
-      margin: EdgeInsets.zero,
-      maxHeight: maxPanelHeight,
-      contentPadding: const EdgeInsets.all(KubusSpacing.md),
-      headerPadding: const EdgeInsets.fromLTRB(
-        KubusSpacing.md,
-        KubusSpacing.md,
-        KubusSpacing.md,
-        0,
-      ),
-      borderRadius: KubusRadius.lg,
-      showHeaderDivider: false,
-      titleStyle: KubusTypography.textTheme.titleMedium?.copyWith(
-        fontWeight: FontWeight.w700,
-        color: scheme.onSurface,
-      ),
-      useMapGlassSurface: true,
-      backdropRegionId: 'map-filter-panel',
-      child: KubusMapFilterContent(
-        state: _filterState,
-        onChanged: _handleFilterStateChanged,
-      ),
-    );
   }
 
   Widget _buildDiscoveryCard(ThemeData theme, TaskProvider? taskProvider) {
@@ -6640,104 +6498,66 @@ class _MapScreenState extends State<MapScreen>
     required double reservedBottom,
   }) {
     final l10n = AppLocalizations.of(context)!;
-    // Attribution lives in More Tools, while optional modes remain feature
-    // gated inside that sheet.
-    const hasSecondaryTools = true;
-    // Keep controls clear of the discovery module and the nearby sheet.
-    // Smaller bottom offset moves controls slightly down.
+    final route = _isWalkingFocusedMode;
+    final top = MediaQuery.paddingOf(context).top +
+        (route ? 120 : 48 + MapSearchRow.height(context));
     return ValueListenableBuilder<double>(
-      valueListenable: _nearbySheetExtentNotifier,
-      builder: (context, sheetExtent, _) {
-        final effectiveExtent = _isWalkingFocusedMode ? 0.0 : sheetExtent;
-        final topChromeBottom =
-            _isWalkingFocusedMode ? 0.0 : _measuredTopChromeBottom;
-        final railHeight = _measuredRailHeight;
-        final geometry = KubusMapMobileRailGeometry(
-          viewportHeight: viewportHeight,
-          reservedBottom: reservedBottom,
-          sheetExtent: effectiveExtent,
-          topChromeBottom: topChromeBottom,
-          railHeight: railHeight,
-        );
-        _scheduleMobileRailMeasurement(
-          Size(MediaQuery.sizeOf(context).width, viewportHeight),
-        );
-        // Keep the rail out of the hit-test and semantics trees until its
-        // first layout provides a real size. Visibility still lays it out and
-        // retains its state, so the post-frame measurement can reveal it as
-        // soon as the measured top/sheet band is known to fit.
-        final showRail = geometry.canShowRail;
-        return Positioned(
-          right: KubusSpacing.md - KubusSpacing.xxs,
-          bottom: geometry.railBottomOffset,
-          child: Visibility(
-            visible: showRail,
-            maintainState: true,
-            maintainAnimation: true,
-            maintainSize: true,
-            maintainSemantics: false,
-            maintainInteractivity: false,
-            child: TickerMode(
-              enabled: showRail,
+        valueListenable: _nearbySheetExtentNotifier,
+        builder: (context, extent, _) {
+          final room = math.max(
+              0.0,
+              (viewportHeight - reservedBottom) * (route ? 1 : 1 - extent) -
+                  top -
+                  8);
+          return Positioned(
+              top: top,
+              right: 21,
               child: _buildPassiveMapChrome(
-                measurementKey: _primaryControlsKey,
-                isOccluded: (plan) => plan.controlsOccluded,
-                child: MapOverlayBlocker(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      KubusMapControls(
-                        controller: _kubusMapController,
-                        layout: KubusMapPrimaryControlsLayout.mobileRightRail,
-                        onCenterOnMe: () => unawaited(_handleCenterOnMeTap()),
-                        onCreateMarker: () =>
-                            unawaited(_handleCurrentLocationTap()),
-                        centerOnMeActive: _autoFollow,
-                        resetBearingTooltip: l10n.mapResetBearingTooltip,
-                        centerOnMeKey: _tutorialCenterButtonKey,
-                        centerOnMeTooltip: l10n.mapCenterOnMeTooltip,
-                        createMarkerKey: _tutorialAddMarkerButtonKey,
-                        createMarkerTooltip: l10n.mapAddMapMarkerTooltip,
-                        createMarkerHighlighted:
-                            ui.contextSurface == MapContextSurface.createMarker,
-                        buttonSize: KubusMapMetrics.mobileControlSize,
-                        showZoomControls: false,
-                        showSecondaryTools: hasSecondaryTools,
-                        onOpenSecondaryTools: _openMobileMapTools,
-                        secondaryToolsKey: _tutorialMapToolsButtonKey,
-                        secondaryToolsTooltip: l10n.mapToolsTitle,
-                        showIsometricViewToggle: false,
-                        isometricViewActive: _isometricViewEnabled,
-                        onToggleIsometricView: () {
-                          unawaited(
-                            _setIsometricViewEnabled(!_isometricViewEnabled),
-                          );
-                        },
-                        isometricViewTooltipWhenActive:
-                            l10n.mapIsometricViewDisableTooltip,
-                        isometricViewTooltipWhenInactive:
-                            l10n.mapIsometricViewEnableTooltip,
-                      ),
-                      // The 48px credit target is icon-only from frame zero;
-                      // full license text remains in its dialog and semantics.
-                      const SizedBox(height: KubusSpacing.sm),
-                      KubusMapAttributionControl(
-                        compact: true,
-                        semanticsLabel: l10n.mapAttributionsTitle,
-                        minHeight: KubusMapMetrics.mobileControlSize,
-                        onPressed: () =>
-                            unawaited(showKubusMapAttributionDialog(context)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
+                  measurementKey: _primaryControlsKey,
+                  isOccluded: (plan) => plan.controlsOccluded,
+                  child: MapOverlayBlocker(
+                      child: ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: room),
+                          child: SingleChildScrollView(
+                              clipBehavior: Clip.none,
+                              child: KubusMapPrimaryControls(
+                                showCreate: !route,
+                                showZoomControls: !route,
+                                controller: _kubusMapController,
+                                layout: KubusMapPrimaryControlsLayout
+                                    .mobileRightRail,
+                                onCenterOnMe: () =>
+                                    unawaited(_handleCenterOnMeTap()),
+                                onCreateMarker: () =>
+                                    unawaited(_handleCurrentLocationTap()),
+                                centerOnMeActive: _autoFollow,
+                                resetBearingTooltip:
+                                    l10n.mapResetBearingTooltip,
+                                centerOnMeKey: _tutorialCenterButtonKey,
+                                centerOnMeTooltip: l10n.mapCenterOnMeTooltip,
+                                createMarkerKey: _tutorialAddMarkerButtonKey,
+                                createMarkerTooltip:
+                                    l10n.mapAddMapMarkerTooltip,
+                                createMarkerHighlighted: ui.contextSurface ==
+                                    MapContextSurface.createMarker,
+                                zoomInTooltip: l10n.mapZoomInTooltip,
+                                zoomOutTooltip: l10n.mapEmptyZoomOutAction,
+                                showIsometricViewToggle: !route &&
+                                    AppConfig.isFeatureEnabled(
+                                        'mapIsometricView'),
+                                isometricViewActive: _isometricViewEnabled,
+                                onToggleIsometricView: () {
+                                  unawaited(
+                                    _setIsometricViewEnabled(
+                                        !_isometricViewEnabled),
+                                  );
+                                },
+                                isometricViewTooltipWhenActive:
+                                    l10n.mapIsometricViewDisableTooltip,
+                                isometricViewTooltipWhenInactive:
+                                    l10n.mapIsometricViewEnableTooltip,
+                              ))))));
+        });
   }
 
   void _scheduleNearbySheetGeometryMeasurement({
@@ -6806,108 +6626,10 @@ class _MapScreenState extends State<MapScreen>
     });
   }
 
-  void _scheduleMobileRailMeasurement(Size viewportSize) {
-    if (_railMeasurementScheduled) return;
-    _railMeasurementScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _railMeasurementScheduled = false;
-      if (!mounted) return;
-      final searchRect = _rectInMapViewport(_searchSurfaceKey);
-      final extraContentRect = _rectInMapViewport(_searchExtraContentKey);
-      final railRect = _rectInMapViewport(_primaryControlsKey);
-      _measuredTopChromeBottom = math.max(
-        searchRect?.bottom ?? 0.0,
-        extraContentRect?.bottom ?? 0.0,
-      );
-      _measuredRailHeight = railRect?.height ?? 0.0;
-      final media = MediaQuery.of(context);
-      final reservedBottom = _isWalkingFocusedMode
-          ? media.viewPadding.bottom
-          : media.padding.bottom;
-      final signature = <Object?>[
-        viewportSize.width,
-        viewportSize.height,
-        reservedBottom,
-        _isWalkingFocusedMode,
-        searchRect?.bottom,
-        extraContentRect?.bottom,
-        railRect?.height,
-      ].join(':');
-      if (signature == _lastRailMeasurementSignature) return;
-      _lastRailMeasurementSignature = signature;
-      _safeSetState(() {});
-    });
-  }
-
-  void _openMobileMapTools() {
-    final l10n = AppLocalizations.of(context)!;
-    final showIsometric = AppConfig.isFeatureEnabled('mapIsometricView');
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      showDragHandle: false,
-      builder: (sheetContext) {
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.all(KubusSpacing.md),
-            child: buildKubusMapChromeSurface(
-              context: sheetContext,
-              borderRadius: BorderRadius.circular(KubusRadius.surface),
-              padding: const EdgeInsets.symmetric(
-                horizontal: KubusSpacing.sm,
-                vertical: KubusSpacing.md,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: KubusSpacing.sm,
-                    ),
-                    child: Text(
-                      l10n.mapToolsTitle,
-                      style: Theme.of(sheetContext).textTheme.titleMedium,
-                    ),
-                  ),
-                  const SizedBox(height: KubusSpacing.sm),
-                  if (showIsometric)
-                    SwitchListTile.adaptive(
-                      secondary: const Icon(Icons.view_in_ar_outlined),
-                      title: Text(
-                        _isometricViewEnabled
-                            ? l10n.mapIsometricViewDisableTooltip
-                            : l10n.mapIsometricViewEnableTooltip,
-                      ),
-                      value: _isometricViewEnabled,
-                      onChanged: (enabled) {
-                        unawaited(_setIsometricViewEnabled(enabled));
-                        Navigator.of(sheetContext).pop();
-                      },
-                    ),
-                  ListTile(
-                    leading: const Icon(Icons.info_outline),
-                    title: Text(l10n.mapAttributionsTitle),
-                    onTap: () {
-                      Navigator.of(sheetContext).pop();
-                      unawaited(showKubusMapAttributionDialog(context));
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   Widget _buildBottomSheet(
     ThemeData theme,
     List<Artwork> artworks,
-    double discoveryProgress,
+    double? discoveryProgress,
     bool isLoading, {
     required double reservedBottom,
   }) {
@@ -6957,23 +6679,17 @@ class _MapScreenState extends State<MapScreen>
                   onRadiusTap: _openMarkerRadiusDialog,
                   onExpand: () {
                     if (!_sheetController.isAttached) return;
-                    final motion = KubusMapMotion.fromMediaQuery(
-                      animationTheme: context.animationTheme,
-                      mediaQuery: MediaQuery.of(context),
-                    ).panelEnter;
+                    if (_sheetController.size >
+                        _nearbySheetBlockingOnThreshold) {
+                      _closeTemporarySurface(MapContextSurface.nearby);
+                      unawaited(_collapseNearbySheetForSurfaceTransition());
+                      return;
+                    }
                     _openTemporarySurface(
                       MapContextSurface.nearby,
                       collapseNearby: false,
                     );
-                    unawaited(
-                      _sheetController.animateTo(
-                        0.50
-                            .clamp(_nearbySheetMinExtent, _nearbySheetMax)
-                            .toDouble(),
-                        duration: motion.duration,
-                        curve: motion.curve,
-                      ),
-                    );
+                    unawaited(_moveNearbySheet(0.542));
                   },
                   scrollController: scrollController,
                   onInteractingChanged: _setSheetInteracting,
@@ -7059,6 +6775,8 @@ class _MapScreenState extends State<MapScreen>
     if (isIpfsFallback) {
       _markerRequestId += 1;
       _isLoadingMarkers = false;
+      _filterLoading = false;
+      _filterRequestFailed = false;
       _pendingMarkerRefresh = false;
       _pendingMarkerRefreshForce = false;
       _lastMarkerFetchCenter = null;

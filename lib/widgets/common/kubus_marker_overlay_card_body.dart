@@ -32,6 +32,11 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
       );
     }
 
+    if (artwork?.arEnabled ?? false) {
+      badges.add(_OverlayMetaBadge(
+          label: l10n.mapFilterArEnabled,
+          accent: KubusFamilyColors.of(context).active));
+    }
     if (isPromoted) {
       badges.add(
         _OverlayMetaBadge(
@@ -67,28 +72,17 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
       badges.add(
         _OverlayMetaBadge(
           label: l10n.markerBadgeAttendanceRecord,
-          accent: baseColor,
+          accent: scheme.onSurface,
         ),
       );
     }
 
     if (badges.isEmpty) return const SizedBox.shrink();
 
-    return LayoutBuilder(builder: (context, constraints) {
-      final perRow = compact
-          ? MarkerOverlayCardMetrics.badgesPerRowCompact
-          : MarkerOverlayCardMetrics.badgesPerRowRegular;
-      final width =
-          (constraints.maxWidth - KubusSpacing.xs * (perRow - 1)) / perRow;
-      return Wrap(
-        spacing: KubusSpacing.xs,
+    return Wrap(
+        spacing: 8,
         runSpacing: MarkerOverlayCardMetrics.badgeRunSpacing,
-        children: [
-          for (final badge in badges)
-            if (coverOverhang) badge else SizedBox(width: width, child: badge),
-        ],
-      );
-    });
+        children: badges);
   }
 
   Widget _buildBody({
@@ -110,12 +104,12 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
           visibleDescription,
           maxLines: maxLines,
           overflow: TextOverflow.ellipsis,
-          style: KubusTextStyles.detailBody.copyWith(
-            color: scheme.onSurfaceVariant,
-            height: MarkerOverlayCardMetrics.descriptionLineHeightFactor,
-            fontSize: MarkerOverlayCardMetrics.descriptionFontSize,
-            fontWeight: FontWeight.w400,
-          ),
+          style: KubusFamilyType.of(context).small.copyWith(
+                color: scheme.onSurface,
+                height: MarkerOverlayCardMetrics.descriptionLineHeightFactor,
+                fontSize: MarkerOverlayCardMetrics.descriptionFontSize,
+                fontWeight: FontWeight.w400,
+              ),
         ),
       ),
     );

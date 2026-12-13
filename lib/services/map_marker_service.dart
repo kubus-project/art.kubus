@@ -27,6 +27,9 @@ class _MarkerCacheEntry {
   final DateTime fetchedAt;
 }
 
+// Failure travels with the result, including for callers sharing a request.
+typedef _MarkerResponse = ({List<ArtMarker> markers, bool failed});
+
 /// Service responsible for fetching and managing map-visible art markers.
 class MapMarkerService {
   MapMarkerService._internal({
@@ -88,8 +91,7 @@ class MapMarkerService {
   static const int _maxQueryCacheEntries = 24;
   final LinkedHashMap<String, _MarkerCacheEntry> _queryCache =
       LinkedHashMap<String, _MarkerCacheEntry>();
-  final Map<String, Future<List<ArtMarker>>> _inFlightByKey =
-      <String, Future<List<ArtMarker>>>{};
+  final _inFlightByKey = <String, Future<_MarkerResponse>>{};
 
   static const Duration _rateLimitBackoff =
       Duration(minutes: 30); // Increased from 15 to 30 minutes
@@ -209,9 +211,9 @@ class MapMarkerService {
     }
   }
 
-  Future<List<ArtMarker>> _dedupeInFlight(
+  Future<_MarkerResponse> _dedupeInFlight(
     String key,
-    Future<List<ArtMarker>> Function() task,
+    Future<_MarkerResponse> Function() task,
   ) {
     final existing = _inFlightByKey[key];
     if (existing != null) {
@@ -246,6 +248,7 @@ class MapMarkerService {
     required Duration ttl,
     required bool forceRefresh,
     required Future<List<ArtMarker>> Function() fetcher,
+    required VoidCallback? onFailure,
     required void Function(List<ArtMarker> markers) onCacheHit,
     required void Function(List<ArtMarker> markers) onSuccess,
   }) async {
@@ -256,6 +259,7 @@ class MapMarkerService {
     }
 
     if (_rateLimitUntil != null && DateTime.now().isBefore(_rateLimitUntil!)) {
+      onFailure?.call();
       final cached = _peekCachedMarkers(key) ?? _cachedMarkers;
       return _filterValidMarkers(cached);
     }
@@ -272,11 +276,11 @@ class MapMarkerService {
       }
     }
 
-    return _dedupeInFlight(key, () async {
+    final result = await _dedupeInFlight(key, () async {
       try {
         final markers = await fetcher();
         if (PublicFallbackService().isIpfsFallbackMode) {
-          return const <ArtMarker>[];
+          return (markers: const <ArtMarker>[], failed: false);
         }
 
         _rateLimitUntil = null;
@@ -286,10 +290,10 @@ class MapMarkerService {
           ..clear()
           ..addAll(filtered);
         onSuccess(filtered);
-        return filtered;
+        return (markers: filtered, failed: false);
       } catch (e) {
         if (PublicFallbackService().isIpfsFallbackMode) {
-          return const <ArtMarker>[];
+          return (markers: const <ArtMarker>[], failed: true);
         }
         final message = e.toString().toLowerCase();
         if (message.contains('rate limit') ||
@@ -298,9 +302,11 @@ class MapMarkerService {
           _rateLimitUntil = DateTime.now().add(_rateLimitBackoff);
         }
         final cached = _peekCachedMarkers(key) ?? _cachedMarkers;
-        return _filterValidMarkers(cached);
+        return (markers: _filterValidMarkers(cached), failed: true);
       }
     });
+    if (result.failed) onFailure?.call();
+    return result.markers;
   }
 
   Future<List<ArtMarker>> loadMarkers({
@@ -310,6 +316,7 @@ class MapMarkerService {
     bool forceRefresh = false,
     int? zoomBucket,
     String? filtersKey,
+    VoidCallback? onFailure,
   }) async {
     _debugLoadCalls += 1;
     _ensureSocketBridge();
@@ -326,6 +333,7 @@ class MapMarkerService {
     return _loadMarkersInternal(
       key: key,
       ttl: _radiusCacheTtl,
+      onFailure: onFailure,
       forceRefresh: forceRefresh,
       fetcher: () => _backendApi.getNearbyArtMarkers(
         latitude: center.latitude,
@@ -355,6 +363,7 @@ class MapMarkerService {
     bool forceRefresh = false,
     int? zoomBucket,
     String? filtersKey,
+    VoidCallback? onFailure,
   }) async {
     _debugLoadCalls += 1;
     _ensureSocketBridge();
@@ -370,6 +379,7 @@ class MapMarkerService {
     return _loadMarkersInternal(
       key: key,
       ttl: _boundsCacheTtl,
+      onFailure: onFailure,
       forceRefresh: forceRefresh,
       fetcher: () => _backendApi.getArtMarkersInBounds(
         latitude: center.latitude,

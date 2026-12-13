@@ -3,7 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../features/map/filters/map_filter_state.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';
-import '../../../utils/design_tokens.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../common/kubus_pressable.dart';
+import '../../common/kubus_square_title.dart';
+import '../map_family_chrome.dart';
+import '../map_request_failure.dart';
 import 'kubus_map_marker_layer_chips.dart';
 
 /// Semantic, live-update content for the shared map filter surface.
@@ -18,6 +22,10 @@ class KubusMapFilterContent extends StatelessWidget {
     required this.state,
     required this.onChanged,
     this.nearMeRadiusEnabled = true,
+    this.resultCount,
+    this.onShow,
+    this.onRetry,
+    this.loading = false,
     this.minNearMeRadiusKm = KubusMapFilterState.minNearMeRadiusKm,
     this.maxNearMeRadiusKm = KubusMapFilterState.maxNearMeRadiusKm,
   })  : assert(minNearMeRadiusKm < maxNearMeRadiusKm),
@@ -29,6 +37,10 @@ class KubusMapFilterContent extends StatelessWidget {
 
   /// Whether users may adjust the near-me radius.
   final bool nearMeRadiusEnabled;
+  final int? resultCount;
+  final VoidCallback? onShow;
+  final VoidCallback? onRetry;
+  final bool loading;
   final double minNearMeRadiusKm;
   final double maxNearMeRadiusKm;
 
@@ -39,269 +51,154 @@ class KubusMapFilterContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final visibleLayerCount = state.visibleContentLayers.length;
-    final totalLayerCount = ArtMarkerType.values.length;
-    final activeCountLabel = l10n.mapFilterActiveCountLabel(
-      state.activeFilterCount,
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Semantics(
-                container: true,
-                liveRegion: true,
-                label: activeCountLabel,
-                child: ExcludeSemantics(
-                  child: Text(
-                    activeCountLabel,
-                    key: const ValueKey<String>('map_filter_active_count'),
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: state.isDefault
-                              ? scheme.onSurfaceVariant
-                              : scheme.primary,
-                        ),
-                  ),
-                ),
-              ),
-            ),
-            if (!state.isDefault)
-              TextButton.icon(
-                key: const ValueKey<String>('map_filter_reset'),
-                onPressed: () => _emit(state.reset()),
-                icon: const Icon(Icons.restart_alt),
-                label: Text(l10n.commonReset),
-              ),
-          ],
-        ),
-        const SizedBox(height: KubusSpacing.md),
-        _FilterSection(
-          title: l10n.mapFilterScopeTitle,
-          child: RadioGroup<KubusMapScope>(
-            groupValue: state.scope,
-            onChanged: (value) {
-              if (value != null) _emit(state.withScope(value));
-            },
-            child: Column(
-              children: <Widget>[
-                _ScopeRadioTile(
-                  value: KubusMapScope.currentViewport,
-                  selected: state.scope == KubusMapScope.currentViewport,
-                  label: l10n.mapFilterScopeCurrentViewport,
-                  icon: Icons.crop_free,
-                ),
-                _ScopeRadioTile(
-                  value: KubusMapScope.nearMe,
-                  selected: state.scope == KubusMapScope.nearMe,
-                  label: l10n.mapFilterScopeNearMe,
-                  icon: Icons.near_me_outlined,
-                ),
-              ],
-            ),
-          ),
-        ),
-        if (state.scope == KubusMapScope.nearMe) ...<Widget>[
-          const SizedBox(height: KubusSpacing.sm),
-          _NearMeRadiusControl(
-            value: state.nearMeRadiusKm,
-            enabled: nearMeRadiusEnabled,
-            min: minNearMeRadiusKm,
-            max: maxNearMeRadiusKm,
-            onChanged: (value) => _emit(state.withNearMeRadiusKm(value)),
-          ),
-        ],
-        const SizedBox(height: KubusSpacing.lg),
-        _FilterSection(
-          title: l10n.mapFilterDiscoveryStatusTitle,
-          child: RadioGroup<KubusMapDiscoveryStatus>(
-            groupValue: state.discoveryStatus,
-            onChanged: (value) {
-              if (value != null) _emit(state.withDiscoveryStatus(value));
-            },
-            child: Column(
-              children: <Widget>[
-                _DiscoveryRadioTile(
-                  value: KubusMapDiscoveryStatus.all,
-                  selected:
-                      state.discoveryStatus == KubusMapDiscoveryStatus.all,
-                  label: l10n.mapFilterAll,
-                  icon: Icons.layers_outlined,
-                ),
-                _DiscoveryRadioTile(
-                  value: KubusMapDiscoveryStatus.undiscovered,
-                  selected: state.discoveryStatus ==
-                      KubusMapDiscoveryStatus.undiscovered,
-                  label: l10n.mapFilterUndiscovered,
-                  icon: Icons.visibility_off_outlined,
-                ),
-                _DiscoveryRadioTile(
-                  value: KubusMapDiscoveryStatus.discovered,
-                  selected: state.discoveryStatus ==
-                      KubusMapDiscoveryStatus.discovered,
-                  label: l10n.mapFilterDiscovered,
-                  icon: Icons.check_circle_outline,
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.lg),
-        _FilterSection(
-          title: l10n.mapFilterAttributesTitle,
-          child: Column(
-            children: <Widget>[
-              _AttributeSwitchTile(
-                semanticKey: const ValueKey<String>('map_filter_ar'),
-                value: state.arOnly,
-                onChanged: (value) => _emit(state.withArOnly(value)),
-                icon: Icons.view_in_ar_outlined,
-                label: l10n.mapFilterArEnabled,
-              ),
-              _AttributeSwitchTile(
-                semanticKey: const ValueKey<String>('map_filter_favorites'),
-                value: state.favoritesOnly,
-                onChanged: (value) => _emit(state.withFavoritesOnly(value)),
-                icon: Icons.favorite_border,
-                label: l10n.mapFilterFavorites,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.lg),
-        _FilterSection(
-          title: l10n.mapFilterContentLayersTitle,
-          trailing: Semantics(
-            liveRegion: true,
-            label: l10n.mapFilterVisibleLayerCountLabel(
-              visibleLayerCount,
-              totalLayerCount,
-            ),
-            child: ExcludeSemantics(
-              child: Text(
-                l10n.mapFilterVisibleLayerCountLabel(
-                  visibleLayerCount,
-                  totalLayerCount,
-                ),
-                key: const ValueKey<String>('map_filter_layer_count'),
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-              ),
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.only(top: KubusSpacing.sm),
-            child: KubusMapMarkerLayerChips(
+    final sl = mapSl(context);
+    final c = KubusFamilyColors.of(context);
+    final t = KubusFamilyType.of(context);
+    final count = onRetry == null && !loading ? resultCount : null;
+    final label = count == null
+        ? l10n.mapFilterActiveCountLabel(state.activeFilterCount)
+        : sl
+            ? 'Na zemljevidu: $count'
+            : '$count on the map';
+    final show = count == null || sl
+        ? (sl ? 'Prikaži na zemljevidu' : 'Show on map')
+        : 'Show $count ${count == 1 ? 'place' : 'places'}';
+    Widget choice(String text, bool active, VoidCallback? press) =>
+        KubusPressable(
+            label: text,
+            selected: active,
+            onPressed: press,
+            child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
+                color: active ? c.ink : null,
+                padding: const EdgeInsets.symmetric(horizontal: 13),
+                child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(text,
+                          style: active
+                              ? t.control.copyWith(color: c.ground)
+                              : t.body.copyWith(color: c.secondary))
+                    ])));
+    Widget heading(String text) => Padding(
+        padding: const EdgeInsets.only(top: 34, bottom: 13),
+        child: Text(text,
+            style: t.rowTitle.copyWith(fontSize: 21, height: 25 / 21)));
+    final near = state.scope == KubusMapScope.nearMe;
+    final reset = KubusPressable(
+        key: const ValueKey('map_filter_reset'),
+        label: l10n.commonReset,
+        onPressed: () => _emit(state.reset()),
+        child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            child: Text(l10n.commonReset, style: t.link)));
+    final countText = Semantics(
+        key: const ValueKey('map_filter_active_count'),
+        liveRegion: true,
+        child:
+            Text(loading ? l10n.commonLoading : label, style: t.smallStrong));
+    return Padding(
+        padding: const EdgeInsets.fromLTRB(21, 3, 21, 34),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          LayoutBuilder(builder: (context, box) {
+            final compact = box.maxWidth < 320 ||
+                MediaQuery.textScalerOf(context).scale(17) > 19;
+            final title = KubusSquareTitle(
+                title: sl ? 'Filtri' : 'Filters', square: 8, contentGap: 0);
+            return compact
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [countText, title, reset])
+                : SizedBox(
+                    height: 217,
+                    child: Stack(children: [
+                      title,
+                      Positioned(top: 10, child: countText),
+                      Positioned(top: 92, right: 0, child: reset)
+                    ]));
+          }),
+          if (onRetry != null)
+            MapRequestFailure(retry: onRetry!, filters: true),
+          Text(sl ? 'Kje' : 'Where', style: t.smallStrong),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, children: [
+            choice(sl ? 'Na zemljevidu' : 'Map area', !near,
+                () => _emit(state.withScope(KubusMapScope.currentViewport))),
+            choice(sl ? 'V bližini' : 'Near me', near,
+                () => _emit(state.withScope(KubusMapScope.nearMe)))
+          ]),
+          const SizedBox(height: 21),
+          Text(sl ? 'Tvoja odkritja' : 'Found by you', style: t.smallStrong),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, children: [
+            for (final entry in {
+              KubusMapDiscoveryStatus.all: sl ? 'Vse' : 'All',
+              KubusMapDiscoveryStatus.undiscovered: sl ? 'Še ne' : 'Not yet',
+              KubusMapDiscoveryStatus.discovered: sl ? 'Odkrito' : 'Found'
+            }.entries)
+              choice(entry.value, state.discoveryStatus == entry.key,
+                  () => _emit(state.withDiscoveryStatus(entry.key)))
+          ]),
+          Semantics(
+              key: const ValueKey('map_filter_layer_count'),
+              label: l10n.mapFilterVisibleLayerCountLabel(
+                  state.visibleContentLayers.length,
+                  ArtMarkerType.values.length),
+              child: heading(sl ? 'Kaj naj prikažem' : 'What to show')),
+          KubusMapMarkerLayerChips(
               l10n: l10n,
-              visibility: <ArtMarkerType, bool>{
+              visibility: {
                 for (final type in ArtMarkerType.values)
-                  type: state.visibleContentLayers.contains(type),
+                  type: state.visibleContentLayers.contains(type)
               },
               onToggle: (type, visible) => _emit(
-                state.withContentLayerVisibility(type, visible: visible),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _FilterSection extends StatelessWidget {
-  const _FilterSection({
-    required this.title,
-    required this.child,
-    this.trailing,
-  });
-
-  final String title;
-  final Widget child;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-            ),
-            if (trailing != null) trailing!,
+                  state.withContentLayerVisibility(type, visible: visible))),
+          heading(sl ? 'Dodatno' : 'Also'),
+          MapFilterCheck(
+              key: const ValueKey('map_filter_ar'),
+              label: sl ? 'Na voljo v AR' : 'Ready for AR',
+              active: state.arOnly,
+              tap: () => _emit(state.withArOnly(!state.arOnly))),
+          MapFilterCheck(
+              key: const ValueKey('map_filter_favorites'),
+              label: sl ? 'Shranjeno' : 'Saved by me',
+              active: state.favoritesOnly,
+              tap: () => _emit(state.withFavoritesOnly(!state.favoritesOnly))),
+          heading(sl ? 'Razdalja' : 'Distance'),
+          Wrap(spacing: 8, children: [
+            for (final km in <num>{1, 5, 10, state.nearMeRadiusKm})
+              if (km >= minNearMeRadiusKm && km <= maxNearMeRadiusKm)
+                choice(
+                    '${km == km.round() ? km.round() : km} km',
+                    state.nearMeRadiusKm == km,
+                    nearMeRadiusEnabled
+                        ? () => _emit(state
+                            .withScope(KubusMapScope.nearMe)
+                            .withNearMeRadiusKm(km.toDouble()))
+                        : null)
+          ]),
+          if (near)
+            _NearMeRadiusControl(
+                value: state.nearMeRadiusKm,
+                enabled: nearMeRadiusEnabled,
+                min: minNearMeRadiusKm,
+                max: maxNearMeRadiusKm,
+                onChanged: (value) => _emit(state.withNearMeRadiusKm(value))),
+          if (onShow != null && onRetry == null && !loading) ...[
+            const SizedBox(height: 34),
+            KubusPressable(
+                label: show,
+                onPressed: onShow,
+                child: Container(
+                    constraints: const BoxConstraints(minHeight: 55),
+                    alignment: Alignment.center,
+                    color: c.ink,
+                    child:
+                        Text(show, style: t.control.copyWith(color: c.ground))))
           ],
-        ),
-        const SizedBox(height: KubusSpacing.sm),
-        child,
-      ],
-    );
-  }
-}
-
-class _ScopeRadioTile extends StatelessWidget {
-  const _ScopeRadioTile({
-    required this.value,
-    required this.selected,
-    required this.label,
-    required this.icon,
-  });
-
-  final KubusMapScope value;
-  final bool selected;
-  final String label;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      key: ValueKey<String>('map_filter_scope_${value.name}'),
-      selected: selected,
-      child: RadioListTile<KubusMapScope>(
-        value: value,
-        contentPadding: EdgeInsets.zero,
-        secondary: Icon(icon),
-        title: Text(label),
-      ),
-    );
-  }
-}
-
-class _DiscoveryRadioTile extends StatelessWidget {
-  const _DiscoveryRadioTile({
-    required this.value,
-    required this.selected,
-    required this.label,
-    required this.icon,
-  });
-
-  final KubusMapDiscoveryStatus value;
-  final bool selected;
-  final String label;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      key: ValueKey<String>('map_filter_discovery_${value.name}'),
-      selected: selected,
-      child: RadioListTile<KubusMapDiscoveryStatus>(
-        value: value,
-        contentPadding: EdgeInsets.zero,
-        secondary: Icon(icon),
-        title: Text(label),
-      ),
-    );
+        ]));
   }
 }
 
@@ -357,43 +254,6 @@ class _NearMeRadiusControl extends StatelessWidget {
             onChanged: enabled ? onChanged : null,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _AttributeSwitchTile extends StatelessWidget {
-  const _AttributeSwitchTile({
-    required this.semanticKey,
-    required this.value,
-    required this.onChanged,
-    required this.icon,
-    required this.label,
-  });
-
-  final Key semanticKey;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      key: semanticKey,
-      container: true,
-      label: label,
-      toggled: value,
-      enabled: true,
-      onTap: () => onChanged(!value),
-      child: ExcludeSemantics(
-        child: SwitchListTile.adaptive(
-          value: value,
-          onChanged: onChanged,
-          contentPadding: EdgeInsets.zero,
-          secondary: Icon(icon),
-          title: Text(label),
-        ),
       ),
     );
   }

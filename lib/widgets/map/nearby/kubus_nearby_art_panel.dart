@@ -7,9 +7,9 @@ import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
 import '../../../models/public_venue_projection.dart';
 import '../../../providers/themeprovider.dart';
-import '../../../utils/design_tokens.dart';
+
 import '../../map_overlay_blocker.dart';
-import '../kubus_map_glass_surface.dart';
+
 import 'kubus_nearby_art_panel_body.dart';
 import 'kubus_nearby_art_panel_types.dart';
 
@@ -94,14 +94,7 @@ class _KubusNearbyArtPanelState extends State<KubusNearbyArtPanel> {
   @override
   Widget build(BuildContext context) {
     final themeProvider = context.watch<ThemeProvider>();
-    final scheme = Theme.of(context).colorScheme;
-    final isMobile =
-        widget.layout == KubusNearbyArtPanelLayout.mobileBottomSheet;
-    final radius = isMobile
-        ? const BorderRadius.vertical(top: Radius.circular(KubusRadius.xl))
-        : BorderRadius.zero;
-
-    Widget content = KubusNearbyArtPanelBody(
+    final content = KubusNearbyArtPanelBody(
       controller: widget.controller,
       layout: widget.layout,
       artworks: widget.artworks,
@@ -123,24 +116,6 @@ class _KubusNearbyArtPanelState extends State<KubusNearbyArtPanel> {
       onSortChanged: (value) => setState(() => _sort = value),
       onToggleGrid: () => setState(() => _useGrid = !_useGrid),
       programmeVenues: widget.programmeVenues,
-    );
-
-    content = buildKubusMapGlassSurface(
-      context: context,
-      kind: KubusMapGlassSurfaceKind.panel,
-      borderRadius: radius,
-      tintBase: scheme.surface,
-      padding: EdgeInsets.zero,
-      margin: EdgeInsets.zero,
-      // Real blur required on every platform. On Android this resolves to a
-      // real BackdropFilter over the Virtual-Display map texture; previously
-      // mobile passed `disabled`, which is exactly the flat-panel regression.
-      blurPolicy: KubusMapBlurPolicy.forceRealBlur,
-      overlayName: 'nearby-art-panel',
-      backdropRegionId:
-          isMobile ? 'mobile-nearby-art-sheet' : 'desktop-nearby-art-panel',
-      enablePlatformBackdropRegion: true,
-      child: content,
     );
 
     return MapOverlayBlocker(

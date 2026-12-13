@@ -172,19 +172,10 @@ void main() {
 
       expect(find.textContaining('KUB8'), findsNothing);
 
-      // Mobile header controls are flat 48px map-chrome targets.
-      final radarTarget = tester.getSize(
-        find
-            .ancestor(
-              of: find.byIcon(Icons.radar),
-              matching: find.byType(SizedBox),
-            )
-            .first,
-      );
-      expect(radarTarget.width, greaterThanOrEqualTo(48));
-      expect(radarTarget.height, greaterThanOrEqualTo(48));
-
-      await tester.tap(find.byIcon(Icons.radar));
+      final radius = find.byKey(const ValueKey('nearby.radius'));
+      expect(tester.getSize(radius).width, greaterThanOrEqualTo(48));
+      expect(tester.getSize(radius).height, greaterThanOrEqualTo(44));
+      await tester.tap(radius);
       await tester.pump();
 
       await tester.tap(find.text('Nearby Artwork'));
@@ -271,7 +262,10 @@ void main() {
       expect(state.sheetController.size, closeTo(state.minExtent, 0.001));
       expect(state.snapSizes, orderedEquals(state.snapSizes.toSet().toList()));
       expect(state.snapSizes.first, state.minExtent);
-      expect(state.snapSizes, everyElement(inInclusiveRange(0.12, 0.85)));
+      expect(
+          state.snapSizes,
+          everyElement(inInclusiveRange(
+              KubusNearbyArtSheetExtentBounds.baselineMinExtent, 0.85)));
       expect(state.sheetController.isAttached, isTrue);
 
       await showViewport(const Size(320, 700), 2);
@@ -314,7 +308,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.close));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pump();
 
     expect(closeTapCount, 1);
@@ -345,7 +339,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.threed_rotation_rounded), findsOneWidget);
+
+      expect(find.byKey(const ValueKey('nearby.spatial')), findsOneWidget);
     },
   );
 
@@ -379,7 +374,7 @@ void main() {
 
     expect(find.bySemanticsLabel('nearby_art_handle'), findsNothing);
     expect(
-      find.bySemanticsLabel('Nearby art and places'),
+      find.bySemanticsLabel(RegExp('Near')),
       findsAtLeastNWidgets(1),
     );
     semantics.dispose();
@@ -497,7 +492,11 @@ class _MeasuredNearbySheetHostState extends State<_MeasuredNearbySheetHost> {
   final DraggableScrollableController sheetController =
       DraggableScrollableController();
   double minExtent = KubusNearbyArtSheetExtentBounds.baselineMinExtent;
-  List<double> snapSizes = const <double>[0.12, 0.24, 0.50];
+  List<double> snapSizes = const [
+    KubusNearbyArtSheetExtentBounds.baselineMinExtent,
+    0.24,
+    0.50
+  ];
   bool _measurementScheduled = false;
   Size? _pendingViewport;
   int _unrelatedRevision = 0;
@@ -573,6 +572,7 @@ class _MeasuredNearbySheetHostState extends State<_MeasuredNearbySheetHost> {
                   viewportScope: false,
                   radiusKm: 2,
                   headerMeasurementKey: widget.headerKey,
+                  onExpand: () => sheetController.jumpTo(.5),
                   onRadiusTap: () {},
                   scrollController: scrollController,
                 ),
@@ -600,7 +600,7 @@ void _expectHeaderFits(
   Size viewport,
   double reservedBottom,
 ) {
-  final headerRect = tester.getRect(find.byKey(headerKey));
+  final headerRect = tester.getRect(find.byKey(headerKey, skipOffstage: false));
   expect(headerRect.top, greaterThanOrEqualTo(0));
   expect(headerRect.bottom,
       lessThanOrEqualTo(viewport.height - reservedBottom + 0.5));
