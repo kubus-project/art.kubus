@@ -110,6 +110,7 @@ class _MapSearchRowState extends State<MapSearchRow> {
                         final scaler = MediaQuery.textScalerOf(context);
                         final tight = box.maxWidth < scaler.scale(202);
                         // Allow for the leading inset, search icon and gap.
+                        const inset = 13.0, icon = 20.0, gap = 8.0;
                         // Measure only when layout changes, outside the query listener.
                         bool fits(TextStyle style) =>
                             TextPainter.computeWidth(
@@ -117,7 +118,7 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                     text: l.mapSearchFieldHint, style: style),
                                 textDirection: Directionality.of(context),
                                 textScaler: scaler) <=
-                            box.maxWidth - 41;
+                            box.maxWidth - (inset + icon + gap);
                         final smaller = !tight && !fits(type.body);
                         final compact = tight || (smaller && !fits(type.small));
                         return ListenableBuilder(
@@ -127,11 +128,11 @@ class _MapSearchRowState extends State<MapSearchRow> {
                               return SizedBox(
                                   height: MapSearchRow.height(context),
                                   child: Row(children: [
-                                    const SizedBox(width: 13),
+                                    const SizedBox(width: inset),
                                     if (!clear || !tight) ...[
                                       KubusIcon(KubusGlyph.search,
-                                          size: 20, color: colors.secondary),
-                                      const SizedBox(width: 8)
+                                          size: icon, color: colors.secondary),
+                                      const SizedBox(width: gap)
                                     ],
                                     Expanded(
                                         child: Semantics(

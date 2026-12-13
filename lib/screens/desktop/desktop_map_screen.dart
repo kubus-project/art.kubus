@@ -2545,11 +2545,18 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   double get _islandInset =>
       KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
 
-  Widget _buildWalkingNavigationOverlay(MapDesktopFrame frame) {
+  /// The binding stays mounted for the whole walking intent, because it is
+  /// what keeps the map's route line and follow camera in step with the
+  /// session. [show] only decides whether the panel is drawn: it gives way
+  /// while search, filters or a side panel uses the same place.
+  Widget _buildWalkingNavigationOverlay(
+    MapDesktopFrame frame, {
+    required bool show,
+  }) {
     return KubusWalkingNavigationBinding(
       coordinator: _walkingCoordinator,
       builder: (context, navigation) {
-        if (!navigation.isVisible) return const SizedBox.shrink();
+        if (!show || !navigation.isVisible) return const SizedBox.shrink();
         return Positioned(
           top: 122,
           left: frame.left,
@@ -3158,7 +3165,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                       },
                     ),
 
-                    if (route) _buildWalkingNavigationOverlay(frame),
+                    if (widget.walkingNavigationIntent != null)
+                      _buildWalkingNavigationOverlay(frame, show: route),
                     if (!_isCreateMarkerPanelOpen &&
                         !showMarkerPreview &&
                         viewportWidth > 980)

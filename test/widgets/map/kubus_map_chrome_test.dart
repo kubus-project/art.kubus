@@ -33,6 +33,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/qa_font_loader.dart';
+
 /// Map chrome correction (0.8.2 E): one logo, one flat surface level per
 /// cluster, visible attribution, and a grouped control cluster with a logical
 /// focus order.
@@ -475,6 +477,7 @@ void main() {
     testWidgets(
         'the desktop search field is its own container: label is the hint and '
         'the node is field-sized', (tester) async {
+      await tester.runAsync(QaFontLoader.ensureLoaded);
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -521,17 +524,15 @@ void main() {
       // Flutter can merge the hint with the editable node or expose it
       // through a field-sized ancestor. Never accept a screen-sized label.
       var field = node;
-      // The visible hint is "Search art and artists" where it fits and the
-      // short "Search" where it does not. The test font is far wider than
-      // Sofia Sans, so this field measures as too narrow here; the full hint
-      // at board width is pinned by the Chromium board comparisons. Whatever
-      // is shown, the accessible label below names what the field finds.
+      // The field measures its hint, so this test loads Sofia Sans: at
+      // desktop width the full hint must fit. The accessible label below
+      // names what the field finds.
       expect(
           tester
               .widget<TextField>(find.byType(TextField).first)
               .decoration
               ?.hintText,
-          anyOf('Search art and artists', 'Search'));
+          'Search art and artists');
       const searchLabel = 'Search art, artists, places and events';
       while (!field.label.contains(searchLabel) && field.parent != null) {
         field = field.parent!;
