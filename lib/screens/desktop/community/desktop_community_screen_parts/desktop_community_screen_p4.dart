@@ -1115,7 +1115,15 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
         post: post,
         onDeleted: () {
           if (!mounted) return;
+          final timeline = _tabs[_tabController.index] == 'following'
+              ? _following
+              : _discover;
+          final restartFirstLoad = timeline.loading;
           _applyState(() => _removePostFromLocalFeeds(post.id));
+          if (restartFirstLoad) {
+            timeline.reset();
+            unawaited(_loadActiveFeed());
+          }
           try {
             final hub = Provider.of<CommunityHubProvider>(
               context,

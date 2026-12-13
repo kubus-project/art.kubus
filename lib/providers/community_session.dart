@@ -34,31 +34,23 @@ abstract class CommunitySession extends ChangeNotifier {
   void _walletChanged() {
     final address = _wallet?.currentWalletAddress?.trim() ?? '';
     if (address == _address) return;
+    final walletArrived = _address.isEmpty && address.isNotEmpty;
     _address = address;
-    if (signedIn && address.isNotEmpty) _updateViewer();
+    if (signedIn && walletArrived) _resetSession();
   }
 
   void _identityChanged() {
     final next = AccountIdentity.accountKey;
     if (_account == next) return;
-    final reset = signedIn;
     _account = next;
-    if (reset) {
-      _session++;
-      _viewer++;
-      clearAccount();
-      notifyListeners();
-    } else {
-      _updateViewer();
-    }
+    _resetSession();
   }
 
-  void _updateViewer() {
-    final revision = ++_viewer;
-    // Restoration can happen during build or inside the first request.
-    scheduleMicrotask(() {
-      if (revision == viewer) notifyListeners();
-    });
+  void _resetSession() {
+    _session++;
+    _viewer++;
+    clearAccount();
+    notifyListeners();
   }
 
   @protected

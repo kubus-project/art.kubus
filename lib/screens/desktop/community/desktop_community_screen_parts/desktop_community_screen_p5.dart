@@ -427,8 +427,16 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
           _isComposerExpanded = false;
         });
 
-        // Refresh feed
-        _loadDiscoverFeed();
+        // A publication during the first read replaces that read from scratch.
+        final timeline =
+            _tabs[_tabController.index] == 'following' ? _following : _discover;
+        final restartFirstLoad = timeline.loading;
+        if (restartFirstLoad) timeline.reset();
+        if (restartFirstLoad) {
+          _loadActiveFeed();
+        } else {
+          _loadDiscoverFeed();
+        }
 
         ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(

@@ -124,8 +124,14 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     if (!authenticated || !mounted) return;
     final wasLiked = post.isLiked;
     try {
-      await context.read<CommunityInteractionsProvider>().togglePostLike(post);
-      if (!mounted) return;
+      final interactions = context.read<CommunityInteractionsProvider>();
+      final requestSession = interactions.session;
+      final confirmedLike = await interactions.togglePostLike(post);
+      if (!mounted ||
+          interactions.session != requestSession ||
+          (!wasLiked && !confirmedLike)) {
+        return;
+      }
       _applyState(() {});
       messenger.showKubusSnackBar(
         SnackBar(

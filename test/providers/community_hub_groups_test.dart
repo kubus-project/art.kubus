@@ -163,14 +163,16 @@ void main() {
   });
 
   test(
-      'r18 2 unmounted directory waits and a failed replacement keeps both pages',
+      'r20 1 account change clears the unmounted directory and retries page one',
       () async {
+    AccountIdentity.setAccountKey('');
     BackendApiService().setAuthTokenForTesting(null);
     final gate = Completer<void>();
+    var failReplacement = true;
     final api = _GroupsApi((r) async {
       final page = int.parse(r.url.queryParameters['page']!);
       final limit = int.parse(r.url.queryParameters['limit']!);
-      if (_hasAuthorization(r) && page == 2) {
+      if (_hasAuthorization(r) && page == 1 && failReplacement) {
         await gate.future;
         return _json({}, status: 403);
       }
@@ -183,33 +185,41 @@ void main() {
     addTearDown(hub.dispose);
     await hub.loadGroups(loadMore: false, search: 'tree');
     await hub.loadGroups(loadMore: true);
+    final requestsBeforeSwitch = api.listRequests;
     BackendApiService().setAuthTokenForTesting(_jwt(_accountA));
+    AccountIdentity.setAccountKey(_accountA);
+    expect(hub.groups, isEmpty);
+    final replacement = hub.loadGroups(loadMore: false, refresh: true);
+    expect(hub.groupsLoading, isTrue);
     await Future<void>.delayed(Duration.zero);
-    final closed = api.listRequests;
-    hub.showDirectory();
-    hub.showDirectory();
-    await Future<void>.delayed(Duration.zero);
-    expect(hub.groupsLoading, isFalse);
-    expect(hub.joinedGroups, isEmpty);
     gate.complete();
-    await Future<void>.delayed(Duration.zero);
-    expect(closed, 2);
-    expect(api.listRequests, 4);
-    expect(hub.groups, hasLength(40));
-    expect(hub.joinedGroups, isEmpty);
+    await replacement;
+    expect(api.listRequests, requestsBeforeSwitch + 1);
+    expect(hub.groups, isEmpty);
+    expect(hub.groupsError, isNotNull);
+    failReplacement = false;
+    await hub.retryGroups();
+    expect(api.listRequests, requestsBeforeSwitch + 2);
+    expect(hub.groups, hasLength(20));
     expect(hub.groupsError, isNull);
     await hub.loadGroups(loadMore: true);
-    expect(api.requests.last.url.queryParameters['page'], '3');
+    expect(api.requests.last.url.queryParameters['page'], '2');
   });
 
-  test('viewer flags refresh once without clearing public rows or drafts',
+  test('r20 1 sign-in clears the directory and thread before one reload',
       () async {
+    AccountIdentity.setAccountKey('');
     BackendApiService().setAuthTokenForTesting(null);
     final gate = Completer<void>();
     final reads = <String>[];
+    var holdReplacement = false;
     final api = _GroupsApi((request) async {
       final path = request.url.path;
       reads.add(path);
+      if (holdReplacement &&
+          (path.endsWith('/comments') || path.endsWith('/groups'))) {
+        await gate.future;
+      }
       if (path.endsWith('/comments')) {
         return _json({
           'data': [
@@ -217,7 +227,6 @@ void main() {
           ]
         });
       }
-      if (reads.length > 2) await gate.future;
       if (path.endsWith('/state')) {
         return _json({
           'data': {
@@ -238,32 +247,33 @@ void main() {
     await comments.loadComments('post');
     hub.setDraftCategory('review');
     BackendApiService().setAuthTokenForTesting(_jwt(_accountA));
-    AccountIdentity.notifyListenersChanged();
-    hub.showDirectory();
-    comments.visibleThread('post');
+    AccountIdentity.setAccountKey(_accountA);
+    expect(hub.groups, isEmpty);
+    expect(hub.draft.category, isNot('review'));
+    expect(comments.commentsForPost('post'), isEmpty);
+    holdReplacement = true;
+    final groups = hub.loadGroups(loadMore: false, refresh: true);
+    final thread = comments.loadComments('post');
     await Future<void>.delayed(Duration.zero);
-    expect(hub.groups.single.isMember, isFalse);
-    expect(comments.commentsForPost('post').single.isLiked, isFalse);
-    expect(hub.groupsLoading, isFalse);
-    expect(comments.isLoading('post'), isFalse);
-    gate.complete();
-    await Future<void>.delayed(Duration.zero);
-    expect(hub.groups.single.isMember, isTrue);
-    expect(hub.draft.category, 'review');
-    expect(comments.commentsForPost('post').single.isLiked, isTrue);
+    expect(hub.groups, isEmpty);
+    expect(comments.commentsForPost('post'), isEmpty);
     expect(reads.where((s) => s.endsWith('/groups')), hasLength(2));
     expect(reads.where((s) => s.endsWith('/comments')), hasLength(2));
+    gate.complete();
+    await Future.wait([groups, thread]);
+    expect(hub.groups.single.isMember, isTrue);
+    expect(hub.draft.category, isNot('review'));
+    expect(comments.commentsForPost('post').single.isLiked, isTrue);
     expect(reads.where((s) => s.endsWith('/state')), hasLength(1));
-    expect(hub.currentGroupSearchQuery, 'river');
+    expect(hub.currentGroupSearchQuery, isEmpty);
     AccountIdentity.setAccountKey(_accountB);
     AccountIdentity.notifyListenersChanged();
-    expect(hub.draft.category, isNot('review'));
     expect(comments.commentsForPost('post'), isEmpty);
   });
 
-  test(
-      'viewer refresh covers every loaded page and includes newly visible own groups',
+  test('r20 1 restored account reloads only the first directory page',
       () async {
+    AccountIdentity.setAccountKey('');
     BackendApiService().setAuthTokenForTesting(null);
     final api = _GroupsApi((request) async {
       final page = int.parse(request.url.queryParameters['page']!);
@@ -281,14 +291,16 @@ void main() {
     }
     expect(hub.groups, hasLength(120));
     BackendApiService().setAuthTokenForTesting(_jwt(_accountA));
+    AccountIdentity.setAccountKey(_accountA);
+    expect(hub.groups, isEmpty);
     hub.showDirectory();
     await Future<void>.delayed(Duration.zero);
-    expect(hub.joinedGroups.map((row) => row.id),
-        containsAll(['g0', 'g118', 'own']));
-    expect(hub.groups, hasLength(120));
+    expect(hub.groups, hasLength(20));
+    expect(hub.joinedGroups.map((row) => row.id), contains('own'));
+    expect(hub.groups.any((row) => row.id == 'g118'), isFalse);
+    expect(api.requests.last.url.queryParameters['page'], '1');
     await hub.loadGroups(loadMore: true);
-    expect(hub.joinedGroups.last.id, 'g119');
-    expect(api.requests.last.url.queryParameters['page'], '7');
+    expect(api.requests.last.url.queryParameters['page'], '2');
   });
 
   test('a guest GET already dispatched gets one background membership lookup',
@@ -650,8 +662,10 @@ void main() {
 
     test('a list response for the previous account is dropped after the switch',
         () async {
+      final started = Completer<void>();
       final gate = Completer<void>();
       final api = _GroupsApi((_) async {
+        started.complete();
         await gate.future;
         return _groupList([_groupJson('g-a-joined', isMember: true)]);
       });
@@ -659,6 +673,7 @@ void main() {
       addTearDown(hub.dispose);
 
       final pending = hub.loadGroups(loadMore: false);
+      await started.future;
       AccountIdentity.setAccountKey(_accountB);
       AccountIdentity.notifyListenersChanged();
       gate.complete();

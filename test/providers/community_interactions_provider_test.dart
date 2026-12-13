@@ -436,6 +436,7 @@ void main() {
 
     expect(api.deletePostCalls, 1);
     expect(provider.cachedPostState(post.id), isNull);
+    expect(provider.isPostDeleted(post.id), isTrue);
 
     final repost = _post(id: 'repost-1');
     provider.hydratePostsFromServer([repost]);
@@ -444,6 +445,7 @@ void main() {
 
     expect(api.deleteRepostCalls, 1);
     expect(provider.cachedPostState(repost.id), isNull);
+    expect(provider.isPostDeleted(repost.id), isTrue);
     expect(api.analyticsEvents, contains('repost_deleted'));
   });
 }

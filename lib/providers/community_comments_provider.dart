@@ -107,10 +107,10 @@ class CommunityCommentsProvider extends CommunitySession {
         onSnapshot: () => snapshot = true,
       );
       if (!current()) return false;
+      if (!snapshot && signedIn) await _refreshLikes(comments);
+      if (!current() || before != viewer) return false;
       if (quiet) {
         if (snapshot || before != viewer) return false;
-        if (signedIn) await _refreshLikes(comments);
-        if (!current() || before != viewer) return false;
         _errorByPostId[postId] = null;
       }
       final complete = page == 1 && _countWithReplies(comments) < limit;

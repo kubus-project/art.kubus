@@ -594,7 +594,12 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
         post: post,
         onDeleted: () {
           if (!mounted) return;
+          final restartFirstLoad = _timeline.loading;
           _applyState(() => _removePostFromLocalFeeds(post.id));
+          if (restartFirstLoad) {
+            _timeline.reset();
+            unawaited(_loadCommunityData());
+          }
           try {
             final hub = Provider.of<CommunityHubProvider>(
               context,

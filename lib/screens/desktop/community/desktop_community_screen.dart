@@ -263,6 +263,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
         controller.clear();
       }
       _inlineReplyToCommentIds.clear();
+      _startInitialCommunityLoad(startupWork: false);
     });
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(

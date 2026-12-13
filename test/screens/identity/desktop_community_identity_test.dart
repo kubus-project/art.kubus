@@ -1,4 +1,6 @@
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +17,14 @@ import '../../support/product_v5_qa_fixtures.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    BackendApiService().resetCredentialStoreForTesting(
+      store: AuthCredentialStore(web: true),
+    );
+  });
+
+  tearDown(() => BackendApiService().resetCredentialStoreForTesting());
 
   Iterable<KubusIdentityAvatar> avatars() => find
       .byType(KubusIdentityAvatar)

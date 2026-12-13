@@ -19,12 +19,15 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     }
   }
 
-  void _startInitialCommunityLoad() {
-    unawaited(() async {
-      await _loadFeed();
+  void _startInitialCommunityLoad({bool startupWork = true}) {
+    scheduleMicrotask(() {
       if (!mounted) return;
-      _schedulePostFeedStartupWork();
-    }());
+      unawaited(() async {
+        await _loadFeed();
+        if (!mounted) return;
+        if (startupWork) _schedulePostFeedStartupWork();
+      }());
+    });
   }
 
   void _schedulePostFeedStartupWork() {

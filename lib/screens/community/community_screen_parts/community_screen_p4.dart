@@ -738,10 +738,13 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     hub.resetDraft();
     if (!mounted) return;
     subjectProvider.primeFromPosts([resolvedPost]);
+    final restartFirstLoad = !isGroupPost && _timeline.loading;
     _applyState(() {
       _newPostController.clear();
       _composerMedia.clear();
-      if (!isGroupPost) {
+      if (restartFirstLoad) {
+        _timeline.reset();
+      } else if (!isGroupPost) {
         if (resolvedPost.id.isNotEmpty) {
           _recentlyCreatedPostIds.add(resolvedPost.id);
         }
@@ -754,6 +757,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         }
       }
     });
+    if (restartFirstLoad) unawaited(_loadCommunityData());
   }
 
   // Interaction methods
@@ -786,10 +790,16 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     if (!authenticated || !mounted) return;
 
     try {
-      await Provider.of<CommunityInteractionsProvider>(context, listen: false)
-          .togglePostLike(post);
+      final interactions =
+          Provider.of<CommunityInteractionsProvider>(context, listen: false);
+      final requestSession = interactions.session;
+      final confirmedLike = await interactions.togglePostLike(post);
 
-      if (!mounted) return;
+      if (!mounted ||
+          interactions.session != requestSession ||
+          (!wasLiked && !confirmedLike)) {
+        return;
+      }
       // Rebuild UI to reflect the updated post state
       _applyState(() {});
 

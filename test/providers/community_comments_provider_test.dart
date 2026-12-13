@@ -37,6 +37,20 @@ class _GatedCommentsApi implements BackendApiService {
   }
 
   @override
+  Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
+    void Function()? onDispatch,
+    Iterable<String> postIds = const [],
+    Iterable<String> commentIds = const [],
+    Iterable<String> artworkIds = const [],
+  }) async =>
+      CommunityInteractionStateBatch(
+        comments: {
+          for (final id in commentIds)
+            id: CommunityEntityInteractionState(id: id, isLiked: true),
+        },
+      );
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

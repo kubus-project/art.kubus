@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/community_comments_provider.dart';
+import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
@@ -234,22 +235,31 @@ void main() {
 
   for (final editing in [false, true]) {
     testWidgets(
-        'bound wallet keeps visible thread and edit usable editing=$editing',
+        'r20 1 bound wallet clears the thread until its replacement loads editing=$editing',
         (tester) async {
       final gate = Completer<http.Response>();
+      final replacement = Completer<http.Response>();
       var patches = 0;
+      var commentReads = 0;
       BackendApiService().setHttpClient(MockClient((request) async {
         if (request.method == 'PATCH') {
           patches++;
           return gate.future;
+        }
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/comments') &&
+            commentReads++ > 0) {
+          return replacement.future;
         }
         return _handle(request);
       }));
       await _pumpAs(tester, _accountA);
       final context = tester.element(find.byType(PostDetailScreen));
       final comments = context.read<CommunityCommentsProvider>();
+      final hub = context.read<CommunityHubProvider>();
       final wallet = _BindingWallet();
       addTearDown(wallet.dispose);
+      hub.bindWalletProvider(wallet);
       comments.bindWalletProvider(wallet);
       final l10n = AppLocalizations.of(context)!;
       if (editing) {
@@ -263,13 +273,22 @@ void main() {
         expect(patches, 1);
       }
       wallet.link();
-      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      expect(find.byType(CommunityCommentRow), findsNothing);
+      expect(comments.commentsForPost('post-1'), isEmpty);
       gate.complete(_json({
         'data': {'id': 'c1', 'content': 'New text'}
+      }));
+      replacement.complete(_json({
+        'data': [
+          {'id': 'c1', 'content': 'First'},
+          {'id': 'c2', 'content': 'Second'}
+        ]
       }));
       await _drain(tester, steps: 5);
       expect(find.text(l10n.commentEditTitle), findsNothing);
       expect(find.byType(CommunityCommentRow), findsNWidgets(2));
+      expect(commentReads, 2);
       expect(comments.isLoading('post-1'), isFalse);
     });
   }
@@ -369,7 +388,7 @@ void main() {
   }
 
   testWidgets(
-      'mounted detail keeps public rows on sign-in and reloads on switch',
+      'r20 1 mounted detail clears and reloads comments on account changes',
       (tester) async {
     final gate = Completer<http.Response>();
     var reads = 0;
@@ -389,24 +408,29 @@ void main() {
     await _drain(tester);
     final l10n =
         AppLocalizations.of(tester.element(find.byType(PostDetailScreen)))!;
+    final comments = tester
+        .element(find.byType(PostDetailScreen))
+        .read<CommunityCommentsProvider>();
     expect(find.byType(CommunityCommentRow), findsNWidgets(2));
     final field = find.byType(TextField).last;
     await tester.enterText(field, 'Guest draft');
     AccountIdentity.setAccountKey(_accountA);
-    await _drain(tester, steps: 6);
-    expect(tester.widget<TextField>(field).controller!.text, 'Guest draft');
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(find.byType(CommunityCommentRow), findsNothing);
+    expect(comments.commentsForPost('post-1'), isEmpty);
+    expect(comments.isLoading('post-1'), isTrue);
     expect(reads, 2);
-    expect(find.byType(CommunityCommentRow), findsNWidgets(2));
     AccountIdentity.setAccountKey(_accountB);
     AccountIdentity.notifyListenersChanged();
-    await _drain(tester, steps: 6);
+    await tester.pump();
     expect(
         tester
             .element(find.byType(PostDetailScreen))
             .read<CommunityCommentsProvider>()
             .isLoading('post-1'),
         isTrue);
-    expect(find.text(l10n.postDetailNoCommentsDescription), findsNothing);
+    expect(find.byType(CommunityCommentRow), findsNothing);
     expect(reads, 3);
     expect(tester.widget<TextField>(field).controller!.text, isEmpty);
     gate.complete(_json({'data': []}));
