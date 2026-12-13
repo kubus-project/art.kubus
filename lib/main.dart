@@ -685,13 +685,19 @@ class _AppLauncherState extends State<AppLauncher> {
                       interactions:
                           context.read<CommunityInteractionsProvider>())
                     ..bindWalletProvider(context.read<WalletProvider>())),
-              ChangeNotifierProxyProvider<WalletProvider,
+              ChangeNotifierProxyProvider2<ProfileProvider, WalletProvider,
                   CommunityCommentsProvider>(
                 create: (context) => CommunityCommentsProvider(),
-                update: (context, walletProvider, commentsProvider) {
+                update: (
+                  context,
+                  profileProvider,
+                  walletProvider,
+                  commentsProvider,
+                ) {
                   final provider =
                       commentsProvider ?? CommunityCommentsProvider();
                   provider.bindWalletProvider(walletProvider);
+                  provider.bindProfileProvider(profileProvider);
                   return provider;
                 },
               ),

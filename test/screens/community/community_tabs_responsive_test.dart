@@ -498,6 +498,70 @@ void main() {
       await _closeFeed(tester);
     });
 
+    testWidgets(
+        'identity resets choose the feed from the profile owner in listener order',
+        (tester) async {
+      final backend = _FakeBackend(const []);
+      final profile = ProfileProvider();
+      final hub = CommunityHubProvider();
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: backend,
+        hub: hub,
+        profile: profile,
+      );
+      await _letFeedLoad(tester);
+
+      int selected() =>
+          tester.widget<TabBarView>(find.byType(TabBarView)).controller!.index;
+
+      // The session-start notification is synchronous, but the signed-in
+      // profile arrives later. Until then the owner still says "guest".
+      final account = _owner(suffix: '24');
+      backend.postRequests.clear();
+      final beforeSignIn = hub.session;
+      AccountSessionFixture.start(accountId: account.userId ?? account.id);
+      expect(profile.isSignedIn, isFalse);
+      expect(hub.session, beforeSignIn + 1);
+      await tester.pump();
+      await _letFeedLoad(tester);
+      expect(selected(), 0);
+      expect(backend.postRequests.any((q) => q.contains('surface=discover')),
+          isTrue);
+      expect(backend.postRequests.any((q) => q.contains('surface=following')),
+          isFalse);
+
+      // Once the owner has the profile for that live session, the Feed follows
+      // the owner and loads Following.
+      profile.setCurrentUser(account);
+      expect(profile.isSignedIn, isTrue);
+      await tester.pump();
+      await _letFeedLoad(tester);
+      expect(selected(), 1);
+      expect(backend.postRequests.any((q) => q.contains('surface=following')),
+          isTrue);
+
+      // Forced sign-out clears the credential and synchronously notifies the
+      // same AccountIdentity listeners as the production clear path.
+      backend.postRequests.clear();
+      final beforeSignOut = hub.session;
+      AccountSessionFixture.end();
+      AccountIdentity.notifyListenersChanged();
+      expect(profile.isSignedIn, isFalse);
+      expect(hub.session, beforeSignOut + 1);
+      await tester.pump();
+      await _letFeedLoad(tester);
+      expect(selected(), 0);
+      expect(backend.postRequests.any((q) => q.contains('surface=discover')),
+          isTrue);
+      expect(backend.postRequests.any((q) => q.contains('surface=following')),
+          isFalse);
+
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
     testWidgets('a swipe loads the section it lands on, in the listed order',
         (tester) async {
       // No post: a photo's own carousel would take the horizontal drag.
@@ -2005,6 +2069,8 @@ void main() {
     testWidgets('r20 1 wallet flags reload the lazy Discover cards',
         (tester) async {
       AccountIdentity.setAccountKey('');
+      final profile = ProfileProvider();
+      addTearDown(profile.dispose);
       final backend = _FakeBackend([
         for (var i = 1; i <= 24; i++)
           {..._photoPost(id: 'post-$i'), 'content': 'Row $i', 'imageUrl': null}
@@ -2012,7 +2078,7 @@ void main() {
         ..target = 'post-24';
       addTearDown(AccountSessionFixture.end);
       await _pumpCommunity(tester,
-          size: const Size(390, 900), backend: backend);
+          size: const Size(390, 900), backend: backend, profile: profile);
       await _letFeedLoad(tester);
       final cards = find.byType(CommunityPostCard);
       expect(find.text('Row 24'), findsNothing);
@@ -2020,7 +2086,12 @@ void main() {
       final replacement = backend.hold = Completer<void>();
       backend.likedViewer = true;
       AccountIdentity.setAccountKey('viewer');
+      profile.setCurrentUser(
+        _owner().copyWith(userId: BackendApiService().authAccountKey),
+      );
+      expect(profile.isSignedIn, isTrue);
       await tester.pump();
+      await _settleTabs(tester);
       expect(find.byType(CommunityPostCard), findsNothing);
       replacement.complete();
       await _letFeedLoad(tester);

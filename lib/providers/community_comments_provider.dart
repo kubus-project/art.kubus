@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../community/community_interactions.dart' show Comment;
 import '../services/backend_api_service.dart';
 import 'community_session.dart';
+import 'profile_provider.dart';
 
 typedef _Apply = List<Comment> Function(List<Comment>);
 
@@ -21,6 +22,11 @@ class CommunityCommentsProvider extends CommunitySession {
       : _api = api ?? BackendApiService();
 
   final BackendApiService _api;
+  ProfileProvider? _profileProvider;
+
+  void bindProfileProvider(ProfileProvider profileProvider) {
+    _profileProvider = profileProvider;
+  }
 
   final Map<String, List<Comment>> _commentsByPostId =
       <String, List<Comment>>{};
@@ -107,7 +113,12 @@ class CommunityCommentsProvider extends CommunitySession {
         onSnapshot: () => snapshot = true,
       );
       if (!current()) return false;
-      if (!snapshot && signedIn) await _refreshLikes(comments);
+      // The app wires the profile owner for the live answer. A standalone
+      // account-scoped reader can still refresh flags after its viewer epoch
+      // changes, without treating the account key as signed-in authority.
+      if (!snapshot && (_profileProvider?.isSignedIn ?? viewer > 0)) {
+        await _refreshLikes(comments);
+      }
       if (!current() || before != viewer) return false;
       if (quiet) {
         if (snapshot || before != viewer) return false;

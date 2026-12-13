@@ -1,10 +1,14 @@
 import 'dart:async';
 
 import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/community_comments_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/account_session_fixture.dart';
 
 Comment _comment(String id) => Comment(
       id: id,
@@ -49,6 +53,34 @@ class _GatedCommentsApi implements BackendApiService {
             id: CommunityEntityInteractionState(id: id, isLiked: true),
         },
       );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CommentsWithInteractionReadCount implements BackendApiService {
+  int interactionReads = 0;
+
+  @override
+  Future<List<Comment>> getComments({
+    required String postId,
+    int page = 1,
+    int limit = 50,
+    bool allowSnapshot = true,
+    void Function()? onSnapshot,
+  }) async =>
+      [_comment(postId)];
+
+  @override
+  Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
+    void Function()? onDispatch,
+    Iterable<String> postIds = const [],
+    Iterable<String> commentIds = const [],
+    Iterable<String> artworkIds = const [],
+  }) async {
+    interactionReads++;
+    return const CommunityInteractionStateBatch();
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -115,6 +147,41 @@ class _ThreadApi implements BackendApiService {
 
 void main() {
   tearDown(AccountIdentity.resetForTesting);
+
+  test('comment interaction refresh asks the profile owner, not the key',
+      () async {
+    AccountIdentity.setAccountKey('account-A');
+    final profile = ProfileProvider();
+    final api = _CommentsWithInteractionReadCount();
+    final provider = CommunityCommentsProvider(api: api)
+      ..bindProfileProvider(profile);
+    addTearDown(provider.dispose);
+    addTearDown(profile.dispose);
+    addTearDown(AccountSessionFixture.end);
+
+    // A session scope key alone is not the owner's signed-in answer.
+    await provider.loadComments('guest-post');
+    expect(api.interactionReads, 0);
+
+    AccountSessionFixture.start(accountId: 'account-A');
+    profile.setCurrentUser(
+      UserProfile(
+        id: 'profile-row-A',
+        userId: 'account-A',
+        walletAddress: '',
+        username: 'account_a',
+        displayName: 'Account A',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      ),
+    );
+    expect(profile.isSignedIn, isTrue);
+
+    await provider.loadComments('signed-in-post');
+    expect(api.interactionReads, 1);
+  });
 
   for (final action in ['add', 'edit', 'delete']) {
     Future<void> write(CommunityCommentsProvider provider) => switch (action) {
