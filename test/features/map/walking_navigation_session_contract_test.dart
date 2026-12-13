@@ -39,8 +39,10 @@ void main() {
           mobile.indexOf('_buildMarkerOverlay(themeProvider', mobileStack)),
     );
     expect(
+      // Desktop draws the route panel when `route` holds (a walking intent
+      // with a route to show); it still comes after the marker layer.
       desktop.indexOf(
-        'if (widget.walkingNavigationIntent != null)',
+        'if (route) _buildWalkingNavigationOverlay(',
         desktopStack,
       ),
       greaterThan(
