@@ -34,9 +34,8 @@ abstract class CommunitySession extends ChangeNotifier {
   void _walletChanged() {
     final address = _wallet?.currentWalletAddress?.trim() ?? '';
     if (address == _address) return;
-    final walletArrived = _address.isEmpty && address.isNotEmpty;
     _address = address;
-    if (signedIn && walletArrived) _resetSession();
+    if (signedIn) _resetSession();
   }
 
   void _identityChanged() {
