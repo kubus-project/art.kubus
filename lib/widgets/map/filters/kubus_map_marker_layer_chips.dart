@@ -2,21 +2,60 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';
-import '../../../utils/app_color_utils.dart';
-import '../../../utils/design_tokens.dart';
-import '../../../utils/kubus_color_roles.dart';
-import '../../../features/map/shared/map_screen_shared_helpers.dart';
-import '../../../features/map/shared/map_search_filter_assembly.dart';
-import '../../common/kubus_glass_chip.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import '../../../utils/kubus_family_tokens.dart';
 
-/// Shared builder for the "Layers" marker type chips.
-///
-/// This is used by both mobile and desktop map screens.
-///
-/// Intentionally:
-/// - no provider reads
-/// - no navigation side-effects
-/// - screen owns state mutations + any map-style refresh logic
+import '../../common/kubus_icon.dart';
+import '../../common/kubus_pressable.dart';
+
+class MapFilterCheck extends StatelessWidget {
+  const MapFilterCheck(
+      {super.key,
+      required this.label,
+      required this.active,
+      required this.tap,
+      this.leading});
+  final String label;
+  final bool active;
+  final VoidCallback tap;
+  final Widget? leading;
+  @override
+  Widget build(BuildContext context) {
+    final c = KubusFamilyColors.of(context);
+    final t = KubusFamilyType.of(context);
+    return Semantics(
+        checked: active,
+        child: KubusPressable(
+            label: label,
+            onPressed: tap,
+            child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(children: [
+                  if (leading != null)
+                    SizedBox(
+                        width: 67,
+                        child: Align(
+                            alignment: Alignment.centerLeft, child: leading)),
+                  Expanded(
+                      child: Text(label,
+                          style: active
+                              ? t.control
+                              : t.body.copyWith(height: 21 / 17))),
+                  Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                          color: active ? c.ink : null,
+                          border: Border.all(
+                              width: 2, color: active ? c.ink : c.secondary)),
+                      child: active
+                          ? KubusIcon(KubusGlyph.check,
+                              color: c.ground, size: 20)
+                          : null)
+                ]))));
+  }
+}
+
 class KubusMapMarkerLayerChips extends StatelessWidget {
   final AppLocalizations l10n;
   final Map<ArtMarkerType, bool> visibility;
@@ -26,83 +65,40 @@ class KubusMapMarkerLayerChips extends StatelessWidget {
   /// [nextSelected] is the new value after toggling.
   final void Function(ArtMarkerType type, bool nextSelected) onToggle;
 
-  final double spacing;
-  final double runSpacing;
-
-  const KubusMapMarkerLayerChips({
-    super.key,
-    required this.l10n,
-    required this.visibility,
-    required this.onToggle,
-    this.spacing = KubusSpacing.sm,
-    this.runSpacing = KubusSpacing.sm,
-  });
-
+  const KubusMapMarkerLayerChips(
+      {super.key,
+      required this.l10n,
+      required this.visibility,
+      required this.onToggle});
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final roles = KubusColorRoles.of(context);
-
-    final types = ArtMarkerType.values;
-
-    Widget chipFor(ArtMarkerType type, {bool fullWidth = true}) {
-      final selected = visibility[type] ?? true;
-      final accent = AppColorUtils.markerSubjectColor(
-        markerType: type.name,
-        metadata: null,
-        scheme: scheme,
-        roles: roles,
-      );
-      return KubusGlassChip(
-        label: KubusMapMarkerHelpers.markerTypeLabel(l10n, type),
-        icon: KubusMapMarkerHelpers.resolveArtMarkerIcon(type),
-        active: selected,
-        accentColor: accent,
-        borderRadius: KubusRadius.md,
-        fullWidth: fullWidth,
-        minHeight: kKubusMapFilterChipHeight,
-        useMapAwareGlass: true,
-        onPressed: () => onToggle(type, !selected),
-      );
-    }
-
-    // Full-cell grid so the chip border wraps the whole button, matching the
-    // quick-filter chips in the same panel.
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // Unbounded width (e.g. inside an unconstrained Positioned/Row) cannot
-        // host Expanded cells; fall back to an intrinsic wrap of chips.
-        if (!constraints.maxWidth.isFinite) {
-          return Wrap(
-            spacing: spacing,
-            runSpacing: runSpacing,
-            children: <Widget>[
-              for (final type in types) chipFor(type, fullWidth: false),
-            ],
-          );
-        }
-        final columns = constraints.maxWidth < 320 ? 1 : 2;
-        final rows = <Widget>[];
-        for (var i = 0; i < types.length; i += columns) {
-          final rowChildren = <Widget>[];
-          for (var c = 0; c < columns; c++) {
-            final index = i + c;
-            if (c > 0) rowChildren.add(SizedBox(width: spacing));
-            if (index >= types.length) {
-              rowChildren.add(const Expanded(child: SizedBox.shrink()));
-              continue;
-            }
-            rowChildren.add(Expanded(child: chipFor(types[index])));
-          }
-          if (rows.isNotEmpty) rows.add(SizedBox(height: runSpacing));
-          rows.add(Row(children: rowChildren));
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: rows,
-        );
-      },
-    );
+    final theme = Theme.of(context).brightness.name;
+    return Column(children: [
+      for (final type in ArtMarkerType.values)
+        MapFilterCheck(
+            key: ValueKey('map_filter_${type.name}'),
+            label: switch (type) {
+              ArtMarkerType.artwork => l10n.mapMarkerLayerArtwork,
+              ArtMarkerType.streetArt =>
+                l10n.analyticsMetricPublicStreetArtAddedLabel,
+              ArtMarkerType.institution => l10n.mapFilterInstitution,
+              ArtMarkerType.event => l10n.mapMarkerLayerEvent,
+              ArtMarkerType.exhibition => l10n.mapMarkerSubjectTypeExhibition,
+              ArtMarkerType.residency => l10n.mapMarkerLayerResidency,
+              ArtMarkerType.drop => l10n.mapFilterDrop,
+              ArtMarkerType.experience => l10n.mapFilterArExperience,
+              ArtMarkerType.other => l10n.mapMarkerLayerOther,
+            },
+            active: visibility[type] ?? true,
+            tap: () => onToggle(type, !(visibility[type] ?? true)),
+            // 008/045 position each miniature's centre 14 px below the label.
+            leading: Transform.translate(
+                offset: const Offset(0, 14),
+                child: SvgPicture.asset(
+                    'assets/map_filters/${type.name}_$theme.svg',
+                    width: 54,
+                    height: 48,
+                    excludeFromSemantics: true)))
+    ]);
   }
 }

@@ -41,6 +41,12 @@ class SearchContextSnapshot {
   final List<SearchScreenRecord> screenRecords;
 }
 
+/// Map search can show matching local records while the request is retried.
+class MapSearchFailure implements Exception {
+  const MapSearchFailure(this.localResults);
+  final List<KubusSearchResult> localResults;
+}
+
 class SearchService {
   SearchService({BackendApiService? backendApi})
       : _backendApi = backendApi ?? BackendApiService();
@@ -63,18 +69,22 @@ class SearchService {
       remoteTasks.add(_fetchCommunityPostResults(trimmed, config.limit));
     }
 
-    final remoteParts = await Future.wait(remoteTasks);
     final merged = <KubusSearchResult>[];
-    for (final part in remoteParts) {
-      merged.addAll(part);
+    var failed = false;
+    try {
+      for (final part in await Future.wait(remoteTasks)) {
+        merged.addAll(part);
+      }
+    } catch (_) {
+      if (config.scope != KubusSearchScope.map) rethrow;
+      failed = true;
     }
     merged.addAll(_localFallback(trimmed, snapshot, config));
-
-    return _dedupeAndRank(
-      merged,
-      query: trimmed,
-      config: config,
-    ).take(config.limit).toList(growable: false);
+    final results = _dedupeAndRank(merged, query: trimmed, config: config)
+        .take(config.limit)
+        .toList(growable: false);
+    if (failed) throw MapSearchFailure(results);
+    return results;
   }
 
   Future<List<KubusSearchResult>> _fetchBackendSuggestions(
@@ -85,6 +95,7 @@ class SearchService {
       final raw = await _backendApi.getSearchSuggestions(
         query: query,
         limit: config.limit,
+        throwOnFailure: config.scope == KubusSearchScope.map,
         includeCollections:
             config.effectiveKinds.contains(KubusSearchResultKind.collection),
       );
@@ -95,6 +106,7 @@ class SearchService {
           .where((result) => _includeResult(result, config))
           .toList(growable: false);
     } catch (_) {
+      if (config.scope == KubusSearchScope.map) rethrow;
       return const <KubusSearchResult>[];
     }
   }

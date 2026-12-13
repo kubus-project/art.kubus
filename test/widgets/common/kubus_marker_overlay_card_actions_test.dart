@@ -5,6 +5,8 @@ import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
+import '../../support/qa_font_loader.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -59,11 +61,13 @@ List<MarkerOverlayActionSpec> _fiveActions(void Function(String id) onTap) => [
 Widget _card({
   required double width,
   String? placeText,
+  Locale? locale,
   VoidCallback? onClose,
   List<MarkerOverlayActionSpec> actions = const <MarkerOverlayActionSpec>[],
   Artwork? artwork,
 }) {
   return MaterialApp(
+    locale: locale,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     home: Scaffold(
@@ -94,6 +98,53 @@ Widget _card({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('board rows keep both counts and the last action in EN and SL',
+      (tester) async {
+    await tester.runAsync(QaFontLoader.ensureLoaded);
+    for (final sl in [true, false]) {
+      for (final place in [true, false]) {
+        final end = place ? (sl ? 'Uveljavi' : 'Claim') : 'Details';
+        await tester.pumpWidget(
+            _card(width: 348, locale: Locale(sl ? 'sl' : 'en'), actions: [
+          _action(
+              place ? 'marker_claim' : 'marker_info', end, Icons.info, () {}),
+          _action('marker_directions', 'Directions', Icons.navigation, () {}),
+          _action('marker_share', 'Share', Icons.share, () {}),
+          _action(place ? 'marker_institution_save' : 'marker_event_save',
+              'Save', Icons.bookmark, () {}),
+          _action('marker_comments', '4', Icons.comment, () {}),
+          _action('marker_like', place ? '52' : '31', Icons.favorite, () {}),
+        ]));
+        await tester.pumpAndSettle();
+        final labels = [
+          place ? '52' : '31',
+          '4',
+          'Save',
+          'Share',
+          'Directions',
+          end
+        ];
+        final cells =
+            labels.map((s) => tester.getRect(find.byTooltip(s))).toList();
+        expect(cells.map((r) => r.top).toSet(), hasLength(1));
+        final panel = tester
+            .getRect(find.byKey(const ValueKey('marker_overlay_card_surface')));
+        expect(panel.bottom - cells.first.center.dy, place ? 101 : 85);
+        for (var i = 1; i < cells.length; i++) {
+          expect(cells[i].left, greaterThanOrEqualTo(cells[i - 1].right));
+        }
+        for (final label in [labels.first, '4', if (place) end]) {
+          expect(
+              tester
+                  .renderObject<RenderParagraph>(find.text(label))
+                  .didExceedMaxLines,
+              isFalse,
+              reason: label);
+        }
+      }
+    }
+  });
+
   const placeKey = ValueKey<String>('marker_overlay_place');
 
   testWidgets('the place sits below the byline, after who made it',
@@ -120,8 +171,7 @@ void main() {
     expect(find.byKey(placeKey), findsNothing);
   });
 
-  testWidgets('a very long place name stays on one line inside the card',
-      (tester) async {
+  testWidgets('long place names wrap at the requested size', (tester) async {
     final long = List.filled(12, 'Ljubljana-Moste-Polje').join(', ');
     await tester.pumpWidget(_card(width: 280, placeText: long));
     await tester.pumpAndSettle();
@@ -132,7 +182,7 @@ void main() {
       find.byKey(const ValueKey<String>('marker_overlay_card_surface')),
     );
     expect(row.right, lessThanOrEqualTo(card.right));
-    expect(tester.getSize(find.byKey(placeKey)).height, lessThan(24));
+    expect(tester.getSize(find.byKey(placeKey)).height, greaterThan(24));
   });
 
   testWidgets('the place row does not push the primary action out of the card',
@@ -180,18 +230,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // close, directions, save, primary
+// close, save, directions, primary
     for (var i = 0; i < 2; i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    expect(fired, <String>['directions']);
+    expect(fired, ['save']);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    expect(fired, <String>['directions', 'save']);
+    expect(fired, ['save', 'directions']);
   });
 
   testWidgets('icon-only actions keep a spoken name and a hit area',

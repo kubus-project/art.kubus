@@ -157,13 +157,27 @@ void main() {
 
     testWidgets('every subject kind with a coordinate offers directions',
         (tester) async {
-      // Institution markers carry no artwork and previously had no actions at
-      // all; directions is the one thing they all share.
       final institution = await _actions(
         tester,
         marker: _marker(type: ArtMarkerType.institution),
       );
-      expect(_ids(institution), <String?>['marker_directions']);
+      expect(_ids(institution), ['marker_directions', 'marker_share']);
+      final linked = await _actions(tester,
+          marker: _marker(type: ArtMarkerType.institution, metadata: const {
+            'subjectId': 'museum-1',
+            'subjectType': 'institution',
+            'likesCount': 52,
+            'comments_count': 4
+          }));
+      expect(
+          _ids(linked),
+          containsAll([
+            'marker_institution_save',
+            'marker_share',
+            'marker_like',
+            'marker_comments'
+          ]));
+      expect(linked.singleWhere((a) => a.id == 'marker_like').label, '52');
 
       final event = await _actions(
         tester,
@@ -172,11 +186,23 @@ void main() {
           metadata: const <String, dynamic>{
             'subjectType': 'event',
             'subjectId': 'event-1',
+            'likes_count': 31,
+            'commentsCount': 0,
           },
         ),
         event: const KubusEvent(id: 'event-1', title: 'City Walk'),
       );
-      expect(_ids(event).first, 'marker_directions');
+      expect(
+          _ids(event),
+          containsAll([
+            'marker_directions',
+            'marker_event_save',
+            'marker_event_share',
+            'marker_like',
+            'marker_comments'
+          ]));
+      expect(event.singleWhere((a) => a.id == 'marker_comments').label, '0');
+      expect(event.singleWhere((a) => a.id == 'marker_like').label, '31');
     });
 
     testWidgets('no directions without a usable coordinate', (tester) async {
@@ -206,7 +232,7 @@ void main() {
     });
 
     testWidgets(
-        'a located institution with a null-island marker has no actions',
+        'a located institution with a null-island marker still offers share',
         (tester) async {
       final actions = await _actions(
         tester,
@@ -215,7 +241,7 @@ void main() {
           position: const LatLng(0, 0),
         ),
       );
-      expect(actions, isEmpty);
+      expect(_ids(actions), ['marker_share']);
     });
 
     testWidgets('the height estimator agrees with the builder', (tester) async {
@@ -289,6 +315,7 @@ void main() {
       // profile is linked, so nothing may be derived from who made the work.
       expect(recorded, <String?>[
         'marker_directions',
+        'marker_comments',
         'marker_save',
         'marker_share',
         'marker_like',
@@ -309,6 +336,7 @@ void main() {
         _ids(actions),
         <String?>[
           'marker_directions',
+          'marker_comments',
           'marker_save',
           'marker_share',
           'marker_like',
@@ -349,7 +377,7 @@ void main() {
         tester,
         marker: _marker(type: ArtMarkerType.institution),
       );
-      final directions = actions.single;
+      final directions = actions.firstWhere((a) => a.id == 'marker_directions');
       expect(directions.semanticsLabel, isNot(contains('uploader-wallet')));
     });
   });
