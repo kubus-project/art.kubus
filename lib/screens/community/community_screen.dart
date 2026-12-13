@@ -209,6 +209,9 @@ class _CommunityScreenState extends State<CommunityScreen>
   final Map<String, String?> _inlineReplyToCommentIds = <String, String?>{};
   bool get _isLoading => _timeline.loading;
   CommunityFeedType _activeFeed = CommunityFeedType.following;
+  // Change detection snapshot only; the live answer always comes from
+  // ProfileProvider.isSignedIn.
+  bool? _lastObservedProfileSignedIn;
   // Avatar cache removed - ChatProvider or UserService are used for user avatars
   // Scroll controller for the feed to detect when user is away from top
   late ScrollController _feedScrollController;
@@ -252,6 +255,7 @@ class _CommunityScreenState extends State<CommunityScreen>
         listen: false,
       ).isSignedIn;
     } catch (_) {}
+    _lastObservedProfileSignedIn = isSignedIn;
     // Listen for tab changes to load appropriate content
     _tabController = _createTabController(
       isSignedIn ? _tabFollowing : _tabForYou,
@@ -265,9 +269,6 @@ class _CommunityScreenState extends State<CommunityScreen>
     _stopGroupResetListener = groupHub.listenForAccountReset(() {
       _following.reset();
       _discover.reset();
-      _activeFeed = groupHub.signedIn
-          ? CommunityFeedType.following
-          : CommunityFeedType.discover;
       _bufferedIncomingPosts.clear();
       _recentlyCreatedPostIds.clear();
       _groupSearchDebounce?.cancel();
@@ -280,7 +281,19 @@ class _CommunityScreenState extends State<CommunityScreen>
         controller.clear();
       }
       _inlineReplyToCommentIds.clear();
-      _startInitialCommunityLoad(startupWork: false);
+      // AccountIdentity listeners run synchronously in registration order.
+      // Read the profile owner after that dispatch has finished, then load the
+      // matching feed. On sign-in the profile itself may still arrive later;
+      // didChangeDependencies follows that owner transition as well.
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        final isSignedIn = Provider.of<ProfileProvider>(
+          context,
+          listen: false,
+        ).isSignedIn;
+        final feedChanged = _selectFeedForProfile(isSignedIn);
+        if (!feedChanged) _startInitialCommunityLoad(startupWork: false);
+      });
     });
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(
@@ -362,6 +375,23 @@ class _CommunityScreenState extends State<CommunityScreen>
     }
   }
 
+  /// Selects the default feed from the profile owner's current answer. Returns
+  /// whether changing the tab already demanded its feed.
+  bool _selectFeedForProfile(bool isSignedIn) {
+    _lastObservedProfileSignedIn = isSignedIn;
+    final target =
+        isSignedIn ? CommunityFeedType.following : CommunityFeedType.discover;
+    final targetIndex = isSignedIn ? _tabFollowing : _tabForYou;
+    _activeFeed = target;
+    // Account changes reset the feed data without taking someone away from
+    // Groups or Art. When they are on a feed section, select its owner-based
+    // default so the tab and the requested feed stay aligned.
+    if (_tabController.index > _tabFollowing) return false;
+    if (_tabController.index == targetIndex) return false;
+    _tabController.index = targetIndex;
+    return true;
+  }
+
   /// The reader can change the motion setting while the Feed is open.
   void _followMotionSetting() {
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
@@ -380,6 +410,10 @@ class _CommunityScreenState extends State<CommunityScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _followMotionSetting();
+    final isSignedIn = Provider.of<ProfileProvider>(context).isSignedIn;
+    if (_lastObservedProfileSignedIn != isSignedIn) {
+      _selectFeedForProfile(isSignedIn);
+    }
     _likeSettlements.attach(readPendingActionsOrNull(context));
     if (!_animationsInitialized) {
       _animationsInitialized = true;

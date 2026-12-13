@@ -23,7 +23,6 @@ abstract class CommunitySession extends ChangeNotifier {
 
   int get session => _session;
   int get viewer => _viewer;
-  bool get signedIn => _account.isNotEmpty;
 
   void bindWalletProvider(WalletProvider wallet) {
     if (_wallet != wallet) {
@@ -37,7 +36,7 @@ abstract class CommunitySession extends ChangeNotifier {
     final address = _wallet?.currentWalletAddress?.trim() ?? '';
     if (address == _address) return;
     _address = address;
-    if (!signedIn || _identityResetPendingWallet) return;
+    if (_account.isEmpty || _identityResetPendingWallet) return;
     _walletResetPendingIdentity = true;
     _resetSession();
     _clearResetCoalescingNextTurn();
