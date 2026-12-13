@@ -75,6 +75,20 @@ void main() {
           expect(tester.getRect(find.byKey(filterKey)),
               Rect.fromLTWH(width - 69, 24, 48, 48));
           expect(tester.getBottomLeft(find.byType(MapNearbyPeek)).dy, 433);
+          final field = tester.widget<TextField>(find.byType(TextField));
+          final l =
+              AppLocalizations.of(tester.element(find.byType(TextField)))!;
+          if (width == 390 && scale == 1) {
+            expect(
+                field.decoration?.hintText,
+                locale == 'sl'
+                    ? 'Išči dela in umetnike'
+                    : 'Search art and artists');
+          }
+          expect(
+              find.bySemanticsLabel(
+                  RegExp(RegExp.escape(l.mapSearchFieldLabel))),
+              findsOneWidget);
           await tester.tap(find.byType(TextField));
           await tester.pump();
           expect(search.hasFocusedField, isTrue);

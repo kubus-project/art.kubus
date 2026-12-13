@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
@@ -77,7 +78,7 @@ class MapDesktopCredit extends StatelessWidget {
   final VoidCallback open;
   @override
   Widget build(BuildContext context) {
-    final label = mapSl(context) ? 'Viri zemljevida' : 'Map credits';
+    final label = AppLocalizations.of(context)!.mapCredits;
     return MapOverlayBlocker(
         child: KubusPressable(
             label: label,

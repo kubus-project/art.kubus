@@ -70,18 +70,15 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (desktop && active && navigation.route != null) ...[
-                Text(
-                    Localizations.localeOf(context).languageCode == 'sl'
-                        ? 'Na poti'
-                        : 'On the way',
-                    style: t.smallStrong),
+                Text(l10n.mapRouteOnTheWay, style: t.smallStrong),
                 for (final step
                     in navigation.route!.steps.skip(navigation.activeStepIndex))
                   Padding(
                       padding: const EdgeInsets.symmetric(vertical: 13),
                       child: Row(spacing: 8, children: [
                         Expanded(child: Text(_step(l10n, step), style: t.body)),
-                        Text(_distance(step.distanceMeters), style: t.small)
+                        Text(_distance(l10n, step.distanceMeters),
+                            style: t.small)
                       ]))
               ] else
                 Text(instruction, style: t.rowTitle),
@@ -133,8 +130,8 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
         header: header,
         desktop: desktop,
         details: details,
-        duration: _duration(navigation.remainingDurationSeconds),
-        distance: _distance(navigation.remainingDistanceMeters),
+        duration: _duration(l10n, navigation.remainingDurationSeconds),
+        distance: _distance(l10n, navigation.remainingDistanceMeters),
         arrival:
             '${eta.hour.toString().padLeft(2, '0')}:${eta.minute.toString().padLeft(2, '0')}',
         walkAction: l10n.walkingNavigationResume,
@@ -296,12 +293,12 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
     return roadName.isEmpty ? base : '$base · $roadName';
   }
 
-  String _distance(double meters) => meters >= 1000
-      ? '${(meters / 1000).toStringAsFixed(1)} km'
-      : '${meters.round()} m';
+  String _distance(AppLocalizations l10n, double meters) => meters >= 1000
+      ? l10n.commonDistanceKm((meters / 1000).toStringAsFixed(1))
+      : l10n.commonDistanceM(meters.round());
 
-  String _duration(double seconds) {
+  String _duration(AppLocalizations l10n, double seconds) {
     final minutes = (seconds / 60).ceil().clamp(1, 999);
-    return '$minutes min';
+    return l10n.spatialDurationMinutes(minutes);
   }
 }

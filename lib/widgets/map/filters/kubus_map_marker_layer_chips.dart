@@ -5,7 +5,6 @@ import '../../../models/art_marker.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../../../utils/kubus_family_tokens.dart';
 
-import '../map_family_chrome.dart';
 import '../../common/kubus_icon.dart';
 import '../../common/kubus_pressable.dart';
 
@@ -78,29 +77,18 @@ class KubusMapMarkerLayerChips extends StatelessWidget {
       for (final type in ArtMarkerType.values)
         MapFilterCheck(
             key: ValueKey('map_filter_${type.name}'),
-            label: (mapSl(context)
-                ? const [
-                    'Umetnina',
-                    'Ulična umetnost',
-                    'Ustanova',
-                    'Dogodek',
-                    'Razstava',
-                    'Rezidenca',
-                    'Izdaja',
-                    'Izkušnja AR',
-                    'Drugo'
-                  ]
-                : const [
-                    'Artwork',
-                    'Street art',
-                    'Institution',
-                    'Event',
-                    'Exhibition',
-                    'Residency',
-                    'Drop',
-                    'AR experience',
-                    'Other'
-                  ])[type.index],
+            label: switch (type) {
+              ArtMarkerType.artwork => l10n.mapMarkerLayerArtwork,
+              ArtMarkerType.streetArt =>
+                l10n.analyticsMetricPublicStreetArtAddedLabel,
+              ArtMarkerType.institution => l10n.mapFilterInstitution,
+              ArtMarkerType.event => l10n.mapMarkerLayerEvent,
+              ArtMarkerType.exhibition => l10n.mapMarkerSubjectTypeExhibition,
+              ArtMarkerType.residency => l10n.mapMarkerLayerResidency,
+              ArtMarkerType.drop => l10n.mapFilterDrop,
+              ArtMarkerType.experience => l10n.mapFilterArExperience,
+              ArtMarkerType.other => l10n.mapMarkerLayerOther,
+            },
             active: visibility[type] ?? true,
             tap: () => onToggle(type, !(visibility[type] ?? true)),
             // 008/045 position each miniature's centre 14 px below the label.

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_pressable.dart';
-import 'map_family_chrome.dart';
 
 class MapRequestFailure extends StatelessWidget {
   const MapRequestFailure(
@@ -13,17 +12,11 @@ class MapRequestFailure extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sl = mapSl(context);
+    final l = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
-    final action = AppLocalizations.of(context)!.commonRetry;
-    final message = filters
-        ? sl
-            ? 'Krajev za izbrane filtre ni bilo mogoče naložiti.'
-            : 'We couldn’t load places for these filters.'
-        : sl
-            ? 'Rezultatov iskanja ni bilo mogoče naložiti.'
-            : 'We couldn’t load search results.';
+    final action = l.commonRetry;
+    final message = filters ? l.mapFilterLoadFailed : l.mapSearchLoadFailed;
     return Padding(
         padding: const EdgeInsets.only(bottom: 21),
         child:

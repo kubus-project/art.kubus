@@ -47,23 +47,21 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final sl = mapSl(context);
     final mobile = layout == KubusNearbyArtPanelLayout.mobileBottomSheet;
     final c = KubusFamilyColors.of(context);
     final t = KubusFamilyType.of(context);
-    final km =
-        '${radiusKm.toStringAsFixed(radiusKm == radiusKm.round() ? 0 : 1)} km';
-    final scope = viewportScope
-        ? (sl ? 'na zemljevidu' : 'on the map')
-        : (sl ? 'v krogu $km' : 'within $km');
-    final percent =
-        discoveryProgress == null ? null : (discoveryProgress! * 100).round();
-    final label =
-        '$artworkCount $scope${percent == null ? '' : sl ? ' · odkritih $percent %' : ' · $percent% found'}';
+    final km = l10n.commonDistanceKm(
+        radiusKm.toStringAsFixed(radiusKm == radiusKm.round() ? 0 : 1));
+    final summary = viewportScope
+        ? l10n.mapNearAreaCount(artworkCount)
+        : l10n.mapNearRadiusCount(artworkCount, km);
+    final label = discoveryProgress == null
+        ? summary
+        : l10n.mapNearProgress(summary, (discoveryProgress! * 100).round());
     final count =
         Text(label, style: t.smallStrong.copyWith(color: c.secondary));
     final order = sort == KubusNearbyArtSort.nearest
-        ? (sl ? 'Najbližje' : 'Nearest')
+        ? l10n.mapSortNearest
         : sort.label(l10n);
     final tools = Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -81,8 +79,7 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                     child: Padding(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 13, vertical: 11.5),
-                        child: Text(
-                            viewportScope ? (sl ? 'Območje' : 'Map area') : km,
+                        child: Text(viewportScope ? l10n.mapNearArea : km,
                             style: t.control.copyWith(color: c.ground))))),
           if (!mobile &&
               radiusKm < 10 &&
@@ -115,7 +112,7 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                       ]))),
         ]);
     final word = KubusSquareTitle(
-        title: sl ? 'Blizu' : 'Near', square: mobile ? 8 : 10, contentGap: 0);
+        title: l10n.mapNearTitle, square: mobile ? 8 : 10, contentGap: 0);
     final title = KeyedSubtree(
         key: titleKey,
         child: onExpand == null
@@ -153,7 +150,7 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
           }
           if (box.maxWidth >= 340 &&
               mobile &&
-              !sl &&
+              !l10n.localeName.startsWith('sl') &&
               !viewportScope &&
               radiusKm < 10 &&
               sort == KubusNearbyArtSort.nearest &&

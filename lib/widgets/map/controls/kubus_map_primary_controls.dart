@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../l10n/app_localizations.dart';
 import '../../../features/map/controller/kubus_map_controller.dart';
 
 import '../../../utils/kubus_family_tokens.dart';
@@ -58,19 +59,19 @@ class KubusMapPrimaryControls extends StatelessWidget {
     this.showSecondaryTools = false,
     this.onOpenSecondaryTools,
     this.secondaryToolsKey,
-    this.secondaryToolsTooltip = 'Map tools',
+    this.secondaryToolsTooltip,
     this.zoomMin = 3.0,
     this.zoomMax = 18.0,
     this.zoomStep = 1.0,
-    this.zoomInTooltip = 'Zoom in',
-    this.zoomOutTooltip = 'Zoom out',
-    this.resetBearingTooltip = 'Reset bearing',
-    this.resetBearingSemanticLabel = 'Reset bearing',
+    this.zoomInTooltip,
+    this.zoomOutTooltip,
+    this.resetBearingTooltip,
+    this.resetBearingSemanticLabel,
     this.bearingVisibleThresholdDegrees = 1.0,
     this.centerOnMeKey,
-    this.centerOnMeTooltip = 'Center on me',
+    this.centerOnMeTooltip,
     this.createMarkerKey,
-    this.createMarkerTooltip = 'Create marker here',
+    this.createMarkerTooltip,
     this.createMarkerHighlighted = false,
     this.createMarkerIcon,
     this.createMarkerActiveTint,
@@ -136,31 +137,31 @@ class KubusMapPrimaryControls extends StatelessWidget {
   final bool showSecondaryTools;
   final VoidCallback? onOpenSecondaryTools;
   final Key? secondaryToolsKey;
-  final String secondaryToolsTooltip;
+  final String? secondaryToolsTooltip;
 
   // --- Zoom ---
 
   final double zoomMin;
   final double zoomMax;
   final double zoomStep;
-  final String zoomInTooltip;
-  final String zoomOutTooltip;
+  final String? zoomInTooltip;
+  final String? zoomOutTooltip;
 
   // --- Compass / bearing reset ---
 
-  final String resetBearingTooltip;
-  final String resetBearingSemanticLabel;
+  final String? resetBearingTooltip;
+  final String? resetBearingSemanticLabel;
   final double bearingVisibleThresholdDegrees;
 
   // --- Center on me ---
 
   final Key? centerOnMeKey;
-  final String centerOnMeTooltip;
+  final String? centerOnMeTooltip;
 
   // --- Create marker ---
 
   final Key? createMarkerKey;
-  final String createMarkerTooltip;
+  final String? createMarkerTooltip;
   final bool createMarkerHighlighted;
   final IconData? createMarkerIcon;
   final Color? createMarkerActiveTint;
@@ -188,9 +189,12 @@ class KubusMapPrimaryControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final desktop = layout == KubusMapPrimaryControlsLayout.desktopToolbar;
     final colors = KubusFamilyColors.of(context);
+    final l10n = AppLocalizations.of(context) ??
+        lookupAppLocalizations(Localizations.localeOf(context));
     final create = KubusOffsetBlock(
         color: colors.artMember,
-        child: MapSquare(createMarkerTooltip, KubusGlyph.add, onCreateMarker,
+        child: MapSquare(createMarkerTooltip ?? l10n.mapCreateMarkerHereTooltip,
+            KubusGlyph.add, onCreateMarker,
             key: createMarkerKey,
             selected: createMarkerHighlighted,
             color: colors.ground));
@@ -215,16 +219,22 @@ class KubusMapPrimaryControls extends StatelessWidget {
                   buttonBuilder: (context, spec) => MapSquare(
                       spec.tooltip, null, spec.onPressed,
                       selected: spec.active,
-                      child: Text(spec.active ? '3D' : '2D',
+                      child: Text(
+                          spec.active
+                              ? l10n.mapViewModeTilted
+                              : l10n.mapViewModeFlat,
                           style: KubusFamilyType.of(context).smallStrong))),
             ValueListenableBuilder<double>(
                 valueListenable: controller.bearingDegrees,
-                builder: (context, bearing, _) => MapSquare(resetBearingTooltip,
-                    null, () => unawaited(controller.resetBearing()),
+                builder: (context, bearing, _) => MapSquare(
+                    resetBearingTooltip ?? l10n.mapResetBearingTooltip,
+                    null,
+                    () => unawaited(controller.resetBearing()),
                     child: Transform.rotate(
                         angle: -bearing * math.pi / 180,
                         child: const KubusIcon(KubusGlyph.compass, size: 20)))),
-            MapSquare(centerOnMeTooltip, KubusGlyph.locate, onCenterOnMe,
+            MapSquare(centerOnMeTooltip ?? l10n.mapCenterOnMeTooltip,
+                KubusGlyph.locate, onCenterOnMe,
                 key: centerOnMeKey,
                 selected: centerOnMeActive,
                 color: centerOnMeActive ? colors.active : colors.ink),
@@ -233,10 +243,10 @@ class KubusMapPrimaryControls extends StatelessWidget {
           if (showZoomControls)
             KubusOffsetBlock(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-              MapSquare(zoomInTooltip, KubusGlyph.add,
+              MapSquare(zoomInTooltip ?? l10n.mapZoomInTooltip, KubusGlyph.add,
                   () => unawaited(_zoomBy(delta: zoomStep))),
-              MapSquare(zoomOutTooltip, KubusGlyph.minus,
-                  () => unawaited(_zoomBy(delta: -zoomStep))),
+              MapSquare(zoomOutTooltip ?? l10n.mapEmptyZoomOutAction,
+                  KubusGlyph.minus, () => unawaited(_zoomBy(delta: -zoomStep))),
             ])),
           if (showCreate && desktop) create,
           if (showNearbyToggle && onToggleNearby != null)
@@ -253,8 +263,8 @@ class KubusMapPrimaryControls extends StatelessWidget {
                     selected: nearbyActive)),
           if (showSecondaryTools)
             KubusOffsetBlock(
-                child: MapSquare(secondaryToolsTooltip, KubusGlyph.more,
-                    onOpenSecondaryTools,
+                child: MapSquare(secondaryToolsTooltip ?? l10n.mapToolsTitle,
+                    KubusGlyph.more, onOpenSecondaryTools,
                     key: secondaryToolsKey)),
         ]);
   }

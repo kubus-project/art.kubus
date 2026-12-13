@@ -24,7 +24,7 @@ String kubusMapConstraintLabel(
       final km = _formatKm(constraint.radiusKm ?? 0);
       return constraint.locationPending
           ? l10n.mapConstraintRadiusNoLocation(km)
-          : '$km km';
+          : l10n.commonDistanceKm(km);
     case KubusMapConstraintKind.query:
       return l10n.mapConstraintQuery(constraint.query ?? '');
     case KubusMapConstraintKind.discovery:
@@ -36,9 +36,7 @@ String kubusMapConstraintLabel(
     case KubusMapConstraintKind.favoritesOnly:
       return l10n.mapFilterFavorites;
     case KubusMapConstraintKind.hiddenLayers:
-      final count = constraint.hiddenLayers.length;
-      if (l10n.localeName.startsWith('sl')) return 'Skrite vrste: $count';
-      return count == 1 ? '1 kind hidden' : '$count kinds hidden';
+      return l10n.mapFilterHiddenKinds(constraint.hiddenLayers.length);
   }
 }
 

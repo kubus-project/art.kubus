@@ -12,9 +12,6 @@ import '../navigation/kubus_family_header.dart';
 import '../search/kubus_search_controller.dart';
 import 'dialogs/kubus_map_attribution_dialog.dart';
 
-bool mapSl(BuildContext context) =>
-    Localizations.localeOf(context).languageCode == 'sl';
-
 class MapSquare extends StatelessWidget {
   const MapSquare(this.label, this.glyph, this.press,
       {super.key, this.color, this.selected, this.child, this.size = 24});
@@ -98,8 +95,6 @@ class _MapSearchRowState extends State<MapSearchRow> {
     final l = AppLocalizations.of(context)!;
     final controller = widget.controller;
     final filterInk = widget.open ? colors.ink : colors.ground;
-    final hint =
-        mapSl(context) ? 'Išči dela in umetnike' : 'Search art and artists';
     return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 13,
@@ -130,7 +125,7 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                     Expanded(
                                         child: Semantics(
                                             container: true,
-                                            label: hint,
+                                            label: l.mapSearchFieldLabel,
                                             child: TextField(
                                                 controller:
                                                     controller.textController,
@@ -147,14 +142,13 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                                         .onSubmitted(),
                                                 decoration: InputDecoration.collapsed(
                                                     hintText: tight
-                                                        ? (mapSl(context)
-                                                            ? 'Išči'
-                                                            : 'Search')
-                                                        : hint,
-                                                    hintStyle: type.body.copyWith(
-                                                        height: 1.2,
-                                                        color: colors
-                                                            .secondary))))),
+                                                        ? l.commonSearch
+                                                        : l.mapSearchFieldHint,
+                                                    hintStyle: type.body
+                                                        .copyWith(
+                                                            height: 1.2,
+                                                            color: colors
+                                                                .secondary))))),
                                     if (clear)
                                       MapSquare(
                                           l.mapClearSearchTooltip,
@@ -216,8 +210,9 @@ class MapNearbyPeek extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
     final c = KubusFamilyColors.of(context);
-    final near = mapSl(context) ? 'V bližini' : 'Nearby';
-    final credits = mapSl(context) ? 'Viri zemljevida' : 'Map credits';
+    final l = AppLocalizations.of(context)!;
+    final near = l.mapFilterNearby;
+    final credits = l.mapCredits;
     final compact = MediaQuery.textScalerOf(context).scale(145) >
         (MediaQuery.sizeOf(context).width - 55) / 2;
     return Padding(
@@ -227,7 +222,7 @@ class MapNearbyPeek extends StatelessWidget {
               child: KubusOffsetBlock(
                   child: KubusPressable(
                       key: titleKey,
-                      label: '$near, $count',
+                      label: l.mapCardNearbyCount(count),
                       onPressed: expand,
                       child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 55),
@@ -280,14 +275,13 @@ class MapProximityNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
     final l = AppLocalizations.of(context)!;
-    final sl = mapSl(context);
     final large = MediaQuery.textScalerOf(context).scale(15) > 18;
     final copy = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(sl ? 'Delo v bližini' : 'Artwork nearby', style: type.small),
-          Text('$name · $meters m', style: type.rowTitle)
+          Text(l.mapArArtworkNearbyTitle, style: type.small),
+          Text('$name · ${l.commonDistanceM(meters)}', style: type.rowTitle)
         ]);
     final action = KubusPressable(
         label: l.commonView,
