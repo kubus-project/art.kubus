@@ -53,9 +53,9 @@ void main() {
           isRead: false,
           category: ActivityCategory.system,
           metadata: {'action_url': link.key});
-      expect(AppDestination.resolve(item), link.value);
-      final uri = AppDestination.address(item)!;
-      expect(uri.pathSegments.lastOrNull ?? uri.queryParameters['id'], 'Aa');
+      final destination = AppDestination.resolve(item);
+      expect(destination.kind, link.value);
+      expect(destination.id, 'Aa');
       expect(isActivityAvailable(item),
           AppConfig.enableWeb3 || link.value != AppDestination.collectible);
     }

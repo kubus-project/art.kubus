@@ -17,7 +17,7 @@ import 'notification_provider.dart';
 import '../utils/creator_display_format.dart';
 
 bool isActivityAvailable(RecentActivity activity) =>
-    AppConfig.allowsDestination(activity);
+    AppConfig.allowsDestination(AppDestination.resolve(activity));
 
 class RecentActivityProvider extends ChangeNotifier {
   RecentActivityProvider({
@@ -287,8 +287,33 @@ class RecentActivityProvider extends ChangeNotifier {
         (isLikelyInAppNotification ? false : true);
 
     final metadata = <String, dynamic>{
+      // Some server notices carry the typed IDs at the top level.
+      for (final key in const [
+        'postId',
+        'post_id',
+        'artworkId',
+        'artwork_id',
+        'eventId',
+        'event_id',
+        'markerId',
+        'marker_id',
+        'userId',
+        'user_id',
+        'conversationId',
+        'conversation_id',
+        'entityType',
+        'entityId',
+        'entity_type',
+        'entity_id',
+        'targetType',
+        'targetId',
+        'target_type',
+        'target_id',
+      ])
+        if (raw.containsKey(key)) key: raw[key],
       ...customMetadata,
       ...data,
+      'type': data['type'] ?? customMetadata['type'] ?? type,
       if (raw.containsKey('source')) 'source': raw['source'],
       if (sender.isNotEmpty) 'sender': sender,
       if (raw.containsKey('extra')) 'extra': raw['extra'],

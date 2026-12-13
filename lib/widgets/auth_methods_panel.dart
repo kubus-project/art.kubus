@@ -853,8 +853,8 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       subtitle: web3 ? l10n.authRegisterSubtitle : l10n.authStoreDiscovery,
       heroIcon: Icons.person_add_alt_rounded,
       highlights: [
-        web3 ? l10n.authHighlightOnboardingOptions : l10n.authStoreMethods,
-        web3 ? l10n.authHighlightKeysLocal : l10n.authHighlightNoFees,
+        web3 ? l10n.authHighlightOnboardingOptions : l10n.authStoreRegistration,
+        web3 ? l10n.authHighlightKeysLocal : l10n.authRegistrationFree,
         web3 ? l10n.authHighlightOptionalWeb3 : l10n.authStoreCommunity,
       ],
       topAction: TextButton(

@@ -35,11 +35,8 @@ Future<void> signInForPlace(BuildContext context, KubusPlace place) async {
     returnRoute: '/main',
     sourceScreen: desktop == null ? 'phone_island' : 'desktop_shell_guest_rail',
   );
-  await deferred?.resumedJourney;
-  if (!session.isSignedIn) return;
-  // A push-and-remove completes the old route's future before the new
-  // shell has necessarily registered its scope.
-  await WidgetsBinding.instance.endOfFrame;
+  await (deferred?.waitForAccountJourney() ??
+      WidgetsBinding.instance.endOfFrame);
   if (!navigator.mounted || !session.isSignedIn) return;
   bool current(BuildContext c) =>
       Navigator.of(c) == navigator && ModalRoute.of(c)?.isCurrent == true;

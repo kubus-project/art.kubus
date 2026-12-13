@@ -46,6 +46,45 @@ void main() {
     expect(provider.activities.first.description, 'Alice: Nice artwork!');
   });
 
+  test('stored AR and server events keep their own IDs through refresh',
+      () async {
+    await storeInAppNotifications([
+      for (final (i, fields) in [
+        {
+          'payload': {
+            'type': 'ar_event',
+            'eventId': 'Event42',
+            'actionUrl': 'app://ar_event/Event42'
+          }
+        },
+        {'eventId': 'Event43'},
+        {
+          'artworkId': 'Other',
+          'sender': {'id': 'Actor'}
+        },
+      ].indexed)
+        {
+          'id': 'notice-$i',
+          'title': 'event $i',
+          'body': 'message',
+          'type': 'ar_event',
+          'timestamp': hoursAgo(i + 1),
+          ...fields,
+        },
+    ]);
+    final provider = RecentActivityProvider();
+    await provider.refresh(force: true);
+    expect(provider.activities.map((item) {
+      final destination = AppDestination.resolve(item);
+      return (destination.kind, destination.id);
+    }),
+        unorderedEquals([
+          (AppDestination.event, 'Event42'),
+          (AppDestination.event, 'Event43'),
+          (AppDestination.event, null),
+        ]));
+  });
+
   test('stored push payloads and server links use the same destinations',
       () async {
     final blocked = [

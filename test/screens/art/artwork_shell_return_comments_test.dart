@@ -26,7 +26,7 @@ import 'package:art_kubus/utils/share_deep_link_navigation.dart';
 import 'package:art_kubus/widgets/detail/subject_action_group.dart';
 import 'package:art_kubus/widgets/artwork_gallery_view.dart';
 import 'package:art_kubus/widgets/artwork_private_preview_image.dart';
-import 'package:art_kubus/widgets/navigation/kubus_island_host.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
