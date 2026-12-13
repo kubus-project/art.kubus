@@ -19,15 +19,14 @@ void main() {
       };
       expect(sl.mapGlobeRecords(n), '$n $records');
       final (place, kind, result) = switch (n % 100) {
-        1 => ('kraj', 'Skrita vrsta', 'rezultat'),
-        2 => ('kraja', 'Skriti vrsti', 'rezultata'),
-        3 || 4 => ('kraje', 'Skrite vrste', 'rezultati'),
-        _ => ('krajev', 'Skritih vrst', 'rezultatov'),
+        1 => ('kraj', 'skrita vrsta', 'rezultat'),
+        2 => ('kraja', 'skriti vrsti', 'rezultata'),
+        3 || 4 => ('kraje', 'skrite vrste', 'rezultati'),
+        _ => ('krajev', 'skritih vrst', 'rezultatov'),
       };
       expect(sl.mapFilterShowPlaces(n), 'Prikaži $n $place');
-      expect(sl.mapFilterHiddenKinds(n), '$kind: $n');
-      expect(sl.mapSearchResultSummary(n),
-          '$n $result · Za iskanje vnesi vsaj 2 znaka');
+      expect(sl.mapFilterHiddenKinds(n), '$n $kind');
+      expect(sl.mapSearchResultSummary(n), '$n $result · Vnesi vsaj 2 znaka');
       expect(sl.mapCardNearbyCount(n), '$n v bližini');
       expect(en.mapFilterShowPlaces(n),
           n == 1 ? 'Show 1 place' : 'Show $n places');

@@ -4,6 +4,7 @@ import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/search/kubus_search_config.dart';
 import 'package:art_kubus/widgets/search/kubus_search_controller.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../support/qa_font_loader.dart';
 
@@ -82,8 +83,11 @@ void main() {
             expect(
                 field.decoration?.hintText,
                 locale == 'sl'
-                    ? 'Išči dela in umetnike'
+                    ? 'Išči umetnine in umetnike'
                     : 'Search art and artists');
+            final hint = tester.renderObject<RenderParagraph>(
+                find.text(field.decoration!.hintText!));
+            expect(hint.didExceedMaxLines, isFalse);
           }
           expect(
               find.bySemanticsLabel(

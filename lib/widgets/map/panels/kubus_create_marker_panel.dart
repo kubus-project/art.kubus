@@ -32,7 +32,7 @@ class KubusCreateMarkerPanel extends StatelessWidget {
   final MarkerSubjectType initialSubjectType;
   final Set<MarkerSubjectType>? allowedSubjectTypes;
   final Set<String> blockedArtworkIds;
-  final ValueChanged<MapMarkerFormResult> onSubmit;
+  final Future<void> Function(MapMarkerFormResult) onSubmit;
   final VoidCallback onCancel;
 
   @override
