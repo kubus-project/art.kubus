@@ -20,24 +20,28 @@ class KubusSearchState {
   const KubusSearchState({
     required this.query,
     required this.isFetching,
+    this.failed = false,
     required this.isOverlayVisible,
     required this.results,
   });
 
   final String query;
   final bool isFetching;
+  final bool failed;
   final bool isOverlayVisible;
   final List<KubusSearchResult> results;
 
   KubusSearchState copyWith({
     String? query,
     bool? isFetching,
+    bool? failed,
     bool? isOverlayVisible,
     List<KubusSearchResult>? results,
   }) {
     return KubusSearchState(
       query: query ?? this.query,
       isFetching: isFetching ?? this.isFetching,
+      failed: failed ?? this.failed,
       isOverlayVisible: isOverlayVisible ?? this.isOverlayVisible,
       results: results ?? this.results,
     );
@@ -206,8 +210,9 @@ class KubusSearchController extends ChangeNotifier {
       _state.copyWith(
         query: nextQuery,
         isOverlayVisible: _shouldShowOverlayFor(nextQuery),
-        isFetching:
-            trimmed.length >= config.minChars ? _state.isFetching : false,
+        failed: false,
+        isFetching: trimmed.length >= config.minChars &&
+            (config.scope == KubusSearchScope.map || _state.isFetching),
         results: trimmed.length >= config.minChars ? _state.results : const [],
       ),
     );
@@ -274,10 +279,18 @@ class KubusSearchController extends ChangeNotifier {
     _setState(
       _state.copyWith(
         query: value,
+        failed: false,
         isFetching: false,
         isOverlayVisible: false,
       ),
     );
+  }
+
+  void retry(BuildContext context) {
+    if (_disposed || !_state.failed || _state.isFetching) return;
+    _debounce?.cancel();
+    unawaited(_fetchResults(_captureSnapshot(context), _state.query.trim(),
+        token: ++_requestToken));
   }
 
   Future<void> _fetchResults(
@@ -287,7 +300,7 @@ class KubusSearchController extends ChangeNotifier {
   }) async {
     if (_disposed || token != _requestToken) return;
 
-    _setState(_state.copyWith(isFetching: true));
+    _setState(_state.copyWith(isFetching: true, failed: false));
 
     try {
       final results = await _searchService.fetchResults(
@@ -303,12 +316,15 @@ class KubusSearchController extends ChangeNotifier {
           isOverlayVisible: _shouldShowOverlayFor(trimmedQuery),
         ),
       );
-    } catch (_) {
+    } catch (error) {
       if (_disposed || token != _requestToken) return;
       _setState(
         _state.copyWith(
           isFetching: false,
-          results: const <KubusSearchResult>[],
+          failed: true,
+          results: error is MapSearchFailure
+              ? error.localResults
+              : const <KubusSearchResult>[],
           isOverlayVisible: _shouldShowOverlayFor(trimmedQuery),
         ),
       );

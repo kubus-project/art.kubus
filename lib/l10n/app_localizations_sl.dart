@@ -4429,7 +4429,7 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get mapArArtworkNearbyTitle => 'AR umetnina v bližini!';
+  String get mapArArtworkNearbyTitle => 'Delo v bližini';
 
   @override
   String mapArArtworkNearbySubtitle(Object name, Object distanceMeters) {
@@ -4837,7 +4837,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mapFilterScopeCurrentViewport => 'Območje zemljevida';
 
   @override
-  String get mapFilterScopeNearMe => 'V moji bližini';
+  String get mapFilterScopeNearMe => 'V bližini';
 
   @override
   String get mapFilterDiscoveryStatusTitle => 'Stanje odkritja';
@@ -20382,4 +20382,252 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get familySentinelLine => 'družina v številkah';
+
+  @override
+  String get mapSearchFieldHint => 'Išči umetnine in umetnike';
+
+  @override
+  String get mapSearchFieldLabel => 'Išči umetnine, umetnike, kraje in dogodke';
+
+  @override
+  String get mapCredits => 'Viri zemljevida';
+
+  @override
+  String get mapViewPlace => 'Poglej kraj';
+
+  @override
+  String mapCardNearbyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count v bližini',
+      few: '$count v bližini',
+      two: '$count v bližini',
+      one: '$count v bližini',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapSearchPeople => 'Ljudje';
+
+  @override
+  String get mapSearchArtworks => 'Umetnine';
+
+  @override
+  String mapSearchResultSummary(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count rezultatov',
+      few: '$count rezultati',
+      two: '$count rezultata',
+      one: '$count rezultat',
+    );
+    return '$_temp0 · Vnesi vsaj 2 znaka';
+  }
+
+  @override
+  String get mapSearchLoadFailed => 'Iskanje ni uspelo.';
+
+  @override
+  String get mapFilterLoadFailed => 'Za te filtre ne moremo prikazati krajev.';
+
+  @override
+  String mapFilterOnMapCount(int count) {
+    return '$count na zemljevidu';
+  }
+
+  @override
+  String mapFilterShowPlaces(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Prikaži $count krajev',
+      few: 'Prikaži $count kraje',
+      two: 'Prikaži $count kraja',
+      one: 'Prikaži $count kraj',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapFilterWhere => 'Kje';
+
+  @override
+  String get mapFilterAreaChoice => 'Vidno območje';
+
+  @override
+  String get mapFilterFoundByYou => 'Tvoja odkritja';
+
+  @override
+  String get mapFilterNotYet => 'Še ne';
+
+  @override
+  String get mapFilterFound => 'Odkrito';
+
+  @override
+  String get mapFilterWhatToShow => 'Kaj naj prikažem';
+
+  @override
+  String get mapFilterAlso => 'Dodatno';
+
+  @override
+  String get mapFilterReadyForAr => 'Na voljo v AR';
+
+  @override
+  String get mapFilterSavedByMe => 'Shranjeno';
+
+  @override
+  String mapFilterHiddenKinds(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count skritih vrst',
+      few: '$count skrite vrste',
+      two: '$count skriti vrsti',
+      one: '$count skrita vrsta',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapFilterInstitution => 'Ustanova';
+
+  @override
+  String get mapFilterDrop => 'Izdaja';
+
+  @override
+  String get mapFilterArExperience => 'Izkušnja v AR';
+
+  @override
+  String get mapNearTitle => 'V bližini';
+
+  @override
+  String get mapNearArea => 'Vidno območje';
+
+  @override
+  String mapNearAreaCount(int count) {
+    return '$count na zemljevidu';
+  }
+
+  @override
+  String mapNearRadiusCount(int count, String distance) {
+    return '$count v polmeru $distance';
+  }
+
+  @override
+  String mapNearProgress(String summary, int percent) {
+    return '$summary · odkritja: $percent %';
+  }
+
+  @override
+  String get mapViewModeFlat => '2D';
+
+  @override
+  String get mapViewModeTilted => '3D';
+
+  @override
+  String get mapRouteFrom => 'Od tu do cilja';
+
+  @override
+  String get mapRouteWalk => 'Peš';
+
+  @override
+  String get mapRouteBike => 'Kolo';
+
+  @override
+  String get mapRouteCar => 'Avto';
+
+  @override
+  String get mapRouteStart => 'Začni';
+
+  @override
+  String mapRouteArrival(String distance, String time) {
+    return '$distance · prihod ob $time';
+  }
+
+  @override
+  String get mapRouteOnTheWay => 'Na poti';
+
+  @override
+  String get mapRouteExternalModes => 'Kolo in avto · Google Zemljevidi';
+
+  @override
+  String get mapRouteExternalNotice => 'Pot se odpre v Google Zemljevidih.';
+
+  @override
+  String get mapRouteOpenGoogleMaps => 'Odpri v Google Zemljevidih';
+
+  @override
+  String get mapMarkerHere => 'Kaj je tukaj';
+
+  @override
+  String get mapMarkerPinned => 'Pripeto na tvoji lokaciji · lahko premakneš';
+
+  @override
+  String get mapMarkerPinPosition => 'Pripeto tukaj · lahko premakneš';
+
+  @override
+  String get mapMarkerGroupOther => 'Skupina ali drugo';
+
+  @override
+  String get mapMarkerLinkExisting =>
+      'Poveži obstoječe delo, kraj ali prizor AR';
+
+  @override
+  String get mapMarkerCoverNeeded =>
+      'Naslovna fotografija, obvezna za ulično umetnost';
+
+  @override
+  String get mapMarkerLayer => 'Sloj';
+
+  @override
+  String mapMarkerDrag(String coordinates) {
+    return '$coordinates · premakni zemljevid za spremembo položaja';
+  }
+
+  @override
+  String get mapMarkerRange => 'Prikaže se v razdalji';
+
+  @override
+  String get mapMarkerPublishedHint => 'Zdaj vidno na zemljevidu';
+
+  @override
+  String get mapMarkerPublicHint => 'Vsakdo ga lahko najde';
+
+  @override
+  String get mapMarkerCommunityAdd => 'Skupnost lahko prispeva';
+
+  @override
+  String get mapMarkerNeedsYou => 'Moraš biti v bližini';
+
+  @override
+  String get mapMarkerRadiusHint => 'Odpre se le znotraj polmera';
+
+  @override
+  String get mapMarkerAdd => 'Dodaj označevalnik';
+
+  @override
+  String get mapGlobeReducedMotion =>
+      'Pri zmanjšanem gibanju se povečava spremeni brez preleta kamere.';
+
+  @override
+  String mapGlobeRecords(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zapisov',
+      few: '$count zapisi',
+      two: '$count zapisa',
+      one: '$count zapis',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapGlobeOpen => 'Za ogled povečaj zemljevid.';
+
+  @override
+  String get mapMarkerPlace => 'Kraj';
 }

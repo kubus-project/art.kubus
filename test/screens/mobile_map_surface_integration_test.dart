@@ -37,19 +37,12 @@ void main() {
       expect(source, isNot(contains('bool _filtersExpanded')));
       expect(source, isNot(contains('bool _isDiscoveryExpanded')));
       expect(
-        source,
-        contains(
-          '_mapUiStateCoordinator.value.contextSurface ==\n'
-          '              MapContextSurface.filters',
-        ),
-      );
-      expect(
-        source,
-        contains(
-          '_mapUiStateCoordinator.value.contextSurface ==\n'
-          '          MapContextSurface.discovery',
-        ),
-      );
+          source,
+          contains(
+              'final activeSurface = _mapUiStateCoordinator.value.contextSurface'));
+      expect(source, contains('activeSurface == MapContextSurface.filters'));
+      expect(source,
+          matches(RegExp(r'contextSurface ==\s*MapContextSurface.discovery')));
     });
 
     test('search results suspend and restore the dominant surface', () {
@@ -186,11 +179,13 @@ void main() {
         contains('MapContextSurface.nearby,\n'
             '        intent: MapSurfaceTransitionIntent.suspendCurrent'),
       );
+      expect(source, contains('await _moveNearbySheet(_nearbySheetMinExtent)'));
+      expect(source, contains('await _moveNearbySheet(target)'));
       expect(
-        source,
-        contains('_sheetController.animateTo(\n'
-            '          _nearbySheetMin'),
-      );
+          source,
+          matches(RegExp(
+              r'if \(motion.duration == Duration.zero\) \{\s*_sheetController.jumpTo\(extent\)')));
+      expect('_sheetController.animateTo('.allMatches(source), hasLength(1));
     });
 
     test('nearby minimum follows the measured natural header', () {
@@ -213,8 +208,7 @@ void main() {
       // The rail rebuilds on every Nearby extent change, and that change can
       // deactivate the search chrome in the same build pass. Its GlobalKey then
       // still resolves to a detached render object, and reading it throws
-      // ("Null check operator used on a null value" on web). Geometry must be
-      // captured post-frame and only read from fields in the builder.
+// The rail derives its height from available room without measuring peers.
       final builderStart = source.indexOf('Widget _buildPrimaryControls(');
       final builderEnd = source.indexOf(
         'void _scheduleNearbySheetGeometryMeasurement({',
@@ -223,24 +217,12 @@ void main() {
       expect(builderStart, greaterThanOrEqualTo(0));
       expect(builderEnd, greaterThan(builderStart));
       final builder = source.substring(builderStart, builderEnd);
-      expect(builder, contains('final railHeight = _measuredRailHeight;'));
+      expect(builder, contains('MapSearchRow.height(context)'));
       expect(builder, isNot(contains('_rectInMapViewport(')));
 
-      final measureStart =
-          source.indexOf('void _scheduleMobileRailMeasurement(');
-      final measureEnd =
-          source.indexOf('void _openMobileMapTools() {', measureStart);
-      expect(measureStart, greaterThanOrEqualTo(0));
-      expect(measureEnd, greaterThan(measureStart));
-      final measurement = source.substring(measureStart, measureEnd);
-      expect(
-        measurement,
-        contains('_measuredTopChromeBottom = math.max('),
-      );
-      expect(
-        measurement,
-        contains('_measuredRailHeight = railRect?.height ?? 0.0;'),
-      );
+      expect(builder, isNot(contains('findRenderObject')));
+      expect(builder, contains('valueListenable: _nearbySheetExtentNotifier'));
+      expect(builder, contains('SingleChildScrollView('));
     });
 
     test('create marker becomes dominant only after prerequisites', () {

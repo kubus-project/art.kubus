@@ -10,6 +10,8 @@ import '../../../utils/app_color_utils.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../common/programme_source_credit.dart';
+import '../../common/kubus_offset_block.dart';
+import '../map_family_chrome.dart';
 import 'kubus_nearby_art_panel_header.dart';
 import 'kubus_nearby_art_panel_items.dart';
 import 'kubus_nearby_art_panel_states.dart';
@@ -132,128 +134,162 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
     final isMobile = layout == KubusNearbyArtPanelLayout.mobileBottomSheet;
     final sorted = _sorted(artworks, basePosition);
 
-    return CustomScrollView(
-      controller: scrollController,
-      slivers: [
-        SliverToBoxAdapter(
-          child: KubusNearbyArtPanelHeader(
-            layout: layout,
-            titleKey: titleKey,
-            measurementKey: headerMeasurementKey,
-            artworkCount: artworks.length,
-            discoveryProgress: discoveryProgress,
-            viewportScope: viewportScope,
-            radiusKm: radiusKm,
-            useGrid: useGrid,
-            sort: sort,
-            accentColor: accentColor,
-            onClose: onClose,
-            onRadiusTap: onRadiusTap,
-            onExpand: onExpand,
-            onToggleGrid: onToggleGrid,
-            onSortChanged: onSortChanged,
-          ),
-        ),
-        if (programmeVenues.isNotEmpty)
-          SliverToBoxAdapter(
-            child: _ProgrammeDiscovery(
-              venues: programmeVenues,
-              onTap: (venue, item) => controller.handleProgrammeTap(
-                venue: venue,
-                item: item,
-                markers: markers,
-                compositionYOffsetPx: isMobile ? 0 : null,
-              ),
-            ),
-          ),
-        // A reload with rows already on screen keeps them: a viewport change
-        // reloads artworks, and replacing the rows would unmount the focused
-        // row (keyboard focus then cannot return to the card's opener).
-        if (isLoading && sorted.isEmpty)
-          const SliverFillRemaining(
-            hasScrollBody: false,
-            child: KubusNearbyArtLoadingState(),
-          )
-        else if (sorted.isEmpty)
-          const SliverFillRemaining(
-            hasScrollBody: false,
-            child: KubusNearbyArtEmptyState(),
-          )
-        else if (isMobile && useGrid)
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverGrid(
-              delegate: SliverChildBuilderDelegate((context, index) {
-                final artwork = sorted[index];
-                final marker = controller.findMarkerForArtwork(
-                  artwork,
-                  markers,
-                );
-                final resolvedBase = basePosition ?? artwork.position;
-                final meters = controller.distanceMeters(
-                  from: resolvedBase,
-                  to: artwork.position,
-                );
-                final distanceText = controller.formatDistance(meters);
-                final accent = _subjectColorFor(context, artwork, marker);
+    return LayoutBuilder(builder: (context, box) {
+      final peek = isMobile &&
+          onExpand != null &&
+          box.maxHeight <= MediaQuery.textScalerOf(context).scale(64) + 12;
+      return Stack(clipBehavior: Clip.none, children: [
+// Keep the collapsed measurement valid when the viewport changes mid-drag.
+        if (!peek &&
+            isMobile &&
+            onExpand != null &&
+            headerMeasurementKey != null)
+          Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              child: Offstage(
+                  child: MapNearbyPeek(
+                      key: headerMeasurementKey,
+                      count: artworks.length,
+                      expand: onExpand!))),
+        if (!peek)
+          const Positioned.fill(
+              child: KubusOffsetBlock(child: SizedBox.expand())),
+        CustomScrollView(
+            key: const ValueKey('map.nearby.scroll'),
+            clipBehavior: peek ? Clip.none : Clip.hardEdge,
+            physics: const AlwaysScrollableScrollPhysics(),
+            controller: scrollController,
+            slivers: [
+              if (peek)
+                SliverToBoxAdapter(
+                    child: MapNearbyPeek(
+                        key: headerMeasurementKey,
+                        count: artworks.length,
+                        expand: onExpand!,
+                        titleKey: titleKey))
+              else ...[
+                SliverToBoxAdapter(
+                  child: KubusNearbyArtPanelHeader(
+                    layout: layout,
+                    titleKey: titleKey,
+                    measurementKey:
+                        onExpand == null ? headerMeasurementKey : null,
+                    artworkCount: artworks.length,
+                    discoveryProgress: discoveryProgress,
+                    viewportScope: viewportScope,
+                    radiusKm: radiusKm,
+                    useGrid: useGrid,
+                    sort: sort,
+                    accentColor: accentColor,
+                    onClose: onClose,
+                    onRadiusTap: onRadiusTap,
+                    onExpand: onExpand,
+                    onToggleGrid: onToggleGrid,
+                    onSortChanged: onSortChanged,
+                  ),
+                ),
+                if (programmeVenues.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: _ProgrammeDiscovery(
+                      venues: programmeVenues,
+                      onTap: (venue, item) => controller.handleProgrammeTap(
+                        venue: venue,
+                        item: item,
+                        markers: markers,
+                        compositionYOffsetPx: isMobile ? 0 : null,
+                      ),
+                    ),
+                  ),
+                // A reload with rows already on screen keeps them: a viewport change
+                // reloads artworks, and replacing the rows would unmount the focused
+                // row (keyboard focus then cannot return to the card's opener).
+                if (isLoading && sorted.isEmpty)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: KubusNearbyArtLoadingState(),
+                  )
+                else if (sorted.isEmpty)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: KubusNearbyArtEmptyState(),
+                  )
+                else if (isMobile && useGrid)
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverGrid(
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final artwork = sorted[index];
+                        final marker = controller.findMarkerForArtwork(
+                          artwork,
+                          markers,
+                        );
+                        final distanceText = basePosition == null
+                            ? ''
+                            : controller.formatDistance(
+                                controller.distanceMeters(
+                                    from: basePosition!, to: artwork.position));
+                        final accent =
+                            _subjectColorFor(context, artwork, marker);
 
-                return KubusNearbyArtArtworkGridItem(
-                  key: ValueKey<String>('nearby-art-${artwork.id}'),
-                  artwork: artwork,
-                  distanceText: distanceText,
-                  accentColor: accent,
-                  onTap: () => _handlePrimaryTap(artwork, artwork.position),
-                );
-              }, childCount: sorted.length),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: KubusSpacing.md,
-                crossAxisSpacing: KubusSpacing.md,
-                childAspectRatio: 0.92,
-              ),
-            ),
-          )
-        else
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              KubusSpacing.md,
-              isMobile ? 0 : KubusSpacing.sm,
-              KubusSpacing.md,
-              isMobile ? KubusSpacing.lg : KubusSpacing.md,
-            ),
-            sliver: SliverList.separated(
-              itemCount: sorted.length,
-              separatorBuilder: (_, __) =>
-                  const SizedBox(height: KubusSpacing.sm + KubusSpacing.xxs),
-              itemBuilder: (context, index) {
-                final artwork = sorted[index];
-                final marker = controller.findMarkerForArtwork(
-                  artwork,
-                  markers,
-                );
-                final resolvedBase = basePosition ?? artwork.position;
-                final meters = controller.distanceMeters(
-                  from: resolvedBase,
-                  to: artwork.position,
-                );
-                final distanceText = controller.formatDistance(meters);
-                final accent = _subjectColorFor(context, artwork, marker);
+                        return KubusNearbyArtArtworkGridItem(
+                          key: ValueKey<String>('nearby-art-${artwork.id}'),
+                          artwork: artwork,
+                          distanceText: distanceText,
+                          accentColor: accent,
+                          onTap: () =>
+                              _handlePrimaryTap(artwork, artwork.position),
+                        );
+                      }, childCount: sorted.length),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        mainAxisExtent:
+                            160 + MediaQuery.textScalerOf(context).scale(72),
+                        crossAxisCount: 2,
+                        mainAxisSpacing: KubusSpacing.md,
+                        crossAxisSpacing: KubusSpacing.md,
+                      ),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(21, 0, 21, 21),
+                    sliver: SliverList.separated(
+                      itemCount: sorted.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 13),
+                      itemBuilder: (context, index) {
+                        final artwork = sorted[index];
+                        final marker = controller.findMarkerForArtwork(
+                          artwork,
+                          markers,
+                        );
+                        final distanceText = basePosition == null
+                            ? ''
+                            : controller.formatDistance(
+                                controller.distanceMeters(
+                                    from: basePosition!, to: artwork.position));
+                        final accent =
+                            _subjectColorFor(context, artwork, marker);
 
-                return KubusNearbyArtArtworkListItem(
-                  key: ValueKey<String>('nearby-art-${artwork.id}'),
-                  artwork: artwork,
-                  distanceText: distanceText,
-                  accentColor: accent,
-                  onTap: () => _handlePrimaryTap(artwork, artwork.position),
-                );
-              },
-            ),
-          ),
-        if (isMobile)
-          // The sheet already stands above the island.
-          const SliverToBoxAdapter(child: SizedBox(height: KubusSpacing.xl)),
-      ],
-    );
+                        return KubusNearbyArtArtworkListItem(
+                          key: ValueKey<String>('nearby-art-${artwork.id}'),
+                          artwork: artwork,
+                          distanceText: distanceText,
+                          accentColor: accent,
+                          onTap: () =>
+                              _handlePrimaryTap(artwork, artwork.position),
+                        );
+                      },
+                    ),
+                  ),
+                if (isMobile)
+                  // The sheet already stands above the island.
+                  const SliverToBoxAdapter(
+                      child: SizedBox(height: KubusSpacing.xl)),
+              ]
+            ]),
+      ]);
+    });
   }
 }
 

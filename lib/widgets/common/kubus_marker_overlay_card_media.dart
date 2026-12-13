@@ -4,7 +4,7 @@ extension _KubusMarkerOverlayCardMediaParts on KubusMarkerOverlayCard {
   Widget _buildImage({
     required Color baseColor,
     required ColorScheme scheme,
-    required ArtMarker marker,
+    required Color placeholder,
     required String? imageUrl,
     required String? imageVersion,
     required int cacheWidth,
@@ -50,37 +50,9 @@ extension _KubusMarkerOverlayCardMediaParts on KubusMarkerOverlayCard {
                     ),
                   ),
                 ),
-                errorBuilder: (_, __, ___) => _imageFallback(
-                  baseColor,
-                  scheme,
-                  marker,
-                ),
+                errorBuilder: (_, __, ___) => ColoredBox(color: placeholder),
               )
-            : _imageFallback(
-                baseColor,
-                scheme,
-                marker,
-              ),
-      ),
-    );
-  }
-
-  static Widget _imageFallback(
-    Color baseColor,
-    ColorScheme scheme,
-    ArtMarker marker,
-  ) {
-    final hasExhibitions =
-        marker.isExhibitionMarker || marker.exhibitionSummaries.isNotEmpty;
-    final icon =
-        hasExhibitions ? AppColorUtils.exhibitionIcon : Icons.auto_awesome;
-
-    return ColoredBox(
-      color: scheme.surfaceContainerHighest,
-      child: Icon(
-        icon,
-        color: baseColor,
-        size: 42,
+            : ColoredBox(color: placeholder),
       ),
     );
   }

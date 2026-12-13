@@ -7,6 +7,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
+class _ZoomMap extends Fake implements ml.MapLibreMapController {
+  @override
+  final onFeatureTapped = <ml.OnFeatureInteractionCallback>[];
+  int jumps = 0, flights = 0;
+  @override
+  Future<bool?> moveCamera(ml.CameraUpdate cameraUpdate) async {
+    jumps++;
+    return true;
+  }
+
+  @override
+  Future<bool?> animateCamera(ml.CameraUpdate cameraUpdate,
+      {Duration? duration}) async {
+    flights++;
+    return true;
+  }
+}
+
 /// Wave 5B: the selected marker is a map invariant, not a UI state. These
 /// tests pin the controller side of it (the screens' viewport-refresh side is
 /// covered by markersPreservedAcrossViewportRefresh).
@@ -62,7 +80,18 @@ void main() {
   });
 
   tearDown(() => controller.dispose());
-
+  test('reduced world zoom jumps without replaying marker selection', () async {
+    final map = _ZoomMap();
+    controller.attachMapController(map);
+    controller.setReduceMotion(true);
+    await controller.animateTo(const LatLng(46, 14), zoom: 2);
+    expect(map.jumps, 1);
+    expect(map.flights, 0);
+    expect(selectionChanges, isEmpty);
+    controller.setReduceMotion(false);
+    await controller.animateTo(const LatLng(46, 14), zoom: 4);
+    expect(map.flights, 1);
+  });
   test('a marker refresh that still contains the selection keeps it', () {
     controller.setMarkers(<ArtMarker>[marker('a', 46.05), marker('b', 46.06)]);
     controller.selectMarker(marker('a', 46.05));
