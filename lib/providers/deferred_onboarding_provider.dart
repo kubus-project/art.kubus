@@ -66,6 +66,33 @@ class DeferredOnboardingProvider extends ChangeNotifier {
   /// continue after sign-in (a locked destination) awaits it, because the
   /// journey is pushed without blocking the auth gate.
   Future<void>? get resumedJourney => _resumedJourney;
+
+  // Verification can replace sign-in, and verification success can open
+  // onboarding or sign-in again. Follow the active step, not the old route.
+  ModalRoute<dynamic>? _accountStep;
+
+  void trackAccountStep(ModalRoute<dynamic>? route) {
+    if (route == null || !route.isCurrent || identical(route, _accountStep)) {
+      return;
+    }
+    _accountStep = route;
+    route.popped.then<void>((_) {
+      if (identical(_accountStep, route)) _accountStep = null;
+    });
+  }
+
+  Future<void> waitForAccountJourney() async {
+    await resumedJourney;
+    // Navigator completes the old route before the replacement's first
+    // build. Give that route a frame to identify itself as an account step.
+    while (true) {
+      await WidgetsBinding.instance.endOfFrame;
+      final step = _accountStep;
+      if (step == null) return;
+      await step.popped;
+    }
+  }
+
   String? get initialStepId => _initialStepId;
   String? get completionRoute => _completionRoute;
   ProtectedActionRequirements get requirements => _requirements;

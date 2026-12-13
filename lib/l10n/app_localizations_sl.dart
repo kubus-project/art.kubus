@@ -1236,6 +1236,12 @@ class AppLocalizationsSl extends AppLocalizations {
   String get authStoreMethods => 'Prijavi se z e-pošto ali Googlom';
 
   @override
+  String get authStoreRegistration => 'Ustvari račun z e-pošto ali Googlom';
+
+  @override
+  String get authRegistrationFree => 'Ustvarjanje računa je brezplačno';
+
+  @override
   String get authStoreDiscovery =>
       'Odkrivaj umetnost, ustvarjalce in ustanove v svoji bližini.';
 

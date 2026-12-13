@@ -93,7 +93,7 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
                 ? l10n.authOrUseEmail
                 : web3
                     ? l10n.authRegisterSubtitle
-                    : l10n.authStoreMethods,
+                    : l10n.authStoreRegistration,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: colorScheme.onSurface,
                   fontWeight: FontWeight.w800,

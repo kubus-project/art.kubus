@@ -41,13 +41,16 @@ class BrowserEntryRoute {
     Object? historyState,
     String? fallbackShellRoute,
   }) {
-    if (!AppConfig.allowsDestination(uri)) {
+    final destination = AppDestination.resolve(uri);
+    if (!AppConfig.allowsDestination(destination)) {
       return BrowserEntryRoute(
           visibleUri: Uri(path: '/'), shellRoute: ShellRoutes.main);
     }
     final normalized = uri.path.isEmpty ? uri.replace(path: '/') : uri;
-    final target = const ShareDeepLinkParser().parse(normalized);
-    final intent = const ShareDeepLinkCodec().parseIntent(normalized);
+    final target = destination.entity;
+    final intent = destination.uri.path == '/map'
+        ? const ShareDeepLinkCodec().parseIntent(destination.uri)
+        : null;
     final entryState = unwrapEngineHistoryState(historyState);
     final serializedShell = _stateString(entryState, 'shellRoute');
     final shellRoute = _shellRouteFor(
