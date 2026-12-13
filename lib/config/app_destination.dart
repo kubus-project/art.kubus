@@ -134,7 +134,11 @@ enum AppDestination {
           pathSegments: ['', ...segments],
           query: input.hasQuery ? input.query : null);
     }
-    final parts = uri.pathSegments;
+    // A trailing slash adds an empty last segment: the address is the same.
+    final parts = uri.pathSegments.toList();
+    while (parts.isNotEmpty && parts.last.isEmpty) {
+      parts.removeLast();
+    }
     final head = parts.firstOrNull?.toLowerCase();
     final second = parts.length > 1 ? _first([parts[1]]) : null;
     final query = uri.queryParameters;
@@ -244,8 +248,7 @@ enum AppDestination {
     if (target != null) return _public(target, uri);
     // A localized list URL lacks the third segment required for a share
     // target. Never interpret its translated section name as an entity ID.
-    final listHead = (head == 'en' || head == 'sl') &&
-            (parts.length == 2 || (parts.length == 3 && parts.last.isEmpty))
+    final listHead = (head == 'en' || head == 'sl') && parts.length == 2
         ? second?.toLowerCase()
         : head;
     final kind = switch (listHead) {

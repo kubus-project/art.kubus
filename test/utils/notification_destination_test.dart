@@ -198,6 +198,8 @@ void main() {
             [
               '/settings/availability-node/advanced',
               'app://settings/availability-node/advanced',
+              '/settings/availability-node/advanced/',
+              'app://settings/availability-node/advanced/',
             ]
           ),
           (
