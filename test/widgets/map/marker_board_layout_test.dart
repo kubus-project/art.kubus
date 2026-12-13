@@ -74,7 +74,8 @@ void main() {
           expect(place.top, closeTo(wide ? 147 : 1143, 1));
           expect(add.center.dy, closeTo(wide ? 876.5 : 1787.5, 1));
         }
-        expect(link.height, greaterThanOrEqualTo(55));
+        // Layout arithmetic in doubles: 54.99999999999994 is 55.
+        expect(link.height, greaterThanOrEqualTo(55 - 0.001));
         expect(heading.left, closeTo(wide ? 500 : 21, 1));
         expect(layer.left, closeTo(wide ? 961 : 21, 1));
         expect(tester.takeException(), isNull);

@@ -521,12 +521,17 @@ void main() {
       // Flutter can merge the hint with the editable node or expose it
       // through a field-sized ancestor. Never accept a screen-sized label.
       var field = node;
+      // The visible hint is "Search art and artists" where it fits and the
+      // short "Search" where it does not. The test font is far wider than
+      // Sofia Sans, so this field measures as too narrow here; the full hint
+      // at board width is pinned by the Chromium board comparisons. Whatever
+      // is shown, the accessible label below names what the field finds.
       expect(
           tester
               .widget<TextField>(find.byType(TextField).first)
               .decoration
               ?.hintText,
-          'Search art and artists');
+          anyOf('Search art and artists', 'Search'));
       const searchLabel = 'Search art, artists, places and events';
       while (!field.label.contains(searchLabel) && field.parent != null) {
         field = field.parent!;
