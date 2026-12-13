@@ -322,6 +322,51 @@ void main() {
     expect(provider.session, session + 1);
   });
 
+  test('an account change then a wallet change in a later turn reset twice',
+      () async {
+    AccountIdentity.setAccountKey('account-A');
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet('wallet-A');
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    // Binding a first wallet is itself a reset: let that turn end, so the
+    // flags start clear and the case tests only the change under it.
+    await Future<void>.delayed(Duration.zero);
+    final session = provider.session;
+
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    expect(provider.session, session + 1);
+    // The coalescing ends with the turn: a later, separate change counts.
+    await Future<void>.delayed(Duration.zero);
+    wallet.switchTo('wallet-B');
+
+    expect(provider.session, session + 2);
+  });
+
+  test('a wallet change then an account change in a later turn reset twice',
+      () async {
+    AccountIdentity.setAccountKey('account-A');
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet('wallet-A');
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    // Binding a first wallet is itself a reset: let that turn end, so the
+    // flags start clear and the case tests only the change under it.
+    await Future<void>.delayed(Duration.zero);
+    final session = provider.session;
+
+    wallet.switchTo('wallet-B');
+    expect(provider.session, session + 1);
+    await Future<void>.delayed(Duration.zero);
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+
+    expect(provider.session, session + 2);
+  });
+
   test('wallet changes for a guest do not reset public interaction state', () {
     final provider = CommunityInteractionsProvider();
     final wallet = _Wallet('wallet-A');

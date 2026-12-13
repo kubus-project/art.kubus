@@ -76,8 +76,11 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
   static const double _actionHeight = 48;
 
   /// The narrowest left column (title and composer) the two-column head keeps.
-  /// The title shrinks to the room, so a narrow column only makes it smaller.
-  static const double _minLeftColumn = 120;
+  /// The title shrinks to the room down to the base's smallest squares (6 px);
+  /// "Objave." (the widest title) needs 144 px for those. A narrower column
+  /// would set the plain fallback title, so the parts stack instead (Slovene
+  /// at 360 px and 1.8x text).
+  static const double _minLeftColumn = 150;
 
   TextStyle _sectionStyle(BuildContext context, {required bool active}) {
     final roles = KubusColorRoles.of(context);
