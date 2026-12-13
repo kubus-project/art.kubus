@@ -266,10 +266,12 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       if (id == null) return;
       if (_recentlyCreatedPostIds.remove(id)) return;
       if (_communityPosts.any((p) => p.id == id)) return;
+      final hub = context.read<CommunityHubProvider>();
+      final requestSession = hub.session;
       try {
         final post = await BackendApiService().getCommunityPostById(id);
+        if (!mounted || requestSession != hub.session) return;
         if (_isDuplicatePost(post)) return;
-        if (!mounted) return;
         try {
           context.read<CommunitySubjectProvider>().primeFromPosts([post]);
         } catch (_) {}
@@ -383,7 +385,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
           title: l10n.commonFeed,
           sections: sections,
           selectedIndex: _tabController.index,
-          onSelectSection: (index) => _tabController.animateTo(index),
+          onSelectSection: _selectSectionFromHeader,
           composerLabel: l10n.communityFeedComposerEntry,
           // "Share what you found" is a post on every section; the + keeps the
           // section's own options (create group, art drop, review).

@@ -67,6 +67,7 @@ import '../../support/account_session_fixture.dart';
 import '../../support/drawn_text.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/semantics_tree.dart';
+import '../../helpers/recording_socket.dart';
 
 void main() {
   setUp(() {
@@ -558,6 +559,114 @@ void main() {
       expect(backend.postRequests.any((q) => q.contains('surface=following')),
           isFalse);
 
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'manual Discover selection survives profile hydration after reset',
+        (tester) async {
+      final backend = _FakeBackend(const []);
+      final profile = ProfileProvider();
+      addTearDown(profile.dispose);
+      addTearDown(AccountSessionFixture.end);
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: backend,
+        profile: profile,
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      int selected() =>
+          tester.widget<TabBarView>(find.byType(TabBarView)).controller!.index;
+
+      final account = _owner(suffix: 'manual-discover');
+      AccountSessionFixture.start(accountId: account.userId ?? account.id);
+      expect(profile.isSignedIn, isFalse);
+      await tester.pump();
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+      expect(selected(), 0);
+
+      // The person deliberately visits Following and returns to Discover while
+      // the session profile is still being hydrated.
+      await tester.tap(find.text(l10n.communityFollowingTab));
+      await _settleTabs(tester);
+      await tester.tap(find.text(l10n.communityForYouTab));
+      await _settleTabs(tester);
+      expect(profile.isSignedIn, isFalse);
+      expect(selected(), 0);
+
+      profile.setCurrentUser(account);
+      expect(profile.isSignedIn, isTrue);
+      await tester.pump();
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+
+      expect(selected(), 0);
+      expect(backend.postRequests.any((q) => q.contains('surface=discover')),
+          isTrue);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('a socket post lookup completing after reset is discarded',
+        (tester) async {
+      final socketService = SocketService();
+      final socket = RecordingSocket();
+      socketService.debugAttachSocketForTesting(socket);
+      socketService.debugRegisterHandlersForTesting();
+      addTearDown(() => socketService.debugAttachSocketForTesting(null));
+
+      final profile = ProfileProvider();
+      addTearDown(profile.dispose);
+      final hub = CommunityHubProvider();
+      addTearDown(hub.dispose);
+      final backend = _FakeBackend(const [])
+        ..socketPostLookupHold = Completer<void>();
+      addTearDown(AccountSessionFixture.end);
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: backend,
+        hub: hub,
+        profile: profile,
+      );
+      await _letFeedLoad(tester);
+
+      final account = _owner(suffix: 'socket');
+      AccountSessionFixture.start(accountId: account.userId ?? account.id);
+      profile.setCurrentUser(account);
+      await tester.pump();
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+
+      socket.fire('community:new_post', <String, dynamic>{'id': 'socket-post'});
+      for (var i = 0; i < 10 && !backend.waitingSocketPostLookup; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(backend.waitingSocketPostLookup, isTrue);
+
+      final beforeSignOut = hub.session;
+      AccountSessionFixture.end();
+      AccountIdentity.notifyListenersChanged();
+      expect(hub.session, beforeSignOut + 1);
+      await tester.pump();
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+
+      backend.socketPostLookupHold!.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      await _settleTabs(tester);
+      expect(
+        tester
+            .widgetList<CommunityPostCard>(find.byType(CommunityPostCard))
+            .any((card) => card.post.id == 'socket-post'),
+        isFalse,
+      );
       expect(errors, isEmpty);
       await _closeFeed(tester);
     });
@@ -3921,6 +4030,9 @@ class _FakeBackend {
   /// While set, the posts route waits for it (the loading state).
   Completer<void>? hold;
 
+  Completer<void>? socketPostLookupHold;
+  bool waitingSocketPostLookup = false;
+
   /// While true, the posts route answers 500 (the failed-load state).
   bool failPosts = false;
 
@@ -4003,6 +4115,23 @@ class _FakeBackend {
           }),
           200,
           headers: {'content-type': 'application/json'});
+    }
+    if (request.url.path == '/api/community/posts/socket-post') {
+      waitingSocketPostLookup = true;
+      if (socketPostLookupHold != null) {
+        await socketPostLookupHold!.future;
+      }
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'data': {
+            ..._photoPost(id: 'socket-post'),
+            'content': 'Late socket payload',
+          },
+        }),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
     }
     if (request.url.path == '/api/community/posts') {
       postRequests.add(request.url.query);

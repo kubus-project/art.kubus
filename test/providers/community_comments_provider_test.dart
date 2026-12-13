@@ -183,6 +183,32 @@ void main() {
     expect(api.interactionReads, 1);
   });
 
+  test('an unbound reader refreshes for an account scope present at creation',
+      () async {
+    AccountIdentity.setAccountKey('account-A');
+    final api = _CommentsWithInteractionReadCount();
+    final provider = CommunityCommentsProvider(api: api);
+    addTearDown(provider.dispose);
+
+    await provider.loadComments('account-post');
+
+    expect(api.interactionReads, 1);
+  });
+
+  test('an unbound reader stops refreshing after its account scope clears',
+      () async {
+    AccountIdentity.setAccountKey('account-A');
+    final api = _CommentsWithInteractionReadCount();
+    final provider = CommunityCommentsProvider(api: api);
+    addTearDown(provider.dispose);
+    AccountIdentity.setAccountKey('');
+    AccountIdentity.notifyListenersChanged();
+
+    await provider.loadComments('guest-post');
+
+    expect(api.interactionReads, 0);
+  });
+
   for (final action in ['add', 'edit', 'delete']) {
     Future<void> write(CommunityCommentsProvider provider) => switch (action) {
           'add' => provider.addComment(postId: 'post', content: 'New'),

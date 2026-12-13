@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../community/community_interactions.dart' show Comment;
+import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import 'community_session.dart';
 import 'profile_provider.dart';
@@ -113,10 +114,11 @@ class CommunityCommentsProvider extends CommunitySession {
         onSnapshot: () => snapshot = true,
       );
       if (!current()) return false;
-      // The app wires the profile owner for the live answer. A standalone
-      // account-scoped reader can still refresh flags after its viewer epoch
-      // changes, without treating the account key as signed-in authority.
-      if (!snapshot && (_profileProvider?.isSignedIn ?? viewer > 0)) {
+      // The app uses ProfileProvider. A directly constructed standalone reader
+      // retains its account-scope behavior without treating an epoch as state.
+      final refreshScopedInteractions =
+          _profileProvider?.isSignedIn ?? AccountIdentity.accountKey.isNotEmpty;
+      if (!snapshot && refreshScopedInteractions) {
         await _refreshLikes(comments);
       }
       if (!current() || before != viewer) return false;
