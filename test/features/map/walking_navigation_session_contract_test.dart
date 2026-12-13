@@ -39,14 +39,34 @@ void main() {
           mobile.indexOf('_buildMarkerOverlay(themeProvider', mobileStack)),
     );
     expect(
-      // Desktop draws the route panel when `route` holds (a walking intent
-      // with a route to show); it still comes after the marker layer.
+      // Desktop draws the route panel after the marker layer.
       desktop.indexOf(
-        'if (route) _buildWalkingNavigationOverlay(',
+        '_buildWalkingNavigationOverlay(frame, show: route)',
         desktopStack,
       ),
       greaterThan(
           desktop.indexOf('return _buildMarkerOverlayLayer(', desktopStack)),
+    );
+  });
+
+  test('desktop keeps the walking binding mounted while its panel gives way',
+      () {
+    // The binding is the only caller that keeps the route line and the follow
+    // camera in step with the session. Search, filters and side panels hide
+    // the panel; they must not unmount the binding.
+    final desktop = File('lib/screens/desktop/desktop_map_screen.dart')
+        .readAsStringSync()
+        .replaceAll(RegExp(r'\s+'), ' ');
+    expect(
+      desktop,
+      contains('if (widget.walkingNavigationIntent != null) '
+          '_buildWalkingNavigationOverlay(frame, show: route),'),
+    );
+    expect(desktop, isNot(contains('if (route) _buildWalkingNavigation')));
+    expect(
+      desktop,
+      contains('if (!show || !navigation.isVisible) '
+          'return const SizedBox.shrink();'),
     );
   });
 
