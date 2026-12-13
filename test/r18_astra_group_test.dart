@@ -15,8 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'file:///G:/kubus-build-089/app-phone-feed-r2/test/support/product_surface_harness.dart';
-import 'file:///G:/kubus-build-089/app-phone-feed-r2/test/support/account_session_fixture.dart';
+import 'support/product_surface_harness.dart';
+import 'support/account_session_fixture.dart';
 
 const a = '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f';
 const b = '0b9e8d7c-6a5b-4c3d-9e2f-1a2b3c4d5e6f';

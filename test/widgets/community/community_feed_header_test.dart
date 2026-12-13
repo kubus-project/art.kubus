@@ -106,9 +106,17 @@ void main() {
             expect(tester.takeException(), isNull);
             // The squares shrink to the room there is; only when even the
             // smallest size cannot fit does the plain title take over, and
-            // that never happens at these widths and text sizes.
+            // that never happens at these widths and text sizes. The layout's
+            // ramp is null while the title is set in Sofia Sans, so a ramp
+            // here means the squares are really drawn.
             final titleWidget = find.byType(KubusSquareTitle);
             expect(titleWidget, findsOneWidget);
+            final drawn = tester.allRenderObjects
+                .whereType<RenderKubusSquareTitle>()
+                .toSet()
+                .single;
+            expect(drawn.ramp, isNotNull,
+                reason: 'the squares title is drawn, not the plain fallback');
             final title = tester.getRect(titleWidget);
             // It never runs under the sections or out of the screen.
             expect(title.right, lessThanOrEqualTo(width - 21 + 0.5));
@@ -159,7 +167,7 @@ void main() {
       expect(title, findsOneWidget);
     });
 
-    testWidgets('minFontSize shrinks smoothly and keeps the title inside',
+    testWidgets('the squares shrink smoothly to the room and stay inside it',
         (tester) async {
       await _loadSquares(tester);
       Future<double> widthFor(double maxWidth) async {

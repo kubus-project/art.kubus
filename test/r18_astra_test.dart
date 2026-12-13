@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/community/community_timeline.dart';
 import 'package:art_kubus/models/community_subject.dart';
-import 'file:///G:/kubus-build-089/app-phone-feed-r2/test/support/account_session_fixture.dart';
+import 'support/account_session_fixture.dart';
 import 'package:art_kubus/models/community_group.dart';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/community_comments_provider.dart';
