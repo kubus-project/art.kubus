@@ -34893,6 +34893,258 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'the family in numbers'**
   String get familySentinelLine;
+
+  /// Map search field on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Search art and artists'**
+  String get mapSearchFieldHint;
+
+  /// Map search accessibility label on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Search art, artists, places and events'**
+  String get mapSearchFieldLabel;
+
+  /// Phone and desktop credits on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Map credits'**
+  String get mapCredits;
+
+  /// Institution card on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'View place'**
+  String get mapViewPlace;
+
+  /// Card nearby link on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} nearby} other{{count} nearby}}'**
+  String mapCardNearbyCount(int count);
+
+  /// Search results on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'People'**
+  String get mapSearchPeople;
+
+  /// Desktop results heading on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Artworks'**
+  String get mapSearchArtworks;
+
+  /// Desktop result count and typing hint on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} result} other{{count} results}} · type at least 2 characters'**
+  String mapSearchResultSummary(int count);
+
+  /// Search retry on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn’t load search results.'**
+  String get mapSearchLoadFailed;
+
+  /// Filter retry on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn’t load places for these filters.'**
+  String get mapFilterLoadFailed;
+
+  /// Filter header on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} on the map'**
+  String mapFilterOnMapCount(int count);
+
+  /// Filter action with result count on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Show {count} place} other{Show {count} places}}'**
+  String mapFilterShowPlaces(int count);
+
+  /// Filter scope heading on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Where'**
+  String get mapFilterWhere;
+
+  /// Filter scope option on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Map area'**
+  String get mapFilterAreaChoice;
+
+  /// Discovery heading on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Found by you'**
+  String get mapFilterFoundByYou;
+
+  /// Discovery choice on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get mapFilterNotYet;
+
+  /// Discovery choice on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Found'**
+  String get mapFilterFound;
+
+  /// Layer heading on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'What to show'**
+  String get mapFilterWhatToShow;
+
+  /// Additional filters on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Also'**
+  String get mapFilterAlso;
+
+  /// AR filter on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready for AR'**
+  String get mapFilterReadyForAr;
+
+  /// Saved filter on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved by me'**
+  String get mapFilterSavedByMe;
+
+  /// Active constraints on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} kind hidden} other{{count} kinds hidden}}'**
+  String mapFilterHiddenKinds(int count);
+
+  /// Institution layer on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Institution'**
+  String get mapFilterInstitution;
+
+  /// Drop layer on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop'**
+  String get mapFilterDrop;
+
+  /// AR layer on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'AR experience'**
+  String get mapFilterArExperience;
+
+  /// Nearby sheet title on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Near'**
+  String get mapNearTitle;
+
+  /// Nearby scope button on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Map area'**
+  String get mapNearArea;
+
+  /// Nearby viewport summary on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} on the map'**
+  String mapNearAreaCount(int count);
+
+  /// Nearby radius summary on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} within {distance}'**
+  String mapNearRadiusCount(int count, String distance);
+
+  /// Nearby summary with discovery progress on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{summary} · {percent}% found'**
+  String mapNearProgress(String summary, int percent);
+
+  /// Map view control on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'2D'**
+  String get mapViewModeFlat;
+
+  /// Map view control on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'3D'**
+  String get mapViewModeTilted;
+
+  /// Route header on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'From where you are to'**
+  String get mapRouteFrom;
+
+  /// Walking mode on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Walk'**
+  String get mapRouteWalk;
+
+  /// Bicycle mode on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Bike'**
+  String get mapRouteBike;
+
+  /// Car mode on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Car'**
+  String get mapRouteCar;
+
+  /// Start walking on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get mapRouteStart;
+
+  /// Walking estimate on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{distance} · arrive {time}'**
+  String mapRouteArrival(String distance, String time);
+
+  /// Desktop directions on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'On the way'**
+  String get mapRouteOnTheWay;
+
+  /// External mode disclosure on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Bike and car · Google Maps'**
+  String get mapRouteExternalModes;
+
+  /// Bike and car selection on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'This route opens in Google Maps.'**
+  String get mapRouteExternalNotice;
+
+  /// Bike and car action on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in Google Maps'**
+  String get mapRouteOpenGoogleMaps;
 }
 
 class _AppLocalizationsDelegate

@@ -22,6 +22,36 @@ void main() {
     expect(MapDesktopFrame(920, 135).fitsSelection(920), isFalse);
     expect(MapDesktopFrame(920, 135).left, 135);
   });
+  testWidgets(
+      'desktop 120 keeps the result summary on one line in both locales',
+      (tester) async {
+    for (final locale in ['sl', 'en']) {
+      await tester.pumpWidget(MaterialApp(
+          locale: Locale(locale),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+              body: SizedBox(
+                  width: 324,
+                  child: MapSearchSheet(
+                      results: List.generate(
+                          5,
+                          (i) => KubusSearchResult(
+                              label: 'Synthetic $i',
+                              kind: KubusSearchResultKind.artwork)),
+                      select: (_) {},
+                      onDismiss: () {},
+                      loading: false,
+                      desktop: true)))));
+      await tester.pumpAndSettle();
+      final l =
+          AppLocalizations.of(tester.element(find.byType(MapSearchSheet)))!;
+      final summary = find.text(l.mapSearchResultSummary(5));
+      expect(summary, findsOneWidget);
+      expect(tester.getSize(summary).height, lessThan(24), reason: locale);
+    }
+  });
+
   for (final width in [320.0, 390.0]) {
     for (final scale in [1.0, 2.0]) {
       for (final sl in [true, false]) {
@@ -108,7 +138,7 @@ void main() {
                   onChanged: (_) {},
                   onShow: () => shown = true,
                   resultCount: 14)));
-          await tap(find.text(sl ? 'Prikaži na zemljevidu' : 'Show 14 places'));
+          await tap(find.text(sl ? 'Prikaži 14 krajev' : 'Show 14 places'));
           expect(shown, isTrue);
           var toggled = false;
           await mount(SingleChildScrollView(

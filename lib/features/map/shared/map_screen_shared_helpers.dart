@@ -897,6 +897,7 @@ class KubusMarkerOverlayHelpers {
   }
 
   static String? resolveDistanceText({
+    required AppLocalizations l10n,
     required LatLng? userLocation,
     required ArtMarker marker,
     required Distance distance,
@@ -905,9 +906,9 @@ class KubusMarkerOverlayHelpers {
     final meters = distance.as(LengthUnit.Meter, userLocation, marker.position);
     if (!meters.isFinite || meters < 0) return null;
     if (meters < 1000) {
-      return '${meters.round()} m';
+      return l10n.commonDistanceM(meters.round());
     }
-    return '${(meters / 1000).toStringAsFixed(1)} km';
+    return l10n.commonDistanceKm((meters / 1000).toStringAsFixed(1));
   }
 
   /// Whether the quick card may advertise this marker as an exhibition
@@ -1086,7 +1087,6 @@ class KubusMarkerOverlayHelpers {
         model.trim().isNotEmpty;
     final institution = marker.type == ArtMarkerType.institution ||
         actions.any((a) => a.id == 'marker_institution_save');
-    final sl = l10n.localeName.startsWith('sl');
     return KubusMarkerOverlayCard(
       onNearby: onNearby, nearbyCount: nearbyCount,
       marker: marker,
@@ -1122,7 +1122,7 @@ class KubusMarkerOverlayHelpers {
       primaryActionLabel: ar
           ? l10n.commonViewInAr
           : institution
-              ? (sl ? "Ogled lokacije" : "View place")
+              ? l10n.mapViewPlace
               : presentation.primaryTarget ==
                       MapMarkerOverlayPrimaryTarget.exhibition
                   ? l10n.mapMarkerMoreInfo

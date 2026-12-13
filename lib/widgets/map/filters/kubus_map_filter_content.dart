@@ -6,7 +6,6 @@ import '../../../models/art_marker.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../common/kubus_pressable.dart';
 import '../../common/kubus_square_title.dart';
-import '../map_family_chrome.dart';
 import '../map_request_failure.dart';
 import 'kubus_map_marker_layer_chips.dart';
 
@@ -51,18 +50,15 @@ class KubusMapFilterContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final sl = mapSl(context);
     final c = KubusFamilyColors.of(context);
     final t = KubusFamilyType.of(context);
     final count = onRetry == null && !loading ? resultCount : null;
     final label = count == null
         ? l10n.mapFilterActiveCountLabel(state.activeFilterCount)
-        : sl
-            ? 'Na zemljevidu: $count'
-            : '$count on the map';
-    final show = count == null || sl
-        ? (sl ? 'Prikaži na zemljevidu' : 'Show on map')
-        : 'Show $count ${count == 1 ? 'place' : 'places'}';
+        : l10n.mapFilterOnMapCount(count);
+    final show = count == null
+        ? l10n.artDetailShowOnMap
+        : l10n.mapFilterShowPlaces(count);
     Widget choice(String text, bool active, VoidCallback? press) =>
         KubusPressable(
             label: text,
@@ -106,7 +102,7 @@ class KubusMapFilterContent extends StatelessWidget {
             final compact = box.maxWidth < 320 ||
                 MediaQuery.textScalerOf(context).scale(17) > 19;
             final title = KubusSquareTitle(
-                title: sl ? 'Filtri' : 'Filters', square: 8, contentGap: 0);
+                title: l10n.mapFiltersTitle, square: 8, contentGap: 0);
             return compact
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -121,22 +117,22 @@ class KubusMapFilterContent extends StatelessWidget {
           }),
           if (onRetry != null)
             MapRequestFailure(retry: onRetry!, filters: true),
-          Text(sl ? 'Kje' : 'Where', style: t.smallStrong),
+          Text(l10n.mapFilterWhere, style: t.smallStrong),
           const SizedBox(height: 8),
           Wrap(spacing: 8, children: [
-            choice(sl ? 'Na zemljevidu' : 'Map area', !near,
+            choice(l10n.mapFilterAreaChoice, !near,
                 () => _emit(state.withScope(KubusMapScope.currentViewport))),
-            choice(sl ? 'V bližini' : 'Near me', near,
+            choice(l10n.mapFilterScopeNearMe, near,
                 () => _emit(state.withScope(KubusMapScope.nearMe)))
           ]),
           const SizedBox(height: 21),
-          Text(sl ? 'Tvoja odkritja' : 'Found by you', style: t.smallStrong),
+          Text(l10n.mapFilterFoundByYou, style: t.smallStrong),
           const SizedBox(height: 8),
           Wrap(spacing: 8, children: [
             for (final entry in {
-              KubusMapDiscoveryStatus.all: sl ? 'Vse' : 'All',
-              KubusMapDiscoveryStatus.undiscovered: sl ? 'Še ne' : 'Not yet',
-              KubusMapDiscoveryStatus.discovered: sl ? 'Odkrito' : 'Found'
+              KubusMapDiscoveryStatus.all: l10n.mapFilterAll,
+              KubusMapDiscoveryStatus.undiscovered: l10n.mapFilterNotYet,
+              KubusMapDiscoveryStatus.discovered: l10n.mapFilterFound
             }.entries)
               choice(entry.value, state.discoveryStatus == entry.key,
                   () => _emit(state.withDiscoveryStatus(entry.key)))
@@ -146,7 +142,7 @@ class KubusMapFilterContent extends StatelessWidget {
               label: l10n.mapFilterVisibleLayerCountLabel(
                   state.visibleContentLayers.length,
                   ArtMarkerType.values.length),
-              child: heading(sl ? 'Kaj naj prikažem' : 'What to show')),
+              child: heading(l10n.mapFilterWhatToShow)),
           KubusMapMarkerLayerChips(
               l10n: l10n,
               visibility: {
@@ -155,23 +151,23 @@ class KubusMapFilterContent extends StatelessWidget {
               },
               onToggle: (type, visible) => _emit(
                   state.withContentLayerVisibility(type, visible: visible))),
-          heading(sl ? 'Dodatno' : 'Also'),
+          heading(l10n.mapFilterAlso),
           MapFilterCheck(
               key: const ValueKey('map_filter_ar'),
-              label: sl ? 'Na voljo v AR' : 'Ready for AR',
+              label: l10n.mapFilterReadyForAr,
               active: state.arOnly,
               tap: () => _emit(state.withArOnly(!state.arOnly))),
           MapFilterCheck(
               key: const ValueKey('map_filter_favorites'),
-              label: sl ? 'Shranjeno' : 'Saved by me',
+              label: l10n.mapFilterSavedByMe,
               active: state.favoritesOnly,
               tap: () => _emit(state.withFavoritesOnly(!state.favoritesOnly))),
-          heading(sl ? 'Razdalja' : 'Distance'),
+          heading(l10n.desktopMapSortDistance),
           Wrap(spacing: 8, children: [
             for (final km in <num>{1, 5, 10, state.nearMeRadiusKm})
               if (km >= minNearMeRadiusKm && km <= maxNearMeRadiusKm)
                 choice(
-                    '${km == km.round() ? km.round() : km} km',
+                    l10n.commonDistanceKm(km == km.round() ? km.round() : km),
                     state.nearMeRadiusKm == km,
                     nearMeRadiusEnabled
                         ? () => _emit(state

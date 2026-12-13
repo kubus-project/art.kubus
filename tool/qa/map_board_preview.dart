@@ -266,8 +266,9 @@ Widget previewDesktop(BuildContext context) {
 
 Widget routeHeader(BuildContext context, {bool desktop = false}) =>
     MapRouteHeader(
-        destination:
-            mapSl(context) ? 'Razstava, Cukrarna' : 'Group show, Cukrarna',
+        destination: AppLocalizations.of(context)!.localeName.startsWith('sl')
+            ? 'Razstava, Cukrarna'
+            : 'Group show, Cukrarna',
         close: noop,
         desktop: desktop);
 Widget sampleRoute(BuildContext context, {bool desktop = false}) =>
@@ -275,15 +276,17 @@ Widget sampleRoute(BuildContext context, {bool desktop = false}) =>
         duration: '8 min',
         distance: '600 m',
         arrival: '18:52',
-        walkAction: mapSl(context) ? 'Začni' : 'Start',
+        walkAction: AppLocalizations.of(context)!.mapRouteStart,
         onWalk: noop,
         onExternal: (_) {},
         desktop: desktop,
         details: desktop
             ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(mapSl(context) ? 'Na poti' : 'On the way',
+                Text(AppLocalizations.of(context)!.mapRouteOnTheWay,
                     style: KubusFamilyType.of(context).smallStrong),
-                for (final (i, step) in (mapSl(context)
+                for (final (i, step) in (AppLocalizations.of(context)!
+                            .localeName
+                            .startsWith('sl')
                         ? [
                             'Po Trubarjevi cesti proti vzhodu',
                             'Čez Mesarski most',
@@ -311,7 +314,7 @@ Widget sampleRoute(BuildContext context, {bool desktop = false}) =>
             : null,
         header: desktop ? routeHeader(context, desktop: true) : null);
 Widget sampleSearch(BuildContext context, {bool desktop = false}) {
-  final sl = mapSl(context);
+  final sl = AppLocalizations.of(context)!.localeName.startsWith('sl');
   const point = LatLng(46.0108, 14);
   return MapSearchSheet(
       select: (_) {},
@@ -371,7 +374,7 @@ Widget sampleSearch(BuildContext context, {bool desktop = false}) {
 }
 
 Widget sampleNear(BuildContext context, {bool desktop = false}) {
-  final sl = mapSl(context);
+  final sl = AppLocalizations.of(context)!.localeName.startsWith('sl');
   final c = KubusFamilyColors.of(context);
   return KubusOffsetBlock(
       child: SingleChildScrollView(
@@ -458,7 +461,7 @@ Widget sampleNear(BuildContext context, {bool desktop = false}) {
 }
 
 Widget sampleCard(BuildContext context, {bool desktop = false}) {
-  final sl = mapSl(context);
+  final sl = AppLocalizations.of(context)!.localeName.startsWith('sl');
   final art = board == 2 || board == 75, place = board == 3;
   final title = art
       ? 'Cyanometer'
@@ -539,7 +542,7 @@ Widget sampleCard(BuildContext context, {bool desktop = false}) {
       primaryActionLabel: art
           ? AppLocalizations.of(context)!.commonViewInAr
           : place
-              ? (sl ? 'Ogled lokacije' : 'View place')
+              ? AppLocalizations.of(context)!.mapViewPlace
               : AppLocalizations.of(context)!.commonViewDetails,
       stackCount: art ? 3 : 1,
       onNextStacked: noop,

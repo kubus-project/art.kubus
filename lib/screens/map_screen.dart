@@ -5429,6 +5429,7 @@ class _MapScreenState extends State<MapScreen>
           cardWidth: cardWidth,
           textScale: mediaQuery.textScaler.scale(100) / 100,
           distanceText: KubusMarkerOverlayHelpers.resolveDistanceText(
+            l10n: AppLocalizations.of(context)!,
             userLocation: _currentPosition,
             marker: selectedMarker,
             distance: _distanceCalculator,
@@ -5593,6 +5594,7 @@ class _MapScreenState extends State<MapScreen>
       );
 
       final pageDistanceText = KubusMarkerOverlayHelpers.resolveDistanceText(
+        l10n: AppLocalizations.of(context)!,
         userLocation: _currentPosition,
         marker: pageMarker,
         distance: _distanceCalculator,
@@ -5767,9 +5769,7 @@ class _MapScreenState extends State<MapScreen>
 
   void _showMarkerOpenError() {
     if (!mounted) return;
-    final l10n = AppLocalizations.of(context);
-    final message = l10n?.commonActionFailedToast ??
-        'Could not open marker details. Please try again.';
+    final message = AppLocalizations.of(context)!.commonActionFailedToast;
     ScaffoldMessenger.of(context).showKubusSnackBar(
       SnackBar(content: Text(message)),
       tone: KubusSnackBarTone.error,
@@ -6146,6 +6146,7 @@ class _MapScreenState extends State<MapScreen>
     if (!_isCurrentMarkerOpenRequest(marker, requestId)) return;
     final navigator = Navigator.of(context);
     final distanceText = KubusMarkerOverlayHelpers.resolveDistanceText(
+      l10n: AppLocalizations.of(context)!,
       userLocation: _currentPosition,
       marker: marker,
       distance: _distanceCalculator,

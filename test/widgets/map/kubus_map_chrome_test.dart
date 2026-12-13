@@ -232,7 +232,7 @@ void main() {
       }
 
       const labels = [
-        'Reset bearing',
+        'Point north',
         'Center on me',
         'Zoom in',
         'Zoom out',
@@ -314,7 +314,7 @@ void main() {
       expect(find.text('3D'), findsOneWidget);
       expect(tester.widgetList<MapSquare>(buttons).map((b) => b.label), [
         'Switch to 2D',
-        'Reset bearing',
+        'Point north',
         'Center on me',
         'Create marker here',
         'Zoom in',
@@ -521,11 +521,17 @@ void main() {
       // Flutter can merge the hint with the editable node or expose it
       // through a field-sized ancestor. Never accept a screen-sized label.
       var field = node;
-      while (!field.label.contains('Search art and artists') &&
-          field.parent != null) {
+      expect(
+          tester
+              .widget<TextField>(find.byType(TextField).first)
+              .decoration
+              ?.hintText,
+          'Search art and artists');
+      const searchLabel = 'Search art, artists, places and events';
+      while (!field.label.contains(searchLabel) && field.parent != null) {
         field = field.parent!;
       }
-      expect(field.label, contains('Search art and artists'));
+      expect(field.label, contains(searchLabel));
       expect(field.label, isNot(contains('Discover')));
       expect(field.rect.height, lessThanOrEqualTo(bar.height + 1));
       expect(field.rect.width, lessThanOrEqualTo(bar.width + 1));

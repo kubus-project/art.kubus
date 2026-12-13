@@ -283,9 +283,7 @@ class _OverlayPager extends StatelessWidget {
         tabCount: count,
       );
       final position = Text(
-        Localizations.localeOf(context).languageCode == 'sl'
-            ? '${index + 1} od $count'
-            : '${index + 1} of $count',
+        AppLocalizations.of(context)!.commonStepOfTotal(index + 1, count),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: KubusFamilyType.of(context).smallStrong,
@@ -365,7 +363,8 @@ class _OverlayPager extends StatelessWidget {
             child: onSelectIndex == null
                 ? dot
                 : Semantics(
-                    label: '${dotIndex + 1}/$count',
+                    label: AppLocalizations.of(context)!
+                        .commonStepOfTotal(dotIndex + 1, count),
                     button: true,
                     selected: isActive,
                     child: MouseRegion(

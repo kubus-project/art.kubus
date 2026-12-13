@@ -10,7 +10,6 @@ import '../common/kubus_offset_block.dart';
 import '../common/kubus_square_title.dart';
 import '../map_overlay_blocker.dart';
 import '../search/kubus_search_result.dart';
-import 'map_family_chrome.dart';
 import 'map_request_failure.dart';
 
 class MapResultRow extends StatelessWidget {
@@ -105,19 +104,14 @@ class MapSearchSheet extends StatelessWidget {
   final bool loading, desktop;
   @override
   Widget build(BuildContext context) {
-    final sl = mapSl(context);
     final type = KubusFamilyType.of(context);
     final l = AppLocalizations.of(context)!;
     final c = KubusFamilyColors.of(context);
     final headings = [
-      sl ? 'Kraji' : 'Places',
-      sl
-          ? 'Dela'
-          : desktop
-              ? 'Artworks'
-              : 'Works',
-      sl ? 'Ljudje' : 'People',
-      sl ? 'Dogodki' : 'Events'
+      l.communitySearchTypePlaces,
+      desktop ? l.mapSearchArtworks : l.exhibitionCreatorWorksStep,
+      l.mapSearchPeople,
+      l.mapMarkerTypeEvents
     ];
     int group(KubusSearchResult r) => switch (r.kind) {
           KubusSearchResultKind.profile => 2,
@@ -152,8 +146,8 @@ class MapSearchSheet extends StatelessWidget {
           distance: distance == null
               ? null
               : distance >= 1000
-                  ? '${(distance / 1000).toStringAsFixed(1)} km'
-                  : '${distance.round()} m',
+                  ? l.commonDistanceKm((distance / 1000).toStringAsFixed(1))
+                  : l.commonDistanceM(distance.round()),
           onTap: () => select(r));
     }
 
@@ -170,7 +164,7 @@ class MapSearchSheet extends StatelessWidget {
                         children: [
                           if (results.isEmpty || onRetry != null)
                             KubusSquareTitle(
-                                title: sl ? 'Iskanje' : 'Search', square: 8),
+                                title: l.mapTutorialStepSearchTitle, square: 8),
                           if (onRetry != null)
                             MapRequestFailure(retry: onRetry!),
                           if (results.isEmpty && onRetry == null) ...[
@@ -192,9 +186,7 @@ class MapSearchSheet extends StatelessWidget {
                               Padding(
                                   padding: const EdgeInsets.only(bottom: 21),
                                   child: Text(
-                                      sl
-                                          ? '${results.length} · ${l.mapSearchMinCharsHint}'
-                                          : '${results.length} ${results.length == 1 ? 'result' : 'results'} · type at least 2 characters',
+                                      l.mapSearchResultSummary(results.length),
                                       style: type.smallStrong
                                           .copyWith(color: c.secondary))),
                             for (final (i, heading) in headings.indexed)

@@ -3981,7 +3981,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         code: eventId,
         iconUrl: artwork.poapImageUrl ?? poapMeta['imageUrl']?.toString(),
         rewardLabel: rewardAmount != null && rewardAmount > 0
-            ? '+$rewardAmount KUB8'
+            ? l10n.recentActivityKub8AmountDescription(rewardAmount)
             : null,
         stateLabel: l10n.exhibitionDetailPoapNotClaimedStatus,
         eligibilityLabel: l10n.exhibitionDetailPoapEligibilityVisitRequired,
@@ -4215,7 +4215,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                   iconUrl: poap.poap.iconUrl,
                   rarityLabel: poap.poap.rarity,
                   rewardLabel: poap.poap.rewardKub8 > 0
-                      ? '+${poap.poap.rewardKub8} KUB8'
+                      ? l10n.recentActivityKub8AmountDescription(
+                          poap.poap.rewardKub8)
                       : null,
                   stateLabel: poap.claimed
                       ? l10n.exhibitionDetailPoapClaimedStatus
@@ -4967,9 +4968,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     if (meters < 1) return l10n.mapDistanceHere;
     final suffix = includeAway ? l10n.mapDistanceAwaySuffix : '';
     if (meters >= 1000) {
-      return '${(meters / 1000).toStringAsFixed(1)} km$suffix';
+      return '${l10n.commonDistanceKm((meters / 1000).toStringAsFixed(1))}$suffix';
     }
-    return '${meters.round()} m$suffix';
+    return '${l10n.commonDistanceM(meters.round())}$suffix';
   }
 
   String? _formatDistanceToArtwork(Artwork artwork) {
@@ -5924,6 +5925,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     );
 
     final distanceText = KubusMarkerOverlayHelpers.resolveDistanceText(
+      l10n: AppLocalizations.of(context)!,
       userLocation: _userLocation,
       marker: marker,
       distance: _distance,
@@ -6097,6 +6099,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               cardWidth: cardWidth,
               textScale: mediaQuery.textScaler.scale(100) / 100,
               distanceText: KubusMarkerOverlayHelpers.resolveDistanceText(
+                l10n: AppLocalizations.of(context)!,
                 userLocation: _userLocation,
                 marker: selectedMarker,
                 distance: _distance,
@@ -6299,9 +6302,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
   void _showMarkerOpenError() {
     if (!mounted) return;
-    final l10n = AppLocalizations.of(context);
-    final message = l10n?.commonActionFailedToast ??
-        'Could not open marker details. Please try again.';
+    final message = AppLocalizations.of(context)!.commonActionFailedToast;
     ScaffoldMessenger.of(context).showKubusSnackBar(
       SnackBar(content: Text(message)),
       tone: KubusSnackBarTone.error,
@@ -6719,6 +6720,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       event: selected.event,
       exhibition: selected.exhibition,
       distanceLabel: KubusMarkerOverlayHelpers.resolveDistanceText(
+        l10n: AppLocalizations.of(context)!,
         userLocation: _userLocation,
         marker: marker,
         distance: _distance,

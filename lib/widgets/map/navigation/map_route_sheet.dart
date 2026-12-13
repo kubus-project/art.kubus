@@ -31,10 +31,7 @@ class MapRouteHeader extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                Text(
-                    mapSl(context)
-                        ? 'Od tvoje lokacije do'
-                        : 'From where you are to',
+                Text(AppLocalizations.of(context)!.mapRouteFrom,
                     style: t.small),
                 Text(destination, style: t.rowTitle)
               ])),
@@ -84,21 +81,15 @@ class _MapRouteSheetState extends State<MapRouteSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final sl = mapSl(context);
+    final l = AppLocalizations.of(context)!;
     final t = KubusFamilyType.of(context);
     final c = KubusFamilyColors.of(context);
-    final modes = sl ? ['Peš', 'Kolo', 'Avto'] : ['Walk', 'Bike', 'Car'];
+    final modes = [l.mapRouteWalk, l.mapRouteBike, l.mapRouteCar];
     final active = widget.onExternal == null ? 0 : index;
     final walk = active == 0;
     final action = walk
-        ? (following
-            ? widget.walkAction
-            : sl
-                ? 'Začni'
-                : 'Start')
-        : sl
-            ? 'Odpri v Google Zemljevidih'
-            : 'Open in Google Maps';
+        ? (following ? widget.walkAction : l.mapRouteStart)
+        : l.mapRouteOpenGoogleMaps;
     final desktop = widget.desktop;
     return MapOverlayBlocker(
         child: KubusOffsetBlock(
@@ -116,14 +107,11 @@ class _MapRouteSheetState extends State<MapRouteSheet> {
                               Text(widget.duration,
                                   style: desktop ? t.numeralLarge : t.numeral),
                               Text(
-                                  '${widget.distance} · ${sl ? 'prihod' : 'arrive'} ${widget.arrival}',
+                                  l.mapRouteArrival(
+                                      widget.distance, widget.arrival),
                                   style: t.small)
                             ] else
-                              Text(
-                                  sl
-                                      ? 'Pot se odpre v Google Zemljevidih.'
-                                      : 'This route opens in Google Maps.',
-                                  style: t.body),
+                              Text(l.mapRouteExternalNotice, style: t.body),
                             SizedBox(height: desktop ? 17 : 9),
                             Wrap(spacing: 8, children: [
                               for (var i = 0;
@@ -132,7 +120,7 @@ class _MapRouteSheetState extends State<MapRouteSheet> {
                                 KubusPressable(
                                     label: i == 0
                                         ? modes[i]
-                                        : '${modes[i]} · ${sl ? "Google Zemljevidi" : "Google Maps"}',
+                                        : '${modes[i]} · ${l.artDetailNavigationGoogleMaps}',
                                     selected: active == i,
                                     onPressed: () => setState(() => index = i),
                                     child: Container(
@@ -166,10 +154,7 @@ class _MapRouteSheetState extends State<MapRouteSheet> {
                                 child: widget.onExternal != null && walk
                                     ? Align(
                                         alignment: Alignment.centerLeft,
-                                        child: Text(
-                                            sl
-                                                ? 'Kolo in avto · Google Zemljevidi'
-                                                : 'Bike and car · Google Maps',
+                                        child: Text(l.mapRouteExternalModes,
                                             style: t.small
                                                 .copyWith(color: c.secondary)))
                                     : null),
