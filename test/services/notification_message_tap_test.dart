@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/services/notification_handler.dart';
 import 'package:art_kubus/services/push_notification_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,12 +12,8 @@ void main() {
     'direct-message tap preserves its conversation ID for the app route',
     () {
       final handler = NotificationHandler();
-      String? route;
-      Map<String, dynamic>? arguments;
-      handler.onNavigate = (value, params) {
-        route = value;
-        arguments = params;
-      };
+      ResolvedDestination? destination;
+      handler.onNavigate = (value) => destination = value;
 
       handler.handleNotificationPayloadForTesting(
         jsonEncode(<String, Object?>{
@@ -26,11 +23,9 @@ void main() {
         }),
       );
 
-      expect(route, '/messages');
-      expect(arguments, <String, dynamic>{
-        'conversationId': 'conversation-42',
-        'eventId': 'message-17',
-      });
+      expect(destination?.kind, AppDestination.messages);
+      expect(destination?.id, 'conversation-42');
+      expect(destination?.messageEventId, 'message-17');
       handler.onNavigate = null;
     },
   );
@@ -56,8 +51,8 @@ void main() {
 
   test('rejects oversized conversation route IDs', () {
     final handler = NotificationHandler();
-    final routes = <String>[];
-    handler.onNavigate = (route, _) => routes.add(route);
+    final routes = <ResolvedDestination>[];
+    handler.onNavigate = routes.add;
 
     handler.handleNotificationPayloadForTesting(
       jsonEncode(<String, Object?>{

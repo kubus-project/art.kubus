@@ -220,7 +220,17 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 l10n.settingsGroupInfrastructure),
                             _buildPlatformCapabilitiesSection(l10n),
                             const SizedBox(height: 24),
-                            _buildWalletSection(l10n),
+                            if (AppConfig.allowsDestination('wallet'))
+                              _buildWalletSection(l10n)
+                            else if (AppConfig.isFeatureEnabled(
+                                'availabilityNodes'))
+                              _buildSettingsTile(
+                                _availabilityNodeNavTitle(context),
+                                _availabilityNodeNavSubtitle(context),
+                                Icons.dns_outlined,
+                                onTap: () => Navigator.of(context)
+                                    .pushNamed('/settings/availability-node'),
+                              ),
                             const SizedBox(height: 40),
                           ],
                           _buildAboutSection(l10n),

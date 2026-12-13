@@ -80,6 +80,7 @@ import '../../utils/app_color_utils.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/media_url_resolver.dart';
+import '../../widgets/navigation/kubus_island.dart';
 import 'desktop_shell.dart';
 import 'art/desktop_artwork_detail_screen.dart';
 import '../events/event_detail_screen.dart';
@@ -223,7 +224,7 @@ class _MapTutorialTargetRectResult {
   final Rect? rect;
 }
 
-class DesktopMapScreen extends StatefulWidget {
+class DesktopMapScreen extends StatefulWidget implements KubusIslandAware {
   final LatLng? initialCenter;
   final double? initialZoom;
   final bool autoFollow;
@@ -2531,6 +2532,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     );
   }
 
+  /// The map runs under the upright island; everything standing on its left
+  /// edge starts after it.
+  double get _islandInset =>
+      KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
+
   Widget _buildWalkingNavigationOverlay() {
     return KubusWalkingNavigationBinding(
       coordinator: _walkingCoordinator,
@@ -2538,7 +2544,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         if (!navigation.isVisible) return const SizedBox.shrink();
         return Positioned(
           top: KubusMapMetrics.desktopContextPanelTopInset,
-          left: 0,
+          left: _islandInset,
           right: 0,
           child: Align(
             alignment: Alignment.topCenter,
@@ -2580,8 +2586,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     await _kubusMapController.fitBounds(
       bounds.southWest,
       bounds.northEast,
-      padding: const EdgeInsets.only(
-        left: _walkingRouteOverviewSidePadding,
+      padding: EdgeInsets.only(
+        left: _walkingRouteOverviewSidePadding + _islandInset,
         right: KubusSpacing.xl,
         top: KubusSpacing.xl,
         bottom: _walkingRouteOverviewBottomPadding,
@@ -3058,7 +3064,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                       duration: mapMotion.panelEnter.duration,
                       curve: mapMotion.panelEnter.curve,
                       left: _isLeftPanelVisible
-                          ? 0
+                          ? _islandInset
                           : -(contextPanelWidth +
                               KubusMapMetrics.desktopChromeInset),
                       top: KubusMapMetrics.desktopContextPanelTopInset,
@@ -3126,10 +3132,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                     // clear. Declared before that cluster so the controls
                     // always render above it.
                     Positioned(
-                      left: _hasLeftDetailPanel
-                          ? contextPanelWidth +
-                              KubusMapMetrics.desktopChromeInset
-                          : KubusMapMetrics.desktopChromeInset,
+                      left: math.max(
+                            _islandInset,
+                            KubusMapMetrics.desktopChromeInset,
+                          ) +
+                          (_hasLeftDetailPanel ? contextPanelWidth : 0),
                       bottom: KubusMapMetrics.desktopChromeInset +
                           KubusHeaderMetrics.actionHitArea +
                           KubusSpacing.sm,
@@ -3142,10 +3149,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                       ),
                     ),
                     Positioned(
-                      left: _hasLeftDetailPanel
-                          ? contextPanelWidth +
-                              KubusMapMetrics.desktopChromeInset
-                          : KubusMapMetrics.desktopChromeInset,
+                      left: math.max(
+                            _islandInset,
+                            KubusMapMetrics.desktopChromeInset,
+                          ) +
+                          (_hasLeftDetailPanel ? contextPanelWidth : 0),
                       right: showLocalNearbyPanel
                           ? contextPanelWidth +
                               KubusMapMetrics.desktopChromeInset
@@ -3498,8 +3506,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         sidePanelAnimated: true,
         positionAnimationDuration: mapMotion.panelEnter.duration,
         positionAnimationCurve: mapMotion.panelEnter.curve,
-        panelInsets: const EdgeInsets.fromLTRB(
-          KubusSpacing.lg,
+        panelInsets: EdgeInsets.fromLTRB(
+          math.max(_islandInset, KubusSpacing.lg),
           KubusSpacing.sm + KubusSpacing.xs,
           KubusSpacing.lg,
           0,
@@ -3514,7 +3522,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           vertical: KubusSpacing.md,
         ),
         rightInset: nearbyPanelOpen ? contextPanelWidth : 0,
-        // The shell rail owns the brand mark; the map header is title only.
+        // The family square carries the brand; the map header is title only.
         leading: Semantics(
           header: true,
           child: Text(
@@ -6363,13 +6371,16 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         final zoomFactor = (_cameraZoom / 15.0).clamp(0.5, 1.5);
         return baseOffset * zoomFactor;
       })(),
-      horizontalPadding: MapOverlaySizing.resolveMarkerOverlayCardLayout(
-        constraints: const BoxConstraints(maxWidth: 1000, maxHeight: 800),
-        media: MediaQuery.of(context),
-        isDesktop: true,
-        rightSidebarOpen: _isRightSidebarOpen,
-        leftPanelOpen: _isLeftPanelVisible,
-      ).horizontalPadding,
+      horizontalPadding: math.max(
+        _islandInset,
+        MapOverlaySizing.resolveMarkerOverlayCardLayout(
+          constraints: const BoxConstraints(maxWidth: 1000, maxHeight: 800),
+          media: MediaQuery.of(context),
+          isDesktop: true,
+          rightSidebarOpen: _isRightSidebarOpen,
+          leftPanelOpen: _isLeftPanelVisible,
+        ).horizontalPadding,
+      ),
       topPadding: MapOverlaySizing.resolveMarkerOverlayCardLayout(
         constraints: const BoxConstraints(maxWidth: 1000, maxHeight: 800),
         media: MediaQuery.of(context),

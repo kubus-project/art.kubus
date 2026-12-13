@@ -354,6 +354,7 @@ class _DesktopArtistStudioScreenState extends State<DesktopArtistStudioScreen>
           KubusSquareTitle(
             title: l10n.artistStudioTitle,
             stopColor: roles.foreground,
+            contentGap: 0,
             maxWidth: 430,
             fontSize: 64,
           ),
