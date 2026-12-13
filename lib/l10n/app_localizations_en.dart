@@ -20342,4 +20342,73 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapRouteOpenGoogleMaps => 'Open in Google Maps';
+
+  @override
+  String get mapMarkerHere => 'What is here';
+
+  @override
+  String get mapMarkerPinned => 'Pinned where you stand · you can move it';
+
+  @override
+  String get mapMarkerPinPosition => 'Pinned here · you can move it';
+
+  @override
+  String get mapMarkerGroupOther => 'Group or other';
+
+  @override
+  String get mapMarkerLinkExisting =>
+      'Link an existing work, place or AR scene';
+
+  @override
+  String get mapMarkerCoverNeeded => 'Cover photo, needed for street art';
+
+  @override
+  String get mapMarkerLayer => 'Layer';
+
+  @override
+  String mapMarkerDrag(String coordinates) {
+    return '$coordinates · drag the map to move it';
+  }
+
+  @override
+  String get mapMarkerRange => 'Shows up within';
+
+  @override
+  String get mapMarkerPublishedHint => 'Visible on the map now';
+
+  @override
+  String get mapMarkerPublicHint => 'Anyone can find it';
+
+  @override
+  String get mapMarkerCommunityAdd => 'Community can add to it';
+
+  @override
+  String get mapMarkerNeedsYou => 'Needs you nearby';
+
+  @override
+  String get mapMarkerRadiusHint => 'Opens only within the radius';
+
+  @override
+  String get mapMarkerAdd => 'Add marker';
+
+  @override
+  String get mapGlobeReducedMotion =>
+      'Under reduced motion the zoom jumps without the camera flight.';
+
+  @override
+  String mapGlobeRecords(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count records',
+      one: '$count record',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapGlobeOpen => 'Zoom in to open them.';
+
+  @override
+  String get mapMarkerPlace => 'Place';
 }

@@ -575,6 +575,9 @@ class MapMarkerService {
     List<String> tags = const [],
     bool isPublic = true,
     double scale = 1.0,
+    bool? isActive,
+    bool? requiresProximity,
+    double? activationRadius,
     String? modelCID,
     String? modelURL,
   }) async {
@@ -659,6 +662,9 @@ class MapMarkerService {
         'metadata': mergedMetadata,
         if (tags.isNotEmpty) 'tags': tags,
         'isPublic': isPublic,
+        if (isActive != null) 'isActive': isActive,
+        if (requiresProximity != null) 'requiresProximity': requiresProximity,
+        if (activationRadius != null) 'activationRadius': activationRadius,
       };
 
       final created = await _backendApi.createArtMarkerRecord(payload);

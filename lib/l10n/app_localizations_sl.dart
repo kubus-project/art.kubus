@@ -20554,4 +20554,76 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get mapRouteOpenGoogleMaps => 'Odpri v Google Zemljevidih';
+
+  @override
+  String get mapMarkerHere => 'Kaj je tukaj';
+
+  @override
+  String get mapMarkerPinned => 'Pripeto na tvoji lokaciji · lahko premakneš';
+
+  @override
+  String get mapMarkerPinPosition => 'Pripeto tukaj · lahko premakneš';
+
+  @override
+  String get mapMarkerGroupOther => 'Skupina ali drugo';
+
+  @override
+  String get mapMarkerLinkExisting =>
+      'Poveži obstoječe delo, kraj ali prizor AR';
+
+  @override
+  String get mapMarkerCoverNeeded =>
+      'Naslovna fotografija, obvezna za ulično umetnost';
+
+  @override
+  String get mapMarkerLayer => 'Sloj';
+
+  @override
+  String mapMarkerDrag(String coordinates) {
+    return '$coordinates · premakni zemljevid za spremembo položaja';
+  }
+
+  @override
+  String get mapMarkerRange => 'Prikaže se v razdalji';
+
+  @override
+  String get mapMarkerPublishedHint => 'Zdaj vidno na zemljevidu';
+
+  @override
+  String get mapMarkerPublicHint => 'Vsakdo ga lahko najde';
+
+  @override
+  String get mapMarkerCommunityAdd => 'Skupnost lahko prispeva';
+
+  @override
+  String get mapMarkerNeedsYou => 'Moraš biti v bližini';
+
+  @override
+  String get mapMarkerRadiusHint => 'Odpre se le znotraj polmera';
+
+  @override
+  String get mapMarkerAdd => 'Dodaj označevalnik';
+
+  @override
+  String get mapGlobeReducedMotion =>
+      'Pri zmanjšanem gibanju se povečava spremeni brez preleta kamere.';
+
+  @override
+  String mapGlobeRecords(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zapisov',
+      few: '$count zapisi',
+      two: '$count zapisa',
+      one: '$count zapis',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mapGlobeOpen => 'Za ogled povečaj zemljevid.';
+
+  @override
+  String get mapMarkerPlace => 'Kraj';
 }

@@ -67,6 +67,7 @@ import '../../utils/geo_bounds.dart';
 import '../../utils/institution_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../widgets/map/map_desktop_chrome.dart';
+import '../../widgets/map/map_world_chrome.dart';
 import '../../widgets/map_marker_style_config.dart';
 import '../../widgets/artwork_creator_byline.dart';
 import '../../widgets/art_map_view.dart';
@@ -1708,12 +1709,17 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   /// The map settled. The viewport's programme is read whether or not the
   /// nearby panel is open: it also decides the flags on the institution
   /// markers.
+  bool _wasWorld = false;
   void _handleCameraIdle() {
     if (!mounted) return;
     // This comes first because it needs no platform view: it measures the
     // viewport itself once its wait is over.
     _scheduleProgrammeVenueLoad();
     if (_mapController == null) return;
+    final world = isMapWorld(_kubusMapController.camera.zoom);
+    if (world || _wasWorld) {
+      _safeSetState(() => _wasWorld = world);
+    }
     final wasProgrammatic = _kubusMapController.programmaticCameraMove;
     if (wasProgrammatic) _mapEngagement.resetBaseline();
     _kubusMapController.handleCameraIdle(
@@ -3066,6 +3072,15 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                         enabled: true,
                       ),
 
+                    if (isMapWorld(_cameraZoom) &&
+                        !leftBusy &&
+                        !_showFiltersPanel &&
+                        uiState.contextSurface == MapContextSurface.none)
+                      Positioned.fill(
+                          child: MapWorldDesktop(
+                              controller: _kubusMapController,
+                              overview: markerOverview,
+                              map: _mapController)),
                     _buildSearchOverlayScaffold(frame, search),
                     if (search)
                       Positioned(
@@ -3114,14 +3129,14 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                             (!showMarkerPreview ||
                                 frame.fitsSelection(viewportWidth))))
                       Positioned(
-                        left: _isCreateMarkerPanelOpen ? null : frame.left,
+                        left: _isCreateMarkerPanelOpen
+                            ? math.max(0, frame.left - 19)
+                            : frame.left,
                         right: _isCreateMarkerPanelOpen ? 0 : null,
                         top: _isCreateMarkerPanelOpen ? 0 : 122,
                         bottom: _isCreateMarkerPanelOpen ? 0 : 40,
-                        width: _isCreateMarkerPanelOpen
-                            ? KubusMapMetrics.resolveDesktopContextPanelWidth(
-                                viewportWidth)
-                            : contextPanelWidth,
+                        width:
+                            _isCreateMarkerPanelOpen ? null : contextPanelWidth,
                         child: Consumer<ArtworkProvider>(
                           builder: (context, artworkProvider, _) {
                             return _buildRightSidebarContent(
@@ -3144,7 +3159,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                     ),
 
                     if (route) _buildWalkingNavigationOverlay(frame),
-                    if (!showMarkerPreview && viewportWidth > 980)
+                    if (!_isCreateMarkerPanelOpen &&
+                        !showMarkerPreview &&
+                        viewportWidth > 980)
                       Positioned(
                         left: frame.left +
                             (leftBusy ? contextPanelWidth + 21 : 0),
@@ -3173,33 +3190,28 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                                   ? const SizedBox.shrink()
                                   : MapOverlayBlocker(
                                       child: _buildDiscoveryCard(provider)))),
-                    Positioned(
-                        right: _isCreateMarkerPanelOpen
-                            ? KubusMapMetrics.resolveDesktopContextPanelWidth(
-                                    viewportWidth) +
-                                21
-                            : 40,
-                        top: 40,
-                        child: MapOverlayBlocker(
-                            child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                    maxHeight: math.max(
-                                        48,
-                                        MediaQuery.sizeOf(context).height -
-                                            142)),
-                                child: SingleChildScrollView(
-                                    clipBehavior: Clip.none,
-                                    child: _buildMapControls(themeProvider))))),
-                    Positioned(
-                        right: _isCreateMarkerPanelOpen
-                            ? KubusMapMetrics.resolveDesktopContextPanelWidth(
-                                    viewportWidth) +
-                                21
-                            : 40,
-                        bottom: 40,
-                        child: MapDesktopCredit(
-                            open: () => unawaited(
-                                showKubusMapAttributionDialog(context)))),
+                    if (!_isCreateMarkerPanelOpen)
+                      Positioned(
+                          right: 40,
+                          top: 40,
+                          child: MapOverlayBlocker(
+                              child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                      maxHeight: math.max(
+                                          48,
+                                          MediaQuery.sizeOf(context).height -
+                                              142)),
+                                  child: SingleChildScrollView(
+                                      clipBehavior: Clip.none,
+                                      child:
+                                          _buildMapControls(themeProvider))))),
+                    if (!_isCreateMarkerPanelOpen)
+                      Positioned(
+                          right: 40,
+                          bottom: 40,
+                          child: MapDesktopCredit(
+                              open: () => unawaited(
+                                  showKubusMapAttributionDialog(context)))),
                   ],
                 ),
               ),
@@ -5503,6 +5515,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       if (PublicFallbackService().isIpfsFallbackMode) return;
       switch (overviewOutcome) {
         case KubusMapOverviewRefresh.applied:
+          if (isMapWorld(_cameraZoom)) {
+            _safeSetState(() {});
+          }
           if (_filterRequestFailed) {
             _safeSetState(() => _filterRequestFailed = false);
           }

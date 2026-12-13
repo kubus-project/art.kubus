@@ -8,7 +8,16 @@ void main() {
   test('map plurals follow English and Slovene cardinal rules', () {
     final en = AppLocalizationsEn();
     final sl = AppLocalizationsSl();
+    expect(en.mapGlobeRecords(1), '1 record');
+    expect(en.mapGlobeRecords(340), '340 records');
     for (final n in [0, 1, 2, 3, 4, 5, 11, 12, 21, 101, 102, 103, 104, 111]) {
+      final records = switch (n % 100) {
+        1 => 'zapis',
+        2 => 'zapisa',
+        3 || 4 => 'zapisi',
+        _ => 'zapisov'
+      };
+      expect(sl.mapGlobeRecords(n), '$n $records');
       final (place, kind, result) = switch (n % 100) {
         1 => ('kraj', 'Skrita vrsta', 'rezultat'),
         2 => ('kraja', 'Skriti vrsti', 'rezultata'),
@@ -60,6 +69,13 @@ void main() {
       'lib/widgets/map/filters/kubus_map_marker_layer_chips.dart',
       'lib/widgets/map/map_desktop_chrome.dart',
       'lib/widgets/map/map_family_chrome.dart',
+      'lib/widgets/map/map_world_chrome.dart',
+      'lib/widgets/map/panels/marker_composer.dart',
+      'lib/widgets/map/panels/marker_composer_controls.dart',
+      'lib/widgets/map/panels/kubus_marker_form_content.dart',
+      'lib/widgets/map/panels/kubus_marker_form_content_parts.dart',
+      'lib/screens/map_markers/marker_editor_view.dart',
+      'lib/widgets/map_marker_dialog.dart',
       'lib/widgets/map/map_request_failure.dart',
       'lib/widgets/map/map_result_rows.dart',
       'lib/widgets/map/navigation/kubus_walking_navigation_panel.dart',

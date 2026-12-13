@@ -1,3 +1,12 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'package:art_kubus/models/map_marker_subject.dart';
+import 'package:art_kubus/utils/app_color_utils.dart';
+import 'package:art_kubus/widgets/map_marker_style_config.dart';
+import 'package:art_kubus/widgets/map/map_cluster_stack.dart';
+import 'package:art_kubus/widgets/map/map_world_chrome.dart';
+import 'package:art_kubus/widgets/map/panels/marker_composer.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 // Standalone visual fixture. No renderer, API initialization or network data.
 import 'package:art_kubus/widgets/map/map_desktop_chrome.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
@@ -7,7 +16,7 @@ import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
 import 'package:art_kubus/widgets/map/overlays/kubus_marker_overlay_card_wrapper.dart';
 import 'package:art_kubus/features/map/shared/map_marker_overlay_viewport_planner.dart';
 import 'package:art_kubus/features/map/shared/map_marker_overlay_actions.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:latlong2/latlong.dart' hide Path;
 import 'package:art_kubus/features/map/controller/kubus_map_controller.dart';
 import 'package:art_kubus/features/map/map_layers_manager.dart';
 import 'package:art_kubus/features/map/filters/map_constraints.dart';
@@ -30,6 +39,7 @@ import 'package:art_kubus/widgets/map/filters/kubus_map_filter_content.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+part 'map_marker_world_preview.dart';
 
 final args = Uri.base.queryParameters;
 final board = int.parse(args['id'] ?? '1');
@@ -43,7 +53,8 @@ void main() {
   launchPreview();
 }
 
-void launchPreview() => runApp(MaterialApp(
+void launchPreview() => runApp(mapBoardApp());
+Widget mapBoardApp() => MaterialApp(
     debugShowCheckedModeBanner: false,
     locale: Locale(args['lang'] ?? 'en'),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -58,7 +69,13 @@ void launchPreview() => runApp(MaterialApp(
       return Scaffold(
           backgroundColor: colors.ground,
           body: Stack(children: [
-            if (board == 5)
+            if (board == 9)
+              Positioned.fill(
+                  bottom: KubusIslandMetrics.contentClearance(context),
+                  child: const SampleMarker())
+            else if (board == 10)
+              Positioned.fill(child: sampleWorld(context))
+            else if (board == 5)
               Positioned(
                   top: 24, left: 21, right: 21, child: routeHeader(context))
             else
@@ -171,7 +188,7 @@ void launchPreview() => runApp(MaterialApp(
                         onPressed: (_) {},
                         onOpen: noop))),
           ]));
-    })));
+    }));
 Widget previewDesktop(BuildContext context) {
   final l = AppLocalizations.of(context)!;
   final frame = MapDesktopFrame(MediaQuery.sizeOf(context).width, 125);
@@ -194,10 +211,22 @@ Widget previewDesktop(BuildContext context) {
   return Scaffold(
       backgroundColor: KubusFamilyColors.of(context).ground,
       body: Stack(children: [
-        const Positioned(
-            left: 40,
-            top: 40,
-            child: SizedBox.square(dimension: 48, child: KubusFamilySquare())),
+        if (board == 82)
+          Positioned.fill(child: sampleWorld(context, desktop: true)),
+        if (board == 113) ...[
+          const Positioned(
+              left: 134, right: 0, top: 0, bottom: 0, child: SampleMarker()),
+          Positioned(
+              left: 40,
+              top: 40,
+              child: KubusOffsetBlock(
+                  child: MapSquare(l.commonBack, KubusGlyph.back, noop)))
+        ] else
+          const Positioned(
+              left: 40,
+              top: 40,
+              child:
+                  SizedBox.square(dimension: 48, child: KubusFamilySquare())),
         Positioned(
             left: 40,
             top: 0,
@@ -215,52 +244,55 @@ Widget previewDesktop(BuildContext context) {
                     KubusPlace.wallet
                   ], false)
                 ])),
-        MapDesktopHeader(
-            frame: frame,
-            controller: search,
-            focus: focus,
-            filters: 2,
-            toggle: noop,
-            open: false,
-            strip: board == 75
-                ? KubusMapConstraintStrip(constraints: const [
-                    KubusMapConstraint.radius(
-                        radiusKm: 1, locationPending: false),
-                    KubusMapConstraint.arOnly(),
-                    KubusMapConstraint.hiddenLayers(
-                        [ArtMarkerType.artwork, ArtMarkerType.event])
-                  ], onClear: (_) {}, onResetAll: noop)
-                : null),
-        Positioned(
-            left: frame.left,
-            top: 122,
-            width: frame.panelWidth,
-            bottom: board == 76
-                ? 158
-                : board == 120
-                    ? 117
-                    : 40,
-            child: board == 75
-                ? sampleNear(context, desktop: true)
-                : board == 76
-                    ? sampleRoute(context, desktop: true)
-                    : sampleSearch(context, desktop: true)),
-        if (board == 75)
-          Positioned.fill(child: sampleCard(context, desktop: true)),
-        Positioned(
-            right: 40,
-            top: 40,
-            child: KubusMapPrimaryControls(
-                controller: map,
-                layout: KubusMapPrimaryControlsLayout.desktopToolbar,
-                onCenterOnMe: noop,
-                onCreateMarker: noop,
-                centerOnMeActive: true,
-                showIsometricViewToggle: true,
-                isometricViewActive: true,
-                onToggleIsometricView: noop)),
-        const Positioned(
-            right: 40, bottom: 40, child: MapDesktopCredit(open: noop))
+        if (board != 113) ...[
+          MapDesktopHeader(
+              frame: frame,
+              controller: search,
+              focus: focus,
+              filters: 2,
+              toggle: noop,
+              open: false,
+              strip: board == 75 || board == 82
+                  ? KubusMapConstraintStrip(constraints: const [
+                      KubusMapConstraint.radius(
+                          radiusKm: 1, locationPending: false),
+                      KubusMapConstraint.arOnly(),
+                      KubusMapConstraint.hiddenLayers(
+                          [ArtMarkerType.artwork, ArtMarkerType.event])
+                    ], onClear: (_) {}, onResetAll: noop)
+                  : null),
+          if (board != 82)
+            Positioned(
+                left: frame.left,
+                top: 122,
+                width: frame.panelWidth,
+                bottom: board == 76
+                    ? 158
+                    : board == 120
+                        ? 117
+                        : 40,
+                child: board == 75
+                    ? sampleNear(context, desktop: true)
+                    : board == 76
+                        ? sampleRoute(context, desktop: true)
+                        : sampleSearch(context, desktop: true)),
+          if (board == 75)
+            Positioned.fill(child: sampleCard(context, desktop: true)),
+          Positioned(
+              right: 40,
+              top: 40,
+              child: KubusMapPrimaryControls(
+                  controller: map,
+                  layout: KubusMapPrimaryControlsLayout.desktopToolbar,
+                  onCenterOnMe: noop,
+                  onCreateMarker: noop,
+                  centerOnMeActive: true,
+                  showIsometricViewToggle: true,
+                  isometricViewActive: true,
+                  onToggleIsometricView: noop)),
+          const Positioned(
+              right: 40, bottom: 40, child: MapDesktopCredit(open: noop))
+        ]
       ]));
 }
 

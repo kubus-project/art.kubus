@@ -7,7 +7,7 @@ import 'package:art_kubus/models/map_marker_subject.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/utils/map_marker_subject_loader.dart';
-import 'package:art_kubus/widgets/forms/kubus_form.dart';
+import 'package:art_kubus/widgets/map/panels/marker_composer.dart';
 import 'package:art_kubus/widgets/map/panels/kubus_marker_form_content.dart';
 import 'package:art_kubus/widgets/map_marker_dialog.dart';
 import 'package:file_picker/file_picker.dart';
@@ -126,15 +126,15 @@ Future<void> _open(
 /// input decoration).
 Finder _field(String label) => find.descendant(
       of: find.byWidgetPredicate(
-        (widget) => widget is KubusFieldFrame && widget.label == label,
+        (widget) => widget is MarkerFieldFrame && widget.label == label,
       ),
       matching: find.byType(TextFormField),
     );
 
 Future<void> _fillRequired(WidgetTester tester) async {
-  await tester.enterText(_field(_l10n.mapMarkerDialogMarkerTitleLabel), 'Fox');
+  await tester.enterText(_field(_l10n.commonTitle), 'Fox');
   await tester.enterText(
-    _field(_l10n.mapMarkerDialogDescriptionLabel),
+    _field(_l10n.communityArtFeedAboutButton),
     'A fox painted on the river wall.',
   );
   await tester.enterText(
@@ -145,12 +145,13 @@ Future<void> _fillRequired(WidgetTester tester) async {
     _field(_l10n.mapMarkerDialogImageLicenseLabel),
     'CC BY 4.0',
   );
+  await tester.ensureVisible(find.text(_l10n.mapMarkerDialogUploadCover));
   await tester.tap(find.text(_l10n.mapMarkerDialogUploadCover));
   await tester.pump(const Duration(milliseconds: 100));
 }
 
 Future<void> _submit(WidgetTester tester) async {
-  final button = find.text(_l10n.mapMarkerDialogCreateButton);
+  final button = find.text(_l10n.mapMarkerAdd);
   await tester.ensureVisible(button);
   await tester.tap(button);
   await tester.pump(const Duration(milliseconds: 100));
@@ -171,6 +172,79 @@ bool _artistReadOnly(WidgetTester tester) => tester
     .readOnly;
 
 void main() {
+  testWidgets('the four rows and radius reach the marker result',
+      (tester) async {
+    final submitted = <MapMarkerFormResult>[];
+    await _open(tester, profile: _signedIn(), submitted: submitted);
+    await _fillRequired(tester);
+    for (final label in [
+      _l10n.commonDistanceM(30),
+      _l10n.manageMarkersPublishedToggleTitle,
+      _l10n.commonPublic,
+      _l10n.mapMarkerCommunityAdd,
+      _l10n.mapMarkerNeedsYou
+    ]) {
+      final control = find.text(label);
+      await tester.ensureVisible(control);
+      await tester.tap(control);
+      await tester.pump();
+    }
+    final add = find.text(_l10n.mapMarkerAdd);
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pump();
+    final result = submitted.single;
+    expect(result.activationRadius, 30);
+    expect(result.isActive, isFalse);
+    expect(result.isCommunity, isFalse);
+    expect(result.isPublic, isFalse);
+    expect(result.requiresProximity, isFalse);
+  });
+  for (final width in [320.0, 390.0, 1440.0]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('marker editor scrolls at $width × $scale with keyboard',
+          (tester) async {
+        tester.view.physicalSize = Size(width, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MediaQuery(
+                data: MediaQueryData(
+                    size: Size(width, 844),
+                    textScaler: TextScaler.linear(scale),
+                    disableAnimations: true,
+                    viewInsets: const EdgeInsets.only(bottom: 310)),
+                child: Scaffold(
+                    body: KubusMarkerFormContent(
+                        subjectData: const MarkerSubjectData(
+                            artworks: [],
+                            exhibitions: [],
+                            institutions: [],
+                            events: [],
+                            delegates: []),
+                        onRefreshSubjects: ({bool force = false}) async => null,
+                        initialPosition: const LatLng(46, 14),
+                        initialSubjectType: MarkerSubjectType.streetArt,
+                        allowedSubjectTypes: MarkerSubjectType.values.toSet(),
+                        onSubmit: (_) {},
+                        onCancel: () {})))));
+        await tester.pumpAndSettle();
+        expect(find.text(_l10n.mapMarkerHere), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        final button = find.text(_l10n.mapMarkerAdd);
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        expect(tester.getBottomLeft(button).dy, lessThanOrEqualTo(535));
+        await tester.tap(button);
+        await tester.pump();
+        expect(find.text(_l10n.mapMarkerDialogEnterTitleError), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   // A signed-in surface has a live session behind its held profile.
   setUp(() => AccountSessionFixture.start(accountId: _profileId));
   tearDown(AccountSessionFixture.end);

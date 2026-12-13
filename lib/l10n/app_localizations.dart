@@ -35145,6 +35145,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open in Google Maps'**
   String get mapRouteOpenGoogleMaps;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'What is here'**
+  String get mapMarkerHere;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned where you stand · you can move it'**
+  String get mapMarkerPinned;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned here · you can move it'**
+  String get mapMarkerPinPosition;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Group or other'**
+  String get mapMarkerGroupOther;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Link an existing work, place or AR scene'**
+  String get mapMarkerLinkExisting;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover photo, needed for street art'**
+  String get mapMarkerCoverNeeded;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Layer'**
+  String get mapMarkerLayer;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'{coordinates} · drag the map to move it'**
+  String mapMarkerDrag(String coordinates);
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows up within'**
+  String get mapMarkerRange;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Visible on the map now'**
+  String get mapMarkerPublishedHint;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone can find it'**
+  String get mapMarkerPublicHint;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Community can add to it'**
+  String get mapMarkerCommunityAdd;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs you nearby'**
+  String get mapMarkerNeedsYou;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens only within the radius'**
+  String get mapMarkerRadiusHint;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Add marker'**
+  String get mapMarkerAdd;
+
+  /// World zoom on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Under reduced motion the zoom jumps without the camera flight.'**
+  String get mapGlobeReducedMotion;
+
+  /// World zoom on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} record} other{{count} records}}'**
+  String mapGlobeRecords(int count);
+
+  /// World zoom on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in to open them.'**
+  String get mapGlobeOpen;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Place'**
+  String get mapMarkerPlace;
 }
 
 class _AppLocalizationsDelegate

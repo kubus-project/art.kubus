@@ -2480,17 +2480,16 @@ class KubusMapController {
     final double nextTilt = tilt ?? _camera.pitch;
 
     try {
-      await controller.animateCamera(
-        ml.CameraUpdate.newCameraPosition(
-          ml.CameraPosition(
-            target: mlTarget,
-            zoom: nextZoom,
-            bearing: nextBearing,
-            tilt: nextTilt,
-          ),
-        ),
-        duration: duration,
-      );
+      final update = ml.CameraUpdate.newCameraPosition(ml.CameraPosition(
+          target: mlTarget,
+          zoom: nextZoom,
+          bearing: nextBearing,
+          tilt: nextTilt));
+      if (_reduceMotion && nextZoom != _camera.zoom) {
+        await controller.moveCamera(update);
+      } else {
+        await controller.animateCamera(update, duration: duration);
+      }
     } catch (e) {
       if (kDebugMode) {
         AppConfig.debugPrint('KubusMapController: animateTo failed: $e');

@@ -8907,5 +8907,91 @@
   "mapRouteOpenGoogleMaps": "Open in Google Maps",
   "@mapRouteOpenGoogleMaps": {
     "description": "Bike and car action on the map."
+  },
+  "mapMarkerHere": "What is here",
+  "@mapMarkerHere": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerPinned": "Pinned where you stand · you can move it",
+  "@mapMarkerPinned": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerPinPosition": "Pinned here · you can move it",
+  "@mapMarkerPinPosition": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerGroupOther": "Group or other",
+  "@mapMarkerGroupOther": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerLinkExisting": "Link an existing work, place or AR scene",
+  "@mapMarkerLinkExisting": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerCoverNeeded": "Cover photo, needed for street art",
+  "@mapMarkerCoverNeeded": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerLayer": "Layer",
+  "@mapMarkerLayer": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerDrag": "{coordinates} · drag the map to move it",
+  "@mapMarkerDrag": {
+    "description": "Map marker editor.",
+    "placeholders": {
+      "coordinates": {
+        "type": "String"
+      }
+    }
+  },
+  "mapMarkerRange": "Shows up within",
+  "@mapMarkerRange": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerPublishedHint": "Visible on the map now",
+  "@mapMarkerPublishedHint": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerPublicHint": "Anyone can find it",
+  "@mapMarkerPublicHint": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerCommunityAdd": "Community can add to it",
+  "@mapMarkerCommunityAdd": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerNeedsYou": "Needs you nearby",
+  "@mapMarkerNeedsYou": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerRadiusHint": "Opens only within the radius",
+  "@mapMarkerRadiusHint": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerAdd": "Add marker",
+  "@mapMarkerAdd": {
+    "description": "Map marker editor."
+  },
+  "mapGlobeReducedMotion": "Under reduced motion the zoom jumps without the camera flight.",
+  "@mapGlobeReducedMotion": {
+    "description": "World zoom on the map."
+  },
+  "mapGlobeRecords": "{count, plural, one{{count} record} other{{count} records}}",
+  "@mapGlobeRecords": {
+    "description": "World zoom on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapGlobeOpen": "Zoom in to open them.",
+  "@mapGlobeOpen": {
+    "description": "World zoom on the map."
+  },
+  "mapMarkerPlace": "Place",
+  "@mapMarkerPlace": {
+    "description": "Map marker editor."
   }
 }

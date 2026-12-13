@@ -347,7 +347,11 @@ void main() {
       expect(expr[0], 'interpolate');
       expect(expr[2], const <Object>['zoom']);
       expect(expr[3], KubusMarkerLod.blendStartZoom);
-      expect(expr[4], 0.0);
+      expect((expr[4] as List)[1], [
+        '==',
+        ['get', 'kind'],
+        'cluster'
+      ]);
       expect(expr[5], KubusMarkerLod.blendEndZoom);
     });
 
@@ -364,57 +368,38 @@ void main() {
         'abc',
       ]);
       expect(hidden[2], 1.0);
-      expect(hidden[3], 0.0);
+      expect((hidden[3] as List)[1], [
+        '==',
+        ['get', 'kind'],
+        'cluster'
+      ]);
     });
 
-    test(
-      'hitbox targets the dot when far and the floating badge otherwise',
-      () {
-        final anchor = KubusMarkerLod.hitboxAnchorExpression() as List;
-        expect(anchor, <Object>[
-          'step',
-          const <Object>['zoom'],
-          'center',
-          KubusMarkerLod.blendStartZoom,
-          const <Object>[
-            'case',
-            <Object>[
-              '==',
-              <Object>['get', 'overview'],
-              true,
-            ],
-            'center',
-            'bottom',
-          ],
-        ]);
-      },
-    );
-
-    test('far clusters grow with member count and are capped', () {
-      final expr = KubusMarkerLod.dotRadiusExpression(
-        dotRadius: 4.5,
-        clusterDotRadius: 5.5,
-      ) as List;
-      expect(expr[2], const <Object>['zoom']);
-      final farStop = expr[4] as List;
-      expect(farStop[0], 'case');
-      final cluster = farStop[2] as List;
-      expect(cluster[0], 'min');
-      expect(cluster[1], KubusMarkerLod.farClusterMaxRadius);
-      expect(KubusMarkerLod.farClusterMaxRadius, lessThanOrEqualTo(10));
-      final nearStop = expr[6] as List;
-      // A plain cluster shrinks to the coordinate dot under its badge; an
-      // overview node (a dot at every zoom) keeps the count-sized radius.
-      final nearCluster = nearStop[2] as List;
-      expect(nearCluster[0], 'case');
-      expect(nearCluster[1], const <Object>[
-        '==',
-        <Object>['get', 'overview'],
-        true,
+    test('stack hitboxes follow the bottom anchor at every zoom', () {
+      final anchor = KubusMarkerLod.hitboxAnchorExpression() as List;
+      expect(anchor[2], [
+        'case',
+        [
+          '==',
+          ['get', 'kind'],
+          'cluster'
+        ],
+        'bottom',
+        'center'
       ]);
-      expect(nearCluster[2], isA<List>());
-      expect((nearCluster[2] as List)[0], 'min');
-      expect(nearCluster[3], 5.5);
+      expect(anchor.last, 'bottom');
+    });
+    test('coordinates keep a dot only for individual markers', () {
+      expect(KubusMarkerLod.dotRadiusExpression(dotRadius: 4.5), [
+        'case',
+        [
+          '==',
+          ['get', 'kind'],
+          'cluster'
+        ],
+        0.0,
+        4.5
+      ]);
     });
   });
 }
