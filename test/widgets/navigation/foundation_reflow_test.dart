@@ -1,3 +1,4 @@
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_family_word.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
@@ -392,7 +393,7 @@ void main() {
       await t.pumpAndSettle();
       final route = ModalRoute.of(t.element(find.byType(KubusIslandPanel)))!;
       expect(route.barrierLabel, 'Zapri');
-      expect(route.barrierColor, const Color(0xA6000000));
+      expect(route.barrierColor, KubusFamilyColors.dark.ground.withAlpha(166));
       expect(find.text('Domov'), findsWidgets);
       final selected = find.byKey(const Key('island_open_home'));
       expect(
@@ -424,7 +425,7 @@ void main() {
       await t.pumpAndSettle();
       final route = ModalRoute.of(t.element(find.byType(KubusFamilyHeader)))!;
       expect(route.barrierLabel, 'Zapri');
-      expect(route.barrierColor, const Color(0xA6000000));
+      expect(route.barrierColor, KubusFamilyColors.dark.ground.withAlpha(166));
       expect(find.text('zaženi svoje vozlišče'), findsOneWidget);
       expect(t.getBottomLeft(find.byType(KubusFamilyHeader)).dy,
           lessThanOrEqualTo(350));
