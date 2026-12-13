@@ -678,14 +678,13 @@ class _AppLauncherState extends State<AppLauncher> {
               ),
               ChangeNotifierProxyProvider<WalletProvider,
                   CommunityInteractionsProvider>(
-                create: (context) => CommunityInteractionsProvider(
-                    writes: context.read<SavedItemsProvider>().postWrites),
+                create: (context) => CommunityInteractionsProvider(),
                 update: (context, walletProvider, interactionsProvider) {
-                  final provider = interactionsProvider ??
-                      CommunityInteractionsProvider(
-                          writes:
-                              context.read<SavedItemsProvider>().postWrites);
+                  final provider =
+                      interactionsProvider ?? CommunityInteractionsProvider();
                   provider.bindWalletProvider(walletProvider);
+                  provider.bindSavedItemsProvider(
+                      context.read<SavedItemsProvider>());
                   return provider;
                 },
               ),

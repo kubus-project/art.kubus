@@ -214,6 +214,7 @@ class _CommunityScreenState extends State<CommunityScreen>
   late final TextEditingController _groupSearchController;
   late final KubusSearchController _communitySearchController;
   Timer? _groupSearchDebounce;
+  Timer? _postFeedStartupTimer;
   late final VoidCallback _stopGroupResetListener;
   final Set<String> _groupActionsInFlight = <String>{};
   final Set<String> _deleteDialogOpenPostIds = <String>{};
@@ -263,6 +264,9 @@ class _CommunityScreenState extends State<CommunityScreen>
     _stopGroupResetListener = groupHub.listenForAccountReset(() {
       _following.reset();
       _discover.reset();
+      _activeFeed = groupHub.signedIn
+          ? CommunityFeedType.following
+          : CommunityFeedType.discover;
       _bufferedIncomingPosts.clear();
       _recentlyCreatedPostIds.clear();
       _groupSearchDebounce?.cancel();
@@ -275,6 +279,7 @@ class _CommunityScreenState extends State<CommunityScreen>
         controller.clear();
       }
       _inlineReplyToCommentIds.clear();
+      _startInitialCommunityLoad(startupWork: false);
     });
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(
@@ -471,6 +476,7 @@ class _CommunityScreenState extends State<CommunityScreen>
     } catch (_) {}
     _stopGroupResetListener();
     _groupSearchDebounce?.cancel();
+    _postFeedStartupTimer?.cancel();
     _groupSearchController.dispose();
     _communitySearchController
       ..removeListener(_handleCommunitySearchControllerChanged)

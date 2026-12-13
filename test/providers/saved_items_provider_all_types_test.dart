@@ -691,6 +691,7 @@ void main() {
   );
 
   test('same-account token refresh preserves saved cache', () async {
+    AccountIdentity.setAccountKey('account-A');
     final savedA = SavedItemRecord(
       type: SavedItemType.artwork,
       id: 'saved-A',
@@ -702,7 +703,6 @@ void main() {
       ),
     );
     addTearDown(provider.dispose);
-    AccountIdentity.setAccountKey('account-A');
     await provider.initialize(syncBackend: false);
     BackendApiService().setAuthTokenForTesting('token-A');
     BackendApiService().setAuthTokenForTesting('token-A-refreshed');

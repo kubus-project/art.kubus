@@ -5,14 +5,12 @@ import '../services/backend_api_service.dart';
 import '../services/block_list_service.dart';
 import 'community_interactions.dart';
 
-/// One mounted timeline. Install a replacement only after its complete viewer
-/// state is available. The old selection stays usable while refreshing.
+/// One mounted timeline with one in-flight first-page read.
 class CommunityTimeline {
   CommunityTimeline(this.following);
   final bool following;
   List<CommunityPost> posts = [];
   String? error;
-  int _revision = -1;
   Object? _request;
   DateTime? lastFetched;
   bool get loaded => lastFetched != null;
@@ -23,13 +21,12 @@ class CommunityTimeline {
     _request = null;
     lastFetched = null;
     error = null;
-    _revision = -1;
   }
 
   void demand(
       CommunityInteractionsProvider owner, Future<void> Function() load) {
     owner.loadWhenMissing(
-        () => _request == null && _revision != owner.viewer, load);
+        () => _request == null && !loaded && error == null, load);
   }
 
   Future<void> read(
@@ -44,43 +41,37 @@ class CommunityTimeline {
     if (_request != null) return;
     final token = _request = Object();
     final person = owner.session;
-    final start = owner.version;
-    final quiet = loaded && _revision != owner.viewer;
-    _revision = owner.viewer;
     bool current() => mounted() && person == owner.session && _request == token;
-    if (!quiet) {
-      error = null;
-      changed();
-    }
+    error = null;
+    changed();
     try {
       final api = BackendApiService();
       await api.ensureAuthLoaded(walletAddress: wallet);
       if (!current()) return;
-      _revision = owner.viewer;
       final rows = fetch != null
-          ? await fetch(quiet)
+          ? await fetch(false)
           : await api.getCommunityPosts(
               page: 1,
               limit: posts.length > 24 ? posts.length : 24,
               followingOnly: following,
               surface: following ? 'following' : 'discover',
               sort: sort);
-      if (!current() || _revision != owner.viewer) return;
+      if (!current()) return;
       final blocked = await BlockListService().loadBlockedWallets();
-      if (!current() || _revision != owner.viewer) return;
+      if (!current()) return;
       final next = rows
+          .where((p) => !owner.isPostDeleted(p.id))
           .where((p) => !BlockListService.blocksAuthor(blocked,
               wallet: p.authorWallet, accountId: p.authorUserId))
           .toList();
-      await owner.refreshPostStates(next,
-          force: true, since: start, strict: quiet);
-      if (!current() || _revision != owner.viewer) return;
+      await owner.refreshPostStates(next, force: true);
+      if (!current()) return;
       prime(next);
       posts = next;
       lastFetched = DateTime.now();
       error = null;
     } catch (e) {
-      if (current() && !quiet) error = e.toString();
+      if (current()) error = e.toString();
     } finally {
       if (current()) {
         _request = null;

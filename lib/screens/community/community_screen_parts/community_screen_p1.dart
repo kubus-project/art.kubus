@@ -176,67 +176,71 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     }
   }
 
-  void _startInitialCommunityLoad() {
-    unawaited(() async {
-      await _loadInitialFeeds();
+  void _startInitialCommunityLoad({bool startupWork = true}) {
+    scheduleMicrotask(() {
       if (!mounted) return;
-      _schedulePostFeedStartupWork();
-    }());
+      unawaited(() async {
+        await _loadInitialFeeds();
+        if (!mounted) return;
+        if (startupWork) _schedulePostFeedStartupWork();
+      }());
+    });
   }
 
   void _schedulePostFeedStartupWork() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(
-        Future<void>.delayed(const Duration(milliseconds: 250), () async {
+      if (!mounted) return;
+      _postFeedStartupTimer?.cancel();
+      _postFeedStartupTimer =
+          Timer(const Duration(milliseconds: 250), () async {
+        if (!mounted) return;
+
+        if (kDebugMode) {
+          debugPrint('CommunityScreen: post-feed startup work');
+        }
+
+        try {
+          Provider.of<NavigationProvider>(
+            context,
+            listen: false,
+          ).trackScreenVisit('community');
+        } catch (_) {}
+
+        try {
+          SocketService().addNotificationListener(
+            _onSocketNotificationForCommunity,
+          );
+        } catch (_) {}
+
+        try {
+          await SocketService().connect();
           if (!mounted) return;
+          SocketService().addPostListener(_handleIncomingPost);
+        } catch (_) {}
 
-          if (kDebugMode) {
-            debugPrint('CommunityScreen: post-feed startup work');
-          }
+        try {
+          final provider = Provider.of<NotificationProvider>(
+            context,
+            listen: false,
+          );
+          await provider.refresh();
+          if (!mounted) return;
+          _applyState(() {
+            _bellUnreadCount = provider.unreadCount;
+          });
+          provider.addListener(_onNotificationProviderChange);
+        } catch (_) {}
 
-          try {
-            Provider.of<NavigationProvider>(
-              context,
-              listen: false,
-            ).trackScreenVisit('community');
-          } catch (_) {}
-
-          try {
-            SocketService().addNotificationListener(
-              _onSocketNotificationForCommunity,
-            );
-          } catch (_) {}
-
-          try {
-            await SocketService().connect();
-            if (!mounted) return;
-            SocketService().addPostListener(_handleIncomingPost);
-          } catch (_) {}
-
-          try {
-            final provider = Provider.of<NotificationProvider>(
-              context,
-              listen: false,
-            );
-            await provider.refresh();
-            if (!mounted) return;
-            _applyState(() {
-              _bellUnreadCount = provider.unreadCount;
-            });
-            provider.addListener(_onNotificationProviderChange);
-          } catch (_) {}
-
-          try {
-            final cp = Provider.of<ChatProvider>(context, listen: false);
-            await cp.initialize();
-            if (!mounted) return;
-            _messageUnreadCount = Provider.of<NotificationProvider>(
-              context,
-              listen: false,
-            ).messageUnreadCount;
-          } catch (_) {}
-        }),
-      );
+        try {
+          final cp = Provider.of<ChatProvider>(context, listen: false);
+          await cp.initialize();
+          if (!mounted) return;
+          _messageUnreadCount = Provider.of<NotificationProvider>(
+            context,
+            listen: false,
+          ).messageUnreadCount;
+        } catch (_) {}
+      });
     });
   }
 

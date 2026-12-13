@@ -831,9 +831,12 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         builder: (_) => PostDetailScreen(
           post: post,
           initialAction: initialAction,
+          isPrivateGroupPost: !_group.isPublic,
           onClose: () {
-            hub.removeGroupPost(groupId, post.id);
             Navigator.of(context).maybePop();
+          },
+          onPostDeleted: () {
+            hub.removeGroupPost(groupId, post.id);
           },
         ),
       ),
@@ -918,9 +921,15 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     );
     if (!authenticated || !mounted) return;
     try {
-      await context.read<CommunityInteractionsProvider>().togglePostLike(post);
+      final interactions = context.read<CommunityInteractionsProvider>();
+      final requestSession = interactions.session;
+      final confirmedLike = await interactions.togglePostLike(post);
 
-      if (!mounted) return;
+      if (!mounted ||
+          interactions.session != requestSession ||
+          (!wasLiked && !confirmedLike)) {
+        return;
+      }
       setState(() {});
 
       ScaffoldMessenger.of(context).showKubusSnackBar(

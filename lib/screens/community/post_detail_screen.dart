@@ -62,6 +62,8 @@ class PostDetailScreen extends StatefulWidget {
   final CommunityPost? post;
   final String? postId;
   final VoidCallback? onClose;
+  final VoidCallback? onPostDeleted;
+  final bool isPrivateGroupPost;
   final Future<List<CommunityLikeUser>> Function(String postId)?
       postLikesLoader;
   final Future<List<Map<String, dynamic>>> Function(String postId)?
@@ -73,6 +75,8 @@ class PostDetailScreen extends StatefulWidget {
     this.post,
     this.postId,
     this.onClose,
+    this.onPostDeleted,
+    this.isPrivateGroupPost = false,
     this.postLikesLoader,
     this.postRepostsLoader,
     this.initialAction,
@@ -96,6 +100,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   String? _error;
   // The API answered 404 or 410: the post is gone, which is not a failed load.
   bool _errorNotFound = false;
+  bool _privateGroupClosed = false;
+  bool _postFlagsReady = false;
   final TextEditingController _commentController = TextEditingController();
   String? _replyToCommentId;
   String? _replyToAuthorName;
@@ -111,6 +117,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   void initState() {
     super.initState();
     _stopAccountListener = _readCommunityHub()?.listenForAccountReset(() {
+      if (widget.isPrivateGroupPost) _privateGroupClosed = true;
+      _postFlagsReady = false;
       _post?.isLiked = false;
       _post?.isBookmarked = false;
       _likeInFlight = false;
@@ -118,18 +126,20 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       _replyToCommentId = null;
       _replyToAuthorName = null;
       final dialog = _commentDialog;
-      if (dialog != null && dialog.isCurrent) dialog.navigator?.pop();
+      if (dialog != null) dialog.navigator?.removeRoute(dialog);
+      _commentDialog = null;
       setState(() {});
     });
     if (widget.post != null) {
       _post = widget.post;
       _loading = false;
+      _postFlagsReady = true;
       _maybeRunInitialAction();
       _restoreCommentDraft(widget.post!.id);
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final post = _post;
-        if (!mounted || post == null) return;
+        if (!mounted || post == null || _privateGroupClosed) return;
         _onPendingActionsChanged();
         try {
           context.read<CommunitySubjectProvider>().primeFromPosts([post]);
@@ -205,6 +215,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   /// a like well before it answers (20 to 40 s on the rig), so a heart that
   /// stays empty until the answer reads as a failed tap.
   void _onPendingActionsChanged() {
+    if (_privateGroupClosed) return;
     // Nothing to attach a follow-up to until the post is on screen. Leaving the
     // settled intent in place keeps it for the load that completes later.
     final post = _post;
@@ -269,6 +280,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   }
 
   Future<void> _refreshPostStateFromServer(CommunityPost post) async {
+    if (_privateGroupClosed) return;
     final interactions = context.read<CommunityInteractionsProvider>();
     try {
       await interactions.refreshPostStates([post], force: true);
@@ -429,10 +441,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     );
     if (!authenticated || !mounted) return;
     try {
-      await context.read<CommunityInteractionsProvider>().togglePostLike(
-            _post!,
-          );
-      if (!mounted) return;
+      final wasLiked = _post!.isLiked;
+      final interactions = context.read<CommunityInteractionsProvider>();
+      final requestSession = interactions.session;
+      final confirmedLike = await interactions.togglePostLike(_post!);
+      if (!mounted ||
+          interactions.session != requestSession ||
+          (!wasLiked && !confirmedLike)) {
+        return;
+      }
       setState(() {});
 
       // Show undo option
@@ -1543,7 +1560,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final post = _post;
     if (!mounted || post == null) return;
     final navigator = Navigator.of(context);
-    final onClose = widget.onClose;
+    final onPostDeleted = widget.onPostDeleted;
     AppRefreshProvider? appRefresh;
     try {
       appRefresh = Provider.of<AppRefreshProvider>(context, listen: false);
@@ -1554,11 +1571,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       post: post,
       onDeleted: () {
         appRefresh?.triggerCommunity();
-        if (onClose != null) {
-          onClose();
-        } else {
-          navigator.maybePop();
-        }
+        onPostDeleted?.call();
+        navigator.maybePop();
       },
     );
   }
@@ -2000,10 +2014,16 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           () => _fetchPost(widget.postId!));
     } else if (row != null) {
       owner.loadWhenMissing(
-          () => mounted && row == _post && _revision != owner.viewer, () async {
+          () =>
+              mounted &&
+              !_privateGroupClosed &&
+              row == _post &&
+              _revision != owner.viewer, () async {
+        if (_privateGroupClosed) return;
         _revision = owner.viewer;
         await owner.refreshPostStates([row],
             force: true, onDispatch: () => _revision = owner.viewer);
+        _postFlagsReady = owner.cachedPostState(row.id) != null;
         if (mounted) setState(() {});
       });
     }
@@ -2039,604 +2059,657 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       // The composer is the bottom bar, not a body child: Scaffold lays a
       // floating SnackBar (a failed like, a failed comment) above a bottom bar,
       // so the feedback never covers the Send button.
-      bottomNavigationBar:
-          _loading || _error != null ? null : _buildCommentComposer(l10n),
+      bottomNavigationBar: _loading || _error != null || _privateGroupClosed
+          ? null
+          : _buildCommentComposer(l10n),
       body: SafeArea(
         bottom: false,
-        child: _loading
-            ? const Center(child: InlineLoading(width: 40, height: 40))
-            : _error != null
-                ? (_errorNotFound
-                    // A removed post shows the owner's copy, not the failed load (ruling 27).
-                    ? const Center(child: PublicEntityNotFoundBody())
-                    : Center(
-                        child: Text(_error!, style: KubusTypography.inter()),
-                      ))
-                : Column(
-                    children: [
-                      Expanded(
-                        child: CommunityMediaViewport(
-                          reservedHeight: hostedInDesktopSubScreen
-                              ? 0
-                              : AppBar.preferredHeightFor(
-                                  context, AppBar().preferredSize),
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(KubusSpacing.md),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                CommunityPostCard(
-                                  post: _post!,
-                                  accentColor: themeProvider.accentColor,
-                                  expandCaption: true,
-                                  onOpenPostDetail: (target) {
-                                    // In detail, avoid pushing the same post.
-                                    if (_post != null &&
-                                        target.id == _post!.id) {
-                                      return;
-                                    }
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            PostDetailScreen(post: target),
-                                      ),
-                                    );
-                                  },
-                                  onOpenProfileIdentity: (identity) =>
-                                      openProfileIdentity(context, identity),
-                                  onToggleLike: _toggleLike,
-                                  onOpenComments: () {
-                                    FocusScope.of(
-                                      context,
-                                    ).requestFocus(_commentFocusNode);
-                                  },
-                                  onRepost: _showRepostModal,
-                                  onShare: _showShareModal,
-                                  onToggleBookmark: _toggleBookmark,
-                                  onMoreOptions: _showPostOptionsMenu,
-                                  onShowLikes: _showPostLikes,
-                                  onShowReposts: _showPostReposts,
-                                  onOpenSubject: (preview) =>
-                                      CommunitySubjectNavigation.open(
-                                    context,
-                                    subject: preview.ref,
-                                    titleOverride: preview.title,
-                                  ),
-                                ),
-                                const SizedBox(height: 24),
-                                Consumer<CommunityCommentsProvider>(
-                                  builder: (context, commentsProvider, _) {
-                                    final post = _post;
-                                    final count = post == null
-                                        ? 0
-                                        : commentsProvider.displayCountForPost(
-                                            post.id,
-                                            knownCount: post.commentCount,
-                                          );
-                                    return Row(
-                                      children: [
-                                        Semantics(
-                                          header: true,
-                                          child: Text(
-                                            l10n.commonComments.toUpperCase(),
-                                            style: KubusTextStyles
-                                                .structuralLabel
-                                                .copyWith(
-                                              color: KubusColorRoles.of(
-                                                context,
-                                              ).foregroundMuted,
-                                              letterSpacing: 0.8,
-                                            ),
+        child: _privateGroupClosed
+            ? const SizedBox.shrink()
+            : _loading
+                ? const Center(child: InlineLoading(width: 40, height: 40))
+                : _error != null
+                    ? (_errorNotFound
+                        // A removed post shows the owner's copy, not the failed load (ruling 27).
+                        ? const Center(child: PublicEntityNotFoundBody())
+                        : Center(
+                            child:
+                                Text(_error!, style: KubusTypography.inter()),
+                          ))
+                    : Column(
+                        children: [
+                          Expanded(
+                            child: CommunityMediaViewport(
+                              reservedHeight: hostedInDesktopSubScreen
+                                  ? 0
+                                  : AppBar.preferredHeightFor(
+                                      context, AppBar().preferredSize),
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(KubusSpacing.md),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    CommunityPostCard(
+                                      post: _post!,
+                                      accentColor: themeProvider.accentColor,
+                                      expandCaption: true,
+                                      onOpenPostDetail: (target) {
+                                        // In detail, avoid pushing the same post.
+                                        if (_post != null &&
+                                            target.id == _post!.id) {
+                                          return;
+                                        }
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                PostDetailScreen(post: target),
                                           ),
-                                        ),
-                                        const Spacer(),
-                                        Text(
-                                          l10n.commonCommentsCount(count),
-                                          style: KubusTextStyles.machineValue
-                                              .copyWith(
-                                            color: KubusColorRoles.of(
-                                              context,
-                                            ).foregroundSubtle,
-                                          ),
-                                        ),
-                                      ],
-                                    );
-                                  },
-                                ),
-                                const SizedBox(height: 12),
-                                Consumer<CommunityCommentsProvider>(
-                                  builder: (context, commentsProvider, _) {
-                                    final post = _post;
-                                    if (post == null) {
-                                      return const SizedBox.shrink();
-                                    }
-
-                                    final scheme =
-                                        Theme.of(context).colorScheme;
-                                    final loading = commentsProvider.isLoading(
-                                      post.id,
-                                    );
-                                    final error = commentsProvider.errorForPost(
-                                      post.id,
-                                    );
-                                    final comments =
-                                        commentsProvider.visibleThread(post.id);
-
-                                    final profile =
-                                        Provider.of<ProfileProvider>(context);
-                                    bool canModify(Comment c) =>
-                                        profile.isCurrentAccountActor(
-                                          accountId: c.authorUserId,
-                                          wallet: c.authorWallet,
                                         );
-
-                                    Future<void> showHistory(Comment c) async {
-                                      if (!c.isEdited ||
-                                          c.originalContent == null) {
-                                        return;
-                                      }
-                                      await showKubusDialog<void>(
-                                        context: context,
-                                        builder: (dialogContext) {
-                                          return KubusAlertDialog(
-                                            title:
-                                                Text(l10n.commentHistoryTitle),
-                                            content: SingleChildScrollView(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    l10n.commentHistoryCurrentLabel,
-                                                    style:
-                                                        KubusTypography.inter(
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 8),
-                                                  SelectableText(
-                                                    c.content,
-                                                    style:
-                                                        KubusTypography.inter(),
-                                                  ),
-                                                  const SizedBox(height: 16),
-                                                  Text(
-                                                    l10n.commentHistoryOriginalLabel,
-                                                    style:
-                                                        KubusTypography.inter(
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 8),
-                                                  SelectableText(
-                                                    c.originalContent ?? '',
-                                                    style:
-                                                        KubusTypography.inter(),
-                                                  ),
-                                                ],
+                                      },
+                                      onOpenProfileIdentity: (identity) =>
+                                          openProfileIdentity(
+                                              context, identity),
+                                      onToggleLike:
+                                          _postFlagsReady ? _toggleLike : null,
+                                      onOpenComments: () {
+                                        FocusScope.of(
+                                          context,
+                                        ).requestFocus(_commentFocusNode);
+                                      },
+                                      onRepost: _showRepostModal,
+                                      onShare: _showShareModal,
+                                      onToggleBookmark: _postFlagsReady
+                                          ? _toggleBookmark
+                                          : null,
+                                      onMoreOptions: _showPostOptionsMenu,
+                                      onShowLikes: _showPostLikes,
+                                      onShowReposts: _showPostReposts,
+                                      onOpenSubject: (preview) =>
+                                          CommunitySubjectNavigation.open(
+                                        context,
+                                        subject: preview.ref,
+                                        titleOverride: preview.title,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 24),
+                                    Consumer<CommunityCommentsProvider>(
+                                      builder: (context, commentsProvider, _) {
+                                        final post = _post;
+                                        final count = post == null
+                                            ? 0
+                                            : commentsProvider
+                                                .displayCountForPost(
+                                                post.id,
+                                                knownCount: post.commentCount,
+                                              );
+                                        return Row(
+                                          children: [
+                                            Semantics(
+                                              header: true,
+                                              child: Text(
+                                                l10n.commonComments
+                                                    .toUpperCase(),
+                                                style: KubusTextStyles
+                                                    .structuralLabel
+                                                    .copyWith(
+                                                  color: KubusColorRoles.of(
+                                                    context,
+                                                  ).foregroundMuted,
+                                                  letterSpacing: 0.8,
+                                                ),
                                               ),
                                             ),
-                                            actions: [
-                                              TextButton(
-                                                onPressed: () => Navigator.of(
-                                                  dialogContext,
-                                                ).pop(),
-                                                child: Text(l10n.commonClose),
+                                            const Spacer(),
+                                            Text(
+                                              l10n.commonCommentsCount(count),
+                                              style: KubusTextStyles
+                                                  .machineValue
+                                                  .copyWith(
+                                                color: KubusColorRoles.of(
+                                                  context,
+                                                ).foregroundSubtle,
                                               ),
-                                            ],
-                                          );
-                                        },
-                                      );
-                                    }
+                                            ),
+                                          ],
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Consumer<CommunityCommentsProvider>(
+                                      builder: (context, commentsProvider, _) {
+                                        final post = _post;
+                                        if (post == null) {
+                                          return const SizedBox.shrink();
+                                        }
 
-                                    Future<void> promptEdit(Comment c) async {
-                                      final session = commentsProvider.session;
-                                      final messenger = ScaffoldMessenger.of(
-                                        context,
-                                      );
-                                      var draft = c.content;
-                                      bool saving = false;
-                                      await showKubusDialog<void>(
-                                        context: context,
-                                        barrierDismissible: !saving,
-                                        builder: (dialogContext) {
-                                          _commentDialog =
-                                              ModalRoute.of(dialogContext);
-                                          return StatefulBuilder(
-                                            builder: (context, setDialogState) {
+                                        final scheme =
+                                            Theme.of(context).colorScheme;
+                                        final loading =
+                                            commentsProvider.isLoading(
+                                          post.id,
+                                        );
+                                        final error =
+                                            commentsProvider.errorForPost(
+                                          post.id,
+                                        );
+                                        final comments = commentsProvider
+                                            .visibleThread(post.id);
+
+                                        final profile =
+                                            Provider.of<ProfileProvider>(
+                                                context);
+                                        bool canModify(Comment c) =>
+                                            profile.isCurrentAccountActor(
+                                              accountId: c.authorUserId,
+                                              wallet: c.authorWallet,
+                                            );
+
+                                        Future<void> showHistory(
+                                            Comment c) async {
+                                          if (!c.isEdited ||
+                                              c.originalContent == null) {
+                                            return;
+                                          }
+                                          await showKubusDialog<void>(
+                                            context: context,
+                                            builder: (dialogContext) {
                                               return KubusAlertDialog(
-                                                title:
-                                                    Text(l10n.commentEditTitle),
-                                                content: TextFormField(
-                                                  initialValue: c.content,
-                                                  onChanged: (value) =>
-                                                      draft = value,
-                                                  maxLines: null,
-                                                  autofocus: true,
-                                                  decoration: InputDecoration(
-                                                    hintText: l10n
-                                                        .postDetailWriteCommentHint,
+                                                title: Text(
+                                                    l10n.commentHistoryTitle),
+                                                content: SingleChildScrollView(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        l10n.commentHistoryCurrentLabel,
+                                                        style: KubusTypography
+                                                            .inter(
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 8),
+                                                      SelectableText(
+                                                        c.content,
+                                                        style: KubusTypography
+                                                            .inter(),
+                                                      ),
+                                                      const SizedBox(
+                                                          height: 16),
+                                                      Text(
+                                                        l10n.commentHistoryOriginalLabel,
+                                                        style: KubusTypography
+                                                            .inter(
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 8),
+                                                      SelectableText(
+                                                        c.originalContent ?? '',
+                                                        style: KubusTypography
+                                                            .inter(),
+                                                      ),
+                                                    ],
                                                   ),
                                                 ),
                                                 actions: [
                                                   TextButton(
-                                                    onPressed: saving
-                                                        ? null
-                                                        : () => Navigator.of(
-                                                              dialogContext,
-                                                            ).pop(),
+                                                    onPressed: () =>
+                                                        Navigator.of(
+                                                      dialogContext,
+                                                    ).pop(),
                                                     child:
-                                                        Text(l10n.commonCancel),
-                                                  ),
-                                                  FilledButton(
-                                                    onPressed: saving
-                                                        ? null
-                                                        : () async {
-                                                            final next =
-                                                                draft.trim();
-                                                            if (next.isEmpty ||
-                                                                commentsProvider
-                                                                        .session !=
-                                                                    session) {
-                                                              return;
-                                                            }
-                                                            setDialogState(
-                                                              () =>
-                                                                  saving = true,
-                                                            );
-                                                            try {
-                                                              await commentsProvider
-                                                                  .editComment(
-                                                                postId: post.id,
-                                                                commentId: c.id,
-                                                                content: next,
-                                                              );
-                                                              if (!mounted ||
-                                                                  commentsProvider
-                                                                          .session !=
-                                                                      session) {
-                                                                return;
-                                                              }
-                                                              if (!dialogContext
-                                                                  .mounted) {
-                                                                return;
-                                                              }
-                                                              Navigator.of(
-                                                                dialogContext,
-                                                              ).pop();
-                                                              messenger
-                                                                  .showKubusSnackBar(
-                                                                SnackBar(
-                                                                  content: Text(
-                                                                    l10n.commentUpdatedToast,
-                                                                  ),
-                                                                ),
-                                                              );
-                                                            } on CommentWriteCancelled {
-                                                              return;
-                                                            } catch (_) {
-                                                              if (!mounted ||
-                                                                  commentsProvider
-                                                                          .session !=
-                                                                      session) {
-                                                                return;
-                                                              }
-                                                              messenger
-                                                                  .showKubusSnackBar(
-                                                                SnackBar(
-                                                                  content: Text(
-                                                                    l10n.commentEditFailedToast,
-                                                                  ),
-                                                                  backgroundColor:
-                                                                      scheme
-                                                                          .errorContainer,
-                                                                ),
-                                                              );
-                                                            } finally {
-                                                              if (commentsProvider
-                                                                          .session ==
-                                                                      session &&
-                                                                  dialogContext
-                                                                      .mounted) {
-                                                                setDialogState(
-                                                                  () => saving =
-                                                                      false,
-                                                                );
-                                                              }
-                                                            }
-                                                          },
-                                                    child:
-                                                        Text(l10n.commonSave),
+                                                        Text(l10n.commonClose),
                                                   ),
                                                 ],
                                               );
                                             },
                                           );
-                                        },
-                                      );
-                                      _commentDialog = null;
-                                    }
-
-                                    Future<void> promptDelete(Comment c) async {
-                                      if (_deleteDialogOpenCommentIds.contains(
-                                            c.id,
-                                          ) ||
-                                          _deleteInFlightCommentIds.contains(
-                                            c.id,
-                                          )) {
-                                        return;
-                                      }
-
-                                      final messenger = ScaffoldMessenger.of(
-                                        context,
-                                      );
-                                      _deleteDialogOpenCommentIds.add(c.id);
-                                      final session = commentsProvider.session;
-                                      final confirmed =
-                                          await showKubusDialog<bool>(
-                                        context: context,
-                                        builder: (dialogContext) {
-                                          _commentDialog =
-                                              ModalRoute.of(dialogContext);
-                                          return KubusAlertDialog(
-                                            size: KubusDialogSize.compact,
-                                            title: Text(
-                                              l10n.commentDeleteConfirmTitle,
-                                            ),
-                                            content: Text(
-                                              l10n.commentDeleteConfirmMessage,
-                                            ),
-                                            actions: [
-                                              TextButton(
-                                                onPressed: () => Navigator.of(
-                                                  dialogContext,
-                                                ).pop(false),
-                                                child: Text(l10n.commonCancel),
-                                              ),
-                                              FilledButton(
-                                                onPressed: () => Navigator.of(
-                                                  dialogContext,
-                                                ).pop(true),
-                                                style: FilledButton.styleFrom(
-                                                  backgroundColor: scheme.error,
-                                                  foregroundColor:
-                                                      scheme.onError,
-                                                ),
-                                                child: Text(l10n.commonDelete),
-                                              ),
-                                            ],
-                                          );
-                                        },
-                                      ).whenComplete(() {
-                                        _deleteDialogOpenCommentIds.remove(
-                                          c.id,
-                                        );
-                                      });
-                                      _commentDialog = null;
-                                      if (confirmed != true ||
-                                          !mounted ||
-                                          commentsProvider.session != session) {
-                                        return;
-                                      }
-                                      if (_deleteInFlightCommentIds.contains(
-                                        c.id,
-                                      )) {
-                                        return;
-                                      }
-                                      _deleteInFlightCommentIds.add(c.id);
-                                      try {
-                                        await commentsProvider.deleteComment(
-                                          postId: post.id,
-                                          commentId: c.id,
-                                        );
-                                        if (!mounted ||
-                                            commentsProvider.session !=
-                                                session) {
-                                          return;
                                         }
-                                        ProfilePackageMutationTracker
-                                            .postUpdated(
-                                          post: post,
-                                        );
-                                        if (!mounted) return;
-                                        messenger.showKubusSnackBar(
-                                          SnackBar(
-                                            content:
-                                                Text(l10n.commentDeletedToast),
-                                          ),
-                                        );
-                                      } on CommentWriteCancelled {
-                                        return;
-                                      } catch (_) {
-                                        if (!mounted ||
-                                            commentsProvider.session !=
-                                                session) {
-                                          return;
-                                        }
-                                        messenger.showKubusSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              l10n.commentDeleteFailedToast,
-                                            ),
-                                            backgroundColor:
-                                                scheme.errorContainer,
-                                          ),
-                                        );
-                                      } finally {
-                                        _deleteInFlightCommentIds.remove(c.id);
-                                      }
-                                    }
 
-                                    Widget buildComment(
-                                      Comment c, {
-                                      required int depth,
-                                    }) {
-                                      final canEditDelete = canModify(c);
-                                      return CommunityCommentRow(
-                                        comment: c,
-                                        isReply: depth > 0,
-                                        timeLabel: _timeAgo(c.timestamp),
-                                        onOpenAuthor: () => openProfileIdentity(
-                                          context,
-                                          c.authorIdentityData,
-                                        ),
-                                        onShowHistory: (c.isEdited &&
-                                                c.originalContent != null)
-                                            ? () => showHistory(c)
-                                            : null,
-                                        onToggleLike: () async {
+                                        Future<void> promptEdit(
+                                            Comment c) async {
+                                          final session =
+                                              commentsProvider.session;
                                           final messenger =
                                               ScaffoldMessenger.of(
                                             context,
                                           );
-                                          try {
-                                            await context
-                                                .read<
-                                                    CommunityInteractionsProvider>()
-                                                .toggleCommentLike(
-                                                  postId: post.id,
-                                                  comment: c,
-                                                );
-                                            if (mounted) setState(() {});
-                                          } catch (e) {
-                                            if (kDebugMode) {
-                                              debugPrint(
-                                                'PostDetailScreen: toggle comment like failed: $e',
+                                          var draft = c.content;
+                                          bool saving = false;
+                                          await showKubusDialog<void>(
+                                            context: context,
+                                            barrierDismissible: !saving,
+                                            builder: (dialogContext) {
+                                              _commentDialog =
+                                                  ModalRoute.of(dialogContext);
+                                              return StatefulBuilder(
+                                                builder:
+                                                    (context, setDialogState) {
+                                                  return KubusAlertDialog(
+                                                    title: Text(
+                                                        l10n.commentEditTitle),
+                                                    content: TextFormField(
+                                                      initialValue: c.content,
+                                                      onChanged: (value) =>
+                                                          draft = value,
+                                                      maxLines: null,
+                                                      autofocus: true,
+                                                      decoration:
+                                                          InputDecoration(
+                                                        hintText: l10n
+                                                            .postDetailWriteCommentHint,
+                                                      ),
+                                                    ),
+                                                    actions: [
+                                                      TextButton(
+                                                        onPressed: saving
+                                                            ? null
+                                                            : () =>
+                                                                Navigator.of(
+                                                                  dialogContext,
+                                                                ).pop(),
+                                                        child: Text(
+                                                            l10n.commonCancel),
+                                                      ),
+                                                      FilledButton(
+                                                        onPressed: saving
+                                                            ? null
+                                                            : () async {
+                                                                final next =
+                                                                    draft
+                                                                        .trim();
+                                                                if (next.isEmpty ||
+                                                                    commentsProvider
+                                                                            .session !=
+                                                                        session) {
+                                                                  return;
+                                                                }
+                                                                setDialogState(
+                                                                  () => saving =
+                                                                      true,
+                                                                );
+                                                                try {
+                                                                  await commentsProvider
+                                                                      .editComment(
+                                                                    postId:
+                                                                        post.id,
+                                                                    commentId:
+                                                                        c.id,
+                                                                    content:
+                                                                        next,
+                                                                  );
+                                                                  if (!mounted ||
+                                                                      commentsProvider
+                                                                              .session !=
+                                                                          session) {
+                                                                    return;
+                                                                  }
+                                                                  if (!dialogContext
+                                                                      .mounted) {
+                                                                    return;
+                                                                  }
+                                                                  Navigator.of(
+                                                                    dialogContext,
+                                                                  ).pop();
+                                                                  messenger
+                                                                      .showKubusSnackBar(
+                                                                    SnackBar(
+                                                                      content:
+                                                                          Text(
+                                                                        l10n.commentUpdatedToast,
+                                                                      ),
+                                                                    ),
+                                                                  );
+                                                                } on CommentWriteCancelled {
+                                                                  return;
+                                                                } catch (_) {
+                                                                  if (!mounted ||
+                                                                      commentsProvider
+                                                                              .session !=
+                                                                          session) {
+                                                                    return;
+                                                                  }
+                                                                  messenger
+                                                                      .showKubusSnackBar(
+                                                                    SnackBar(
+                                                                      content:
+                                                                          Text(
+                                                                        l10n.commentEditFailedToast,
+                                                                      ),
+                                                                      backgroundColor:
+                                                                          scheme
+                                                                              .errorContainer,
+                                                                    ),
+                                                                  );
+                                                                } finally {
+                                                                  if (commentsProvider
+                                                                              .session ==
+                                                                          session &&
+                                                                      dialogContext
+                                                                          .mounted) {
+                                                                    setDialogState(
+                                                                      () => saving =
+                                                                          false,
+                                                                    );
+                                                                  }
+                                                                }
+                                                              },
+                                                        child: Text(
+                                                            l10n.commonSave),
+                                                      ),
+                                                    ],
+                                                  );
+                                                },
                                               );
+                                            },
+                                          );
+                                          _commentDialog = null;
+                                        }
+
+                                        Future<void> promptDelete(
+                                            Comment c) async {
+                                          if (_deleteDialogOpenCommentIds
+                                                  .contains(
+                                                c.id,
+                                              ) ||
+                                              _deleteInFlightCommentIds
+                                                  .contains(
+                                                c.id,
+                                              )) {
+                                            return;
+                                          }
+
+                                          final messenger =
+                                              ScaffoldMessenger.of(
+                                            context,
+                                          );
+                                          _deleteDialogOpenCommentIds.add(c.id);
+                                          final session =
+                                              commentsProvider.session;
+                                          final confirmed =
+                                              await showKubusDialog<bool>(
+                                            context: context,
+                                            builder: (dialogContext) {
+                                              _commentDialog =
+                                                  ModalRoute.of(dialogContext);
+                                              return KubusAlertDialog(
+                                                size: KubusDialogSize.compact,
+                                                title: Text(
+                                                  l10n.commentDeleteConfirmTitle,
+                                                ),
+                                                content: Text(
+                                                  l10n.commentDeleteConfirmMessage,
+                                                ),
+                                                actions: [
+                                                  TextButton(
+                                                    onPressed: () =>
+                                                        Navigator.of(
+                                                      dialogContext,
+                                                    ).pop(false),
+                                                    child:
+                                                        Text(l10n.commonCancel),
+                                                  ),
+                                                  FilledButton(
+                                                    onPressed: () =>
+                                                        Navigator.of(
+                                                      dialogContext,
+                                                    ).pop(true),
+                                                    style:
+                                                        FilledButton.styleFrom(
+                                                      backgroundColor:
+                                                          scheme.error,
+                                                      foregroundColor:
+                                                          scheme.onError,
+                                                    ),
+                                                    child:
+                                                        Text(l10n.commonDelete),
+                                                  ),
+                                                ],
+                                              );
+                                            },
+                                          ).whenComplete(() {
+                                            _deleteDialogOpenCommentIds.remove(
+                                              c.id,
+                                            );
+                                          });
+                                          _commentDialog = null;
+                                          if (confirmed != true ||
+                                              !mounted ||
+                                              commentsProvider.session !=
+                                                  session) {
+                                            return;
+                                          }
+                                          if (_deleteInFlightCommentIds
+                                              .contains(
+                                            c.id,
+                                          )) {
+                                            return;
+                                          }
+                                          _deleteInFlightCommentIds.add(c.id);
+                                          try {
+                                            await commentsProvider
+                                                .deleteComment(
+                                              postId: post.id,
+                                              commentId: c.id,
+                                            );
+                                            if (!mounted ||
+                                                commentsProvider.session !=
+                                                    session) {
+                                              return;
                                             }
+                                            ProfilePackageMutationTracker
+                                                .postUpdated(
+                                              post: post,
+                                            );
                                             if (!mounted) return;
                                             messenger.showKubusSnackBar(
                                               SnackBar(
                                                 content: Text(
-                                                  l10n.postDetailUpdateCommentLikeFailedToast,
-                                                ),
+                                                    l10n.commentDeletedToast),
                                               ),
                                             );
+                                          } on CommentWriteCancelled {
+                                            return;
+                                          } catch (_) {
+                                            if (!mounted ||
+                                                commentsProvider.session !=
+                                                    session) {
+                                              return;
+                                            }
+                                            messenger.showKubusSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  l10n.commentDeleteFailedToast,
+                                                ),
+                                                backgroundColor:
+                                                    scheme.errorContainer,
+                                              ),
+                                            );
+                                          } finally {
+                                            _deleteInFlightCommentIds
+                                                .remove(c.id);
                                           }
-                                        },
-                                        onShowLikes: () =>
-                                            _showCommentLikes(c.id),
-                                        onReply: () {
-                                          setState(() {
-                                            _replyToCommentId = c.id;
-                                            _replyToAuthorName = c.authorName;
-                                          });
-                                          _commentController.text =
-                                              '@${c.authorName} ';
-                                          _commentController.selection =
-                                              TextSelection.fromPosition(
-                                            TextPosition(
-                                              offset: _commentController
-                                                  .text.length,
+                                        }
+
+                                        Widget buildComment(
+                                          Comment c, {
+                                          required int depth,
+                                        }) {
+                                          final canEditDelete = canModify(c);
+                                          return CommunityCommentRow(
+                                            comment: c,
+                                            isReply: depth > 0,
+                                            timeLabel: _timeAgo(c.timestamp),
+                                            onOpenAuthor: () =>
+                                                openProfileIdentity(
+                                              context,
+                                              c.authorIdentityData,
+                                            ),
+                                            onShowHistory: (c.isEdited &&
+                                                    c.originalContent != null)
+                                                ? () => showHistory(c)
+                                                : null,
+                                            onToggleLike: () async {
+                                              final messenger =
+                                                  ScaffoldMessenger.of(
+                                                context,
+                                              );
+                                              try {
+                                                await context
+                                                    .read<
+                                                        CommunityInteractionsProvider>()
+                                                    .toggleCommentLike(
+                                                      postId: post.id,
+                                                      comment: c,
+                                                    );
+                                                if (mounted) setState(() {});
+                                              } catch (e) {
+                                                if (kDebugMode) {
+                                                  debugPrint(
+                                                    'PostDetailScreen: toggle comment like failed: $e',
+                                                  );
+                                                }
+                                                if (!mounted) return;
+                                                messenger.showKubusSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      l10n.postDetailUpdateCommentLikeFailedToast,
+                                                    ),
+                                                  ),
+                                                );
+                                              }
+                                            },
+                                            onShowLikes: () =>
+                                                _showCommentLikes(c.id),
+                                            onReply: () {
+                                              setState(() {
+                                                _replyToCommentId = c.id;
+                                                _replyToAuthorName =
+                                                    c.authorName;
+                                              });
+                                              _commentController.text =
+                                                  '@${c.authorName} ';
+                                              _commentController.selection =
+                                                  TextSelection.fromPosition(
+                                                TextPosition(
+                                                  offset: _commentController
+                                                      .text.length,
+                                                ),
+                                              );
+                                              FocusScope.of(
+                                                context,
+                                              ).requestFocus(_commentFocusNode);
+                                            },
+                                            onEdit: canEditDelete
+                                                ? () => promptEdit(c)
+                                                : null,
+                                            onDelete: canEditDelete
+                                                ? () => promptDelete(c)
+                                                : null,
+                                          );
+                                        }
+
+                                        List<Widget> buildCommentTree(
+                                          Comment c, {
+                                          required int depth,
+                                        }) {
+                                          final widgets = <Widget>[
+                                            buildComment(c, depth: depth),
+                                          ];
+                                          for (final r in c.replies) {
+                                            widgets.addAll(
+                                              buildCommentTree(r,
+                                                  depth: depth + 1),
+                                            );
+                                          }
+                                          return widgets;
+                                        }
+
+                                        if (comments.isEmpty &&
+                                            (loading ||
+                                                (error == null &&
+                                                    !commentsProvider
+                                                        .hasLoadedComments(
+                                                            post.id)))) {
+                                          return const Padding(
+                                            padding: EdgeInsets.symmetric(
+                                                vertical: 24),
+                                            child: Center(
+                                              child: InlineLoading(
+                                                width: 40,
+                                                height: 40,
+                                              ),
                                             ),
                                           );
-                                          FocusScope.of(
-                                            context,
-                                          ).requestFocus(_commentFocusNode);
-                                        },
-                                        onEdit: canEditDelete
-                                            ? () => promptEdit(c)
-                                            : null,
-                                        onDelete: canEditDelete
-                                            ? () => promptDelete(c)
-                                            : null,
-                                      );
-                                    }
+                                        }
 
-                                    List<Widget> buildCommentTree(
-                                      Comment c, {
-                                      required int depth,
-                                    }) {
-                                      final widgets = <Widget>[
-                                        buildComment(c, depth: depth),
-                                      ];
-                                      for (final r in c.replies) {
-                                        widgets.addAll(
-                                          buildCommentTree(r, depth: depth + 1),
+                                        if (error != null && comments.isEmpty) {
+                                          return Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 8.0,
+                                            ),
+                                            child: EmptyStateCard(
+                                              icon: Icons.error_outline,
+                                              title:
+                                                  l10n.commonFailedToLoadLabel,
+                                              description: l10n
+                                                  .communityCommentsLoadFailed,
+                                              showAction: true,
+                                              actionLabel: l10n.commonRetry,
+                                              onAction: () => commentsProvider
+                                                  .loadComments(post.id,
+                                                      force: true),
+                                            ),
+                                          );
+                                        }
+
+                                        if (comments.isEmpty) {
+                                          return Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 8.0,
+                                            ),
+                                            child: EmptyStateCard(
+                                              icon: Icons.comment_bank_outlined,
+                                              title: l10n
+                                                  .postDetailNoCommentsTitle,
+                                              description: l10n
+                                                  .postDetailNoCommentsDescription,
+                                            ),
+                                          );
+                                        }
+
+                                        return Column(
+                                          children: [
+                                            if (error != null)
+                                              Semantics(
+                                                liveRegion: true,
+                                                child: Text(
+                                                    l10n
+                                                        .communityCommentsRefreshFailed,
+                                                    style:
+                                                        KubusTypography.inter(
+                                                            color:
+                                                                scheme.error)),
+                                              ),
+                                            for (final c in comments) ...[
+                                              ...buildCommentTree(c, depth: 0),
+                                            ],
+                                          ],
                                         );
-                                      }
-                                      return widgets;
-                                    }
-
-                                    if (comments.isEmpty &&
-                                        (loading ||
-                                            (error == null &&
-                                                !commentsProvider
-                                                    .hasLoadedComments(
-                                                        post.id)))) {
-                                      return const Padding(
-                                        padding:
-                                            EdgeInsets.symmetric(vertical: 24),
-                                        child: Center(
-                                          child: InlineLoading(
-                                            width: 40,
-                                            height: 40,
-                                          ),
-                                        ),
-                                      );
-                                    }
-
-                                    if (error != null && comments.isEmpty) {
-                                      return Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 8.0,
-                                        ),
-                                        child: EmptyStateCard(
-                                          icon: Icons.error_outline,
-                                          title: l10n.commonFailedToLoadLabel,
-                                          description:
-                                              l10n.communityCommentsLoadFailed,
-                                          showAction: true,
-                                          actionLabel: l10n.commonRetry,
-                                          onAction: () => commentsProvider
-                                              .loadComments(post.id,
-                                                  force: true),
-                                        ),
-                                      );
-                                    }
-
-                                    if (comments.isEmpty) {
-                                      return Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 8.0,
-                                        ),
-                                        child: EmptyStateCard(
-                                          icon: Icons.comment_bank_outlined,
-                                          title: l10n.postDetailNoCommentsTitle,
-                                          description: l10n
-                                              .postDetailNoCommentsDescription,
-                                        ),
-                                      );
-                                    }
-
-                                    return Column(
-                                      children: [
-                                        if (error != null)
-                                          Semantics(
-                                            liveRegion: true,
-                                            child: Text(
-                                                l10n
-                                                    .communityCommentsRefreshFailed,
-                                                style: KubusTypography.inter(
-                                                    color: scheme.error)),
-                                          ),
-                                        for (final c in comments) ...[
-                                          ...buildCommentTree(c, depth: 0),
-                                        ],
-                                      ],
-                                    );
-                                  },
+                                      },
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
       ),
     );
     final post = _post;

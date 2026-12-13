@@ -81,11 +81,12 @@ class _Pages<T> {
   List<T> rows = [];
   String query = '', requested = '';
   String? error;
-  int next = 1, revision = -1;
-  bool loaded = false, more = true, quiet = false, pending = false;
+  int next = 1;
+  bool loaded = false, more = true, pending = false;
   Future<void>? request;
   int? page;
-  bool get loading => request != null && !quiet;
+  bool dispatched = false;
+  bool get loading => request != null;
 }
 
 class CommunityHubProvider extends CommunitySession {
@@ -95,6 +96,7 @@ class CommunityHubProvider extends CommunitySession {
   final BackendApiService _apiService;
   CommunitySubjectProvider? _subjectProvider;
   int get _accountEpoch => session;
+  final _deletedPostIds = <String>{};
 
   VoidCallback listenForAccountReset(VoidCallback reset) {
     var epoch = session;
@@ -132,7 +134,7 @@ class CommunityHubProvider extends CommunitySession {
 
   void _demand<T>(_Pages<T> list, Future<void> Function() load) {
     loadWhenMissing(
-        () => list.request == null && list.revision != viewer, load);
+        () => list.request == null && !list.loaded && list.error == null, load);
   }
 
   Future<void> loadGroups(
@@ -178,9 +180,8 @@ class CommunityHubProvider extends CommunitySession {
         (p) => p.id,
         (page, dispatch) => _apiService.getGroupPosts(id,
             page: page, limit: 30, onDispatch: dispatch),
-        prepare: (posts, version) async {
-          await _interactions?.refreshPostStates(posts,
-              force: true, since: version, strict: list.quiet);
+        prepare: (posts) async {
+          await _interactions?.refreshPostStates(posts, force: true);
         },
         prime: (rows) => _subjectProvider?.primeFromPosts(rows));
   }
@@ -195,63 +196,67 @@ class CommunityHubProvider extends CommunitySession {
       String query,
       String Function(T) id,
       Future<List<T>> Function(int, VoidCallback) fetch,
-      {Future<void> Function(List<T>, int)? prepare,
+      {Future<void> Function(List<T>)? prepare,
       void Function(List<T>)? prime}) {
-    final replacing =
-        list.loaded && list.revision != viewer && list.requested == query;
-    if (list.quiet &&
-        list.request != null &&
-        list.requested == query &&
-        !refresh) {
-      return list.request!;
-    }
-    final first = refresh || replacing || query != list.requested;
+    final first = refresh || query != list.requested;
     final page = first ? 1 : list.next;
     if (list.request != null && list.page == page && list.requested == query) {
       if (more && !first && page == 1) list.pending = true;
       return list.request!;
     }
     if (!first && !list.more) return Future.value();
-    final person = session;
-    final version = _interactions?.version ?? 0;
+    var person = session;
     list.requested = query;
     list.page = page;
-    list.quiet = replacing;
     list.pending = false;
-    var revision = list.revision = viewer;
-    if (!replacing) {
-      list.error = null;
-      if (first) {
-        list.next = 1;
-        list.more = true;
-      }
+    list.error = null;
+    list.dispatched = false;
+    if (first) {
+      list.next = 1;
+      list.more = true;
     }
     late final Future<void> work;
     bool current() => person == session && identical(list.request, work);
     Future<void> run() async {
-      final rows = page == 1 ? <T>[] : [...list.rows];
+      var rows = page == 1 ? <T>[] : [...list.rows];
+      bool deleted(T row) =>
+          row is CommunityPost &&
+          (_deletedPostIds.contains(row.id) ||
+              _interactions?.isPostDeleted(row.id) == true);
+      rows.removeWhere(deleted);
       final keys = rows.map(id).toSet();
       var cursor = page;
       bool next;
       try {
-        do {
-          final result = await fetch(cursor, () {
-            if (cursor == 1) revision = viewer;
-          });
-          if (!current() || revision != viewer) return;
-          final length = rows.length;
-          for (final row in result) {
-            final key = id(row);
-            if (key.isNotEmpty && keys.add(key)) rows.add(row);
-          }
-          next = result.length >= size && rows.length > length;
-          if (next) cursor++;
-        } while (replacing && next && rows.length < list.rows.length);
+        final result = await fetch(cursor, () {
+          list.dispatched = true;
+          person = session;
+        });
+        if (!current()) return;
+        final visible = result.where((row) => !deleted(row)).toList();
+        if (page > 1) {
+          rows = [...list.rows];
+          rows.removeWhere(deleted);
+          keys
+            ..clear()
+            ..addAll(rows.map(id));
+        }
+        final length = rows.length;
+        for (final row in visible) {
+          final key = id(row);
+          if (key.isNotEmpty && keys.add(key)) rows.add(row);
+        }
+        final onlyDeleted = result.isNotEmpty &&
+            visible.isEmpty &&
+            result.every((row) =>
+                row is CommunityPost && _deletedPostIds.contains(row.id));
+        next = result.length >= size && (rows.length > length || onlyDeleted);
+        if (next) cursor++;
         if (prepare != null) {
           await prepare(
-              page == 1 ? rows : rows.skip(list.rows.length).toList(), version);
+              page == 1 ? rows : rows.skip(list.rows.length).toList());
         }
-        if (!current() || revision != viewer) return;
+        if (!current()) return;
         list.rows = rows;
         prime?.call(rows);
         list.loaded = true;
@@ -260,12 +265,9 @@ class CommunityHubProvider extends CommunitySession {
         list.query = query;
         list.error = null;
       } catch (e) {
-        if (current() && !replacing && revision == viewer) {
-          list.error = e.toString();
-        }
+        if (current()) list.error = e.toString();
       } finally {
         if (current()) {
-          list.revision = revision;
           list.request = null;
           notifyListeners();
         }
@@ -280,7 +282,7 @@ class CommunityHubProvider extends CommunitySession {
     }
 
     list.request = work = run();
-    if (!replacing) notifyListeners();
+    notifyListeners();
     return work;
   }
 
@@ -365,13 +367,28 @@ class CommunityHubProvider extends CommunitySession {
 
   @override
   void clearAccount() {
+    _deletedPostIds.clear();
     _draft = const CommunityPostDraft();
-    _pendingComposeIntent = null;
-    _pendingComposeIntentAt = null;
     _pendingCommentDraftPostId = null;
     _pendingCommentDraft = null;
     _pendingCommentDraftAt = null;
-    _directory = _Pages();
+    final pendingDirectory = _directory.request != null &&
+        !_directory.dispatched &&
+        _directory.page == 1 &&
+        _directory.rows.isEmpty &&
+        _directory.requested.isEmpty;
+    if (pendingDirectory) {
+      _directory
+        ..query = ''
+        ..requested = ''
+        ..error = null
+        ..next = 1
+        ..loaded = false
+        ..more = true
+        ..pending = false;
+    } else {
+      _directory = _Pages();
+    }
     _threads.clear();
     _artFeedSession.start();
     _artFeedRequest = null;
@@ -435,11 +452,12 @@ class CommunityHubProvider extends CommunitySession {
     );
     if (epoch != session) return null;
     final list = _threads.putIfAbsent(groupId, _Pages.new);
-    list.rows = [created, ...list.rows.where((row) => row.id != created.id)];
-    list.request = null;
-    if (!list.loaded) {
-      list.revision = -1;
-      list.error = null;
+    final restart = !list.loaded && list.request != null;
+    if (restart) {
+      _restartFirstGroupRead(list);
+    } else {
+      list.rows = [created, ...list.rows.where((row) => row.id != created.id)];
+      list.request = null;
     }
     ProfilePackageMutationTracker.postCreated(post: created);
     _subjectProvider?.primeFromPosts([created]);
@@ -453,11 +471,21 @@ class CommunityHubProvider extends CommunitySession {
       _groups[idx] = _groups[idx].copyWith(latestPost: preview);
     }
     notifyListeners();
+    if (restart) {
+      unawaited(loadGroupPosts(groupId, loadMore: false, refresh: true));
+    }
     return created;
   }
 
   void removeGroupPost(String groupId, String postId) {
-    final existing = _threads[groupId]?.rows;
+    _deletedPostIds.add(postId);
+    _interactions?.markPostDeleted(postId);
+    final list = _threads[groupId];
+    if (list != null && !list.loaded && list.request != null) {
+      _restartFirstGroupRead(list);
+      unawaited(loadGroupPosts(groupId, loadMore: false, refresh: true));
+    }
+    final existing = list?.rows;
     if (existing == null || existing.isEmpty) return;
     final updated = existing.where((post) => post.id != postId).toList();
     if (updated.length == existing.length) return;
@@ -475,6 +503,16 @@ class CommunityHubProvider extends CommunitySession {
       );
     }
     notifyListeners();
+  }
+
+  void _restartFirstGroupRead(_Pages<CommunityPost> list) {
+    list.rows = [];
+    list.request = null;
+    list.loaded = false;
+    list.next = 1;
+    list.more = true;
+    list.error = null;
+    list.pending = false;
   }
 
   // ---------- Art feed state ----------

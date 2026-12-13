@@ -3,29 +3,31 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../community/community_interactions.dart';
-import '../community/community_post_writes.dart';
 import '../models/community_subject.dart';
 import 'community_session.dart';
+import 'saved_items_provider.dart';
 import '../services/backend_api_service.dart';
 import '../services/profile_package_mutation_tracker.dart';
+import '../services/user_action_logger.dart';
 
 typedef CommunityPostNormalizer = CommunityPost Function(CommunityPost post);
 
 class CommunityInteractionsProvider extends CommunitySession {
-  CommunityInteractionsProvider(
-      {BackendApiService? api, CommunityPostWrites? writes})
-      : _api = api ?? BackendApiService(),
-        _writes = writes ?? CommunityPostWrites();
+  CommunityInteractionsProvider({BackendApiService? api})
+      : _api = api ?? BackendApiService();
 
   static const Duration _interactionStateTtl = Duration(minutes: 2);
   static const Duration _likeListTtl = Duration(minutes: 2);
 
   final BackendApiService _api;
+  int get version => 0;
 
-  final CommunityPostWrites _writes;
-  int get version => _writes.version;
   final _pendingLikes = <CommunityPost, int>{};
   final Map<String, CommunityEntityInteractionState> _postStates = {};
+  final Map<String, int> _postStateWrites = {};
+  final Map<String, Set<CommunityPost>> _postStateTargets = {};
+  SavedItemsProvider? _savedItems;
+  final Set<String> _deletedPostIds = {};
   final Map<String, DateTime> _postStateFetchedAt = {};
   final _postStateInflight = <String>{};
   Timer? _postStateReconcileTimer;
@@ -41,6 +43,41 @@ class CommunityInteractionsProvider extends CommunitySession {
   CommunityEntityInteractionState? cachedPostState(String postId) =>
       _postStates[postId];
 
+  void bindSavedItemsProvider(SavedItemsProvider savedItems) {
+    if (identical(_savedItems, savedItems)) return;
+    _savedItems?.onCommunityPostSaved = null;
+    _savedItems = savedItems;
+    savedItems.onCommunityPostSaved = recordPostBookmark;
+  }
+
+  void recordPostBookmark(String postId, bool isSaved) {
+    if (isPostDeleted(postId)) return;
+    _postStateWrites[postId] = (_postStateWrites[postId] ?? 0) + 1;
+    for (final target in _postStateTargets[postId] ?? const <CommunityPost>{}) {
+      target.isBookmarked = isSaved;
+    }
+    final latest = _postStates[postId];
+    if (latest != null) {
+      _postStates[postId] = CommunityEntityInteractionState(
+        id: postId,
+        isLiked: latest.isLiked,
+        likeCount: latest.likeCount,
+        commentCount: latest.commentCount,
+        isBookmarked: isSaved,
+      );
+    }
+    notifyListeners();
+  }
+
+  bool isPostDeleted(String postId) => _deletedPostIds.contains(postId);
+
+  void markPostDeleted(String postId) {
+    if (postId.isEmpty || !_deletedPostIds.add(postId)) return;
+    _forgetPostState(postId);
+    _postStateTargets.remove(postId);
+    notifyListeners();
+  }
+
   List<CommunityLikeUser>? cachedPostLikes(String postId) =>
       _postLikeUsers[postId];
 
@@ -54,7 +91,7 @@ class CommunityInteractionsProvider extends CommunitySession {
   }
 
   void applyServerPostState(CommunityPost post) {
-    _writes.like(post);
+    _postStateWrites[post.id] = (_postStateWrites[post.id] ?? 0) + 1;
     _cache(post);
   }
 
@@ -149,7 +186,7 @@ class CommunityInteractionsProvider extends CommunitySession {
 
   Future<void> deleteRepost(CommunityPost repost) async {
     await _api.deleteRepost(repost.id);
-    _forgetPostState(repost.id);
+    markPostDeleted(repost.id);
     ProfilePackageMutationTracker.postDeleted(
       authorWallet: repost.authorWallet ?? repost.authorId,
     );
@@ -159,7 +196,7 @@ class CommunityInteractionsProvider extends CommunitySession {
 
   Future<void> deleteCommunityPost(CommunityPost post) async {
     await _api.deleteCommunityPost(post.id);
-    _forgetPostState(post.id);
+    markPostDeleted(post.id);
     ProfilePackageMutationTracker.postDeleted(
       authorWallet: post.authorWallet ?? post.authorId,
     );
@@ -184,7 +221,7 @@ class CommunityInteractionsProvider extends CommunitySession {
   }) async {
     final now = DateTime.now();
     final targets = posts.where((post) {
-      if (post.id.trim().isEmpty) return false;
+      if (post.id.trim().isEmpty || isPostDeleted(post.id)) return false;
       final at = _postStateFetchedAt[post.id];
       return force ||
           (!_postStateInflight.contains(post.id) &&
@@ -192,8 +229,12 @@ class CommunityInteractionsProvider extends CommunitySession {
     }).toList();
     if (targets.isEmpty) return;
     final person = session;
-    var revision = viewer;
-    final start = since ?? version;
+    final writeVersions = {
+      for (final post in targets) post.id: _postStateWrites[post.id] ?? 0,
+    };
+    for (final post in targets) {
+      _postStateTargets.putIfAbsent(post.id, () => <CommunityPost>{}).add(post);
+    }
     final states = <String, CommunityEntityInteractionState>{};
     _postStateInflight.addAll(targets.map((p) => p.id));
     try {
@@ -201,34 +242,47 @@ class CommunityInteractionsProvider extends CommunitySession {
         final batch = await _api.getCommunityInteractionStates(
             postIds: targets.skip(i).take(100).map((p) => p.id),
             onDispatch: () {
-              if (i == 0 && person == session) {
-                revision = viewer;
-                onDispatch?.call();
-              }
+              if (i == 0 && person == session) onDispatch?.call();
             });
-        if (revision != viewer) return;
+        if (person != session) return;
         states.addAll(batch.posts);
       }
       for (final post in targets) {
+        if (isPostDeleted(post.id)) continue;
         final state = states[post.id];
-        if (state != null) {
-          if (!_pendingLikes.containsKey(post)) {
+        final latest = _postStates[post.id];
+        CommunityPost? pendingLike;
+        for (final pending in _pendingLikes.keys) {
+          if (pending.id == post.id) {
+            pendingLike = pending;
+            break;
+          }
+        }
+        if ((_postStateWrites[post.id] ?? 0) != writeVersions[post.id] &&
+            latest != null) {
+          post
+            ..isLiked = latest.isLiked
+            ..likeCount = latest.likeCount ?? post.likeCount
+            ..commentCount = latest.commentCount ?? post.commentCount
+            ..isBookmarked = latest.isBookmarked ?? post.isBookmarked;
+        } else if (state != null) {
+          if (pendingLike != null) {
+            post
+              ..isLiked = pendingLike.isLiked
+              ..likeCount = pendingLike.likeCount;
+          } else {
             post.isLiked = state.isLiked;
             post.likeCount = state.likeCount ?? post.likeCount;
           }
           post.commentCount = state.commentCount ?? post.commentCount;
           post.isBookmarked = state.isBookmarked ?? post.isBookmarked;
         }
-        _writes.protect(post, start);
         _cache(post);
       }
       if (states.isNotEmpty) notifyListeners();
     } catch (e) {
       if (strict) rethrow;
-      if (revision != viewer) return;
-      for (final post in targets) {
-        _writes.protect(post, start);
-      }
+      if (person != session) return;
       if (kDebugMode) {
         debugPrint('CommunityInteractionsProvider.refreshPostStates: $e');
       }
@@ -269,7 +323,7 @@ class CommunityInteractionsProvider extends CommunitySession {
     });
   }
 
-  Future<void> togglePostLike(CommunityPost post) async {
+  Future<bool> togglePostLike(CommunityPost post) async {
     final requestEpoch = session;
     final previousLiked = post.isLiked;
     final previousCount = post.likeCount;
@@ -285,24 +339,48 @@ class CommunityInteractionsProvider extends CommunitySession {
       final updatedCount = post.isLiked
           ? await _api.likePost(post.id)
           : await _api.unlikePost(post.id);
-      if (requestEpoch != session) return;
+      if (requestEpoch != session) return false;
       if (updatedCount != null && post.likeCount != updatedCount) {
         post.likeCount = updatedCount;
       }
       applyServerPostState(post);
+      for (final target
+          in _postStateTargets[post.id] ?? const <CommunityPost>{}) {
+        target
+          ..isLiked = post.isLiked
+          ..likeCount = post.likeCount;
+      }
       ProfilePackageMutationTracker.postUpdated(post: post);
       _postLikeFetchedAt.remove(post.id);
       _postLikeUsers.remove(post.id);
       notifyListeners();
+      if (!previousLiked && requestEpoch == session) {
+        await UserActionLogger.logPostLike(
+          postId: post.id,
+          authorId: post.authorId,
+          authorName: post.authorName,
+          postContent: post.content,
+        );
+        return requestEpoch == session;
+      }
+      return false;
     } catch (e) {
-      if (requestEpoch != session) return;
+      if (requestEpoch != session) return false;
       post.isLiked = previousLiked;
       post.likeCount = previousCount;
       applyServerPostState(post);
+      for (final target
+          in _postStateTargets[post.id] ?? const <CommunityPost>{}) {
+        target
+          ..isLiked = post.isLiked
+          ..likeCount = post.likeCount;
+      }
       notifyListeners();
       rethrow;
     } finally {
-      if (requestEpoch == session) _pendingLikes.remove(post);
+      if (requestEpoch == session) {
+        _pendingLikes.remove(post);
+      }
     }
   }
 
@@ -415,10 +493,12 @@ class CommunityInteractionsProvider extends CommunitySession {
       entry.key.likeCount = entry.value;
     }
     _pendingLikes.clear();
-    _writes.clear();
     _postStateReconcileTimer?.cancel();
     _postStateReconcileTimer = null;
     _postStates.clear();
+    _postStateWrites.clear();
+    _postStateTargets.clear();
+    _deletedPostIds.clear();
     _postStateFetchedAt.clear();
     _postStateInflight.clear();
     _postLikeFutures.clear();
