@@ -229,8 +229,7 @@ class MarkerOverlayCardMetrics {
   static const double badgeRunSpacing = KubusSpacing.xs;
 
   // --- Description ---
-  static const double descriptionFontSize =
-      KubusHeaderMetrics.sectionSubtitle - 1;
+  static const double descriptionFontSize = 15;
   static const double descriptionLineHeightFactor = 1.4;
   static const double descriptionLineHeight =
       descriptionFontSize * descriptionLineHeightFactor;
@@ -492,9 +491,7 @@ class MarkerOverlayCardMetrics {
           spec.titleLines * titleHeight +
           (spec.hasByline ? kindHeight : 0) +
           (spec.hasLinkedTitle ? headerLinkedTitleHeight + headerExtraGap : 0) +
-          (spec.hasLinkedSubtitle
-              ? headerLinkedSubtitleHeight + headerExtraGap
-              : 0) +
+          (spec.hasLinkedSubtitle ? kindHeight : 0) +
           (spec.hasPlace ? headerPlaceHeight + headerExtraGap : 0);
       final previewTop = math.max(coverHeight - coverLift, header) + boardInset;
       final lines = math.min(desiredLines, 2);
@@ -507,7 +504,7 @@ class MarkerOverlayCardMetrics {
           attributionHeight(spec, scale);
       final footer = touchTargetHeight * (1 + spec.secondaryActionRows);
       final height =
-          math.max(boardHeight, previewTop + body + footer + boardInset + 4);
+          math.max(boardHeight, previewTop + body + footer + boardInset);
       if (height <= availableHeight) {
         return MarkerOverlayCardComposition(
           mediaHeight: coverHeight,
@@ -709,7 +706,7 @@ int markerOverlayBadgeCount({
   String? distanceText,
   bool canPresentExhibition = false,
 }) {
-  var count = 0;
+  var count = (artwork?.arEnabled ?? false) ? 1 : 0;
   if ((distanceText ?? '').trim().isNotEmpty) count++;
   if (marker.isPromoted || (artwork?.promotion.isPromoted ?? false)) count++;
 

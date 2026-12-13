@@ -1,0 +1,94 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import '../../l10n/app_localizations.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_pressable.dart';
+import '../map_overlay_blocker.dart';
+import '../search/kubus_search_controller.dart';
+import 'map_family_chrome.dart';
+
+class MapDesktopFrame {
+  MapDesktopFrame(double width, double islandInset)
+      : left = math.max(islandInset,
+            width >= 1200 ? 40 + ((width - 59) / 12).floorToDouble() : 117),
+        panelWidth = math.min(324, math.max(210, width - 252));
+  final double left, panelWidth;
+  // Keep the 348 px card, marker and leader out of both fixed columns.
+  bool fitsSelection(double viewport) =>
+      viewport - (left + panelWidth + 21) - 109 >= 348 + 120;
+  static const double top = 122, edge = 40;
+}
+
+class MapDesktopHeader extends StatelessWidget {
+  const MapDesktopHeader(
+      {super.key,
+      required this.frame,
+      required this.controller,
+      required this.focus,
+      required this.filters,
+      required this.toggle,
+      required this.open,
+      this.fieldKey,
+      this.filterKey,
+      this.onSubmitted,
+      this.strip});
+  final MapDesktopFrame frame;
+  final KubusSearchController controller;
+  final FocusNode focus;
+  final ValueChanged<String>? onSubmitted;
+  final int filters;
+  final Key? fieldKey, filterKey;
+  final VoidCallback toggle;
+  final bool open;
+  final Widget? strip;
+  @override
+  Widget build(BuildContext context) => Positioned(
+      top: 40,
+      left: frame.left,
+      right: 109,
+      child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 21,
+          children: [
+            SizedBox(
+                width: frame.panelWidth,
+                child: MapOverlayBlocker(
+                    child: MapSearchRow(
+                        key: fieldKey,
+                        controller: controller,
+                        focus: focus,
+                        filters: filters,
+                        toggle: toggle,
+                        open: open,
+                        filterKey: filterKey,
+                        onSubmitted: onSubmitted,
+                        desktop: true))),
+            if (strip != null)
+              Expanded(
+                  child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.hardEdge,
+                      child: MapOverlayBlocker(child: strip!)))
+          ]));
+}
+
+class MapDesktopCredit extends StatelessWidget {
+  const MapDesktopCredit({super.key, required this.open});
+  final VoidCallback open;
+  @override
+  Widget build(BuildContext context) {
+    final label = AppLocalizations.of(context)!.mapCredits;
+    return MapOverlayBlocker(
+        child: KubusPressable(
+            label: label,
+            onPressed: open,
+            child: Padding(
+                padding: const EdgeInsets.only(top: 23),
+                child:
+                    Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
+                  const KubusIcon(KubusGlyph.info, size: 16),
+                  Text(label, style: KubusFamilyType.of(context).small)
+                ]))));
+  }
+}

@@ -1,6 +1,14 @@
 part of 'kubus_marker_overlay_card.dart';
 
 extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
+  double _actionWidth(MarkerOverlayActionSpec spec, bool showClaim, bool sl) {
+    // The longer Slovenian claim still has to fit beside three 48 px icons.
+    if (spec.id == 'marker_like') return showClaim ? (sl ? 50 : 60) : 68;
+    if (spec.id == 'marker_comments') return showClaim ? (sl ? 48 : 52) : 68;
+    if (spec.id == 'marker_claim' && showClaim) return sl ? 88 : 74;
+    return 48;
+  }
+
   Widget _buildFooter({
     required ColorScheme scheme,
     required int stackCount,
@@ -16,15 +24,43 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final iconOnlyActions =
-            constraints.maxWidth.isFinite && constraints.maxWidth < 300 ||
-                actions.length > 2;
-        final actionRows = <List<MarkerOverlayActionSpec>>[];
-        final rowSize = iconOnlyActions ? actions.length : 2;
-        for (var i = 0; i < actions.length; i += rowSize) {
-          actionRows.add(actions.skip(i).take(rowSize).toList(growable: false));
+        final l = AppLocalizations.of(context)!;
+        final programme = _isInstitutionCard && marker.subjectId != null;
+        final ordered = [...actions];
+        int rank(MarkerOverlayActionSpec s) {
+          final id = s.id ?? '';
+          if (id.endsWith('_like')) return 0;
+          if (id.endsWith('_comments')) return 1;
+          if (id.endsWith('_save')) return 2;
+          if (id.endsWith('_share')) return 3;
+          if (id == 'marker_directions') return 4;
+          return 5;
         }
 
+        ordered.sort((a, b) => rank(a).compareTo(rank(b)));
+        final showClaim = !programme &&
+            constraints.maxWidth >= 330 &&
+            MediaQuery.textScalerOf(context).scale(16) <= 16.8 &&
+            ordered.any((s) => s.id == 'marker_claim');
+        final type = KubusFamilyType.of(context);
+        final sl = l.localeName.startsWith('sl');
+        final nearby = onNearby == null
+            ? null
+            : KubusPressable(
+                label: nearbyCount == null
+                    ? l.mapFilterNearby
+                    : l.mapCardNearbyCount(nearbyCount!),
+                onPressed: onNearby,
+                child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                            nearbyCount == null
+                                ? l.mapFilterNearby
+                                : l.mapCardNearbyCount(nearbyCount!),
+                            style: type.control.copyWith(
+                                decoration: TextDecoration.underline)))));
         final pager = FocusTraversalOrder(
           order: NumericFocusOrder(2.0 + actions.length),
           child: _OverlayPager(
@@ -57,47 +93,39 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (actionRows.isNotEmpty) ...[
-              for (var rowIndex = 0;
-                  rowIndex < actionRows.length;
-                  rowIndex++) ...[
-                Row(
-                  children: [
-                    for (var i = 0; i < actionRows[rowIndex].length; i++) ...[
-                      if (i > 0) const SizedBox(width: KubusSpacing.xs),
-                      Expanded(
-                        flex: actionRows[rowIndex][i].flex,
-                        child: FocusTraversalOrder(
-                          // Rows are filled in list order, so the flat index
-                          // is the visual reading order.
-                          order: NumericFocusOrder(
-                            2.0 + rowIndex * rowSize + i,
-                          ),
+            if (ordered.isNotEmpty || programme) ...[
+              Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                for (final (i, s) in ordered.indexed)
+                  SizedBox(
+                      width: _actionWidth(s, showClaim, sl),
+                      child: FocusTraversalOrder(
+                          order: NumericFocusOrder(2.0 + i),
                           child: _OverlayActionButton(
-                            spec: actionRows[rowIndex][i],
-                            showLabel: !actionRows[rowIndex][i].iconOnly &&
-                                (!iconOnlyActions ||
-                                    actionRows[rowIndex][i]
-                                        .showLabelWhenCompact),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                if (rowIndex < actionRows.length - 1)
-                  const SizedBox(height: KubusSpacing.xs),
-              ],
-              if (!coverOverhang) const SizedBox(height: KubusSpacing.sm),
+                              spec: s,
+                              showLabel: !s.iconOnly &&
+                                  (s.showLabelWhenCompact ||
+                                      (s.id == 'marker_like' &&
+                                          int.tryParse(s.label) != null) ||
+                                      s.id == 'marker_comments' ||
+                                      (s.id == 'marker_claim' && showClaim))))),
+                if (programme)
+                  VenueProgrammeMenu(
+                      institutionId: marker.subjectId!, markerId: marker.id),
+              ]),
+              SizedBox(height: coverOverhang ? _boardActionGap : 8),
             ],
-            if (coverOverhang && stackCount > 1)
+            if (coverOverhang && (stackCount > 1 || nearby != null))
               Row(
                 children: [
                   SizedBox(
                     key: const ValueKey<String>('marker_overlay_pager'),
                     width: MarkerOverlayCardMetrics.boardPagerWidth,
                     height: MarkerOverlayCardMetrics.touchTargetHeight,
-                    child: pager,
+                    child: stackCount > 1
+                        ? pager
+                        : Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: nearby),
                   ),
                   const SizedBox(
                     width: MarkerOverlayCardMetrics.titleStart -
@@ -112,6 +140,7 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                 Center(child: pager),
                 const SizedBox(height: KubusSpacing.sm),
               ],
+              if (stackCount <= 1 && nearby != null) nearby,
               primary,
             ],
           ],

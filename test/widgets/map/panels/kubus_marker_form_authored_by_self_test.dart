@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -7,7 +8,9 @@ import 'package:art_kubus/models/map_marker_subject.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/utils/map_marker_subject_loader.dart';
-import 'package:art_kubus/widgets/forms/kubus_form.dart';
+import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:art_kubus/widgets/map/panels/kubus_create_marker_panel.dart';
+import 'package:art_kubus/widgets/map/panels/marker_composer.dart';
 import 'package:art_kubus/widgets/map/panels/kubus_marker_form_content.dart';
 import 'package:art_kubus/widgets/map_marker_dialog.dart';
 import 'package:file_picker/file_picker.dart';
@@ -80,6 +83,7 @@ Future<void> _open(
   WidgetTester tester, {
   required ProfileProvider? profile,
   required List<MapMarkerFormResult> submitted,
+  Future<void> Function()? persist,
 }) async {
   tester.view.physicalSize = const Size(900, 2400);
   tester.view.devicePixelRatio = 1;
@@ -99,7 +103,7 @@ Future<void> _open(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: KubusMarkerFormContent(
+          body: KubusCreateMarkerPanel(
             subjectData: const MarkerSubjectData(
               artworks: [],
               exhibitions: [],
@@ -111,8 +115,10 @@ Future<void> _open(
             initialPosition: const LatLng(46.05, 14.5),
             initialSubjectType: MarkerSubjectType.streetArt,
             allowedSubjectTypes: const {MarkerSubjectType.streetArt},
-            showHeader: false,
-            onSubmit: submitted.add,
+            onSubmit: (result) async {
+              submitted.add(result);
+              await persist?.call();
+            },
             onCancel: () {},
           ),
         ),
@@ -126,15 +132,15 @@ Future<void> _open(
 /// input decoration).
 Finder _field(String label) => find.descendant(
       of: find.byWidgetPredicate(
-        (widget) => widget is KubusFieldFrame && widget.label == label,
+        (widget) => widget is MarkerFieldFrame && widget.label == label,
       ),
       matching: find.byType(TextFormField),
     );
 
 Future<void> _fillRequired(WidgetTester tester) async {
-  await tester.enterText(_field(_l10n.mapMarkerDialogMarkerTitleLabel), 'Fox');
+  await tester.enterText(_field(_l10n.commonTitle), 'Fox');
   await tester.enterText(
-    _field(_l10n.mapMarkerDialogDescriptionLabel),
+    _field(_l10n.communityArtFeedAboutButton),
     'A fox painted on the river wall.',
   );
   await tester.enterText(
@@ -145,12 +151,13 @@ Future<void> _fillRequired(WidgetTester tester) async {
     _field(_l10n.mapMarkerDialogImageLicenseLabel),
     'CC BY 4.0',
   );
+  await tester.ensureVisible(find.text(_l10n.mapMarkerDialogUploadCover));
   await tester.tap(find.text(_l10n.mapMarkerDialogUploadCover));
   await tester.pump(const Duration(milliseconds: 100));
 }
 
 Future<void> _submit(WidgetTester tester) async {
-  final button = find.text(_l10n.mapMarkerDialogCreateButton);
+  final button = find.text(_l10n.mapMarkerAdd);
   await tester.ensureVisible(button);
   await tester.tap(button);
   await tester.pump(const Duration(milliseconds: 100));
@@ -171,6 +178,166 @@ bool _artistReadOnly(WidgetTester tester) => tester
     .readOnly;
 
 void main() {
+  KubusPressable createAction(WidgetTester tester) =>
+      tester.widget<KubusPressable>(find.ancestor(
+        of: find.text(_l10n.mapMarkerAdd),
+        matching: find.byType(KubusPressable),
+      ));
+
+  Future<void> ready(WidgetTester tester, List<MapMarkerFormResult> requests,
+      Future<void> Function() persist) async {
+    await _open(tester,
+        profile: _signedIn(), submitted: requests, persist: persist);
+    await _fillRequired(tester);
+    await tester.enterText(
+        _field(_l10n.mapMarkerDialogArtistNameLabel), 'Somebody else');
+    await tester.ensureVisible(find.text(_l10n.mapMarkerAdd));
+  }
+
+  testWidgets('two taps during persistence create just one marker',
+      (tester) async {
+    final requests = <MapMarkerFormResult>[];
+    final pending = Completer<void>();
+    await ready(tester, requests, () => pending.future);
+    final add = find.text(_l10n.mapMarkerAdd);
+    // Both taps can reach the same callback before the next build.
+    await tester.tap(add);
+    await tester.tap(add);
+    await tester.pump();
+    expect(requests, hasLength(1));
+    expect(createAction(tester).onPressed, isNull);
+    pending.complete();
+    await tester.pump();
+  });
+
+  testWidgets('a failed create enables retry with the same draft',
+      (tester) async {
+    final requests = <MapMarkerFormResult>[];
+    final result = Completer<bool>();
+    await ready(tester, requests, () async {
+      // The desktop handler handles a false result and leaves the form open.
+      if (!await result.future) return;
+      fail('Unexpected success');
+    });
+    await _submit(tester);
+    expect(createAction(tester).onPressed, isNull);
+    result.complete(false);
+    await tester.pumpAndSettle();
+    expect(createAction(tester).onPressed, isNotNull);
+    await _submit(tester);
+    expect(requests, hasLength(2));
+    expect(requests.last.title, requests.first.title);
+    expect(requests.last.coverImageBytes, requests.first.coverImageBytes);
+  });
+
+  testWidgets('phone create stays disabled while the sheet closes',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    FilePicker.platform = _PickedCover();
+    await tester.pumpWidget(const MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(),
+    ));
+    final result = MapMarkerDialog.show(
+      context: tester.element(find.byType(Scaffold)),
+      subjectData: const MarkerSubjectData(
+          artworks: [],
+          exhibitions: [],
+          institutions: [],
+          events: [],
+          delegates: []),
+      onRefreshSubjects: ({bool force = false}) async => null,
+      initialPosition: const LatLng(46.05, 14.5),
+      initialSubjectType: MarkerSubjectType.streetArt,
+      allowedSubjectTypes: const {MarkerSubjectType.streetArt},
+    );
+    await tester.pumpAndSettle();
+    await _fillRequired(tester);
+    await tester.enterText(
+        _field(_l10n.mapMarkerDialogArtistNameLabel), 'Somebody else');
+    await _submit(tester);
+    expect(createAction(tester).onPressed, isNull);
+    await tester.pumpAndSettle();
+    expect((await result)?.title, 'Fox');
+    expect(find.byType(MapMarkerDialog), findsNothing);
+  });
+
+  testWidgets('the four rows and radius reach the marker result',
+      (tester) async {
+    final submitted = <MapMarkerFormResult>[];
+    await _open(tester, profile: _signedIn(), submitted: submitted);
+    await _fillRequired(tester);
+    for (final label in [
+      _l10n.commonDistanceM(30),
+      _l10n.manageMarkersPublishedToggleTitle,
+      _l10n.commonPublic,
+      _l10n.mapMarkerCommunityAdd,
+      _l10n.mapMarkerNeedsYou
+    ]) {
+      final control = find.text(label);
+      await tester.ensureVisible(control);
+      await tester.tap(control);
+      await tester.pump();
+    }
+    final add = find.text(_l10n.mapMarkerAdd);
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pump();
+    final result = submitted.single;
+    expect(result.activationRadius, 30);
+    expect(result.isActive, isFalse);
+    expect(result.isCommunity, isFalse);
+    expect(result.isPublic, isFalse);
+    expect(result.requiresProximity, isFalse);
+  });
+  for (final width in [320.0, 390.0, 1440.0]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('marker editor scrolls at $width × $scale with keyboard',
+          (tester) async {
+        tester.view.physicalSize = Size(width, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MediaQuery(
+                data: MediaQueryData(
+                    size: Size(width, 844),
+                    textScaler: TextScaler.linear(scale),
+                    disableAnimations: true,
+                    viewInsets: const EdgeInsets.only(bottom: 310)),
+                child: Scaffold(
+                    body: KubusMarkerFormContent(
+                        subjectData: const MarkerSubjectData(
+                            artworks: [],
+                            exhibitions: [],
+                            institutions: [],
+                            events: [],
+                            delegates: []),
+                        onRefreshSubjects: ({bool force = false}) async => null,
+                        initialPosition: const LatLng(46, 14),
+                        initialSubjectType: MarkerSubjectType.streetArt,
+                        allowedSubjectTypes: MarkerSubjectType.values.toSet(),
+                        onSubmit: (_) async {},
+                        onCancel: () {})))));
+        await tester.pumpAndSettle();
+        expect(find.text(_l10n.mapMarkerHere), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        final button = find.text(_l10n.mapMarkerAdd);
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        expect(tester.getBottomLeft(button).dy, lessThanOrEqualTo(535));
+        await tester.tap(button);
+        await tester.pump();
+        expect(find.text(_l10n.mapMarkerDialogEnterTitleError), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   // A signed-in surface has a live session behind its held profile.
   setUp(() => AccountSessionFixture.start(accountId: _profileId));
   tearDown(AccountSessionFixture.end);
