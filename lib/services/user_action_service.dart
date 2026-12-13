@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'account_identity.dart';
 
 /// Records the user's own actions (likes, follows, saves, etc.) so they appear
 /// in the unified recent activity timeline alongside backend notifications.
@@ -8,19 +9,36 @@ class UserActionService {
   static const _maxEntries = 120;
 
   Future<void> recordAction(UserActionEntry entry) async {
+    final owner = AccountIdentity.accountKey.trim();
+    final key = AccountIdentity.scopedKey(_prefsKey, accountKey: owner);
+    if (key == null) return;
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getStringList(_prefsKey) ?? <String>[];
+    if (owner != AccountIdentity.accountKey) return;
+    final raw = prefs.getStringList(key) ?? <String>[];
     final payload = entry.toJson();
     raw.insert(0, jsonEncode(payload));
     if (raw.length > _maxEntries) {
       raw.removeRange(_maxEntries, raw.length);
     }
-    await prefs.setStringList(_prefsKey, raw);
+    if (owner == AccountIdentity.accountKey) {
+      await prefs.setStringList(key, raw);
+    }
   }
 
-  Future<List<Map<String, dynamic>>> getRecentActions({int limit = 50}) async {
+  Future<List<Map<String, dynamic>>> getRecentActions({
+    String? accountId,
+    int limit = 50,
+  }) async {
+    final owner = (accountId ?? AccountIdentity.accountKey).trim();
+    final key = AccountIdentity.scopedKey(_prefsKey, accountKey: owner);
+    if (key == null || owner != AccountIdentity.accountKey) {
+      return <Map<String, dynamic>>[];
+    }
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getStringList(_prefsKey) ?? <String>[];
+    if (owner != AccountIdentity.accountKey) {
+      return <Map<String, dynamic>>[];
+    }
+    final raw = prefs.getStringList(key) ?? <String>[];
     final entries = <Map<String, dynamic>>[];
     for (final item in raw) {
       try {
@@ -74,11 +92,13 @@ class UserActionEntry {
 
   factory UserActionEntry.fromJson(Map<String, dynamic> json) {
     return UserActionEntry(
-      id: json['id']?.toString() ?? 'user_action_${DateTime.now().microsecondsSinceEpoch}',
+      id: json['id']?.toString() ??
+          'user_action_${DateTime.now().microsecondsSinceEpoch}',
       type: json['type']?.toString() ?? 'system',
       title: json['title']?.toString() ?? 'You performed an action',
       description: json['description']?.toString(),
-      timestamp: DateTime.tryParse(json['timestamp']?.toString() ?? '') ?? DateTime.now(),
+      timestamp: DateTime.tryParse(json['timestamp']?.toString() ?? '') ??
+          DateTime.now(),
       metadata: json['metadata'] is Map<String, dynamic>
           ? Map<String, dynamic>.from(json['metadata'] as Map<String, dynamic>)
           : null,

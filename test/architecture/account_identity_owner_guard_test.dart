@@ -311,6 +311,8 @@ void main() {
       'lib/services/artwork_private_preview_client.dart',
       'lib/services/block_list_service.dart',
       'lib/services/guest_session_service.dart',
+      // Private recent-action history is stored under the session account key.
+      'lib/services/user_action_service.dart',
       'lib/services/telemetry/telemetry_service.dart',
       // Staleness tokens of an in-flight artist-data load.
       'lib/screens/community/profile_screen.dart',
@@ -345,6 +347,24 @@ void main() {
       isEmpty,
       reason: 'ownership of a post, comment or group goes through '
           'ProfileProvider.isCurrentAccountActor',
+    );
+  });
+
+  test('scoped account keys are limited to storage plumbing', () {
+    const scopedStorageReaders = <String>{
+      'lib/community/community_interactions.dart',
+      'lib/services/block_list_service.dart',
+      'lib/services/user_action_service.dart',
+    };
+    expect(
+      filesMatching(
+        allLib,
+        RegExp(r'AccountIdentity\.scopedKey'),
+        except: scopedStorageReaders,
+      ),
+      isEmpty,
+      reason: 'use ProfileProvider.currentUser for identity; scoped keys are '
+          'only for per-account storage',
     );
   });
 

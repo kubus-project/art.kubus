@@ -10,6 +10,8 @@ import '../providers/recent_activity_provider.dart';
 import '../services/backend_api_service.dart';
 import '../utils/activity_navigation.dart';
 import '../utils/kubus_family_tokens.dart';
+import '../utils/home_day_clock.dart';
+import '../utils/notification_activity_filter.dart';
 import '../widgets/home/home_activity.dart';
 import '../widgets/home/home_parts.dart';
 import '../widgets/home/home_updates.dart';
@@ -39,9 +41,12 @@ class HomeUpdatesScreen extends StatefulWidget implements KubusIslandAware {
 class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
   bool marking = false;
   bool failed = false;
+  late final HomeDayClock _dayClock;
+
   @override
   void initState() {
     super.initState();
+    _dayClock = HomeDayClock()..addListener(_onDayChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
           !(context.read<AppModeProvider?>()?.isIpfsFallbackMode ?? false)) {
@@ -50,13 +55,24 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
     });
   }
 
+  void _onDayChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _dayClock.removeListener(_onDayChanged);
+    _dayClock.dispose();
+    super.dispose();
+  }
+
   Future<void> _refresh() =>
       context.read<RecentActivityProvider>().refresh(force: true);
 
   Future<void> _mark() async {
     if (marking) return;
     final profile = context.read<ProfileProvider>();
-    final owner = profile.currentUser?.id;
+    final owner = profile.currentUser?.accountId;
     final activity = context.read<RecentActivityProvider>();
     final notifications = context.read<NotificationProvider>();
     setState(() {
@@ -67,12 +83,16 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
       if (profile.isSignedIn) {
         await BackendApiService().markAllNotificationsAsRead();
       }
-      if (mounted && profile.currentUser?.id == owner) {
+      if (mounted &&
+          profile.isSignedIn &&
+          profile.currentUser?.accountId == owner) {
         activity.markAllNotificationsReadLocally();
         await notifications.refresh(force: true);
       }
     } catch (_) {
-      if (mounted && profile.currentUser?.id == owner) {
+      if (mounted &&
+          profile.isSignedIn &&
+          profile.currentUser?.accountId == owner) {
         setState(() => failed = true);
       }
     } finally {
@@ -102,9 +122,7 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
     final provider = context.watch<RecentActivityProvider>();
     final offline =
         context.watch<AppModeProvider?>()?.isIpfsFallbackMode ?? false;
-    final rows = provider.activities
-        .where((a) => !a.isUserAction && isActivityAvailable(a))
-        .toList();
+    final rows = provider.activities.where(isNotificationActivity).toList();
     final unread = rows.any((a) => !a.isRead);
     final now = DateTime.now();
     final signedIn = context.watch<ProfileProvider>().isSignedIn;
@@ -137,12 +155,16 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
         refresh: offline ? null : _refresh,
         body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 21,
+            spacing: KubusSpace.s21,
             children: [
               if (failed && !offline && unread)
                 HomeMessage(l.commonSomethingWentWrong,
                     retry: marking ? null : _mark),
-              if (provider.error != null || offline && rows.isEmpty)
+              if (provider.error != null ||
+                  shouldShowHomeUpdatesUnavailableInFallback(
+                    isIpfsFallbackMode: offline,
+                    activityCount: rows.length,
+                  ))
                 HomeMessage(l.homeUnableToLoadNotificationsTitle,
                     retry: offline ? null : _refresh)
               else if (rows.isEmpty)
@@ -186,6 +208,7 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
 
 UpdateEntry updateEntry(RecentActivity a, VoidCallback open) =>
     UpdateEntry(a.title, a.timestamp, activityGlyph(a), a.isRead, open,
+        id: a.id,
         description: a.description.trim().isNotEmpty
             ? a.description
             : a.metadata['message']?.toString() ?? '');

@@ -730,17 +730,6 @@ class NotificationProvider extends ChangeNotifier {
     _resetSessionState(clearUnreadCount: true);
   }
 
-  Future<void> markViewed({bool syncServer = true}) async {
-    if (syncServer) {
-      try {
-        await _backend.markAllNotificationsAsRead();
-        await refresh(force: true);
-      } catch (e) {
-        debugPrint('NotificationProvider.markViewed: backend sync failed: $e');
-      }
-    }
-  }
-
   /// Centralized handler for incoming socket `notification:new` events.
   /// - Deduplicates stable event IDs and shows localized local copy. Unread
   ///   counts are updated only from the authoritative summary endpoint/event.

@@ -20,11 +20,11 @@ class HomePanels extends StatelessWidget {
             box.maxWidth < MediaQuery.textScalerOf(context).scale(610)
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 55,
+                    spacing: KubusSpace.s55,
                     children: [a, b])
                 : Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 21,
+                    spacing: KubusSpace.s21,
                     children: [Expanded(child: a), Expanded(child: b)]);
         return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -50,11 +50,11 @@ class HomeInfrastructure extends StatelessWidget {
             child: Container(
                 color: c.ink,
                 constraints: const BoxConstraints(minHeight: 89),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 21, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: KubusSpace.s21, vertical: KubusSpace.s8),
                 child: Row(children: [
                   KubusIcon(KubusGlyph.node, color: c.ground),
-                  const SizedBox(width: 21),
+                  const SizedBox(width: KubusSpace.s21),
                   Expanded(
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -71,7 +71,7 @@ class HomeInfrastructure extends StatelessWidget {
             decoration:
                 BoxDecoration(border: Border.all(color: c.offset, width: 2)),
             child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 21),
+                padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
                 child: Column(children: [
                   if (editions != null)
                     HomeRow(
@@ -86,6 +86,9 @@ class HomeInfrastructure extends StatelessWidget {
                 ])))
     ];
     return HomeGrid(
-        count: children.length == 2 ? 2 : 1, minimum: 320, gap: 21, children);
+        count: children.length == 2 ? 2 : 1,
+        minimum: 320,
+        gap: KubusSpace.s21,
+        children);
   }
 }

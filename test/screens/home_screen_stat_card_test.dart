@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/screens/home_metrics.dart';
 import 'package:art_kubus/utils/home_activity_cards.dart';
@@ -6,11 +8,15 @@ import 'package:art_kubus/widgets/home/home_programme.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/models/event.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 Widget surface(Widget child, {double scale = 1, String locale = 'en'}) =>
     MaterialApp(
@@ -25,34 +31,64 @@ Widget surface(Widget child, {double scale = 1, String locale = 'en'}) =>
                 child: Scaffold(body: SingleChildScrollView(child: child)))));
 
 class _Stories extends HomeStories {
-  _Stories() : super(signedIn: true, wallet: 'test');
+  _Stories(BackendApiService api)
+      : super(signedIn: true, wallet: 'test', backendApiService: api);
+
+  @override
+  void retryEvents() {}
+
+  @override
+  void retryPeople() {}
+
+  @override
+  void retryFollowedPosts() {}
+
+  @override
+  void retryPosts() {}
+
   @override
   Future<List<CommunityPost>> get posts => Future.value(<CommunityPost>[]);
+
   @override
-  Future<(List<Map<String, dynamic>>, List<CommunityPost>, List<KubusEvent>)>
-      get stories => Future.value((
-            <Map<String, dynamic>>[
-              {'id': 'gallery'}
-            ],
-            <CommunityPost>[],
-            [
-              for (final name in ['gallery', 'other'])
-                KubusEvent(
-                    id: name,
-                    title: name,
-                    startsAt: DateTime.utc(2026, 6, 12, 8),
-                    timeZone: 'Europe/Ljubljana',
-                    host: UserSummaryDto(id: name, displayName: name))
-            ]
-          ));
+  Future<List<CommunityPost>> get followedPosts =>
+      Future.value(<CommunityPost>[]);
+
+  @override
+  Future<HomePage<Map<String, dynamic>>> get people => Future.value((
+        rows: <Map<String, dynamic>>[
+          {'userId': 'gallery', 'displayName': 'Gallery'}
+        ],
+        hasMore: false,
+      ));
+
+  @override
+  Future<HomePage<KubusEvent>> get events => Future.value((
+        rows: <KubusEvent>[
+          for (final name in ['gallery', 'other'])
+            KubusEvent(
+                id: name,
+                title: name,
+                startsAt: DateTime.utc(2026, 6, 12, 8),
+                timeZone: 'Europe/Ljubljana',
+                host: UserSummaryDto(id: name, displayName: name))
+        ],
+        hasMore: false,
+      ));
 }
 
 void main() {
   testWidgets('Feed opens the dated event from a followed institution only',
       (tester) async {
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((_) async => http.Response(
+          jsonEncode({'success': true, 'data': <Object>[]}),
+          200,
+          headers: const {'content-type': 'application/json'},
+        )));
+    addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
     String? id;
-    await tester.pumpWidget(
-        surface(HomeFeed(_Stories(), () {}, (event) => id = event.id)));
+    await tester.pumpWidget(surface(HomeFeed(_Stories(api), () {}, () {}, () {},
+        () {}, () {}, (event) => id = event.id)));
     await tester.pumpAndSettle();
     expect(find.text('other'), findsNothing);
     expect(find.textContaining('2026'), findsOneWidget);
@@ -155,7 +191,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   test(
-      'local event groups include overlaps, exclude midnight and unknown zones',
+      'local event groups include overlaps and retain unresolved zones on wall dates',
       () {
     final now = DateTime.utc(2026, 6, 9, 22);
     KubusEvent event(String start, String end,
@@ -172,8 +208,15 @@ void main() {
         {HomeGroup.past});
     expect(homeEventGroups(event('2026-06-08T19:00', '2026-06-11T00:00'), now),
         HomeGroup.values.where((v) => v != HomeGroup.past).toSet());
-    expect(homeEventGroups(event('2026-06-10', '2026-06-10', zone: null), now),
-        isEmpty);
+    final unknown = event('2026-06-10T00:30+14:00', '2026-06-10T02:00+14:00',
+        zone: 'Mars/Nope');
+    expect(homeScheduled(unknown), isTrue);
+    expect(homeScheduleDate(unknown, unknown.startSchedule!),
+        DateTime.utc(2026, 6, 10, 0, 30));
+    expect(
+      homeEventGroups(unknown, DateTime(2026, 6, 9, 12)),
+      {HomeGroup.week},
+    );
     expect(homeEventGroups(event('2026-06-10', '2026-06-10'), now),
         {HomeGroup.week, HomeGroup.now});
   });

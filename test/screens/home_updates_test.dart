@@ -3,12 +3,14 @@ import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/home/home_activity.dart';
 import 'package:art_kubus/screens/home_updates_screen.dart';
+import 'package:art_kubus/core/place_navigation.dart';
 import 'package:provider/provider.dart';
 import '../support/product_surface_harness.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/widgets/home/home_updates.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +39,10 @@ class _Recent extends RecentActivityProvider {
   Future<void> refresh({bool force = false}) async {
     calls++;
   }
+
+  int markCalls = 0;
+  @override
+  void markAllNotificationsReadLocally() => markCalls++;
 
   void update() => notifyListeners();
 }
@@ -99,6 +105,45 @@ void main() {
       }
     });
   }
+
+  testWidgets('notification place opens Updates without marking items read',
+      (tester) async {
+    final provider = _Recent()
+      ..isLoading = false
+      ..activities = [
+        RecentActivity(
+          id: 'unread-notice',
+          category: ActivityCategory.comment,
+          title: 'Unread notice',
+          description: 'A new comment',
+          timestamp: DateTime.now(),
+          isRead: false,
+        ),
+      ];
+    final errors = await pumpProductSurface(
+      tester,
+      child: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () =>
+                openPlaceOnPhone(context, KubusPlace.notifications),
+            child: const Text('Open notifications'),
+          ),
+        ),
+      ),
+      extraProviders: [
+        ChangeNotifierProvider<RecentActivityProvider>.value(value: provider)
+      ],
+    );
+    expect(errors, isEmpty);
+
+    await tester.tap(find.text('Open notifications'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomeUpdatesScreen), findsOneWidget);
+    expect(provider.activities.single.isRead, isFalse);
+    expect(provider.markCalls, 0);
+  });
 
   for (final width in [320.0, 390.0, 820.0, 1440.0]) {
     for (final scale in [1.0, 2.0]) {

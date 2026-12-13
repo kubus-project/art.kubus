@@ -73,13 +73,13 @@ class SupportSectionCard extends StatelessWidget {
         context: context,
         builder: (ctx) => Dialog(
             backgroundColor: KubusFamilyColors.of(ctx).ground,
-            insetPadding: const EdgeInsets.all(21),
+            insetPadding: const EdgeInsets.all(KubusSpace.s21),
             child: SingleChildScrollView(
-                padding: const EdgeInsets.all(21),
+                padding: const EdgeInsets.all(KubusSpace.s21),
                 child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 13,
+                    spacing: KubusSpace.s13,
                     children: [
                       Row(
                           crossAxisAlignment: CrossAxisAlignment.start,

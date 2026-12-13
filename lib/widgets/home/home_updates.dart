@@ -13,7 +13,8 @@ import 'home_parts.dart';
 
 class UpdateEntry {
   const UpdateEntry(this.title, this.when, this.glyph, this.read, this.open,
-      {this.description = ''});
+      {this.id = '', this.description = ''});
+  final String id;
   final String title, description;
   final DateTime when;
   final KubusGlyph glyph;
@@ -48,17 +49,20 @@ class UpdateList extends StatelessWidget {
     }
     return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 34,
+        spacing: KubusSpace.s34,
         children: [
           for (final group in groups.entries)
             if (group.value.isNotEmpty)
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Semantics(
                     header: true, child: Text(group.key, style: t.subheading)),
-                const SizedBox(height: 13),
+                const SizedBox(height: KubusSpace.s13),
                 for (final (i, item) in group.value.indexed) ...[
-                  if (i > 0) const SizedBox(height: 21),
+                  if (i > 0) const SizedBox(height: KubusSpace.s21),
                   KubusPressable(
+                      key: ValueKey<String>(item.id.isEmpty
+                          ? 'update:${item.title}:${item.when.toIso8601String()}'
+                          : 'update:${item.id}'),
                       label: [
                         item.title,
                         if (item.description.isNotEmpty) item.description,
@@ -78,7 +82,7 @@ class UpdateList extends StatelessWidget {
                                             color: item.read
                                                 ? c.ink
                                                 : c.ground)))),
-                            const SizedBox(width: 13),
+                            const SizedBox(width: KubusSpace.s13),
                             Expanded(
                                 child: Column(
                                     crossAxisAlignment:
@@ -93,7 +97,7 @@ class UpdateList extends StatelessWidget {
                                     Text(item.description, style: t.small),
                                   Text(time(item.when), style: t.small),
                                 ])),
-                            const SizedBox(width: 13),
+                            const SizedBox(width: KubusSpace.s13),
                             SizedBox.square(
                                 dimension: 13,
                                 child: item.read
@@ -147,7 +151,7 @@ class UpdatePreferences extends StatelessWidget {
                                               enabled ? c.ink : c.secondary)),
                               KubusFamilyBrandText(detail, style: t.small)
                             ])),
-                        const SizedBox(width: 13),
+                        const SizedBox(width: KubusSpace.s13),
                         Container(
                             width: 24,
                             height: 24,
@@ -171,7 +175,7 @@ class UpdatePreferences extends StatelessWidget {
 
     return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
+        spacing: KubusSpace.s8,
         children: [
           Semantics(
               header: true,

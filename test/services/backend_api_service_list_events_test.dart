@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -16,12 +17,16 @@ http.Response _json(Object body, [int status = 200]) => http.Response(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
+  setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    final fallback = PublicFallbackService();
+    await fallback.resetForTesting();
+    fallback.bindHttpClient(MockClient((_) async => http.Response('', 404)));
   });
 
-  tearDown(() {
+  tearDown(() async {
     BackendApiService().setHttpClient(createPlatformHttpClient());
+    await PublicFallbackService().resetForTesting();
   });
 
   test('listEvents only reads /api/events and returns served events untouched',
@@ -77,6 +82,32 @@ void main() {
     final events = await BackendApiService().listEvents(limit: 10);
 
     expect(events, isEmpty);
+  });
+
+  test(
+      'Home event read preserves endpoint failure while listEvents stays empty',
+      () async {
+    final api = BackendApiService();
+    api.setHttpClient(MockClient(
+        (_) async => _json({'success': false, 'error': 'not found'}, 404)));
+
+    expect(await api.listEvents(limit: 10), isEmpty);
+    await expectLater(
+      api.listEventsForHome(limit: 10),
+      throwsA(isA<BackendApiRequestException>()),
+    );
+  });
+
+  test('Home outage without an events snapshot is not reported as empty',
+      () async {
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((_) async => _json({}, 503)));
+
+    expect(await api.listEvents(limit: 10), isEmpty);
+    await expectLater(
+      api.listEventsForHome(limit: 10),
+      throwsA(isA<Exception>()),
+    );
   });
 
   test('institution programme reads the public paged relation without auth',

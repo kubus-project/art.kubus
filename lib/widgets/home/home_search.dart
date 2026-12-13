@@ -178,17 +178,17 @@ class HomeSearchView extends StatelessWidget {
                 padding: EdgeInsets.only(
                     left: grid.isPhone ? 8 : grid.readingX,
                     right: grid.isPhone ? 8 : grid.gutter,
-                    top: grid.isPhone ? 21 : 40),
+                    top: grid.isPhone ? KubusSpace.s21 : 40),
                 child: Column(children: [
                   Row(children: [
                     HomeSquare(KubusGlyph.back, l.commonBack, close),
-                    const SizedBox(width: 13),
+                    const SizedBox(width: KubusSpace.s13),
                     Expanded(
                         child: KubusOffsetBlock(
                             child: Row(children: [
-                      const SizedBox(width: 13),
+                      const SizedBox(width: KubusSpace.s13),
                       const KubusIcon(KubusGlyph.search),
-                      const SizedBox(width: 13),
+                      const SizedBox(width: KubusSpace.s13),
                       Expanded(
                           child: TextField(
                               autofocus: true,
@@ -207,8 +207,8 @@ class HomeSearchView extends StatelessWidget {
                                       .copyWith(color: colors.secondary),
                                   hintMaxLines: text.text.isEmpty ? 3 : 1,
                                   isDense: true,
-                                  contentPadding:
-                                      const EdgeInsets.symmetric(vertical: 13),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      vertical: KubusSpace.s13),
                                   border: InputBorder.none))),
                       if (text.text.isNotEmpty)
                         HomeSquare(
@@ -217,11 +217,14 @@ class HomeSearchView extends StatelessWidget {
                                 .deleteButtonTooltip,
                             clear)
                     ]))),
-                    const SizedBox(width: 13)
+                    const SizedBox(width: KubusSpace.s13)
                   ]),
                   Expanded(
                       child: ListView(
-                          padding: EdgeInsets.fromLTRB(13, 55, 13,
+                          padding: EdgeInsets.fromLTRB(
+                              KubusSpace.s13,
+                              KubusSpace.s55,
+                              KubusSpace.s13,
                               KubusIslandMetrics.contentClearance(context)),
                           children: [
                         if (short)
@@ -235,10 +238,11 @@ class HomeSearchView extends StatelessWidget {
                           HomeMessage(l.commonNoSuggestions),
                         for (final group in groups.entries) ...[
                           Text(group.key, style: type.subheading),
-                          const SizedBox(height: 13),
+                          const SizedBox(height: KubusSpace.s13),
                           for (final item in group.value)
                             Padding(
-                                padding: const EdgeInsets.only(bottom: 21),
+                                padding: const EdgeInsets.only(
+                                    bottom: KubusSpace.s21),
                                 child: KubusPressable(
                                     label: [item.label, item.subtitleText(l)]
                                         .join(', '),
@@ -254,7 +258,7 @@ class HomeSearchView extends StatelessWidget {
                                           child: HomePhoto(
                                               item.previewImageUrl ??
                                                   item.avatarUrl)),
-                                      const SizedBox(width: 13),
+                                      const SizedBox(width: KubusSpace.s13),
                                       Expanded(
                                           child: Column(
                                               crossAxisAlignment:
