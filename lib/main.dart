@@ -637,15 +637,16 @@ class _AppLauncherState extends State<AppLauncher> {
                   return provider;
                 },
               ),
-              ChangeNotifierProxyProvider2<NotificationProvider,
-                  ProfileProvider, RecentActivityProvider>(
+              ChangeNotifierProxyProvider3<NotificationProvider,
+                  ProfileProvider, LocaleProvider, RecentActivityProvider>(
                 create: (context) => RecentActivityProvider(),
                 update: (context, notificationProvider, profileProvider,
-                    recentActivityProvider) {
+                    localeProvider, recentActivityProvider) {
                   final provider =
                       recentActivityProvider ?? RecentActivityProvider();
                   provider.bindNotificationProvider(notificationProvider);
                   provider.bindProfileProvider(profileProvider);
+                  provider.setLanguageCode(localeProvider.languageCode);
                   if (!provider.initialized && !provider.isLoading) {
                     unawaited(provider.initialize());
                   }

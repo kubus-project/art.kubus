@@ -7,15 +7,15 @@ import '../common/kubus_pressable.dart';
 
 import '../../utils/media_url_resolver.dart';
 
+// One family step per gallery column makes the stagger deliberate stair geometry.
 const double _homeGalleryStairStep = KubusSpace.s34;
 const double _homeSquareGlyphSize = 24;
 const double _homeUnreadDotSize = 8;
 // Centers the 8 px dot on the upper-right corner of the 24 px glyph square.
 const double _homeUnreadDotOffset =
     (_homeSquareGlyphSize - _homeUnreadDotSize) / 2;
-// One family step per gallery column makes the stagger deliberate stair geometry.
-const double homeNoSpacing =
-    0; // A zero branch preserves a deliberately flush Home layout.
+// Flush joins use zero where a composed Home block should meet its neighbor.
+const double homeNoSpacing = 0;
 
 class HomeSquare extends StatelessWidget {
   const HomeSquare(this.icon, this.label, this.press,

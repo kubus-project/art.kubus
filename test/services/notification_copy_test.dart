@@ -91,23 +91,26 @@ void main() {
     test('like, comment and repost copy is Slovenian', () {
       final like = community(sl, 'like');
       expect(like.title, 'Nov všeček');
-      expect(like.body, 'Ana: všeček za vašo objavo');
+      expect(like.body, 'Ana: všeček za tvojo objavo');
 
       final comment = community(sl, 'comment', comment: 'Lep');
       expect(comment.title, 'Nov komentar');
       expect(comment.body, 'Ana: Lep');
 
       final commentNoText = community(sl, 'comment');
-      expect(commentNoText.body, 'Ana: nov komentar na vašo objavo');
+      expect(commentNoText.body, 'Ana: nov komentar na tvojo objavo');
+
+      final share = community(sl, 'share');
+      expect(share.body, 'Ana: delitev tvoje objave');
 
       final repost = community(sl, 'repost');
       expect(repost.title, 'Nova ponovna objava');
-      expect(repost.body, 'Ana: ponovna objava vaše objave');
+      expect(repost.body, 'Ana: tvoja objava je znova objavljena');
     });
 
     test('missing actor uses the Slovenian Someone fallback', () {
       final copy = community(sl, 'repost', actorName: null);
-      expect(copy.body, 'Nekdo: ponovna objava vaše objave');
+      expect(copy.body, 'Nekdo: tvoja objava je znova objavljena');
     });
   });
 
@@ -125,7 +128,7 @@ void main() {
         userName: 'Ana',
       );
       expect(slCopy.title, 'Nov sledilec');
-      expect(slCopy.body, 'Ana: zdaj vam sledi');
+      expect(slCopy.body, 'Ana: zdaj ti sledi');
     });
 
     test('missing follower name uses the localized fallback', () {
@@ -133,7 +136,7 @@ void main() {
         sl,
         userName: '',
       );
-      expect(copy.body, 'Nekdo: zdaj vam sledi');
+      expect(copy.body, 'Nekdo: zdaj ti sledi');
     });
   });
 }

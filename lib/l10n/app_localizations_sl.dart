@@ -441,6 +441,62 @@ class AppLocalizationsSl extends AppLocalizations {
   String get recentActivityFallbackArtworkTitle => 'umetnino';
 
   @override
+  String get recentActivityArEventTitle => 'V AR';
+
+  @override
+  String recentActivitySavedTitle(Object title) {
+    return 'Shranjeno: $title';
+  }
+
+  @override
+  String get recentActivityFallbackItemTitle => 'vsebina';
+
+  @override
+  String get recentActivityAchievementUnlockedTitle => 'Nov dosežek';
+
+  @override
+  String get recentActivitySystemTitle => 'Obvestilo';
+
+  @override
+  String recentActivityLikeCommentDescription(Object name) {
+    return '$name: všeček za tvoj komentar';
+  }
+
+  @override
+  String recentActivityLikeArtworkDescription(Object name) {
+    return '$name: všeček za tvojo umetnino';
+  }
+
+  @override
+  String recentActivityLikeOtherDescription(Object name) {
+    return '$name: všeček za tvojo vsebino';
+  }
+
+  @override
+  String get recentActivityArtworkDiscoveredFallbackDescription =>
+      'Odkrita je nova umetnina.';
+
+  @override
+  String recentActivityArchiveObjectFallbackDescription(Object title) {
+    return 'Posodobitev digitalne izdaje za $title';
+  }
+
+  @override
+  String get recentActivityArFallbackDescription => 'Novost o doživetju v AR.';
+
+  @override
+  String recentActivitySavedDescription(Object name, Object title) {
+    return '$name: shranjeno za pozneje ($title)';
+  }
+
+  @override
+  String get recentActivityAchievementUnlockedDescription =>
+      'Imaš nov dosežek.';
+
+  @override
+  String get recentActivitySystemFallbackDescription => 'Tu ni podrobnosti.';
+
+  @override
   String get notificationSomeoneFallback => 'Nekdo';
 
   @override
@@ -451,7 +507,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String notificationCommunityLikeBody(Object name) {
-    return '$name: všeček za vašo objavo';
+    return '$name: všeček za tvojo objavo';
   }
 
   @override
@@ -459,7 +515,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String notificationCommunityCommentBody(Object name) {
-    return '$name: nov komentar na vašo objavo';
+    return '$name: nov komentar na tvojo objavo';
   }
 
   @override
@@ -472,7 +528,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String notificationCommunityShareBody(Object name) {
-    return '$name: deljena vaša objava';
+    return '$name: delitev tvoje objave';
   }
 
   @override
@@ -480,11 +536,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String notificationCommunityRepostBody(Object name) {
-    return '$name: ponovna objava vaše objave';
+    return '$name: tvoja objava je znova objavljena';
   }
 
   @override
-  String get notificationCommunityMentionTitle => 'Omenjeni ste';
+  String get notificationCommunityMentionTitle => 'Nova omemba';
 
   @override
   String notificationCommunityMentionBody(Object name) {
@@ -496,7 +552,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String notificationCommunityActivityBody(Object name) {
-    return '$name: nova aktivnost pri vaši objavi';
+    return '$name: nov odziv na tvojo objavo';
   }
 
   @override
@@ -504,7 +560,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String notificationFollowerBody(Object name) {
-    return '$name: zdaj vam sledi';
+    return '$name: zdaj ti sledi';
   }
 
   @override
@@ -13345,8 +13401,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get notificationDirectMessageFallbackSender => 'Nekdo';
 
   @override
-  String get notificationDirectMessageEmptyBody =>
-      'Prejeli ste novo sporočilo.';
+  String get notificationDirectMessageEmptyBody => 'Imaš novo sporočilo.';
 
   @override
   String get notificationMessagesChannelName => 'Sporočila';

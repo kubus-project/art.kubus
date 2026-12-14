@@ -801,6 +801,90 @@ abstract class AppLocalizations {
   /// **'an artwork'**
   String get recentActivityFallbackArtworkTitle;
 
+  /// No description provided for @recentActivityArEventTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'In AR'**
+  String get recentActivityArEventTitle;
+
+  /// No description provided for @recentActivitySavedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {title}'**
+  String recentActivitySavedTitle(Object title);
+
+  /// No description provided for @recentActivityFallbackItemTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'something'**
+  String get recentActivityFallbackItemTitle;
+
+  /// No description provided for @recentActivityAchievementUnlockedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievement unlocked'**
+  String get recentActivityAchievementUnlockedTitle;
+
+  /// No description provided for @recentActivitySystemTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notice'**
+  String get recentActivitySystemTitle;
+
+  /// No description provided for @recentActivityLikeCommentDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} liked your comment'**
+  String recentActivityLikeCommentDescription(Object name);
+
+  /// No description provided for @recentActivityLikeArtworkDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} liked your artwork'**
+  String recentActivityLikeArtworkDescription(Object name);
+
+  /// No description provided for @recentActivityLikeOtherDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} liked something of yours'**
+  String recentActivityLikeOtherDescription(Object name);
+
+  /// No description provided for @recentActivityArtworkDiscoveredFallbackDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'A new artwork was discovered'**
+  String get recentActivityArtworkDiscoveredFallbackDescription;
+
+  /// No description provided for @recentActivityArchiveObjectFallbackDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital edition update for {title}'**
+  String recentActivityArchiveObjectFallbackDescription(Object title);
+
+  /// No description provided for @recentActivityArFallbackDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'News about an AR experience'**
+  String get recentActivityArFallbackDescription;
+
+  /// No description provided for @recentActivitySavedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} saved {title}'**
+  String recentActivitySavedDescription(Object name, Object title);
+
+  /// No description provided for @recentActivityAchievementUnlockedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You unlocked a new achievement'**
+  String get recentActivityAchievementUnlockedDescription;
+
+  /// No description provided for @recentActivitySystemFallbackDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'No details here'**
+  String get recentActivitySystemFallbackDescription;
+
   /// No description provided for @notificationSomeoneFallback.
   ///
   /// In en, this message translates to:

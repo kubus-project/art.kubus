@@ -174,17 +174,62 @@
     }
   },
   "recentActivityFallbackArtworkTitle": "umetnino",
+  "recentActivityArEventTitle": "V AR",
+  "recentActivitySavedTitle": "Shranjeno: {title}",
+  "@recentActivitySavedTitle": {
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "recentActivityFallbackItemTitle": "vsebina",
+  "recentActivityAchievementUnlockedTitle": "Nov dosežek",
+  "recentActivitySystemTitle": "Obvestilo",
+  "recentActivityLikeCommentDescription": "{name}: všeček za tvoj komentar",
+  "@recentActivityLikeCommentDescription": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "recentActivityLikeArtworkDescription": "{name}: všeček za tvojo umetnino",
+  "@recentActivityLikeArtworkDescription": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "recentActivityLikeOtherDescription": "{name}: všeček za tvojo vsebino",
+  "@recentActivityLikeOtherDescription": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "recentActivityArtworkDiscoveredFallbackDescription": "Odkrita je nova umetnina.",
+  "recentActivityArchiveObjectFallbackDescription": "Posodobitev digitalne izdaje za {title}",
+  "@recentActivityArchiveObjectFallbackDescription": {
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "recentActivityArFallbackDescription": "Novost o doživetju v AR.",
+  "recentActivitySavedDescription": "{name}: shranjeno za pozneje ({title})",
+  "@recentActivitySavedDescription": {
+    "placeholders": {
+      "name": {},
+      "title": {}
+    }
+  },
+  "recentActivityAchievementUnlockedDescription": "Imaš nov dosežek.",
+  "recentActivitySystemFallbackDescription": "Tu ni podrobnosti.",
   "notificationSomeoneFallback": "Nekdo",
   "notificationAchievementFallback": "Dosežek",
   "notificationCommunityLikeTitle": "Nov všeček",
-  "notificationCommunityLikeBody": "{name}: všeček za vašo objavo",
+  "notificationCommunityLikeBody": "{name}: všeček za tvojo objavo",
   "@notificationCommunityLikeBody": {
     "placeholders": {
       "name": {}
     }
   },
   "notificationCommunityCommentTitle": "Nov komentar",
-  "notificationCommunityCommentBody": "{name}: nov komentar na vašo objavo",
+  "notificationCommunityCommentBody": "{name}: nov komentar na tvojo objavo",
   "@notificationCommunityCommentBody": {
     "placeholders": {
       "name": {}
@@ -198,20 +243,20 @@
     }
   },
   "notificationCommunityShareTitle": "Objava deljena",
-  "notificationCommunityShareBody": "{name}: deljena vaša objava",
+  "notificationCommunityShareBody": "{name}: delitev tvoje objave",
   "@notificationCommunityShareBody": {
     "placeholders": {
       "name": {}
     }
   },
   "notificationCommunityRepostTitle": "Nova ponovna objava",
-  "notificationCommunityRepostBody": "{name}: ponovna objava vaše objave",
+  "notificationCommunityRepostBody": "{name}: tvoja objava je znova objavljena",
   "@notificationCommunityRepostBody": {
     "placeholders": {
       "name": {}
     }
   },
-  "notificationCommunityMentionTitle": "Omenjeni ste",
+  "notificationCommunityMentionTitle": "Nova omemba",
   "notificationCommunityMentionBody": "{name}: omemba v objavi",
   "@notificationCommunityMentionBody": {
     "placeholders": {
@@ -219,14 +264,14 @@
     }
   },
   "notificationCommunityActivityTitle": "Nova aktivnost",
-  "notificationCommunityActivityBody": "{name}: nova aktivnost pri vaši objavi",
+  "notificationCommunityActivityBody": "{name}: nov odziv na tvojo objavo",
   "@notificationCommunityActivityBody": {
     "placeholders": {
       "name": {}
     }
   },
   "notificationFollowerTitle": "Nov sledilec",
-  "notificationFollowerBody": "{name}: zdaj vam sledi",
+  "notificationFollowerBody": "{name}: zdaj ti sledi",
   "@notificationFollowerBody": {
     "placeholders": {
       "name": {}
@@ -5247,7 +5292,7 @@
     }
   },
   "notificationDirectMessageFallbackSender": "Nekdo",
-  "notificationDirectMessageEmptyBody": "Prejeli ste novo sporočilo.",
+  "notificationDirectMessageEmptyBody": "Imaš novo sporočilo.",
   "notificationMessagesChannelName": "Sporočila",
   "messagesNotificationConversationUnavailable": "Ta pogovor ni več na voljo.",
   "desktopNavWalletEntry": "Denarnica",
