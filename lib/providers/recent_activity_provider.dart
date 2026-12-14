@@ -68,6 +68,7 @@ class RecentActivityProvider extends ChangeNotifier {
   void setLanguageCode(String languageCode) {
     final normalized = languageCode.toLowerCase().split('-').first;
     final nextLanguageCode = normalized == 'sl' ? 'sl' : 'en';
+    _pushNotifications.setAppLanguageCode(nextLanguageCode);
     if (_languageCode == nextLanguageCode) return;
 
     _languageCode = nextLanguageCode;
@@ -421,29 +422,43 @@ class RecentActivityProvider extends ChangeNotifier {
     final id = _string(raw['id']) ??
         _string(raw['notificationId']) ??
         _buildSyntheticId(type, timestamp, actorName, data);
+    final payloadType = _string(data['type']) ?? type;
+    final notificationType = (payloadType == 'community_interaction'
+            ? _string(data['interactionType']) ?? payloadType
+            : payloadType)
+        .toLowerCase();
     var category = activityCategoryFromString(type);
     if (category == ActivityCategory.system) {
       final fallbackType = _string(data['interactionType']) ??
           _string(data['eventType']) ??
-          _string(data['category']);
-      if (fallbackType != null) {
-        category = activityCategoryFromString(fallbackType);
-      }
+          _string(data['category']) ??
+          notificationType;
+      category = activityCategoryFromString(fallbackType);
     }
-    final resolvedTitle =
-        _string(raw['title']) ?? _defaultTitle(category, actorName, data);
-    final resolvedDescription = _string(raw['message']) ??
-        _string(raw['description']) ??
-        _string(raw['body']) ??
-        _defaultDescription(
-          category,
-          actorName,
-          data,
-          activityType: _string(data['eventType']) ??
-              _string(data['interactionType']) ??
-              _string(data['category']) ??
-              type,
-        );
+    final isKnownType = category != ActivityCategory.system ||
+        notificationType == 'system' ||
+        _isCachedPushNotificationType(notificationType);
+    final announcementCopy = isKnownType ? null : _announcementCopy(raw, data);
+    final resolvedTitle = isKnownType
+        ? _defaultTitle(
+            category,
+            actorName,
+            data,
+            notificationType: notificationType,
+          )
+        : announcementCopy!.$1;
+    final resolvedDescription = isKnownType
+        ? _defaultDescription(
+            category,
+            actorName,
+            data,
+            notificationType: notificationType,
+            activityType: _string(data['eventType']) ??
+                _string(data['interactionType']) ??
+                _string(data['category']) ??
+                type,
+          )
+        : announcementCopy!.$2;
     final actionUrl = _string(raw['actionUrl']) ??
         _string(raw['action_url']) ??
         _string(data['actionUrl']) ??
@@ -451,8 +466,8 @@ class RecentActivityProvider extends ChangeNotifier {
     final explicitRead =
         _bool(raw['isRead']) ?? _bool(raw['is_read']) ?? _bool(raw['read']);
     final explicitUnread = _bool(raw['isUnread']) ?? _bool(raw['is_unread']);
-    final isLikelyInAppNotification =
-        raw.containsKey('payload') && raw.containsKey('body');
+    final isLikelyInAppNotification = raw.containsKey('payload') &&
+        (raw['source'] == _localNotificationSource || raw.containsKey('body'));
     final isRead = explicitRead ??
         (explicitUnread != null ? !explicitUnread : null) ??
         (isLikelyInAppNotification ? false : true);
@@ -574,8 +589,26 @@ class RecentActivityProvider extends ChangeNotifier {
   }
 
   String _defaultTitle(
-      ActivityCategory category, String? actor, Map<String, dynamic> data) {
+    ActivityCategory category,
+    String? actor,
+    Map<String, dynamic> data, {
+    required String notificationType,
+  }) {
     final l10n = _l10n;
+    switch (notificationType) {
+      case 'repost':
+        return l10n.notificationCommunityRepostTitle;
+      case 'auction':
+        return l10n.recentActivityAuctionUpdateTitle;
+      case 'collaboration':
+        return l10n.recentActivityCollaborationUpdateTitle;
+      case 'collab_invite':
+        return l10n.recentActivityCollaborationInviteTitle;
+      case 'challenge':
+        return l10n.recentActivityChallengeTitle;
+      case 'staking':
+        return l10n.recentActivityStakingUpdateTitle;
+    }
     switch (category) {
       case ActivityCategory.like:
         return l10n.notificationCommunityLikeTitle;
@@ -602,7 +635,7 @@ class RecentActivityProvider extends ChangeNotifier {
       case ActivityCategory.achievement:
         return l10n.recentActivityAchievementUnlockedTitle;
       case ActivityCategory.system:
-        return data['title']?.toString() ?? l10n.recentActivitySystemTitle;
+        return l10n.recentActivitySystemTitle;
     }
   }
 
@@ -610,14 +643,40 @@ class RecentActivityProvider extends ChangeNotifier {
     ActivityCategory category,
     String? actor,
     Map<String, dynamic> data, {
+    required String notificationType,
     String? activityType,
   }) {
     final l10n = _l10n;
     final actorName = actor ?? l10n.notificationSomeoneFallback;
+    switch (notificationType) {
+      case 'auction':
+        return _auctionDescription(data);
+      case 'collaboration':
+        return _collaborationDescription(data);
+      case 'collab_invite':
+        final inviter = _payloadActor(data, 'inviterName');
+        final title = _contentText(data['entityTitle']) ??
+            l10n.recentActivityFallbackItemTitle;
+        return l10n.recentActivityCollaborationInviteDescription(
+          inviter,
+          title,
+        );
+      case 'challenge':
+        return _challengeDescription(data);
+      case 'staking':
+        return _stakingDescription(data);
+    }
     switch (category) {
       case ActivityCategory.like:
         final targetType = _string(data['targetType'])?.trim().toLowerCase();
+        final postExcerpt = _postExcerpt(data);
         if (targetType == null || targetType == 'post') {
+          if (postExcerpt != null) {
+            return l10n.notificationCommunityLikeWithPostTextBody(
+              actorName,
+              postExcerpt,
+            );
+          }
           return l10n.notificationCommunityLikeBody(actorName);
         }
         return switch (targetType) {
@@ -634,9 +693,10 @@ class RecentActivityProvider extends ChangeNotifier {
                 comment.toString(),
               );
       case ActivityCategory.discovery:
-        return data['artworkTitle'] != null
+        final artworkTitle = _contentText(data['artworkTitle']);
+        return artworkTitle != null
             ? l10n.notificationArtworkDiscoveredTitleOnlyBody(
-                data['artworkTitle'],
+                artworkTitle,
               )
             : l10n.recentActivityArtworkDiscoveredFallbackDescription;
       case ActivityCategory.reward:
@@ -654,26 +714,60 @@ class RecentActivityProvider extends ChangeNotifier {
       case ActivityCategory.follow:
         return l10n.notificationFollowerBody(actorName);
       case ActivityCategory.share:
+        final postExcerpt = _postExcerpt(data);
+        if (postExcerpt != null) {
+          return switch (notificationType) {
+            'repost' => l10n.notificationCommunityRepostWithPostTextBody(
+                actorName,
+                postExcerpt,
+              ),
+            _ => l10n.notificationCommunityShareWithPostTextBody(
+                actorName,
+                postExcerpt,
+              ),
+          };
+        }
+        if (notificationType == 'repost') {
+          return l10n.notificationCommunityRepostBody(actorName);
+        }
         return l10n.notificationCommunityShareBody(actorName);
       case ActivityCategory.mention:
+        final postExcerpt = _postExcerpt(data);
+        if (postExcerpt != null) {
+          return l10n.notificationCommunityMentionWithPostTextBody(
+            actorName,
+            postExcerpt,
+          );
+        }
         return l10n.notificationCommunityMentionBody(actorName);
       case ActivityCategory.nft:
-        final title =
-            data['artworkTitle'] ?? l10n.recentActivityFallbackArtworkTitle;
-        final status = _string(data['status']);
-        return status == null
-            ? l10n.recentActivityArchiveObjectFallbackDescription(title)
-            : l10n.recentActivityArchiveObjectStatusDescription(status, title);
+        final title = _contentText(data['artworkTitle']) ??
+            l10n.recentActivityFallbackArtworkTitle;
+        return switch (_string(data['status'])?.trim().toLowerCase()) {
+          'started' => l10n.recentActivityArchiveObjectStartedDescription(
+              title,
+            ),
+          'success' => l10n.recentActivityArchiveObjectSucceededDescription(
+              title,
+            ),
+          'failed' => l10n.recentActivityArchiveObjectFailedDescription(
+              title,
+            ),
+          _ => l10n.recentActivityArchiveObjectFallbackDescription(title),
+        };
       case ActivityCategory.ar:
-        return data['eventTitle']?.toString() ??
-            l10n.recentActivityArFallbackDescription;
+        final eventTitle = _contentText(data['eventTitle']) ??
+            _contentText(data['artworkTitle']);
+        return eventTitle == null
+            ? l10n.recentActivityArFallbackDescription
+            : l10n.recentActivityArEventDescription(eventTitle);
       case ActivityCategory.save:
         return l10n.recentActivitySavedDescription(
           actorName,
-          _savedTargetTitle(data).toString(),
+          _savedTargetTitle(data),
         );
       case ActivityCategory.achievement:
-        final title = data['title']?.toString();
+        final title = _contentText(data['title']);
         if (title == null || title.isEmpty) {
           return l10n.recentActivityAchievementUnlockedDescription;
         }
@@ -683,24 +777,209 @@ class RecentActivityProvider extends ChangeNotifier {
               isAchievement: true,
               activityType: activityType,
             )) {
-          return title;
+          return l10n.recentActivityAchievementUnlockedWithTitleDescription(
+            title,
+          );
         }
         final amount = data['rewardTokens'] ?? data['amount'];
         return amount == null
-            ? title
+            ? l10n.recentActivityAchievementUnlockedWithTitleDescription(
+                title,
+              )
             : l10n.recentActivityAchievementKub8Description(title, amount);
       case ActivityCategory.system:
-        return data['message']?.toString() ??
-            l10n.recentActivitySystemFallbackDescription;
+        return l10n.recentActivitySystemFallbackDescription;
     }
   }
 
-  Object _savedTargetTitle(Map<String, dynamic> data) =>
-      data['targetTitle'] ??
-      data['title'] ??
-      data['artworkTitle'] ??
-      data['targetType'] ??
+  String _savedTargetTitle(Map<String, dynamic> data) =>
+      _contentText(data['targetTitle']) ??
+      _genericTargetText(data['title'], data) ??
+      _contentText(data['artworkTitle']) ??
       _l10n.recentActivityFallbackItemTitle;
+
+  static const Set<String> _cachedPushNotificationTypes = <String>{
+    'auction',
+    'collaboration',
+    'collab_invite',
+    'challenge',
+    'staking',
+  };
+
+  bool _isCachedPushNotificationType(String type) =>
+      _cachedPushNotificationTypes.contains(type.trim().toLowerCase());
+
+  (String, String) _announcementCopy(
+    Map<String, dynamic> raw,
+    Map<String, dynamic> data,
+  ) {
+    final l10n = _l10n;
+    final rawTitle = _string(raw['title']);
+    final rawBody = _string(raw['body']) ??
+        _string(raw['message']) ??
+        _string(raw['description']);
+    final title = _announcementText(rawTitle, raw, data);
+    final body = _announcementText(rawBody, raw, data);
+    if (title == null && body == null) {
+      return (
+        l10n.recentActivitySystemTitle,
+        l10n.recentActivitySystemFallbackDescription,
+      );
+    }
+    return (
+      title ?? (rawTitle == null ? '' : l10n.recentActivitySystemTitle),
+      body ??
+          (rawBody == null ? '' : l10n.recentActivitySystemFallbackDescription),
+    );
+  }
+
+  String? _announcementText(
+    String? value,
+    Map<String, dynamic> raw,
+    Map<String, dynamic> data,
+  ) {
+    if (value == null || _isMachineLabel(value, raw, data)) return null;
+    return value;
+  }
+
+  bool _isMachineLabel(
+    String value,
+    Map<String, dynamic> raw,
+    Map<String, dynamic> data,
+  ) {
+    final normalized = value.trim().toLowerCase();
+    if (RegExp(r'^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$').hasMatch(normalized)) {
+      return true;
+    }
+    const enumFields = <String>{
+      'type',
+      'interactionType',
+      'eventType',
+      'category',
+      'targetType',
+      'status',
+      'entityType',
+      'role',
+    };
+    for (final fields in <Map<String, dynamic>>[raw, data]) {
+      for (final key in enumFields) {
+        final candidate = _string(fields[key]);
+        if (candidate != null && candidate.trim().toLowerCase() == normalized) {
+          return true;
+        }
+      }
+    }
+    return const <String>{
+      'institution',
+      'artwork',
+      'event',
+      'exhibition',
+      'pending',
+      'approved',
+      'rejected',
+      'active',
+      'inactive',
+      'started',
+      'success',
+      'failed',
+      'completed',
+      'processing',
+      'published',
+      'draft',
+      'cancelled',
+    }.contains(normalized);
+  }
+
+  String? _contentText(dynamic value) => _string(value);
+
+  String? _genericTargetText(dynamic value, Map<String, dynamic> data) {
+    final text = _string(value);
+    if (text == null) return null;
+    final rawContext = <String, dynamic>{'type': data['type']};
+    return _isMachineLabel(text, rawContext, data) ? null : text;
+  }
+
+  String? _postExcerpt(Map<String, dynamic> data) =>
+      _string(data['postExcerpt']) ??
+      _string(data['postPreview']) ??
+      _string(data['postText']) ??
+      _string(data['postContent']) ??
+      _string(data['contentPreview']);
+
+  String _payloadActor(Map<String, dynamic> data, String key) =>
+      _string(data[key])?.trim().isNotEmpty == true
+          ? _string(data[key])!.trim()
+          : _l10n.notificationSomeoneFallback;
+
+  String _auctionDescription(Map<String, dynamic> data) {
+    final l10n = _l10n;
+    final title = _contentText(data['artworkTitle']) ??
+        l10n.recentActivityFallbackItemTitle;
+    return switch (_string(data['eventType'])?.trim().toLowerCase()) {
+      'started' => l10n.recentActivityAuctionStartedDescription(title),
+      'bid_placed' => l10n.recentActivityAuctionBidPlacedDescription(
+          _payloadActor(data, 'bidderName'),
+          data['currentBid'] ?? 0,
+          title,
+        ),
+      'outbid' => l10n.recentActivityAuctionOutbidDescription(title),
+      'won' => l10n.recentActivityAuctionWonDescription(title),
+      'ended' => l10n.recentActivityAuctionEndedDescription(title),
+      _ => l10n.recentActivitySystemFallbackDescription,
+    };
+  }
+
+  String _collaborationDescription(Map<String, dynamic> data) {
+    final l10n = _l10n;
+    final title = _contentText(data['projectTitle']) ??
+        l10n.recentActivityFallbackItemTitle;
+    return switch (_string(data['eventType'])?.trim().toLowerCase()) {
+      'invited' => l10n.recentActivityCollaborationInvitedDescription(
+          _payloadActor(data, 'collaboratorName'),
+          title,
+        ),
+      'contribution' => l10n.recentActivityCollaborationContributionDescription(
+          _payloadActor(data, 'collaboratorName'),
+          title,
+        ),
+      'completed' =>
+        l10n.recentActivityCollaborationCompletedDescription(title),
+      _ => l10n.recentActivitySystemFallbackDescription,
+    };
+  }
+
+  String _challengeDescription(Map<String, dynamic> data) {
+    final l10n = _l10n;
+    final title = _contentText(data['challengeTitle']) ??
+        l10n.recentActivityFallbackItemTitle;
+    return switch (_string(data['eventType'])?.trim().toLowerCase()) {
+      'available' => l10n.recentActivityChallengeAvailableDescription(title),
+      'progress' => l10n.recentActivityChallengeProgressDescription(
+          data['progress'] ?? 0,
+          data['total'] ?? 0,
+          title,
+        ),
+      'completed' => l10n.recentActivityChallengeCompletedDescription(title),
+      _ => l10n.recentActivitySystemFallbackDescription,
+    };
+  }
+
+  String _stakingDescription(Map<String, dynamic> data) {
+    final l10n = _l10n;
+    final pool =
+        _contentText(data['poolName']) ?? l10n.recentActivityFallbackItemTitle;
+    return switch (_string(data['eventType'])?.trim().toLowerCase()) {
+      'reward' => l10n.recentActivityStakingRewardDescription(
+          data['rewardAmount'] ?? 0,
+          pool,
+        ),
+      'unstake_ready' => l10n.recentActivityStakingUnstakeReadyDescription(
+          pool,
+        ),
+      'pool_update' => l10n.recentActivityStakingPoolUpdateDescription(pool),
+      _ => l10n.recentActivitySystemFallbackDescription,
+    };
+  }
 
   @override
   void dispose() {

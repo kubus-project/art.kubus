@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
@@ -37,6 +38,7 @@ Map<String, dynamic> _notice(String id, String title) => {
       'type': 'comment',
       'title': title,
       'message': title,
+      'payload': {'commentPreview': title},
       'timestamp': DateTime.now().toUtc().toIso8601String(),
       'isRead': false,
     };
@@ -101,6 +103,15 @@ void main() {
     await readA;
     await activity.refresh(force: true);
 
-    expect(activity.activities.map((item) => item.title), ['Account B']);
+    final l10n = AppLocalizationsEn();
+    expect(activity.activities.single.title,
+        l10n.notificationCommunityCommentTitle);
+    expect(
+      activity.activities.single.description,
+      l10n.notificationCommunityCommentWithTextBody(
+        l10n.notificationSomeoneFallback,
+        'Account B',
+      ),
+    );
   });
 }

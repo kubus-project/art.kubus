@@ -219,6 +219,91 @@
   },
   "recentActivityAchievementUnlockedDescription": "Imaš nov dosežek.",
   "recentActivitySystemFallbackDescription": "Tu ni podrobnosti.",
+  "recentActivityArchiveObjectStartedDescription": "Digitalna izdaja za {title} se pripravlja.",
+  "@recentActivityArchiveObjectStartedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityArchiveObjectSucceededDescription": "Digitalna izdaja za {title} je pripravljena.",
+  "@recentActivityArchiveObjectSucceededDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityArchiveObjectFailedDescription": "Digitalne izdaje za {title} ni bilo mogoče pripraviti.",
+  "@recentActivityArchiveObjectFailedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityArEventDescription": "Novost o doživetju v AR: {title}.",
+  "@recentActivityArEventDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAchievementUnlockedWithTitleDescription": "Nov dosežek: {title}.",
+  "@recentActivityAchievementUnlockedWithTitleDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAuctionUpdateTitle": "Novost o dražbi",
+  "recentActivityAuctionStartedDescription": "Dražba za »{title}« se je začela.",
+  "@recentActivityAuctionStartedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAuctionBidPlacedDescription": "Nova ponudba osebe {name}: {amount} za »{title}«.",
+  "@recentActivityAuctionBidPlacedDescription": {
+    "placeholders": { "name": {}, "amount": {}, "title": {} }
+  },
+  "recentActivityAuctionOutbidDescription": "Za »{title}« je prispela višja ponudba.",
+  "@recentActivityAuctionOutbidDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAuctionWonDescription": "Dražba za »{title}« je tvoja.",
+  "@recentActivityAuctionWonDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAuctionEndedDescription": "Dražba za »{title}« se je končala.",
+  "@recentActivityAuctionEndedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityCollaborationUpdateTitle": "Novost o sodelovanju",
+  "recentActivityCollaborationInvitedDescription": "{name} te vabi k sodelovanju pri »{title}«.",
+  "@recentActivityCollaborationInvitedDescription": {
+    "placeholders": { "name": {}, "title": {} }
+  },
+  "recentActivityCollaborationContributionDescription": "Nov prispevek pri projektu »{title}« od {name}.",
+  "@recentActivityCollaborationContributionDescription": {
+    "placeholders": { "name": {}, "title": {} }
+  },
+  "recentActivityCollaborationCompletedDescription": "Projekt »{title}« je zaključen.",
+  "@recentActivityCollaborationCompletedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityCollaborationInviteTitle": "Novo povabilo",
+  "recentActivityCollaborationInviteDescription": "{name} te vabi k urejanju »{title}«.",
+  "@recentActivityCollaborationInviteDescription": {
+    "placeholders": { "name": {}, "title": {} }
+  },
+  "recentActivityChallengeTitle": "Izziv",
+  "recentActivityChallengeAvailableDescription": "Na voljo je nov izziv: {title}.",
+  "@recentActivityChallengeAvailableDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityChallengeProgressDescription": "Napredek pri izzivu {title}: {progress}/{total}.",
+  "@recentActivityChallengeProgressDescription": {
+    "placeholders": { "title": {}, "progress": {}, "total": {} }
+  },
+  "recentActivityChallengeCompletedDescription": "Izziv je opravljen: {title}.",
+  "@recentActivityChallengeCompletedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityStakingUpdateTitle": "Novost pri vložku",
+  "recentActivityStakingRewardDescription": "Nagrada za vložek v skladu {pool}: {amount}.",
+  "@recentActivityStakingRewardDescription": {
+    "placeholders": { "amount": {}, "pool": {} }
+  },
+  "recentActivityStakingUnstakeReadyDescription": "Žetone lahko zdaj dvigneš iz sklada {pool}.",
+  "@recentActivityStakingUnstakeReadyDescription": {
+    "placeholders": { "pool": {} }
+  },
+  "recentActivityStakingPoolUpdateDescription": "Novost o skladu {pool}.",
+  "@recentActivityStakingPoolUpdateDescription": {
+    "placeholders": { "pool": {} }
+  },
   "notificationSomeoneFallback": "Nekdo",
   "notificationAchievementFallback": "Dosežek",
   "notificationCommunityLikeTitle": "Nov všeček",
@@ -241,6 +326,22 @@
       "name": {},
       "comment": {}
     }
+  },
+  "notificationCommunityLikeWithPostTextBody": "{name}: všeček za tvojo objavo: {excerpt}",
+  "@notificationCommunityLikeWithPostTextBody": {
+    "placeholders": { "name": {}, "excerpt": {} }
+  },
+  "notificationCommunityShareWithPostTextBody": "{name}: delitev tvoje objave: {excerpt}",
+  "@notificationCommunityShareWithPostTextBody": {
+    "placeholders": { "name": {}, "excerpt": {} }
+  },
+  "notificationCommunityRepostWithPostTextBody": "Ponovna objava osebe {name}: {excerpt}",
+  "@notificationCommunityRepostWithPostTextBody": {
+    "placeholders": { "name": {}, "excerpt": {} }
+  },
+  "notificationCommunityMentionWithPostTextBody": "{name}: omemba v objavi: {excerpt}",
+  "@notificationCommunityMentionWithPostTextBody": {
+    "placeholders": { "name": {}, "excerpt": {} }
   },
   "notificationCommunityShareTitle": "Objava deljena",
   "notificationCommunityShareBody": "{name}: delitev tvoje objave",

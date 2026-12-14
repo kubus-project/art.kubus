@@ -497,6 +497,126 @@ class AppLocalizationsSl extends AppLocalizations {
   String get recentActivitySystemFallbackDescription => 'Tu ni podrobnosti.';
 
   @override
+  String recentActivityArchiveObjectStartedDescription(Object title) {
+    return 'Digitalna izdaja za $title se pripravlja.';
+  }
+
+  @override
+  String recentActivityArchiveObjectSucceededDescription(Object title) {
+    return 'Digitalna izdaja za $title je pripravljena.';
+  }
+
+  @override
+  String recentActivityArchiveObjectFailedDescription(Object title) {
+    return 'Digitalne izdaje za $title ni bilo mogoče pripraviti.';
+  }
+
+  @override
+  String recentActivityArEventDescription(Object title) {
+    return 'Novost o doživetju v AR: $title.';
+  }
+
+  @override
+  String recentActivityAchievementUnlockedWithTitleDescription(Object title) {
+    return 'Nov dosežek: $title.';
+  }
+
+  @override
+  String get recentActivityAuctionUpdateTitle => 'Novost o dražbi';
+
+  @override
+  String recentActivityAuctionStartedDescription(Object title) {
+    return 'Dražba za »$title« se je začela.';
+  }
+
+  @override
+  String recentActivityAuctionBidPlacedDescription(
+      Object name, Object amount, Object title) {
+    return 'Nova ponudba osebe $name: $amount za »$title«.';
+  }
+
+  @override
+  String recentActivityAuctionOutbidDescription(Object title) {
+    return 'Za »$title« je prispela višja ponudba.';
+  }
+
+  @override
+  String recentActivityAuctionWonDescription(Object title) {
+    return 'Dražba za »$title« je tvoja.';
+  }
+
+  @override
+  String recentActivityAuctionEndedDescription(Object title) {
+    return 'Dražba za »$title« se je končala.';
+  }
+
+  @override
+  String get recentActivityCollaborationUpdateTitle => 'Novost o sodelovanju';
+
+  @override
+  String recentActivityCollaborationInvitedDescription(
+      Object name, Object title) {
+    return '$name te vabi k sodelovanju pri »$title«.';
+  }
+
+  @override
+  String recentActivityCollaborationContributionDescription(
+      Object name, Object title) {
+    return 'Nov prispevek pri projektu »$title« od $name.';
+  }
+
+  @override
+  String recentActivityCollaborationCompletedDescription(Object title) {
+    return 'Projekt »$title« je zaključen.';
+  }
+
+  @override
+  String get recentActivityCollaborationInviteTitle => 'Novo povabilo';
+
+  @override
+  String recentActivityCollaborationInviteDescription(
+      Object name, Object title) {
+    return '$name te vabi k urejanju »$title«.';
+  }
+
+  @override
+  String get recentActivityChallengeTitle => 'Izziv';
+
+  @override
+  String recentActivityChallengeAvailableDescription(Object title) {
+    return 'Na voljo je nov izziv: $title.';
+  }
+
+  @override
+  String recentActivityChallengeProgressDescription(
+      Object title, Object progress, Object total) {
+    return 'Napredek pri izzivu $title: $progress/$total.';
+  }
+
+  @override
+  String recentActivityChallengeCompletedDescription(Object title) {
+    return 'Izziv je opravljen: $title.';
+  }
+
+  @override
+  String get recentActivityStakingUpdateTitle => 'Novost pri vložku';
+
+  @override
+  String recentActivityStakingRewardDescription(Object amount, Object pool) {
+    return 'Nagrada za vložek v skladu $pool: $amount.';
+  }
+
+  @override
+  String recentActivityStakingUnstakeReadyDescription(Object pool) {
+    return 'Žetone lahko zdaj dvigneš iz sklada $pool.';
+  }
+
+  @override
+  String recentActivityStakingPoolUpdateDescription(Object pool) {
+    return 'Novost o skladu $pool.';
+  }
+
+  @override
   String get notificationSomeoneFallback => 'Nekdo';
 
   @override
@@ -521,6 +641,30 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String notificationCommunityCommentWithTextBody(Object name, Object comment) {
     return '$name: $comment';
+  }
+
+  @override
+  String notificationCommunityLikeWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name: všeček za tvojo objavo: $excerpt';
+  }
+
+  @override
+  String notificationCommunityShareWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name: delitev tvoje objave: $excerpt';
+  }
+
+  @override
+  String notificationCommunityRepostWithPostTextBody(
+      Object name, Object excerpt) {
+    return 'Ponovna objava osebe $name: $excerpt';
+  }
+
+  @override
+  String notificationCommunityMentionWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name: omemba v objavi: $excerpt';
   }
 
   @override

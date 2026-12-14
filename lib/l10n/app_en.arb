@@ -268,6 +268,91 @@
   },
   "recentActivityAchievementUnlockedDescription": "You unlocked a new achievement",
   "recentActivitySystemFallbackDescription": "No details here",
+  "recentActivityArchiveObjectStartedDescription": "Digital edition is being made for {title}",
+  "@recentActivityArchiveObjectStartedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityArchiveObjectSucceededDescription": "Digital edition is ready for {title}",
+  "@recentActivityArchiveObjectSucceededDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityArchiveObjectFailedDescription": "Digital edition could not be made for {title}",
+  "@recentActivityArchiveObjectFailedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityArEventDescription": "Update about the AR experience: {title}",
+  "@recentActivityArEventDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAchievementUnlockedWithTitleDescription": "New achievement: {title}",
+  "@recentActivityAchievementUnlockedWithTitleDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAuctionUpdateTitle": "Auction update",
+  "recentActivityAuctionStartedDescription": "Auction started for \u201c{title}\u201d",
+  "@recentActivityAuctionStartedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAuctionBidPlacedDescription": "{name} placed a bid of {amount} for \u201c{title}\u201d",
+  "@recentActivityAuctionBidPlacedDescription": {
+    "placeholders": { "name": {}, "amount": {}, "title": {} }
+  },
+  "recentActivityAuctionOutbidDescription": "You were outbid for \u201c{title}\u201d",
+  "@recentActivityAuctionOutbidDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAuctionWonDescription": "You won the auction for \u201c{title}\u201d",
+  "@recentActivityAuctionWonDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityAuctionEndedDescription": "Auction ended for \u201c{title}\u201d",
+  "@recentActivityAuctionEndedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityCollaborationUpdateTitle": "Collaboration update",
+  "recentActivityCollaborationInvitedDescription": "{name} invited you to collaborate on \u201c{title}\u201d",
+  "@recentActivityCollaborationInvitedDescription": {
+    "placeholders": { "name": {}, "title": {} }
+  },
+  "recentActivityCollaborationContributionDescription": "{name} contributed to \u201c{title}\u201d",
+  "@recentActivityCollaborationContributionDescription": {
+    "placeholders": { "name": {}, "title": {} }
+  },
+  "recentActivityCollaborationCompletedDescription": "Your project \u201c{title}\u201d is complete",
+  "@recentActivityCollaborationCompletedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityCollaborationInviteTitle": "New invite",
+  "recentActivityCollaborationInviteDescription": "{name} invited you to help manage \u201c{title}\u201d",
+  "@recentActivityCollaborationInviteDescription": {
+    "placeholders": { "name": {}, "title": {} }
+  },
+  "recentActivityChallengeTitle": "Challenge",
+  "recentActivityChallengeAvailableDescription": "New challenge available: {title}",
+  "@recentActivityChallengeAvailableDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityChallengeProgressDescription": "Challenge progress for {title}: {progress}/{total}",
+  "@recentActivityChallengeProgressDescription": {
+    "placeholders": { "title": {}, "progress": {}, "total": {} }
+  },
+  "recentActivityChallengeCompletedDescription": "Challenge completed: {title}",
+  "@recentActivityChallengeCompletedDescription": {
+    "placeholders": { "title": {} }
+  },
+  "recentActivityStakingUpdateTitle": "Staking update",
+  "recentActivityStakingRewardDescription": "You earned {amount} from staking in {pool}",
+  "@recentActivityStakingRewardDescription": {
+    "placeholders": { "amount": {}, "pool": {} }
+  },
+  "recentActivityStakingUnstakeReadyDescription": "Your staked tokens are ready to withdraw from {pool}",
+  "@recentActivityStakingUnstakeReadyDescription": {
+    "placeholders": { "pool": {} }
+  },
+  "recentActivityStakingPoolUpdateDescription": "Pool update: {pool}",
+  "@recentActivityStakingPoolUpdateDescription": {
+    "placeholders": { "pool": {} }
+  },
   "notificationSomeoneFallback": "Someone",
   "notificationAchievementFallback": "Achievement",
   "notificationCommunityLikeTitle": "New like",
@@ -290,6 +375,22 @@
       "name": {},
       "comment": {}
     }
+  },
+  "notificationCommunityLikeWithPostTextBody": "{name} liked your post: {excerpt}",
+  "@notificationCommunityLikeWithPostTextBody": {
+    "placeholders": { "name": {}, "excerpt": {} }
+  },
+  "notificationCommunityShareWithPostTextBody": "{name} shared your post: {excerpt}",
+  "@notificationCommunityShareWithPostTextBody": {
+    "placeholders": { "name": {}, "excerpt": {} }
+  },
+  "notificationCommunityRepostWithPostTextBody": "{name} reposted your post: {excerpt}",
+  "@notificationCommunityRepostWithPostTextBody": {
+    "placeholders": { "name": {}, "excerpt": {} }
+  },
+  "notificationCommunityMentionWithPostTextBody": "{name} mentioned you in a post: {excerpt}",
+  "@notificationCommunityMentionWithPostTextBody": {
+    "placeholders": { "name": {}, "excerpt": {} }
   },
   "notificationCommunityShareTitle": "Post shared",
   "notificationCommunityShareBody": "{name} shared your post",

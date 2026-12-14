@@ -1,8 +1,13 @@
+import 'dart:ui' as ui;
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/l10n/app_localizations_sl.dart';
+import 'package:art_kubus/providers/locale_provider.dart';
+import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/services/push_notification_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   final AppLocalizations en = AppLocalizationsEn();
@@ -138,5 +143,29 @@ void main() {
       );
       expect(copy.body, 'Nekdo: zdaj ti sledi');
     });
+  });
+
+  test('push copy follows LocaleProvider when the platform language differs',
+      () async {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    binding.platformDispatcher.localeTestValue = const ui.Locale('en');
+    addTearDown(binding.platformDispatcher.clearLocaleTestValue);
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+
+    final appLocale = LocaleProvider();
+    addTearDown(appLocale.dispose);
+    await appLocale.setLanguageCode('sl');
+
+    final activityProvider = RecentActivityProvider();
+    addTearDown(activityProvider.dispose);
+    activityProvider.setLanguageCode(appLocale.languageCode);
+    addTearDown(() => PushNotificationService().setAppLanguageCode('en'));
+
+    expect(
+      PushNotificationService()
+          .localizationsForTesting
+          .notificationCommunityLikeTitle,
+      'Nov všeček',
+    );
   });
 }
