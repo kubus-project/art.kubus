@@ -171,7 +171,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeFollowsPartialNotice.
   ///
   /// In en, this message translates to:
-  /// **'If people or institutions you follow haven't posted yet, they won't appear here.'**
+  /// **'If people or institutions you follow haven\'t posted yet, they won\'t appear here.'**
   String get homeFollowsPartialNotice;
 
   /// No description provided for @homeBoardArrange.
@@ -219,7 +219,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeBoardAllWeek.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one{All {count} this week} other{All {count} this week}}'**
+  /// **'{count, plural, one{All {count} event this week} other{All {count} events this week}}'**
   String homeBoardAllWeek(int count);
 
   /// No description provided for @homeBoardNoEvents.
@@ -19551,36 +19551,6 @@ abstract class AppLocalizations {
   /// **'Unread'**
   String get activityUnreadSemanticLabel;
 
-  /// No description provided for @homeIntroNotion.
-  ///
-  /// In en, this message translates to:
-  /// **'Discover'**
-  String get homeIntroNotion;
-
-  /// No description provided for @homeIntroTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Public art, places and culture around you'**
-  String get homeIntroTitle;
-
-  /// No description provided for @homeIntroLede.
-  ///
-  /// In en, this message translates to:
-  /// **'Find artworks on the map, follow artists and institutions, and see what the community is adding to the archive.'**
-  String get homeIntroLede;
-
-  /// No description provided for @homeIntroExploreMapAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Explore the map'**
-  String get homeIntroExploreMapAction;
-
-  /// No description provided for @homeIntroCommunityAction.
-  ///
-  /// In en, this message translates to:
-  /// **'See community'**
-  String get homeIntroCommunityAction;
-
   /// No description provided for @homeGuestHeaderTitle.
   ///
   /// In en, this message translates to:
@@ -19592,6 +19562,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open art platform for discovery, artists, institutions, and community.'**
   String get homeWelcomeSubtitle;
+
+  /// No description provided for @homeIntroExploreMapAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Explore the map'**
+  String get homeIntroExploreMapAction;
 
   /// No description provided for @homeExploreWeb3Button.
   ///
@@ -19850,6 +19826,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to load notifications'**
   String get homeUnableToLoadNotificationsTitle;
+
+  /// No description provided for @homeNotificationsMayBeOutOfDate.
+  ///
+  /// In en, this message translates to:
+  /// **'This list may be out of date.'**
+  String get homeNotificationsMayBeOutOfDate;
 
   /// No description provided for @homeNoNotificationsTitle.
   ///

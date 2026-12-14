@@ -19,7 +19,7 @@
   "homeBoardClosing": "Closing",
   "homeBoardNow": "On now",
   "homeBoardLastDay": "Last day",
-  "homeBoardAllWeek": "{count, plural, one{All {count} this week} other{All {count} this week}}",
+  "homeBoardAllWeek": "{count, plural, one{All {count} event this week} other{All {count} events this week}}",
   "@homeBoardAllWeek": {
     "placeholders": {
       "count": {
@@ -4836,13 +4836,9 @@
   "downloadAppContinueBrowsingButton": "Continue browsing",
   "homeDefaultDisplayName": "there",
   "activityUnreadSemanticLabel": "Unread",
-  "homeIntroNotion": "Discover",
-  "homeIntroTitle": "Public art, places and culture around you",
-  "homeIntroLede": "Find artworks on the map, follow artists and institutions, and see what the community is adding to the archive.",
-  "homeIntroExploreMapAction": "Explore the map",
-  "homeIntroCommunityAction": "See community",
   "homeGuestHeaderTitle": "Welcome",
   "homeWelcomeSubtitle": "Open art platform for discovery, artists, institutions, and community.",
+  "homeIntroExploreMapAction": "Explore the map",
   "homeExploreWeb3Button": "Wallet and Web3 access",
   "homeQuickActionsTitle": "Start Here",
   "homeRecentlyUsedLabel": "Recently Used",
@@ -4896,6 +4892,7 @@
   "homeActivityTitle": "Community Activity",
   "homeMarkAllReadButton": "Mark all read",
   "homeUnableToLoadNotificationsTitle": "Unable to load notifications",
+  "homeNotificationsMayBeOutOfDate": "This list may be out of date.",
   "homeNoNotificationsTitle": "No notifications",
   "homeAllCaughtUpDescription": "You're all caught up.",
   "homeMockNotificationNewArtworkTitle": "New artwork added",

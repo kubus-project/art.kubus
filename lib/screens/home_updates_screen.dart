@@ -86,7 +86,7 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
       if (mounted &&
           profile.isSignedIn &&
           profile.currentUser?.accountId == owner) {
-        activity.markAllNotificationsReadLocally();
+        await activity.markAllNotificationsReadLocally();
         await notifications.refresh(force: true);
       }
     } catch (_) {
@@ -160,7 +160,10 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
               if (failed && !offline && unread)
                 HomeMessage(l.commonSomethingWentWrong,
                     retry: marking ? null : _mark),
-              if (provider.error != null ||
+              if (provider.error != null && rows.isNotEmpty)
+                HomeMessage(l.homeNotificationsMayBeOutOfDate,
+                    retry: offline ? null : _refresh)
+              else if (provider.error != null ||
                   shouldShowHomeUpdatesUnavailableInFallback(
                     isIpfsFallbackMode: offline,
                     activityCount: rows.length,

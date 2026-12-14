@@ -51,12 +51,27 @@ class _Recent extends RecentActivityProvider {
 
   int markCalls = 0;
   @override
-  void markAllNotificationsReadLocally() => markCalls++;
+  Future<void> markAllNotificationsReadLocally() async {
+    markCalls++;
+  }
 
   void update() => notifyListeners();
 }
 
 void main() {
+  testWidgets('a user HomeEntry title keeps plain text styling',
+      (tester) async {
+    final errors = await pumpProductSurface(
+      tester,
+      child: HomeRow(HomeEntry('kubus gallery', () {})),
+    );
+
+    expect(errors, isEmpty);
+    final title = tester.widget<Text>(find.text('kubus gallery'));
+    expect(title.style?.fontStyle, isNot(FontStyle.italic));
+    expect(title.style?.fontWeight, isNot(FontWeight.w800));
+  });
+
   for (final updates in [true, false]) {
     testWidgets(
         'empty, loading and retry with live provider changes for ${updates ? "Updates" : "Lately"}',
@@ -114,6 +129,37 @@ void main() {
       }
     });
   }
+
+  testWidgets('Updates keeps cached rows and labels a failed list as stale',
+      (tester) async {
+    final provider = _Recent()
+      ..isLoading = false
+      ..error = 'notification read failed'
+      ..activities = [
+        RecentActivity(
+          id: 'cached-notice',
+          category: ActivityCategory.comment,
+          title: 'Cached comment',
+          description: 'A cached update',
+          timestamp: DateTime.now(),
+          isRead: false,
+        ),
+      ];
+    final errors = await pumpProductSurface(
+      tester,
+      child: const HomeUpdatesScreen(),
+      extraProviders: [
+        ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
+      ],
+    );
+    expect(errors, isEmpty);
+
+    final l = AppLocalizations.of(tester.element(find.byType(HomeMessage)))!;
+    expect(find.text(l.homeNotificationsMayBeOutOfDate), findsOneWidget);
+    expect(find.text(l.homeNoNotificationsTitle), findsNothing);
+    expect(find.text('Cached comment'), findsOneWidget);
+    expect(find.text(l.commonRetry), findsOneWidget);
+  });
 
   testWidgets('notification place opens Updates without marking items read',
       (tester) async {

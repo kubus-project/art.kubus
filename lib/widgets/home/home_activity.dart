@@ -98,7 +98,7 @@ class _HomeActivityState extends State<HomeActivity> {
             key: ValueKey<String>('activity:${a.id}'),
             padding: EdgeInsets.only(
                 right: widget.more == null || KubusGrid.of(context).isDesktop
-                    ? 0
+                    ? homeNoSpacing
                     : KubusSpace.s34),
             child: HomeRow(
                 HomeEntry(

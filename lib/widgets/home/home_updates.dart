@@ -247,20 +247,21 @@ class UpdatesLayout extends StatelessWidget {
     final grid = KubusGrid.of(context);
     final wide = grid.isDesktop;
     final l = AppLocalizations.of(context)!;
+    final underHighInset = wide
+        ? grid.x(1) - grid.gutter
+        : grid.isPhone
+            ? grid.x(2) - grid.gutter
+            : null;
     final settings = preferences == null
         ? null
         : HomeSquare(KubusGlyph.settings, l.homeBoardNotify, openPreferences);
     final title = KubusSquareTitle(
         title: l.homeBoardUpdates,
-        gutter: wide ? 0 : grid.gutter,
+        gutter: wide ? homeNoSpacing : grid.gutter,
         overLowEnd:
             wide ? settings : HomeSquare(KubusGlyph.back, l.commonBack, back),
         besideHighEnd: wide ? null : settings,
-        underHighInset: wide
-            ? grid.x(1) - grid.gutter
-            : grid.isPhone
-                ? grid.x(2) - grid.gutter
-                : null,
+        underHighInset: underHighInset,
         underHighEnd: mark == null
             ? null
             : Align(

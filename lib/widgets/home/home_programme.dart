@@ -49,6 +49,26 @@ DateTime homeScheduleDate(KubusEvent event, EventScheduleTime schedule,
       value.minute, value.second, value.millisecond);
 }
 
+DateTime _homeScheduleEndDate(
+  KubusEvent event,
+  EventScheduleTime startSchedule,
+  EventScheduleTime? endSchedule,
+) {
+  final start = _day(homeScheduleDate(event, startSchedule));
+  if (endSchedule == null) return start;
+  final end = homeScheduleDate(event, endSchedule, end: true);
+  var endDate = _day(end);
+  if (endDate.isAfter(start) &&
+      end.hour == 0 &&
+      end.minute == 0 &&
+      end.second == 0 &&
+      end.millisecond == 0 &&
+      end.microsecond == 0) {
+    endDate = endDate.subtract(const Duration(days: 1));
+  }
+  return endDate.isBefore(start) ? start : endDate;
+}
+
 /// Local calendar dates, never elapsed 24-hour periods across a DST boundary.
 Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
   final zone = event.scheduleLocation;
@@ -58,34 +78,28 @@ Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
   // viewer's local calendar date. This date-only path never implies On now.
   if (zone == null) {
     final today = _day(instant.toLocal());
-    final statedDate = _day(homeScheduleDate(event, start));
-    if (statedDate.isBefore(today.subtract(const Duration(days: 1)))) {
+    final statedStart = _day(homeScheduleDate(event, start));
+    final statedEnd = _homeScheduleEndDate(event, start, event.endSchedule);
+    if (statedEnd.isBefore(today)) {
+      if (statedEnd == today.subtract(const Duration(days: 1))) return {};
       return {HomeGroup.past};
     }
     final monday = today.subtract(Duration(days: today.weekday - 1));
     final sunday = monday.add(const Duration(days: 6));
-    if (statedDate.isBefore(monday) || statedDate.isAfter(sunday)) return {};
-    return {HomeGroup.week};
+    if (statedStart.isAfter(sunday)) return {};
+    return {
+      HomeGroup.week,
+      if (statedEnd.isAfter(statedStart)) ...[
+        if (!statedStart.isBefore(monday)) HomeGroup.opening,
+        if (!statedEnd.isAfter(sunday)) HomeGroup.closing,
+      ],
+    };
   }
   final today = _day(tz.TZDateTime.from(instant, zone));
   final monday = today.subtract(Duration(days: today.weekday - 1));
   final sunday = monday.add(const Duration(days: 6));
   final s = _day(homeScheduleDate(event, start));
-  final endSchedule = event.endSchedule;
-  final end = endSchedule == null
-      ? null
-      : homeScheduleDate(event, endSchedule, end: true);
-  var e = end == null ? s : _day(end);
-  if (end != null &&
-      e.isAfter(s) &&
-      end.hour == 0 &&
-      end.minute == 0 &&
-      end.second == 0 &&
-      end.millisecond == 0 &&
-      end.microsecond == 0) {
-    e = e.subtract(const Duration(days: 1));
-  }
-  if (e.isBefore(s)) e = s;
+  final e = _homeScheduleEndDate(event, start, event.endSchedule);
   if (e.isBefore(today)) return {HomeGroup.past};
   if (s.isAfter(sunday)) return {};
   final onNow = _eventIncludesInstant(event, instant, zone);

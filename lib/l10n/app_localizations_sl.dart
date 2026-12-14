@@ -11348,27 +11348,14 @@ class AppLocalizationsSl extends AppLocalizations {
   String get activityUnreadSemanticLabel => 'Neprebrano';
 
   @override
-  String get homeIntroNotion => 'Odkrivaj';
-
-  @override
-  String get homeIntroTitle => 'Javna umetnost, kraji in kultura okoli vas';
-
-  @override
-  String get homeIntroLede =>
-      'Poiščite umetnine na zemljevidu, spremljajte umetnike in institucije ter poglejte, kaj skupnost dodaja v arhiv.';
-
-  @override
-  String get homeIntroExploreMapAction => 'Raziskuj zemljevid';
-
-  @override
-  String get homeIntroCommunityAction => 'Poglej skupnost';
-
-  @override
   String get homeGuestHeaderTitle => 'Dobrodošli';
 
   @override
   String get homeWelcomeSubtitle =>
       'Odprta umetniška platforma za odkrivanje, ustvarjalce, institucije in skupnost.';
+
+  @override
+  String get homeIntroExploreMapAction => 'Raziskuj zemljevid';
 
   @override
   String get homeExploreWeb3Button => 'Denarnica in Splet 3';
@@ -11508,6 +11495,9 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get homeUnableToLoadNotificationsTitle =>
       'Obvestil ni mogoče naložiti';
+
+  @override
+  String get homeNotificationsMayBeOutOfDate => 'Seznam morda ni posodobljen.';
 
   @override
   String get homeNoNotificationsTitle => 'Ni obvestil';

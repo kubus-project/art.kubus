@@ -12004,33 +12004,52 @@ class BackendApiService
     String? type,
   }) async {
     try {
-      final queryParams = <String, String>{
-        'page': page.toString(),
-        'limit': limit.toString(),
-        'unreadOnly': unreadOnly.toString(),
-      };
-
-      if (type != null) {
-        queryParams['type'] = type;
-      }
-
-      final uri = Uri.parse(
-        '$baseUrl/api/notifications',
-      ).replace(queryParameters: queryParams);
-      final response = await _get(uri, headers: _getHeaders());
-
-      if (response.statusCode == 200) {
-        final jsonData = jsonDecode(response.body) as Map<String, dynamic>;
-        final notifications = jsonData['data'] as List<dynamic>;
-        return notifications.map((e) => e as Map<String, dynamic>).toList();
-      } else {
-        throw Exception(
-          'Failed to fetch notifications: ${response.statusCode}',
-        );
-      }
+      return await getNotificationsOrThrow(
+        page: page,
+        limit: limit,
+        unreadOnly: unreadOnly,
+        type: type,
+      );
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getNotifications failed: $e');
       return [];
+    }
+  }
+
+  /// Get user notifications while preserving request and response failures.
+  ///
+  /// Most callers use [getNotifications] and keep its historical empty-on-
+  /// failure contract. State owners that need to distinguish an empty list
+  /// from an unavailable read use this method.
+  Future<List<Map<String, dynamic>>> getNotificationsOrThrow({
+    int page = 1,
+    int limit = 50,
+    bool unreadOnly = false,
+    String? type,
+  }) async {
+    final queryParams = <String, String>{
+      'page': page.toString(),
+      'limit': limit.toString(),
+      'unreadOnly': unreadOnly.toString(),
+    };
+
+    if (type != null) {
+      queryParams['type'] = type;
+    }
+
+    final uri = Uri.parse(
+      '$baseUrl/api/notifications',
+    ).replace(queryParameters: queryParams);
+    final response = await _get(uri, headers: _getHeaders());
+
+    if (response.statusCode == 200) {
+      final jsonData = jsonDecode(response.body) as Map<String, dynamic>;
+      final notifications = jsonData['data'] as List<dynamic>;
+      return notifications.map((e) => e as Map<String, dynamic>).toList();
+    } else {
+      throw Exception(
+        'Failed to fetch notifications: ${response.statusCode}',
+      );
     }
   }
 
