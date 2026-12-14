@@ -4892,7 +4892,7 @@
   "homeActivityTitle": "Community Activity",
   "homeMarkAllReadButton": "Mark all read",
   "homeUnableToLoadNotificationsTitle": "Unable to load notifications",
-  "homeNotificationsMayBeOutOfDate": "This list may be out of date.",
+  "homeNotificationsMayBeOutOfDate": "You might not see the latest notifications here yet.",
   "homeNoNotificationsTitle": "No notifications",
   "homeAllCaughtUpDescription": "You're all caught up.",
   "homeMockNotificationNewArtworkTitle": "New artwork added",

@@ -346,7 +346,8 @@ class _HomeProgrammeState extends State<HomeProgramme> {
                                                             padding:
                                                                 const EdgeInsets
                                                                     .only(
-                                                                    top: 4),
+                                                                    top: KubusSpace
+                                                                        .s8),
                                                             child: ColoredBox(
                                                                 color: KubusColorRoles.of(
                                                                         context)

@@ -11497,7 +11497,8 @@ class AppLocalizationsSl extends AppLocalizations {
       'Obvestil ni mogoče naložiti';
 
   @override
-  String get homeNotificationsMayBeOutOfDate => 'Seznam morda ni posodobljen.';
+  String get homeNotificationsMayBeOutOfDate =>
+      'Tu morda še ne vidiš najnovejših obvestil.';
 
   @override
   String get homeNoNotificationsTitle => 'Ni obvestil';

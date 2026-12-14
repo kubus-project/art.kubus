@@ -15,27 +15,28 @@ const _approvedStructuralLayoutConstants = <String>{
   'homeNoSpacing',
 };
 
+// Badge placement is geometric, not a spacing step; it is valid only on a
+// Positioned edge and its declaration must explain the alignment.
+const _approvedPositionedGeometryConstants = <String>{
+  '_homeUnreadDotOffset',
+};
+
 // No sub-8 optical insets remain in Home. Add a named constant here only when
 // its declaration has the one-line optical alignment reason required by review.
 const _approvedOpticalInsetConstants = <String>{};
 
 void main() {
   test('Home layout spacing uses the family scale', () async {
-    final paths = <String>{
-      ...Directory('lib/widgets/home')
-          .listSync(recursive: true)
-          .whereType<File>()
-          .where((file) => file.path.endsWith('.dart'))
-          .map((file) => file.path.replaceAll('\\', '/')),
-      'lib/screens/home_metrics.dart',
-    }.toList()
-      ..sort();
+    final paths = _homeSourcePaths().toList()..sort();
     final violations = <String>[];
     final combinedSource = StringBuffer();
+    final combinedRawSource = StringBuffer();
 
     for (final path in paths) {
-      final source = _maskDartNonCode(await File(path).readAsString());
+      final rawSource = await File(path).readAsString();
+      final source = _maskDartNonCode(rawSource);
       combinedSource.writeln(source);
+      combinedRawSource.writeln(rawSource);
       _inspectFile(path, source, violations);
     }
 
@@ -48,6 +49,18 @@ void main() {
       if (!declaration.hasMatch(combinedSource.toString())) {
         violations
             .add('Home gallery stair constant $name must use KubusSpace.s34');
+      }
+    }
+    for (final name in _approvedPositionedGeometryConstants) {
+      final declaration = RegExp(
+        r'//[^\r\n]*[A-Za-z][^\r\n]*\r?\n[ \t]*const\s+(?:double\s+)?' +
+            RegExp.escape(name) +
+            r'\s*=\s*[^;]+;',
+      );
+      if (!declaration.hasMatch(combinedRawSource.toString())) {
+        violations.add(
+          'Home positioned geometry constant $name needs a one-line reason',
+        );
       }
     }
 
@@ -81,7 +94,67 @@ Row(gap: hiddenInset);
         contains('off-scale spacing constant offScaleGap'));
     expect(violations.join('\n'), contains('raw numeric constant hiddenInset'));
   });
+
+  test(
+      'spacing guard catches split constructors, Positioned, arithmetic, '
+      'and local constants', () {
+    const source = '''
+const double localBadgeOffset = 17;
+Padding(padding: EdgeInsets
+    .only(top: 4));
+Padding(padding: EdgeInsetsDirectional
+    .symmetric(horizontal: KubusSpace.s8 + 4));
+Padding(padding: EdgeInsets.fromLTRB(4, 8, 13, 21));
+Positioned(
+  top: localBadgeOffset,
+  left: 8 + 8,
+  right: KubusSpace.s21,
+  bottom: 17,
+);
+SizedBox(height: KubusSpace.s8 + 8);
+''';
+    final violations = <String>[];
+    _inspectFile('fixture.dart', _maskDartNonCode(source), violations);
+    final report = violations.join('\n');
+
+    expect(report, contains('EdgeInsets argument contains 4'));
+    expect(report, contains('EdgeInsets argument contains 8'));
+    expect(report,
+        contains('Positioned.top uses raw numeric constant localBadgeOffset'));
+    expect(report, contains('Positioned.left contains 8'));
+    expect(report, contains('Positioned.bottom contains 17'));
+    expect(report, contains('SizedBox.height contains 8'));
+    expect(
+        report, contains('off-scale spacing constant localBadgeOffset = 17'));
+  });
+
+  test('the unread badge geometry is allowed only as a Positioned offset', () {
+    const source = '''
+Positioned(top: _homeUnreadDotOffset);
+Padding(padding: EdgeInsets.only(top: _homeUnreadDotOffset));
+''';
+    final violations = <String>[];
+    _inspectFile('fixture.dart', _maskDartNonCode(source), violations);
+
+    expect(violations, hasLength(1));
+    expect(violations.single, contains('unapproved positioned geometry'));
+  });
 }
+
+Set<String> _homeSourcePaths() => <String>{
+      ...Directory('lib/widgets/home')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((file) => file.path.endsWith('.dart'))
+          .map((file) => file.path.replaceAll('\\', '/')),
+      for (final path in <String>[
+        'lib/screens/home_updates_screen.dart',
+        'lib/screens/home_metrics.dart',
+        'lib/screens/home_screen.dart',
+        'lib/screens/desktop/desktop_home_screen.dart',
+      ])
+        if (File(path).existsSync()) path,
+    };
 
 void _inspectCalls(
   String path,
@@ -129,19 +202,48 @@ void _inspectFile(String path, String source, List<String> violations) {
   _inspectCalls(
     path,
     source,
-    RegExp(r'\bEdgeInsets(?:Directional)?(?:\.[A-Za-z_]\w*)?\s*\('),
+    RegExp(r'\bEdgeInsets(?:Directional)?\s*(?:\.\s*[A-Za-z_]\w*)?\s*\('),
     inspectAllArguments: true,
     violations: violations,
   );
   _inspectCalls(
     path,
     source,
-    RegExp(r'\bSizedBox\s*\('),
+    RegExp(r'\bSizedBox\s*(?:\.\s*[A-Za-z_]\w*)?\s*\('),
     inspectAllArguments: false,
     violations: violations,
   );
+  _inspectPositionedOffsets(path, source, violations);
   _inspectGapArguments(path, source, violations);
   _inspectLocalSpacingConstants(path, source, violations);
+}
+
+void _inspectPositionedOffsets(
+  String path,
+  String source,
+  List<String> violations,
+) {
+  final pattern = RegExp(r'\bPositioned\s*\(');
+  const offsets = <String>{'top', 'left', 'right', 'bottom'};
+  for (final call in pattern.allMatches(source)) {
+    final open = source.indexOf('(', call.start);
+    final close = _matchingClose(source, open);
+    if (close == null) continue;
+    for (final (start, end) in _topLevelArguments(source, open + 1, close)) {
+      final colon = _topLevelColon(source, start, end);
+      if (colon == null) continue;
+      final name = source.substring(start, colon).trim();
+      if (!offsets.contains(name)) continue;
+      _inspectExpression(
+        path,
+        source,
+        colon + 1,
+        end,
+        'Positioned.$name',
+        violations,
+      );
+    }
+  }
 }
 
 void _inspectGapArguments(
@@ -174,6 +276,14 @@ void _inspectExpression(
   List<String> violations,
 ) {
   final expression = source.substring(start, end);
+  for (final name in _approvedPositionedGeometryConstants) {
+    if (RegExp(r'\b' + RegExp.escape(name) + r'\b').hasMatch(expression) &&
+        !kind.startsWith('Positioned.')) {
+      violations.add(
+        '${_location(path, source, start)}: $kind uses unapproved positioned geometry $name',
+      );
+    }
+  }
   for (final optical
       in RegExp(r'\b[A-Za-z_]\w*OpticalInset\b').allMatches(expression)) {
     final name = optical[0]!;

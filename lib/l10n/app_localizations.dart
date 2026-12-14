@@ -19830,7 +19830,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeNotificationsMayBeOutOfDate.
   ///
   /// In en, this message translates to:
-  /// **'This list may be out of date.'**
+  /// **'You might not see the latest notifications here yet.'**
   String get homeNotificationsMayBeOutOfDate;
 
   /// No description provided for @homeNoNotificationsTitle.
