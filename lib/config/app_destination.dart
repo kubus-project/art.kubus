@@ -4,6 +4,8 @@ import '../models/recent_activity.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
 
+const String notificationUpdatesRoutePath = '/notifications';
+
 /// The ID belongs to [kind]. A missing ID means the list, never a guess at
 /// another entity in the notification. Public routes retain their handoff data.
 class ResolvedDestination {

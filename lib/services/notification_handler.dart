@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import '../config/config.dart';
+import '../config/app_destination.dart';
 import 'push_notification_service.dart';
 
 /// Centralized notification handler for routing notification taps
@@ -30,17 +30,9 @@ class NotificationHandler {
     try {
       final data = jsonDecode(payload);
       if (data is! Map) return;
-      final destination = AppDestination.resolve(data);
-      if (!AppConfig.allowsDestination(destination)) return;
-      if (destination.kind == AppDestination.ordinary &&
-          destination.uri.path.isEmpty) {
-        return;
-      }
-      if (destination.kind == AppDestination.messages &&
-          (destination.id?.length ?? 0) > 128) {
-        return;
-      }
-      onNavigate?.call(destination);
+      // Opening a notification always lands on Updates. Its target details
+      // remain in the row, where the user can choose to open them explicitly.
+      onNavigate?.call(AppDestination.resolve(notificationUpdatesRoutePath));
     } catch (e) {
       debugPrint('NotificationHandler: Error handling tap: ${e.runtimeType}');
     }

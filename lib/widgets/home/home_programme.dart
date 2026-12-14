@@ -54,8 +54,10 @@ Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
   final zone = event.scheduleLocation;
   final start = event.startSchedule;
   if (!homeScheduled(event) || start == null) return {};
-  final today = _day(
-      zone == null ? instant.toLocal() : tz.TZDateTime.from(instant, zone));
+  // Without a resolved event zone, the source wall date is the only reliable
+  // placement. Do not compare it with the viewer's day to imply Now or Past.
+  if (zone == null) return {HomeGroup.week};
+  final today = _day(tz.TZDateTime.from(instant, zone));
   final monday = today.subtract(Duration(days: today.weekday - 1));
   final sunday = monday.add(const Duration(days: 6));
   final s = _day(homeScheduleDate(event, start));
@@ -76,14 +78,40 @@ Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
   if (e.isBefore(s)) e = s;
   if (e.isBefore(today)) return {HomeGroup.past};
   if (s.isAfter(sunday)) return {};
+  final onNow = _eventIncludesInstant(event, instant, zone);
   return {
     HomeGroup.week,
-    if (!s.isAfter(today)) HomeGroup.now,
+    if (onNow) HomeGroup.now,
     if (e.isAfter(s)) ...[
       if (!s.isBefore(monday)) HomeGroup.opening,
       if (!e.isAfter(sunday)) HomeGroup.closing,
     ]
   };
+}
+
+bool _eventIncludesInstant(
+    KubusEvent event, DateTime instant, tz.Location zone) {
+  final startSchedule = event.startSchedule;
+  final endSchedule = event.endSchedule;
+  if (startSchedule == null || endSchedule == null) return false;
+  final start = event.startInstant ?? startSchedule.resolve(zone);
+  var end = event.endInstant ?? endSchedule.resolve(zone);
+  if (start == null || end == null) return false;
+
+  // A date-only event ending on its start date covers that local calendar day.
+  // For a later end date, midnight remains the exclusive boundary.
+  if (!endSchedule.hasTime &&
+      _day(homeScheduleDate(event, endSchedule, end: true)) ==
+          _day(homeScheduleDate(event, startSchedule))) {
+    end = EventScheduleTime.civil(
+            endSchedule.value.add(const Duration(days: 1)),
+            hour: 0,
+            minute: 0)
+        .resolve(zone);
+    if (end == null) return false;
+  }
+  final at = instant.toUtc();
+  return !at.isBefore(start) && at.isBefore(end);
 }
 
 /// Sort by local wall time, so travel between time zones cannot move an
@@ -101,7 +129,8 @@ List<KubusEvent> homeEventsFor(
     final end = endSchedule == null
         ? start
         : homeScheduleDate(event, endSchedule, end: true);
-    final ongoing = group == HomeGroup.week &&
+    final ongoing = zone != null &&
+        group == HomeGroup.week &&
         _day(start).isBefore(today.subtract(Duration(days: today.weekday - 1)));
     final byEnd = ongoing ||
         group == HomeGroup.closing ||

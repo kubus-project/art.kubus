@@ -10110,7 +10110,11 @@ class BackendApiService
             return [];
           }
 
-          throw Exception('Request failed: ${response.statusCode}');
+          throw BackendApiRequestException(
+            statusCode: response.statusCode,
+            path: uri.path,
+            body: response.body,
+          );
         },
         snapshotRead: () async {
           final availableEvents = preserveFailure

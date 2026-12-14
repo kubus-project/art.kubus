@@ -41,6 +41,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeBoardFollowing => 'New from what you follow';
 
   @override
+  String get homeFollowsPartialNotice =>
+      'If people or institutions you follow haven\'t posted yet, they won\'t appear here.';
+
+  @override
   String get homeBoardArrange => 'Arrange home';
 
   @override

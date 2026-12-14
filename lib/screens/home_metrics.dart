@@ -368,7 +368,7 @@ class HomeMetrics extends StatelessWidget {
                                           color: KubusFamilyColors.of(context)
                                               .active,
                                           child: const SizedBox(height: 8))),
-                                  const SizedBox(height: 8),
+                                  const SizedBox(height: KubusSpace.s8),
                                 ],
                               const SizedBox(height: KubusSpace.s34),
                               Semantics(

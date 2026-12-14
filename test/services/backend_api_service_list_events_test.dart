@@ -101,12 +101,20 @@ void main() {
   test('Home outage without an events snapshot is not reported as empty',
       () async {
     final api = BackendApiService();
-    api.setHttpClient(MockClient((_) async => _json({}, 503)));
+    const body = '{"success":false,"error":"maintenance"}';
+    api.setHttpClient(MockClient((_) async => http.Response(
+          body,
+          503,
+          headers: const <String, String>{'content-type': 'application/json'},
+        )));
 
     expect(await api.listEvents(limit: 10), isEmpty);
     await expectLater(
       api.listEventsForHome(limit: 10),
-      throwsA(isA<Exception>()),
+      throwsA(isA<BackendApiRequestException>()
+          .having((error) => error.statusCode, 'status', 503)
+          .having((error) => error.path, 'path', '/api/events')
+          .having((error) => error.body, 'body', body)),
     );
   });
 
