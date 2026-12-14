@@ -1,6 +1,7 @@
 import 'dart:ui' show Tristate;
 
 import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/community_subject.dart';
@@ -443,7 +444,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('several photos keep their counter and swipe', (tester) async {
+    testWidgets('several photos follow the rollout flag', (tester) async {
+      final multiMediaEnabled = AppConfig.enableCommunityMultiMedia;
+      final semantics = tester.ensureSemantics();
       await _pump(
         tester,
         _post(media: const [
@@ -452,15 +455,31 @@ void main() {
           'https://example.test/uploads/c.jpg',
         ]),
       );
-      expect(find.text('1 / 3'), findsOneWidget);
-      // The position tag, the marks and the hidden arrows are square, and the
-      // tag reads at the Feed's smallest size.
       final carousel = find.byType(CommunityPostMediaCarousel);
+      final l10n = AppLocalizations.of(tester.element(_card))!;
+      final position = l10n.communityMediaCarouselPosition(
+        1,
+        multiMediaEnabled ? 3 : 1,
+      );
+      expect(spokenNode(tester, position).flagsCollection.isButton, isTrue);
+      if (multiMediaEnabled) {
+        expect(find.text('1 / 3'), findsOneWidget);
+        // The position tag, the marks and the hidden arrows are square, and
+        // the tag reads at the Feed's smallest size.
+        _expectTextAtLeast15(tester, carousel);
+      } else {
+        // With the rollout off, only the first stored image remains. A
+        // one-item stage has no position tag to size or display.
+        expect(find.text('1 / 3'), findsNothing);
+        expect(find.text('+2'), findsNothing);
+        expect(find.byTooltip(l10n.communityMediaNext), findsNothing);
+        expect(find.byTooltip(l10n.communityMediaPrevious), findsNothing);
+      }
       _expectNoRadiusOrBorder(tester, carousel);
-      _expectTextAtLeast15(tester, carousel);
       // A picture that is still loading shows square tiles in the active role.
       final image = tester.widget<Image>(
           find.descendant(of: carousel, matching: find.byType(Image)).first);
+      expect((image.image as NetworkImage).url, endsWith('/a.jpg'));
       final waiting = image.loadingBuilder!(
         tester.element(carousel),
         const SizedBox(),
@@ -473,8 +492,18 @@ void main() {
       expect(tiles.progress, 0.25);
       await tester.drag(find.byType(PageView), const Offset(-300, 0));
       await tester.pumpAndSettle();
-      expect(find.text('2 / 3'), findsOneWidget);
+      if (multiMediaEnabled) {
+        expect(find.text('2 / 3'), findsOneWidget);
+      } else {
+        expect(find.text('2 / 3'), findsNothing);
+        expect(
+          tester.widget<PageView>(find.byType(PageView)).controller!.page,
+          0,
+          reason: 'the single visible image has no next page',
+        );
+      }
       expect(tester.takeException(), isNull);
+      semantics.dispose();
     });
 
     testWidgets('video post shows its play control', (tester) async {
@@ -512,6 +541,8 @@ void main() {
 
     testWidgets('repost: the note, the quoted post, then the actions',
         (tester) async {
+      final multiMediaEnabled = AppConfig.enableCommunityMultiMedia;
+      final semantics = tester.ensureSemantics();
       final original = _post(
         id: 'orig-1',
         content: 'The first mural of the season.',
@@ -547,9 +578,15 @@ void main() {
           tester.getTopLeft(find.text('The first mural of the season.')).dx -
               tester.getTopLeft(find.text('Look at this one')).dx,
           21);
+      expect(find.descendant(of: quote, matching: find.text('+2')),
+          multiMediaEnabled ? findsOneWidget : findsNothing,
+          reason: multiMediaEnabled
+              ? 'the quoted preview says how many more pictures there are'
+              : 'the off configuration shows only the first picture');
+      final quotePosition = AppLocalizations.of(tester.element(_card))!
+          .communityMediaCarouselPosition(1, multiMediaEnabled ? 3 : 1);
       expect(
-          find.descendant(of: quote, matching: find.text('+2')), findsOneWidget,
-          reason: 'the quoted preview says how many more pictures there are');
+          spokenNode(tester, quotePosition).flagsCollection.isButton, isTrue);
       // Its author is a 48 px target and opens the profile, with the time
       // under the name as in the post's own head, not beside it.
       final name = find.descendant(of: quote, matching: find.text('Ana Kos'));
@@ -569,11 +606,13 @@ void main() {
       await tester.pump();
       expect(calls.log, contains('detail:orig-1'));
       expect(tester.takeException(), isNull);
+      semantics.dispose();
     });
 
     testWidgets(
         'a screen reader gets the author, the words and the pictures as named '
         'buttons, and "more" says whether it is open', (tester) async {
+      final multiMediaEnabled = AppConfig.enableCommunityMultiMedia;
       final semantics = tester.ensureSemantics();
       await _pump(
         tester,
@@ -598,8 +637,8 @@ void main() {
       expectSpokenButton(tester, RegExp(r'^Ana Kos\n@ana'));
       expectSpokenButton(tester, RegExp(r'^Maja Novak\n'));
       expectSpokenButton(tester, 'Look at this one');
-      final preview =
-          spokenNode(tester, l10n.communityMediaCarouselPosition(1, 2));
+      final preview = spokenNode(tester,
+          l10n.communityMediaCarouselPosition(1, multiMediaEnabled ? 2 : 1));
       expect(preview.flagsCollection.isButton, isTrue);
       // The quote opens its post and expands nothing; "more" does.
       expect(expectSpokenButton(tester, _longText).flagsCollection.isExpanded,
@@ -624,6 +663,7 @@ void main() {
 
     testWidgets('the keyboard opens a post from its words and its picture',
         (tester) async {
+      final multiMediaEnabled = AppConfig.enableCommunityMultiMedia;
       final calls = await _pump(
         tester,
         _post(media: const [
@@ -647,7 +687,16 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('2 / 2'), findsOneWidget);
+      if (multiMediaEnabled) {
+        expect(find.text('2 / 2'), findsOneWidget);
+      } else {
+        expect(find.text('2 / 2'), findsNothing);
+        expect(
+          tester.widget<PageView>(find.byType(PageView)).controller!.page,
+          0,
+          reason: 'the picture remains keyboard-openable without a next page',
+        );
+      }
     });
 
     testWidgets('a position without a name is its coordinates; half is nothing',
@@ -1070,9 +1119,9 @@ void main() {
       expect(tester.getTopLeft(tag).dx, 21);
     });
 
-    testWidgets(
-        'Tab goes from the pictures to Like, not to the arrows a mouse shows',
+    testWidgets('Tab goes from the picture to Like, not to mouse arrows',
         (tester) async {
+      final multiMediaEnabled = AppConfig.enableCommunityMultiMedia;
       final semantics = tester.ensureSemantics();
       await _pump(
         tester,
@@ -1085,31 +1134,47 @@ void main() {
       );
       final l10n = AppLocalizations.of(tester.element(_card))!;
       final stops = await tabOrder(tester, 4);
-      expect(stops[2], l10n.communityMediaCarouselPosition(1, 3));
-      expect(stops[3], startsWith(l10n.communityPostActionLike));
-      // With the mouse over the picture the arrow is there, for Tab too.
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: tester.getCenter(find.byType(PageView)));
-      addTearDown(mouse.removePointer);
-      for (var i = 0; i < 4; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      Focus.of(tester.element(find.byType(PageView))).requestFocus();
-      await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pump();
       expect(
-          Focus.of(tester.element(find.byIcon(Icons.chevron_right)))
-              .hasPrimaryFocus,
-          isTrue);
+        stops[2],
+        l10n.communityMediaCarouselPosition(
+          1,
+          multiMediaEnabled ? 3 : 1,
+        ),
+      );
+      expect(stops[3], startsWith(l10n.communityPostActionLike));
+      if (multiMediaEnabled) {
+        // With the mouse over the picture the arrow is there, for Tab too.
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(
+            location: tester.getCenter(find.byType(PageView)));
+        addTearDown(mouse.removePointer);
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        Focus.of(tester.element(find.byType(PageView))).requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+            Focus.of(tester.element(find.byIcon(Icons.chevron_right)))
+                .hasPrimaryFocus,
+            isTrue);
+      } else {
+        expect(find.byIcon(Icons.chevron_right), findsNothing);
+      }
       semantics.dispose();
     });
 
+    final multiMediaEnabled = AppConfig.enableCommunityMultiMedia;
     for (final reduced in <bool>[true, false]) {
       testWidgets(
-          reduced
-              ? 'with reduced motion the next picture is there at once'
-              : 'with motion the next picture slides in', (tester) async {
+          !multiMediaEnabled
+              ? reduced
+                  ? 'with reduced motion only the first picture is shown'
+                  : 'with motion only the first picture is shown'
+              : reduced
+                  ? 'with reduced motion the next picture is there at once'
+                  : 'with motion the next picture slides in', (tester) async {
         await _pump(
           tester,
           _post(media: const [
@@ -1126,7 +1191,13 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
         final page =
             tester.widget<PageView>(find.byType(PageView)).controller!.page;
-        expect(page, reduced ? 1 : lessThan(1));
+        if (multiMediaEnabled) {
+          expect(page, reduced ? 1 : lessThan(1));
+        } else {
+          expect(page, 0,
+              reason: 'the first image is the only visible item when disabled');
+          expect(find.text('1 / 2'), findsNothing);
+        }
         await tester.pump(const Duration(milliseconds: 400));
       });
     }
