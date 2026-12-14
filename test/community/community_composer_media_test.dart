@@ -246,6 +246,50 @@ void main() {
           reason: 'the video request must not start after the reset');
     });
 
+    test('disposal during video byte reading starts no request or notification',
+        () async {
+      final controller = CommunityComposerMediaController();
+      final readStarted = Completer<void>();
+      final bytes = Completer<Uint8List>();
+      final file = _HeldVideoFile(readStarted, bytes);
+      controller.add([
+        CommunityComposerPickedMedia(
+          file: file,
+          kind: CommunityComposerMediaKind.video,
+        ),
+      ]);
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+      final requests = <String>[];
+      final pending = controller.uploadPending((item, isCurrentSession) async {
+        return uploadCommunityComposerMediaItemWith(
+          item,
+          uploadFile: ({
+            required List<int> fileBytes,
+            required String fileName,
+            required String fileType,
+            Map<String, String>? metadata,
+            bool compress = true,
+          }) async {
+            requests.add(fileType);
+            return <String, dynamic>{'uploadedUrl': '/uploads/$fileName'};
+          },
+          isCurrentSession: isCurrentSession,
+        );
+      });
+
+      await readStarted.future;
+      final notificationsAtDispose = notifications;
+      controller.dispose();
+      bytes.complete(Uint8List.fromList(<int>[7, 8, 9]));
+
+      await expectLater(pending, throwsA(isA<CommunityPublishCancelled>()));
+      expect(requests, isEmpty,
+          reason: 'the upload request must not start after disposal');
+      expect(notifications, notificationsAtDispose,
+          reason: 'the upload completion must not notify after disposal');
+    });
+
     test('a reset during video upload prevents the poster request', () async {
       final controller = CommunityComposerMediaController();
       addTearDown(controller.dispose);
@@ -287,6 +331,54 @@ void main() {
       await expectLater(pending, throwsA(isA<CommunityPublishCancelled>()));
       expect(requests, ['post-video'],
           reason: 'a poster request must not start after the reset');
+    });
+
+    test('disposal during video upload prevents poster and notifications',
+        () async {
+      final controller = CommunityComposerMediaController();
+      controller.add([_video('held.mp4')]);
+      controller.items.single.posterBytes = Uint8List.fromList(<int>[1, 2, 3]);
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+      final videoStarted = Completer<void>();
+      final videoResponse = Completer<Map<String, dynamic>>();
+      final requests = <String>[];
+      final pending = controller.uploadPending((item, isCurrentSession) async {
+        return uploadCommunityComposerMediaItemWith(
+          item,
+          postersEnabled: true,
+          isCurrentSession: isCurrentSession,
+          uploadFile: ({
+            required List<int> fileBytes,
+            required String fileName,
+            required String fileType,
+            Map<String, String>? metadata,
+            bool compress = true,
+          }) {
+            requests.add(fileType);
+            if (fileType == 'post-video') {
+              videoStarted.complete();
+              return videoResponse.future;
+            }
+            return Future<Map<String, dynamic>>.value(
+              <String, dynamic>{'uploadedUrl': '/uploads/$fileName'},
+            );
+          },
+        );
+      });
+
+      await videoStarted.future;
+      final notificationsAtDispose = notifications;
+      controller.dispose();
+      videoResponse.complete(<String, dynamic>{
+        'uploadedUrl': '/uploads/held.mp4',
+      });
+
+      await expectLater(pending, throwsA(isA<CommunityPublishCancelled>()));
+      expect(requests, ['post-video'],
+          reason: 'the poster request must not start after disposal');
+      expect(notifications, notificationsAtDispose,
+          reason: 'the upload completion must not notify after disposal');
     });
 
     test('uploads in order and returns URLs in composer order', () async {

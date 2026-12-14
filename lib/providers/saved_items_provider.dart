@@ -162,6 +162,14 @@ class SavedItemsProvider extends ChangeNotifier {
   void _resetForIdentityChange() {
     _heldAccountKey = AccountIdentity.accountKey;
     _identityGeneration += 1;
+    for (final queue in _itemMutations.values) {
+      final queued = queue.queued;
+      queue.queued = null;
+      if (queued != null && !queued.result.isCompleted) {
+        queued.result.complete(false);
+      }
+    }
+    _itemMutations.clear();
     _institutionSaveLogGeneration += 1;
     _institutionSaveLogTail = Future<void>.value();
     _confirmedPostMutations.clear();
@@ -629,7 +637,7 @@ class SavedItemsProvider extends ChangeNotifier {
   }) {
     final key = '${SavedItemType.institution.storageKey}:$normalizedId';
     final pending = _itemMutations[key];
-    if (pending != null) {
+    if (pending != null && pending.identityGeneration == _identityGeneration) {
       if (pending.activeDesired == isSaved) {
         final queued = pending.queued;
         if (queued != null) {
@@ -1039,8 +1047,12 @@ class SavedItemsProvider extends ChangeNotifier {
     final normalizedId = institutionId.trim();
     final pending =
         _itemMutations['${SavedItemType.institution.storageKey}:$normalizedId'];
-    final latestDesired = pending?.queued?.desired ??
-        pending?.activeDesired ??
+    final currentPending =
+        pending != null && pending.identityGeneration == _identityGeneration
+            ? pending
+            : null;
+    final latestDesired = currentPending?.queued?.desired ??
+        currentPending?.activeDesired ??
         isInstitutionSaved(normalizedId);
     await setInstitutionSaved(
       normalizedId,

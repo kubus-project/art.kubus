@@ -53,10 +53,13 @@ class GroupFeedScreen extends StatefulWidget {
     super.key,
     required this.group,
     this.embedded = false,
+    @visibleForTesting this.composerMediaController,
   });
 
   final CommunityGroupSummary group;
   final bool embedded;
+  @visibleForTesting
+  final CommunityComposerMediaController? composerMediaController;
 
   @override
   State<GroupFeedScreen> createState() => _GroupFeedScreenState();
@@ -68,10 +71,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   bool _membershipInFlight = false;
   final TextEditingController _composerController = TextEditingController();
   bool _posting = false;
-  final CommunityComposerMediaController _composerMedia =
-      CommunityComposerMediaController(
-    maxItems: communityComposerMaxMediaItems(),
-  );
+  late final CommunityComposerMediaController _composerMedia;
   final Set<String> _deleteDialogOpenPostIds = <String>{};
   final Set<String> _deleteInFlightPostIds = <String>{};
 
@@ -79,6 +79,10 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   void initState() {
     super.initState();
     _group = widget.group;
+    _composerMedia = widget.composerMediaController ??
+        CommunityComposerMediaController(
+          maxItems: communityComposerMaxMediaItems(),
+        );
     _stopReset = context.read<CommunityHubProvider>().listenForAccountReset(() {
       _group = _group.copyWith(isMember: false, isOwner: false);
       _composerController.clear();
@@ -92,6 +96,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   void dispose() {
     _stopReset?.call();
     _composerController.dispose();
+    _composerMedia.dispose();
     super.dispose();
   }
 

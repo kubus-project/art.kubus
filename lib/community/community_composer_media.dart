@@ -225,6 +225,7 @@ class CommunityComposerMediaController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _session++;
     super.dispose();
   }
 
@@ -291,7 +292,11 @@ class CommunityComposerMediaController extends ChangeNotifier {
           ..lastError = null;
         notifyListeners();
         try {
-          final url = (await upload(item, () => session == _session)).trim();
+          final url = (await upload(
+            item,
+            () => !_disposed && session == _session,
+          ))
+              .trim();
           if (session != _session) {
             throw const CommunityPublishCancelled();
           }
