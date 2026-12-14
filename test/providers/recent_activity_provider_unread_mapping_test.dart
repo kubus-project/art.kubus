@@ -496,15 +496,43 @@ void main() {
 
   for (final selectedLanguageCode in <String>['en', 'sl']) {
     test(
-        'unknown announcements pass through while machine labels use the '
-        '$selectedLanguageCode fallback', () async {
+        'unknown announcements use only authored or locale-matched copy in '
+        '$selectedLanguageCode', () async {
+      final l10n = selectedLanguageCode == 'sl'
+          ? AppLocalizationsSl()
+          : AppLocalizationsEn();
+      final localizedTitle = selectedLanguageCode == 'sl'
+          ? 'Načrtovano vzdrževanje'
+          : 'Planned maintenance';
+      final localizedBody = selectedLanguageCode == 'sl'
+          ? 'Storitev bo ob polnoči začasno ustavljena.'
+          : 'Service will pause at midnight.';
       await storeInAppNotifications([
         {
-          'id': 'authored-announcement',
+          'id': 'unlocalized-announcement',
           'type': 'maintenance_notice',
           'title': 'Planned maintenance',
           'body': 'Service will pause at midnight.',
           'timestamp': hoursAgo(1),
+        },
+        {
+          'id': 'user-authored-announcement',
+          'type': 'future_announcement',
+          'title': 'Generated system heading',
+          'body': 'Generated system body',
+          'payload': {
+            'userAuthoredTitle': 'A note from the artist',
+            'postPreview': 'The artist wrote this announcement.',
+          },
+          'timestamp': hoursAgo(2),
+        },
+        {
+          'id': 'locale-matched-announcement',
+          'type': 'locale_notice',
+          'locale': selectedLanguageCode,
+          'title': localizedTitle,
+          'body': localizedBody,
+          'timestamp': hoursAgo(3),
         },
         {
           'id': 'machine-labels',
@@ -512,7 +540,7 @@ void main() {
           'title': 'future_notice',
           'body': 'institution',
           'payload': {'targetType': 'institution'},
-          'timestamp': hoursAgo(2),
+          'timestamp': hoursAgo(4),
         },
         {
           'id': 'machine-title-only',
@@ -520,33 +548,37 @@ void main() {
           'title': 'pending',
           'body': 'Your application has an update.',
           'payload': {'status': 'pending'},
-          'timestamp': hoursAgo(3),
+          'timestamp': hoursAgo(5),
         },
         {
           'id': 'empty-announcement',
           'type': 'future_announcement',
           'payload': <String, dynamic>{},
-          'timestamp': hoursAgo(4),
+          'timestamp': hoursAgo(6),
         },
       ]);
 
       final provider = signedInActivityProvider()
         ..setLanguageCode(selectedLanguageCode);
       await provider.refresh(force: true);
-      final l10n = selectedLanguageCode == 'sl'
-          ? AppLocalizationsSl()
-          : AppLocalizationsEn();
       final byId = {for (final item in provider.activities) item.id: item};
 
-      expect(byId['authored-announcement']!.title, 'Planned maintenance');
-      expect(byId['authored-announcement']!.description,
-          'Service will pause at midnight.');
+      expect(byId['unlocalized-announcement']!.title,
+          l10n.recentActivitySystemTitle);
+      expect(byId['unlocalized-announcement']!.description,
+          l10n.recentActivitySystemFallbackDescription);
+      expect(
+          byId['user-authored-announcement']!.title, 'A note from the artist');
+      expect(byId['user-authored-announcement']!.description,
+          'The artist wrote this announcement.');
+      expect(byId['locale-matched-announcement']!.title, localizedTitle);
+      expect(byId['locale-matched-announcement']!.description, localizedBody);
       expect(byId['machine-labels']!.title, l10n.recentActivitySystemTitle);
       expect(byId['machine-labels']!.description,
           l10n.recentActivitySystemFallbackDescription);
       expect(byId['machine-title-only']!.title, l10n.recentActivitySystemTitle);
       expect(byId['machine-title-only']!.description,
-          'Your application has an update.');
+          l10n.recentActivitySystemFallbackDescription);
       expect(byId['empty-announcement']!.title, l10n.recentActivitySystemTitle);
       expect(byId['empty-announcement']!.description,
           l10n.recentActivitySystemFallbackDescription);
@@ -748,9 +780,10 @@ void main() {
         en.notificationCommunityCommentTitle);
     expect(english['old-cache-no-payload']!.description,
         en.notificationCommunityCommentBody('Mira'));
-    expect(english['old-cache-announcement']!.title, 'Gallery update');
+    expect(
+        english['old-cache-announcement']!.title, en.recentActivitySystemTitle);
     expect(english['old-cache-announcement']!.description,
-        'The gallery opens at six.');
+        en.recentActivitySystemFallbackDescription);
 
     provider.setLanguageCode('sl');
     final slovenian = {for (final item in provider.activities) item.id: item};
@@ -781,10 +814,229 @@ void main() {
         sl.notificationCommunityCommentTitle);
     expect(slovenian['old-cache-no-payload']!.description,
         sl.notificationCommunityCommentBody('Mira'));
-    expect(slovenian['old-cache-announcement']!.title, 'Gallery update');
+    expect(slovenian['old-cache-announcement']!.title,
+        sl.recentActivitySystemTitle);
     expect(slovenian['old-cache-announcement']!.description,
-        'The gallery opens at six.');
+        sl.recentActivitySystemFallbackDescription);
   });
+
+  for (final selectedLanguageCode in <String>['en', 'sl']) {
+    test(
+        'auction, collaboration, challenge and staking omit missing details in '
+        '$selectedLanguageCode', () async {
+      await storeInAppNotifications([
+        {
+          'id': 'auction-start-no-title',
+          'type': 'auction',
+          'payload': {'eventType': 'started'},
+          'timestamp': hoursAgo(1),
+        },
+        {
+          'id': 'auction-bid-no-title-zero',
+          'type': 'auction',
+          'payload': {
+            'eventType': 'bid_placed',
+            'bidderName': 'Mira',
+            'currentBid': 0,
+          },
+          'timestamp': hoursAgo(2),
+        },
+        {
+          'id': 'auction-bid-no-amount',
+          'type': 'auction',
+          'payload': {
+            'eventType': 'bid_placed',
+            'bidderName': 'Mira',
+            'artworkTitle': 'Silver study',
+          },
+          'timestamp': hoursAgo(3),
+        },
+        {
+          'id': 'auction-bid-no-details',
+          'type': 'auction',
+          'payload': {'eventType': 'bid_placed', 'bidderName': 'Mira'},
+          'timestamp': hoursAgo(4),
+        },
+        {
+          'id': 'auction-won-no-title',
+          'type': 'auction',
+          'payload': {'eventType': 'won'},
+          'timestamp': hoursAgo(5),
+        },
+        {
+          'id': 'collaboration-invited-no-title',
+          'type': 'collaboration',
+          'payload': {'eventType': 'invited', 'collaboratorName': 'Mira'},
+          'timestamp': hoursAgo(6),
+        },
+        {
+          'id': 'collaboration-contribution-no-title',
+          'type': 'collaboration',
+          'payload': {
+            'eventType': 'contribution',
+            'collaboratorName': 'Mira',
+          },
+          'timestamp': hoursAgo(7),
+        },
+        {
+          'id': 'collaboration-completed-no-title',
+          'type': 'collaboration',
+          'payload': {'eventType': 'completed'},
+          'timestamp': hoursAgo(8),
+        },
+        {
+          'id': 'challenge-available-no-title',
+          'type': 'challenge',
+          'payload': {'eventType': 'available'},
+          'timestamp': hoursAgo(9),
+        },
+        {
+          'id': 'challenge-progress-distinct-values',
+          'type': 'challenge',
+          'payload': {
+            'eventType': 'progress',
+            'challengeTitle': 'Seven Doors',
+            'progress': 2,
+            'total': 9,
+          },
+          'timestamp': hoursAgo(10),
+        },
+        {
+          'id': 'challenge-progress-zero-is-present',
+          'type': 'challenge',
+          'payload': {
+            'eventType': 'progress',
+            'challengeTitle': 'Seven Doors',
+            'progress': 0,
+            'total': 9,
+          },
+          'timestamp': hoursAgo(11),
+        },
+        {
+          'id': 'challenge-progress-missing-total',
+          'type': 'challenge',
+          'payload': {
+            'eventType': 'progress',
+            'challengeTitle': 'Seven Doors',
+            'progress': 2,
+          },
+          'timestamp': hoursAgo(12),
+        },
+        {
+          'id': 'staking-reward-no-pool-zero',
+          'type': 'staking',
+          'payload': {'eventType': 'reward', 'rewardAmount': 0},
+          'timestamp': hoursAgo(13),
+        },
+        {
+          'id': 'staking-reward-no-amount',
+          'type': 'staking',
+          'payload': {'eventType': 'reward', 'poolName': 'North pool'},
+          'timestamp': hoursAgo(14),
+        },
+        {
+          'id': 'staking-reward-no-details',
+          'type': 'staking',
+          'payload': {'eventType': 'reward'},
+          'timestamp': hoursAgo(15),
+        },
+        {
+          'id': 'staking-unstake-no-pool',
+          'type': 'staking',
+          'payload': {'eventType': 'unstake_ready'},
+          'timestamp': hoursAgo(16),
+        },
+        {
+          'id': 'staking-pool-update-no-name',
+          'type': 'staking',
+          'payload': {'eventType': 'pool_update'},
+          'timestamp': hoursAgo(17),
+        },
+      ]);
+
+      final provider = signedInActivityProvider()
+        ..setLanguageCode(selectedLanguageCode);
+      await provider.refresh(force: true);
+      final l10n = selectedLanguageCode == 'sl'
+          ? AppLocalizationsSl()
+          : AppLocalizationsEn();
+      final byId = {for (final item in provider.activities) item.id: item};
+
+      expect(
+        byId['auction-start-no-title']!.description,
+        l10n.recentActivityAuctionStartedWithoutTitleDescription,
+      );
+      expect(
+        byId['auction-bid-no-title-zero']!.description,
+        l10n.recentActivityAuctionBidPlacedWithoutTitleDescription('Mira', 0),
+      );
+      expect(
+        byId['auction-bid-no-amount']!.description,
+        l10n.recentActivityAuctionBidPlacedWithoutAmountDescription(
+          'Mira',
+          'Silver study',
+        ),
+      );
+      expect(
+        byId['auction-bid-no-details']!.description,
+        l10n.recentActivityAuctionBidPlacedWithoutDetailsDescription('Mira'),
+      );
+      expect(
+        byId['auction-won-no-title']!.description,
+        l10n.recentActivityAuctionWonWithoutTitleDescription,
+      );
+      expect(
+        byId['collaboration-invited-no-title']!.description,
+        l10n.recentActivityCollaborationInvitedWithoutTitleDescription('Mira'),
+      );
+      expect(
+        byId['collaboration-contribution-no-title']!.description,
+        l10n.recentActivityCollaborationContributionWithoutTitleDescription(
+          'Mira',
+        ),
+      );
+      expect(
+        byId['collaboration-completed-no-title']!.description,
+        l10n.recentActivityCollaborationCompletedWithoutTitleDescription,
+      );
+      expect(
+        byId['challenge-available-no-title']!.description,
+        l10n.recentActivityChallengeAvailableWithoutTitleDescription,
+      );
+      expect(
+        byId['challenge-progress-distinct-values']!.description,
+        l10n.recentActivityChallengeProgressDescription('Seven Doors', 2, 9),
+      );
+      expect(
+        byId['challenge-progress-zero-is-present']!.description,
+        l10n.recentActivityChallengeProgressDescription('Seven Doors', 0, 9),
+      );
+      expect(
+        byId['challenge-progress-missing-total']!.description,
+        l10n.recentActivityChallengeProgressWithoutCountsDescription,
+      );
+      expect(
+        byId['staking-reward-no-pool-zero']!.description,
+        l10n.recentActivityStakingRewardWithoutPoolDescription(0),
+      );
+      expect(
+        byId['staking-reward-no-amount']!.description,
+        l10n.recentActivityStakingRewardWithoutAmountDescription('North pool'),
+      );
+      expect(
+        byId['staking-reward-no-details']!.description,
+        l10n.recentActivityStakingRewardWithoutDetailsDescription,
+      );
+      expect(
+        byId['staking-unstake-no-pool']!.description,
+        l10n.recentActivityStakingUnstakeReadyWithoutPoolDescription,
+      );
+      expect(
+        byId['staking-pool-update-no-name']!.description,
+        l10n.recentActivityStakingPoolUpdateWithoutNameDescription,
+      );
+    });
+  }
 
   for (final selectedLanguageCode in <String>['en', 'sl']) {
     group('like target copy ($selectedLanguageCode)', () {

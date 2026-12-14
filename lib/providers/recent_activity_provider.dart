@@ -818,8 +818,12 @@ class RecentActivityProvider extends ChangeNotifier {
     final rawBody = _string(raw['body']) ??
         _string(raw['message']) ??
         _string(raw['description']);
-    final title = _announcementText(rawTitle, raw, data);
-    final body = _announcementText(rawBody, raw, data);
+    final title = _hasMatchingAnnouncementLocale(raw, data)
+        ? _announcementText(rawTitle, raw, data)
+        : _string(data['userAuthoredTitle']);
+    final body = _hasMatchingAnnouncementLocale(raw, data)
+        ? _announcementText(rawBody, raw, data)
+        : _explicitAnnouncementBody(data);
     if (title == null && body == null) {
       return (
         l10n.recentActivitySystemTitle,
@@ -831,6 +835,45 @@ class RecentActivityProvider extends ChangeNotifier {
       body ??
           (rawBody == null ? '' : l10n.recentActivitySystemFallbackDescription),
     );
+  }
+
+  bool _hasMatchingAnnouncementLocale(
+    Map<String, dynamic> raw,
+    Map<String, dynamic> data,
+  ) {
+    final appLanguage = _l10n.localeName.toLowerCase();
+    const localeFields = <String>{
+      'locale',
+      'language',
+      'languageCode',
+      'contentLocale',
+      'contentLanguage',
+    };
+    for (final fields in <Map<String, dynamic>>[raw, data]) {
+      for (final key in localeFields) {
+        final value = _string(fields[key]);
+        if (value == null) continue;
+        final language = value.trim().toLowerCase().replaceAll('_', '-');
+        if (language == appLanguage || language.startsWith('$appLanguage-')) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  String? _explicitAnnouncementBody(Map<String, dynamic> data) {
+    for (final key in const <String>[
+      'userAuthoredBody',
+      'postPreview',
+      'postText',
+      'postContent',
+      'contentPreview',
+    ]) {
+      final value = _string(data[key]);
+      if (value != null) return value;
+    }
+    return null;
   }
 
   String? _announcementText(
@@ -913,73 +956,129 @@ class RecentActivityProvider extends ChangeNotifier {
 
   String _auctionDescription(Map<String, dynamic> data) {
     final l10n = _l10n;
-    final title = _contentText(data['artworkTitle']) ??
-        l10n.recentActivityFallbackItemTitle;
+    final title = _contentText(data['artworkTitle'])?.trim();
+    final amount = data['currentBid'];
+    final amountMissing = _isMissingDisplayValue(amount);
+    final bidderName = _payloadActor(data, 'bidderName');
     return switch (_string(data['eventType'])?.trim().toLowerCase()) {
-      'started' => l10n.recentActivityAuctionStartedDescription(title),
-      'bid_placed' => l10n.recentActivityAuctionBidPlacedDescription(
-          _payloadActor(data, 'bidderName'),
-          data['currentBid'] ?? 0,
-          title,
-        ),
-      'outbid' => l10n.recentActivityAuctionOutbidDescription(title),
-      'won' => l10n.recentActivityAuctionWonDescription(title),
-      'ended' => l10n.recentActivityAuctionEndedDescription(title),
+      'started' => title == null
+          ? l10n.recentActivityAuctionStartedWithoutTitleDescription
+          : l10n.recentActivityAuctionStartedDescription(title),
+      'bid_placed' => amountMissing
+          ? title == null
+              ? l10n.recentActivityAuctionBidPlacedWithoutDetailsDescription(
+                  bidderName,
+                )
+              : l10n.recentActivityAuctionBidPlacedWithoutAmountDescription(
+                  bidderName,
+                  title,
+                )
+          : title == null
+              ? l10n.recentActivityAuctionBidPlacedWithoutTitleDescription(
+                  bidderName,
+                  amount,
+                )
+              : l10n.recentActivityAuctionBidPlacedDescription(
+                  bidderName,
+                  amount,
+                  title,
+                ),
+      'outbid' => title == null
+          ? l10n.recentActivityAuctionOutbidWithoutTitleDescription
+          : l10n.recentActivityAuctionOutbidDescription(title),
+      'won' => title == null
+          ? l10n.recentActivityAuctionWonWithoutTitleDescription
+          : l10n.recentActivityAuctionWonDescription(title),
+      'ended' => title == null
+          ? l10n.recentActivityAuctionEndedWithoutTitleDescription
+          : l10n.recentActivityAuctionEndedDescription(title),
       _ => l10n.recentActivitySystemFallbackDescription,
     };
   }
 
   String _collaborationDescription(Map<String, dynamic> data) {
     final l10n = _l10n;
-    final title = _contentText(data['projectTitle']) ??
-        l10n.recentActivityFallbackItemTitle;
+    final title = _contentText(data['projectTitle'])?.trim();
+    final collaboratorName = _payloadActor(data, 'collaboratorName');
     return switch (_string(data['eventType'])?.trim().toLowerCase()) {
-      'invited' => l10n.recentActivityCollaborationInvitedDescription(
-          _payloadActor(data, 'collaboratorName'),
-          title,
-        ),
-      'contribution' => l10n.recentActivityCollaborationContributionDescription(
-          _payloadActor(data, 'collaboratorName'),
-          title,
-        ),
-      'completed' =>
-        l10n.recentActivityCollaborationCompletedDescription(title),
+      'invited' => title == null
+          ? l10n.recentActivityCollaborationInvitedWithoutTitleDescription(
+              collaboratorName,
+            )
+          : l10n.recentActivityCollaborationInvitedDescription(
+              collaboratorName,
+              title,
+            ),
+      'contribution' => title == null
+          ? l10n.recentActivityCollaborationContributionWithoutTitleDescription(
+              collaboratorName,
+            )
+          : l10n.recentActivityCollaborationContributionDescription(
+              collaboratorName,
+              title,
+            ),
+      'completed' => title == null
+          ? l10n.recentActivityCollaborationCompletedWithoutTitleDescription
+          : l10n.recentActivityCollaborationCompletedDescription(title),
       _ => l10n.recentActivitySystemFallbackDescription,
     };
   }
 
   String _challengeDescription(Map<String, dynamic> data) {
     final l10n = _l10n;
-    final title = _contentText(data['challengeTitle']) ??
-        l10n.recentActivityFallbackItemTitle;
+    final title = _contentText(data['challengeTitle'])?.trim();
+    final progress = data['progress'];
+    final total = data['total'];
+    final countsMissing =
+        _isMissingDisplayValue(progress) || _isMissingDisplayValue(total);
     return switch (_string(data['eventType'])?.trim().toLowerCase()) {
-      'available' => l10n.recentActivityChallengeAvailableDescription(title),
-      'progress' => l10n.recentActivityChallengeProgressDescription(
-          data['progress'] ?? 0,
-          data['total'] ?? 0,
-          title,
-        ),
-      'completed' => l10n.recentActivityChallengeCompletedDescription(title),
+      'available' => title == null
+          ? l10n.recentActivityChallengeAvailableWithoutTitleDescription
+          : l10n.recentActivityChallengeAvailableDescription(title),
+      'progress' => countsMissing
+          ? l10n.recentActivityChallengeProgressWithoutCountsDescription
+          : title == null
+              ? l10n.recentActivityChallengeProgressWithoutTitleDescription(
+                  progress,
+                  total,
+                )
+              : l10n.recentActivityChallengeProgressDescription(
+                  title,
+                  progress,
+                  total,
+                ),
+      'completed' => title == null
+          ? l10n.recentActivityChallengeCompletedWithoutTitleDescription
+          : l10n.recentActivityChallengeCompletedDescription(title),
       _ => l10n.recentActivitySystemFallbackDescription,
     };
   }
 
   String _stakingDescription(Map<String, dynamic> data) {
     final l10n = _l10n;
-    final pool =
-        _contentText(data['poolName']) ?? l10n.recentActivityFallbackItemTitle;
+    final pool = _contentText(data['poolName'])?.trim();
+    final amount = data['rewardAmount'];
+    final amountMissing = _isMissingDisplayValue(amount);
     return switch (_string(data['eventType'])?.trim().toLowerCase()) {
-      'reward' => l10n.recentActivityStakingRewardDescription(
-          data['rewardAmount'] ?? 0,
-          pool,
-        ),
-      'unstake_ready' => l10n.recentActivityStakingUnstakeReadyDescription(
-          pool,
-        ),
-      'pool_update' => l10n.recentActivityStakingPoolUpdateDescription(pool),
+      'reward' => amountMissing
+          ? pool == null
+              ? l10n.recentActivityStakingRewardWithoutDetailsDescription
+              : l10n.recentActivityStakingRewardWithoutAmountDescription(pool)
+          : pool == null
+              ? l10n.recentActivityStakingRewardWithoutPoolDescription(amount)
+              : l10n.recentActivityStakingRewardDescription(amount, pool),
+      'unstake_ready' => pool == null
+          ? l10n.recentActivityStakingUnstakeReadyWithoutPoolDescription
+          : l10n.recentActivityStakingUnstakeReadyDescription(pool),
+      'pool_update' => pool == null
+          ? l10n.recentActivityStakingPoolUpdateWithoutNameDescription
+          : l10n.recentActivityStakingPoolUpdateDescription(pool),
       _ => l10n.recentActivitySystemFallbackDescription,
     };
   }
+
+  bool _isMissingDisplayValue(Object? value) =>
+      value == null || (value is String && value.trim().isEmpty);
 
   @override
   void dispose() {

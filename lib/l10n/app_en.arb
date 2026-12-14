@@ -268,19 +268,19 @@
   },
   "recentActivityAchievementUnlockedDescription": "You unlocked a new achievement",
   "recentActivitySystemFallbackDescription": "No details here",
-  "recentActivityArchiveObjectStartedDescription": "Digital edition is being made for {title}",
+  "recentActivityArchiveObjectStartedDescription": "A digital edition is being prepared for {title}",
   "@recentActivityArchiveObjectStartedDescription": {
     "placeholders": { "title": {} }
   },
-  "recentActivityArchiveObjectSucceededDescription": "Digital edition is ready for {title}",
+  "recentActivityArchiveObjectSucceededDescription": "A digital edition is ready for {title}",
   "@recentActivityArchiveObjectSucceededDescription": {
     "placeholders": { "title": {} }
   },
-  "recentActivityArchiveObjectFailedDescription": "Digital edition could not be made for {title}",
+  "recentActivityArchiveObjectFailedDescription": "Couldn\u0027t create a digital edition for {title}",
   "@recentActivityArchiveObjectFailedDescription": {
     "placeholders": { "title": {} }
   },
-  "recentActivityArEventDescription": "Update about the AR experience: {title}",
+  "recentActivityArEventDescription": "AR update: {title}",
   "@recentActivityArEventDescription": {
     "placeholders": { "title": {} }
   },
@@ -289,41 +289,41 @@
     "placeholders": { "title": {} }
   },
   "recentActivityAuctionUpdateTitle": "Auction update",
-  "recentActivityAuctionStartedDescription": "Auction started for \u201c{title}\u201d",
+  "recentActivityAuctionStartedDescription": "Auction started for “{title}”",
   "@recentActivityAuctionStartedDescription": {
     "placeholders": { "title": {} }
   },
-  "recentActivityAuctionBidPlacedDescription": "{name} placed a bid of {amount} for \u201c{title}\u201d",
+  "recentActivityAuctionBidPlacedDescription": "{name} placed a bid of {amount} for “{title}”",
   "@recentActivityAuctionBidPlacedDescription": {
     "placeholders": { "name": {}, "amount": {}, "title": {} }
   },
-  "recentActivityAuctionOutbidDescription": "You were outbid for \u201c{title}\u201d",
+  "recentActivityAuctionOutbidDescription": "You were outbid for “{title}”",
   "@recentActivityAuctionOutbidDescription": {
     "placeholders": { "title": {} }
   },
-  "recentActivityAuctionWonDescription": "You won the auction for \u201c{title}\u201d",
+  "recentActivityAuctionWonDescription": "You won the auction for “{title}”",
   "@recentActivityAuctionWonDescription": {
     "placeholders": { "title": {} }
   },
-  "recentActivityAuctionEndedDescription": "Auction ended for \u201c{title}\u201d",
+  "recentActivityAuctionEndedDescription": "Auction ended for “{title}”",
   "@recentActivityAuctionEndedDescription": {
     "placeholders": { "title": {} }
   },
   "recentActivityCollaborationUpdateTitle": "Collaboration update",
-  "recentActivityCollaborationInvitedDescription": "{name} invited you to collaborate on \u201c{title}\u201d",
+  "recentActivityCollaborationInvitedDescription": "{name} invited you to collaborate on “{title}”",
   "@recentActivityCollaborationInvitedDescription": {
     "placeholders": { "name": {}, "title": {} }
   },
-  "recentActivityCollaborationContributionDescription": "{name} contributed to \u201c{title}\u201d",
+  "recentActivityCollaborationContributionDescription": "{name} contributed to “{title}”",
   "@recentActivityCollaborationContributionDescription": {
     "placeholders": { "name": {}, "title": {} }
   },
-  "recentActivityCollaborationCompletedDescription": "Your project \u201c{title}\u201d is complete",
+  "recentActivityCollaborationCompletedDescription": "The project “{title}” is complete",
   "@recentActivityCollaborationCompletedDescription": {
     "placeholders": { "title": {} }
   },
   "recentActivityCollaborationInviteTitle": "New invite",
-  "recentActivityCollaborationInviteDescription": "{name} invited you to help manage \u201c{title}\u201d",
+  "recentActivityCollaborationInviteDescription": "{name} invited you to help manage “{title}”",
   "@recentActivityCollaborationInviteDescription": {
     "placeholders": { "name": {}, "title": {} }
   },
@@ -332,7 +332,7 @@
   "@recentActivityChallengeAvailableDescription": {
     "placeholders": { "title": {} }
   },
-  "recentActivityChallengeProgressDescription": "Challenge progress for {title}: {progress}/{total}",
+  "recentActivityChallengeProgressDescription": "Progress on the challenge “{title}”: {progress}/{total}",
   "@recentActivityChallengeProgressDescription": {
     "placeholders": { "title": {}, "progress": {}, "total": {} }
   },
@@ -345,14 +345,57 @@
   "@recentActivityStakingRewardDescription": {
     "placeholders": { "amount": {}, "pool": {} }
   },
-  "recentActivityStakingUnstakeReadyDescription": "Your staked tokens are ready to withdraw from {pool}",
+  "recentActivityStakingUnstakeReadyDescription": "You can now withdraw your staked tokens from {pool}",
   "@recentActivityStakingUnstakeReadyDescription": {
     "placeholders": { "pool": {} }
   },
-  "recentActivityStakingPoolUpdateDescription": "Pool update: {pool}",
+  "recentActivityStakingPoolUpdateDescription": "Staking pool update: {pool}",
   "@recentActivityStakingPoolUpdateDescription": {
     "placeholders": { "pool": {} }
   },
+  "recentActivityAuctionStartedWithoutTitleDescription": "An auction has started.",
+  "recentActivityAuctionBidPlacedWithoutTitleDescription": "{name} placed a bid of {amount}.",
+  "@recentActivityAuctionBidPlacedWithoutTitleDescription": {
+    "placeholders": { "name": {}, "amount": {} }
+  },
+  "recentActivityAuctionBidPlacedWithoutAmountDescription": "{name} placed a new bid for \u201c{title}\u201d.",
+  "@recentActivityAuctionBidPlacedWithoutAmountDescription": {
+    "placeholders": { "name": {}, "title": {} }
+  },
+  "recentActivityAuctionBidPlacedWithoutDetailsDescription": "{name} placed a new bid.",
+  "@recentActivityAuctionBidPlacedWithoutDetailsDescription": {
+    "placeholders": { "name": {} }
+  },
+  "recentActivityAuctionOutbidWithoutTitleDescription": "You were outbid at auction.",
+  "recentActivityAuctionWonWithoutTitleDescription": "You won the auction.",
+  "recentActivityAuctionEndedWithoutTitleDescription": "The auction has ended.",
+  "recentActivityCollaborationInvitedWithoutTitleDescription": "{name} invited you to collaborate.",
+  "@recentActivityCollaborationInvitedWithoutTitleDescription": {
+    "placeholders": { "name": {} }
+  },
+  "recentActivityCollaborationContributionWithoutTitleDescription": "{name} contributed to a project.",
+  "@recentActivityCollaborationContributionWithoutTitleDescription": {
+    "placeholders": { "name": {} }
+  },
+  "recentActivityCollaborationCompletedWithoutTitleDescription": "Your project is complete.",
+  "recentActivityChallengeAvailableWithoutTitleDescription": "A new challenge is available.",
+  "recentActivityChallengeProgressWithoutTitleDescription": "Challenge progress: {progress}/{total}.",
+  "@recentActivityChallengeProgressWithoutTitleDescription": {
+    "placeholders": { "progress": {}, "total": {} }
+  },
+  "recentActivityChallengeProgressWithoutCountsDescription": "See your latest challenge progress.",
+  "recentActivityChallengeCompletedWithoutTitleDescription": "Challenge complete.",
+  "recentActivityStakingRewardWithoutPoolDescription": "You earned {amount} from staking.",
+  "@recentActivityStakingRewardWithoutPoolDescription": {
+    "placeholders": { "amount": {} }
+  },
+  "recentActivityStakingRewardWithoutAmountDescription": "You earned a staking reward in \u201c{pool}\u201d.",
+  "@recentActivityStakingRewardWithoutAmountDescription": {
+    "placeholders": { "pool": {} }
+  },
+  "recentActivityStakingRewardWithoutDetailsDescription": "You earned a staking reward.",
+  "recentActivityStakingUnstakeReadyWithoutPoolDescription": "Your staked tokens are ready to withdraw.",
+  "recentActivityStakingPoolUpdateWithoutNameDescription": "A staking pool has an update.",
   "notificationSomeoneFallback": "Someone",
   "notificationAchievementFallback": "Achievement",
   "notificationCommunityLikeTitle": "New like",
@@ -8931,5 +8974,148 @@
   "familySentinelLine": "the family in numbers",
   "@familySentinelLine": {
     "description": "Under the eyes of sentinel in the family header."
-  }
+  },
+  "pushArArtworkNearbyTitle": "AR artwork nearby",
+  "pushArArtworkNearbyBody": "“{artworkTitle}” is {distanceMeters} m away.",
+  "@pushArArtworkNearbyBody": {
+    "placeholders": { "artworkTitle": {}, "distanceMeters": {} }
+  },
+  "pushCommunityNewPostTitle": "New post from {authorName}",
+  "@pushCommunityNewPostTitle": {
+    "placeholders": { "authorName": {} }
+  },
+  "pushCommunityNewPostBody": "{postPreview}",
+  "@pushCommunityNewPostBody": {
+    "placeholders": { "postPreview": {} }
+  },
+  "pushTradeOfferReceivedTitle": "New offer",
+  "pushTradeOfferReceivedBody": "{buyerName} offered {amount} SOL for “{artworkTitle}”.",
+  "@pushTradeOfferReceivedBody": {
+    "placeholders": { "buyerName": {}, "amount": {}, "artworkTitle": {} }
+  },
+  "pushAchievementUnlockedTitle": "Achievement unlocked",
+  "pushAchievementUnlockedBody": "{title}: {description} (+{rewardTokens} KUB8)",
+  "@pushAchievementUnlockedBody": {
+    "placeholders": { "title": {}, "description": {}, "rewardTokens": {} }
+  },
+  "pushCollectionAddedTitle": "Added to a collection",
+  "pushCollectionAddedBody": "{collectorName} added “{artworkTitle}” to their collection.",
+  "@pushCollectionAddedBody": {
+    "placeholders": { "collectorName": {}, "artworkTitle": {} }
+  },
+  "pushCollectionMilestoneTitle": "Collection milestone",
+  "pushCollectionMilestoneBody": "Artworks in your collection: {collectionCount}.",
+  "@pushCollectionMilestoneBody": {
+    "placeholders": { "collectionCount": {} }
+  },
+  "pushCollectionMilestoneWithoutCountBody": "Your collection reached a new milestone.",
+  "pushAuctionUpdateTitle": "Auction update",
+  "pushAuctionStartedBody": "The auction for “{artworkTitle}” has started.",
+  "@pushAuctionStartedBody": {
+    "placeholders": { "artworkTitle": {} }
+  },
+  "pushAuctionBidPlacedBody": "{bidderName} placed a bid of {currentBid}.",
+  "@pushAuctionBidPlacedBody": {
+    "placeholders": { "bidderName": {}, "currentBid": {} }
+  },
+  "pushAuctionBidPlacedWithoutAmountBody": "{bidderName} placed a new bid.",
+  "@pushAuctionBidPlacedWithoutAmountBody": {
+    "placeholders": { "bidderName": {} }
+  },
+  "pushAuctionOutbidBody": "You were outbid for “{artworkTitle}”.",
+  "@pushAuctionOutbidBody": {
+    "placeholders": { "artworkTitle": {} }
+  },
+  "pushAuctionEndedBody": "The auction for “{artworkTitle}” has ended.",
+  "@pushAuctionEndedBody": {
+    "placeholders": { "artworkTitle": {} }
+  },
+  "pushCollaborationTitle": "Collaboration",
+  "pushCollaborationInvitedBody": "{collaboratorName} invited you to work on “{projectTitle}”.",
+  "@pushCollaborationInvitedBody": {
+    "placeholders": { "collaboratorName": {}, "projectTitle": {} }
+  },
+  "pushCollaborationContributionBody": "{collaboratorName} contributed to “{projectTitle}”.",
+  "@pushCollaborationContributionBody": {
+    "placeholders": { "collaboratorName": {}, "projectTitle": {} }
+  },
+  "pushCollaborationCompletedBody": "Your project “{projectTitle}” is complete.",
+  "@pushCollaborationCompletedBody": {
+    "placeholders": { "projectTitle": {} }
+  },
+  "pushCollabInviteTitle": "New invitation",
+  "pushCollabInviteNamedEventBody": "{inviterName} invited you to help manage “{entityTitle}” (event).",
+  "@pushCollabInviteNamedEventBody": {
+    "placeholders": { "inviterName": {}, "entityTitle": {} }
+  },
+  "pushCollabInviteNamedExhibitionBody": "{inviterName} invited you to help manage “{entityTitle}” (exhibition).",
+  "@pushCollabInviteNamedExhibitionBody": {
+    "placeholders": { "inviterName": {}, "entityTitle": {} }
+  },
+  "pushCollabInviteNamedItemBody": "{inviterName} invited you to help manage “{entityTitle}” (item).",
+  "@pushCollabInviteNamedItemBody": {
+    "placeholders": { "inviterName": {}, "entityTitle": {} }
+  },
+  "pushCollabInviteEventBody": "{inviterName} invited you to help manage an event.",
+  "@pushCollabInviteEventBody": {
+    "placeholders": { "inviterName": {} }
+  },
+  "pushCollabInviteExhibitionBody": "{inviterName} invited you to help manage an exhibition.",
+  "@pushCollabInviteExhibitionBody": {
+    "placeholders": { "inviterName": {} }
+  },
+  "pushCollabInviteItemBody": "{inviterName} invited you to help manage an item.",
+  "@pushCollabInviteItemBody": {
+    "placeholders": { "inviterName": {} }
+  },
+  "pushArEventTitle": "AR event",
+  "pushArEventStartingSoonBody": "Starting soon: {eventTitle}",
+  "@pushArEventStartingSoonBody": {
+    "placeholders": { "eventTitle": {} }
+  },
+  "pushArEventLiveBody": "Now underway: {eventTitle}",
+  "@pushArEventLiveBody": {
+    "placeholders": { "eventTitle": {} }
+  },
+  "pushArEventReminderBody": "Reminder: {eventTitle}",
+  "@pushArEventReminderBody": {
+    "placeholders": { "eventTitle": {} }
+  },
+  "pushArEventEndedBody": "Event ended: {eventTitle}",
+  "@pushArEventEndedBody": {
+    "placeholders": { "eventTitle": {} }
+  },
+  "pushChallengeTitle": "Challenge",
+  "pushChallengeAvailableBody": "New challenge: {challengeTitle}",
+  "@pushChallengeAvailableBody": {
+    "placeholders": { "challengeTitle": {} }
+  },
+  "pushChallengeProgressBody": "Progress: {progress} of {total}.",
+  "@pushChallengeProgressBody": {
+    "placeholders": { "progress": {}, "total": {} }
+  },
+  "pushChallengeProgressWithoutCountsBody": "See your latest challenge progress.",
+  "pushChallengeCompletedBody": "Challenge complete: {challengeTitle}",
+  "@pushChallengeCompletedBody": {
+    "placeholders": { "challengeTitle": {} }
+  },
+  "pushStakingUpdateTitle": "Staking update",
+  "pushStakingRewardBody": "You earned {rewardAmount} from staking in “{poolName}”.",
+  "@pushStakingRewardBody": {
+    "placeholders": { "rewardAmount": {}, "poolName": {} }
+  },
+  "pushStakingRewardWithoutPoolBody": "You earned {rewardAmount} from staking.",
+  "@pushStakingRewardWithoutPoolBody": {
+    "placeholders": { "rewardAmount": {} }
+  },
+  "pushStakingRewardWithoutAmountBody": "You earned a staking reward in “{poolName}”.",
+  "@pushStakingRewardWithoutAmountBody": {
+    "placeholders": { "poolName": {} }
+  },
+  "pushStakingRewardWithoutDetailsBody": "You earned a staking reward.",
+  "pushStakingPoolUpdatedBody": "Pool update: {poolName}.",
+  "@pushStakingPoolUpdatedBody": {
+    "placeholders": { "poolName": {} }
+  },
+  "pushStakingPoolUpdatedWithoutNameBody": "A staking pool has an update."
 }
