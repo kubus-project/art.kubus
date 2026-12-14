@@ -305,7 +305,7 @@
     "placeholders": { "pool": {} }
   },
   "recentActivityAuctionStartedWithoutTitleDescription": "Začela se je dražba.",
-  "recentActivityAuctionBidPlacedWithoutTitleDescription": "{name}: nova ponudba v višini {amount}.",
+  "recentActivityAuctionBidPlacedWithoutTitleDescription": "{name}: nova ponudba ({amount}).",
   "@recentActivityAuctionBidPlacedWithoutTitleDescription": {
     "placeholders": { "name": {}, "amount": {} }
   },
@@ -317,7 +317,7 @@
   "@recentActivityAuctionBidPlacedWithoutDetailsDescription": {
     "placeholders": { "name": {} }
   },
-  "recentActivityAuctionOutbidWithoutTitleDescription": "Na dražbi je prispela višja ponudba od tvoje.",
+  "recentActivityAuctionOutbidWithoutTitleDescription": "Tvoja ponudba ni več najvišja.",
   "recentActivityAuctionWonWithoutTitleDescription": "Na dražbi je zmagala tvoja ponudba.",
   "recentActivityAuctionEndedWithoutTitleDescription": "Dražba se je končala.",
   "recentActivityCollaborationInvitedWithoutTitleDescription": "{name} te vabi k sodelovanju.",
@@ -328,25 +328,25 @@
   "@recentActivityCollaborationContributionWithoutTitleDescription": {
     "placeholders": { "name": {} }
   },
-  "recentActivityCollaborationCompletedWithoutTitleDescription": "Tvoj projekt je končan.",
+  "recentActivityCollaborationCompletedWithoutTitleDescription": "Projekt je končan.",
   "recentActivityChallengeAvailableWithoutTitleDescription": "Na voljo je nov izziv.",
   "recentActivityChallengeProgressWithoutTitleDescription": "Napredek pri izzivu: {progress}/{total}.",
   "@recentActivityChallengeProgressWithoutTitleDescription": {
     "placeholders": { "progress": {}, "total": {} }
   },
-  "recentActivityChallengeProgressWithoutCountsDescription": "Oglej si svoj napredek pri izzivu.",
-  "recentActivityChallengeCompletedWithoutTitleDescription": "Izziv je zaključen.",
-  "recentActivityStakingRewardWithoutPoolDescription": "Nagrada za zastavljanje: {amount}.",
+  "recentActivityChallengeProgressWithoutCountsDescription": "Novost o tvojem napredku pri izzivu.",
+  "recentActivityChallengeCompletedWithoutTitleDescription": "Izziv je opravljen.",
+  "recentActivityStakingRewardWithoutPoolDescription": "Tvoja nagrada za zastavljanje znaša {amount}.",
   "@recentActivityStakingRewardWithoutPoolDescription": {
     "placeholders": { "amount": {} }
   },
-  "recentActivityStakingRewardWithoutAmountDescription": "Nagrada za zastavljanje v skladu »{pool}«.",
+  "recentActivityStakingRewardWithoutAmountDescription": "Imaš nagrado za zastavljanje v skladu »{pool}«.",
   "@recentActivityStakingRewardWithoutAmountDescription": {
     "placeholders": { "pool": {} }
   },
-  "recentActivityStakingRewardWithoutDetailsDescription": "Tvoja nagrada za zastavljanje.",
+  "recentActivityStakingRewardWithoutDetailsDescription": "Imaš nagrado za zastavljanje.",
   "recentActivityStakingUnstakeReadyWithoutPoolDescription": "Zastavljene žetone lahko zdaj dvigneš.",
-  "recentActivityStakingPoolUpdateWithoutNameDescription": "Novosti v skladu za zastavljanje.",
+  "recentActivityStakingPoolUpdateWithoutNameDescription": "Novost o skladu za zastavljanje.",
   "notificationSomeoneFallback": "Nekdo",
   "notificationAchievementFallback": "Dosežek",
   "notificationCommunityLikeTitle": "Nov všeček",
@@ -8812,5 +8812,64 @@
   "@pushStakingPoolUpdatedBody": {
     "placeholders": { "poolName": {} }
   },
-  "pushStakingPoolUpdatedWithoutNameBody": "Novosti v skladu za zastavljanje."
+  "pushStakingPoolUpdatedWithoutNameBody": "Novosti v skladu za zastavljanje.",
+  "pushCommunityNewPostWithoutPreviewBody": "Na voljo je nova objava.",
+  "pushTradeSaleCompletedWithoutAmountBody": "Prodaja je zaključena.",
+  "recentActivitySavedWithoutTitleTitle": "Shranjen vnos",
+  "recentActivitySavedWithoutTitleDescription": "Nov vnos je shranjen.",
+  "pushTradeOfferReceivedWithoutAmountBody": "Za »{artworkTitle}« je prispela nova ponudba.",
+  "@pushTradeOfferReceivedWithoutAmountBody": {
+    "placeholders": { "artworkTitle": {} }
+  },
+  "pushAchievementUnlockedKnownBody": "Dosežek: {title} (+{rewardTokens} KUB8)",
+  "@pushAchievementUnlockedKnownBody": {
+    "placeholders": { "title": {}, "rewardTokens": {} }
+  },
+  "pushAchievementUnlockedUnknownBody": "Nov dosežek (+{rewardTokens} KUB8)",
+  "@pushAchievementUnlockedUnknownBody": {
+    "placeholders": { "rewardTokens": {} }
+  },
+  "pushAchievementUnlockedKnownWithoutRewardBody": "Dosežek: {title}",
+  "@pushAchievementUnlockedKnownWithoutRewardBody": {
+    "placeholders": { "title": {} }
+  },
+  "pushAchievementUnlockedUnknownWithoutRewardBody": "Odklenjen je nov dosežek.",
+  "pushRecognitionRewardWithReasonBody": "+{amount} KUB8: {reason}",
+  "@pushRecognitionRewardWithReasonBody": {
+    "placeholders": { "amount": {}, "reason": {} }
+  },
+  "pushRecognitionRewardWithoutReasonBody": "+{amount} KUB8",
+  "@pushRecognitionRewardWithoutReasonBody": {
+    "placeholders": { "amount": {} }
+  },
+  "pushAchievementFirstDiscoveryTitle": "Prvo odkritje",
+  "pushAchievementArtExplorerTitle": "Raziskovalec umetnosti",
+  "pushAchievementArtMasterTitle": "Mojstrstvo v umetnosti",
+  "pushAchievementArtLegendTitle": "Legenda umetnosti",
+  "pushAchievementFirstArViewTitle": "Prvi ogled AR",
+  "pushAchievementArEnthusiastTitle": "Navdušenje nad AR",
+  "pushAchievementArProTitle": "Poznavalec AR",
+  "pushAchievementFirstNftMintTitle": "Prva digitalna izdaja",
+  "pushAchievementNftCollectorTitle": "Zbiratelj arhiva",
+  "pushAchievementNftTraderTitle": "Podpora arhivu",
+  "pushAchievementFirstPostTitle": "Prva objava",
+  "pushAchievementInfluencerTitle": "Vplivna oseba",
+  "pushAchievementCommunityBuilderTitle": "Graditelj skupnosti",
+  "pushAchievementFirstLikeTitle": "Prvi všeček",
+  "pushAchievementPopularCreatorTitle": "Priljubljen ustvarjalec",
+  "pushAchievementFirstCommentTitle": "Prvi komentar",
+  "pushAchievementCommentatorTitle": "Komentator",
+  "pushAchievementFirstTradeTitle": "Prva menjava digitalne izdaje",
+  "pushAchievementSmartTraderTitle": "Preudaren trgovec",
+  "pushAchievementMarketMasterTitle": "Poznavalec trga",
+  "pushAchievementEarlyAdopterTitle": "Zgodnji uporabnik",
+  "pushAchievementBetaTesterTitle": "Preizkuševalec beta različice",
+  "pushAchievementArtSupporterTitle": "Podpora umetnosti",
+  "pushAchievementEventAttendeeTitle": "Obiskovalec dogodka",
+  "pushAchievementGalleryVisitorTitle": "Obiskovalec galerije",
+  "pushAchievementWorkshopParticipantTitle": "Udeleženec delavnice",
+  "pushAchievementStreetArtSpotterTitle": "Opažanje ulične umetnosti",
+  "pushAchievementStreetArtScoutTitle": "Raziskovalec ulične umetnosti",
+  "pushAchievementStreetArtCuratorTitle": "Kustos ulične umetnosti",
+  "pushAchievementStreetArtPatronTitle": "Podpora ulični umetnosti"
 }

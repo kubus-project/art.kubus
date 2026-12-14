@@ -6,14 +6,10 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
-import 'package:art_kubus/services/backend_api_service.dart';
-import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/utils/home_day_clock.dart';
 import 'package:art_kubus/widgets/home/home_activity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -44,40 +40,22 @@ class _CountingRecentActivityProvider extends RecentActivityProvider {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  late BackendApiService api;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await AccountCacheStore.resetForTesting();
     AccountSessionFixture.start(accountId: 'home-refresh-account');
-    api = BackendApiService();
-    api.setHttpClient(MockClient((_) async => http.Response(
-          '{"success":true,"data":[]}',
-          200,
-          headers: const {'content-type': 'application/json'},
-        )));
   });
 
   tearDown(() async {
     AccountSessionFixture.end();
     await AccountCacheStore.resetForTesting();
-    api.setHttpClient(createPlatformHttpClient());
   });
 
   testWidgets('opening the full Lately list forces a refresh', (tester) async {
-    var notificationReads = 0;
-    api.setHttpClient(MockClient((request) async {
-      if (request.url.path == '/api/notifications') notificationReads++;
-      return http.Response(
-        '{"success":true,"data":[]}',
-        200,
-        headers: const {'content-type': 'application/json'},
-      );
-    }));
     final profile = ProfileProvider()..setCurrentUser(_profile());
     expect(profile.isSignedIn, isTrue);
-    final activity = RecentActivityProvider(backendApiService: api)
-      ..bindProfileProvider(profile);
+    final activity = _CountingRecentActivityProvider();
     addTearDown(() {
       activity.dispose();
       profile.dispose();
@@ -101,11 +79,8 @@ void main() {
       ),
     ));
     await tester.pump();
-    await tester
-        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-    await tester.pump();
 
-    expect(notificationReads, 1);
+    expect(activity.forcedRefreshes, 1);
   });
 
   testWidgets('opening embedded desktop Lately forces a refresh',

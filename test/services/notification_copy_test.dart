@@ -4,7 +4,9 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
+import 'package:art_kubus/services/achievement_service.dart';
 import 'package:art_kubus/services/push_notification_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -186,25 +188,23 @@ void main() {
 
       final achievementEn = PushNotificationService.achievementCopy(
         en,
-        title: 'First discovery',
-        description: 'You found a public artwork',
+        achievementId: 'first_discovery',
         rewardTokens: 7,
       );
       final achievementSl = PushNotificationService.achievementCopy(
         sl,
-        title: 'First discovery',
-        description: 'You found a public artwork',
+        achievementId: 'first_discovery',
         rewardTokens: 7,
       );
       expect(achievementEn.title, 'Achievement unlocked');
       expect(
         achievementEn.body,
-        'First discovery: You found a public artwork (+7 KUB8)',
+        'Achievement: First discovery (+7 KUB8)',
       );
       expect(achievementSl.title, 'Nov dosežek');
       expect(
         achievementSl.body,
-        'First discovery: You found a public artwork (+7 KUB8)',
+        'Dosežek: Prvo odkritje (+7 KUB8)',
       );
 
       final added = PushNotificationService.collectionCopy(
@@ -460,6 +460,245 @@ void main() {
       expect(copy.body.runes.length, lessThanOrEqualTo(90));
       expect(copy.body, contains('123456789'));
     });
+  });
+
+  test('achievement IDs localize and unknown server labels are omitted', () {
+    for (final definition in AchievementService.achievementDefinitions.values) {
+      expect(
+        PushNotificationService.localizedAchievementTitle(en, definition.id),
+        isNotNull,
+        reason: definition.id,
+      );
+      expect(
+        PushNotificationService.localizedAchievementTitle(sl, definition.id),
+        isNotNull,
+        reason: definition.id,
+      );
+    }
+
+    expect(
+      PushNotificationService.localizedAchievementTitle(
+        sl,
+        'achievement:first_discovery',
+      ),
+      'Prvo odkritje',
+    );
+    expect(
+      PushNotificationService.localizedAchievementTitle(
+        sl,
+        'Backend Milestone',
+      ),
+      isNull,
+    );
+
+    final unknown = PushNotificationService.achievementCopy(
+      sl,
+      achievementId: 'backend_milestone',
+      rewardTokens: 7,
+    );
+    expect(unknown.body, 'Nov dosežek (+7 KUB8)');
+    expect(unknown.body, isNot(contains('backend_milestone')));
+
+    final missingReward = PushNotificationService.achievementCopy(
+      sl,
+      achievementId: 'first_discovery',
+      rewardTokens: null,
+    );
+    expect(missingReward.body, 'Dosežek: Prvo odkritje');
+    expect(missingReward.body, isNot(contains('0 KUB8')));
+  });
+
+  test('reward copy localizes known reasons and hides unknown raw text', () {
+    final english = PushNotificationService.rewardCopy(
+      en,
+      amount: 5,
+      reasonCode: 'first_discovery',
+      currency: 'KUB8',
+    );
+    final slovenian = PushNotificationService.rewardCopy(
+      sl,
+      amount: 5,
+      reasonCode: 'achievement:first_discovery',
+      currency: 'KUB8',
+    );
+    expect(english.body, '+5 KUB8: First discovery');
+    expect(slovenian.body, '+5 KUB8: Prvo odkritje');
+
+    final unknown = PushNotificationService.rewardCopy(
+      sl,
+      amount: 5,
+      reasonCode: 'You discovered your first artwork',
+      currency: 'KUB8',
+    );
+    expect(unknown.body, '+5 KUB8');
+    expect(unknown.body, isNot(contains('You discovered')));
+
+    final noAmount = PushNotificationService.rewardCopy(
+      sl,
+      amount: null,
+      reasonCode: 'first_discovery',
+      currency: 'KUB8',
+    );
+    expect(noAmount.body, 'Prvo odkritje');
+    expect(noAmount.body, isNot(contains('0 KUB8')));
+  });
+
+  test('received offers use localized copy and omit an absent amount', () {
+    final english = PushNotificationService.tradingReceivedOfferCopy(
+      en,
+      artworkTitle: 'Silver study',
+      amount: 4.5,
+      buyerName: null,
+    );
+    final slovenian = PushNotificationService.tradingReceivedOfferCopy(
+      sl,
+      artworkTitle: 'Silver study',
+      amount: null,
+      buyerName: '  ',
+    );
+    expect(english.title, 'New offer');
+    expect(english.body, 'Someone offered 4.5 SOL for “Silver study”.');
+    expect(slovenian.title, 'Nova ponudba');
+    expect(slovenian.body, 'Za »Silver study« je prispela nova ponudba.');
+    expect(slovenian.body, isNot(contains('0 SOL')));
+
+    final missingTitle = PushNotificationService.tradingReceivedOfferCopy(
+      sl,
+      artworkTitle: '  ',
+      amount: null,
+    );
+    expect(missingTitle.body, 'Za »umetnino« je prispela nova ponudba.');
+  });
+
+  test('notification amount parsing keeps missing and invalid values absent',
+      () {
+    expect(NotificationProvider.parseOptionalNonNegativeInt(null), isNull);
+    expect(NotificationProvider.parseOptionalNonNegativeInt(''), isNull);
+    expect(
+      NotificationProvider.parseOptionalNonNegativeInt('not-an-amount'),
+      isNull,
+    );
+    expect(NotificationProvider.parseOptionalNonNegativeInt(0), 0);
+    expect(NotificationProvider.parseOptionalNonNegativeInt('2.5'), isNull);
+    expect(NotificationProvider.parseOptionalNonNegativeDouble(null), isNull);
+    expect(
+      NotificationProvider.parseOptionalNonNegativeDouble('not-an-amount'),
+      isNull,
+    );
+    expect(NotificationProvider.parseOptionalNonNegativeDouble(0), 0.0);
+  });
+
+  test('missing push details use event copy without inventing values', () {
+    final discovery = PushNotificationService.artworkDiscoveryCopy(
+      sl,
+      artworkTitle: '  ',
+      artist: '  ',
+    );
+    expect(
+      discovery.body,
+      sl.notificationArtworkDiscoveredTitleOnlyBody(
+        sl.recentActivityFallbackArtworkTitle,
+      ),
+    );
+
+    final unknownMintStatus = PushNotificationService.nftMintingCopy(
+      sl,
+      artworkTitle: '  ',
+      status: 'pending',
+    );
+    expect(unknownMintStatus.title, sl.recentActivityArchiveObjectUpdateTitle);
+    expect(
+      unknownMintStatus.body,
+      sl.recentActivityArchiveObjectFallbackDescription(
+        sl.recentActivityFallbackArtworkTitle,
+      ),
+    );
+
+    final post = PushNotificationService.communityPostCopy(
+      sl,
+      authorName: 'Mira',
+      content: '  ',
+    );
+    expect(post.body, sl.pushCommunityNewPostWithoutPreviewBody);
+
+    final collection = PushNotificationService.collectionCopy(
+      sl,
+      type: 'added',
+      artworkTitle: '  ',
+      collectorName: '  ',
+    );
+    expect(
+      collection.body,
+      sl.pushCollectionAddedBody(
+        sl.notificationSomeoneFallback,
+        sl.recentActivityFallbackArtworkTitle,
+      ),
+    );
+
+    final auction = PushNotificationService.auctionCopy(
+      sl,
+      type: 'bid_placed',
+      artworkTitle: '  ',
+      currentBid: double.infinity,
+    );
+    expect(
+      auction.body,
+      sl.pushAuctionBidPlacedWithoutAmountBody(sl.notificationSomeoneFallback),
+    );
+    expect(auction.body, isNot(contains('Infinity')));
+
+    final collaboration = PushNotificationService.collaborationCopy(
+      sl,
+      type: 'invited',
+      projectTitle: '  ',
+      collaboratorName: 'Mira',
+    );
+    expect(
+      collaboration.body,
+      sl.recentActivityCollaborationInvitedWithoutTitleDescription('Mira'),
+    );
+
+    final event = PushNotificationService.arEventCopy(
+      sl,
+      type: 'live',
+      eventTitle: '  ',
+    );
+    expect(event.body, sl.recentActivityArFallbackDescription);
+
+    final challenge = PushNotificationService.challengeCopy(
+      sl,
+      type: 'available',
+      challengeTitle: '  ',
+    );
+    expect(
+      challenge.body,
+      sl.recentActivityChallengeAvailableWithoutTitleDescription,
+    );
+
+    final staking = PushNotificationService.stakingCopy(
+      sl,
+      type: 'reward',
+      rewardAmount: double.infinity,
+    );
+    expect(staking.body, sl.pushStakingRewardWithoutDetailsBody);
+    expect(staking.body, isNot(contains('Infinity')));
+
+    expect(
+      PushNotificationService.tradingSaleCompletedBody(
+        sl,
+        artworkTitle: 'Silver study',
+        amount: null,
+      ),
+      sl.pushTradeSaleCompletedWithoutAmountBody,
+    );
+    expect(
+      PushNotificationService.tradingSaleCompletedBody(
+        en,
+        artworkTitle: 'Silver study',
+        amount: 0,
+      ),
+      'You sold "Silver study" for 0.0 SOL',
+    );
   });
 
   test('push copy follows LocaleProvider when the platform language differs',

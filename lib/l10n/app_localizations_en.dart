@@ -632,7 +632,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recentActivityAuctionOutbidWithoutTitleDescription =>
-      'You were outbid at auction.';
+      'You were outbid.';
 
   @override
   String get recentActivityAuctionWonWithoutTitleDescription =>
@@ -656,7 +656,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recentActivityCollaborationCompletedWithoutTitleDescription =>
-      'Your project is complete.';
+      'The project is complete.';
 
   @override
   String get recentActivityChallengeAvailableWithoutTitleDescription =>
@@ -670,7 +670,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recentActivityChallengeProgressWithoutCountsDescription =>
-      'See your latest challenge progress.';
+      'There’s an update on your challenge progress.';
 
   @override
   String get recentActivityChallengeCompletedWithoutTitleDescription =>
@@ -692,11 +692,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recentActivityStakingUnstakeReadyWithoutPoolDescription =>
-      'Your staked tokens are ready to withdraw.';
+      'You can now withdraw your staked tokens.';
 
   @override
   String get recentActivityStakingPoolUpdateWithoutNameDescription =>
-      'A staking pool has an update.';
+      'There’s an update about a staking pool.';
 
   @override
   String get notificationSomeoneFallback => 'Someone';
@@ -20864,4 +20864,141 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pushStakingPoolUpdatedWithoutNameBody =>
       'A staking pool has an update.';
+
+  @override
+  String get pushCommunityNewPostWithoutPreviewBody =>
+      'A new post is available.';
+
+  @override
+  String get pushTradeSaleCompletedWithoutAmountBody => 'The sale is complete.';
+
+  @override
+  String get recentActivitySavedWithoutTitleTitle => 'Saved item';
+
+  @override
+  String get recentActivitySavedWithoutTitleDescription => 'An item was saved.';
+
+  @override
+  String pushTradeOfferReceivedWithoutAmountBody(Object artworkTitle) {
+    return 'A new offer was made for “$artworkTitle”.';
+  }
+
+  @override
+  String pushAchievementUnlockedKnownBody(Object title, Object rewardTokens) {
+    return 'Achievement: $title (+$rewardTokens KUB8)';
+  }
+
+  @override
+  String pushAchievementUnlockedUnknownBody(Object rewardTokens) {
+    return 'New achievement (+$rewardTokens KUB8)';
+  }
+
+  @override
+  String pushAchievementUnlockedKnownWithoutRewardBody(Object title) {
+    return 'Achievement: $title';
+  }
+
+  @override
+  String get pushAchievementUnlockedUnknownWithoutRewardBody =>
+      'A new achievement was unlocked.';
+
+  @override
+  String pushRecognitionRewardWithReasonBody(Object amount, Object reason) {
+    return '+$amount KUB8: $reason';
+  }
+
+  @override
+  String pushRecognitionRewardWithoutReasonBody(Object amount) {
+    return '+$amount KUB8';
+  }
+
+  @override
+  String get pushAchievementFirstDiscoveryTitle => 'First discovery';
+
+  @override
+  String get pushAchievementArtExplorerTitle => 'Art explorer';
+
+  @override
+  String get pushAchievementArtMasterTitle => 'Art master';
+
+  @override
+  String get pushAchievementArtLegendTitle => 'Art legend';
+
+  @override
+  String get pushAchievementFirstArViewTitle => 'First AR view';
+
+  @override
+  String get pushAchievementArEnthusiastTitle => 'AR enthusiast';
+
+  @override
+  String get pushAchievementArProTitle => 'AR pro';
+
+  @override
+  String get pushAchievementFirstNftMintTitle => 'First digital edition';
+
+  @override
+  String get pushAchievementNftCollectorTitle => 'Archive collector';
+
+  @override
+  String get pushAchievementNftTraderTitle => 'Archive supporter';
+
+  @override
+  String get pushAchievementFirstPostTitle => 'First post';
+
+  @override
+  String get pushAchievementInfluencerTitle => 'Influencer';
+
+  @override
+  String get pushAchievementCommunityBuilderTitle => 'Community builder';
+
+  @override
+  String get pushAchievementFirstLikeTitle => 'First like';
+
+  @override
+  String get pushAchievementPopularCreatorTitle => 'Popular creator';
+
+  @override
+  String get pushAchievementFirstCommentTitle => 'First comment';
+
+  @override
+  String get pushAchievementCommentatorTitle => 'Commentator';
+
+  @override
+  String get pushAchievementFirstTradeTitle => 'First archive exchange';
+
+  @override
+  String get pushAchievementSmartTraderTitle => 'Smart trader';
+
+  @override
+  String get pushAchievementMarketMasterTitle => 'Market master';
+
+  @override
+  String get pushAchievementEarlyAdopterTitle => 'Early adopter';
+
+  @override
+  String get pushAchievementBetaTesterTitle => 'Beta tester';
+
+  @override
+  String get pushAchievementArtSupporterTitle => 'Art supporter';
+
+  @override
+  String get pushAchievementEventAttendeeTitle => 'Event attendee';
+
+  @override
+  String get pushAchievementGalleryVisitorTitle => 'Gallery visitor';
+
+  @override
+  String get pushAchievementWorkshopParticipantTitle => 'Workshop participant';
+
+  @override
+  String get pushAchievementStreetArtSpotterTitle => 'Street art spotter';
+
+  @override
+  String get pushAchievementStreetArtScoutTitle => 'Street art scout';
+
+  @override
+  String get pushAchievementStreetArtCuratorTitle => 'Street art curator';
+
+  @override
+  String get pushAchievementStreetArtPatronTitle => 'Street art patron';
 }

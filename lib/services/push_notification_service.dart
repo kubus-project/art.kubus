@@ -534,21 +534,25 @@ class PushNotificationService {
   }) async {
     if (!_permissionGranted) return;
     final l10n = _l10n;
-    final body = artist.trim().isEmpty
-        ? l10n.notificationArtworkDiscoveredTitleOnlyBody(title)
-        : l10n.notificationArtworkDiscoveredBody(title, artist);
+    final safeTitle = _notificationArtworkTitle(l10n, title);
+    final safeArtist = artist.trim();
+    final copy = artworkDiscoveryCopy(
+      l10n,
+      artworkTitle: title,
+      artist: artist,
+    );
     if (kIsWeb) {
       try {
         final mapData = {
           'type': 'artwork_discovery',
           'artworkId': artworkId,
-          'title': title,
-          'artist': artist,
+          'title': safeTitle,
+          'artist': safeArtist,
           'actionUrl': 'app://artwork/$artworkId',
         };
         await webshow.showNotification(
-          l10n.notificationArtworkDiscoveredTitle,
-          body,
+          copy.title,
+          copy.body,
           mapData,
         );
         return;
@@ -591,8 +595,8 @@ class PushNotificationService {
 
     await _flutterLocalNotificationsPlugin.show(
       id: artworkId.hashCode,
-      title: l10n.notificationArtworkDiscoveredTitle,
-      body: body,
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: payload,
     );
@@ -601,29 +605,28 @@ class PushNotificationService {
   /// Show token reward notification
   Future<void> showRewardNotification({
     required String title,
-    required int amount,
-    required String reason,
+    required int? amount,
+    required String? reasonCode,
     String? currency,
   }) async {
     if (!_permissionGranted) return;
     final l10n = _l10n;
     final hasKub8Unit = isExplicitKub8Currency(currency);
-    final reasonText = reason.trim();
-    final body = hasKub8Unit
-        ? '+$amount KUB8${reasonText.isEmpty ? '' : ' - $reasonText'}'
-        : (reasonText.isEmpty
-            ? l10n.recentActivityNewRecognitionDescription
-            : reasonText);
+    final copy = rewardCopy(
+      l10n,
+      amount: amount,
+      reasonCode: reasonCode,
+      currency: currency,
+    );
     if (kIsWeb) {
       try {
         final mapData = {
           'type': 'reward',
-          if (hasKub8Unit) 'amount': amount,
+          if (hasKub8Unit && amount != null) 'amount': amount,
           if (hasKub8Unit) 'currency': 'KUB8',
-          'reason': reason,
           'actionUrl': 'app://rewards',
         };
-        await webshow.showNotification(title, body, mapData);
+        await webshow.showNotification(title, copy.body, mapData);
         return;
       } catch (e) {
         debugPrint(
@@ -666,7 +669,7 @@ class PushNotificationService {
     await _flutterLocalNotificationsPlugin.show(
       id: DateTime.now().millisecondsSinceEpoch,
       title: title,
-      body: body,
+      body: copy.body,
       notificationDetails: details,
       payload: payload,
     );
@@ -696,33 +699,24 @@ class PushNotificationService {
   }) async {
     if (!_permissionGranted) return;
     final l10n = _l10n;
+    final safeTitle = _notificationArtworkTitle(l10n, artworkTitle);
+    final normalizedStatus = status.trim().toLowerCase();
+    final copy = nftMintingCopy(
+      l10n,
+      artworkTitle: safeTitle,
+      status: normalizedStatus,
+    );
     if (kIsWeb) {
       try {
         final mapData = {
           'type': 'nft_minting',
           'artworkId': artworkId,
-          'artworkTitle': artworkTitle,
-          'status': status,
+          'artworkTitle': safeTitle,
+          'status': normalizedStatus,
           'transactionId': transactionId,
           'actionUrl': 'app://artwork/$artworkId',
         };
-        String titleText = '';
-        String bodyText = '';
-        switch (status) {
-          case 'started':
-            titleText = l10n.pushArchiveObjectCreatingTitle;
-            bodyText = l10n.pushArchiveObjectCreatingBody(artworkTitle);
-            break;
-          case 'success':
-            titleText = l10n.pushArchiveObjectCreatedTitle;
-            bodyText = l10n.pushArchiveObjectCreatedBody(artworkTitle);
-            break;
-          case 'failed':
-            titleText = l10n.pushArchiveObjectCreationFailedTitle;
-            bodyText = l10n.pushArchiveObjectCreationFailedBody(artworkTitle);
-            break;
-        }
-        await webshow.showNotification(titleText, bodyText, mapData);
+        await webshow.showNotification(copy.title, copy.body, mapData);
         return;
       } catch (e) {
         debugPrint(
@@ -758,33 +752,15 @@ class PushNotificationService {
     final payload = jsonEncode({
       'type': 'nft_minting',
       'artworkId': artworkId,
-      'status': status,
+      'status': normalizedStatus,
       if (transactionId != null) 'transactionId': transactionId,
       'actionUrl': 'app://artwork/$artworkId',
     });
 
-    String title = '';
-    String body = '';
-
-    switch (status) {
-      case 'started':
-        title = l10n.pushArchiveObjectCreatingTitle;
-        body = l10n.pushArchiveObjectCreatingBody(artworkTitle);
-        break;
-      case 'success':
-        title = l10n.pushArchiveObjectCreatedTitle;
-        body = l10n.pushArchiveObjectCreatedBody(artworkTitle);
-        break;
-      case 'failed':
-        title = l10n.pushArchiveObjectCreationFailedTitle;
-        body = l10n.pushArchiveObjectCreationFailedBody(artworkTitle);
-        break;
-    }
-
     await _flutterLocalNotificationsPlugin.show(
       id: artworkId.hashCode + status.hashCode,
-      title: title,
-      body: body,
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: payload,
     );
@@ -796,19 +772,30 @@ class PushNotificationService {
     required String
         type, // 'offer_received', 'offer_accepted', 'sale_completed'
     required String artworkTitle,
-    required double amount,
+    required double? amount,
     String? buyerName,
     String? sellerName,
   }) async {
     if (!_permissionGranted) return;
+    final l10n = _l10n;
+    final safeArtworkTitle = _notificationArtworkTitle(l10n, artworkTitle);
+    final receivedOfferCopy = type == 'offer_received'
+        ? tradingReceivedOfferCopy(
+            l10n,
+            artworkTitle: safeArtworkTitle,
+            amount: amount,
+            buyerName: buyerName,
+          )
+        : null;
     if (kIsWeb) {
       try {
         final mapData = {
           'type': 'trading',
           'tradeId': tradeId,
           'tradeType': type,
-          'artworkTitle': artworkTitle,
-          'amount': amount,
+          'artworkTitle': safeArtworkTitle,
+          if (amount != null && amount.isFinite && amount >= 0)
+            'amount': amount,
           'buyerName': buyerName,
           'sellerName': sellerName,
           'actionUrl': 'app://trade/$tradeId',
@@ -817,17 +804,20 @@ class PushNotificationService {
         String bodyText = '';
         switch (type) {
           case 'offer_received':
-            titleText = 'New Offer! 💰';
-            bodyText =
-                '${buyerName ?? 'Someone'} offered $amount SOL for "$artworkTitle"';
+            titleText = receivedOfferCopy!.title;
+            bodyText = receivedOfferCopy.body;
             break;
           case 'offer_accepted':
             titleText = 'Offer Accepted! ✅';
-            bodyText = 'Your offer for "$artworkTitle" was accepted';
+            bodyText = 'Your offer for "$safeArtworkTitle" was accepted';
             break;
           case 'sale_completed':
             titleText = 'Sale Complete! 🎊';
-            bodyText = 'You sold "$artworkTitle" for $amount SOL';
+            bodyText = tradingSaleCompletedBody(
+              l10n,
+              artworkTitle: safeArtworkTitle,
+              amount: amount,
+            );
             break;
         }
         await webshow.showNotification(titleText, bodyText, mapData);
@@ -867,7 +857,7 @@ class PushNotificationService {
       'type': 'trading',
       'tradeId': tradeId,
       'tradeType': type,
-      'artworkTitle': artworkTitle,
+      'artworkTitle': safeArtworkTitle,
       'actionUrl': 'app://trade/$tradeId',
     });
 
@@ -876,17 +866,20 @@ class PushNotificationService {
 
     switch (type) {
       case 'offer_received':
-        title = 'New Offer! 💰';
-        body =
-            '${buyerName ?? 'Someone'} offered $amount SOL for "$artworkTitle"';
+        title = receivedOfferCopy!.title;
+        body = receivedOfferCopy.body;
         break;
       case 'offer_accepted':
         title = 'Offer Accepted! ✅';
-        body = 'Your offer for "$artworkTitle" was accepted';
+        body = 'Your offer for "$safeArtworkTitle" was accepted';
         break;
       case 'sale_completed':
         title = 'Sale Complete! 🎊';
-        body = 'You sold "$artworkTitle" for $amount SOL';
+        body = tradingSaleCompletedBody(
+          l10n,
+          artworkTitle: safeArtworkTitle,
+          amount: amount,
+        );
         break;
     }
 
@@ -902,16 +895,13 @@ class PushNotificationService {
   /// Show achievement notification
   Future<void> showAchievementNotification({
     required String achievementId,
-    required String title,
-    required String description,
-    required int rewardTokens,
+    required int? rewardTokens,
     String? badgeIcon,
   }) async {
     if (!_permissionGranted) return;
     final copy = achievementCopy(
       _l10n,
-      title: title,
-      description: description,
+      achievementId: achievementId,
       rewardTokens: rewardTokens,
     );
     if (kIsWeb) {
@@ -919,9 +909,7 @@ class PushNotificationService {
         final mapData = {
           'type': 'achievement',
           'achievementId': achievementId,
-          'title': title,
-          'description': description,
-          'rewardTokens': rewardTokens,
+          if (rewardTokens != null) 'rewardTokens': rewardTokens,
           'actionUrl': 'app://achievement/$achievementId',
         };
         await webshow.showNotification(copy.title, copy.body, mapData);
@@ -1128,17 +1116,62 @@ class PushNotificationService {
     AppLocalizations l10n, {
     required String artworkTitle,
     required int distanceMeters,
-  }) =>
-      (
-        title: l10n.pushArArtworkNearbyTitle,
-        body: _fitNotificationBody(
-          (values) => l10n.pushArArtworkNearbyBody(
-            values['artworkTitle']!,
-            distanceMeters,
-          ),
-          <String, String>{'artworkTitle': artworkTitle},
+  }) {
+    final safeTitle = _notificationArtworkTitle(l10n, artworkTitle);
+    return (
+      title: l10n.pushArArtworkNearbyTitle,
+      body: _fitNotificationBody(
+        (values) => l10n.pushArArtworkNearbyBody(
+          values['artworkTitle']!,
+          distanceMeters,
         ),
-      );
+        <String, String>{'artworkTitle': safeTitle},
+      ),
+    );
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) artworkDiscoveryCopy(
+    AppLocalizations l10n, {
+    required String artworkTitle,
+    required String artist,
+  }) {
+    final safeTitle = _notificationArtworkTitle(l10n, artworkTitle);
+    final safeArtist = artist.trim();
+    return (
+      title: l10n.notificationArtworkDiscoveredTitle,
+      body: safeArtist.isEmpty
+          ? l10n.notificationArtworkDiscoveredTitleOnlyBody(safeTitle)
+          : l10n.notificationArtworkDiscoveredBody(safeTitle, safeArtist),
+    );
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) nftMintingCopy(
+    AppLocalizations l10n, {
+    required String artworkTitle,
+    required String status,
+  }) {
+    final safeTitle = _notificationArtworkTitle(l10n, artworkTitle);
+    return switch (status.trim().toLowerCase()) {
+      'started' => (
+          title: l10n.pushArchiveObjectCreatingTitle,
+          body: l10n.pushArchiveObjectCreatingBody(safeTitle),
+        ),
+      'success' => (
+          title: l10n.pushArchiveObjectCreatedTitle,
+          body: l10n.pushArchiveObjectCreatedBody(safeTitle),
+        ),
+      'failed' => (
+          title: l10n.pushArchiveObjectCreationFailedTitle,
+          body: l10n.pushArchiveObjectCreationFailedBody(safeTitle),
+        ),
+      _ => (
+          title: l10n.recentActivityArchiveObjectUpdateTitle,
+          body: l10n.recentActivityArchiveObjectFallbackDescription(safeTitle),
+        ),
+    };
+  }
 
   @visibleForTesting
   static ({String title, String body}) communityPostCopy(
@@ -1153,31 +1186,143 @@ class PushNotificationService {
         (values) => l10n.pushCommunityNewPostTitle(values['authorName']!),
         <String, String>{'authorName': name},
       ),
-      body: _fitNotificationBody(
-        (values) => l10n.pushCommunityNewPostBody(values['postPreview']!),
-        <String, String>{'postPreview': preview},
-      ),
+      body: preview.isEmpty
+          ? l10n.pushCommunityNewPostWithoutPreviewBody
+          : _fitNotificationBody(
+              (values) => l10n.pushCommunityNewPostBody(
+                values['postPreview']!,
+              ),
+              <String, String>{'postPreview': preview},
+            ),
     );
   }
 
   @visibleForTesting
   static ({String title, String body}) achievementCopy(
     AppLocalizations l10n, {
-    required String title,
-    required String description,
-    required int rewardTokens,
-  }) =>
-      (
-        title: l10n.pushAchievementUnlockedTitle,
-        body: _fitNotificationBody(
-          (values) => l10n.pushAchievementUnlockedBody(
-            values['title']!,
-            values['description']!,
-            rewardTokens,
-          ),
-          <String, String>{'title': title, 'description': description},
-        ),
-      );
+    required String achievementId,
+    required int? rewardTokens,
+  }) {
+    final achievementTitle = localizedAchievementTitle(l10n, achievementId);
+    final body = achievementTitle == null
+        ? rewardTokens == null
+            ? l10n.pushAchievementUnlockedUnknownWithoutRewardBody
+            : l10n.pushAchievementUnlockedUnknownBody(rewardTokens)
+        : rewardTokens == null
+            ? l10n.pushAchievementUnlockedKnownWithoutRewardBody(
+                achievementTitle,
+              )
+            : l10n.pushAchievementUnlockedKnownBody(
+                achievementTitle,
+                rewardTokens,
+              );
+    return (title: l10n.pushAchievementUnlockedTitle, body: body);
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) rewardCopy(
+    AppLocalizations l10n, {
+    required int? amount,
+    required String? reasonCode,
+    String? currency,
+  }) {
+    final reason = localizedAchievementTitle(l10n, reasonCode);
+    final hasKub8Unit = isExplicitKub8Currency(currency);
+    final body = hasKub8Unit && amount != null && amount >= 0
+        ? reason == null
+            ? l10n.pushRecognitionRewardWithoutReasonBody(amount)
+            : l10n.pushRecognitionRewardWithReasonBody(amount, reason)
+        : reason ?? l10n.recentActivityNewRecognitionDescription;
+    return (title: l10n.notificationRecognitionRecordedTitle, body: body);
+  }
+
+  @visibleForTesting
+  static ({String title, String body}) tradingReceivedOfferCopy(
+    AppLocalizations l10n, {
+    required String artworkTitle,
+    required double? amount,
+    String? buyerName,
+  }) {
+    final safeArtworkTitle = artworkTitle.trim().isEmpty
+        ? l10n.recentActivityFallbackArtworkTitle
+        : artworkTitle.trim();
+    final safeBuyerName = _notificationActorName(l10n, buyerName);
+    final validAmount =
+        amount != null && amount.isFinite && amount >= 0 ? amount : null;
+    final body = validAmount == null
+        ? l10n.pushTradeOfferReceivedWithoutAmountBody(safeArtworkTitle)
+        : _fitNotificationBody(
+            (values) => l10n.pushTradeOfferReceivedBody(
+              values['buyerName']!,
+              values['amount']!,
+              values['artworkTitle']!,
+            ),
+            <String, String>{
+              'buyerName': safeBuyerName,
+              'amount': validAmount.toString(),
+              'artworkTitle': safeArtworkTitle,
+            },
+          );
+    return (title: l10n.pushTradeOfferReceivedTitle, body: body);
+  }
+
+  @visibleForTesting
+  static String tradingSaleCompletedBody(
+    AppLocalizations l10n, {
+    required String artworkTitle,
+    required double? amount,
+  }) {
+    final validAmount =
+        amount != null && amount.isFinite && amount >= 0 ? amount : null;
+    return validAmount == null
+        ? l10n.pushTradeSaleCompletedWithoutAmountBody
+        : 'You sold "$artworkTitle" for $validAmount SOL';
+  }
+
+  /// Maps the app's stable achievement identifiers to app-language labels.
+  /// Unrecognized server text is deliberately not echoed into user-facing copy.
+  static String? localizedAchievementTitle(
+    AppLocalizations l10n,
+    Object? rawCode,
+  ) {
+    var code = rawCode?.toString().trim().toLowerCase() ?? '';
+    if (code.startsWith('achievement:')) {
+      code = code.substring('achievement:'.length);
+    }
+    return switch (code) {
+      'first_discovery' => l10n.pushAchievementFirstDiscoveryTitle,
+      'art_explorer' => l10n.pushAchievementArtExplorerTitle,
+      'art_master' => l10n.pushAchievementArtMasterTitle,
+      'art_legend' => l10n.pushAchievementArtLegendTitle,
+      'first_ar_view' => l10n.pushAchievementFirstArViewTitle,
+      'ar_enthusiast' => l10n.pushAchievementArEnthusiastTitle,
+      'ar_pro' => l10n.pushAchievementArProTitle,
+      'first_nft_mint' => l10n.pushAchievementFirstNftMintTitle,
+      'nft_collector' => l10n.pushAchievementNftCollectorTitle,
+      'nft_trader' => l10n.pushAchievementNftTraderTitle,
+      'first_post' => l10n.pushAchievementFirstPostTitle,
+      'influencer' => l10n.pushAchievementInfluencerTitle,
+      'community_builder' => l10n.pushAchievementCommunityBuilderTitle,
+      'first_like' => l10n.pushAchievementFirstLikeTitle,
+      'popular_creator' => l10n.pushAchievementPopularCreatorTitle,
+      'first_comment' => l10n.pushAchievementFirstCommentTitle,
+      'commentator' => l10n.pushAchievementCommentatorTitle,
+      'first_trade' => l10n.pushAchievementFirstTradeTitle,
+      'smart_trader' => l10n.pushAchievementSmartTraderTitle,
+      'market_master' => l10n.pushAchievementMarketMasterTitle,
+      'early_adopter' => l10n.pushAchievementEarlyAdopterTitle,
+      'beta_tester' => l10n.pushAchievementBetaTesterTitle,
+      'art_supporter' => l10n.pushAchievementArtSupporterTitle,
+      'event_attendee' => l10n.pushAchievementEventAttendeeTitle,
+      'gallery_visitor' => l10n.pushAchievementGalleryVisitorTitle,
+      'workshop_participant' => l10n.pushAchievementWorkshopParticipantTitle,
+      'street_art_spotter' => l10n.pushAchievementStreetArtSpotterTitle,
+      'street_art_scout' => l10n.pushAchievementStreetArtScoutTitle,
+      'street_art_curator' => l10n.pushAchievementStreetArtCuratorTitle,
+      'street_art_patron' => l10n.pushAchievementStreetArtPatronTitle,
+      _ => null,
+    };
+  }
 
   @visibleForTesting
   static ({String title, String body}) collectionCopy(
@@ -1187,9 +1332,13 @@ class PushNotificationService {
     required String collectorName,
     int? collectionCount,
   }) {
+    final safeCollectionCount = collectionCount != null && collectionCount >= 0
+        ? collectionCount
+        : null;
     switch (type) {
       case 'added':
         final name = _notificationActorName(l10n, collectorName);
+        final safeTitle = _notificationArtworkTitle(l10n, artworkTitle);
         return (
           title: l10n.pushCollectionAddedTitle,
           body: _fitNotificationBody(
@@ -1199,16 +1348,16 @@ class PushNotificationService {
             ),
             <String, String>{
               'collectorName': name,
-              'artworkTitle': artworkTitle,
+              'artworkTitle': safeTitle,
             },
           ),
         );
       case 'milestone':
         return (
           title: l10n.pushCollectionMilestoneTitle,
-          body: collectionCount == null
+          body: safeCollectionCount == null
               ? l10n.pushCollectionMilestoneWithoutCountBody
-              : l10n.pushCollectionMilestoneBody(collectionCount),
+              : l10n.pushCollectionMilestoneBody(safeCollectionCount),
         );
       default:
         return (title: '', body: '');
@@ -1223,19 +1372,23 @@ class PushNotificationService {
     double? currentBid,
     String? bidderName,
   }) {
-    final safeTitle = artworkTitle.trim();
+    final safeTitle = _notificationArtworkTitle(l10n, artworkTitle);
     final name = _notificationActorName(l10n, bidderName);
+    final safeCurrentBid =
+        currentBid != null && currentBid.isFinite && currentBid >= 0
+            ? currentBid
+            : null;
     final body = switch (type) {
       'started' => _fitNotificationBody(
           (values) => l10n.pushAuctionStartedBody(values['artworkTitle']!),
           <String, String>{'artworkTitle': safeTitle},
         ),
-      'bid_placed' => currentBid == null
+      'bid_placed' => safeCurrentBid == null
           ? l10n.pushAuctionBidPlacedWithoutAmountBody(name)
           : _fitNotificationBody(
               (values) => l10n.pushAuctionBidPlacedBody(
                 values['bidderName']!,
-                currentBid,
+                safeCurrentBid,
               ),
               <String, String>{'bidderName': name},
             ),
@@ -1261,33 +1414,42 @@ class PushNotificationService {
     String? collaboratorName,
   }) {
     final name = _notificationActorName(l10n, collaboratorName);
+    final safeProjectTitle = projectTitle.trim();
     final body = switch (type) {
-      'invited' => _fitNotificationBody(
-          (values) => l10n.pushCollaborationInvitedBody(
-            values['collaboratorName']!,
-            values['projectTitle']!,
-          ),
-          <String, String>{
-            'collaboratorName': name,
-            'projectTitle': projectTitle,
-          },
-        ),
-      'contribution' => _fitNotificationBody(
-          (values) => l10n.pushCollaborationContributionBody(
-            values['collaboratorName']!,
-            values['projectTitle']!,
-          ),
-          <String, String>{
-            'collaboratorName': name,
-            'projectTitle': projectTitle,
-          },
-        ),
-      'completed' => _fitNotificationBody(
-          (values) => l10n.pushCollaborationCompletedBody(
-            values['projectTitle']!,
-          ),
-          <String, String>{'projectTitle': projectTitle},
-        ),
+      'invited' => safeProjectTitle.isEmpty
+          ? l10n.recentActivityCollaborationInvitedWithoutTitleDescription(name)
+          : _fitNotificationBody(
+              (values) => l10n.pushCollaborationInvitedBody(
+                values['collaboratorName']!,
+                values['projectTitle']!,
+              ),
+              <String, String>{
+                'collaboratorName': name,
+                'projectTitle': safeProjectTitle,
+              },
+            ),
+      'contribution' => safeProjectTitle.isEmpty
+          ? l10n.recentActivityCollaborationContributionWithoutTitleDescription(
+              name,
+            )
+          : _fitNotificationBody(
+              (values) => l10n.pushCollaborationContributionBody(
+                values['collaboratorName']!,
+                values['projectTitle']!,
+              ),
+              <String, String>{
+                'collaboratorName': name,
+                'projectTitle': safeProjectTitle,
+              },
+            ),
+      'completed' => safeProjectTitle.isEmpty
+          ? l10n.recentActivityCollaborationCompletedWithoutTitleDescription
+          : _fitNotificationBody(
+              (values) => l10n.pushCollaborationCompletedBody(
+                values['projectTitle']!,
+              ),
+              <String, String>{'projectTitle': safeProjectTitle},
+            ),
       _ => '',
     };
     return (title: l10n.pushCollaborationTitle, body: body);
@@ -1339,27 +1501,30 @@ class PushNotificationService {
     required String type,
     required String eventTitle,
   }) {
-    final body = switch (type) {
-      'starting_soon' => _fitNotificationBody(
-          (values) => l10n.pushArEventStartingSoonBody(
-            values['eventTitle']!,
-          ),
-          <String, String>{'eventTitle': eventTitle},
-        ),
-      'live' => _fitNotificationBody(
-          (values) => l10n.pushArEventLiveBody(values['eventTitle']!),
-          <String, String>{'eventTitle': eventTitle},
-        ),
-      'reminder' => _fitNotificationBody(
-          (values) => l10n.pushArEventReminderBody(values['eventTitle']!),
-          <String, String>{'eventTitle': eventTitle},
-        ),
-      'ended' => _fitNotificationBody(
-          (values) => l10n.pushArEventEndedBody(values['eventTitle']!),
-          <String, String>{'eventTitle': eventTitle},
-        ),
-      _ => '',
-    };
+    final safeTitle = eventTitle.trim();
+    final body = safeTitle.isEmpty
+        ? l10n.recentActivityArFallbackDescription
+        : switch (type) {
+            'starting_soon' => _fitNotificationBody(
+                (values) => l10n.pushArEventStartingSoonBody(
+                  values['eventTitle']!,
+                ),
+                <String, String>{'eventTitle': safeTitle},
+              ),
+            'live' => _fitNotificationBody(
+                (values) => l10n.pushArEventLiveBody(values['eventTitle']!),
+                <String, String>{'eventTitle': safeTitle},
+              ),
+            'reminder' => _fitNotificationBody(
+                (values) => l10n.pushArEventReminderBody(values['eventTitle']!),
+                <String, String>{'eventTitle': safeTitle},
+              ),
+            'ended' => _fitNotificationBody(
+                (values) => l10n.pushArEventEndedBody(values['eventTitle']!),
+                <String, String>{'eventTitle': safeTitle},
+              ),
+            _ => '',
+          };
     return (title: l10n.pushArEventTitle, body: body);
   }
 
@@ -1371,22 +1536,27 @@ class PushNotificationService {
     int? progress,
     int? total,
   }) {
+    final safeTitle = challengeTitle.trim();
     final body = switch (type) {
-      'available' => _fitNotificationBody(
-          (values) => l10n.pushChallengeAvailableBody(
-            values['challengeTitle']!,
-          ),
-          <String, String>{'challengeTitle': challengeTitle},
-        ),
+      'available' => safeTitle.isEmpty
+          ? l10n.recentActivityChallengeAvailableWithoutTitleDescription
+          : _fitNotificationBody(
+              (values) => l10n.pushChallengeAvailableBody(
+                values['challengeTitle']!,
+              ),
+              <String, String>{'challengeTitle': safeTitle},
+            ),
       'progress' => progress == null || total == null
           ? l10n.pushChallengeProgressWithoutCountsBody
           : l10n.pushChallengeProgressBody(progress, total),
-      'completed' => _fitNotificationBody(
-          (values) => l10n.pushChallengeCompletedBody(
-            values['challengeTitle']!,
-          ),
-          <String, String>{'challengeTitle': challengeTitle},
-        ),
+      'completed' => safeTitle.isEmpty
+          ? l10n.recentActivityChallengeCompletedWithoutTitleDescription
+          : _fitNotificationBody(
+              (values) => l10n.pushChallengeCompletedBody(
+                values['challengeTitle']!,
+              ),
+              <String, String>{'challengeTitle': safeTitle},
+            ),
       _ => '',
     };
     return (title: l10n.pushChallengeTitle, body: body);
@@ -1401,8 +1571,12 @@ class PushNotificationService {
   }) {
     final pool = poolName?.trim() ?? '';
     final hasPool = pool.isNotEmpty;
+    final safeRewardAmount =
+        rewardAmount != null && rewardAmount.isFinite && rewardAmount >= 0
+            ? rewardAmount
+            : null;
     final body = switch (type) {
-      'reward' => rewardAmount == null
+      'reward' => safeRewardAmount == null
           ? hasPool
               ? _fitNotificationBody(
                   (values) => l10n.pushStakingRewardWithoutAmountBody(
@@ -1414,12 +1588,12 @@ class PushNotificationService {
           : hasPool
               ? _fitNotificationBody(
                   (values) => l10n.pushStakingRewardBody(
-                    rewardAmount,
+                    safeRewardAmount,
                     values['poolName']!,
                   ),
                   <String, String>{'poolName': pool},
                 )
-              : l10n.pushStakingRewardWithoutPoolBody(rewardAmount),
+              : l10n.pushStakingRewardWithoutPoolBody(safeRewardAmount),
       'unstake_ready' => hasPool
           ? l10n.recentActivityStakingUnstakeReadyDescription(pool)
           : l10n.recentActivityStakingUnstakeReadyWithoutPoolDescription,
@@ -1466,6 +1640,14 @@ class PushNotificationService {
   ) {
     final trimmed = value?.trim() ?? '';
     return trimmed.isEmpty ? l10n.notificationSomeoneFallback : trimmed;
+  }
+
+  static String _notificationArtworkTitle(
+    AppLocalizations l10n,
+    String value,
+  ) {
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? l10n.recentActivityFallbackArtworkTitle : trimmed;
   }
 
   static String _fitNotificationBody(
@@ -1582,21 +1764,25 @@ class PushNotificationService {
     int? collectionCount,
   }) async {
     if (!_permissionGranted) return;
+    final safeTitle = _notificationArtworkTitle(_l10n, artworkTitle);
+    final safeCollectionCount = collectionCount != null && collectionCount >= 0
+        ? collectionCount
+        : null;
     final copy = collectionCopy(
       _l10n,
       type: type,
-      artworkTitle: artworkTitle,
+      artworkTitle: safeTitle,
       collectorName: collectorName ?? '',
-      collectionCount: collectionCount,
+      collectionCount: safeCollectionCount,
     );
     if (kIsWeb) {
       try {
         final mapData = {
           'type': 'collection',
           'collectionType': type,
-          'artworkTitle': artworkTitle,
+          'artworkTitle': safeTitle,
           'collectorName': collectorName,
-          'collectionCount': collectionCount,
+          'collectionCount': safeCollectionCount,
           'actionUrl': 'app://collections',
         };
         await webshow.showNotification(copy.title, copy.body, mapData);
@@ -1716,11 +1902,16 @@ class PushNotificationService {
     final cacheAccount = AccountCacheStore.owner;
     final cacheGeneration = AccountCacheStore.generation;
     if (!_permissionGranted) return;
+    final safeTitle = _notificationArtworkTitle(_l10n, artworkTitle);
+    final safeCurrentBid =
+        currentBid != null && currentBid.isFinite && currentBid >= 0
+            ? currentBid
+            : null;
     final copy = auctionCopy(
       _l10n,
       type: type,
-      artworkTitle: artworkTitle,
-      currentBid: currentBid,
+      artworkTitle: safeTitle,
+      currentBid: safeCurrentBid,
       bidderName: bidderName,
     );
 
@@ -1730,8 +1921,8 @@ class PushNotificationService {
           'type': 'auction',
           'auctionId': auctionId,
           'eventType': type,
-          'artworkTitle': artworkTitle,
-          'currentBid': currentBid,
+          'artworkTitle': safeTitle,
+          if (safeCurrentBid != null) 'currentBid': safeCurrentBid,
           'bidderName': bidderName,
           'actionUrl': 'app://auction/$auctionId',
         };
@@ -1778,8 +1969,8 @@ class PushNotificationService {
       'type': 'auction',
       'auctionId': auctionId,
       'eventType': type,
-      'artworkTitle': artworkTitle,
-      if (currentBid != null) 'currentBid': currentBid,
+      'artworkTitle': safeTitle,
+      if (safeCurrentBid != null) 'currentBid': safeCurrentBid,
       if (bidderName != null) 'bidderName': bidderName,
       'actionUrl': 'app://auction/$auctionId',
     };
@@ -2169,10 +2360,14 @@ class PushNotificationService {
     final cacheAccount = AccountCacheStore.owner;
     final cacheGeneration = AccountCacheStore.generation;
     if (!_permissionGranted) return;
+    final safeRewardAmount =
+        rewardAmount != null && rewardAmount.isFinite && rewardAmount >= 0
+            ? rewardAmount
+            : null;
     final copy = stakingCopy(
       _l10n,
       type: type,
-      rewardAmount: rewardAmount,
+      rewardAmount: safeRewardAmount,
       poolName: poolName,
     );
 
@@ -2181,7 +2376,7 @@ class PushNotificationService {
         final mapData = {
           'type': 'staking',
           'eventType': type,
-          'rewardAmount': rewardAmount,
+          if (safeRewardAmount != null) 'rewardAmount': safeRewardAmount,
           'poolName': poolName,
           'actionUrl': 'app://staking',
         };
@@ -2225,7 +2420,7 @@ class PushNotificationService {
     final payloadData = {
       'type': 'staking',
       'eventType': type,
-      if (rewardAmount != null) 'rewardAmount': rewardAmount,
+      if (safeRewardAmount != null) 'rewardAmount': safeRewardAmount,
       if (poolName != null) 'poolName': poolName,
       'actionUrl': 'app://staking',
     };

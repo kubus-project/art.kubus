@@ -629,9 +629,10 @@ class RecentActivityProvider extends ChangeNotifier {
       case ActivityCategory.ar:
         return l10n.recentActivityArEventTitle;
       case ActivityCategory.save:
-        return l10n.recentActivitySavedTitle(
-          _savedTargetTitle(data).toString(),
-        );
+        final title = _savedTargetTitle(data);
+        return title == null
+            ? l10n.recentActivitySavedWithoutTitleTitle
+            : l10n.recentActivitySavedTitle(title);
       case ActivityCategory.achievement:
         return l10n.recentActivityAchievementUnlockedTitle;
       case ActivityCategory.system:
@@ -655,12 +656,12 @@ class RecentActivityProvider extends ChangeNotifier {
         return _collaborationDescription(data);
       case 'collab_invite':
         final inviter = _payloadActor(data, 'inviterName');
-        final title = _contentText(data['entityTitle']) ??
-            l10n.recentActivityFallbackItemTitle;
-        return l10n.recentActivityCollaborationInviteDescription(
-          inviter,
-          title,
-        );
+        final title = _contentText(data['entityTitle']);
+        return title == null
+            ? l10n.recentActivityCollaborationInvitedWithoutTitleDescription(
+                inviter,
+              )
+            : l10n.recentActivityCollaborationInviteDescription(inviter, title);
       case 'challenge':
         return _challengeDescription(data);
       case 'staking':
@@ -762,12 +763,18 @@ class RecentActivityProvider extends ChangeNotifier {
             ? l10n.recentActivityArFallbackDescription
             : l10n.recentActivityArEventDescription(eventTitle);
       case ActivityCategory.save:
-        return l10n.recentActivitySavedDescription(
-          actorName,
-          _savedTargetTitle(data),
-        );
+        final title = _savedTargetTitle(data);
+        return title == null
+            ? l10n.recentActivitySavedWithoutTitleDescription
+            : l10n.recentActivitySavedDescription(actorName, title);
       case ActivityCategory.achievement:
-        final title = _contentText(data['title']);
+        final achievementCode = _string(data['achievementId']) ??
+            _string(data['achievementCode']) ??
+            _string(data['code']);
+        final title = PushNotificationService.localizedAchievementTitle(
+          l10n,
+          achievementCode,
+        );
         if (title == null || title.isEmpty) {
           return l10n.recentActivityAchievementUnlockedDescription;
         }
@@ -792,11 +799,10 @@ class RecentActivityProvider extends ChangeNotifier {
     }
   }
 
-  String _savedTargetTitle(Map<String, dynamic> data) =>
+  String? _savedTargetTitle(Map<String, dynamic> data) =>
       _contentText(data['targetTitle']) ??
       _genericTargetText(data['title'], data) ??
-      _contentText(data['artworkTitle']) ??
-      _l10n.recentActivityFallbackItemTitle;
+      _contentText(data['artworkTitle']);
 
   static const Set<String> _cachedPushNotificationTypes = <String>{
     'auction',
@@ -831,9 +837,8 @@ class RecentActivityProvider extends ChangeNotifier {
       );
     }
     return (
-      title ?? (rawTitle == null ? '' : l10n.recentActivitySystemTitle),
-      body ??
-          (rawBody == null ? '' : l10n.recentActivitySystemFallbackDescription),
+      title ?? l10n.recentActivitySystemTitle,
+      body ?? l10n.recentActivitySystemFallbackDescription,
     );
   }
 

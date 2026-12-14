@@ -624,7 +624,7 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String recentActivityAuctionBidPlacedWithoutTitleDescription(
       Object name, Object amount) {
-    return '$name: nova ponudba v višini $amount.';
+    return '$name: nova ponudba ($amount).';
   }
 
   @override
@@ -640,7 +640,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get recentActivityAuctionOutbidWithoutTitleDescription =>
-      'Na dražbi je prispela višja ponudba od tvoje.';
+      'Tvoja ponudba ni več najvišja.';
 
   @override
   String get recentActivityAuctionWonWithoutTitleDescription =>
@@ -664,7 +664,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get recentActivityCollaborationCompletedWithoutTitleDescription =>
-      'Tvoj projekt je končan.';
+      'Projekt je končan.';
 
   @override
   String get recentActivityChallengeAvailableWithoutTitleDescription =>
@@ -678,25 +678,25 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get recentActivityChallengeProgressWithoutCountsDescription =>
-      'Oglej si svoj napredek pri izzivu.';
+      'Novost o tvojem napredku pri izzivu.';
 
   @override
   String get recentActivityChallengeCompletedWithoutTitleDescription =>
-      'Izziv je zaključen.';
+      'Izziv je opravljen.';
 
   @override
   String recentActivityStakingRewardWithoutPoolDescription(Object amount) {
-    return 'Nagrada za zastavljanje: $amount.';
+    return 'Tvoja nagrada za zastavljanje znaša $amount.';
   }
 
   @override
   String recentActivityStakingRewardWithoutAmountDescription(Object pool) {
-    return 'Nagrada za zastavljanje v skladu »$pool«.';
+    return 'Imaš nagrado za zastavljanje v skladu »$pool«.';
   }
 
   @override
   String get recentActivityStakingRewardWithoutDetailsDescription =>
-      'Tvoja nagrada za zastavljanje.';
+      'Imaš nagrado za zastavljanje.';
 
   @override
   String get recentActivityStakingUnstakeReadyWithoutPoolDescription =>
@@ -704,7 +704,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get recentActivityStakingPoolUpdateWithoutNameDescription =>
-      'Novosti v skladu za zastavljanje.';
+      'Novost o skladu za zastavljanje.';
 
   @override
   String get notificationSomeoneFallback => 'Nekdo';
@@ -21073,4 +21073,145 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get pushStakingPoolUpdatedWithoutNameBody =>
       'Novosti v skladu za zastavljanje.';
+
+  @override
+  String get pushCommunityNewPostWithoutPreviewBody =>
+      'Na voljo je nova objava.';
+
+  @override
+  String get pushTradeSaleCompletedWithoutAmountBody =>
+      'Prodaja je zaključena.';
+
+  @override
+  String get recentActivitySavedWithoutTitleTitle => 'Shranjen vnos';
+
+  @override
+  String get recentActivitySavedWithoutTitleDescription =>
+      'Nov vnos je shranjen.';
+
+  @override
+  String pushTradeOfferReceivedWithoutAmountBody(Object artworkTitle) {
+    return 'Za »$artworkTitle« je prispela nova ponudba.';
+  }
+
+  @override
+  String pushAchievementUnlockedKnownBody(Object title, Object rewardTokens) {
+    return 'Dosežek: $title (+$rewardTokens KUB8)';
+  }
+
+  @override
+  String pushAchievementUnlockedUnknownBody(Object rewardTokens) {
+    return 'Nov dosežek (+$rewardTokens KUB8)';
+  }
+
+  @override
+  String pushAchievementUnlockedKnownWithoutRewardBody(Object title) {
+    return 'Dosežek: $title';
+  }
+
+  @override
+  String get pushAchievementUnlockedUnknownWithoutRewardBody =>
+      'Odklenjen je nov dosežek.';
+
+  @override
+  String pushRecognitionRewardWithReasonBody(Object amount, Object reason) {
+    return '+$amount KUB8: $reason';
+  }
+
+  @override
+  String pushRecognitionRewardWithoutReasonBody(Object amount) {
+    return '+$amount KUB8';
+  }
+
+  @override
+  String get pushAchievementFirstDiscoveryTitle => 'Prvo odkritje';
+
+  @override
+  String get pushAchievementArtExplorerTitle => 'Raziskovalec umetnosti';
+
+  @override
+  String get pushAchievementArtMasterTitle => 'Mojstrstvo v umetnosti';
+
+  @override
+  String get pushAchievementArtLegendTitle => 'Legenda umetnosti';
+
+  @override
+  String get pushAchievementFirstArViewTitle => 'Prvi ogled AR';
+
+  @override
+  String get pushAchievementArEnthusiastTitle => 'Navdušenje nad AR';
+
+  @override
+  String get pushAchievementArProTitle => 'Poznavalec AR';
+
+  @override
+  String get pushAchievementFirstNftMintTitle => 'Prva digitalna izdaja';
+
+  @override
+  String get pushAchievementNftCollectorTitle => 'Zbiratelj arhiva';
+
+  @override
+  String get pushAchievementNftTraderTitle => 'Podpora arhivu';
+
+  @override
+  String get pushAchievementFirstPostTitle => 'Prva objava';
+
+  @override
+  String get pushAchievementInfluencerTitle => 'Vplivna oseba';
+
+  @override
+  String get pushAchievementCommunityBuilderTitle => 'Graditelj skupnosti';
+
+  @override
+  String get pushAchievementFirstLikeTitle => 'Prvi všeček';
+
+  @override
+  String get pushAchievementPopularCreatorTitle => 'Priljubljen ustvarjalec';
+
+  @override
+  String get pushAchievementFirstCommentTitle => 'Prvi komentar';
+
+  @override
+  String get pushAchievementCommentatorTitle => 'Komentator';
+
+  @override
+  String get pushAchievementFirstTradeTitle => 'Prva menjava digitalne izdaje';
+
+  @override
+  String get pushAchievementSmartTraderTitle => 'Preudaren trgovec';
+
+  @override
+  String get pushAchievementMarketMasterTitle => 'Poznavalec trga';
+
+  @override
+  String get pushAchievementEarlyAdopterTitle => 'Zgodnji uporabnik';
+
+  @override
+  String get pushAchievementBetaTesterTitle => 'Preizkuševalec beta različice';
+
+  @override
+  String get pushAchievementArtSupporterTitle => 'Podpora umetnosti';
+
+  @override
+  String get pushAchievementEventAttendeeTitle => 'Obiskovalec dogodka';
+
+  @override
+  String get pushAchievementGalleryVisitorTitle => 'Obiskovalec galerije';
+
+  @override
+  String get pushAchievementWorkshopParticipantTitle => 'Udeleženec delavnice';
+
+  @override
+  String get pushAchievementStreetArtSpotterTitle =>
+      'Opažanje ulične umetnosti';
+
+  @override
+  String get pushAchievementStreetArtScoutTitle =>
+      'Raziskovalec ulične umetnosti';
+
+  @override
+  String get pushAchievementStreetArtCuratorTitle => 'Kustos ulične umetnosti';
+
+  @override
+  String get pushAchievementStreetArtPatronTitle => 'Podpora ulični umetnosti';
 }

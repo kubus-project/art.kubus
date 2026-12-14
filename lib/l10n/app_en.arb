@@ -366,7 +366,7 @@
   "@recentActivityAuctionBidPlacedWithoutDetailsDescription": {
     "placeholders": { "name": {} }
   },
-  "recentActivityAuctionOutbidWithoutTitleDescription": "You were outbid at auction.",
+  "recentActivityAuctionOutbidWithoutTitleDescription": "You were outbid.",
   "recentActivityAuctionWonWithoutTitleDescription": "You won the auction.",
   "recentActivityAuctionEndedWithoutTitleDescription": "The auction has ended.",
   "recentActivityCollaborationInvitedWithoutTitleDescription": "{name} invited you to collaborate.",
@@ -377,13 +377,13 @@
   "@recentActivityCollaborationContributionWithoutTitleDescription": {
     "placeholders": { "name": {} }
   },
-  "recentActivityCollaborationCompletedWithoutTitleDescription": "Your project is complete.",
+  "recentActivityCollaborationCompletedWithoutTitleDescription": "The project is complete.",
   "recentActivityChallengeAvailableWithoutTitleDescription": "A new challenge is available.",
   "recentActivityChallengeProgressWithoutTitleDescription": "Challenge progress: {progress}/{total}.",
   "@recentActivityChallengeProgressWithoutTitleDescription": {
     "placeholders": { "progress": {}, "total": {} }
   },
-  "recentActivityChallengeProgressWithoutCountsDescription": "See your latest challenge progress.",
+  "recentActivityChallengeProgressWithoutCountsDescription": "There’s an update on your challenge progress.",
   "recentActivityChallengeCompletedWithoutTitleDescription": "Challenge complete.",
   "recentActivityStakingRewardWithoutPoolDescription": "You earned {amount} from staking.",
   "@recentActivityStakingRewardWithoutPoolDescription": {
@@ -394,8 +394,8 @@
     "placeholders": { "pool": {} }
   },
   "recentActivityStakingRewardWithoutDetailsDescription": "You earned a staking reward.",
-  "recentActivityStakingUnstakeReadyWithoutPoolDescription": "Your staked tokens are ready to withdraw.",
-  "recentActivityStakingPoolUpdateWithoutNameDescription": "A staking pool has an update.",
+  "recentActivityStakingUnstakeReadyWithoutPoolDescription": "You can now withdraw your staked tokens.",
+  "recentActivityStakingPoolUpdateWithoutNameDescription": "There’s an update about a staking pool.",
   "notificationSomeoneFallback": "Someone",
   "notificationAchievementFallback": "Achievement",
   "notificationCommunityLikeTitle": "New like",
@@ -9117,5 +9117,64 @@
   "@pushStakingPoolUpdatedBody": {
     "placeholders": { "poolName": {} }
   },
-  "pushStakingPoolUpdatedWithoutNameBody": "A staking pool has an update."
+  "pushStakingPoolUpdatedWithoutNameBody": "A staking pool has an update.",
+  "pushCommunityNewPostWithoutPreviewBody": "A new post is available.",
+  "pushTradeSaleCompletedWithoutAmountBody": "The sale is complete.",
+  "recentActivitySavedWithoutTitleTitle": "Saved item",
+  "recentActivitySavedWithoutTitleDescription": "An item was saved.",
+  "pushTradeOfferReceivedWithoutAmountBody": "A new offer was made for “{artworkTitle}”.",
+  "@pushTradeOfferReceivedWithoutAmountBody": {
+    "placeholders": { "artworkTitle": {} }
+  },
+  "pushAchievementUnlockedKnownBody": "Achievement: {title} (+{rewardTokens} KUB8)",
+  "@pushAchievementUnlockedKnownBody": {
+    "placeholders": { "title": {}, "rewardTokens": {} }
+  },
+  "pushAchievementUnlockedUnknownBody": "New achievement (+{rewardTokens} KUB8)",
+  "@pushAchievementUnlockedUnknownBody": {
+    "placeholders": { "rewardTokens": {} }
+  },
+  "pushAchievementUnlockedKnownWithoutRewardBody": "Achievement: {title}",
+  "@pushAchievementUnlockedKnownWithoutRewardBody": {
+    "placeholders": { "title": {} }
+  },
+  "pushAchievementUnlockedUnknownWithoutRewardBody": "A new achievement was unlocked.",
+  "pushRecognitionRewardWithReasonBody": "+{amount} KUB8: {reason}",
+  "@pushRecognitionRewardWithReasonBody": {
+    "placeholders": { "amount": {}, "reason": {} }
+  },
+  "pushRecognitionRewardWithoutReasonBody": "+{amount} KUB8",
+  "@pushRecognitionRewardWithoutReasonBody": {
+    "placeholders": { "amount": {} }
+  },
+  "pushAchievementFirstDiscoveryTitle": "First discovery",
+  "pushAchievementArtExplorerTitle": "Art explorer",
+  "pushAchievementArtMasterTitle": "Art master",
+  "pushAchievementArtLegendTitle": "Art legend",
+  "pushAchievementFirstArViewTitle": "First AR view",
+  "pushAchievementArEnthusiastTitle": "AR enthusiast",
+  "pushAchievementArProTitle": "AR pro",
+  "pushAchievementFirstNftMintTitle": "First digital edition",
+  "pushAchievementNftCollectorTitle": "Archive collector",
+  "pushAchievementNftTraderTitle": "Archive supporter",
+  "pushAchievementFirstPostTitle": "First post",
+  "pushAchievementInfluencerTitle": "Influencer",
+  "pushAchievementCommunityBuilderTitle": "Community builder",
+  "pushAchievementFirstLikeTitle": "First like",
+  "pushAchievementPopularCreatorTitle": "Popular creator",
+  "pushAchievementFirstCommentTitle": "First comment",
+  "pushAchievementCommentatorTitle": "Commentator",
+  "pushAchievementFirstTradeTitle": "First archive exchange",
+  "pushAchievementSmartTraderTitle": "Smart trader",
+  "pushAchievementMarketMasterTitle": "Market master",
+  "pushAchievementEarlyAdopterTitle": "Early adopter",
+  "pushAchievementBetaTesterTitle": "Beta tester",
+  "pushAchievementArtSupporterTitle": "Art supporter",
+  "pushAchievementEventAttendeeTitle": "Event attendee",
+  "pushAchievementGalleryVisitorTitle": "Gallery visitor",
+  "pushAchievementWorkshopParticipantTitle": "Workshop participant",
+  "pushAchievementStreetArtSpotterTitle": "Street art spotter",
+  "pushAchievementStreetArtScoutTitle": "Street art scout",
+  "pushAchievementStreetArtCuratorTitle": "Street art curator",
+  "pushAchievementStreetArtPatronTitle": "Street art patron"
 }

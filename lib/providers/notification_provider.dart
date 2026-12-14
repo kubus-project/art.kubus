@@ -97,6 +97,35 @@ class NotificationProvider extends ChangeNotifier {
   final Duration _healthySocketCadence = const Duration(minutes: 5);
   final Duration _subscriptionCheckInterval = const Duration(minutes: 3);
 
+  @visibleForTesting
+  static int? parseOptionalNonNegativeInt(Object? value) {
+    if (value is num) {
+      if (!value.isFinite || value < 0 || value != value.truncateToDouble()) {
+        return null;
+      }
+      return value.toInt();
+    }
+    final text = value?.toString().trim() ?? '';
+    final parsedInt = int.tryParse(text);
+    if (parsedInt != null) return parsedInt < 0 ? null : parsedInt;
+    final parsedDouble = double.tryParse(text);
+    if (parsedDouble == null ||
+        !parsedDouble.isFinite ||
+        parsedDouble < 0 ||
+        parsedDouble != parsedDouble.truncateToDouble()) {
+      return null;
+    }
+    return parsedDouble.toInt();
+  }
+
+  @visibleForTesting
+  static double? parseOptionalNonNegativeDouble(Object? value) {
+    final parsed = value is num
+        ? value.toDouble()
+        : double.tryParse(value?.toString().trim() ?? '');
+    return parsed != null && parsed.isFinite && parsed >= 0 ? parsed : null;
+  }
+
   int _debugCadenceTicks = 0;
   int _debugSyncs = 0;
   int _debugSkippedSyncs = 0;
@@ -881,10 +910,9 @@ class NotificationProvider extends ChangeNotifier {
           case 'reward':
             await _pushService.showRewardNotification(
               title: l10n.notificationRecognitionRecordedTitle,
-              amount: payload['amount'] is num
-                  ? (payload['amount'] as num).toInt()
-                  : int.tryParse(payload['amount']?.toString() ?? '') ?? 0,
-              reason: payload['reason']?.toString() ?? '',
+              amount: parseOptionalNonNegativeInt(payload['amount']),
+              reasonCode:
+                  (payload['reasonCode'] ?? payload['reason'])?.toString(),
               currency: (payload['currency'] ?? payload['rewardCurrency'])
                   ?.toString(),
             );
@@ -907,21 +935,18 @@ class NotificationProvider extends ChangeNotifier {
           case 'trading':
             await _pushService.showTradingNotification(
               tradeId: payload['tradeId']?.toString() ?? '',
-              type: payload['tradeType'] ?? 'sale',
-              artworkTitle: payload['artworkTitle'] ?? '',
-              amount: (payload['amount'] is num)
-                  ? (payload['amount'] as num).toDouble()
-                  : 0.0,
-              buyerName: payload['buyerName'],
-              sellerName: payload['sellerName'],
+              type: payload['tradeType']?.toString() ?? 'sale',
+              artworkTitle: payload['artworkTitle']?.toString() ?? '',
+              amount: parseOptionalNonNegativeDouble(payload['amount']),
+              buyerName: payload['buyerName']?.toString(),
+              sellerName: payload['sellerName']?.toString(),
             );
             break;
           case 'achievement':
             await _pushService.showAchievementNotification(
               achievementId: payload['achievementId']?.toString() ?? '',
-              title: payload['title'] ?? l10n.notificationAchievementFallback,
-              description: payload['description'] ?? '',
-              rewardTokens: payload['rewardTokens'] ?? 0,
+              rewardTokens:
+                  parseOptionalNonNegativeInt(payload['rewardTokens']),
             );
             break;
           default:

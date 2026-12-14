@@ -1069,7 +1069,7 @@ abstract class AppLocalizations {
   /// No description provided for @recentActivityAuctionOutbidWithoutTitleDescription.
   ///
   /// In en, this message translates to:
-  /// **'You were outbid at auction.'**
+  /// **'You were outbid.'**
   String get recentActivityAuctionOutbidWithoutTitleDescription;
 
   /// No description provided for @recentActivityAuctionWonWithoutTitleDescription.
@@ -1100,7 +1100,7 @@ abstract class AppLocalizations {
   /// No description provided for @recentActivityCollaborationCompletedWithoutTitleDescription.
   ///
   /// In en, this message translates to:
-  /// **'Your project is complete.'**
+  /// **'The project is complete.'**
   String get recentActivityCollaborationCompletedWithoutTitleDescription;
 
   /// No description provided for @recentActivityChallengeAvailableWithoutTitleDescription.
@@ -1119,7 +1119,7 @@ abstract class AppLocalizations {
   /// No description provided for @recentActivityChallengeProgressWithoutCountsDescription.
   ///
   /// In en, this message translates to:
-  /// **'See your latest challenge progress.'**
+  /// **'There’s an update on your challenge progress.'**
   String get recentActivityChallengeProgressWithoutCountsDescription;
 
   /// No description provided for @recentActivityChallengeCompletedWithoutTitleDescription.
@@ -1149,13 +1149,13 @@ abstract class AppLocalizations {
   /// No description provided for @recentActivityStakingUnstakeReadyWithoutPoolDescription.
   ///
   /// In en, this message translates to:
-  /// **'Your staked tokens are ready to withdraw.'**
+  /// **'You can now withdraw your staked tokens.'**
   String get recentActivityStakingUnstakeReadyWithoutPoolDescription;
 
   /// No description provided for @recentActivityStakingPoolUpdateWithoutNameDescription.
   ///
   /// In en, this message translates to:
-  /// **'A staking pool has an update.'**
+  /// **'There’s an update about a staking pool.'**
   String get recentActivityStakingPoolUpdateWithoutNameDescription;
 
   /// No description provided for @notificationSomeoneFallback.
@@ -35870,6 +35870,252 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A staking pool has an update.'**
   String get pushStakingPoolUpdatedWithoutNameBody;
+
+  /// No description provided for @pushCommunityNewPostWithoutPreviewBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A new post is available.'**
+  String get pushCommunityNewPostWithoutPreviewBody;
+
+  /// No description provided for @pushTradeSaleCompletedWithoutAmountBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The sale is complete.'**
+  String get pushTradeSaleCompletedWithoutAmountBody;
+
+  /// No description provided for @recentActivitySavedWithoutTitleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved item'**
+  String get recentActivitySavedWithoutTitleTitle;
+
+  /// No description provided for @recentActivitySavedWithoutTitleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'An item was saved.'**
+  String get recentActivitySavedWithoutTitleDescription;
+
+  /// No description provided for @pushTradeOfferReceivedWithoutAmountBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A new offer was made for “{artworkTitle}”.'**
+  String pushTradeOfferReceivedWithoutAmountBody(Object artworkTitle);
+
+  /// No description provided for @pushAchievementUnlockedKnownBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievement: {title} (+{rewardTokens} KUB8)'**
+  String pushAchievementUnlockedKnownBody(Object title, Object rewardTokens);
+
+  /// No description provided for @pushAchievementUnlockedUnknownBody.
+  ///
+  /// In en, this message translates to:
+  /// **'New achievement (+{rewardTokens} KUB8)'**
+  String pushAchievementUnlockedUnknownBody(Object rewardTokens);
+
+  /// No description provided for @pushAchievementUnlockedKnownWithoutRewardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievement: {title}'**
+  String pushAchievementUnlockedKnownWithoutRewardBody(Object title);
+
+  /// No description provided for @pushAchievementUnlockedUnknownWithoutRewardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A new achievement was unlocked.'**
+  String get pushAchievementUnlockedUnknownWithoutRewardBody;
+
+  /// No description provided for @pushRecognitionRewardWithReasonBody.
+  ///
+  /// In en, this message translates to:
+  /// **'+{amount} KUB8: {reason}'**
+  String pushRecognitionRewardWithReasonBody(Object amount, Object reason);
+
+  /// No description provided for @pushRecognitionRewardWithoutReasonBody.
+  ///
+  /// In en, this message translates to:
+  /// **'+{amount} KUB8'**
+  String pushRecognitionRewardWithoutReasonBody(Object amount);
+
+  /// No description provided for @pushAchievementFirstDiscoveryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'First discovery'**
+  String get pushAchievementFirstDiscoveryTitle;
+
+  /// No description provided for @pushAchievementArtExplorerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Art explorer'**
+  String get pushAchievementArtExplorerTitle;
+
+  /// No description provided for @pushAchievementArtMasterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Art master'**
+  String get pushAchievementArtMasterTitle;
+
+  /// No description provided for @pushAchievementArtLegendTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Art legend'**
+  String get pushAchievementArtLegendTitle;
+
+  /// No description provided for @pushAchievementFirstArViewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'First AR view'**
+  String get pushAchievementFirstArViewTitle;
+
+  /// No description provided for @pushAchievementArEnthusiastTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AR enthusiast'**
+  String get pushAchievementArEnthusiastTitle;
+
+  /// No description provided for @pushAchievementArProTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AR pro'**
+  String get pushAchievementArProTitle;
+
+  /// No description provided for @pushAchievementFirstNftMintTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'First digital edition'**
+  String get pushAchievementFirstNftMintTitle;
+
+  /// No description provided for @pushAchievementNftCollectorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive collector'**
+  String get pushAchievementNftCollectorTitle;
+
+  /// No description provided for @pushAchievementNftTraderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive supporter'**
+  String get pushAchievementNftTraderTitle;
+
+  /// No description provided for @pushAchievementFirstPostTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'First post'**
+  String get pushAchievementFirstPostTitle;
+
+  /// No description provided for @pushAchievementInfluencerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Influencer'**
+  String get pushAchievementInfluencerTitle;
+
+  /// No description provided for @pushAchievementCommunityBuilderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Community builder'**
+  String get pushAchievementCommunityBuilderTitle;
+
+  /// No description provided for @pushAchievementFirstLikeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'First like'**
+  String get pushAchievementFirstLikeTitle;
+
+  /// No description provided for @pushAchievementPopularCreatorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Popular creator'**
+  String get pushAchievementPopularCreatorTitle;
+
+  /// No description provided for @pushAchievementFirstCommentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'First comment'**
+  String get pushAchievementFirstCommentTitle;
+
+  /// No description provided for @pushAchievementCommentatorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Commentator'**
+  String get pushAchievementCommentatorTitle;
+
+  /// No description provided for @pushAchievementFirstTradeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'First archive exchange'**
+  String get pushAchievementFirstTradeTitle;
+
+  /// No description provided for @pushAchievementSmartTraderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart trader'**
+  String get pushAchievementSmartTraderTitle;
+
+  /// No description provided for @pushAchievementMarketMasterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Market master'**
+  String get pushAchievementMarketMasterTitle;
+
+  /// No description provided for @pushAchievementEarlyAdopterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Early adopter'**
+  String get pushAchievementEarlyAdopterTitle;
+
+  /// No description provided for @pushAchievementBetaTesterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Beta tester'**
+  String get pushAchievementBetaTesterTitle;
+
+  /// No description provided for @pushAchievementArtSupporterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Art supporter'**
+  String get pushAchievementArtSupporterTitle;
+
+  /// No description provided for @pushAchievementEventAttendeeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Event attendee'**
+  String get pushAchievementEventAttendeeTitle;
+
+  /// No description provided for @pushAchievementGalleryVisitorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Gallery visitor'**
+  String get pushAchievementGalleryVisitorTitle;
+
+  /// No description provided for @pushAchievementWorkshopParticipantTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Workshop participant'**
+  String get pushAchievementWorkshopParticipantTitle;
+
+  /// No description provided for @pushAchievementStreetArtSpotterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Street art spotter'**
+  String get pushAchievementStreetArtSpotterTitle;
+
+  /// No description provided for @pushAchievementStreetArtScoutTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Street art scout'**
+  String get pushAchievementStreetArtScoutTitle;
+
+  /// No description provided for @pushAchievementStreetArtCuratorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Street art curator'**
+  String get pushAchievementStreetArtCuratorTitle;
+
+  /// No description provided for @pushAchievementStreetArtPatronTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Street art patron'**
+  String get pushAchievementStreetArtPatronTitle;
 }
 
 class _AppLocalizationsDelegate
