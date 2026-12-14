@@ -12,8 +12,10 @@ const _approvedStructuralLayoutConstants = <String>{
   '_homeHeaderCompactIdentityWidth',
   '_homeHeaderSeparateIdentityWidth',
   '_homeTitleColumnSpan',
-  'homeNoSpacing',
 };
+
+// homeNoSpacing is an explicit zero used where a composed block meets its neighbor.
+const _approvedZeroSpacingConstants = <String>{'homeNoSpacing'};
 
 // Badge placement is geometric, not a spacing step; it is valid only on a
 // Positioned edge and its declaration must explain the alignment.
@@ -128,6 +130,74 @@ SizedBox(height: KubusSpace.s8 + 8);
         report, contains('off-scale spacing constant localBadgeOffset = 17'));
   });
 
+  test('spacing guard rejects arithmetic spacing constants at their use sites',
+      () {
+    const source = '''
+const double baseGap = 8;
+const double panelGap = KubusSpace.s8 * 2;
+Column(spacing: panelGap);
+const double computedGap = baseGap * 2;
+Row(gap: computedGap);
+final trailingInset = index == items.length - 1 ? 0.0 : cardSpacing;
+EdgeInsets.only(right: trailingInset);
+''';
+    final violations = <String>[];
+    _inspectFile('fixture.dart', _maskDartNonCode(source), violations);
+
+    expect(violations, hasLength(2));
+    expect(violations.join('\n'), contains('arithmetic constant panelGap'));
+    expect(violations.join('\n'), contains('arithmetic constant computedGap'));
+  });
+
+  test('spacing guard inspects alternate Positioned and grid gap spellings',
+      () {
+    const source = '''
+PositionedDirectional(start: 17, bottom: 8);
+Positioned.directional(
+  textDirection: TextDirection.ltr,
+  end: 4,
+  top: KubusSpace.s8,
+);
+Positioned.fromRect(rect: Rect.fromLTWH(0, 4, 20, 20));
+GridView(
+  mainAxisSpacing: 4,
+  crossAxisSpacing: 13,
+);
+''';
+    final violations = <String>[];
+    _inspectFile('fixture.dart', _maskDartNonCode(source), violations);
+    final report = violations.join('\n');
+
+    expect(report, contains('PositionedDirectional.start contains 17'));
+    expect(report, contains('Positioned.directional.end contains 4'));
+    expect(report, contains('Positioned.fromRect.rect contains 4'));
+    expect(report, contains('mainAxisSpacing contains 4'));
+    expect(report, contains('crossAxisSpacing contains 13'));
+  });
+
+  test('spacing guard checks square boxes used as spacers', () {
+    const source = '''
+Row(children: [first, SizedBox.square(dimension: 17), last]);
+Row(children: [first, SizedBox.square(dimension: KubusSpace.s8), last]);
+Row(children: [first, SizedBox.square(dimension: 17, child: SizedBox.shrink()), last]);
+Row(children: [first, SizedBox.square(dimension: 48, child: icon), last]);
+ColoredBox(color: color, child: SizedBox.square(dimension: 13));
+Positioned(child: SizedBox.square(dimension: 9));
+SizedBox(height: 17, child: icon);
+''';
+    final violations = <String>[];
+    _inspectFile('fixture.dart', _maskDartNonCode(source), violations);
+
+    expect(violations, hasLength(2));
+    expect(
+      violations.every(
+        (violation) =>
+            violation.contains('SizedBox.square.dimension contains 17'),
+      ),
+      isTrue,
+    );
+  });
+
   test('the unread badge geometry is allowed only as a Positioned offset', () {
     const source = '''
 Positioned(top: _homeUnreadDotOffset);
@@ -168,7 +238,14 @@ void _inspectCalls(
     final close = _matchingClose(source, open);
     if (close == null) continue;
 
-    for (final (start, end) in _topLevelArguments(source, open + 1, close)) {
+    final arguments = _topLevelArguments(source, open + 1, close);
+    final hasChild = !inspectAllArguments &&
+        arguments.any((argument) {
+          final colon = _topLevelColon(source, argument.$1, argument.$2);
+          return colon != null &&
+              source.substring(argument.$1, colon).trim() == 'child';
+        });
+    for (final (start, end) in arguments) {
       if (inspectAllArguments) {
         _inspectExpression(
           path,
@@ -180,6 +257,7 @@ void _inspectCalls(
         );
         continue;
       }
+      if (hasChild) continue;
 
       final colon = _topLevelColon(source, start, end);
       if (colon == null) continue;
@@ -213,6 +291,7 @@ void _inspectFile(String path, String source, List<String> violations) {
     inspectAllArguments: false,
     violations: violations,
   );
+  _inspectSquareSpacers(path, source, violations);
   _inspectPositionedOffsets(path, source, violations);
   _inspectGapArguments(path, source, violations);
   _inspectLocalSpacingConstants(path, source, violations);
@@ -223,27 +302,103 @@ void _inspectPositionedOffsets(
   String source,
   List<String> violations,
 ) {
-  final pattern = RegExp(r'\bPositioned\s*\(');
-  const offsets = <String>{'top', 'left', 'right', 'bottom'};
+  final pattern = RegExp(
+    r'\b(PositionedDirectional|Positioned)\s*'
+    r'(?:\.\s*(directional|fromRect))?\s*\(',
+  );
   for (final call in pattern.allMatches(source)) {
     final open = source.indexOf('(', call.start);
     final close = _matchingClose(source, open);
     if (close == null) continue;
+    final className = call[1]!;
+    final constructor = call[2];
+    final offsets =
+        className == 'PositionedDirectional' || constructor == 'directional'
+            ? const <String>{'top', 'start', 'end', 'bottom'}
+            : const <String>{'top', 'left', 'right', 'bottom'};
     for (final (start, end) in _topLevelArguments(source, open + 1, close)) {
       final colon = _topLevelColon(source, start, end);
       if (colon == null) continue;
       final name = source.substring(start, colon).trim();
+      if (constructor == 'fromRect' && name == 'rect') {
+        _inspectExpression(
+          path,
+          source,
+          colon + 1,
+          end,
+          'Positioned.fromRect.rect',
+          violations,
+        );
+        continue;
+      }
       if (!offsets.contains(name)) continue;
       _inspectExpression(
         path,
         source,
         colon + 1,
         end,
-        'Positioned.$name',
+        '$className${constructor == null ? '' : '.$constructor'}.$name',
         violations,
       );
     }
   }
+}
+
+void _inspectSquareSpacers(
+  String path,
+  String source,
+  List<String> violations,
+) {
+  final pattern = RegExp(r'\bSizedBox\s*\.\s*square\s*\(');
+  for (final call in pattern.allMatches(source)) {
+    if (_insideNonSpacingGeometry(source, call.start)) continue;
+    final open = source.indexOf('(', call.start);
+    final close = _matchingClose(source, open);
+    if (close == null) continue;
+    final arguments = _topLevelArguments(source, open + 1, close);
+    final childArguments = arguments.where((argument) {
+      final colon = _topLevelColon(source, argument.$1, argument.$2);
+      return colon != null &&
+          source.substring(argument.$1, colon).trim() == 'child';
+    }).toList();
+    final childArgument = childArguments.isEmpty ? null : childArguments.first;
+    final childColon = childArgument == null
+        ? null
+        : _topLevelColon(source, childArgument.$1, childArgument.$2);
+    final childIsSpacer = childArgument == null ||
+        RegExp(r'^(?:const\s+)?SizedBox\s*\.\s*shrink\s*\(\s*\)$').hasMatch(
+            source.substring(childColon! + 1, childArgument.$2).trim());
+    if (!childIsSpacer) continue;
+    for (final (start, end) in arguments) {
+      final colon = _topLevelColon(source, start, end);
+      if (colon == null ||
+          source.substring(start, colon).trim() != 'dimension') {
+        continue;
+      }
+      _inspectExpression(
+        path,
+        source,
+        colon + 1,
+        end,
+        'SizedBox.square.dimension',
+        violations,
+      );
+    }
+  }
+}
+
+bool _insideNonSpacingGeometry(String source, int offset) {
+  final pattern = RegExp(
+    r'\b(PositionedDirectional|Positioned|ColoredBox)\s*'
+    r'(?:\.\s*(?:directional|fromRect))?\s*\(',
+  );
+  for (final call in pattern.allMatches(source)) {
+    if (call.start >= offset) break;
+    final open = source.indexOf('(', call.start);
+    final close = _matchingClose(source, open);
+    if (close != null && offset < close) return true;
+  }
+  return false;
 }
 
 void _inspectGapArguments(
@@ -252,7 +407,8 @@ void _inspectGapArguments(
   List<String> violations,
 ) {
   final pattern = RegExp(
-    r'(?<![\w.])\b(gap|gutter|[A-Za-z_]\w*(?:Gap|Inset)|(?:run)?[Ss]pacing)\s*:',
+    r'(?<![\w.])\b(gap|gutter|mainAxisSpacing|crossAxisSpacing|'
+    r'[A-Za-z_]\w*(?:Gap|Inset)|(?:run)?[Ss]pacing)\s*:',
   );
   for (final match in pattern.allMatches(source)) {
     final end = _topLevelArgumentEnd(source, match.end);
@@ -276,6 +432,21 @@ void _inspectExpression(
   List<String> violations,
 ) {
   final expression = source.substring(start, end);
+  for (final declaration in _constantInitializers(source)) {
+    final name = declaration.$1;
+    final initializer = declaration.$2;
+    final approvedPositionedGeometry =
+        _approvedPositionedGeometryConstants.contains(name) &&
+            kind.startsWith('Positioned.');
+    if (!_hasArithmeticInitializer(initializer) ||
+        approvedPositionedGeometry ||
+        !RegExp(r'\b' + RegExp.escape(name) + r'\b').hasMatch(expression)) {
+      continue;
+    }
+    violations.add(
+      '${_location(path, source, start)}: $kind uses arithmetic constant $name',
+    );
+  }
   for (final name in _approvedPositionedGeometryConstants) {
     if (RegExp(r'\b' + RegExp.escape(name) + r'\b').hasMatch(expression) &&
         !kind.startsWith('Positioned.')) {
@@ -311,7 +482,8 @@ void _inspectExpression(
       continue;
     }
     if (_approvedStructuralLayoutConstants.contains(name) ||
-        _approvedStairGeometryConstants.contains(name)) {
+        _approvedStairGeometryConstants.contains(name) ||
+        _approvedZeroSpacingConstants.contains(name)) {
       continue;
     }
     violations.add(
@@ -343,13 +515,33 @@ void _inspectLocalSpacingConstants(
 
 List<(String, num, int)> _numericConstantDeclarations(String source) =>
     <(String, num, int)>[
+      for (final declaration in _constantInitializers(source))
+        if (num.tryParse(declaration.$2) case final num value)
+          (declaration.$1, value, declaration.$3),
+    ];
+
+List<(String, String, int)> _constantInitializers(String source) =>
+    <(String, String, int)>[
       for (final declaration in RegExp(
         r'\b(?:const|final)\s+(?:(?:double|int|num)\s+)?'
-        r'([A-Za-z_]\w*)\s*=\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s*;',
+        r'([A-Za-z_]\w*)\s*=\s*([^;]+);',
       ).allMatches(source))
-        if (num.tryParse(declaration[2]!) case final num value)
-          (declaration[1]!, value, declaration.start),
+        (declaration[1]!, declaration[2]!.trim(), declaration.start),
     ];
+
+bool _hasArithmeticInitializer(String initializer) {
+  if (RegExp(r'[?:=!<>]').hasMatch(initializer) ||
+      !RegExp(r'^[A-Za-z0-9_$.()+\-*/%~\s]+$').hasMatch(initializer)) {
+    return false;
+  }
+  return RegExp(
+    r'(?:[A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*|'
+    r'(?:\d+(?:\.\d*)?|\.\d+))\s*'
+    r'(?:\+|-|\*|/|%|~/)\s*'
+    r'(?:[A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*|'
+    r'(?:\d+(?:\.\d*)?|\.\d+))',
+  ).hasMatch(initializer);
+}
 
 bool _looksLikeSpacingName(String name) => RegExp(
       r'(?:space|spacing|gap|padding|inset|stagger|step|offset)',

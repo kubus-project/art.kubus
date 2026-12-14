@@ -33,6 +33,15 @@ UserProfile _profile() => UserProfile(
       updatedAt: DateTime.utc(2026),
     );
 
+class _CountingRecentActivityProvider extends RecentActivityProvider {
+  int forcedRefreshes = 0;
+
+  @override
+  Future<void> refresh({bool force = false}) async {
+    if (force) forcedRefreshes++;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late BackendApiService api;
@@ -85,10 +94,10 @@ void main() {
           create: (_) => CollabProvider(),
         ),
       ],
-      child: const MaterialApp(
+      child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: ActivityScreen(),
+        home: const ActivityScreen(),
       ),
     ));
     await tester.pump();
@@ -97,6 +106,26 @@ void main() {
     await tester.pump();
 
     expect(notificationReads, 1);
+  });
+
+  testWidgets('opening embedded desktop Lately forces a refresh',
+      (tester) async {
+    final activity = _CountingRecentActivityProvider();
+    addTearDown(activity.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<RecentActivityProvider>.value(
+        value: activity,
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ActivityScreen(embedded: true),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(activity.forcedRefreshes, 1);
   });
 
   test('activity date text changes from same-day to yesterday across midnight',

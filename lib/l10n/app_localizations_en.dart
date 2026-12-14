@@ -433,6 +433,63 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recentActivityFallbackArtworkTitle => 'an artwork';
 
   @override
+  String get recentActivityArEventTitle => 'In AR';
+
+  @override
+  String recentActivitySavedTitle(Object title) {
+    return 'Saved $title';
+  }
+
+  @override
+  String get recentActivityFallbackItemTitle => 'something';
+
+  @override
+  String get recentActivityAchievementUnlockedTitle => 'Achievement unlocked';
+
+  @override
+  String get recentActivitySystemTitle => 'Notice';
+
+  @override
+  String recentActivityLikeCommentDescription(Object name) {
+    return '$name liked your comment';
+  }
+
+  @override
+  String recentActivityLikeArtworkDescription(Object name) {
+    return '$name liked your artwork';
+  }
+
+  @override
+  String recentActivityLikeOtherDescription(Object name) {
+    return '$name liked something of yours';
+  }
+
+  @override
+  String get recentActivityArtworkDiscoveredFallbackDescription =>
+      'A new artwork was discovered';
+
+  @override
+  String recentActivityArchiveObjectFallbackDescription(Object title) {
+    return 'Digital edition update for $title';
+  }
+
+  @override
+  String get recentActivityArFallbackDescription =>
+      'News about an AR experience';
+
+  @override
+  String recentActivitySavedDescription(Object name, Object title) {
+    return '$name saved $title';
+  }
+
+  @override
+  String get recentActivityAchievementUnlockedDescription =>
+      'You unlocked a new achievement';
+
+  @override
+  String get recentActivitySystemFallbackDescription => 'No details here';
+
+  @override
   String get notificationSomeoneFallback => 'Someone';
 
   @override

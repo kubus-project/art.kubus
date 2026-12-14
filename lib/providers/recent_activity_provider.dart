@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
@@ -43,6 +42,8 @@ class RecentActivityProvider extends ChangeNotifier {
   final int _maxItems = 60;
   static const Duration _minRefreshInterval = Duration(seconds: 25);
   List<RecentActivity> _activities = const [];
+  List<dynamic>? _rawActivityRows;
+  String _languageCode = 'en';
   bool _isLoading = false;
   bool _initialized = false;
   String? _error;
@@ -61,10 +62,21 @@ class RecentActivityProvider extends ChangeNotifier {
   int _debugRefreshCount = 0;
   int _debugRefreshSkipped = 0;
 
-  AppLocalizations get _l10n {
-    final languageCode =
-        ui.PlatformDispatcher.instance.locale.languageCode.toLowerCase();
-    return languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
+  AppLocalizations get _l10n =>
+      _languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
+
+  void setLanguageCode(String languageCode) {
+    final normalized = languageCode.toLowerCase().split('-').first;
+    final nextLanguageCode = normalized == 'sl' ? 'sl' : 'en';
+    if (_languageCode == nextLanguageCode) return;
+
+    _languageCode = nextLanguageCode;
+    final rawRows = _rawActivityRows;
+    if (rawRows == null) return;
+
+    final localized = _preserveLocalReadState(_mapActivities(rawRows));
+    _activities = localized.where(isActivityAvailable).take(_maxItems).toList();
+    notifyListeners();
   }
 
   String? _profileAccountId() {
@@ -110,6 +122,7 @@ class RecentActivityProvider extends ChangeNotifier {
     _ownerEpoch++;
     _refreshRequestVersion++;
     _activities = const <RecentActivity>[];
+    _rawActivityRows = null;
     _isLoading = false;
     _initialized = nextAccountId == null;
     _error = null;
@@ -239,10 +252,12 @@ class RecentActivityProvider extends ChangeNotifier {
         for (final item in local)
           <String, dynamic>{...item, 'source': _localNotificationSource},
       ];
-      final mapped = _mapActivities([...remote, ...localRows, ...actions]);
+      final rawRows = <dynamic>[...remote, ...localRows, ...actions];
+      final mapped = _mapActivities(rawRows);
       final persisted = _applyLocalReadState(mapped, localReadIds);
       final merged = _preserveLocalReadState(persisted);
       _activities = merged.where(isActivityAvailable).take(_maxItems).toList();
+      _rawActivityRows = rawRows;
       if (notificationReadFailed) {
         _error = 'Unable to load your recent activity';
       } else {
@@ -563,34 +578,31 @@ class RecentActivityProvider extends ChangeNotifier {
     final l10n = _l10n;
     switch (category) {
       case ActivityCategory.like:
-        return 'New Like';
+        return l10n.notificationCommunityLikeTitle;
       case ActivityCategory.comment:
-        return 'New Comment';
+        return l10n.notificationCommunityCommentTitle;
       case ActivityCategory.discovery:
-        return 'Artwork Discovered';
+        return l10n.notificationArtworkDiscoveredTitle;
       case ActivityCategory.reward:
         return l10n.recentActivityRecognitionRecordedTitle;
       case ActivityCategory.follow:
-        return 'New Follower';
+        return l10n.notificationFollowerTitle;
       case ActivityCategory.share:
-        return 'Post Shared';
+        return l10n.notificationCommunityShareTitle;
       case ActivityCategory.mention:
-        return 'You were mentioned';
+        return l10n.notificationCommunityMentionTitle;
       case ActivityCategory.nft:
         return l10n.recentActivityArchiveObjectUpdateTitle;
       case ActivityCategory.ar:
-        return 'AR Event';
+        return l10n.recentActivityArEventTitle;
       case ActivityCategory.save:
-        final targetTitle = data['targetTitle'] ??
-            data['title'] ??
-            data['artworkTitle'] ??
-            data['targetType'] ??
-            'item';
-        return 'Saved ${targetTitle.toString()}';
+        return l10n.recentActivitySavedTitle(
+          _savedTargetTitle(data).toString(),
+        );
       case ActivityCategory.achievement:
-        return 'Achievement Unlocked';
+        return l10n.recentActivityAchievementUnlockedTitle;
       case ActivityCategory.system:
-        return data['title']?.toString() ?? 'Activity';
+        return data['title']?.toString() ?? l10n.recentActivitySystemTitle;
     }
   }
 
@@ -604,15 +616,29 @@ class RecentActivityProvider extends ChangeNotifier {
     final actorName = actor ?? l10n.notificationSomeoneFallback;
     switch (category) {
       case ActivityCategory.like:
-        return '$actorName liked your ${data['targetType'] ?? 'post'}';
+        final targetType = _string(data['targetType'])?.trim().toLowerCase();
+        if (targetType == null || targetType == 'post') {
+          return l10n.notificationCommunityLikeBody(actorName);
+        }
+        return switch (targetType) {
+          'comment' => l10n.recentActivityLikeCommentDescription(actorName),
+          'artwork' => l10n.recentActivityLikeArtworkDescription(actorName),
+          _ => l10n.recentActivityLikeOtherDescription(actorName),
+        };
       case ActivityCategory.comment:
         final comment = data['commentPreview'] ?? data['comment'];
-        final snippet = comment?.toString() ?? 'commented on your post';
-        return '$actorName: $snippet';
+        return comment == null
+            ? l10n.notificationCommunityCommentBody(actorName)
+            : l10n.notificationCommunityCommentWithTextBody(
+                actorName,
+                comment.toString(),
+              );
       case ActivityCategory.discovery:
         return data['artworkTitle'] != null
-            ? 'Discovered ${data['artworkTitle']}'
-            : 'A new artwork was discovered';
+            ? l10n.notificationArtworkDiscoveredTitleOnlyBody(
+                data['artworkTitle'],
+              )
+            : l10n.recentActivityArtworkDiscoveredFallbackDescription;
       case ActivityCategory.reward:
         final amount =
             data['amount'] ?? data['rewards'] ?? data['rewardTokens'];
@@ -626,30 +652,30 @@ class RecentActivityProvider extends ChangeNotifier {
             ? l10n.recentActivityKub8AmountDescription(amount)
             : l10n.recentActivityNewRecognitionDescription;
       case ActivityCategory.follow:
-        return '$actorName started following you';
+        return l10n.notificationFollowerBody(actorName);
       case ActivityCategory.share:
-        return '$actorName shared your post';
+        return l10n.notificationCommunityShareBody(actorName);
       case ActivityCategory.mention:
-        return '$actorName mentioned you';
+        return l10n.notificationCommunityMentionBody(actorName);
       case ActivityCategory.nft:
-        final status = data['status'] ?? 'update';
-        return l10n.recentActivityArchiveObjectStatusDescription(
-          status,
-          data['artworkTitle'] ?? l10n.recentActivityFallbackArtworkTitle,
-        );
+        final title =
+            data['artworkTitle'] ?? l10n.recentActivityFallbackArtworkTitle;
+        final status = _string(data['status']);
+        return status == null
+            ? l10n.recentActivityArchiveObjectFallbackDescription(title)
+            : l10n.recentActivityArchiveObjectStatusDescription(status, title);
       case ActivityCategory.ar:
-        return data['eventTitle']?.toString() ?? 'New AR activity nearby';
+        return data['eventTitle']?.toString() ??
+            l10n.recentActivityArFallbackDescription;
       case ActivityCategory.save:
-        final targetTitle = data['targetTitle'] ??
-            data['title'] ??
-            data['artworkTitle'] ??
-            data['targetType'] ??
-            'item';
-        return '$actorName saved ${targetTitle.toString()}';
+        return l10n.recentActivitySavedDescription(
+          actorName,
+          _savedTargetTitle(data).toString(),
+        );
       case ActivityCategory.achievement:
         final title = data['title']?.toString();
         if (title == null || title.isEmpty) {
-          return 'You unlocked a new achievement';
+          return l10n.recentActivityAchievementUnlockedDescription;
         }
         if (!AppConfig.allowsDestination(AppDestination.wallet) ||
             !hasExplicitKub8ActivityAmount(
@@ -664,9 +690,17 @@ class RecentActivityProvider extends ChangeNotifier {
             ? title
             : l10n.recentActivityAchievementKub8Description(title, amount);
       case ActivityCategory.system:
-        return data['message']?.toString() ?? 'Stay tuned for more updates';
+        return data['message']?.toString() ??
+            l10n.recentActivitySystemFallbackDescription;
     }
   }
+
+  Object _savedTargetTitle(Map<String, dynamic> data) =>
+      data['targetTitle'] ??
+      data['title'] ??
+      data['artworkTitle'] ??
+      data['targetType'] ??
+      _l10n.recentActivityFallbackItemTitle;
 
   @override
   void dispose() {

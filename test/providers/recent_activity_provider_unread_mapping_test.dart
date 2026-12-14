@@ -1,5 +1,11 @@
+import 'dart:ui' as ui;
+
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
@@ -36,6 +42,38 @@ RecentActivityProvider signedInActivityProvider({
     profile.dispose();
   });
   return provider;
+}
+
+Future<String> _likeDescriptionFor({
+  required String selectedLanguageCode,
+  required String notificationId,
+  String? targetType,
+}) async {
+  final platformLanguageCode = selectedLanguageCode == 'en' ? 'sl' : 'en';
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  binding.platformDispatcher.localeTestValue = ui.Locale(platformLanguageCode);
+  addTearDown(binding.platformDispatcher.clearLocaleTestValue);
+
+  await storeInAppNotifications([
+    <String, dynamic>{
+      'id': notificationId,
+      'type': 'like',
+      'sender': <String, dynamic>{'displayName': 'Mira'},
+      'payload': <String, dynamic>{
+        if (targetType != null) 'targetType': targetType,
+      },
+      'timestamp': hoursAgo(1),
+    },
+  ]);
+
+  final appLocale = LocaleProvider();
+  await appLocale.setLanguageCode(selectedLanguageCode);
+  addTearDown(appLocale.dispose);
+
+  final provider = signedInActivityProvider();
+  await provider.refresh(force: true);
+  provider.setLanguageCode(appLocale.languageCode);
+  return provider.activities.single.description;
 }
 
 void main() {
@@ -176,6 +214,193 @@ void main() {
     expect(readIds, storedIds.take(500).toSet());
     expect(readIds, isNot(contains('local-500')));
   });
+
+  for (final selectedLanguageCode in <String>['en', 'sl']) {
+    test(
+        'missing activity titles and messages use selected $selectedLanguageCode '
+        'with the other platform locale', () async {
+      final platformLanguageCode = selectedLanguageCode == 'en' ? 'sl' : 'en';
+      final binding = TestWidgetsFlutterBinding.ensureInitialized();
+      binding.platformDispatcher.localeTestValue =
+          ui.Locale(platformLanguageCode);
+      addTearDown(binding.platformDispatcher.clearLocaleTestValue);
+
+      const notificationTypes = <String>[
+        'like',
+        'comment',
+        'discovery',
+        'reward',
+        'follow',
+        'share',
+        'mention',
+        'nft',
+        'ar',
+        'save',
+        'achievement',
+        'system',
+      ];
+      await storeInAppNotifications([
+        for (final type in notificationTypes)
+          <String, dynamic>{
+            'id': 'missing-copy-$type',
+            'type': type,
+            'sender': <String, dynamic>{'displayName': 'Mira'},
+            'payload': <String, dynamic>{},
+            'timestamp': hoursAgo(1),
+          },
+      ]);
+
+      final appLocale = LocaleProvider();
+      await appLocale.setLanguageCode(selectedLanguageCode);
+      final provider = signedInActivityProvider();
+      addTearDown(() {
+        appLocale.dispose();
+      });
+
+      await provider.refresh(force: true);
+      provider.setLanguageCode(appLocale.languageCode);
+
+      final AppLocalizations l10n = selectedLanguageCode == 'sl'
+          ? AppLocalizationsSl()
+          : AppLocalizationsEn();
+      final expected = <String, (String, String)>{
+        'like': (
+          l10n.notificationCommunityLikeTitle,
+          l10n.notificationCommunityLikeBody('Mira'),
+        ),
+        'comment': (
+          l10n.notificationCommunityCommentTitle,
+          l10n.notificationCommunityCommentBody('Mira'),
+        ),
+        'discovery': (
+          l10n.notificationArtworkDiscoveredTitle,
+          l10n.recentActivityArtworkDiscoveredFallbackDescription,
+        ),
+        'reward': (
+          l10n.recentActivityRecognitionRecordedTitle,
+          l10n.recentActivityNewRecognitionDescription,
+        ),
+        'follow': (
+          l10n.notificationFollowerTitle,
+          l10n.notificationFollowerBody('Mira'),
+        ),
+        'share': (
+          l10n.notificationCommunityShareTitle,
+          l10n.notificationCommunityShareBody('Mira'),
+        ),
+        'mention': (
+          l10n.notificationCommunityMentionTitle,
+          l10n.notificationCommunityMentionBody('Mira'),
+        ),
+        'nft': (
+          l10n.recentActivityArchiveObjectUpdateTitle,
+          l10n.recentActivityArchiveObjectFallbackDescription(
+            l10n.recentActivityFallbackArtworkTitle,
+          ),
+        ),
+        'ar': (
+          l10n.recentActivityArEventTitle,
+          l10n.recentActivityArFallbackDescription,
+        ),
+        'save': (
+          l10n.recentActivitySavedTitle(
+            l10n.recentActivityFallbackItemTitle,
+          ),
+          l10n.recentActivitySavedDescription(
+            'Mira',
+            l10n.recentActivityFallbackItemTitle,
+          ),
+        ),
+        'achievement': (
+          l10n.recentActivityAchievementUnlockedTitle,
+          l10n.recentActivityAchievementUnlockedDescription,
+        ),
+        'system': (
+          l10n.recentActivitySystemTitle,
+          l10n.recentActivitySystemFallbackDescription,
+        ),
+      };
+
+      expect(provider.activities, hasLength(notificationTypes.length));
+      for (final type in notificationTypes) {
+        final activity = provider.activities
+            .singleWhere((item) => item.id == 'missing-copy-$type');
+        expect(activity.title, expected[type]!.$1, reason: 'type=$type title');
+        expect(activity.description, expected[type]!.$2,
+            reason: 'type=$type message');
+      }
+    });
+  }
+
+  for (final selectedLanguageCode in <String>['en', 'sl']) {
+    group('like target copy ($selectedLanguageCode)', () {
+      test('comment target uses exact localized sentence', () async {
+        final description = await _likeDescriptionFor(
+          selectedLanguageCode: selectedLanguageCode,
+          notificationId: 'like-comment-$selectedLanguageCode',
+          targetType: 'comment',
+        );
+
+        expect(
+          description,
+          selectedLanguageCode == 'sl'
+              ? 'Mira: všeček za tvoj komentar'
+              : 'Mira liked your comment',
+        );
+      });
+
+      test('artwork target uses exact localized sentence', () async {
+        final description = await _likeDescriptionFor(
+          selectedLanguageCode: selectedLanguageCode,
+          notificationId: 'like-artwork-$selectedLanguageCode',
+          targetType: 'artwork',
+        );
+
+        expect(
+          description,
+          selectedLanguageCode == 'sl'
+              ? 'Mira: všeček za tvojo umetnino'
+              : 'Mira liked your artwork',
+        );
+      });
+
+      test('other target types never leak a raw type label', () async {
+        const unknownType = 'untranslated-target-label';
+        final description = await _likeDescriptionFor(
+          selectedLanguageCode: selectedLanguageCode,
+          notificationId: 'like-other-$selectedLanguageCode',
+          targetType: unknownType,
+        );
+
+        expect(
+          description,
+          selectedLanguageCode == 'sl'
+              ? 'Mira: všeček za tvojo vsebino'
+              : 'Mira liked something of yours',
+        );
+        expect(description, isNot(contains(unknownType)));
+      });
+
+      test('post and missing target type keep the existing post sentence',
+          () async {
+        final postDescription = await _likeDescriptionFor(
+          selectedLanguageCode: selectedLanguageCode,
+          notificationId: 'like-post-$selectedLanguageCode',
+          targetType: 'post',
+        );
+        final missingTypeDescription = await _likeDescriptionFor(
+          selectedLanguageCode: selectedLanguageCode,
+          notificationId: 'like-missing-type-$selectedLanguageCode',
+        );
+        final expected = selectedLanguageCode == 'sl'
+            ? 'Mira: všeček za tvojo objavo'
+            : 'Mira liked your post';
+
+        expect(postDescription, expected);
+        expect(missingTypeDescription, expected);
+      });
+    });
+  }
 
   test('stored AR and server events keep their own IDs through refresh',
       () async {

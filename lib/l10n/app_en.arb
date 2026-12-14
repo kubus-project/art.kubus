@@ -223,6 +223,51 @@
     }
   },
   "recentActivityFallbackArtworkTitle": "an artwork",
+  "recentActivityArEventTitle": "In AR",
+  "recentActivitySavedTitle": "Saved {title}",
+  "@recentActivitySavedTitle": {
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "recentActivityFallbackItemTitle": "something",
+  "recentActivityAchievementUnlockedTitle": "Achievement unlocked",
+  "recentActivitySystemTitle": "Notice",
+  "recentActivityLikeCommentDescription": "{name} liked your comment",
+  "@recentActivityLikeCommentDescription": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "recentActivityLikeArtworkDescription": "{name} liked your artwork",
+  "@recentActivityLikeArtworkDescription": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "recentActivityLikeOtherDescription": "{name} liked something of yours",
+  "@recentActivityLikeOtherDescription": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "recentActivityArtworkDiscoveredFallbackDescription": "A new artwork was discovered",
+  "recentActivityArchiveObjectFallbackDescription": "Digital edition update for {title}",
+  "@recentActivityArchiveObjectFallbackDescription": {
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "recentActivityArFallbackDescription": "News about an AR experience",
+  "recentActivitySavedDescription": "{name} saved {title}",
+  "@recentActivitySavedDescription": {
+    "placeholders": {
+      "name": {},
+      "title": {}
+    }
+  },
+  "recentActivityAchievementUnlockedDescription": "You unlocked a new achievement",
+  "recentActivitySystemFallbackDescription": "No details here",
   "notificationSomeoneFallback": "Someone",
   "notificationAchievementFallback": "Achievement",
   "notificationCommunityLikeTitle": "New like",
