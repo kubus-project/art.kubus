@@ -214,7 +214,7 @@ class HomeMetrics extends StatelessWidget {
         HomeHeading(l10n.homeBoardNumbers,
             action: l10n.analyticsTabTrends,
             press: first == null ? null : () => _open(context, first)),
-      const SizedBox(height: 3),
+      const SizedBox(height: KubusSpace.s8),
       HomeNumbers(numbers),
       if (failed) HomeMessage(l10n.commonNotAvailable, retry: retry),
     ]);
@@ -367,7 +367,8 @@ class HomeMetrics extends StatelessWidget {
                                       child: ColoredBox(
                                           color: KubusFamilyColors.of(context)
                                               .active,
-                                          child: const SizedBox(height: 8))),
+                                          child: const SizedBox(
+                                              height: KubusSpace.s8))),
                                   const SizedBox(height: KubusSpace.s8),
                                 ],
                               const SizedBox(height: KubusSpace.s34),

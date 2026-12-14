@@ -176,9 +176,9 @@ class HomeSearchView extends StatelessWidget {
             bottom: false,
             child: Padding(
                 padding: EdgeInsets.only(
-                    left: grid.isPhone ? 8 : grid.readingX,
-                    right: grid.isPhone ? 8 : grid.gutter,
-                    top: grid.isPhone ? KubusSpace.s21 : 40),
+                    left: grid.isPhone ? KubusSpace.s8 : grid.readingX,
+                    right: grid.isPhone ? KubusSpace.s8 : grid.gutter,
+                    top: grid.isPhone ? KubusSpace.s21 : KubusSpace.s34),
                 child: Column(children: [
                   Row(children: [
                     HomeSquare(KubusGlyph.back, l.commonBack, close),

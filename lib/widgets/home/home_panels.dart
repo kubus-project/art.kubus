@@ -29,7 +29,7 @@ class HomePanels extends StatelessWidget {
                     children: [Expanded(child: a), Expanded(child: b)]);
         return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 47,
+            spacing: KubusSpace.s55,
             children: [pair(art, artists), pair(platform, activity)]);
       });
 }

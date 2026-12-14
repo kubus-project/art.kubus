@@ -317,7 +317,66 @@ void main() {
     );
     expect(
       homeEventGroups(eventOn('2026-06-15'), DateTime(2026, 6, 10, 1)),
-      {HomeGroup.opening},
+      isEmpty,
+    );
+  });
+  test('unresolved-zone yesterday follows the viewer week at its edges', () {
+    KubusEvent eventOn(String date) => KubusEvent.fromJson({
+          'id': 'unresolved',
+          'status': 'published',
+          'title': 'Unresolved event',
+          'timeZone': 'Mars/Nope',
+          'startsAt': '${date}T10:00',
+          'endsAt': '${date}T12:00',
+        });
+
+    // On Monday March 2, the prior Sunday is outside this week; Saturday
+    // remains past under the date-only unresolved-zone rule.
+    expect(
+      homeEventGroups(eventOn('2026-03-01'), DateTime(2026, 3, 2, 1)),
+      isEmpty,
+    );
+    expect(
+      homeEventGroups(eventOn('2026-02-28'), DateTime(2026, 3, 2, 1)),
+      {HomeGroup.past},
+    );
+
+    // On Sunday, Saturday is still in the Monday-to-Sunday week, while Friday
+    // is two calendar days back and therefore past.
+    expect(
+      homeEventGroups(eventOn('2026-06-13'), DateTime(2026, 6, 14, 1)),
+      {HomeGroup.week},
+    );
+    expect(
+      homeEventGroups(eventOn('2026-06-12'), DateTime(2026, 6, 14, 1)),
+      {HomeGroup.past},
+    );
+  });
+  test('unresolved-zone date grouping crosses month and year boundaries', () {
+    KubusEvent eventOn(String date) => KubusEvent.fromJson({
+          'id': 'unresolved',
+          'status': 'published',
+          'title': 'Unresolved event',
+          'timeZone': 'Mars/Nope',
+          'startsAt': '${date}T10:00',
+          'endsAt': '${date}T12:00',
+        });
+
+    expect(
+      homeEventGroups(eventOn('2026-02-28'), DateTime(2026, 3, 1, 1)),
+      {HomeGroup.week},
+    );
+    expect(
+      homeEventGroups(eventOn('2026-02-27'), DateTime(2026, 3, 1, 1)),
+      {HomeGroup.past},
+    );
+    expect(
+      homeEventGroups(eventOn('2026-12-31'), DateTime(2027, 1, 1, 1)),
+      {HomeGroup.week},
+    );
+    expect(
+      homeEventGroups(eventOn('2026-12-30'), DateTime(2027, 1, 1, 1)),
+      {HomeGroup.past},
     );
   });
   test(
@@ -369,6 +428,40 @@ void main() {
           {'userId': 'museum'}
         ]),
         isTrue);
+  });
+  testWidgets(
+      'Home header keeps 8 px top and bottom padding at phone and wide widths',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    for (final width in [390.0, 1440.0]) {
+      tester.view.physicalSize = Size(width, 1200);
+      await tester.pumpWidget(surface(HomeHeader(
+        name: 'Ana',
+        greeting: 'Pozdravljeni',
+        photo: const SizedBox(),
+        unread: 0,
+        account: () {},
+        search: () {},
+        notifications: () {},
+        settings: () {},
+      )));
+      await tester.pumpAndSettle();
+
+      final outerPadding = find
+          .descendant(
+            of: find.byType(HomeHeader),
+            matching: find.byType(Padding),
+          )
+          .first;
+      final padding = tester
+          .widget<Padding>(outerPadding)
+          .padding
+          .resolve(TextDirection.ltr);
+      expect(padding.top, 8, reason: 'top padding at width $width');
+      expect(padding.bottom, 8, reason: 'bottom padding at width $width');
+    }
   });
   for (final width in [320.0, 390.0, 820.0, 1440.0]) {
     for (final scale in [1.0, 2.0]) {
