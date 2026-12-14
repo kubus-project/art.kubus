@@ -74,8 +74,8 @@ class HomeHeader extends StatelessWidget {
     ];
     if (separate && !wide) {
       return Padding(
-          padding:
-              const EdgeInsets.fromLTRB(KubusSpace.s21, 10, KubusSpace.s8, 10),
+          padding: const EdgeInsets.fromLTRB(
+              KubusSpace.s21, KubusSpace.s8, KubusSpace.s8, KubusSpace.s8),
           child: Column(children: [
             identity,
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
@@ -87,7 +87,8 @@ class HomeHeader extends StatelessWidget {
     return Padding(
         padding: wide
             ? EdgeInsets.zero
-            : const EdgeInsets.fromLTRB(KubusSpace.s21, 10, KubusSpace.s8, 10),
+            : const EdgeInsets.fromLTRB(
+                KubusSpace.s21, KubusSpace.s8, KubusSpace.s8, KubusSpace.s8),
         child: Row(children: [
           if (wide) ...[
             Expanded(

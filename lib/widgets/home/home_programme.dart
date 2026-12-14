@@ -54,9 +54,22 @@ Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
   final zone = event.scheduleLocation;
   final start = event.startSchedule;
   if (!homeScheduled(event) || start == null) return {};
-  // Without a resolved event zone, the source wall date is the only reliable
-  // placement. Do not compare it with the viewer's day to imply Now or Past.
-  if (zone == null) return {HomeGroup.week};
+  // Without a resolved event zone, compare the stated wall date with the
+  // viewer's local calendar date. This date-only path never implies On now.
+  if (zone == null) {
+    final today = _day(instant.toLocal());
+    final statedDate = _day(homeScheduleDate(event, start));
+    if (statedDate.isBefore(today.subtract(const Duration(days: 1)))) {
+      return {HomeGroup.past};
+    }
+    final monday = today.subtract(Duration(days: today.weekday - 1));
+    final sunday = monday.add(const Duration(days: 6));
+    if (statedDate.isBefore(monday) || !statedDate.isAfter(sunday)) {
+      // The only date before Monday that reaches here is yesterday.
+      return {HomeGroup.week};
+    }
+    return {HomeGroup.opening};
+  }
   final today = _day(tz.TZDateTime.from(instant, zone));
   final monday = today.subtract(Duration(days: today.weekday - 1));
   final sunday = monday.add(const Duration(days: 6));
