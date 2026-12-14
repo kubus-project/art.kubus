@@ -44,6 +44,7 @@ class CommunityInteractionsProvider extends CommunitySession {
       _postStates[postId];
 
   void bindSavedItemsProvider(SavedItemsProvider savedItems) {
+    if (isDisposed) return;
     if (identical(_savedItems, savedItems)) return;
     _savedItems?.onCommunityPostSaved = null;
     _savedItems = savedItems;
@@ -51,6 +52,7 @@ class CommunityInteractionsProvider extends CommunitySession {
   }
 
   void recordPostBookmark(String postId, bool isSaved) {
+    if (isDisposed) return;
     if (isPostDeleted(postId)) return;
     _postStateWrites[postId] = (_postStateWrites[postId] ?? 0) + 1;
     for (final target in _postStateTargets[postId] ?? const <CommunityPost>{}) {
@@ -72,6 +74,7 @@ class CommunityInteractionsProvider extends CommunitySession {
   bool isPostDeleted(String postId) => _deletedPostIds.contains(postId);
 
   void markPostDeleted(String postId) {
+    if (isDisposed) return;
     if (postId.isEmpty || !_deletedPostIds.add(postId)) return;
     _forgetPostState(postId);
     _postStateTargets.remove(postId);
@@ -87,10 +90,15 @@ class CommunityInteractionsProvider extends CommunitySession {
   @override
   void dispose() {
     _postStateReconcileTimer?.cancel();
+    if (_savedItems?.onCommunityPostSaved == recordPostBookmark) {
+      _savedItems?.onCommunityPostSaved = null;
+    }
+    clearAccount();
     super.dispose();
   }
 
   void applyServerPostState(CommunityPost post) {
+    if (isDisposed) return;
     _postStateWrites[post.id] = (_postStateWrites[post.id] ?? 0) + 1;
     _cache(post);
   }
@@ -107,6 +115,7 @@ class CommunityInteractionsProvider extends CommunitySession {
   }
 
   void hydratePostsFromServer(List<CommunityPost> posts) {
+    if (isDisposed) return;
     if (posts.isEmpty) return;
     for (final post in posts) {
       _cache(post);
@@ -133,6 +142,7 @@ class CommunityInteractionsProvider extends CommunitySession {
     double? locationLng,
     CommunityPostNormalizer? normalizePost,
   }) async {
+    if (isDisposed) throw const CommunitySessionChanged();
     final fence = CommunitySessionFence(this);
     final created = await _api.createCommunityPost(
       content: content,
@@ -163,6 +173,7 @@ class CommunityInteractionsProvider extends CommunitySession {
     required CommunityPost originalPost,
     String? content,
   }) async {
+    if (isDisposed) throw const CommunitySessionChanged();
     final fence = CommunitySessionFence(this);
     final trimmedContent = content?.trim();
     final created = await _api.createRepost(
@@ -187,6 +198,7 @@ class CommunityInteractionsProvider extends CommunitySession {
   }
 
   Future<void> deleteRepost(CommunityPost repost) async {
+    if (isDisposed) throw const CommunitySessionChanged();
     final fence = CommunitySessionFence(this);
     await _api.deleteRepost(repost.id);
     fence.throwIfStale();
@@ -199,6 +211,7 @@ class CommunityInteractionsProvider extends CommunitySession {
   }
 
   Future<void> deleteCommunityPost(CommunityPost post) async {
+    if (isDisposed) throw const CommunitySessionChanged();
     final fence = CommunitySessionFence(this);
     await _api.deleteCommunityPost(post.id);
     fence.throwIfStale();
@@ -210,6 +223,7 @@ class CommunityInteractionsProvider extends CommunitySession {
   }
 
   void registerCreatedPost(CommunityPost post, {bool notify = true}) {
+    if (isDisposed) return;
     _cache(post);
     ProfilePackageMutationTracker.postCreated(
       post: post,
@@ -225,6 +239,7 @@ class CommunityInteractionsProvider extends CommunitySession {
     bool strict = false,
     void Function()? onDispatch,
   }) async {
+    if (isDisposed) return;
     final now = DateTime.now();
     final targets = posts.where((post) {
       if (post.id.trim().isEmpty || isPostDeleted(post.id)) return false;
@@ -303,6 +318,7 @@ class CommunityInteractionsProvider extends CommunitySession {
     Iterable<CommunityPost> posts, {
     bool reconcile = false,
   }) async {
+    if (isDisposed) return;
     final list = posts.where((post) => post.id.trim().isNotEmpty).toList();
     if (list.isEmpty) return;
 
@@ -320,6 +336,7 @@ class CommunityInteractionsProvider extends CommunitySession {
     Duration delay = const Duration(milliseconds: 250),
     bool force = false,
   }) {
+    if (isDisposed) return;
     final list = posts.where((post) => post.id.trim().isNotEmpty).toList();
     if (list.isEmpty) return;
 
@@ -330,6 +347,7 @@ class CommunityInteractionsProvider extends CommunitySession {
   }
 
   Future<bool> togglePostLike(CommunityPost post) async {
+    if (isDisposed) return false;
     final requestEpoch = session;
     final previousLiked = post.isLiked;
     final previousCount = post.likeCount;
@@ -394,6 +412,7 @@ class CommunityInteractionsProvider extends CommunitySession {
     required String postId,
     required Comment comment,
   }) async {
+    if (isDisposed) throw const CommunitySessionChanged();
     if (postId.trim().isEmpty) return;
     final fence = CommunitySessionFence(this);
     final previousLiked = comment.isLiked;
@@ -409,7 +428,7 @@ class CommunityInteractionsProvider extends CommunitySession {
       final updatedCount = comment.isLiked
           ? await _api.likeComment(comment.id)
           : await _api.unlikeComment(comment.id);
-      if (!fence.isCurrent) return;
+      fence.throwIfStale();
       if (updatedCount != null) {
         comment.likeCount = updatedCount;
       }
@@ -417,7 +436,7 @@ class CommunityInteractionsProvider extends CommunitySession {
       _commentLikeUsers.remove(comment.id);
       notifyListeners();
     } catch (e) {
-      if (!fence.isCurrent) return;
+      fence.throwIfStale();
       comment.isLiked = previousLiked;
       comment.likeCount = previousCount;
       notifyListeners();
@@ -429,6 +448,11 @@ class CommunityInteractionsProvider extends CommunitySession {
     String postId, {
     bool force = false,
   }) {
+    if (isDisposed) {
+      return Future<List<CommunityLikeUser>>.error(
+        const CommunitySessionChanged(),
+      );
+    }
     final cached = _postLikeUsers[postId];
     final fetchedAt = _postLikeFetchedAt[postId];
     if (!force &&
@@ -448,7 +472,9 @@ class CommunityInteractionsProvider extends CommunitySession {
 
     final requestEpoch = session;
     final future = _api.getPostLikes(postId).then((users) {
-      if (requestEpoch != session) return const <CommunityLikeUser>[];
+      if (isDisposed || requestEpoch != session) {
+        throw const CommunitySessionChanged();
+      }
       _postLikeUsers[postId] = users;
       _postLikeFetchedAt[postId] = DateTime.now();
       notifyListeners();
@@ -464,6 +490,11 @@ class CommunityInteractionsProvider extends CommunitySession {
     String commentId, {
     bool force = false,
   }) {
+    if (isDisposed) {
+      return Future<List<CommunityLikeUser>>.error(
+        const CommunitySessionChanged(),
+      );
+    }
     final cached = _commentLikeUsers[commentId];
     final fetchedAt = _commentLikeFetchedAt[commentId];
     if (!force &&
@@ -483,7 +514,9 @@ class CommunityInteractionsProvider extends CommunitySession {
 
     final requestEpoch = session;
     final future = _api.getCommentLikes(commentId).then((users) {
-      if (requestEpoch != session) return const <CommunityLikeUser>[];
+      if (isDisposed || requestEpoch != session) {
+        throw const CommunitySessionChanged();
+      }
       _commentLikeUsers[commentId] = users;
       _commentLikeFetchedAt[commentId] = DateTime.now();
       notifyListeners();
@@ -497,6 +530,7 @@ class CommunityInteractionsProvider extends CommunitySession {
 
   @override
   void clearAccount() {
+    if (isDisposed) return;
     for (final entry in _pendingLikes.entries) {
       entry.key.isLiked = false;
       entry.key.likeCount = entry.value;

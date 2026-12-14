@@ -93,12 +93,21 @@ class CommunityHubProvider extends CommunitySession {
   CommunityHubProvider({BackendApiService? apiService})
       : _apiService = apiService ?? BackendApiService();
 
+  @override
+  void dispose() {
+    _artFeedSession.start();
+    _artFeedRequest = null;
+    _artFeedRequestPage = null;
+    super.dispose();
+  }
+
   final BackendApiService _apiService;
   CommunitySubjectProvider? _subjectProvider;
   int get _accountEpoch => session;
   final _deletedPostIds = <String>{};
 
   VoidCallback listenForAccountReset(VoidCallback reset) {
+    if (isDisposed) return () {};
     var epoch = session;
     void listener() {
       if (epoch == session) return;
@@ -139,6 +148,7 @@ class CommunityHubProvider extends CommunitySession {
 
   Future<void> loadGroups(
       {required bool loadMore, bool refresh = false, String? search}) {
+    if (isDisposed) return Future<void>.value();
     final query = search?.trim() ?? _directory.requested;
     return _load(
         _directory,
@@ -170,6 +180,7 @@ class CommunityHubProvider extends CommunitySession {
 
   Future<void> loadGroupPosts(String id,
       {required bool loadMore, bool refresh = false}) {
+    if (isDisposed) return Future<void>.value();
     final list = _threads.putIfAbsent(id, _Pages.new);
     return _load(
         list,
@@ -198,6 +209,7 @@ class CommunityHubProvider extends CommunitySession {
       Future<List<T>> Function(int, VoidCallback) fetch,
       {Future<void> Function(List<T>)? prepare,
       void Function(List<T>)? prime}) {
+    if (isDisposed) return Future<void>.value();
     final first = refresh || query != list.requested;
     final page = first ? 1 : list.next;
     if (list.request != null && list.page == page && list.requested == query) {
@@ -302,6 +314,7 @@ class CommunityHubProvider extends CommunitySession {
     bool isPublic = true,
     String? coverImage,
   }) async {
+    if (isDisposed) throw const CommunitySessionChanged();
     final epoch = _accountEpoch;
     final CommunityGroupSummary? summary;
     try {
@@ -333,9 +346,10 @@ class CommunityHubProvider extends CommunitySession {
   /// A successful join always leaves the caller a member, even when the
   /// response carries no group row to replace the cached one with.
   Future<void> joinGroup(String groupId) async {
+    if (isDisposed) throw const CommunitySessionChanged();
     final epoch = _accountEpoch;
     final summary = await _apiService.joinCommunityGroup(groupId);
-    if (epoch != _accountEpoch) return;
+    if (epoch != _accountEpoch) throw const CommunitySessionChanged();
     if (summary != null) {
       _replaceGroupSummary(summary.copyWith(isMember: true));
       return;
@@ -351,9 +365,10 @@ class CommunityHubProvider extends CommunitySession {
   }
 
   Future<void> leaveGroup(String groupId) async {
+    if (isDisposed) throw const CommunitySessionChanged();
     final epoch = _accountEpoch;
     final summary = await _apiService.leaveCommunityGroup(groupId);
-    if (epoch != _accountEpoch) return;
+    if (epoch != _accountEpoch) throw const CommunitySessionChanged();
     if (summary != null) {
       _replaceGroupSummary(summary);
     } else {
@@ -367,6 +382,7 @@ class CommunityHubProvider extends CommunitySession {
 
   @override
   void clearAccount() {
+    if (isDisposed) return;
     _deletedPostIds.clear();
     _draft = const CommunityPostDraft();
     _pendingCommentDraftPostId = null;
@@ -426,6 +442,7 @@ class CommunityHubProvider extends CommunitySession {
     CommunityLocation? location,
     String? locationLabel,
   }) async {
+    if (isDisposed) throw const CommunitySessionChanged();
     final epoch = session;
     final created = await _apiService.createGroupPost(
       groupId,
@@ -478,6 +495,7 @@ class CommunityHubProvider extends CommunitySession {
   }
 
   void removeGroupPost(String groupId, String postId) {
+    if (isDisposed) return;
     _deletedPostIds.add(postId);
     _interactions?.markPostDeleted(postId);
     final list = _threads[groupId];
@@ -542,6 +560,7 @@ class CommunityHubProvider extends CommunitySession {
   int get artFeedPageSize => _artFeedPageSize;
 
   void removeArtFeedPost(String postId) {
+    if (isDisposed) return;
     if (_artFeed.isEmpty) return;
     final updated = _artFeed.where((post) => post.id != postId).toList();
     if (updated.length == _artFeed.length) return;
@@ -559,6 +578,7 @@ class CommunityHubProvider extends CommunitySession {
     required bool loadMore,
     bool refresh = false,
   }) {
+    if (isDisposed) return Future<void>.value();
     final pageSize = limit > 0 ? limit : _artFeedPageSize;
     final filtersChanged = !_hasRequestedArtFeedFilters ||
         _requestedArtFeedCenter?.lat != latitude ||
@@ -694,16 +714,19 @@ class CommunityHubProvider extends CommunitySession {
   int get composerOpenNonce => _composerOpenNonce;
 
   void resetDraft() {
+    if (isDisposed) return;
     _draft = const CommunityPostDraft();
     notifyListeners();
   }
 
   void bindSubjectProvider(CommunitySubjectProvider? provider) {
+    if (isDisposed) return;
     if (_subjectProvider == provider) return;
     _subjectProvider = provider;
   }
 
   void setDraftCategory(String category) {
+    if (isDisposed) return;
     if (category.trim().isEmpty) return;
     if (_draft.category == category) return;
     _draft = _draft.copyWith(category: category);
@@ -711,16 +734,19 @@ class CommunityHubProvider extends CommunitySession {
   }
 
   void setDraftGroup(CommunityGroupSummary? group) {
+    if (isDisposed) return;
     _draft = _draft.copyWith(targetGroup: group, clearGroup: group == null);
     notifyListeners();
   }
 
   void setDraftArtwork(CommunityArtworkReference? artwork) {
+    if (isDisposed) return;
     _draft = _draft.copyWith(artwork: artwork, clearArtwork: artwork == null);
     notifyListeners();
   }
 
   void setDraftSubject({String? type, String? id}) {
+    if (isDisposed) return;
     final nextType = type?.trim();
     final nextId = id?.trim();
     if ((nextType == null || nextType.isEmpty) ||
@@ -748,6 +774,7 @@ class CommunityHubProvider extends CommunitySession {
   }
 
   void removeDraftSubject(CommunitySubjectRef ref) {
+    if (isDisposed) return;
     final subjects =
         _draft.subjects.where((subject) => subject.key != ref.key).toList();
     _draft = _draft.copyWith(
@@ -760,6 +787,7 @@ class CommunityHubProvider extends CommunitySession {
   }
 
   void setDraftLocation(CommunityLocation? location, {String? label}) {
+    if (isDisposed) return;
     _draft = _draft.copyWith(
       location: location,
       clearLocation: location == null,
@@ -770,6 +798,7 @@ class CommunityHubProvider extends CommunitySession {
   }
 
   void addTag(String tag) {
+    if (isDisposed) return;
     final normalized = tag.trim();
     if (normalized.isEmpty) return;
     if (_draft.tags.contains(normalized)) return;
@@ -779,12 +808,14 @@ class CommunityHubProvider extends CommunitySession {
   }
 
   void removeTag(String tag) {
+    if (isDisposed) return;
     final updated = _draft.tags.where((t) => t != tag).toList();
     _draft = _draft.copyWith(tags: updated);
     notifyListeners();
   }
 
   void addMention(String handle) {
+    if (isDisposed) return;
     final normalized = handle.trim();
     if (normalized.isEmpty) return;
     if (_draft.mentions.contains(normalized)) return;
@@ -794,6 +825,7 @@ class CommunityHubProvider extends CommunitySession {
   }
 
   void removeMention(String handle) {
+    if (isDisposed) return;
     final updated = _draft.mentions.where((m) => m != handle).toList();
     _draft = _draft.copyWith(mentions: updated);
     notifyListeners();
@@ -805,6 +837,7 @@ class CommunityHubProvider extends CommunitySession {
   /// Remember which creation surface a guest asked for before they went
   /// through sign-in, so Community can reopen it once they are signed in.
   void rememberComposeIntentForAuth(CommunityComposeIntent intent) {
+    if (isDisposed) return;
     _pendingComposeIntent = intent;
     _pendingComposeIntentAt = DateTime.now();
   }
@@ -815,6 +848,7 @@ class CommunityHubProvider extends CommunitySession {
   CommunityComposeIntent? takeComposeIntent({
     Duration maxAge = const Duration(minutes: 30),
   }) {
+    if (isDisposed) return null;
     final intent = _pendingComposeIntent;
     final at = _pendingComposeIntentAt;
     _pendingComposeIntent = null;
@@ -834,6 +868,7 @@ class CommunityHubProvider extends CommunitySession {
   /// sign-in. A sign-in route can replace the feed the comment was typed in,
   /// so the text is held here until the post's composer picks it up.
   void rememberCommentDraftForAuth(String postId, String text) {
+    if (isDisposed) return;
     if (text.trim().isEmpty) return;
     _pendingCommentDraftPostId = postId;
     _pendingCommentDraft = text;
@@ -846,6 +881,7 @@ class CommunityHubProvider extends CommunitySession {
     String postId, {
     Duration maxAge = const Duration(minutes: 30),
   }) {
+    if (isDisposed) return null;
     if (_pendingCommentDraftPostId != postId) return null;
     final draft = _pendingCommentDraft;
     final at = _pendingCommentDraftAt;
@@ -866,6 +902,7 @@ class CommunityHubProvider extends CommunitySession {
     String? subjectType,
     String? subjectId,
   }) {
+    if (isDisposed) return;
     final nextCategory = presetCategory?.trim();
     if (nextCategory != null && nextCategory.isNotEmpty) {
       _draft = _draft.copyWith(category: nextCategory);

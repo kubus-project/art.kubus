@@ -529,7 +529,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         ),
       );
     } finally {
-      if (mounted && session == hub.session) {
+      if (mounted) {
         setState(() => _posting = false);
       }
     }
@@ -560,7 +560,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         SnackBar(content: Text(l10n.communityGroupMembershipUpdateFailedToast)),
       );
     } finally {
-      if (mounted && hub.session == session) {
+      if (mounted) {
         setState(() => _membershipInFlight = false);
       }
     }

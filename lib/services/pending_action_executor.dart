@@ -20,6 +20,9 @@ enum PendingActionOutcome {
   /// The backend rejected the caller. Authorization stays server-side.
   unauthorized,
 
+  /// The account owner changed or the saved-items provider was disposed.
+  cancelled,
+
   /// Network or unexpected failure. Safe to retry.
   failed,
 }
@@ -53,6 +56,7 @@ class PendingActionExecutionResult {
         PendingActionOutcome.entryRestored => 'none',
         PendingActionOutcome.targetUnavailable => 'target_unavailable',
         PendingActionOutcome.unauthorized => 'unauthorized',
+        PendingActionOutcome.cancelled => 'cancelled',
         PendingActionOutcome.failed => 'execution',
       };
 }
@@ -140,6 +144,10 @@ class PendingActionExecutor {
     } on SavedItemsAuthenticationRequired {
       return const PendingActionExecutionResult(
         PendingActionOutcome.unauthorized,
+      );
+    } on SavedItemsOperationCancelled {
+      return const PendingActionExecutionResult(
+        PendingActionOutcome.cancelled,
       );
     } catch (e) {
       AppConfig.debugPrint('PendingActionExecutor: execution failed: $e');

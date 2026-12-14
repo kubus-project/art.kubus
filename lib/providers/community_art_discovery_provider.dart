@@ -132,6 +132,12 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
   /// Set only when nothing could be loaded at all.
   String? get error => _error;
 
+  @override
+  void dispose() {
+    _generation++;
+    super.dispose();
+  }
+
   /// The area the feed is built around, or null for public discovery.
   ArtDiscoveryLocation? get location => _location;
 
@@ -140,6 +146,7 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
 
   @override
   void clearAccount() {
+    if (isDisposed) return;
     _generation++;
     _items = const <ArtDiscoveryItem>[];
     _visibleCount = 0;
@@ -154,6 +161,7 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
 
   /// Revealing the next page of the already ranked feed.
   void loadMore() {
+    if (isDisposed) return;
     if (!hasMore) return;
     _visibleCount = (_visibleCount + pageSize).clamp(0, _items.length);
     notifyListeners();
@@ -161,6 +169,7 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
 
   /// A deleted post must leave the feed and never come back on refresh.
   void removePost(String postId) {
+    if (isDisposed) return;
     _removedPostIds.add(postId);
     final next = _items
         .where((i) => !(i.kind == ArtDiscoveryKind.post && i.id == postId))
@@ -175,8 +184,11 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
     ArtDiscoverySources sources, {
     bool promptForLocation = false,
   }) async {
+    if (isDisposed) return;
     final generation = ++_generation;
     final person = session;
+    bool isCurrent() =>
+        !isDisposed && generation == _generation && person == session;
     final start = interactions?.version;
     final replacing = _quiet = _loaded && _revision != viewer;
     _revision = viewer;
@@ -191,20 +203,25 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
       final location = await _resolveLocation(
         sources,
         prompt: promptForLocation,
+        isCurrent: isCurrent,
       );
-      if (person != session) return;
-      final signalsFuture = _guard(sources.signals, ArtDiscoverySignals.none);
+      if (!isCurrent()) return;
+      final signalsFuture =
+          _guard(sources.signals, ArtDiscoverySignals.none, isCurrent);
       final publicFuture = _guard(
         () => sources.publicPosts(limit: 30),
         const <CommunityPost>[],
+        isCurrent,
       );
-      final artworksFuture = _guard(sources.artworks, const <Artwork>[]);
+      final artworksFuture =
+          _guard(sources.artworks, const <Artwork>[], isCurrent);
 
       var radius = kArtDiscoveryRadiiKm.first;
       var nearby = const <CommunityPost>[];
       var nearbyFailed = false;
       if (location != null) {
-        final ladder = await _widenUntilEnough(sources, location);
+        final ladder = await _widenUntilEnough(sources, location, isCurrent);
+        if (!isCurrent()) return;
         radius = ladder.radiusKm;
         nearby = ladder.posts;
         nearbyFailed = ladder.failed;
@@ -212,11 +229,12 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
       final exhibitions = await _guard(
         () => sources.exhibitions(location, radius),
         const <Exhibition>[],
+        isCurrent,
       );
       final signals = await signalsFuture;
       final publicPosts = await publicFuture;
       final artworks = await artworksFuture;
-      if (generation != _generation || _revision != viewer) return;
+      if (!isCurrent() || _revision != viewer) return;
 
       final ranked = ArtDiscoveryRanker.rank(
         candidates: ArtDiscoveryCandidates(
@@ -241,7 +259,7 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
           force: true,
           since: start,
           strict: replacing);
-      if (generation != _generation || _revision != viewer) return;
+      if (!isCurrent() || _revision != viewer) return;
       _error = null;
       _location = location;
       _radiusKm = radius;
@@ -257,12 +275,12 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
         unawaited(sources.saveLocation(location).catchError((Object _) {}));
       }
     } catch (e) {
-      if (generation != _generation || replacing) return;
+      if (!isCurrent() || replacing) return;
       _error = e.toString();
       _loaded = true;
       if (kDebugMode) debugPrint('CommunityArtDiscoveryProvider.refresh: $e');
     } finally {
-      if (generation == _generation) {
+      if (isCurrent()) {
         _loading = false;
         notifyListeners();
       }
@@ -272,6 +290,7 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
   Future<ArtDiscoveryLocation?> _resolveLocation(
     ArtDiscoverySources sources, {
     required bool prompt,
+    required bool Function() isCurrent,
   }) async {
     final selected = sources.selectedArea();
     if (selected != null && selected.isValid) return selected;
@@ -280,13 +299,17 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
     final device = await _guard<ArtDiscoveryLocation?>(
       () => sources.deviceLocation(prompt: prompt),
       null,
+      isCurrent,
     );
+    if (!isCurrent()) return null;
     if (device != null && device.isValid) return device;
     if (map != null && map.isValid) return map;
     final saved = await _guard<ArtDiscoveryLocation?>(
       sources.savedLocation,
       null,
+      isCurrent,
     );
+    if (!isCurrent()) return null;
     if (saved != null && saved.isValid) return saved;
     return null;
   }
@@ -295,11 +318,15 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
       _widenUntilEnough(
     ArtDiscoverySources sources,
     ArtDiscoveryLocation location,
+    bool Function() isCurrent,
   ) async {
     var radius = kArtDiscoveryRadiiKm.first;
     var posts = const <CommunityPost>[];
     var failed = false;
     for (final candidate in kArtDiscoveryRadiiKm) {
+      if (!isCurrent()) {
+        return (radiusKm: radius, posts: posts, failed: failed);
+      }
       radius = candidate;
       try {
         posts = await sources.artFeed(
@@ -308,6 +335,9 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
           candidate,
           limit: 30,
         );
+        if (!isCurrent()) {
+          return (radiusKm: radius, posts: posts, failed: failed);
+        }
         failed = false;
       } catch (e) {
         failed = true;
@@ -319,12 +349,17 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
     return (radiusKm: radius, posts: posts, failed: failed);
   }
 
-  Future<T> _guard<T>(Future<T> Function() run, T fallback) async {
+  Future<T> _guard<T>(
+    Future<T> Function() run,
+    T fallback,
+    bool Function() isCurrent,
+  ) async {
+    if (!isCurrent()) return fallback;
     final generation = _generation;
     try {
       return await run();
     } catch (e) {
-      if (generation == _generation) _failedSources += 1;
+      if (isCurrent() && generation == _generation) _failedSources += 1;
       if (kDebugMode) debugPrint('art discovery source failed: $e');
       return fallback;
     }

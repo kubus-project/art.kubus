@@ -43,6 +43,8 @@ Future<bool> toggleInstitutionSavedWithAuth(
           imageUrl: imageUrl,
         );
     return true;
+  } on SavedItemsOperationCancelled {
+    return false;
   } catch (_) {
     if (!context.mounted) return false;
     ScaffoldMessenger.of(

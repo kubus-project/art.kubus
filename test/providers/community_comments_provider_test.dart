@@ -21,6 +21,7 @@ Comment _comment(String id) => Comment(
 
 class _GatedCommentsApi implements BackendApiService {
   int _calls = 0;
+  int get calls => _calls;
   final Completer<void> staleRequestStarted = Completer<void>();
   final Completer<List<Comment>> staleResponse = Completer<List<Comment>>();
 
@@ -499,6 +500,31 @@ void main() {
     await pending;
     expect(provider.commentsForPost('post-A'), isEmpty);
     expect(provider.hasLoadedComments('post-A'), isFalse);
+  });
+
+  test('dispose drops a held comments read and blocks a later request',
+      () async {
+    final api = _GatedCommentsApi();
+    final provider = CommunityCommentsProvider(api: api);
+    await provider.loadComments('post-A');
+    final pending = provider.loadComments('post-A', force: true);
+    await api.staleRequestStarted.future;
+
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+    provider.dispose();
+    final commentsAtDispose = provider.commentsForPost('post-A');
+    final notificationsAtDispose = notifications;
+    final callsAtDispose = api.calls;
+
+    await provider.loadComments('post-A', force: true);
+    api.staleResponse.complete([_comment('late-after-dispose')]);
+    await pending;
+
+    expect(api.calls, callsAtDispose,
+        reason: 'a disposed provider must not dispatch another read');
+    expect(provider.commentsForPost('post-A'), commentsAtDispose);
+    expect(notifications, notificationsAtDispose);
   });
 
   test('same-account token refresh preserves loaded comments', () async {

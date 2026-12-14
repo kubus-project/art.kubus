@@ -66,7 +66,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       final l10n = AppLocalizations.of(context)!;
       _showSnack(l10n.communityGroupMembershipUpdateFailedToast);
     } finally {
-      if (mounted && fence.isCurrent) {
+      if (mounted) {
         _applyState(() {
           _groupActionsInFlight.remove(actionKey);
         });

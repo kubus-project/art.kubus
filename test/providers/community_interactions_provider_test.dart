@@ -4,6 +4,7 @@ import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/community_subject.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
+import 'package:art_kubus/providers/community_session.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -208,6 +209,26 @@ class _GatedLikeMutationApi extends _FakeBackendApiService {
 
   @override
   Future<int?> likePost(String postId) {
+    if (!started.isCompleted) started.complete();
+    return result.future;
+  }
+}
+
+class _GatedLikeListApi extends _FakeBackendApiService {
+  final Completer<void> started = Completer<void>();
+  final Completer<List<CommunityLikeUser>> result =
+      Completer<List<CommunityLikeUser>>();
+
+  @override
+  Future<List<CommunityLikeUser>> getPostLikes(String postId,
+      {int limit = 50, int offset = 0}) {
+    if (!started.isCompleted) started.complete();
+    return result.future;
+  }
+
+  @override
+  Future<List<CommunityLikeUser>> getCommentLikes(String commentId,
+      {int limit = 50, int offset = 0}) {
     if (!started.isCompleted) started.complete();
     return result.future;
   }
@@ -726,12 +747,40 @@ void main() {
     AccountIdentity.notifyListenersChanged();
     final notificationsAfterReset = notifications;
     api.commentLikeResult.complete(40);
-    await pending;
+    await expectLater(pending, throwsA(isA<CommunitySessionChanged>()));
 
     expect(comment.likeCount, 4,
         reason:
             'the detached A comment keeps only its pre-reset optimistic edit');
     expect(notifications, notificationsAfterReset,
         reason: 'the stale completion must not notify B consumers');
+  });
+
+  test('late like-list reads report account cancellation', () async {
+    for (final load in ['post', 'comment']) {
+      AccountIdentity.setAccountKey('account-A');
+      final api = _GatedLikeListApi();
+      final provider = CommunityInteractionsProvider(api: api);
+      final pending = load == 'post'
+          ? provider.loadPostLikes('post-A')
+          : provider.loadCommentLikes('comment-A');
+      await api.started.future;
+
+      AccountIdentity.setAccountKey('account-B');
+      AccountIdentity.notifyListenersChanged();
+      var notifications = 0;
+      provider.addListener(() => notifications++);
+      api.result.complete(const <CommunityLikeUser>[]);
+
+      await expectLater(pending, throwsA(isA<CommunitySessionChanged>()));
+      expect(notifications, 0);
+      expect(
+        load == 'post'
+            ? provider.cachedPostLikes('post-A')
+            : provider.cachedCommentLikes('comment-A'),
+        isNull,
+      );
+      provider.dispose();
+    }
   });
 }

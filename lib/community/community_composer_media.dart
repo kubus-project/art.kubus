@@ -159,6 +159,7 @@ class CommunityComposerMediaController extends ChangeNotifier {
   /// Appends picks in order and returns how many fit. Picks beyond the limit
   /// are dropped, and the caller can compare the count to report it.
   int add(Iterable<CommunityComposerPickedMedia> picked) {
+    if (_disposed) return 0;
     if (isLocked) return 0;
     var added = 0;
     final newVideos = <CommunityComposerMediaItem>[];
@@ -226,10 +227,13 @@ class CommunityComposerMediaController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _session++;
+    _uploading = false;
+    _publishing = false;
     super.dispose();
   }
 
   void remove(String id) {
+    if (_disposed) return;
     if (isLocked) return;
     final before = _items.length;
     _items.removeWhere((item) => item.id == id);
@@ -238,6 +242,7 @@ class CommunityComposerMediaController extends ChangeNotifier {
 
   /// Moves the item at [from] so that it ends at the final index [to].
   void reorder(int from, int to) {
+    if (_disposed) return;
     if (isLocked) return;
     if (from < 0 || from >= _items.length) return;
     if (to < 0 || to >= _items.length || to == from) return;
@@ -248,6 +253,7 @@ class CommunityComposerMediaController extends ChangeNotifier {
 
   /// Moves the item with [id] by [delta] places (for example -1 or +1).
   void moveBy(String id, int delta) {
+    if (_disposed) return;
     final index = _items.indexWhere((item) => item.id == id);
     if (index < 0) return;
     reorder(index, index + delta);
@@ -256,6 +262,7 @@ class CommunityComposerMediaController extends ChangeNotifier {
   int _session = 0;
 
   void clear({bool accountChanged = false}) {
+    if (_disposed) return;
     if (isLocked && !accountChanged) return;
     if (accountChanged) {
       _session++;
@@ -277,6 +284,7 @@ class CommunityComposerMediaController extends ChangeNotifier {
       bool Function() isCurrentSession,
     ) upload,
   ) async {
+    if (_disposed) throw const CommunityPublishCancelled();
     if (_uploading) {
       throw StateError('A media upload is already in progress.');
     }
@@ -341,6 +349,7 @@ class CommunityComposerMediaController extends ChangeNotifier {
     ) upload,
     required Future<T> Function(List<String> mediaUrls) submit,
   }) async {
+    if (_disposed) throw const CommunityPublishCancelled();
     if (isLocked) {
       throw StateError('A Community post is already being published.');
     }

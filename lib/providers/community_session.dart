@@ -19,7 +19,7 @@ class CommunitySessionFence {
   final CommunitySession owner;
   final int session;
 
-  bool get isCurrent => owner.session == session;
+  bool get isCurrent => !owner._disposed && owner.session == session;
 
   void throwIfStale() {
     if (!isCurrent) throw const CommunitySessionChanged();
@@ -39,13 +39,18 @@ abstract class CommunitySession extends ChangeNotifier {
   String _address = '';
   int _session = 0;
   int _viewer = 0;
+  bool _disposed = false;
   bool _identityResetPendingWallet = false;
   bool _walletResetPendingIdentity = false;
 
   int get session => _session;
   int get viewer => _viewer;
 
+  @protected
+  bool get isDisposed => _disposed;
+
   void bindWalletProvider(WalletProvider wallet) {
+    if (_disposed) return;
     if (_wallet != wallet) {
       _wallet?.removeListener(_walletChanged);
       _wallet = wallet..addListener(_walletChanged);
@@ -81,6 +86,7 @@ abstract class CommunitySession extends ChangeNotifier {
   }
 
   void _resetSession() {
+    if (_disposed) return;
     _session++;
     _viewer++;
     clearAccount();
@@ -93,15 +99,17 @@ abstract class CommunitySession extends ChangeNotifier {
   /// Only mounted consumers demand missing rows. Recheck after build so two
   /// surfaces sharing the same provider start just one request.
   void loadWhenMissing(bool Function() missing, Future<void> Function() load) {
+    if (_disposed) return;
     if (!missing()) return;
     final epoch = session;
     scheduleMicrotask(() {
-      if (epoch == session && missing()) unawaited(load());
+      if (!_disposed && epoch == session && missing()) unawaited(load());
     });
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _session++;
     _viewer++;
     _wallet?.removeListener(_walletChanged);

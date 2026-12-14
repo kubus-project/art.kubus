@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:art_kubus/providers/recent_activity_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,11 @@ const _accountAToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
     'eyJleHAiOjQ3MzM4NTYwMDAsImlkIjoiYWNjb3VudC1hIn0.signature';
 const _accountBToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
     'eyJleHAiOjQ3MzM4NTYwMDAsImlkIjoiYWNjb3VudC1iIn0.signature';
+
+class _AlwaysNewNotifications extends NotificationProvider {
+  @override
+  bool get hasNew => true;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -81,5 +87,69 @@ void main() {
     expect(provider.activities, isEmpty);
     expect(provider.error, isNull);
     expect(provider.isLoading, isFalse);
+  });
+
+  test('dispose invalidates activity refresh and blocks later requests',
+      () async {
+    final requestStarted = Completer<void>();
+    final responseGate = Completer<http.Response>();
+    final requestPaths = <String>[];
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((request) async {
+      requestPaths.add(request.url.path);
+      if (request.url.path == '/api/notifications') {
+        if (!requestStarted.isCompleted) requestStarted.complete();
+        return responseGate.future;
+      }
+      return http.Response('{}', 404);
+    }));
+    api.setAuthTokenForTesting(_accountAToken);
+    final provider = RecentActivityProvider(backendApiService: api);
+    final pending = provider.refresh(force: true);
+    await requestStarted.future;
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+    provider.dispose();
+    final notificationsAtDispose = notifications;
+    final activitiesAtDispose = provider.activities;
+    final loadingAtDispose = provider.isLoading;
+    final requestCountAtDispose = requestPaths.length;
+
+    await provider.refresh(force: true);
+    responseGate.complete(http.Response(
+      '{"data":[{"id":"late-disposed-notice","type":"comment",'
+      '"title":"Late","body":"Late activity",'
+      '"timestamp":"2026-12-14T00:00:00.000Z"}]}',
+      200,
+    ));
+    await pending;
+    await Future<void>.delayed(Duration.zero);
+
+    expect(provider.activities, equals(activitiesAtDispose));
+    expect(provider.isLoading, loadingAtDispose);
+    expect(notifications, notificationsAtDispose);
+    expect(requestPaths, hasLength(requestCountAtDispose));
+    api.setAuthTokenForTesting(null);
+  });
+
+  test('a scheduled notification refresh does not dispatch after disposal',
+      () async {
+    final requestPaths = <String>[];
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((request) async {
+      requestPaths.add(request.url.path);
+      return http.Response('{}', 200);
+    }));
+    api.setAuthTokenForTesting(_accountAToken);
+    final provider = RecentActivityProvider(backendApiService: api);
+    final notifications = _AlwaysNewNotifications();
+    provider.bindNotificationProvider(notifications);
+    provider.dispose();
+
+    await Future<void>.delayed(Duration.zero);
+    expect(requestPaths, isEmpty);
+
+    notifications.dispose();
+    api.setAuthTokenForTesting(null);
   });
 }

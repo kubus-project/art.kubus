@@ -12,6 +12,7 @@ import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/saved_items_repository.dart';
 import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
 import 'package:flutter/material.dart';
@@ -30,6 +31,7 @@ class _LocalSavedItemsRepository extends SavedItemsRepository {
   bool failSave = false;
   Completer<void>? sessionGate;
   Completer<void>? saveGate;
+  final Completer<void> saveReturned = Completer<void>();
   final Completer<void> sessionCheckStarted = Completer<void>();
   final Completer<void> saveStarted = Completer<void>();
 
@@ -53,7 +55,10 @@ class _LocalSavedItemsRepository extends SavedItemsRepository {
     saveCalls += 1;
     if (!saveStarted.isCompleted) saveStarted.complete();
     final gate = saveGate;
-    if (gate != null) await gate.future;
+    if (gate != null) {
+      await gate.future;
+      if (!saveReturned.isCompleted) saveReturned.complete();
+    }
     if (failSave) throw StateError('synthetic save failure');
     return item;
   }
@@ -176,6 +181,7 @@ class _InstitutionCardHost extends StatelessWidget {
     this.institutionTitle,
     this.institutionSubtitle,
     this.imageUrl,
+    this.onEngagementChanged,
   });
 
   final double width;
@@ -184,6 +190,7 @@ class _InstitutionCardHost extends StatelessWidget {
   final String? institutionTitle;
   final String? institutionSubtitle;
   final String? imageUrl;
+  final VoidCallback? onEngagementChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -206,6 +213,7 @@ class _InstitutionCardHost extends StatelessWidget {
       baseColor: Colors.blue,
       sourceScreen: 'test_marker',
       onClaimTap: includeClaim ? () {} : null,
+      onEngagementChanged: onEngagementChanged,
     );
     return SizedBox(
       width: width,
@@ -503,6 +511,43 @@ void main() {
     expect(saved.isInstitutionSaved('fake-inst-1'), isTrue);
     expect(saved.institutionSetCalls, 1);
     expect(repository.saveCalls, 1);
+  });
+
+  testWidgets('cancelled institution map save emits no engagement', (
+    tester,
+  ) async {
+    AccountIdentity.setAccountKey('account-A');
+    final repository = _LocalSavedItemsRepository()
+      ..saveGate = Completer<void>();
+    final saved = SavedItemsProvider(repository: repository);
+    addTearDown(saved.dispose);
+    BackendApiService().setAuthTokenForTesting('fake.session.token');
+    var engagementEvents = 0;
+    await _pumpHost(
+      tester,
+      saved,
+      host: Center(
+        child: _InstitutionCardHost(
+          width: 390,
+          onEngagementChanged: () => engagementEvents++,
+        ),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Save institution'));
+    await repository.saveStarted.future;
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    await tester.pump();
+    expect(engagementEvents, 0);
+
+    repository.saveGate!.complete();
+    await repository.saveReturned.future;
+    await tester.pumpAndSettle();
+
+    expect(engagementEvents, 0);
+    expect(saved.isInstitutionSaved('fake-inst-1'), isFalse);
+    expect(find.byType(SnackBar), findsNothing);
   });
 
   testWidgets('a second institution map tap applies the opposite state', (

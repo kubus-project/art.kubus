@@ -26,6 +26,7 @@ class CommunityCommentsProvider extends CommunitySession {
   ProfileProvider? _profileProvider;
 
   void bindProfileProvider(ProfileProvider profileProvider) {
+    if (isDisposed) return;
     _profileProvider = profileProvider;
   }
 
@@ -73,6 +74,7 @@ class CommunityCommentsProvider extends CommunitySession {
     int page = 1,
     int limit = 200,
   }) async {
+    if (isDisposed) return;
     if (postId.trim().isEmpty) return;
     if (!force && isLoading(postId)) return;
     if (!force && hasLoadedComments(postId) && errorForPost(postId) == null) {
@@ -86,6 +88,7 @@ class CommunityCommentsProvider extends CommunitySession {
       int limit = 200,
       bool liveOnly = false,
       bool quiet = false}) async {
+    if (isDisposed) return false;
     if (kDebugMode) {
       debugPrint(
           'CommunityCommentsProvider: load comments postId=$postId page=$page limit=$limit liveOnly=$liveOnly');
@@ -219,6 +222,7 @@ class CommunityCommentsProvider extends CommunitySession {
   Future<void> _write(
       String postId, String target, Future<_Apply> Function() send,
       {bool Function(Comment?)? changed}) async {
+    if (isDisposed) throw const CommentWriteCancelled();
     final epoch = session;
     final button = (epoch, postId, target);
     if (!_busy.add(button)) throw const CommentWriteCancelled();
@@ -287,6 +291,7 @@ class CommunityCommentsProvider extends CommunitySession {
 
   @override
   void clearAccount() {
+    if (isDisposed) return;
     _complete.clear();
     _commentsByPostId.clear();
     _reads.clear();

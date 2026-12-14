@@ -137,6 +137,47 @@ void main() {
     expect(provider.hasMore(SavedItemType.artwork), isFalse);
   });
 
+  test('a held page returns cancelled after provider disposal', () async {
+    final stalePage = Completer<SavedItemsPage>();
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: _items('first', 100), nextCursor: 'cursor-1'),
+      stalePage.future,
+    ]);
+    final itemsAtDispose = provider.savedArtworkItems;
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+    final pending = provider.loadMore(SavedItemType.artwork);
+    await Future<void>.delayed(Duration.zero);
+    expect(repository.artworkCursors, <String?>[null, 'cursor-1']);
+
+    provider.dispose();
+    final notificationsAtDispose = notifications;
+    final afterDispose = provider.loadMore(SavedItemType.artwork);
+    final afterDisposeSettlement = Completer<Object>();
+    afterDispose.then<void>(
+      afterDisposeSettlement.complete,
+      onError: (Object error, StackTrace _) =>
+          afterDisposeSettlement.complete(error),
+    );
+    await Future<void>.delayed(Duration.zero);
+    final afterDisposeSettledBeforeRelease = afterDisposeSettlement.isCompleted;
+    stalePage.complete(
+      SavedItemsPage(items: _items('late', 4), nextCursor: 'cursor-2'),
+    );
+
+    final pendingResult = await pending.then<Object>(
+      (value) => value,
+      onError: (Object error, StackTrace _) => error,
+    );
+    final afterDisposeResult = await afterDisposeSettlement.future;
+
+    expect(afterDisposeSettledBeforeRelease, isTrue);
+    expect(pendingResult, isFalse);
+    expect(afterDisposeResult, isFalse);
+    expect(provider.savedArtworkItems, itemsAtDispose);
+    expect(notifications, notificationsAtDispose);
+  });
+
   test('a short cursor page continues while the server returns a cursor',
       () async {
     final (provider, repository) = await _loadSavedItems(<Object>[
