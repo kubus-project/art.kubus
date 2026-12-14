@@ -18,6 +18,7 @@ import '../../../providers/community_subject_provider.dart';
 import '../../../providers/task_provider.dart';
 import '../../../providers/community_comments_provider.dart';
 import '../../../providers/community_interactions_provider.dart';
+import '../../../providers/wallet_provider.dart';
 import '../../../community/community_interactions.dart';
 import '../../../models/community_group.dart';
 import '../../../models/conversation.dart';
@@ -60,6 +61,8 @@ import '../../../widgets/glass_components.dart';
 import '../../../widgets/community/community_composer_controls.dart';
 import '../../../widgets/community/community_composer_media_tray.dart';
 import '../../../community/community_timeline.dart';
+import '../../../community/community_feed_owner_selection.dart';
+import '../../../providers/community_session.dart';
 import '../../../community/community_composer_media.dart';
 import '../../../community/community_post_text_limits.dart';
 import '../../../community/community_upload_feedback.dart';
@@ -126,6 +129,10 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
 
   late AnimationController _animationController;
   late TabController _tabController;
+  bool? _lastObservedProfileSignedIn;
+  final _feedOwnerSelection = CommunityFeedOwnerSelection();
+  bool _applyingProfileDefault = false;
+  int _lastTabIndex = 0;
   late TextEditingController _groupSearchController;
   late KubusSearchController _communitySearchController;
   late TextEditingController _messageSearchController;
@@ -205,6 +212,18 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final profile = Provider.of<ProfileProvider>(context);
+    final isSignedIn = profile.isSignedIn;
+    final hydrationSettled = _feedOwnerSelection.settleHydration(
+      isSignedIn: isSignedIn,
+      profileHydrationPending: profile.isAccountProfileHydrationPending,
+    );
+    if (hydrationSettled == true) {
+      _lastObservedProfileSignedIn = isSignedIn;
+    } else if (hydrationSettled == false ||
+        _lastObservedProfileSignedIn != isSignedIn) {
+      _selectFeedForProfile(isSignedIn);
+    }
     _likeSettlements.attach(readPendingActionsOrNull(context));
   }
 
@@ -233,8 +252,25 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       duration: const Duration(milliseconds: 600),
       vsync: this,
     );
-    _tabController = TabController(length: _tabs.length, vsync: this);
+    var isSignedIn = false;
+    try {
+      isSignedIn = context.read<ProfileProvider>().isSignedIn;
+    } catch (_) {}
+    _lastObservedProfileSignedIn = isSignedIn;
+    _tabController = TabController(
+      length: _tabs.length,
+      vsync: this,
+      initialIndex: isSignedIn ? 1 : 0,
+    );
+    _lastTabIndex = _tabController.index;
     _tabController.addListener(() {
+      final index = _tabController.index;
+      if (index != _lastTabIndex) {
+        _lastTabIndex = index;
+        if (index == 0 && !_applyingProfileDefault) {
+          _feedOwnerSelection.recordManualDiscoverSelection();
+        }
+      }
       if (_isFabExpanded) {
         setState(() => _isFabExpanded = false);
       }
@@ -251,9 +287,16 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
         list.reset();
       }
       _followingWallets.clear();
+      _refreshInFlight = false;
+      _followRequestsInFlight.clear();
+      _groupActionsInFlight.clear();
+      _deleteDialogOpenPostIds.clear();
+      _deleteInFlightPostIds.clear();
       _groupSearchDebounce?.cancel();
       _groupSearchController.clear();
       _composeController.clear();
+      _isPosting = false;
+      _composerSubmitInFlight = false;
       _tagController.clear();
       _mentionController.clear();
       _selectedLocation = null;
@@ -263,7 +306,15 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
         controller.clear();
       }
       _inlineReplyToCommentIds.clear();
-      _startInitialCommunityLoad(startupWork: false);
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        final profile = context.read<ProfileProvider>();
+        _feedOwnerSelection.reset(
+          profileHydrationPending: profile.isAccountProfileHydrationPending,
+        );
+        final feedChanged = _selectFeedForProfile(profile.isSignedIn);
+        if (!feedChanged) _startInitialCommunityLoad(startupWork: false);
+      });
     });
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(
@@ -295,6 +346,23 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     });
   }
 
+  bool _selectFeedForProfile(bool isSignedIn) {
+    _lastObservedProfileSignedIn = isSignedIn;
+    final targetIndex = isSignedIn ? 1 : 0;
+    // Keep an explicitly selected Groups or Art section open, as the phone
+    // Community screen does, while choosing the owner's default feed.
+    if (_tabController.index > 1 || _tabController.index == targetIndex) {
+      return false;
+    }
+    _applyingProfileDefault = true;
+    try {
+      _tabController.index = targetIndex;
+    } finally {
+      _applyingProfileDefault = false;
+    }
+    return true;
+  }
+
   Future<void> _openInitialConversation(String? rawId) async {
     final conversationId = (rawId ?? '').trim();
     if (conversationId.isEmpty || conversationId.length > 128) return;
@@ -309,8 +377,11 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       }
     }
     if (conversation == null) {
+      final fence = CommunitySessionFence(
+        context.read<CommunityHubProvider>(),
+      );
       await chatProvider.refreshConversations();
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       for (final item in chatProvider.conversations) {
         if (item.id == conversationId) {
           conversation = item;

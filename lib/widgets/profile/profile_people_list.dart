@@ -1,6 +1,12 @@
+import 'dart:async';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../../providers/community_hub_provider.dart';
+import '../../services/account_cache_store.dart';
+import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/user_service.dart';
 import '../../utils/design_tokens.dart';
@@ -59,6 +65,7 @@ class ProfilePeopleList extends StatefulWidget {
     this.onRetry,
     this.viewerWallet,
     this.viewerFollowingLoader,
+    this.viewerFollowMutation,
   });
 
   final List<ProfilePersonEntry>? entries;
@@ -77,6 +84,12 @@ class ProfilePeopleList extends StatefulWidget {
   /// [UserService.getKnownFollowingUsers].
   final Future<Set<String>?> Function()? viewerFollowingLoader;
 
+  /// Test seam for a follow mutation that can be held across an account reset.
+  final Future<UserFollowMutationResult> Function(
+    ProfilePersonEntry entry,
+    bool shouldFollow,
+  )? viewerFollowMutation;
+
   @override
   State<ProfilePeopleList> createState() => _ProfilePeopleListState();
 }
@@ -84,20 +97,78 @@ class ProfilePeopleList extends StatefulWidget {
 class _ProfilePeopleListState extends State<ProfilePeopleList> {
   Set<String>? _viewerFollowing;
   final Set<String> _pending = <String>{};
+  CommunityHubProvider? _owner;
+  AccountCacheScope? _accountScope;
+  int? _session;
+  bool _didResolveOwner = false;
 
   @override
   void initState() {
     super.initState();
+    AccountIdentity.addListener(_identityChanged);
+    AccountIdentity.addSessionStartListener(_identityChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    CommunityHubProvider? owner;
+    try {
+      owner = context.read<CommunityHubProvider>();
+    } on ProviderNotFoundException {
+      owner = null;
+    }
+    if (_didResolveOwner && identical(_owner, owner)) return;
+    _didResolveOwner = true;
+    _owner?.removeListener(_ownerChanged);
+    _owner = owner;
+    _accountScope = AccountCacheScope.capture();
+    _session = owner?.session ?? _accountScope!.generation;
+    _viewerFollowing = null;
+    _pending.clear();
+    owner?.addListener(_ownerChanged);
     _loadViewerFollowing();
   }
 
+  void _identityChanged() {
+    if (!mounted || _owner != null) return;
+    final nextScope = AccountCacheScope.capture();
+    final previousScope = _accountScope;
+    if (previousScope != null &&
+        previousScope.account == nextScope.account &&
+        previousScope.generation == nextScope.generation) {
+      return;
+    }
+    _accountScope = nextScope;
+    _session = nextScope.generation;
+    _resetFollowingForNewSession();
+  }
+
+  void _ownerChanged() {
+    final owner = _owner;
+    if (!mounted || owner == null || _session == owner.session) return;
+    _session = owner.session;
+    _accountScope = AccountCacheScope.capture();
+    _resetFollowingForNewSession();
+  }
+
+  void _resetFollowingForNewSession() {
+    setState(() {
+      _viewerFollowing = null;
+      _pending.clear();
+    });
+    unawaited(_loadViewerFollowing());
+  }
+
   Future<void> _loadViewerFollowing() async {
+    final fence = _ProfilePeopleListFence(_owner);
     final loader = widget.viewerFollowingLoader ?? _defaultViewerFollowing;
     try {
       final set = await loader();
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       setState(() => _viewerFollowing = set);
     } catch (_) {
+      if (!mounted || !fence.isCurrent) return;
       // Without a trustworthy follow set the rows show no toggle.
     }
   }
@@ -113,33 +184,58 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
 
   Future<void> _toggle(ProfilePersonEntry entry, bool follow) async {
     final key = WalletUtils.canonical(entry.wallet);
-    if (key.isEmpty || _pending.contains(key)) return;
+    final fence = _ProfilePeopleListFence(_owner);
+    final actionKey = '${fence.generation}:$key';
+    if (key.isEmpty || _pending.contains(actionKey)) return;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
-    setState(() => _pending.add(key));
+    setState(() => _pending.add(actionKey));
     try {
-      final result = await UserService.setFollowState(
-        entry.wallet,
-        shouldFollow: follow,
-        displayName: entry.primary,
-        username: entry.username,
-        avatarUrl: entry.avatarUrl,
-      );
-      if (!mounted) return;
+      final result = await (widget.viewerFollowMutation?.call(entry, follow) ??
+          UserService.setFollowState(
+            entry.wallet,
+            shouldFollow: follow,
+            displayName: entry.primary,
+            username: entry.username,
+            avatarUrl: entry.avatarUrl,
+          ));
+      if (!mounted || !fence.isCurrent) return;
       setState(() {
         final next = {...?_viewerFollowing};
         result.isFollowing ? next.add(key) : next.remove(key);
         _viewerFollowing = next;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.userProfileFollowUpdateFailedToast)),
         tone: KubusSnackBarTone.error,
       );
     } finally {
-      if (mounted) setState(() => _pending.remove(key));
+      if (mounted && fence.isCurrent) {
+        setState(() => _pending.remove(actionKey));
+      }
     }
+  }
+
+  @override
+  void dispose() {
+    _owner?.removeListener(_ownerChanged);
+    AccountIdentity.removeListener(_identityChanged);
+    AccountIdentity.removeSessionStartListener(_identityChanged);
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfilePeopleList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (WalletUtils.canonical(oldWidget.viewerWallet ?? '') ==
+        WalletUtils.canonical(widget.viewerWallet ?? '')) {
+      return;
+    }
+    _viewerFollowing = null;
+    _pending.clear();
+    unawaited(_loadViewerFollowing());
   }
 
   @override
@@ -165,6 +261,7 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
       );
     }
 
+    final session = _session ?? AccountCacheStore.generation;
     final viewerWallet = WalletUtils.canonical(widget.viewerWallet ?? '');
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: KubusSpacing.xs),
@@ -179,12 +276,27 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
           entry: entry,
           onOpen: key.isEmpty ? null : () => widget.onOpen(entry),
           isFollowing: showToggle ? following.contains(key) : null,
-          isBusy: _pending.contains(key),
+          isBusy: _pending.contains('$session:$key'),
           onToggleFollow: showToggle ? (v) => _toggle(entry, v) : null,
         );
       },
     );
   }
+}
+
+class _ProfilePeopleListFence {
+  _ProfilePeopleListFence(this.owner)
+      : session = owner?.session,
+        accountScope = AccountCacheScope.capture();
+
+  final CommunityHubProvider? owner;
+  final int? session;
+  final AccountCacheScope accountScope;
+
+  int get generation => session ?? accountScope.generation;
+
+  bool get isCurrent =>
+      accountScope.isCurrent && (owner == null || owner!.session == session);
 }
 
 /// A flat person row: identity first, role context, handle, follow toggle.

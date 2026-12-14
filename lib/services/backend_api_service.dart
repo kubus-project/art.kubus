@@ -46,6 +46,7 @@ import '../config/config.dart';
 import 'encrypted_wallet_backup_service.dart';
 import 'public_action_outbox_service.dart';
 import 'public_fallback_service.dart';
+import 'account_cache_store.dart';
 import 'user_action_logger.dart';
 import 'auth_gating_service.dart';
 import 'auth_credential_store.dart';
@@ -7494,6 +7495,7 @@ class BackendApiService
     double? locationLat,
     double? locationLng,
   }) async {
+    final actionScope = AccountCacheScope.capture();
     _throwIfIpfsFallbackUnavailable('Posting');
     try {
       final aggregatedMedia = <String>[];
@@ -7542,8 +7544,8 @@ class BackendApiService
         final decoratedPost = achievementResult == null
             ? createdPost
             : createdPost.copyWith(achievementResult: achievementResult);
-        try {
-          await UserActionLogger.logPostCreated(
+        if (actionScope.isCurrent) {
+          unawaited(UserActionLogger.logPostCreated(
             postId: decoratedPost.id,
             content: decoratedPost.content,
             mediaUrls: aggregatedMedia.isNotEmpty
@@ -7551,9 +7553,8 @@ class BackendApiService
                 : (decoratedPost.imageUrl != null
                     ? <String>[decoratedPost.imageUrl!]
                     : null),
-          );
-        } catch (e) {
-          AppConfig.debugPrint('UserActionLogger.logPostCreated failed: $e');
+            scope: actionScope,
+          ));
         }
         return decoratedPost;
       } else {
@@ -7995,6 +7996,7 @@ class BackendApiService
     double? locationLat,
     double? locationLng,
   }) async {
+    final actionScope = AccountCacheScope.capture();
     _throwIfIpfsFallbackUnavailable('Posting');
     try {
       try {
@@ -8047,8 +8049,8 @@ class BackendApiService
           final decoratedPost = achievementResult == null
               ? created
               : created.copyWith(achievementResult: achievementResult);
-          try {
-            await UserActionLogger.logPostCreated(
+          if (actionScope.isCurrent) {
+            unawaited(UserActionLogger.logPostCreated(
               postId: decoratedPost.id,
               content: decoratedPost.content,
               mediaUrls: aggregatedMedia.isNotEmpty
@@ -8056,11 +8058,8 @@ class BackendApiService
                   : (decoratedPost.imageUrl != null
                       ? <String>[decoratedPost.imageUrl!]
                       : null),
-            );
-          } catch (e) {
-            AppConfig.debugPrint(
-              'BackendApiService.createGroupPost: UserActionLogger failed: $e',
-            );
+              scope: actionScope,
+            ));
           }
           return decoratedPost;
         }

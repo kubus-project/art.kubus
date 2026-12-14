@@ -108,6 +108,8 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
     final pending = readPendingActionsOrNull(context);
+    final interactions = context.read<CommunityInteractionsProvider>();
+    final fence = CommunitySessionFence(interactions);
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionLabel: l10n.commonLikes.toLowerCase(),
@@ -121,15 +123,11 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       onAuthJourneyStarted: () =>
           pending?.rememberFocusReturn('like:${post.id}'),
     );
-    if (!authenticated || !mounted) return;
+    if (!authenticated || !mounted || !fence.isCurrent) return;
     final wasLiked = post.isLiked;
     try {
-      final interactions = context.read<CommunityInteractionsProvider>();
-      final requestSession = interactions.session;
       final confirmedLike = await interactions.togglePostLike(post);
-      if (!mounted ||
-          interactions.session != requestSession ||
-          (!wasLiked && !confirmedLike)) {
+      if (!mounted || !fence.isCurrent || (!wasLiked && !confirmedLike)) {
         return;
       }
       _applyState(() {});
@@ -144,7 +142,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
         ),
       );
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       _applyState(() {});
       messenger.showKubusSnackBar(
         SnackBar(
@@ -157,6 +155,9 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
   Future<void> _toggleBookmark(CommunityPost post) async {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionLabel: l10n.commonSave.toLowerCase(),
@@ -166,10 +167,10 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       targetId: post.id,
       sourceScreen: 'desktop_community_feed',
     );
-    if (!authenticated || !mounted) return;
+    if (!authenticated || !mounted || !fence.isCurrent) return;
     try {
       await CommunityPostSaveController.toggle(context, post);
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       _applyState(() {});
       messenger.showKubusSnackBar(
         SnackBar(
@@ -180,7 +181,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
         ),
       );
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.communityBookmarkUpdateFailedToast)),
       );
@@ -329,16 +330,19 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
                           child: InkWell(
                             borderRadius: BorderRadius.circular(KubusRadius.sm),
                             onTap: () async {
+                              final interactions =
+                                  context.read<CommunityInteractionsProvider>();
+                              final fence = CommunitySessionFence(interactions);
                               try {
-                                await context
-                                    .read<CommunityInteractionsProvider>()
-                                    .toggleCommentLike(
-                                      postId: post.id,
-                                      comment: comment,
-                                    );
-                                if (mounted) _applyState(() {});
+                                await interactions.toggleCommentLike(
+                                  postId: post.id,
+                                  comment: comment,
+                                );
+                                if (mounted && fence.isCurrent) {
+                                  _applyState(() {});
+                                }
                               } catch (_) {
-                                if (!mounted) return;
+                                if (!mounted || !fence.isCurrent) return;
                                 ScaffoldMessenger.of(context).showKubusSnackBar(
                                   SnackBar(
                                     content: Text(l10n
@@ -524,6 +528,9 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
   }
 
   Future<void> _showShareDialog(CommunityPost post) async {
+    final fence = CommunitySessionFence(
+      context.read<CommunityInteractionsProvider>(),
+    );
     await ShareService().showShareSheet(
       context,
       target: share_types.ShareTarget.post(
@@ -532,7 +539,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       ),
       sourceScreen: 'desktop_community_feed',
       onCreatePostRequested: () async {
-        if (!mounted) return;
+        if (!mounted || !fence.isCurrent) return;
         await _showRepostOptions(post);
       },
     );
@@ -556,6 +563,9 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
   }
 
   Future<void> _showRepostOptions(CommunityPost post) async {
+    final fence = CommunitySessionFence(
+      context.read<CommunityInteractionsProvider>(),
+    );
     await showKubusDialog(
       context: context,
       builder: (dialogContext) {
@@ -616,13 +626,13 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
               optionTile(
                 icon: Icons.repeat,
                 label: l10n.communityQuickRepostAction,
-                onTap: () => _createRepost(post),
+                onTap: () => _createRepost(post, fence: fence),
               ),
               const SizedBox(height: KubusSpacing.md),
               optionTile(
                 icon: Icons.edit_note,
                 label: l10n.communityRepostWithCommentAction,
-                onTap: () => _showQuoteRepostDialog(post),
+                onTap: () => _showQuoteRepostDialog(post, fence),
               ),
             ],
           ),
@@ -631,7 +641,10 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     );
   }
 
-  Future<void> _showQuoteRepostDialog(CommunityPost post) async {
+  Future<void> _showQuoteRepostDialog(
+    CommunityPost post,
+    CommunitySessionFence fence,
+  ) async {
     final controller = TextEditingController();
     bool isSubmitting = false;
 
@@ -673,11 +686,12 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
                   onPressed: isSubmitting
                       ? null
                       : () async {
+                          if (!fence.isCurrent) return;
                           final navigator = Navigator.of(dialogContext);
                           setDialogState(() => isSubmitting = true);
                           final success = await _createRepost(post,
-                              comment: controller.text.trim());
-                          if (!mounted) return;
+                              fence: fence, comment: controller.text.trim());
+                          if (!mounted || !fence.isCurrent) return;
                           setDialogState(() => isSubmitting = false);
                           if (success) {
                             navigator.pop();
@@ -702,9 +716,14 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     controller.dispose();
   }
 
-  Future<bool> _createRepost(CommunityPost post, {String? comment}) async {
+  Future<bool> _createRepost(
+    CommunityPost post, {
+    required CommunitySessionFence fence,
+    String? comment,
+  }) async {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
+    if (!fence.isCurrent) return false;
     try {
       final createdRepost =
           await context.read<CommunityInteractionsProvider>().createRepost(
@@ -713,7 +732,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
                     ? comment.trim()
                     : null,
               );
-      if (!mounted) return false;
+      if (!mounted || !fence.isCurrent) return false;
       _applyState(() {
         _discoverPosts = _prependUniquePost(_discoverPosts, createdRepost);
         _followingPosts = _prependUniquePost(_followingPosts, createdRepost);
@@ -727,6 +746,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       );
       return true;
     } catch (e) {
+      if (!fence.isCurrent || e is CommunitySessionChanged) return false;
       if (!mounted) return false;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.postDetailRepostFailedToast)),
@@ -835,6 +855,9 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
   }
 
   Future<void> _showUnrepostOptions(CommunityPost post) async {
+    final fence = CommunitySessionFence(
+      context.read<CommunityInteractionsProvider>(),
+    );
     final l10n = AppLocalizations.of(context)!;
     final shouldUnrepost = await showKubusDialog<bool>(
       context: context,
@@ -914,19 +937,22 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
         );
       },
     );
-    if (!mounted || shouldUnrepost != true) return;
+    if (!mounted || !fence.isCurrent || shouldUnrepost != true) return;
     await _unrepostPost(post);
   }
 
   Future<void> _unrepostPost(CommunityPost post) async {
     if (!mounted) return;
-    if (_deleteDialogOpenPostIds.contains(post.id) ||
-        _deleteInFlightPostIds.contains(post.id)) {
+    final interactions = context.read<CommunityInteractionsProvider>();
+    final fence = CommunitySessionFence(interactions);
+    final actionKey = '${fence.session}:${post.id}';
+    if (_deleteDialogOpenPostIds.contains(actionKey) ||
+        _deleteInFlightPostIds.contains(actionKey)) {
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
-    _deleteDialogOpenPostIds.add(post.id);
+    _deleteDialogOpenPostIds.add(actionKey);
 
     final confirmed = await showKubusDialog<bool>(
       context: context,
@@ -960,17 +986,17 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
         ],
       ),
     ).whenComplete(() {
-      _deleteDialogOpenPostIds.remove(post.id);
+      _deleteDialogOpenPostIds.remove(actionKey);
     });
 
-    if (confirmed != true || !mounted) return;
-    if (_deleteInFlightPostIds.contains(post.id)) return;
-    _deleteInFlightPostIds.add(post.id);
+    if (confirmed != true || !mounted || !fence.isCurrent) return;
+    if (_deleteInFlightPostIds.contains(actionKey)) return;
+    _deleteInFlightPostIds.add(actionKey);
 
     try {
-      await context.read<CommunityInteractionsProvider>().deleteRepost(post);
+      await interactions.deleteRepost(post);
 
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       _applyState(() => _removePostFromLocalFeeds(post.id));
       try {
         final hub = Provider.of<CommunityHubProvider>(context, listen: false);
@@ -983,11 +1009,12 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.communityRepostRemovedToast)));
     } catch (e) {
+      if (!fence.isCurrent || e is CommunitySessionChanged) return;
       if (!mounted) return;
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.communityUnrepostFailedToast)));
     } finally {
-      _deleteInFlightPostIds.remove(post.id);
+      if (fence.isCurrent) _deleteInFlightPostIds.remove(actionKey);
     }
   }
 

@@ -91,6 +91,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
   Map<String, dynamic>? _lastUploadDebug;
   ProfilePreferences? _cachedPreferences;
   bool _hasHydratedProfile = false;
+  bool _isAccountProfileHydrationPending = false;
   WalletProvider? _walletProvider;
   foundation.VoidCallback? _walletProviderListener;
   String? _boundWalletAddress;
@@ -169,7 +170,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
   void _handleAccountIdentityChanged() {
     _reconcileHeldProfileWithAccount();
     final signedIn = isSignedIn;
-    if (signedIn == _announcedSignedIn) return;
+    final hydrationPending =
+        BackendApiService().hasAuthSession && !_heldProfileBelongsToSession;
+    final hydrationChanged =
+        hydrationPending != _isAccountProfileHydrationPending;
+    _isAccountProfileHydrationPending = hydrationPending;
+    if (signedIn == _announcedSignedIn && !hydrationChanged) return;
     _announcedSignedIn = signedIn;
     // The held profile may now be, or no longer be, the signed-in account.
     notifyListeners();
@@ -213,6 +219,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
     _realPostsCount = 0;
     _cachedPreferences = null;
     _hasHydratedProfile = false;
+    _isAccountProfileHydrationPending = false;
     _isLoading = false;
     _error = null;
     _clearPreferenceSyncState();
@@ -529,6 +536,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
   // (booleans, no identity), so they are not gated by a session.
   bool get hasHydratedProfile => _hasHydratedProfile;
 
+  /// True only while a live account session is waiting for its matching
+  /// profile load. A completed sign-out is settled, not pending hydration.
+  bool get isAccountProfileHydrationPending =>
+      _isAccountProfileHydrationPending;
+
   /// See [isUsablePublicProfile]: hydrated, with a display name.
   bool get hasUsablePublicProfile => isUsablePublicProfile(
         hydrated: _hasHydratedProfile,
@@ -696,6 +708,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
   void setCurrentUser(UserProfile user) {
     _currentUser = user;
     _hasHydratedProfile = true;
+    _isAccountProfileHydrationPending =
+        BackendApiService().hasAuthSession && !_heldProfileBelongsToSession;
     notifyListeners();
     try {
       EventBus().emitProfileUpdated(_currentUser);
@@ -871,6 +885,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
     _isLoading = true;
     _error = null;
     _hasHydratedProfile = false;
+    _isAccountProfileHydrationPending =
+        BackendApiService().hasAuthSession && !_heldProfileBelongsToSession;
     notifyListeners();
 
     try {
@@ -884,6 +900,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
           ? Map<String, dynamic>.from(response['data'] as Map)
           : Map<String, dynamic>.from(response);
       _currentUser = UserProfile.fromJson(raw);
+      _isAccountProfileHydrationPending = false;
       try {
         final av = _currentUser?.avatar ?? '';
         final resolved = _resolveUrl(av);
@@ -924,9 +941,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     } catch (e) {
+      if (!isCurrentLoad()) return;
       _error = 'Failed to load authenticated profile: $e';
       _isLoading = false;
       _hasHydratedProfile = false;
+      _isAccountProfileHydrationPending = false;
       debugPrint('Error loading authenticated profile: $e');
       notifyListeners();
       rethrow;

@@ -134,6 +134,56 @@ void main() {
       gate.complete('/uploads/a.jpg');
       await pending.catchError((_) => <String>[]);
     });
+
+    test('an upload completing after an account reset is discarded', () async {
+      final controller = CommunityComposerMediaController();
+      addTearDown(controller.dispose);
+      controller.add([_image('account-a.jpg')]);
+      final gate = Completer<String>();
+      final started = Completer<void>();
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+      final pending = controller.uploadPending((_) {
+        if (!started.isCompleted) started.complete();
+        return gate.future;
+      });
+      await started.future;
+
+      controller.clear(accountChanged: true);
+      final afterReset = notifications;
+      gate.complete('/uploads/account-a.jpg');
+
+      await expectLater(pending, throwsA(isA<CommunityPublishCancelled>()));
+      expect(controller.items, isEmpty);
+      expect(notifications, afterReset,
+          reason: 'the stale upload must not notify the next composer');
+    });
+
+    test('a poster decode completing after an account reset is discarded',
+        () async {
+      final decodeStarted = Completer<void>();
+      final decode = Completer<double?>();
+      final controller = CommunityComposerMediaController(
+        postersEnabled: true,
+        posterCapture: (_) async => Uint8List.fromList(<int>[1, 2, 3]),
+        posterAspectRatio: (_) {
+          decodeStarted.complete();
+          return decode.future;
+        },
+      );
+      addTearDown(controller.dispose);
+      controller.add([_video('account-a.mp4')]);
+      final item = controller.items.single;
+      await decodeStarted.future;
+
+      controller.clear(accountChanged: true);
+      decode.complete(1.5);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.items, isEmpty);
+      expect(item.aspectRatio, isNull);
+      expect(item.posterBytes, isNull);
+    });
   });
 
   group('uploads', () {

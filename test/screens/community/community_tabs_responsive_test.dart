@@ -609,6 +609,7 @@ void main() {
       expect(backend.postRequests.any((q) => q.contains('surface=discover')),
           isTrue);
       expect(errors, isEmpty);
+
       await _closeFeed(tester);
     });
 
@@ -625,7 +626,8 @@ void main() {
       final hub = CommunityHubProvider();
       addTearDown(hub.dispose);
       final backend = _FakeBackend(const [])
-        ..socketPostLookupHold = Completer<void>();
+        ..socketPostLookupHold = Completer<void>()
+        ..socketPostLookupStarted = Completer<void>();
       addTearDown(AccountSessionFixture.end);
       final errors = await _pumpCommunity(
         tester,
@@ -644,9 +646,9 @@ void main() {
       await _letFeedLoad(tester);
 
       socket.fire('community:new_post', <String, dynamic>{'id': 'socket-post'});
-      for (var i = 0; i < 10 && !backend.waitingSocketPostLookup; i++) {
-        await tester.pump(const Duration(milliseconds: 10));
-      }
+      await tester.runAsync(
+        () => backend.socketPostLookupStarted!.future,
+      );
       expect(backend.waitingSocketPostLookup, isTrue);
 
       final beforeSignOut = hub.session;
@@ -3946,9 +3948,9 @@ void main() {
           width == 900
               ? [
                   'desktop_community_screen_p2.dart:225',
-                  'desktop_community_screen_p3.dart:1318',
-                  'desktop_community_screen_p5.dart:1099',
-                  'desktop_community_screen_p5.dart:878',
+                  'desktop_community_screen_p3.dart:1345',
+                  'desktop_community_screen_p5.dart:1111',
+                  'desktop_community_screen_p5.dart:888',
                 ]
               : isEmpty,
         );
@@ -4015,6 +4017,127 @@ void main() {
       expect(errors, isEmpty);
       await tester.pumpWidget(const SizedBox());
     });
+
+    testWidgets('a settled guest selection is not treated as profile hydration',
+        (tester) async {
+      final backend = _FakeBackend(const []);
+      final profile = _AnsweringProfileProvider();
+      addTearDown(profile.dispose);
+      addTearDown(AccountSessionFixture.end);
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: backend,
+        profile: profile,
+      );
+      await _letFeedLoad(tester);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(CommunityScreen)),
+      )!;
+      int selected() =>
+          tester.widget<TabBarView>(find.byType(TabBarView)).controller!.index;
+
+      // The session has an owner event, but this fixture says profile
+      // hydration has already settled without a profile for the owner.
+      AccountSessionFixture.start(accountId: 'settled-guest-reset');
+      await tester.pump();
+      await _settleTabs(tester);
+      expect(selected(), 0);
+
+      await tester.tap(find.text(l10n.communityFollowingTab));
+      await _settleTabs(tester);
+      await tester.tap(find.text(l10n.communityForYouTab));
+      await _settleTabs(tester);
+      expect(selected(), 0);
+
+      // The profile owner can settle to signed-in after a guest reset without
+      // another feed reset. A completed guest state must not preserve this tap.
+      profile.setOwnerAnswer(true);
+      await tester.pump();
+      await _settleTabs(tester);
+      expect(selected(), 1);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('desktop Community follows the profile owner default',
+        (tester) async {
+      final backend = _FakeBackend(const []);
+      final profile = ProfileProvider();
+      addTearDown(profile.dispose);
+      addTearDown(AccountSessionFixture.end);
+      final account = _owner(suffix: 'desktop-default');
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(1440, 1000),
+        backend: backend,
+        profile: profile,
+        signedIn: account,
+      );
+      await _letFeedLoad(tester);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(DesktopCommunityScreen)),
+      )!;
+      int selected() =>
+          tester.widget<TabBarView>(find.byType(TabBarView)).controller!.index;
+
+      expect(selected(), 1);
+      expect(backend.postRequests.any((q) => q.contains('surface=following')),
+          isTrue);
+
+      AccountSessionFixture.end();
+      AccountIdentity.notifyListenersChanged();
+      await tester.pump();
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+
+      expect(selected(), 0);
+      expect(backend.postRequests.any((q) => q.contains('surface=discover')),
+          isTrue);
+
+      // Sign-in first announces the new account, then its owner publishes the
+      // hydrated profile. Desktop follows the same two-step default as phone.
+      backend.postRequests.clear();
+      AccountSessionFixture.start(
+        accountId: account.userId ?? account.id,
+      );
+      expect(profile.isSignedIn, isFalse);
+      await tester.pump();
+      await _settleTabs(tester);
+      expect(selected(), 0);
+      profile.setCurrentUser(account);
+      expect(profile.isSignedIn, isTrue);
+      await tester.pump();
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+      expect(selected(), 1);
+      expect(backend.postRequests.any((q) => q.contains('surface=following')),
+          isTrue);
+
+      // A Discover choice made during profile hydration is honored on desktop
+      // just as it is on phone.
+      AccountSessionFixture.end();
+      AccountIdentity.notifyListenersChanged();
+      await tester.pump();
+      await _settleTabs(tester);
+      expect(selected(), 0);
+      AccountSessionFixture.start(
+        accountId: account.userId ?? account.id,
+      );
+      await tester.pump();
+      await _settleTabs(tester);
+      expect(profile.isSignedIn, isFalse);
+      await tester.tap(find.text(l10n.desktopCommunityTabFollowing));
+      await _settleTabs(tester);
+      await tester.tap(find.text(l10n.desktopCommunityTabDiscover));
+      await _settleTabs(tester);
+      profile.setCurrentUser(account);
+      await tester.pump();
+      await _settleTabs(tester);
+      expect(selected(), 0);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
   });
 }
 
@@ -4031,6 +4154,7 @@ class _FakeBackend {
   Completer<void>? hold;
 
   Completer<void>? socketPostLookupHold;
+  Completer<void>? socketPostLookupStarted;
   bool waitingSocketPostLookup = false;
 
   /// While true, the posts route answers 500 (the failed-load state).
@@ -4118,6 +4242,10 @@ class _FakeBackend {
     }
     if (request.url.path == '/api/community/posts/socket-post') {
       waitingSocketPostLookup = true;
+      if (socketPostLookupStarted != null &&
+          !socketPostLookupStarted!.isCompleted) {
+        socketPostLookupStarted!.complete();
+      }
       if (socketPostLookupHold != null) {
         await socketPostLookupHold!.future;
       }
@@ -4241,6 +4369,21 @@ class _UnreadNotifications extends NotificationProvider {
 
   @override
   int get messageUnreadCount => messages;
+}
+
+class _AnsweringProfileProvider extends ProfileProvider {
+  bool _ownerAnswer = false;
+
+  @override
+  bool get isSignedIn => _ownerAnswer;
+
+  @override
+  bool get isAccountProfileHydrationPending => false;
+
+  void setOwnerAnswer(bool signedIn) {
+    _ownerAnswer = signedIn;
+    notifyListeners();
+  }
 }
 
 /// Lets the fake client's answers (which complete outside the test clock)
