@@ -8,6 +8,10 @@ import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/services/achievement_service.dart';
 import 'package:art_kubus/services/push_notification_service.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter/services.dart' show MethodCall, MethodChannel;
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -568,6 +572,90 @@ void main() {
       amount: null,
     );
     expect(missingTitle.body, 'Za »umetnino« je prispela nova ponudba.');
+  });
+
+  test('native trading notifications skip unknown types and show known copy',
+      () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+
+    const channel = MethodChannel(
+      'dexterous.com/flutter/local_notifications',
+    );
+    final methodCalls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      methodCalls.add(call);
+      return null;
+    });
+
+    final service = PushNotificationService();
+    service.permissionGrantedForTesting = true;
+    service.setAppLanguageCode('en');
+    try {
+      for (final type in <String?>['unknown-type', 'sale', null]) {
+        await service.showTradingNotification(
+          tradeId: 'trade-1',
+          type: type,
+          artworkTitle: 'Silver study',
+          amount: 4.5,
+        );
+      }
+      expect(methodCalls.where((call) => call.method == 'show'), isEmpty);
+
+      const knownTypes = <String>[
+        'offer_received',
+        'offer_accepted',
+        'sale_completed',
+      ];
+      for (final type in knownTypes) {
+        await service.showTradingNotification(
+          tradeId: 'trade-1',
+          type: type,
+          artworkTitle: 'Silver study',
+          amount: 4.5,
+        );
+      }
+
+      final showCalls = methodCalls
+          .where((call) => call.method == 'show')
+          .toList(growable: false);
+      final expectedCopies = <({String title, String body})>[
+        PushNotificationService.tradingNotificationCopy(
+          en,
+          type: 'offer_received',
+          artworkTitle: 'Silver study',
+          amount: 4.5,
+        )!,
+        PushNotificationService.tradingNotificationCopy(
+          en,
+          type: 'offer_accepted',
+          artworkTitle: 'Silver study',
+          amount: 4.5,
+        )!,
+        PushNotificationService.tradingNotificationCopy(
+          en,
+          type: 'sale_completed',
+          artworkTitle: 'Silver study',
+          amount: 4.5,
+        )!,
+      ];
+
+      expect(showCalls, hasLength(knownTypes.length));
+      for (var index = 0; index < showCalls.length; index++) {
+        final arguments = showCalls[index].arguments! as Map<Object?, Object?>;
+        expect(arguments['title'], expectedCopies[index].title);
+        expect(arguments['body'], expectedCopies[index].body);
+        expect(arguments['title'], isNotEmpty);
+        expect(arguments['body'], isNotEmpty);
+      }
+    } finally {
+      service.permissionGrantedForTesting = false;
+      messenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   test('notification amount parsing keeps missing and invalid values absent',

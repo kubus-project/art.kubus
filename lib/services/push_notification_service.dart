@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show kDebugMode, kIsWeb, visibleForTesting;
 import 'notification_helper.dart';
 import 'notification_show_helper.dart' as webshow;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -43,6 +44,9 @@ class PushNotificationService {
 
   @visibleForTesting
   AppLocalizations get localizationsForTesting => _l10n;
+
+  @visibleForTesting
+  set permissionGrantedForTesting(bool granted) => _permissionGranted = granted;
 
   // Callbacks for notification actions
   Function(String, Map<String, dynamic>)? onNotificationReceived;
@@ -769,24 +773,31 @@ class PushNotificationService {
   /// Show trading notification
   Future<void> showTradingNotification({
     required String tradeId,
-    required String
-        type, // 'offer_received', 'offer_accepted', 'sale_completed'
+    required String? type,
     required String artworkTitle,
     required double? amount,
     String? buyerName,
     String? sellerName,
   }) async {
-    if (!_permissionGranted) return;
     final l10n = _l10n;
     final safeArtworkTitle = _notificationArtworkTitle(l10n, artworkTitle);
-    final receivedOfferCopy = type == 'offer_received'
-        ? tradingReceivedOfferCopy(
-            l10n,
-            artworkTitle: safeArtworkTitle,
-            amount: amount,
-            buyerName: buyerName,
-          )
-        : null;
+    final copy = tradingNotificationCopy(
+      l10n,
+      type: type,
+      artworkTitle: safeArtworkTitle,
+      amount: amount,
+      buyerName: buyerName,
+    );
+    if (copy == null) {
+      if (kDebugMode) {
+        debugPrint(
+          'PushNotificationService: Ignoring unsupported trading notification type '
+          '${type ?? '(missing)'}.',
+        );
+      }
+      return;
+    }
+    if (!_permissionGranted) return;
     if (kIsWeb) {
       try {
         final mapData = {
@@ -800,27 +811,7 @@ class PushNotificationService {
           'sellerName': sellerName,
           'actionUrl': 'app://trade/$tradeId',
         };
-        String titleText = '';
-        String bodyText = '';
-        switch (type) {
-          case 'offer_received':
-            titleText = receivedOfferCopy!.title;
-            bodyText = receivedOfferCopy.body;
-            break;
-          case 'offer_accepted':
-            titleText = 'Offer Accepted! ✅';
-            bodyText = 'Your offer for "$safeArtworkTitle" was accepted';
-            break;
-          case 'sale_completed':
-            titleText = 'Sale Complete! 🎊';
-            bodyText = tradingSaleCompletedBody(
-              l10n,
-              artworkTitle: safeArtworkTitle,
-              amount: amount,
-            );
-            break;
-        }
-        await webshow.showNotification(titleText, bodyText, mapData);
+        await webshow.showNotification(copy.title, copy.body, mapData);
         return;
       } catch (e) {
         debugPrint(
@@ -861,32 +852,10 @@ class PushNotificationService {
       'actionUrl': 'app://trade/$tradeId',
     });
 
-    String title = '';
-    String body = '';
-
-    switch (type) {
-      case 'offer_received':
-        title = receivedOfferCopy!.title;
-        body = receivedOfferCopy.body;
-        break;
-      case 'offer_accepted':
-        title = 'Offer Accepted! ✅';
-        body = 'Your offer for "$safeArtworkTitle" was accepted';
-        break;
-      case 'sale_completed':
-        title = 'Sale Complete! 🎊';
-        body = tradingSaleCompletedBody(
-          l10n,
-          artworkTitle: safeArtworkTitle,
-          amount: amount,
-        );
-        break;
-    }
-
     await _flutterLocalNotificationsPlugin.show(
       id: tradeId.hashCode,
-      title: title,
-      body: body,
+      title: copy.title,
+      body: copy.body,
       notificationDetails: details,
       payload: payload,
     );
@@ -1264,6 +1233,41 @@ class PushNotificationService {
             },
           );
     return (title: l10n.pushTradeOfferReceivedTitle, body: body);
+  }
+
+  @visibleForTesting
+  static ({String title, String body})? tradingNotificationCopy(
+    AppLocalizations l10n, {
+    required String? type,
+    required String artworkTitle,
+    required double? amount,
+    String? buyerName,
+  }) {
+    switch (type) {
+      case 'offer_received':
+        return tradingReceivedOfferCopy(
+          l10n,
+          artworkTitle: artworkTitle,
+          amount: amount,
+          buyerName: buyerName,
+        );
+      case 'offer_accepted':
+        return (
+          title: 'Offer Accepted! ✅',
+          body: 'Your offer for "$artworkTitle" was accepted',
+        );
+      case 'sale_completed':
+        return (
+          title: 'Sale Complete! 🎊',
+          body: tradingSaleCompletedBody(
+            l10n,
+            artworkTitle: artworkTitle,
+            amount: amount,
+          ),
+        );
+      default:
+        return null;
+    }
   }
 
   @visibleForTesting
