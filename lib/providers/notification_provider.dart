@@ -63,7 +63,7 @@ bool isNotificationForCurrentIdentity({
 class NotificationProvider extends ChangeNotifier {
   final BackendApiService _backend = BackendApiService();
   final SocketService _socket = SocketService();
-  final PushNotificationService _pushService = PushNotificationService();
+  final PushNotificationService _pushService;
 
   // Community notifications (likes, comments, follows)
   int _communityUnreadCount = 0;
@@ -147,7 +147,8 @@ class NotificationProvider extends ChangeNotifier {
   int get totalUnreadCount => _communityUnreadCount + _messageUnreadCount;
   bool get hasNew => _hasNew;
 
-  NotificationProvider() {
+  NotificationProvider({PushNotificationService? pushService})
+      : _pushService = pushService ?? PushNotificationService() {
     AccountIdentity.addListener(_handleAccountIdentityChanged);
     // Defer heavy work until the widget tree is ready; initialization is invoked
     // explicitly from ArtKubus after providers mount. This constructor must not
@@ -797,6 +798,7 @@ class NotificationProvider extends ChangeNotifier {
       final data = (parsedPayload['data'] is Map)
           ? Map<String, dynamic>.from(parsedPayload['data'] as Map)
           : <String, dynamic>{};
+      final normalizedPayload = <String, dynamic>{...parsedPayload, ...data};
       final eventId = (parsedPayload['eventId'] ??
               parsedPayload['event_id'] ??
               data['eventId'] ??
@@ -815,19 +817,31 @@ class NotificationProvider extends ChangeNotifier {
       // alert per stable message ID. Avoid a second alert from this row event.
       if (normalizedType == 'message' || normalizedType == 'dm') return;
       final postId =
-          (data['postId'] ?? data['targetId'] ?? parsedPayload['postId'])
+          (data['postId'] ?? data['targetId'] ?? normalizedPayload['postId'])
               ?.toString();
       final comment =
-          (data['commentPreview'] ?? parsedPayload['comment'])?.toString();
+          (data['commentPreview'] ?? normalizedPayload['comment'])?.toString();
 
       String? userName;
       String? userAvatar;
+      final nestedSender = data['sender'];
+      if (nestedSender is Map) {
+        userName = (nestedSender['displayName'] ??
+                nestedSender['username'] ??
+                nestedSender['name'])
+            ?.toString();
+        userAvatar = nestedSender['avatar']?.toString() ??
+            nestedSender['avatarUrl']?.toString();
+      }
+      userName ??= (data['userName'] ?? data['authorName'])?.toString();
+      userAvatar ??= data['avatar']?.toString();
+
       final sender = parsedPayload['sender'];
       if (sender is Map) {
-        userName =
+        userName ??=
             (sender['displayName'] ?? sender['username'] ?? sender['name'])
                 ?.toString();
-        userAvatar =
+        userAvatar ??=
             sender['avatar']?.toString() ?? sender['avatarUrl']?.toString();
       }
       userName ??= (parsedPayload['userName'] ?? parsedPayload['authorName'])
@@ -837,6 +851,7 @@ class NotificationProvider extends ChangeNotifier {
       final followerWallet = (data['followerWallet'] ??
               data['walletAddress'] ??
               data['wallet'] ??
+              data['userId'] ??
               parsedPayload['followerWallet'] ??
               parsedPayload['userId'])
           ?.toString();
@@ -898,55 +913,60 @@ class NotificationProvider extends ChangeNotifier {
           case 'followed':
             final followerId = (followerWallet ?? '').isNotEmpty
                 ? followerWallet!
-                : (parsedPayload['userId']?.toString() ?? '');
+                : (normalizedPayload['userId']?.toString() ?? '');
             if (followerId.isNotEmpty) {
               await _pushService.showFollowerNotification(
                 userId: followerId,
                 userName: userName ?? l10n.notificationSomeoneFallback,
-                userAvatar: userAvatar ?? data['avatar']?.toString(),
+                userAvatar:
+                    userAvatar ?? normalizedPayload['avatar']?.toString(),
               );
             }
             break;
           case 'reward':
             await _pushService.showRewardNotification(
               title: l10n.notificationRecognitionRecordedTitle,
-              amount: parseOptionalNonNegativeInt(payload['amount']),
-              reasonCode:
-                  (payload['reasonCode'] ?? payload['reason'])?.toString(),
-              currency: (payload['currency'] ?? payload['rewardCurrency'])
+              amount: parseOptionalNonNegativeInt(normalizedPayload['amount']),
+              reasonCode: (normalizedPayload['reasonCode'] ??
+                      normalizedPayload['reason'])
+                  ?.toString(),
+              currency: (normalizedPayload['currency'] ??
+                      normalizedPayload['rewardCurrency'])
                   ?.toString(),
             );
             break;
           case 'artwork_discovery':
             await _pushService.showArtworkDiscoveryNotification(
-              artworkId: payload['artworkId']?.toString() ?? '',
-              title: payload['title'] ?? '',
-              artist: payload['artist'] ?? '',
+              artworkId: normalizedPayload['artworkId']?.toString() ?? '',
+              title: normalizedPayload['title'] ?? '',
+              artist: normalizedPayload['artist'] ?? '',
             );
             break;
           case 'nft_minting':
             await _pushService.showNFTMintingNotification(
-              artworkId: payload['artworkId']?.toString() ?? '',
-              artworkTitle: payload['artworkTitle'] ?? '',
-              status: payload['status'] ?? '',
-              transactionId: payload['transactionId']?.toString(),
+              artworkId: normalizedPayload['artworkId']?.toString() ?? '',
+              artworkTitle: normalizedPayload['artworkTitle'] ?? '',
+              status: normalizedPayload['status'] ?? '',
+              transactionId: normalizedPayload['transactionId']?.toString(),
             );
             break;
           case 'trading':
             await _pushService.showTradingNotification(
-              tradeId: payload['tradeId']?.toString() ?? '',
-              type: payload['tradeType']?.toString() ?? 'sale',
-              artworkTitle: payload['artworkTitle']?.toString() ?? '',
-              amount: parseOptionalNonNegativeDouble(payload['amount']),
-              buyerName: payload['buyerName']?.toString(),
-              sellerName: payload['sellerName']?.toString(),
+              tradeId: normalizedPayload['tradeId']?.toString() ?? '',
+              type: normalizedPayload['tradeType']?.toString() ?? 'sale',
+              artworkTitle: normalizedPayload['artworkTitle']?.toString() ?? '',
+              amount:
+                  parseOptionalNonNegativeDouble(normalizedPayload['amount']),
+              buyerName: normalizedPayload['buyerName']?.toString(),
+              sellerName: normalizedPayload['sellerName']?.toString(),
             );
             break;
           case 'achievement':
             await _pushService.showAchievementNotification(
-              achievementId: payload['achievementId']?.toString() ?? '',
-              rewardTokens:
-                  parseOptionalNonNegativeInt(payload['rewardTokens']),
+              achievementId:
+                  normalizedPayload['achievementId']?.toString() ?? '',
+              rewardTokens: parseOptionalNonNegativeInt(
+                  normalizedPayload['rewardTokens']),
             );
             break;
           default:
