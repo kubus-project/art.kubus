@@ -51,6 +51,7 @@ class RecentActivityProvider extends ChangeNotifier {
   int _refreshRequestVersion = 0;
   int? _initializingSession;
   int _initializationRequestVersion = 0;
+  bool _disposed = false;
   NotificationProvider? _notificationProvider;
   Timer? _refreshDebounce;
 
@@ -73,6 +74,7 @@ class RecentActivityProvider extends ChangeNotifier {
   bool get hasUnread => _activities.any((activity) => !activity.isRead);
 
   Future<void> initialize({bool force = false}) async {
+    if (_disposed) return;
     final session = _sessionGeneration;
     if (_initializingSession == session) return;
     if (_initialized && !force) return;
@@ -94,6 +96,7 @@ class RecentActivityProvider extends ChangeNotifier {
   }
 
   void bindNotificationProvider(NotificationProvider? provider) {
+    if (_disposed) return;
     if (_notificationProvider == provider) return;
     _notificationProvider?.removeListener(_handleNotificationProviderChange);
     _notificationProvider = provider;
@@ -106,6 +109,7 @@ class RecentActivityProvider extends ChangeNotifier {
   }
 
   Future<void> refresh({bool force = false}) async {
+    if (_disposed) return;
     if (_isLoading && !force) return;
     final session = _sessionGeneration;
     final now = DateTime.now();
@@ -157,9 +161,12 @@ class RecentActivityProvider extends ChangeNotifier {
   }
 
   bool _isCurrentRefresh(int session, int requestVersion) =>
-      session == _sessionGeneration && requestVersion == _refreshRequestVersion;
+      !_disposed &&
+      session == _sessionGeneration &&
+      requestVersion == _refreshRequestVersion;
 
   void _handleAccountIdentityChanged() {
+    if (_disposed) return;
     final nextAccountScope = AccountCacheScope.capture();
     if (_accountScope.account == nextAccountScope.account &&
         _accountScope.generation == nextAccountScope.generation) {
@@ -188,6 +195,7 @@ class RecentActivityProvider extends ChangeNotifier {
   }
 
   void markAllReadLocally() {
+    if (_disposed) return;
     if (!hasUnread) return;
     _activities = _activities
         .map((activity) =>
@@ -203,6 +211,7 @@ class RecentActivityProvider extends ChangeNotifier {
   /// specifically "Notifications" should mark only notification entries as
   /// read so we don't accidentally mutate the semantics of user-action items.
   void markAllNotificationsReadLocally() {
+    if (_disposed) return;
     var changed = false;
     _activities = _activities.map((activity) {
       if (activity.isRead) return activity;
@@ -217,6 +226,7 @@ class RecentActivityProvider extends ChangeNotifier {
   }
 
   void _handleNotificationProviderChange() {
+    if (_disposed) return;
     if ((_notificationProvider?.hasNew ?? false) == false) return;
     _refreshDebounce?.cancel();
     _refreshDebounce = Timer(const Duration(milliseconds: 400), () {
@@ -573,6 +583,11 @@ class RecentActivityProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _sessionGeneration++;
+    _refreshRequestVersion++;
+    _initializationRequestVersion++;
+    _initializingSession = null;
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
     AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
     _notificationProvider?.removeListener(_handleNotificationProviderChange);

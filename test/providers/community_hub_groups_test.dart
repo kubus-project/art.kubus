@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/community_comments_provider.dart';
+import 'package:art_kubus/providers/community_session.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -99,6 +100,79 @@ void main() {
     BackendApiService()
       ..setAuthTokenForTesting(null)
       ..setPreferredWalletAddress(null, persist: false);
+  });
+
+  test('stale group membership calls report account cancellation', () async {
+    for (final operation in ['join', 'leave']) {
+      AccountIdentity.setAccountKey(_accountA);
+      AccountIdentity.notifyListenersChanged();
+      final started = Completer<void>();
+      final response = Completer<http.Response>();
+      final api = _GroupsApi((request) async {
+        if (request.method == 'POST' &&
+            request.url.path.endsWith('/$operation')) {
+          if (!started.isCompleted) started.complete();
+          return response.future;
+        }
+        return _groupList([
+          _groupJson('g-open', isMember: operation == 'leave'),
+        ]);
+      });
+      final hub = _hubFor(api);
+      try {
+        await hub.loadGroups(loadMore: false);
+        var notifications = 0;
+        hub.addListener(() => notifications++);
+        final pending = operation == 'join'
+            ? hub.joinGroup('g-open')
+            : hub.leaveGroup('g-open');
+        await started.future;
+
+        AccountIdentity.setAccountKey(_accountB);
+        AccountIdentity.notifyListenersChanged();
+        final notificationsAfterReset = notifications;
+        response.complete(_json({
+          'data': _groupJson('g-open', isMember: operation == 'join'),
+        }));
+
+        await expectLater(
+          pending,
+          throwsA(isA<CommunitySessionChanged>()),
+          reason: '$operation must not complete normally for the old account',
+        );
+        expect(hub.groups, isEmpty);
+        expect(notifications, notificationsAfterReset);
+      } finally {
+        if (!response.isCompleted) {
+          response.complete(_json({'data': _groupJson('g-open')}));
+        }
+        hub.dispose();
+      }
+    }
+  });
+
+  test('disposed hub rejects late refresh and composer mutations', () async {
+    final api = _GroupsApi((_) async => _groupList([_groupJson('g-open')]));
+    final hub = _hubFor(api);
+    await hub.loadGroups(loadMore: false);
+    final requestCountAtDispose = api.requests.length;
+    final categoryAtDispose = hub.draft.category;
+    hub.dispose();
+
+    hub.setDraftCategory('after-dispose');
+    hub.requestComposerOpen(presetCategory: 'after-dispose');
+    hub.removeGroupPost('g-open', 'stale-post');
+    await hub.loadGroups(loadMore: false, refresh: true);
+    await hub.loadGroupPosts('g-open', loadMore: false, refresh: true);
+    await hub.loadArtFeed(
+      latitude: 46.05,
+      longitude: 14.5,
+      loadMore: false,
+      refresh: true,
+    );
+
+    expect(api.requests, hasLength(requestCountAtDispose));
+    expect(hub.draft.category, categoryAtDispose);
   });
 
   test('r18 2 a new private prefix moves the nineteenth public row to page two',

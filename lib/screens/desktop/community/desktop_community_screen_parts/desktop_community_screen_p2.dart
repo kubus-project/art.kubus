@@ -1051,7 +1051,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         SnackBar(content: Text(l10n.communityGroupMembershipUpdateFailedToast)),
       );
     } finally {
-      if (mounted && fence.isCurrent) {
+      if (mounted) {
         _applyState(() {
           _groupActionsInFlight.remove(actionKey);
         });

@@ -95,6 +95,20 @@ class _HeldSaveApi extends _HeldApi {
   }
 }
 
+class _HeldProfileLoadApi extends _HeldApi {
+  final Completer<void> profileStarted = Completer<void>();
+  final Completer<Map<String, dynamic>> profileResult =
+      Completer<Map<String, dynamic>>();
+  int profileCalls = 0;
+
+  @override
+  Future<Map<String, dynamic>> getMyProfile() {
+    profileCalls++;
+    if (!profileStarted.isCompleted) profileStarted.complete();
+    return profileResult.future;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -130,6 +144,55 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('wallet_address'), isNull);
     expect(prefs.getString('username'), isNull);
+  });
+
+  test('dispose invalidates profile loading and blocks a later load', () async {
+    final api = _HeldProfileLoadApi();
+    final provider = ProfileProvider(apiService: api);
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+
+    final pendingLoad = provider.loadAuthenticatedProfile();
+    await api.profileStarted.future;
+    provider.dispose();
+    final notificationsAtDispose = notifications;
+    final userAtDispose = provider.currentUser;
+    final loadingAtDispose = provider.isLoading;
+
+    await provider.loadAuthenticatedProfile();
+    expect(api.profileCalls, 1);
+    api.profileResult.complete(_account());
+    await pendingLoad;
+
+    expect(provider.currentUser, same(userAtDispose));
+    expect(provider.isLoading, loadingAtDispose);
+    expect(notifications, notificationsAtDispose);
+    expect(api.profileCalls, 1);
+  });
+
+  test('dispose cancels a held profile save without a late state write',
+      () async {
+    final api = _HeldSaveApi();
+    final provider = ProfileProvider(apiService: api);
+    final pending = provider.saveProfile(
+      walletAddress: 'WalletAddr111',
+      username: 'late-person',
+      reloadStats: false,
+    );
+    await api.saveStarted.future;
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+    provider.dispose();
+    final userAtDispose = provider.heldProfile;
+    final loadingAtDispose = provider.isLoading;
+    final notificationsAtDispose = notifications;
+
+    api.answerSave(_account());
+    expect(await pending, isFalse);
+
+    expect(provider.heldProfile, same(userAtDispose));
+    expect(provider.isLoading, loadingAtDispose);
+    expect(notifications, notificationsAtDispose);
   });
 
   test('a profile save for a session that stays open persists the account',

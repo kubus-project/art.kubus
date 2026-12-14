@@ -290,6 +290,48 @@ void main() {
           reason: 'the upload completion must not notify after disposal');
     });
 
+    test('a disposed composer rejects new work without notification', () async {
+      final controller = CommunityComposerMediaController();
+      controller.add([_image('held.jpg')]);
+      final existingItems = controller.items;
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+      controller.dispose();
+      final notificationsAtDispose = notifications;
+      final requests = <String>[];
+
+      expect(controller.add([_image('late.jpg')]), 0);
+      controller
+        ..remove(existingItems.single.id)
+        ..reorder(0, 0)
+        ..clear(accountChanged: true);
+      await expectLater(
+        controller.uploadPending((_, __) async {
+          requests.add('upload');
+          return '/uploads/late.jpg';
+        }),
+        throwsA(isA<CommunityPublishCancelled>()),
+      );
+      await expectLater(
+        controller.publish<String>(
+          upload: (_, __) async {
+            requests.add('publish-upload');
+            return '/uploads/late.jpg';
+          },
+          submit: (_) async {
+            requests.add('submit');
+            return 'published';
+          },
+        ),
+        throwsA(isA<CommunityPublishCancelled>()),
+      );
+
+      expect(controller.items, equals(existingItems));
+      expect(controller.isLocked, isFalse);
+      expect(requests, isEmpty);
+      expect(notifications, notificationsAtDispose);
+    });
+
     test('a reset during video upload prevents the poster request', () async {
       final controller = CommunityComposerMediaController();
       addTearDown(controller.dispose);
