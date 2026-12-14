@@ -25,7 +25,7 @@ const EVENT_ID = '22222222-2222-4222-8222-222222222222';
 const EXHIBITION_ID = '33333333-3333-4333-8333-333333333333';
 const ORPHAN_SUBJECT_ID = '8a1d8347-fada-4755-95d2-6024519c93cd';
 
-const IMG = `${baseUrl}/icons/Icon-192.png`;
+const IMG = `${baseUrl}/app-icons/Icon-192.png`;
 const LONG_DESCRIPTION = [
   'This installation stretches a painted canvas between two facades of the',
   'courtyard, so the work reads differently from every approach.',
