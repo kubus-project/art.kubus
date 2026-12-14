@@ -67,6 +67,19 @@ CommunityPost _post({
       subjects: subjects,
     );
 
+Finder _networkImageEndingIn(Finder within, String urlSuffix) =>
+    find.descendant(
+      of: within,
+      matching: find.byWidgetPredicate(
+        (widget) {
+          if (widget is! Image) return false;
+          final provider = widget.image;
+          return provider is NetworkImage && provider.url.endsWith(urlSuffix);
+        },
+        description: 'Image backed by NetworkImage ending in $urlSuffix',
+      ),
+    );
+
 /// The desktop shell around a surface, as the desktop app hosts every screen.
 Widget _desktopShell(Widget child) => DesktopShellScope(
       pushScreen: (_) {},
@@ -494,6 +507,7 @@ void main() {
       await tester.pumpAndSettle();
       if (multiMediaEnabled) {
         expect(find.text('2 / 3'), findsOneWidget);
+        expect(_networkImageEndingIn(carousel, '/b.jpg'), findsOneWidget);
       } else {
         expect(find.text('2 / 3'), findsNothing);
         expect(
@@ -568,6 +582,9 @@ void main() {
       // line at 15 px or more, set apart by its indent.
       final quote = find.byKey(const ValueKey<String>('flat_quote_orig-1'));
       expect(quote, findsOneWidget);
+      if (!multiMediaEnabled) {
+        expect(_networkImageEndingIn(quote, '/a.jpg'), findsOneWidget);
+      }
       _expectNoRadiusOrBorder(tester, quote);
       _expectTextAtLeast15(tester, quote);
       expectSquareAvatar(
@@ -689,6 +706,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       if (multiMediaEnabled) {
         expect(find.text('2 / 2'), findsOneWidget);
+        expect(
+          _networkImageEndingIn(
+            find.byType(CommunityPostMediaCarousel),
+            '/b.jpg',
+          ),
+          findsOneWidget,
+        );
       } else {
         expect(find.text('2 / 2'), findsNothing);
         expect(
@@ -1199,6 +1223,15 @@ void main() {
           expect(find.text('1 / 2'), findsNothing);
         }
         await tester.pump(const Duration(milliseconds: 400));
+        if (multiMediaEnabled) {
+          expect(
+            _networkImageEndingIn(
+              find.byType(CommunityPostMediaCarousel),
+              '/b.jpg',
+            ),
+            findsOneWidget,
+          );
+        }
       });
     }
 
