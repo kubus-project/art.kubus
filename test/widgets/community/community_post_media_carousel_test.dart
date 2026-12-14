@@ -108,6 +108,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('2 / 3'), findsOneWidget);
+      final secondImage = find.descendant(
+        of: find.byType(PageView),
+        matching: find.byWidgetPredicate(
+          (widget) {
+            if (widget is! Image) return false;
+            final provider = widget.image;
+            return provider is NetworkImage && provider.url.endsWith('/b.jpg');
+          },
+          description: 'Image backed by NetworkImage ending in /b.jpg',
+        ),
+      );
+      expect(secondImage, findsOneWidget);
     });
 
     testWidgets('focused arrow controls share carousel keyboard navigation',
