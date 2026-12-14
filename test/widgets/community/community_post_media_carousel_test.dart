@@ -134,9 +134,12 @@ void main() {
       await tester.tap(find.byTooltip(_l10n.communityMediaNext));
       await tester.pumpAndSettle();
       expect(find.text('2 / 3'), findsOneWidget);
+      expect(_pageImage('/b.jpg'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await tester.pumpAndSettle();
       expect(find.text('1 / 3'), findsOneWidget);
+      expect(_pageImage('/a.jpg'), findsOneWidget);
+      expect(_pageImage('/b.jpg'), findsNothing);
       await mouse.removePointer();
     });
 
@@ -389,3 +392,17 @@ void main() {
     });
   });
 }
+
+/// The picture the carousel's current page shows: an [Image] inside the
+/// [PageView] whose [NetworkImage] address ends in [suffix].
+Finder _pageImage(String suffix) => find.descendant(
+      of: find.byType(PageView),
+      matching: find.byWidgetPredicate(
+        (widget) {
+          if (widget is! Image) return false;
+          final provider = widget.image;
+          return provider is NetworkImage && provider.url.endsWith(suffix);
+        },
+        description: 'Image backed by NetworkImage ending in $suffix',
+      ),
+    );
