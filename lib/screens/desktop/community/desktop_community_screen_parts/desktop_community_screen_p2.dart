@@ -503,8 +503,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     }
 
     if (_discoverError != null && _discoverPosts.isEmpty) {
-      return _buildErrorState(
-          themeProvider, _discoverError!, _loadDiscoverFeed);
+      return _buildErrorState(themeProvider,
+          l10n.userProfilePostsLoadFailedDescription, _loadDiscoverFeed);
     }
 
     if (posts.isEmpty) {
@@ -559,8 +559,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     }
 
     if (_followingError != null && _followingPosts.isEmpty) {
-      return _buildErrorState(
-          themeProvider, _followingError!, _loadFollowingFeed);
+      return _buildErrorState(themeProvider,
+          l10n.userProfilePostsLoadFailedDescription, _loadFollowingFeed);
     }
 
     if (posts.isEmpty) {
@@ -663,13 +663,14 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     required CommunityComposeIntent intent,
     required VoidCallback open,
   }) async {
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
     final allowed = await ensureCommunityComposeAccess(
       context,
       intent: intent,
       actionLabel: AppLocalizations.of(context)!.communityComposeAuthAction,
       sourceScreen: 'desktop_community_screen',
     );
-    if (!allowed || !mounted) return;
+    if (!allowed || !mounted || !fence.isCurrent) return;
     open();
   }
 
@@ -784,13 +785,10 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     return Consumer<CommunityHubProvider>(
       builder: (context, communityProvider, _) {
         final l10n = AppLocalizations.of(context)!;
-        final currentQuery = communityProvider.currentGroupSearchQuery;
-        if (_groupSearchController.text != currentQuery) {
-          _groupSearchController.value = TextEditingValue(
-            text: currentQuery,
-            selection: TextSelection.collapsed(offset: currentQuery.length),
-          );
-        }
+        final edit = _groupSearchController.text.trim();
+        final requested = edit == communityProvider.requestedGroupSearchQuery;
+        final matches =
+            requested && edit == communityProvider.currentGroupSearchQuery;
         final joinedGroups = communityProvider.joinedGroups;
         final discoverableGroups = communityProvider.discoverableGroups;
         final hasGroups =
@@ -798,18 +796,10 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         final isLoading = communityProvider.groupsLoading;
         final error = communityProvider.groupsError;
 
-        if (isLoading && !hasGroups) {
+        communityProvider.showDirectory();
+        if (!communityProvider.groupsInitialized) {
           return _buildLoadingState(
               themeProvider, l10n.desktopCommunityLoadingGroupsLabel);
-        }
-
-        if (error != null && !hasGroups) {
-          return _buildErrorState(themeProvider, error, () async {
-            await communityProvider.loadGroups(
-              refresh: true,
-              loadMore: false,
-            );
-          });
         }
 
         // The search row is the list's first item even when nothing matches,
@@ -837,6 +827,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                           controller: _groupSearchController,
                           hintText: l10n.desktopCommunityGroupsSearchHint,
                           onChanged: (value) {
+                            _applyState(() {});
                             _groupSearchDebounce?.cancel();
                             _groupSearchDebounce =
                                 Timer(const Duration(milliseconds: 300), () {
@@ -878,6 +869,28 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                   ),
                 );
               }
+              if (!requested) return const SizedBox.shrink();
+              Widget sections() => CommunityGroupSections(
+                    joinedGroups: joinedGroups,
+                    discoverableGroups: discoverableGroups,
+                    cardBuilder: (group) =>
+                        _buildGroupCard(group, themeProvider),
+                  );
+              if (error != null) {
+                final retain = matches && hasGroups;
+                final retry = _buildErrorState(
+                    themeProvider,
+                    retain
+                        ? l10n.communityGroupsRefreshFailedToast
+                        : l10n.communityGroupsLoadFailed,
+                    communityProvider.retryGroups,
+                    title: retain ? l10n.desktopCommunityTabGroups : null);
+                return retain ? Column(children: [retry, sections()]) : retry;
+              }
+              if (!matches || (isLoading && !hasGroups)) {
+                return _buildLoadingState(
+                    themeProvider, l10n.desktopCommunityLoadingGroupsLabel);
+              }
               if (!hasGroups) {
                 final query = communityProvider.currentGroupSearchQuery;
                 return Padding(
@@ -894,11 +907,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                   ),
                 );
               }
-              return CommunityGroupSections(
-                joinedGroups: joinedGroups,
-                discoverableGroups: discoverableGroups,
-                cardBuilder: (group) => _buildGroupCard(group, themeProvider),
-              );
+              return sections();
             },
           ),
         );
@@ -911,6 +920,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   /// `CommunityComposeIntentResumer`.
   Future<void> _requestCreateGroup(ThemeProvider themeProvider) async {
     final hub = context.read<CommunityHubProvider>();
+    final fence = CommunitySessionFence(hub);
     final allowed = await const ContextualAuthGate().ensureAuthenticated(
       requirements: ProtectedActionRequirements.participant,
       context,
@@ -920,7 +930,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       onAuthJourneyStarted: () =>
           hub.rememberComposeIntentForAuth(CommunityComposeIntent.createGroup),
     );
-    if (!allowed || !mounted) return;
+    if (!allowed || !mounted || !fence.isCurrent) return;
     await _showCreateGroupDialog(themeProvider);
   }
 
@@ -956,82 +966,81 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
 
   Future<void> _showCreateGroupDialog(ThemeProvider themeProvider) async {
     final l10n = AppLocalizations.of(context)!;
-    final nameController = TextEditingController();
-    final descController = TextEditingController();
-    final communityProvider =
-        Provider.of<CommunityHubProvider>(context, listen: false);
-
+    final form = CommunityGroupCreation(context.read<CommunityHubProvider>());
     await showKubusDialog(
       context: context,
-      builder: (context) => KubusAlertDialog(
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(KubusRadius.lg),
-        ),
-        title: Text(
-          l10n.desktopCommunityCreateOptionCreateGroup,
-          style: KubusTextStyles.sectionTitle,
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              decoration: InputDecoration(
-                labelText: l10n.desktopCommunityCreateGroupNameLabel,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: descController,
-              decoration: InputDecoration(
-                labelText: l10n.desktopCommunityCreateGroupDescriptionLabel,
-              ),
-              maxLines: 2,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(AppLocalizations.of(context)!.commonCancel),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final name = nameController.text.trim();
-              if (name.isEmpty) return;
-              final navigator = Navigator.of(context);
-              await communityProvider.createGroup(
-                  name: name, description: descController.text.trim());
-              if (!navigator.mounted) return;
-              navigator.pop();
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: themeProvider.accentColor,
-              foregroundColor: Theme.of(context).colorScheme.onPrimary,
-            ),
-            child: Text(AppLocalizations.of(context)!.commonCreate),
-          ),
-        ],
-      ),
+      builder: (context) {
+        form.attach(context);
+        return StatefulBuilder(
+            builder: (context, update) => KubusAlertDialog(
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(KubusRadius.lg),
+                  ),
+                  title: Text(
+                    l10n.desktopCommunityCreateOptionCreateGroup,
+                    style: KubusTextStyles.sectionTitle,
+                  ),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller: form.name,
+                        decoration: InputDecoration(
+                          labelText: l10n.desktopCommunityCreateGroupNameLabel,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: form.description,
+                        decoration: InputDecoration(
+                          labelText:
+                              l10n.desktopCommunityCreateGroupDescriptionLabel,
+                        ),
+                        maxLines: 2,
+                      ),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(AppLocalizations.of(context)!.commonCancel),
+                    ),
+                    ElevatedButton(
+                      onPressed: form.creating
+                          ? null
+                          : () => form.submit(context, update),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: themeProvider.accentColor,
+                        foregroundColor:
+                            Theme.of(context).colorScheme.onPrimary,
+                      ),
+                      child: Text(AppLocalizations.of(context)!.commonCreate),
+                    ),
+                  ],
+                ));
+      },
     );
   }
 
   /// Join or leave from the card. A failed change leaves the list as it was and
   /// says so, rather than showing a membership that did not happen.
   Future<void> _handleGroupMembershipToggle(CommunityGroupSummary group) async {
-    if (_groupActionsInFlight.contains(group.id)) return;
+    final hub = context.read<CommunityHubProvider>();
+    final fence = CommunitySessionFence(hub);
+    final actionKey = '${fence.session}:${group.id}';
+    if (_groupActionsInFlight.contains(actionKey)) return;
     _applyState(() {
-      _groupActionsInFlight.add(group.id);
+      _groupActionsInFlight.add(actionKey);
     });
     try {
-      final hub = context.read<CommunityHubProvider>();
       if (group.isMember) {
         await hub.leaveGroup(group.id);
       } else {
         await hub.joinGroup(group.id);
       }
     } catch (e) {
+      if (!fence.isCurrent) return;
       if (kDebugMode) {
         debugPrint(
             'DesktopCommunityScreen: failed to update group membership: $e');
@@ -1044,7 +1053,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     } finally {
       if (mounted) {
         _applyState(() {
-          _groupActionsInFlight.remove(group.id);
+          _groupActionsInFlight.remove(actionKey);
         });
       }
     }
@@ -1052,12 +1061,14 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
 
   Widget _buildGroupCard(
       CommunityGroupSummary group, ThemeProvider themeProvider) {
+    final actionKey =
+        '${context.read<CommunityHubProvider>().session}:${group.id}';
     return CommunityGroupCard(
       group: group,
       accentColor: themeProvider.accentColor,
       variant: CommunityGroupCardVariant.desktop,
       onToggleMembership: () => unawaited(_handleGroupMembershipToggle(group)),
-      isMembershipActionInFlight: _groupActionsInFlight.contains(group.id),
+      isMembershipActionInFlight: _groupActionsInFlight.contains(actionKey),
       onOpenGroupFeed: () {
         final shellScope = DesktopShellScope.of(context);
         if (shellScope != null) {
@@ -1133,12 +1144,13 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   }
 
   Widget _buildErrorState(
-      ThemeProvider themeProvider, String error, VoidCallback onRetry) {
+      ThemeProvider themeProvider, String error, VoidCallback onRetry,
+      {String? title}) {
     final l10n = AppLocalizations.of(context)!;
     return Center(
       child: EmptyStateCard(
         icon: Icons.error_outline,
-        title: l10n.commonFailedToLoadLabel,
+        title: title ?? l10n.commonFailedToLoadLabel,
         // A backend message can be a whole body; keep the card compact.
         description: error.runes.length > 240
             ? '${String.fromCharCodes(error.runes.take(237))}...'

@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/app_localizations_en.dart';
 import '../l10n/app_localizations_sl.dart';
+import '../services/account_cache_store.dart';
+import '../services/account_identity.dart';
 import '../models/recent_activity.dart';
 import '../config/config.dart';
 import '../utils/reward_semantics.dart';
@@ -27,7 +29,10 @@ class RecentActivityProvider extends ChangeNotifier {
   })  : _backend = backendApiService ?? BackendApiService(),
         _pushNotifications =
             pushNotificationService ?? PushNotificationService(),
-        _actions = userActionService ?? UserActionService();
+        _actions = userActionService ?? UserActionService() {
+    AccountIdentity.addListener(_handleAccountIdentityChanged);
+    AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
+  }
 
   final BackendApiService _backend;
   final PushNotificationService _pushNotifications;
@@ -38,10 +43,15 @@ class RecentActivityProvider extends ChangeNotifier {
   List<RecentActivity> _activities = const [];
   bool _isLoading = false;
   bool _initialized = false;
-  bool _initializing = false;
   String? _error;
   DateTime? _lastSync;
   DateTime? _lastRefreshStartedAt;
+  AccountCacheScope _accountScope = AccountCacheScope.capture();
+  int _sessionGeneration = 0;
+  int _refreshRequestVersion = 0;
+  int? _initializingSession;
+  int _initializationRequestVersion = 0;
+  bool _disposed = false;
   NotificationProvider? _notificationProvider;
   Timer? _refreshDebounce;
 
@@ -64,18 +74,29 @@ class RecentActivityProvider extends ChangeNotifier {
   bool get hasUnread => _activities.any((activity) => !activity.isRead);
 
   Future<void> initialize({bool force = false}) async {
-    if (_initializing) return;
+    if (_disposed) return;
+    final session = _sessionGeneration;
+    if (_initializingSession == session) return;
     if (_initialized && !force) return;
-    _initializing = true;
+    final requestVersion = ++_initializationRequestVersion;
+    _initializingSession = session;
     try {
       await refresh(force: true);
+      if (requestVersion != _initializationRequestVersion ||
+          session != _sessionGeneration) {
+        return;
+      }
       _initialized = true;
     } finally {
-      _initializing = false;
+      if (requestVersion == _initializationRequestVersion &&
+          _initializingSession == session) {
+        _initializingSession = null;
+      }
     }
   }
 
   void bindNotificationProvider(NotificationProvider? provider) {
+    if (_disposed) return;
     if (_notificationProvider == provider) return;
     _notificationProvider?.removeListener(_handleNotificationProviderChange);
     _notificationProvider = provider;
@@ -88,7 +109,9 @@ class RecentActivityProvider extends ChangeNotifier {
   }
 
   Future<void> refresh({bool force = false}) async {
+    if (_disposed) return;
     if (_isLoading && !force) return;
+    final session = _sessionGeneration;
     final now = DateTime.now();
     if (!force && _lastRefreshStartedAt != null) {
       final elapsed = now.difference(_lastRefreshStartedAt!);
@@ -98,6 +121,7 @@ class RecentActivityProvider extends ChangeNotifier {
       }
     }
     _lastRefreshStartedAt = now;
+    final requestVersion = ++_refreshRequestVersion;
     _isLoading = true;
     if (_activities.isEmpty) {
       notifyListeners();
@@ -105,12 +129,17 @@ class RecentActivityProvider extends ChangeNotifier {
 
     try {
       await _backend.loadAuthToken();
+      if (!_isCurrentRefresh(session, requestVersion)) return;
       final hasSession = await _backend.restoreExistingSession();
+      if (!_isCurrentRefresh(session, requestVersion)) return;
       final remote = hasSession
           ? await _backend.getNotifications(limit: 100)
           : const <Map<String, dynamic>>[];
+      if (!_isCurrentRefresh(session, requestVersion)) return;
       final local = await _pushNotifications.getInAppNotifications();
+      if (!_isCurrentRefresh(session, requestVersion)) return;
       final actions = await _actions.getRecentActions(limit: 30);
+      if (!_isCurrentRefresh(session, requestVersion)) return;
       final mapped = _mapActivities([...remote, ...local, ...actions]);
       final merged = _preserveLocalReadState(mapped);
       _activities = merged.where(isActivityAvailable).take(_maxItems).toList();
@@ -118,17 +147,55 @@ class RecentActivityProvider extends ChangeNotifier {
       _error = null;
       _debugRefreshCount++;
     } catch (e, st) {
+      if (!_isCurrentRefresh(session, requestVersion)) return;
       if (kDebugMode) {
         debugPrint('RecentActivityProvider.refresh error: $e\n$st');
       }
       _error = 'Unable to load your recent activity';
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (_isCurrentRefresh(session, requestVersion)) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
+  bool _isCurrentRefresh(int session, int requestVersion) =>
+      !_disposed &&
+      session == _sessionGeneration &&
+      requestVersion == _refreshRequestVersion;
+
+  void _handleAccountIdentityChanged() {
+    if (_disposed) return;
+    final nextAccountScope = AccountCacheScope.capture();
+    if (_accountScope.account == nextAccountScope.account &&
+        _accountScope.generation == nextAccountScope.generation) {
+      return;
+    }
+    _accountScope = nextAccountScope;
+    _sessionGeneration++;
+    _refreshRequestVersion++;
+    _initializationRequestVersion++;
+    _initializingSession = null;
+    _refreshDebounce?.cancel();
+    _refreshDebounce = null;
+
+    final changed = _activities.isNotEmpty ||
+        _isLoading ||
+        _initialized ||
+        _error != null ||
+        _lastSync != null;
+    _activities = const [];
+    _isLoading = false;
+    _initialized = false;
+    _error = null;
+    _lastSync = null;
+    _lastRefreshStartedAt = null;
+    if (changed) notifyListeners();
+  }
+
   void markAllReadLocally() {
+    if (_disposed) return;
     if (!hasUnread) return;
     _activities = _activities
         .map((activity) =>
@@ -144,6 +211,7 @@ class RecentActivityProvider extends ChangeNotifier {
   /// specifically "Notifications" should mark only notification entries as
   /// read so we don't accidentally mutate the semantics of user-action items.
   void markAllNotificationsReadLocally() {
+    if (_disposed) return;
     var changed = false;
     _activities = _activities.map((activity) {
       if (activity.isRead) return activity;
@@ -158,6 +226,7 @@ class RecentActivityProvider extends ChangeNotifier {
   }
 
   void _handleNotificationProviderChange() {
+    if (_disposed) return;
     if ((_notificationProvider?.hasNew ?? false) == false) return;
     _refreshDebounce?.cancel();
     _refreshDebounce = Timer(const Duration(milliseconds: 400), () {
@@ -514,6 +583,13 @@ class RecentActivityProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _sessionGeneration++;
+    _refreshRequestVersion++;
+    _initializationRequestVersion++;
+    _initializingSession = null;
+    AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
     _notificationProvider?.removeListener(_handleNotificationProviderChange);
     _refreshDebounce?.cancel();
     super.dispose();

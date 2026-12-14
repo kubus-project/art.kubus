@@ -6,12 +6,17 @@ class _RepostInnerCard extends StatelessWidget {
     required this.accentColor,
     required this.onOpenPostDetail,
     this.onOpenProfileIdentity,
+    this.flat = false,
   });
 
   final CommunityPost post;
   final Color accentColor;
   final ValueChanged<CommunityPost> onOpenPostDetail;
   final ValueChanged<ProfileIdentityData>? onOpenProfileIdentity;
+
+  /// The phone Feed's quote: the same parts on the ground, set apart by its
+  /// indent instead of a rule (contract 3.5), square, at the Feed's sizes.
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
@@ -21,6 +26,8 @@ class _RepostInnerCard extends StatelessWidget {
     final openAuthorProfile = onOpenProfileIdentity == null
         ? () => openProfileIdentity(context, post.authorIdentityData)
         : () => onOpenProfileIdentity!(post.authorIdentityData);
+
+    if (flat) return _buildFlat(context, openAuthorProfile);
 
     return GestureDetector(
       onTap: () => onOpenPostDetail(post),
@@ -80,6 +87,51 @@ class _RepostInnerCard extends StatelessWidget {
                 key: ValueKey<String>('quoted-media-${post.id}'),
                 mediaUrls: communityPostMediaUrls(post),
                 compact: true,
+                onOpenMedia: () => onOpenPostDetail(post),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFlat(
+    BuildContext context,
+    VoidCallback openAuthorProfile,
+  ) {
+    final mediaUrls = communityPostMediaUrls(post);
+    return Padding(
+      key: ValueKey<String>('flat_quote_${post.id}'),
+      // The indent a reply has under its comment.
+      padding: const EdgeInsets.only(left: 21, top: KubusSpacing.sm),
+      child: KubusFlatTap.around(
+        onTap: () => onOpenPostDetail(post),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // The Feed post's own head: the name, then where and when.
+            _FlatPostAuthor(post: post, onTap: openAuthorProfile),
+            if (post.content.trim().isNotEmpty) ...[
+              const SizedBox(height: KubusSpacing.xs),
+              CommunityPostCaption(
+                text: post.content,
+                hasMedia: mediaUrls.isNotEmpty,
+                flat: true,
+                style: KubusTypography.content(
+                  fontSize: 15,
+                  height: 1.45,
+                  color: KubusColorRoles.of(context).foreground,
+                ),
+              ),
+            ],
+            if (mediaUrls.isNotEmpty) ...[
+              const SizedBox(height: KubusSpacing.sm),
+              CommunityPostMediaCarousel(
+                key: ValueKey<String>('quoted-media-${post.id}'),
+                mediaUrls: mediaUrls,
+                compact: true,
+                squareCorners: true,
                 onOpenMedia: () => onOpenPostDetail(post),
               ),
             ],

@@ -360,6 +360,35 @@ void main() {
     },
   );
 
+  testWidgets('a cancelled action stays pending without a snackbar', (
+    tester,
+  ) async {
+    executor.outcome = PendingActionOutcome.cancelled;
+    await tester.pumpWidget(
+      _host(
+        pendingActions: pendingActions,
+        artworkProvider: artworkProvider,
+        savedItemsProvider: savedItemsProvider,
+      ),
+    );
+
+    await pendingActions.capture(_intent());
+    await pendingActions.restore();
+    await pumpAndSettleConfirmation(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    await tester.pump(PendingActionContinuationHost.settleDelay);
+    await tester.pumpAndSettle();
+
+    expect(executor.calls, 1);
+    expect(pendingActions.pending, isNotNull);
+    expect(pendingActions.settledRevision, 0);
+    expect(find.byType(SnackBar), findsNothing);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Not now'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('the follow confirmation names the right action', (tester) async {
     await tester.pumpWidget(
       _host(

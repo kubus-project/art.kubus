@@ -1,26 +1,53 @@
 import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import 'account_cache_store.dart';
 
 /// Records the user's own actions (likes, follows, saves, etc.) so they appear
 /// in the unified recent activity timeline alongside backend notifications.
 class UserActionService {
   static const _prefsKey = 'user_action_history';
   static const _maxEntries = 120;
+  static Future<void> _writeTail = Future<void>.value();
 
-  Future<void> recordAction(UserActionEntry entry) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getStringList(_prefsKey) ?? <String>[];
+  Future<void> recordAction(
+    UserActionEntry entry, {
+    AccountCacheScope? scope,
+  }) {
+    final requestScope = scope ?? AccountCacheScope.capture();
+    if (!requestScope.isCurrent) {
+      return Future<void>.value();
+    }
+    final operation =
+        _writeTail.then((_) => _recordAction(entry, requestScope));
+    _writeTail =
+        operation.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return operation;
+  }
+
+  Future<void> _recordAction(
+      UserActionEntry entry, AccountCacheScope scope) async {
+    final stored = await AccountCacheStore.read(_prefsKey);
+    if (!scope.isCurrent) return;
+    final raw =
+        stored is List ? stored.whereType<String>().toList() : <String>[];
     final payload = entry.toJson();
     raw.insert(0, jsonEncode(payload));
     if (raw.length > _maxEntries) {
       raw.removeRange(_maxEntries, raw.length);
     }
-    await prefs.setStringList(_prefsKey, raw);
+    await AccountCacheStore.write(
+      _prefsKey,
+      raw,
+      account: scope.account,
+      generation: scope.generation,
+    );
   }
 
   Future<List<Map<String, dynamic>>> getRecentActions({int limit = 50}) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getStringList(_prefsKey) ?? <String>[];
+    final scope = AccountCacheScope.capture();
+    final stored = await AccountCacheStore.read(_prefsKey);
+    if (!scope.isCurrent || stored is! List) return <Map<String, dynamic>>[];
+    final raw = stored.whereType<String>().toList(growable: false);
     final entries = <Map<String, dynamic>>[];
     for (final item in raw) {
       try {
@@ -74,11 +101,13 @@ class UserActionEntry {
 
   factory UserActionEntry.fromJson(Map<String, dynamic> json) {
     return UserActionEntry(
-      id: json['id']?.toString() ?? 'user_action_${DateTime.now().microsecondsSinceEpoch}',
+      id: json['id']?.toString() ??
+          'user_action_${DateTime.now().microsecondsSinceEpoch}',
       type: json['type']?.toString() ?? 'system',
       title: json['title']?.toString() ?? 'You performed an action',
       description: json['description']?.toString(),
-      timestamp: DateTime.tryParse(json['timestamp']?.toString() ?? '') ?? DateTime.now(),
+      timestamp: DateTime.tryParse(json['timestamp']?.toString() ?? '') ??
+          DateTime.now(),
       metadata: json['metadata'] is Map<String, dynamic>
           ? Map<String, dynamic>.from(json['metadata'] as Map<String, dynamic>)
           : null,

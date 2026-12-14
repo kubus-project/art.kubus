@@ -467,6 +467,7 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
     // A guest who starts a chat signs in and comes back to Messages, through the
     // same compose-access mechanism as New post; it is the participant scope the
     // profile message button uses.
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
     final allowed = await ensureCommunityComposeAccess(
       context,
       intent: CommunityComposeIntent.startChat,
@@ -475,7 +476,7 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
           .toLowerCase(),
       sourceScreen: 'desktop_community_screen',
     );
-    if (!allowed || !mounted) return;
+    if (!allowed || !mounted || !fence.isCurrent) return;
     // Show dialog to start new conversation
     showKubusDialog(
       context: context,
@@ -484,14 +485,14 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
         onStartConversation: (walletAddress) async {
           final target = walletAddress.trim();
           Navigator.of(dialogContext).pop();
-          if (target.isEmpty) return;
+          if (target.isEmpty || !fence.isCurrent) return;
 
           final chatProvider = context.read<ChatProvider>();
           final messenger = ScaffoldMessenger.of(context);
           try {
             final conv =
                 await chatProvider.createConversation('', false, [target]);
-            if (!mounted) return;
+            if (!mounted || !fence.isCurrent) return;
             if (conv != null) {
               _openConversation(conv);
               return;
@@ -503,7 +504,7 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
               ),
             );
           } catch (e) {
-            if (!mounted) return;
+            if (!mounted || !fence.isCurrent) return;
             messenger.showKubusSnackBar(
               SnackBar(
                 content: Text(AppLocalizations.of(context)!
@@ -541,13 +542,14 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
   /// Opens the inline composer once the visitor may compose. [beforeOpen] runs
   /// in the same state update, for a caller that also sets the draft category.
   Future<void> _requestComposerExpansion({VoidCallback? beforeOpen}) async {
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
     final allowed = await ensureCommunityComposeAccess(
       context,
       intent: CommunityComposeIntent.post,
       actionLabel: AppLocalizations.of(context)!.communityComposeAuthAction,
       sourceScreen: 'desktop_community_screen',
     );
-    if (!allowed || !mounted) return;
+    if (!allowed || !mounted || !fence.isCurrent) return;
     _applyState(() {
       beforeOpen?.call();
       _isComposerExpanded = true;
@@ -1066,6 +1068,9 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
 
   Future<void> _showPostOptionsForPost(CommunityPost post) async {
     if (!mounted) return;
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     final isOwner = _isCurrentUserPost(post);
 
     final action = await showCommunityPostOptionsSheet(
@@ -1073,7 +1078,7 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
       post: post,
       isOwner: isOwner,
     );
-    if (!mounted || action == null) return;
+    if (!mounted || !fence.isCurrent || action == null) return;
 
     switch (action) {
       case CommunityPostOptionsAction.report:
@@ -1100,26 +1105,34 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
     _expandedCommentPostIds.remove(postId);
     _inlineReplyToCommentIds.remove(postId);
     _inlineCommentControllers.remove(postId)?.dispose();
-    for (final entry in _tagFeeds.entries.toList()) {
-      final updatedPosts =
-          entry.value.posts.where((post) => post.id != postId).toList();
-      if (updatedPosts.length != entry.value.posts.length) {
-        _tagFeeds[entry.key] = entry.value.copyWith(posts: updatedPosts);
-      }
+    for (final list in _tagFeeds.values) {
+      list.posts.removeWhere((post) => post.id == postId);
     }
   }
 
   Future<void> _confirmDeleteFeedPost(CommunityPost post) async {
     if (!mounted) return;
-    if (_deleteDialogOpenPostIds.contains(post.id)) return;
-    _deleteDialogOpenPostIds.add(post.id);
+    final fence = CommunitySessionFence(
+      context.read<CommunityInteractionsProvider>(),
+    );
+    final actionKey = '${fence.session}:${post.id}';
+    if (_deleteDialogOpenPostIds.contains(actionKey)) return;
+    _deleteDialogOpenPostIds.add(actionKey);
     try {
       await confirmAndDeleteCommunityPost(
         context: context,
         post: post,
         onDeleted: () {
-          if (!mounted) return;
+          if (!mounted || !fence.isCurrent) return;
+          final timeline = _tabs[_tabController.index] == 'following'
+              ? _following
+              : _discover;
+          final restartFirstLoad = timeline.loading;
           _applyState(() => _removePostFromLocalFeeds(post.id));
+          if (restartFirstLoad) {
+            timeline.reset();
+            unawaited(_loadActiveFeed());
+          }
           try {
             final hub = Provider.of<CommunityHubProvider>(
               context,
@@ -1134,7 +1147,7 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
         },
       );
     } finally {
-      _deleteDialogOpenPostIds.remove(post.id);
+      if (fence.isCurrent) _deleteDialogOpenPostIds.remove(actionKey);
     }
   }
 }

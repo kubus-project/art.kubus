@@ -145,27 +145,27 @@ class _PendingActionContinuationHostState
     _presenting = false;
     if (!mounted) return;
 
-    // A restored entry point is its own feedback: the composer is already on
-    // screen. A toast here would sit over the composer's send button and take
-    // the visitor's first tap.
-    if (result.outcome == PendingActionOutcome.entryRestored) return;
+    final feedback = _feedbackFor(l10n, intent, result);
+    if (feedback == null) return;
     messenger.showKubusSnackBar(
-      SnackBar(content: Text(_feedbackFor(l10n, intent, result))),
+      SnackBar(content: Text(feedback)),
       tone: result.didSucceed
           ? KubusSnackBarTone.neutral
           : KubusSnackBarTone.error,
     );
   }
 
-  String _feedbackFor(
+  String? _feedbackFor(
     AppLocalizations l10n,
     PendingActionIntent intent,
     PendingActionExecutionResult result,
   ) {
     return switch (result.outcome) {
-      PendingActionOutcome.completed ||
-      PendingActionOutcome.entryRestored =>
+      PendingActionOutcome.completed =>
         ActivationCopy.successToast(l10n, intent),
+      PendingActionOutcome.entryRestored ||
+      PendingActionOutcome.cancelled =>
+        null,
       PendingActionOutcome.targetUnavailable =>
         l10n.activationActionTargetUnavailableToast,
       PendingActionOutcome.unauthorized =>

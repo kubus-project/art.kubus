@@ -16,6 +16,9 @@ import '../../utils/creator_shell_navigation.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_action_tile.dart';
+import '../common/kubus_family_brand.dart';
+import '../common/kubus_flat_tap.dart';
+import '../inline_loading.dart';
 
 enum ContributionCardAction { join, document, artwork, exhibition, application }
 
@@ -58,8 +61,16 @@ ContributionCardAction? resolveContributionCardAction({
 /// One contextual contribution entry. Unavailable 0.9 account-only publishing
 /// is deliberately not advertised as a current capability.
 class ContextualContributionCard extends StatefulWidget {
-  const ContextualContributionCard({super.key, required this.returnRoute});
+  const ContextualContributionCard({
+    super.key,
+    required this.returnRoute,
+    this.flat = false,
+  });
   final String returnRoute;
+
+  /// The Feed's flat entry: the same words and the same action as a plain
+  /// line with a link, no tile, border, radius or gradient.
+  final bool flat;
   @override
   State<ContextualContributionCard> createState() =>
       _ContextualContributionCardState();
@@ -195,23 +206,110 @@ class _ContextualContributionCardState
     return Padding(
       padding: const EdgeInsets.only(bottom: KubusSpacing.md),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(l10n.contributionHeadline,
-            style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: KubusSpacing.xs),
-        Text(l10n.contributionBody,
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
-                ?.copyWith(color: roles.foregroundMuted)),
+        // The flat entry is the Feed's first row, so it reads at the Feed's
+        // sizes (contract 4.2: no text below 15 px) in the colour roles.
+        // Its two lines are one node of their own, read before its link.
+        Semantics(
+          container: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.contributionHeadline,
+                  style: widget.flat
+                      ? KubusTextStyles.flatListHead.copyWith(
+                          color: roles.foreground,
+                        )
+                      : Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: KubusSpacing.xs),
+              Text(l10n.contributionBody,
+                  style: widget.flat
+                      ? KubusTypography.content(
+                          fontSize: 15,
+                          height: 1.45,
+                          color: roles.foregroundMuted,
+                        )
+                      : Theme.of(context)
+                          .textTheme
+                          .bodyMedium
+                          ?.copyWith(color: roles.foregroundMuted)),
+            ],
+          ),
+        ),
         const SizedBox(height: KubusSpacing.sm),
-        KubusActionTile(
-            title: _label(l10n, action),
-            icon: Icons.add,
-            accent: roles.active,
-            layout: KubusActionTileLayout.compact,
+        if (widget.flat)
+          _FlatContributionLink(
+            label: _label(l10n, action),
             loading: _busy,
-            onTap: _activate),
+            onTap: _activate,
+          )
+        else
+          KubusActionTile(
+              title: _label(l10n, action),
+              icon: Icons.add,
+              accent: roles.active,
+              layout: KubusActionTileLayout.compact,
+              loading: _busy,
+              onTap: _activate),
       ]),
+    );
+  }
+}
+
+/// The contribution action as a plain link: an active-colour plus and label,
+/// underlined, with a 48 px tap height.
+class _FlatContributionLink extends StatelessWidget {
+  const _FlatContributionLink({
+    required this.label,
+    required this.loading,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool loading;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = KubusColorRoles.of(context);
+    return KubusFlatTap(
+      inkKey: const ValueKey<String>('contribution_flat_link'),
+      onTap: onTap,
+      semanticLabel: label,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (loading)
+              // The family's loading tiles, square (contract 12).
+              InlineLoading.square(
+                key: const ValueKey<String>('contribution_flat_loading'),
+                color: roles.active,
+              )
+            else
+              Icon(Icons.add, size: 20, color: roles.active),
+            const SizedBox(width: KubusSpacing.sm),
+            Flexible(
+              // "Join art.kubus": kubus bold italic, "art." regular, as
+              // the family brand rule sets every visible brand name.
+              child: Text.rich(
+                KubusFamilyBrandText.span(
+                  label,
+                  style: KubusTypography.content(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    height: 1.25,
+                    color: roles.active,
+                  ).copyWith(
+                    decoration: TextDecoration.underline,
+                    decorationColor: roles.active,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

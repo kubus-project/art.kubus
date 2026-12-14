@@ -4,6 +4,7 @@ import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 // NOTE: use_build_context_synchronously lint handled per-instance; avoid file-level ignore
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -17,11 +18,13 @@ import '../../utils/community_search_results.dart';
 import '../../utils/search_suggestions.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../widgets/inline_loading.dart';
-import '../../widgets/app_loading.dart';
-import '../../widgets/topbar_icon.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/keyboard_inset_padding.dart';
+import '../../widgets/common/kubus_flat_link.dart';
+import '../../widgets/common/kubus_flat_tap.dart';
 import '../../widgets/empty_state_card.dart';
+import '../../widgets/forms/kubus_form.dart'
+    show KubusFlatFieldNode, kubusFlatFieldDecoration, kubusFlatFieldTextStyle;
 import '../../widgets/profile_identity_summary.dart';
 import '../../widgets/community/community_compose_intent_resumer.dart';
 import '../../widgets/community/post_like_settlement.dart';
@@ -51,7 +54,9 @@ import '../../services/contextual_auth_gate.dart';
 import '../../services/profile_package_mutation_tracker.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart' as share_types;
-import '../../services/block_list_service.dart';
+import '../../community/community_timeline.dart';
+import '../../community/community_feed_owner_selection.dart';
+import '../../providers/community_session.dart';
 import '../map_screen.dart';
 import 'post_detail_screen.dart';
 import 'group_feed_screen.dart';
@@ -83,6 +88,7 @@ import '../../widgets/community/community_composer_controls.dart';
 import '../../widgets/community/community_composer_layout.dart';
 import '../../widgets/community/community_expandable_fab.dart';
 import '../../widgets/community/community_group_card.dart';
+import '../../widgets/community/community_group_creation.dart';
 import '../../widgets/community/community_group_picker_content.dart';
 import '../../widgets/community/community_group_sections.dart';
 import '../../widgets/community/community_likes_sheet.dart';
@@ -90,7 +96,8 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/community_subject_navigation.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
-import '../../widgets/common/kubus_screen_header.dart';
+import '../../widgets/community/community_feed_header.dart';
+import '../../widgets/community/community_new_posts_banner.dart';
 import '../../widgets/community/contextual_contribution_card.dart';
 import '../../widgets/community/community_search_actions.dart';
 import '../../widgets/community/community_search_bar.dart';
@@ -106,6 +113,7 @@ import '../../widgets/search/kubus_search_result.dart';
 import '../../widgets/search/kubus_general_search.dart' as kubus_search;
 import '../../widgets/notifications/kubus_notifications_sheet.dart';
 import '../../widgets/common/kubus_focus_ring.dart';
+import '../../widgets/common/kubus_reading_order.dart';
 
 part 'community_screen_parts/community_screen_p1.dart';
 part 'community_screen_parts/community_screen_p2.dart';
@@ -141,13 +149,52 @@ class _CommunityScreenState extends State<CommunityScreen>
   int _lastHandledComposerOpenNonce = 0;
 
   late TabController _tabController;
+  // The section the last tab change landed on.
+  int _lastTabIndex = 0;
+  bool _communitySearchVisible = false;
+  // The keyboard rises only when the search icon opened the field; a #tag tap
+  // opens it unfocused so the keyboard does not cover the filtered feed.
+  bool _communitySearchAutofocus = false;
+
+  // The family gutter.
+  static const double _feedGutter = 21;
+
+  // The widest the Feed column grows: 560 px of post plus the two gutters.
+  static const double _feedColumnMaxWidth = 602;
+
+  // On a screen wider than the column (tablet width, up to the desktop
+  // breakpoint) the extra room is split into two side margins. They are
+  // padding inside the head and inside each section's own scroll view, not a
+  // box around the scroll views, so a drag, a pull to refresh or a section
+  // swipe that starts in a margin works as it does over the content.
+  // Measured in [build] from the room the Feed is given.
+  double _feedColumnExtraInset = 0;
+
+  double get _feedHorizontalInset => _feedGutter + _feedColumnExtraInset;
+
+  /// Contract 7.6: from the lowest element of the head (the composer line or
+  /// the last section) to the first content of every section.
+  static const double _feedHeadContentGap = 34;
 
   static const int _tabCount = 4;
 
+  // The tabs run in the order the Feed head lists its sections.
+  int get _tabForYou => 0;
+  int get _tabFollowing => 1;
+  int get _tabGroups => 2;
+  int get _tabArt => 3;
+
   // Community data
-  List<CommunityPost> _communityPosts = [];
-  List<CommunityPost> _followingFeedPosts = [];
-  List<CommunityPost> _discoverFeedPosts = [];
+  final _following = CommunityTimeline(true);
+  final _discover = CommunityTimeline(false);
+  CommunityTimeline get _timeline =>
+      _activeFeed == CommunityFeedType.following ? _following : _discover;
+  List<CommunityPost> get _communityPosts => _timeline.posts;
+  set _communityPosts(List<CommunityPost> rows) => _timeline.posts = rows;
+  List<CommunityPost> get _followingFeedPosts => _following.posts;
+  set _followingFeedPosts(List<CommunityPost> rows) => _following.posts = rows;
+  List<CommunityPost> get _discoverFeedPosts => _discover.posts;
+  set _discoverFeedPosts(List<CommunityPost> rows) => _discover.posts = rows;
   // A like the continuation confirms for a post in this feed is shown on its
   // card at once, without reloading the list or moving the scroll position.
   late final PostLikeSettlementWatcher _likeSettlements =
@@ -158,23 +205,25 @@ class _CommunityScreenState extends State<CommunityScreen>
   );
   List<CommunityPost> _artFeedPosts = [];
   final Set<String> _expandedCommentPostIds = <String>{};
+
   final Map<String, TextEditingController> _inlineCommentControllers =
       <String, TextEditingController>{};
   final Map<String, String?> _inlineReplyToCommentIds = <String, String?>{};
-  bool _isLoading = false;
-  bool _isLoadingFollowingFeed = false;
-  bool _isLoadingDiscoverFeed = false;
-  bool _followingFeedLoaded = false;
-  bool _discoverFeedLoaded = false;
+  bool get _isLoading => _timeline.loading;
   CommunityFeedType _activeFeed = CommunityFeedType.following;
-  // Deduplication and local push are now handled centrally by NotificationProvider
-  final Map<int, bool> _bookmarkedPosts = {};
+  // Change detection snapshot only; the live answer always comes from
+  // ProfileProvider.isSignedIn.
+  bool? _lastObservedProfileSignedIn;
+  final _feedOwnerSelection = CommunityFeedOwnerSelection();
+  bool _applyingProfileDefault = false;
   // Avatar cache removed - ChatProvider or UserService are used for user avatars
   // Scroll controller for the feed to detect when user is away from top
   late ScrollController _feedScrollController;
   late final TextEditingController _groupSearchController;
   late final KubusSearchController _communitySearchController;
   Timer? _groupSearchDebounce;
+  Timer? _postFeedStartupTimer;
+  late final VoidCallback _stopGroupResetListener;
   final Set<String> _groupActionsInFlight = <String>{};
   final Set<String> _deleteDialogOpenPostIds = <String>{};
   final Set<String> _deleteInFlightPostIds = <String>{};
@@ -194,17 +243,9 @@ class _CommunityScreenState extends State<CommunityScreen>
       CommunityComposerMediaController(
     maxItems: communityComposerMaxMediaItems(),
   );
-  // Location selected by user when creating a new post; may be null.
-  // selectedLocation removed; location name is used in the UI when creating posts
-  String? _lastWalletAddress;
   AppRefreshProvider? _appRefreshProvider;
   int _lastCommunityRefreshVersion = 0;
   int _lastGlobalRefreshVersion = 0;
-  bool _communityReloadInFlight = false;
-  bool _combinedFeedLoadInFlight = false;
-
-  // Expandable FAB state
-  bool _isFabExpanded = false;
 
   @override
   void initState() {
@@ -218,12 +259,55 @@ class _CommunityScreenState extends State<CommunityScreen>
         listen: false,
       ).isSignedIn;
     } catch (_) {}
-    _tabController = TabController(
-      length: _tabCount,
-      vsync: this,
-      initialIndex: isSignedIn ? 0 : 1,
+    _lastObservedProfileSignedIn = isSignedIn;
+    // Listen for tab changes to load appropriate content
+    _tabController = _createTabController(
+      isSignedIn ? _tabFollowing : _tabForYou,
+      reducedMotion: WidgetsBinding
+          .instance.platformDispatcher.accessibilityFeatures.disableAnimations,
     );
-    _groupSearchController = TextEditingController();
+    // Seed once. The last completed request does not own the active edit.
+    final groupHub = context.read<CommunityHubProvider>();
+    _groupSearchController =
+        TextEditingController(text: groupHub.requestedGroupSearchQuery);
+    _stopGroupResetListener = groupHub.listenForAccountReset(() {
+      _following.reset();
+      _discover.reset();
+      _bufferedIncomingPosts.clear();
+      _recentlyCreatedPostIds.clear();
+      _groupSearchDebounce?.cancel();
+      _groupSearchController.clear();
+      _newPostController.clear();
+      _isPostingNew = false;
+      _composerSubmitting = false;
+      _composerTagController?.clear();
+      _composerMentionController?.clear();
+      _composerMedia.clear(accountChanged: true);
+      _groupActionsInFlight.clear();
+      _deleteDialogOpenPostIds.clear();
+      _deleteInFlightPostIds.clear();
+      for (final controller in _inlineCommentControllers.values) {
+        controller.clear();
+      }
+      _inlineReplyToCommentIds.clear();
+      // AccountIdentity listeners run synchronously in registration order.
+      // Read the profile owner after that dispatch has finished, then load the
+      // matching feed. On sign-in the profile itself may still arrive later;
+      // didChangeDependencies follows that owner transition as well.
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        final profile = Provider.of<ProfileProvider>(
+          context,
+          listen: false,
+        );
+        final isSignedIn = profile.isSignedIn;
+        _feedOwnerSelection.reset(
+          profileHydrationPending: profile.isAccountProfileHydrationPending,
+        );
+        final feedChanged = _selectFeedForProfile(isSignedIn);
+        if (!feedChanged) _startInitialCommunityLoad(startupWork: false);
+      });
+    });
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.community,
@@ -233,36 +317,9 @@ class _CommunityScreenState extends State<CommunityScreen>
     _communitySearchController.addListener(
       _handleCommunitySearchControllerChanged,
     );
-    _communityPosts = isSignedIn ? _followingFeedPosts : _discoverFeedPosts;
     _activeFeed =
         isSignedIn ? CommunityFeedType.following : CommunityFeedType.discover;
-    try {
-      _lastWalletAddress = Provider.of<WalletProvider>(
-        context,
-        listen: false,
-      ).currentWalletAddress;
-    } catch (_) {}
     _startInitialCommunityLoad();
-
-    // Listen for tab changes to load appropriate content
-    _tabController.addListener(() {
-      if (!_tabController.indexIsChanging) return;
-      final idx = _tabController.index;
-      if (idx == 0) {
-        _activateFeed(CommunityFeedType.following);
-      } else if (idx == 1) {
-        _activateFeed(CommunityFeedType.discover);
-      } else if (idx == 2) {
-        _ensureGroupsLoaded();
-      } else if (idx == 3) {
-        _ensureArtFeedLoaded();
-      }
-    });
-
-    // Initialize bookmark and follow data
-    for (int i = 0; i < 10; i++) {
-      _bookmarkedPosts[i] = false;
-    }
 
     // Feed scroll controller to detect whether user is at top
     _feedScrollController = ScrollController();
@@ -288,16 +345,6 @@ class _CommunityScreenState extends State<CommunityScreen>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       try {
-        final walletProvider = Provider.of<WalletProvider>(
-          context,
-          listen: false,
-        );
-        walletProvider.addListener(_onWalletProviderChanged);
-      } catch (_) {}
-    });
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      try {
         _appRefreshProvider = Provider.of<AppRefreshProvider>(
           context,
           listen: false,
@@ -310,9 +357,101 @@ class _CommunityScreenState extends State<CommunityScreen>
     });
   }
 
+  /// The sections' controller. With reduced motion a section changes at once
+  /// (contract 11): the framework does not shorten this controller, and
+  /// [TabBarView] reads the duration from it, not from `animateTo`.
+  TabController _createTabController(
+    int initialIndex, {
+    required bool reducedMotion,
+  }) {
+    _lastTabIndex = initialIndex;
+    return TabController(
+      length: _tabCount,
+      vsync: this,
+      initialIndex: initialIndex,
+      animationDuration: reducedMotion ? Duration.zero : null,
+    )..addListener(_handleTabChanged);
+  }
+
+  void _handleTabChanged() {
+    final idx = _tabController.index;
+    if (idx == _lastTabIndex) return;
+    _lastTabIndex = idx;
+    _recordManualDiscoverSelection(idx);
+    if (idx == _tabFollowing) {
+      _activateFeed(CommunityFeedType.following);
+    } else if (idx == _tabForYou) {
+      _activateFeed(CommunityFeedType.discover);
+    } else if (idx == _tabGroups) {
+      _ensureGroupsLoaded();
+    } else if (idx == _tabArt) {
+      _ensureArtFeedLoaded();
+    }
+  }
+
+  void _recordManualDiscoverSelection(int index) {
+    if (index == _tabForYou && !_applyingProfileDefault) {
+      _feedOwnerSelection.recordManualDiscoverSelection();
+    }
+  }
+
+  void _selectSectionFromHeader(int index) {
+    _recordManualDiscoverSelection(index);
+    _tabController.animateTo(index);
+  }
+
+  /// Selects the default feed from the profile owner's current answer. Returns
+  /// whether changing the tab already demanded its feed.
+  bool _selectFeedForProfile(bool isSignedIn) {
+    _lastObservedProfileSignedIn = isSignedIn;
+    final target =
+        isSignedIn ? CommunityFeedType.following : CommunityFeedType.discover;
+    final targetIndex = isSignedIn ? _tabFollowing : _tabForYou;
+    _activeFeed = target;
+    // Account changes reset the feed data without taking someone away from
+    // Groups or Art. When they are on a feed section, select its owner-based
+    // default so the tab and the requested feed stay aligned.
+    if (_tabController.index > _tabFollowing) return false;
+    if (_tabController.index == targetIndex) return false;
+    _applyingProfileDefault = true;
+    try {
+      _tabController.index = targetIndex;
+    } finally {
+      _applyingProfileDefault = false;
+    }
+    return true;
+  }
+
+  /// The reader can change the motion setting while the Feed is open.
+  void _followMotionSetting() {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    if (reducedMotion == (_tabController.animationDuration == Duration.zero)) {
+      return;
+    }
+    final previous = _tabController;
+    _tabController = _createTabController(
+      previous.index,
+      reducedMotion: reducedMotion,
+    );
+    previous.dispose();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _followMotionSetting();
+    final profile = Provider.of<ProfileProvider>(context);
+    final isSignedIn = profile.isSignedIn;
+    final hydrationSettled = _feedOwnerSelection.settleHydration(
+      isSignedIn: isSignedIn,
+      profileHydrationPending: profile.isAccountProfileHydrationPending,
+    );
+    if (hydrationSettled == true) {
+      _lastObservedProfileSignedIn = isSignedIn;
+    } else if (hydrationSettled == false ||
+        _lastObservedProfileSignedIn != isSignedIn) {
+      _selectFeedForProfile(isSignedIn);
+    }
     _likeSettlements.attach(readPendingActionsOrNull(context));
     if (!_animationsInitialized) {
       _animationsInitialized = true;
@@ -400,12 +539,6 @@ class _CommunityScreenState extends State<CommunityScreen>
     _bellController.dispose();
     _messagePulseController.dispose();
     try {
-      Provider.of<WalletProvider>(
-        context,
-        listen: false,
-      ).removeListener(_onWalletProviderChanged);
-    } catch (_) {}
-    try {
       _appRefreshProvider?.removeListener(_onAppRefreshTriggered);
     } catch (_) {}
     try {
@@ -414,7 +547,9 @@ class _CommunityScreenState extends State<CommunityScreen>
     try {
       _feedScrollController.dispose();
     } catch (_) {}
+    _stopGroupResetListener();
     _groupSearchDebounce?.cancel();
+    _postFeedStartupTimer?.cancel();
     _groupSearchController.dispose();
     _communitySearchController
       ..removeListener(_handleCommunitySearchControllerChanged)
@@ -430,6 +565,10 @@ class _CommunityScreenState extends State<CommunityScreen>
 
   @override
   Widget build(BuildContext context) {
+    final viewer = context.watch<CommunityInteractionsProvider>();
+    if (_tabController.index <= 1) {
+      _timeline.demand(viewer, () => _loadInitialFeeds());
+    }
     final composerOpenNonce = context.select<CommunityHubProvider, int>(
       (hub) => hub.composerOpenNonce,
     );
@@ -440,67 +579,105 @@ class _CommunityScreenState extends State<CommunityScreen>
       body: CommunityMediaViewport(
         child: SafeArea(
           bottom: false,
-          child: Stack(
-            children: [
-              AnimatedBuilder(
-                animation: _animationController,
-                builder: (context, child) {
-                  return FadeTransition(
-                    opacity: _fadeAnimation,
-                    child: SlideTransition(
-                      position: _slideAnimation,
-                      child: NestedScrollView(
-                        controller: _feedScrollController,
-                        headerSliverBuilder:
-                            (BuildContext context, bool innerBoxIsScrolled) {
-                          return [
-                            SliverToBoxAdapter(child: _buildAppBar()),
-                          ];
-                        },
-                        body: TabBarView(
-                          controller: _tabController,
-                          children: [
-                            _buildFeedTab(),
-                            _buildDiscoverTab(),
-                            _buildGroupsTab(),
-                            _buildArtTab(),
-                          ],
+          // Tab goes through the head, then the open search results, then the
+          // section: by position it would go from the field to the controls
+          // the results cover.
+          child: FocusTraversalGroup(
+            policy: OrderedTraversalPolicy(),
+            child: Stack(
+              children: [
+                AnimatedBuilder(
+                  animation: _animationController,
+                  builder: (context, child) {
+                    return FadeTransition(
+                      opacity: _fadeAnimation,
+                      child: SlideTransition(
+                        position: _slideAnimation,
+                        // The Feed is a phone column: on a tablet-width screen
+                        // (up to the desktop breakpoint) it keeps a readable
+                        // width in the middle instead of stretching its media.
+                        // The scroll views keep the full width (see
+                        // [_feedColumnExtraInset]); only their content is inset.
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            _feedColumnExtraInset = math.max(
+                              0.0,
+                              (constraints.maxWidth - _feedColumnMaxWidth) / 2,
+                            );
+                            return NestedScrollView(
+                              controller: _feedScrollController,
+                              headerSliverBuilder: (
+                                BuildContext context,
+                                bool innerBoxIsScrolled,
+                              ) {
+                                return [
+                                  SliverToBoxAdapter(
+                                    child: FocusTraversalOrder(
+                                      order: const NumericFocusOrder(0),
+                                      child: _buildAppBar(),
+                                    ),
+                                  ),
+                                ];
+                              },
+                              body: FocusTraversalOrder(
+                                order: const NumericFocusOrder(2),
+                                // The results live above the scroll view. Keep the
+                                // covered section out of reading order only.
+                                child: ExcludeSemantics(
+                                  excluding: _communitySearchController
+                                              .activeFieldLink !=
+                                          null &&
+                                      _communitySearchController
+                                          .state.isOverlayVisible,
+                                  child: FocusTraversalGroup(
+                                    child: TabBarView(
+                                      controller: _tabController,
+                                      children: [
+                                        _buildDiscoverTab(),
+                                        _buildFeedTab(),
+                                        _buildGroupsTab(),
+                                        _buildArtTab(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ),
+                    );
+                  },
+                ),
+                FocusTraversalOrder(
+                  order: const NumericFocusOrder(1),
+                  child: FocusTraversalGroup(
+                    child: kubus_search.KubusSearchResultsOverlay(
+                      controller: _communitySearchController,
+                      accentColor: context.read<ThemeProvider>().accentColor,
+                      minCharsHint: AppLocalizations.of(
+                        context,
+                      )!
+                          .desktopCommunitySearchMinCharsHint,
+                      noResultsText: AppLocalizations.of(
+                        context,
+                      )!
+                          .communitySearchEmptyNoResults,
+                      maxWidth: 520,
+                      // The family's floating sheet under the flat field: square,
+                      // no hairline, on the offset block.
+                      panelRadius: 0,
+                      flat: true,
+                      onResultTap: (result) {
+                        unawaited(_handleCommunitySearchResultTap(result));
+                      },
                     ),
-                  );
-                },
-              ),
-              kubus_search.KubusSearchResultsOverlay(
-                controller: _communitySearchController,
-                accentColor: context.read<ThemeProvider>().accentColor,
-                minCharsHint: AppLocalizations.of(
-                  context,
-                )!
-                    .desktopCommunitySearchMinCharsHint,
-                noResultsText: AppLocalizations.of(
-                  context,
-                )!
-                    .communitySearchEmptyNoResults,
-                maxWidth: 520,
-                onResultTap: (result) {
-                  unawaited(_handleCommunitySearchResultTap(result));
-                },
-              ),
-            ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-      floatingActionButton: AnimatedBuilder(
-        animation: _tabController,
-        builder: (_, __) {
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: KubusIslandMetrics.slot(context),
-            ),
-            child: _buildFloatingActionButton(),
-          );
-        },
       ),
     );
     return CommunityComposeIntentResumer(
