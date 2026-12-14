@@ -298,18 +298,26 @@ void main() {
     );
   });
   test('unresolved-zone event stays on its stated date across viewer days', () {
-    final event = KubusEvent.fromJson({
-      'id': 'unresolved',
-      'status': 'published',
-      'title': 'Unresolved event',
-      'timeZone': 'Mars/Nope',
-      'startsAt': '2026-06-09T10:00',
-      'endsAt': '2026-06-09T12:00',
-    });
+    KubusEvent eventOn(String date) => KubusEvent.fromJson({
+          'id': 'unresolved',
+          'status': 'published',
+          'title': 'Unresolved event',
+          'timeZone': 'Mars/Nope',
+          'startsAt': '${date}T10:00',
+          'endsAt': '${date}T12:00',
+        });
     // The viewer is already on June 10, but the event's source wall date is June 9.
     expect(
-      homeEventGroups(event, DateTime(2026, 6, 10, 1)),
+      homeEventGroups(eventOn('2026-06-09'), DateTime(2026, 6, 10, 1)),
       {HomeGroup.week},
+    );
+    expect(
+      homeEventGroups(eventOn('2026-06-08'), DateTime(2026, 6, 10, 1)),
+      {HomeGroup.past},
+    );
+    expect(
+      homeEventGroups(eventOn('2026-06-15'), DateTime(2026, 6, 10, 1)),
+      {HomeGroup.opening},
     );
   });
   test(

@@ -1142,6 +1142,9 @@ class BackendApiService
   }
 
   int? _tryParseRequestFailedStatus(Object error) {
+    if (error is BackendApiRequestException && error.statusCode != 0) {
+      return error.statusCode;
+    }
     // _fetchJson throws Exception('Request failed: <code>')
     final message = error.toString();
     final match = RegExp(r'Request failed: (\d{3})').firstMatch(message);

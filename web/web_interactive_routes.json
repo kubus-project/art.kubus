@@ -211,6 +211,12 @@
                        "group":  "finite",
                        "classification":  "interactive",
                        "testUrl":  "/web3"
+                   },
+                   {
+                       "path":  "/notifications",
+                       "group":  "finite",
+                       "classification":  "interactive",
+                       "testUrl":  "/notifications"
                    }
                ]
 }
