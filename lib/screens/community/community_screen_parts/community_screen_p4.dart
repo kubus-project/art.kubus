@@ -621,7 +621,11 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
 
       final api = BackendApiService();
       final createdPost = await _composerMedia.publish<CommunityPost>(
-        upload: (item) => uploadCommunityComposerMediaItem(api, item),
+        upload: (item, isCurrentSession) => uploadCommunityComposerMediaItem(
+          api,
+          item,
+          isCurrentSession: isCurrentSession,
+        ),
         submit: (mediaUrls) => _submitCommunityPost(
           hub: hub,
           content: content.isEmpty

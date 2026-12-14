@@ -177,6 +177,7 @@ class UserActionLogger {
     required String institutionId,
     required String institutionName,
     String? place,
+    AccountCacheScope? scope,
   }) async {
     await _record(
       type: 'save',
@@ -192,6 +193,7 @@ class UserActionLogger {
         if (place != null && place.trim().isNotEmpty) 'place': place,
         'actionUrl': 'app://institutions/$institutionId',
       },
+      scope: scope,
     );
   }
 

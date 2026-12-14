@@ -14,6 +14,7 @@ class _MemorySavedItemsRepository extends SavedItemsRepository {
   _MemorySavedItemsRepository() : super(api: BackendApiService());
 
   int saveCalls = 0;
+  int unsaveCalls = 0;
   bool failSave = false;
 
   @override
@@ -34,7 +35,9 @@ class _MemorySavedItemsRepository extends SavedItemsRepository {
   }
 
   @override
-  Future<void> unsave(SavedItemType type, String id) async {}
+  Future<void> unsave(SavedItemType type, String id) async {
+    unsaveCalls += 1;
+  }
 }
 
 Widget _app({
@@ -152,6 +155,27 @@ void main() {
 
     expect(repository.saveCalls, 1);
     expect(savedItems.isInstitutionSaved('fake-institution-1'), isTrue);
+  });
+
+  testWidgets('the shared institution detail action removes a saved item', (
+    tester,
+  ) async {
+    final repository = _MemorySavedItemsRepository();
+    final savedItems = SavedItemsProvider(repository: repository);
+    addTearDown(savedItems.dispose);
+    await tester.pumpWidget(_app(savedItems: savedItems));
+    final button = find.byKey(const ValueKey('institution_save_action_button'));
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(savedItems.isInstitutionSaved('fake-institution-1'), isTrue);
+
+    await tester.tap(find.byTooltip('Remove institution from saved items'));
+    await tester.pumpAndSettle();
+
+    expect(savedItems.isInstitutionSaved('fake-institution-1'), isFalse);
+    expect(repository.saveCalls, 1);
+    expect(repository.unsaveCalls, 1);
   });
 
   testWidgets('institution action tooltip is localized in both save states', (

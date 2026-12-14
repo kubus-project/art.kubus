@@ -435,7 +435,7 @@ void main() {
       ]);
       final hold = Completer<String>();
       unawaited(sending.publish<void>(
-        upload: (item) => item.name == 'photo-2.png'
+        upload: (item, _) => item.name == 'photo-2.png'
             ? hold.future
             : Future.value('/u/${item.name}'),
         submit: (_) async {},
@@ -445,7 +445,7 @@ void main() {
       failed.add([for (var i = 0; i < 5; i++) await image(i)]);
       await failed
           .publish<void>(
-            upload: (item) async => item.name == 'photo-2.png'
+            upload: (item, _) async => item.name == 'photo-2.png'
                 ? throw StateError('failed')
                 : '/u/${item.name}',
             submit: (_) async {},

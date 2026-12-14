@@ -3949,8 +3949,8 @@ void main() {
               ? [
                   'desktop_community_screen_p2.dart:225',
                   'desktop_community_screen_p3.dart:1345',
-                  'desktop_community_screen_p5.dart:1111',
-                  'desktop_community_screen_p5.dart:888',
+                  'desktop_community_screen_p5.dart:1115',
+                  'desktop_community_screen_p5.dart:892',
                 ]
               : isEmpty,
         );
@@ -4017,6 +4017,54 @@ void main() {
       expect(errors, isEmpty);
       await tester.pumpWidget(const SizedBox());
     });
+
+    for (final desktop in <bool>[false, true]) {
+      testWidgets(
+          'manual Discover survives hydration pending on first mount, desktop=$desktop',
+          (tester) async {
+        final backend = _FakeBackend(const []);
+        final profile = _AnsweringProfileProvider(hydrationPending: true);
+        addTearDown(profile.dispose);
+        final size = desktop ? const Size(1440, 1000) : const Size(390, 844);
+        final errors = await _pumpCommunity(
+          tester,
+          size: size,
+          backend: backend,
+          profile: profile,
+        );
+        await _letFeedLoad(tester);
+        final screen = desktop
+            ? find.byType(DesktopCommunityScreen)
+            : find.byType(CommunityScreen);
+        final l10n = AppLocalizations.of(tester.element(screen))!;
+        final followingTab = desktop
+            ? l10n.desktopCommunityTabFollowing
+            : l10n.communityFollowingTab;
+        final discoverTab = desktop
+            ? l10n.desktopCommunityTabDiscover
+            : l10n.communityForYouTab;
+        int selected() => tester
+            .widget<TabBarView>(find.byType(TabBarView))
+            .controller!
+            .index;
+
+        expect(profile.isAccountProfileHydrationPending, isTrue);
+        await tester.tap(find.text(followingTab));
+        await _settleTabs(tester);
+        await tester.tap(find.text(discoverTab));
+        await _settleTabs(tester);
+        expect(selected(), 0);
+
+        profile.setOwnerAnswer(true);
+        await tester.pump();
+        await _settleTabs(tester);
+
+        expect(selected(), 0,
+            reason: 'hydration must keep the manually selected Discover tab');
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
 
     testWidgets('a settled guest selection is not treated as profile hydration',
         (tester) async {
@@ -4372,16 +4420,21 @@ class _UnreadNotifications extends NotificationProvider {
 }
 
 class _AnsweringProfileProvider extends ProfileProvider {
+  _AnsweringProfileProvider({bool hydrationPending = false})
+      : _hydrationPending = hydrationPending;
+
   bool _ownerAnswer = false;
+  bool _hydrationPending;
 
   @override
   bool get isSignedIn => _ownerAnswer;
 
   @override
-  bool get isAccountProfileHydrationPending => false;
+  bool get isAccountProfileHydrationPending => _hydrationPending;
 
-  void setOwnerAnswer(bool signedIn) {
+  void setOwnerAnswer(bool signedIn, {bool hydrationPending = false}) {
     _ownerAnswer = signedIn;
+    _hydrationPending = hydrationPending;
     notifyListeners();
   }
 }

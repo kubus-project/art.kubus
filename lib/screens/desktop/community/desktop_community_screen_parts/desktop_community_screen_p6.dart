@@ -783,7 +783,11 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
           _selectedLocation ?? draft.locationLabel ?? location?.name;
 
       await _composerMedia.publish<void>(
-        upload: (item) => uploadCommunityComposerMediaItem(api, item),
+        upload: (item, isCurrentSession) => uploadCommunityComposerMediaItem(
+          api,
+          item,
+          isCurrentSession: isCurrentSession,
+        ),
         submit: (mediaUrls) async {
           final content = rawContent.isNotEmpty
               ? rawContent

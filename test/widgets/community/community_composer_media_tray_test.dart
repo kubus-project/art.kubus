@@ -177,7 +177,7 @@ void main() {
       ..add([_image('one.png'), _image('two.png')]);
     final create = Completer<String>();
     final publishing = controller.publish<String>(
-      upload: (item) async => '/uploads/${item.name}',
+      upload: (item, _) async => '/uploads/${item.name}',
       submit: (urls) => create.future,
     );
     await tester.pumpWidget(_harness(controller));

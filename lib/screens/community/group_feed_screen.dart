@@ -463,10 +463,11 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       final api = BackendApiService();
       final draft = hub.draft;
       await _composerMedia.publish<Object?>(
-        upload: (item) => uploadCommunityComposerMediaItem(
+        upload: (item, isCurrentSession) => uploadCommunityComposerMediaItem(
           api,
           item,
           metadata: {'scope': 'group_post', 'groupId': summary.id},
+          isCurrentSession: isCurrentSession,
         ),
         submit: (mediaUrls) => hub.session != session
             ? Future<Object?>.value()

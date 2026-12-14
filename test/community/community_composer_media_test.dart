@@ -27,6 +27,24 @@ CommunityComposerPickedMedia _video(String name) =>
       kind: CommunityComposerMediaKind.video,
     );
 
+class _HeldVideoFile extends XFile {
+  _HeldVideoFile(this.readStarted, this.bytes)
+      : super.fromData(
+          Uint8List(0),
+          name: 'held.mp4',
+          mimeType: 'video/mp4',
+        );
+
+  final Completer<void> readStarted;
+  final Completer<Uint8List> bytes;
+
+  @override
+  Future<Uint8List> readAsBytes() {
+    if (!readStarted.isCompleted) readStarted.complete();
+    return bytes.future;
+  }
+}
+
 List<String> _names(CommunityComposerMediaController controller) =>
     controller.items.map((item) => item.name).toList();
 
@@ -123,7 +141,7 @@ void main() {
       final controller = CommunityComposerMediaController();
       controller.add([_image('a'), _image('b')]);
       final gate = Completer<String>();
-      final pending = controller.uploadPending((_) => gate.future);
+      final pending = controller.uploadPending((_, __) => gate.future);
 
       controller
         ..remove(controller.items.first.id)
@@ -143,7 +161,7 @@ void main() {
       final started = Completer<void>();
       var notifications = 0;
       controller.addListener(() => notifications++);
-      final pending = controller.uploadPending((_) {
+      final pending = controller.uploadPending((_, __) {
         if (!started.isCompleted) started.complete();
         return gate.future;
       });
@@ -187,12 +205,96 @@ void main() {
   });
 
   group('uploads', () {
+    test('a reset during video byte reading starts no old-account request',
+        () async {
+      final controller = CommunityComposerMediaController();
+      addTearDown(controller.dispose);
+      final readStarted = Completer<void>();
+      final bytes = Completer<Uint8List>();
+      final file = _HeldVideoFile(readStarted, bytes);
+      controller.add([
+        CommunityComposerPickedMedia(
+          file: file,
+          kind: CommunityComposerMediaKind.video,
+        ),
+      ]);
+      final requests = <String>[];
+      final pending = controller.uploadPending((item, isCurrentSession) async {
+        final reference = await uploadCommunityComposerMediaItemWith(
+          item,
+          uploadFile: ({
+            required List<int> fileBytes,
+            required String fileName,
+            required String fileType,
+            Map<String, String>? metadata,
+            bool compress = true,
+          }) async {
+            requests.add(fileType);
+            return <String, dynamic>{'uploadedUrl': '/uploads/$fileName'};
+          },
+          isCurrentSession: isCurrentSession,
+        );
+        return reference;
+      });
+
+      await readStarted.future;
+      controller.clear(accountChanged: true);
+      bytes.complete(Uint8List.fromList(<int>[7, 8, 9]));
+
+      await expectLater(pending, throwsA(isA<CommunityPublishCancelled>()));
+      expect(requests, isEmpty,
+          reason: 'the video request must not start after the reset');
+    });
+
+    test('a reset during video upload prevents the poster request', () async {
+      final controller = CommunityComposerMediaController();
+      addTearDown(controller.dispose);
+      controller.add([_video('held.mp4')]);
+      controller.items.single.posterBytes = Uint8List.fromList(<int>[1, 2, 3]);
+      final videoStarted = Completer<void>();
+      final videoResponse = Completer<Map<String, dynamic>>();
+      final requests = <String>[];
+      final pending = controller.uploadPending((item, isCurrentSession) async {
+        return uploadCommunityComposerMediaItemWith(
+          item,
+          postersEnabled: true,
+          isCurrentSession: isCurrentSession,
+          uploadFile: ({
+            required List<int> fileBytes,
+            required String fileName,
+            required String fileType,
+            Map<String, String>? metadata,
+            bool compress = true,
+          }) {
+            requests.add(fileType);
+            if (fileType == 'post-video') {
+              videoStarted.complete();
+              return videoResponse.future;
+            }
+            return Future<Map<String, dynamic>>.value(
+              <String, dynamic>{'uploadedUrl': '/uploads/$fileName'},
+            );
+          },
+        );
+      });
+
+      await videoStarted.future;
+      controller.clear(accountChanged: true);
+      videoResponse.complete(<String, dynamic>{
+        'uploadedUrl': '/uploads/held.mp4',
+      });
+
+      await expectLater(pending, throwsA(isA<CommunityPublishCancelled>()));
+      expect(requests, ['post-video'],
+          reason: 'a poster request must not start after the reset');
+    });
+
     test('uploads in order and returns URLs in composer order', () async {
       final controller = CommunityComposerMediaController();
       controller.add([_image('a.jpg'), _video('b.mp4'), _image('c.jpg')]);
       final uploaded = <String>[];
 
-      final urls = await controller.uploadPending((item) async {
+      final urls = await controller.uploadPending((item, _) async {
         uploaded.add(item.name);
         return '/uploads/${item.name}';
       });
@@ -213,7 +315,10 @@ void main() {
       final attempts = <String>[];
       var failSecond = true;
 
-      Future<String> upload(CommunityComposerMediaItem item) async {
+      Future<String> upload(
+        CommunityComposerMediaItem item,
+        bool Function() isCurrentSession,
+      ) async {
         attempts.add(item.name);
         if (item.name == 'b.jpg' && failSecond) {
           throw StateError('network dropped');
@@ -245,10 +350,10 @@ void main() {
     test('a fully uploaded composer makes no further upload calls', () async {
       final controller = CommunityComposerMediaController();
       controller.add([_image('a.jpg')]);
-      await controller.uploadPending((item) async => '/uploads/a.jpg');
+      await controller.uploadPending((item, _) async => '/uploads/a.jpg');
 
       var calls = 0;
-      final urls = await controller.uploadPending((item) async {
+      final urls = await controller.uploadPending((item, _) async {
         calls++;
         return '/uploads/again.jpg';
       });
@@ -263,7 +368,7 @@ void main() {
       var calls = 0;
 
       final error = await controller
-          .uploadPending((item) async {
+          .uploadPending((item, _) async {
             calls++;
             throw UploadRateLimitedException(
               path: '/api/upload',
@@ -286,7 +391,7 @@ void main() {
       controller.add([_image('a.jpg')]);
 
       await expectLater(
-        controller.uploadPending((_) async => '   '),
+        controller.uploadPending((_, __) async => '   '),
         throwsA(isA<StateError>()),
       );
       expect(
@@ -297,10 +402,10 @@ void main() {
       final controller = CommunityComposerMediaController();
       controller.add([_image('a.jpg')]);
       final gate = Completer<String>();
-      final first = controller.uploadPending((_) => gate.future);
+      final first = controller.uploadPending((_, __) => gate.future);
 
       await expectLater(
-        controller.uploadPending((_) async => '/uploads/b.jpg'),
+        controller.uploadPending((_, __) async => '/uploads/b.jpg'),
         throwsA(isA<StateError>()),
       );
 
@@ -314,7 +419,7 @@ void main() {
       var notifications = 0;
       controller.addListener(() => notifications++);
 
-      await controller.uploadPending((_) async => '/uploads/a.jpg');
+      await controller.uploadPending((_, __) async => '/uploads/a.jpg');
 
       expect(notifications, greaterThanOrEqualTo(3));
     });

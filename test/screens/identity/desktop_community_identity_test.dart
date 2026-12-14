@@ -102,6 +102,8 @@ void main() {
     addTearDown(profile.dispose);
     final followingStarted = Completer<void>();
     final releaseFollowing = Completer<void>();
+    final suggestionsRequest = Completer<Future<void>>();
+    final followingReadRequest = Completer<Future<void>>();
     final requestPaths = <String>[];
     addTearDown(() {
       if (!releaseFollowing.isCompleted) releaseFollowing.complete();
@@ -145,31 +147,34 @@ void main() {
     final previousOnError = FlutterError.onError;
     await pumpProductSurface(
       tester,
-      child: const DesktopCommunityScreen(),
+      child: DesktopCommunityScreen(
+        onSuggestionsLoadForTesting: (request) {
+          if (!suggestionsRequest.isCompleted) {
+            suggestionsRequest.complete(request);
+          }
+        },
+        onFollowingReadForTesting: (request) {
+          if (!followingReadRequest.isCompleted) {
+            followingReadRequest.complete(request);
+          }
+        },
+      ),
       size: const Size(1440, 1000),
       profileProvider: profile,
-      settle: const Duration(milliseconds: 500),
+      settle: Duration.zero,
     );
     FlutterError.onError = previousOnError;
+    final suggestionsLoad = await suggestionsRequest.future;
+    await tester.runAsync(() => suggestionsLoad);
+    await tester.pumpAndSettle();
     final context = tester.element(find.byType(DesktopCommunityScreen));
     final l10n = AppLocalizations.of(context)!;
-    for (var i = 0;
-        i < 30 &&
-            find
-                .widgetWithText(TextButton, l10n.desktopCommunityFollowButton)
-                .evaluate()
-                .isEmpty;
-        i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
     expect(find.widgetWithText(TextButton, l10n.desktopCommunityFollowButton),
         findsOneWidget,
         reason: '$requestPaths');
 
-    for (var i = 0; i < 30 && !followingStarted.isCompleted; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(followingStarted.isCompleted, isTrue, reason: '$requestPaths');
+    final followingRequest = await followingReadRequest.future;
+    await tester.runAsync(() => followingStarted.future);
 
     final community = Provider.of<CommunityHubProvider>(context, listen: false);
     final previousSession = community.session;
@@ -177,15 +182,17 @@ void main() {
     AccountIdentity.notifyListenersChanged();
     expect(community.session, previousSession + 1);
     releaseFollowing.complete();
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+    await tester.runAsync(() => followingRequest);
+    await tester.pumpAndSettle();
 
     expect(find.widgetWithText(TextButton, l10n.desktopCommunityFollowButton),
         findsOneWidget);
     expect(
         find.widgetWithText(TextButton, l10n.desktopCommunityFollowingButton),
         findsNothing);
+    // Let the unrelated wallet-cache startup timeout finish before disposal.
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('late follow completion has no feedback after wallet reset',
@@ -204,6 +211,8 @@ void main() {
     addTearDown(profile.dispose);
     final followStarted = Completer<void>();
     final releaseFollow = Completer<void>();
+    final suggestionsRequest = Completer<Future<void>>();
+    final followRequest = Completer<Future<void>>();
     addTearDown(() {
       if (!releaseFollow.isCompleted) releaseFollow.complete();
     });
@@ -246,26 +255,33 @@ void main() {
     final previousOnError = FlutterError.onError;
     await pumpProductSurface(
       tester,
-      child: const DesktopCommunityScreen(),
+      child: DesktopCommunityScreen(
+        onSuggestionsLoadForTesting: (request) {
+          if (!suggestionsRequest.isCompleted) {
+            suggestionsRequest.complete(request);
+          }
+        },
+        onFollowActionForTesting: (request) {
+          if (!followRequest.isCompleted) followRequest.complete(request);
+        },
+      ),
       size: const Size(1440, 1000),
       profileProvider: profile,
-      settle: const Duration(milliseconds: 500),
+      settle: Duration.zero,
     );
     FlutterError.onError = previousOnError;
+    final suggestionsLoad = await suggestionsRequest.future;
+    await tester.runAsync(() => suggestionsLoad);
+    await tester.pumpAndSettle();
     final context = tester.element(find.byType(DesktopCommunityScreen));
     final l10n = AppLocalizations.of(context)!;
     final followButton =
         find.widgetWithText(TextButton, l10n.desktopCommunityFollowButton);
-    for (var i = 0; i < 30 && followButton.evaluate().isEmpty; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
     expect(followButton, findsOneWidget);
 
     await tester.tap(followButton);
-    for (var i = 0; i < 30 && !followStarted.isCompleted; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(followStarted.isCompleted, isTrue);
+    final followAction = await followRequest.future;
+    await tester.runAsync(() => followStarted.future);
 
     final community = Provider.of<CommunityHubProvider>(context, listen: false);
     final previousSession = community.session;
@@ -273,13 +289,15 @@ void main() {
     AccountIdentity.notifyListenersChanged();
     expect(community.session, previousSession + 1);
     releaseFollow.complete();
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+    await tester.runAsync(() => followAction);
+    await tester.pumpAndSettle();
 
     expect(
       find.text(l10n.userProfileNowFollowingToast('Suggested artist')),
       findsNothing,
     );
+    // Let the unrelated wallet-cache startup timeout finish before disposal.
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
   });
 }

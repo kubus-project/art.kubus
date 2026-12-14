@@ -21,7 +21,11 @@ class CommunityFeedOwnerSelection {
     required bool isSignedIn,
     required bool profileHydrationPending,
   }) {
-    if (!_profileHydrationPending || profileHydrationPending) return null;
+    if (profileHydrationPending) {
+      _profileHydrationPending = true;
+      return null;
+    }
+    if (!_profileHydrationPending) return null;
     final preserveDiscover = isSignedIn && _manualDiscoverDuringHydration;
     _profileHydrationPending = false;
     _manualDiscoverDuringHydration = false;

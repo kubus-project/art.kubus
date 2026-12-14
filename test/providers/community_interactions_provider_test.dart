@@ -673,6 +673,7 @@ void main() {
       AccountIdentity.setAccountKey('account-A');
       final api = _GatedCommunityMutationApi();
       final provider = CommunityInteractionsProvider(api: api);
+      addTearDown(provider.dispose);
       final post = _post(id: isRepost ? 'repost-A' : 'post-A');
       provider.hydratePostsFromServer([post]);
       final pending = isRepost
@@ -698,7 +699,6 @@ void main() {
       expect(provider.session, newSession);
       expect(provider.isPostDeleted(post.id), isFalse);
       expect(api.analyticsEvents, isNot(contains('repost_deleted')));
-      provider.dispose();
     }
   });
 

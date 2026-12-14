@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/saved_item.dart';
+import '../services/account_cache_store.dart';
 import '../services/account_identity.dart';
 import '../services/saved_items_repository.dart';
 import '../services/user_action_logger.dart';
@@ -20,7 +21,9 @@ class SavedItemsAuthenticationRequired implements Exception {
 class SavedItemsProvider extends ChangeNotifier {
   SavedItemsProvider({
     SavedItemsRepository? repository,
-    @visibleForTesting Future<void> Function()? institutionSaveLoggerForTesting,
+    @visibleForTesting
+    Future<void> Function(AccountCacheScope scope)?
+        institutionSaveLoggerForTesting,
   })  : _repository = repository ?? SavedItemsRepository(),
         _institutionSaveLoggerForTesting = institutionSaveLoggerForTesting {
     AccountIdentity.addListener(_handleAccountIdentityChanged);
@@ -34,8 +37,10 @@ class SavedItemsProvider extends ChangeNotifier {
   static const _timestampKey = 'saved_timestamps';
 
   final SavedItemsRepository _repository;
-  final Future<void> Function()? _institutionSaveLoggerForTesting;
+  final Future<void> Function(AccountCacheScope scope)?
+      _institutionSaveLoggerForTesting;
   Future<void> _institutionSaveLogTail = Future<void>.value();
+  int _institutionSaveLogGeneration = 0;
 
   @visibleForTesting
   Future<void> get institutionSaveLogForTesting => _institutionSaveLogTail;
@@ -157,6 +162,8 @@ class SavedItemsProvider extends ChangeNotifier {
   void _resetForIdentityChange() {
     _heldAccountKey = AccountIdentity.accountKey;
     _identityGeneration += 1;
+    _institutionSaveLogGeneration += 1;
+    _institutionSaveLogTail = Future<void>.value();
     _confirmedPostMutations.clear();
     _postMutationSequence = 0;
     for (final session in _pageSessions.values) {
@@ -767,6 +774,7 @@ class SavedItemsProvider extends ChangeNotifier {
             institutionName:
                 (title ?? '').trim().isEmpty ? normalizedId : title!.trim(),
             place: subtitle,
+            scope: AccountCacheScope.capture(),
           );
         }
       } catch (_) {
@@ -836,17 +844,20 @@ class SavedItemsProvider extends ChangeNotifier {
     required String institutionId,
     required String institutionName,
     String? place,
+    required AccountCacheScope scope,
   }) async {
+    if (!scope.isCurrent) return;
     try {
       final testLogger = _institutionSaveLoggerForTesting;
       if (testLogger != null) {
-        await testLogger();
+        await testLogger(scope);
         return;
       }
       await UserActionLogger.logInstitutionSave(
         institutionId: institutionId,
         institutionName: institutionName,
         place: place,
+        scope: scope,
       );
     } catch (error, stackTrace) {
       debugPrint(
@@ -858,13 +869,22 @@ class SavedItemsProvider extends ChangeNotifier {
     required String institutionId,
     required String institutionName,
     String? place,
+    required AccountCacheScope scope,
   }) {
+    if (!scope.isCurrent) return;
+    final generation = _institutionSaveLogGeneration;
     _institutionSaveLogTail = _institutionSaveLogTail.then(
-      (_) => _logInstitutionSave(
-        institutionId: institutionId,
-        institutionName: institutionName,
-        place: place,
-      ),
+      (_) async {
+        if (generation != _institutionSaveLogGeneration || !scope.isCurrent) {
+          return;
+        }
+        await _logInstitutionSave(
+          institutionId: institutionId,
+          institutionName: institutionName,
+          place: place,
+          scope: scope,
+        );
+      },
     );
     unawaited(_institutionSaveLogTail);
   }
@@ -1016,9 +1036,15 @@ class SavedItemsProvider extends ChangeNotifier {
     String? authorName,
     Map<String, dynamic> metadata = const <String, dynamic>{},
   }) async {
+    final normalizedId = institutionId.trim();
+    final pending =
+        _itemMutations['${SavedItemType.institution.storageKey}:$normalizedId'];
+    final latestDesired = pending?.queued?.desired ??
+        pending?.activeDesired ??
+        isInstitutionSaved(normalizedId);
     await setInstitutionSaved(
-      institutionId,
-      !isInstitutionSaved(institutionId),
+      normalizedId,
+      !latestDesired,
       title: title,
       subtitle: subtitle,
       imageUrl: imageUrl,

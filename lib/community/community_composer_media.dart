@@ -271,7 +271,10 @@ class CommunityComposerMediaController extends ChangeNotifier {
   /// are skipped. The first failure stops the run and is rethrown, so later
   /// items stay pending for the next attempt.
   Future<List<String>> uploadPending(
-    Future<String> Function(CommunityComposerMediaItem item) upload,
+    Future<String> Function(
+      CommunityComposerMediaItem item,
+      bool Function() isCurrentSession,
+    ) upload,
   ) async {
     if (_uploading) {
       throw StateError('A media upload is already in progress.');
@@ -288,7 +291,7 @@ class CommunityComposerMediaController extends ChangeNotifier {
           ..lastError = null;
         notifyListeners();
         try {
-          final url = (await upload(item)).trim();
+          final url = (await upload(item, () => session == _session)).trim();
           if (session != _session) {
             throw const CommunityPublishCancelled();
           }
@@ -327,7 +330,10 @@ class CommunityComposerMediaController extends ChangeNotifier {
   /// already uploaded. Unlocking happens in all cases, and a retry uploads only
   /// what is still pending.
   Future<T> publish<T>({
-    required Future<String> Function(CommunityComposerMediaItem item) upload,
+    required Future<String> Function(
+      CommunityComposerMediaItem item,
+      bool Function() isCurrentSession,
+    ) upload,
     required Future<T> Function(List<String> mediaUrls) submit,
   }) async {
     if (isLocked) {
@@ -378,6 +384,7 @@ Future<String> uploadCommunityComposerMediaItem(
   BackendApiService api,
   CommunityComposerMediaItem item, {
   Map<String, String>? metadata,
+  bool Function()? isCurrentSession,
 }) {
   return uploadCommunityComposerMediaItemWith(
     item,
@@ -396,6 +403,7 @@ Future<String> uploadCommunityComposerMediaItem(
       compress: compress,
     ),
     metadata: metadata,
+    isCurrentSession: isCurrentSession,
   );
 }
 
@@ -405,14 +413,18 @@ Future<String> uploadCommunityComposerMediaItemWith(
   required CommunityComposerFileUpload uploadFile,
   Map<String, String>? metadata,
   bool? postersEnabled,
+  bool Function()? isCurrentSession,
 }) async {
+  final isCurrent = isCurrentSession ?? () => true;
   final bytes = item.imageBytes ?? await item.file.readAsBytes();
+  if (!isCurrent()) throw const CommunityPublishCancelled();
   final result = await uploadFile(
     fileBytes: bytes,
     fileName: item.name,
     fileType: item.isVideo ? 'post-video' : 'post-image',
     metadata: metadata,
   );
+  if (!isCurrent()) throw const CommunityPublishCancelled();
   final url = (result['uploadedUrl'] as String?)?.trim() ?? '';
   if (url.isEmpty) {
     throw StateError('Media upload returned no URL.');
@@ -426,6 +438,7 @@ Future<String> uploadCommunityComposerMediaItemWith(
     metadata: metadata,
     enabled:
         postersEnabled ?? AppConfig.isFeatureEnabled('communityVideoPosters'),
+    isCurrentSession: isCurrent,
   );
   return communityMediaReferenceForPost(
     url,
@@ -440,11 +453,13 @@ Future<String?> _uploadCommunityVideoPoster(
   required CommunityComposerFileUpload uploadFile,
   Map<String, String>? metadata,
   required bool enabled,
+  required bool Function() isCurrentSession,
 }) async {
   // Off means no second upload, whatever was captured.
   if (!enabled) return null;
   final poster = item.posterBytes;
   if (poster == null || poster.isEmpty) return null;
+  if (!isCurrentSession()) throw const CommunityPublishCancelled();
   try {
     final result = await uploadFile(
       fileBytes: poster,
@@ -453,8 +468,11 @@ Future<String?> _uploadCommunityVideoPoster(
       metadata: metadata,
       compress: false,
     );
+    if (!isCurrentSession()) throw const CommunityPublishCancelled();
     final url = (result['uploadedUrl'] as String?)?.trim() ?? '';
     return url.isEmpty ? null : url;
+  } on CommunityPublishCancelled {
+    rethrow;
   } catch (_) {
     return null;
   }
