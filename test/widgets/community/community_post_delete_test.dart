@@ -63,6 +63,7 @@ class _Harness {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final provider = CommunityInteractionsProvider(api: api);
+    addTearDown(provider.dispose);
     await tester.pumpWidget(
       ChangeNotifierProvider<CommunityInteractionsProvider>.value(
         value: provider,
@@ -269,6 +270,34 @@ void main() {
     expect(h.cleanups, 0);
     expect(h.result, isFalse);
     expect(find.text('Post deleted'), findsNothing);
+  });
+
+  testWidgets('a delete failure after account reset is dismissed silently',
+      (tester) async {
+    AccountIdentity.setAccountKey('account-A');
+    final api = _DeleteApi()..gate = Completer<void>();
+    final h = _Harness(api);
+    await h.pump(tester);
+    await h.open(tester);
+
+    await tester.tap(_deleteButton);
+    await tester.pump();
+    await api.started.future;
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    api.error = TimeoutException('account A failure');
+    api.gate!.complete();
+    await tester.pumpAndSettle();
+
+    expect(api.deleteCalls, 1);
+    expect(h.result, isFalse);
+    expect(h.cleanups, 0);
+    expect(find.text('Delete post'), findsNothing);
+    expect(
+      find.text(
+          "Couldn't reach art.kubus. Check your connection and try again."),
+      findsNothing,
+    );
   });
 
   testWidgets('desktop confirmation is width-contained', (tester) async {

@@ -112,10 +112,19 @@ class DesktopCommunityScreen extends StatefulWidget {
     super.key,
     this.initialShowMessages = false,
     this.initialConversationId,
+    this.onSuggestionsLoadForTesting,
+    this.onFollowingReadForTesting,
+    this.onFollowActionForTesting,
   });
 
   final bool initialShowMessages;
   final String? initialConversationId;
+  @visibleForTesting
+  final ValueChanged<Future<void>>? onSuggestionsLoadForTesting;
+  @visibleForTesting
+  final ValueChanged<Future<void>>? onFollowingReadForTesting;
+  @visibleForTesting
+  final ValueChanged<Future<void>>? onFollowActionForTesting;
 
   @override
   State<DesktopCommunityScreen> createState() => _DesktopCommunityScreenState();

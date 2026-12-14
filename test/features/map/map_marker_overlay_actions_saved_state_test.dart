@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../support/qa_font_loader.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/features/map/shared/map_marker_overlay_actions.dart';
@@ -26,9 +28,19 @@ class _LocalSavedItemsRepository extends SavedItemsRepository {
   int saveCalls = 0;
   int unsaveCalls = 0;
   bool failSave = false;
+  Completer<void>? sessionGate;
+  Completer<void>? saveGate;
+  final Completer<void> sessionCheckStarted = Completer<void>();
+  final Completer<void> saveStarted = Completer<void>();
+  final Completer<void> unsaveStarted = Completer<void>();
 
   @override
-  Future<bool> hasBackendSession() async => true;
+  Future<bool> hasBackendSession() async {
+    if (!sessionCheckStarted.isCompleted) sessionCheckStarted.complete();
+    final gate = sessionGate;
+    if (gate != null) await gate.future;
+    return true;
+  }
 
   @override
   Future<List<SavedItemRecord>> loadCachedItems() async =>
@@ -40,6 +52,9 @@ class _LocalSavedItemsRepository extends SavedItemsRepository {
   @override
   Future<SavedItemRecord> save(SavedItemRecord item) async {
     saveCalls += 1;
+    if (!saveStarted.isCompleted) saveStarted.complete();
+    final gate = saveGate;
+    if (gate != null) await gate.future;
     if (failSave) throw StateError('synthetic save failure');
     return item;
   }
@@ -47,6 +62,7 @@ class _LocalSavedItemsRepository extends SavedItemsRepository {
   @override
   Future<void> unsave(SavedItemType type, String id) async {
     unsaveCalls += 1;
+    if (!unsaveStarted.isCompleted) unsaveStarted.complete();
   }
 }
 
@@ -55,6 +71,8 @@ class _CountingSavedItemsProvider extends SavedItemsProvider {
       : super(repository: repository);
 
   int institutionSetCalls = 0;
+  final Completer<void> secondInstitutionSetStarted = Completer<void>();
+  final List<Future<void>> institutionMutationRequests = <Future<void>>[];
 
   @override
   Future<void> setInstitutionSaved(
@@ -69,7 +87,10 @@ class _CountingSavedItemsProvider extends SavedItemsProvider {
     Map<String, dynamic> metadata = const <String, dynamic>{},
   }) {
     institutionSetCalls += 1;
-    return super.setInstitutionSaved(
+    if (institutionSetCalls == 2 && !secondInstitutionSetStarted.isCompleted) {
+      secondInstitutionSetStarted.complete();
+    }
+    final request = super.setInstitutionSaved(
       institutionId,
       isSaved,
       timestamp: timestamp,
@@ -80,6 +101,8 @@ class _CountingSavedItemsProvider extends SavedItemsProvider {
       authorName: authorName,
       metadata: metadata,
     );
+    institutionMutationRequests.add(request);
+    return request;
   }
 }
 
@@ -488,6 +511,9 @@ void main() {
     tester,
   ) async {
     final repository = _LocalSavedItemsRepository();
+    repository
+      ..sessionGate = Completer<void>()
+      ..saveGate = Completer<void>();
     final saved = _CountingSavedItemsProvider(repository);
     addTearDown(saved.dispose);
     BackendApiService().setAuthTokenForTesting('fake.session.token');
@@ -498,10 +524,17 @@ void main() {
     );
 
     await tester.tap(find.byTooltip('Save institution'));
-    await tester.pumpAndSettle();
-    expect(saved.isInstitutionSaved('fake-inst-1'), isTrue);
+    await repository.sessionCheckStarted.future;
+    expect(saved.isInstitutionSaved('fake-inst-1'), isFalse);
 
-    await tester.tap(find.byTooltip('Remove institution from saved items'));
+    // Both taps reach the provider before the first account check and save are
+    // released. The second request must represent the opposite desired state.
+    await tester.tap(find.byTooltip('Save institution'));
+    await saved.secondInstitutionSetStarted.future;
+    repository.sessionGate!.complete();
+    await repository.saveStarted.future;
+    repository.saveGate!.complete();
+    await Future.wait(saved.institutionMutationRequests);
     await tester.pumpAndSettle();
 
     expect(saved.isInstitutionSaved('fake-inst-1'), isFalse);

@@ -109,6 +109,7 @@ Future<bool> confirmAndDeleteCommunityPost({
     context: context,
     builder: (dialogContext) => _DeletePostDialog(
       postId: requestKey,
+      isSessionCurrent: () => fence.isCurrent,
       perform: () {
         fence.throwIfStale();
         return interactions.deleteCommunityPost(post);
@@ -133,9 +134,14 @@ Future<bool> confirmAndDeleteCommunityPost({
 }
 
 class _DeletePostDialog extends StatefulWidget {
-  const _DeletePostDialog({required this.postId, required this.perform});
+  const _DeletePostDialog({
+    required this.postId,
+    required this.isSessionCurrent,
+    required this.perform,
+  });
 
   final String postId;
+  final bool Function() isSessionCurrent;
   final Future<void> Function() perform;
 
   @override
@@ -148,6 +154,10 @@ class _DeletePostDialogState extends State<_DeletePostDialog> {
 
   Future<void> _delete() async {
     if (_pending || _deleteInFlight.contains(widget.postId)) return;
+    if (!widget.isSessionCurrent()) {
+      Navigator.of(context).pop(false);
+      return;
+    }
     setState(() {
       _pending = true;
       _failure = null;
@@ -156,19 +166,27 @@ class _DeletePostDialogState extends State<_DeletePostDialog> {
     try {
       await widget.perform();
       if (!mounted) return;
-      if (mounted) Navigator.of(context).pop(true);
+      if (!widget.isSessionCurrent()) {
+        Navigator.of(context).pop(false);
+        return;
+      }
+      Navigator.of(context).pop(true);
     } catch (e) {
+      if (!mounted) return;
+      if (!widget.isSessionCurrent()) {
+        Navigator.of(context).pop(false);
+        return;
+      }
       if (e is CommunitySessionChanged) {
-        if (mounted) Navigator.of(context).pop(false);
+        Navigator.of(context).pop(false);
         return;
       }
       if (kDebugMode) debugPrint('delete post failed: $e');
       final failure = classifyCommunityPostDeleteError(e);
       if (failure == null) {
-        if (mounted) Navigator.of(context).pop(true);
+        Navigator.of(context).pop(true);
         return;
       }
-      if (!mounted) return;
       setState(() {
         _pending = false;
         _failure = failure;

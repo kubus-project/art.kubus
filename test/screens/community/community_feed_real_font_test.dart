@@ -487,7 +487,7 @@ void main() {
           addTearDown(controller.dispose);
           await expectLater(
               controller.publish<void>(
-                upload: (_) async => throw StateError('no media'),
+                upload: (_, __) async => throw StateError('no media'),
                 submit: (_) async => throw BackendApiRequestException(
                     statusCode: 400,
                     path: '/api/community/posts',

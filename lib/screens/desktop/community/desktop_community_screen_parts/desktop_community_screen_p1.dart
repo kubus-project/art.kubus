@@ -98,6 +98,18 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
   Future<void> _toggleSuggestedFollow({
     required String walletAddress,
     required String displayName,
+  }) {
+    final request = _performSuggestedFollow(
+      walletAddress: walletAddress,
+      displayName: displayName,
+    );
+    widget.onFollowActionForTesting?.call(request);
+    return request;
+  }
+
+  Future<void> _performSuggestedFollow({
+    required String walletAddress,
+    required String displayName,
   }) async {
     final l10n = AppLocalizations.of(context)!;
     final profileProvider = context.read<ProfileProvider>();
@@ -451,7 +463,13 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     }
   }
 
-  Future<void> _loadSuggestions() async {
+  Future<void> _loadSuggestions() {
+    final request = _performLoadSuggestions();
+    widget.onSuggestionsLoadForTesting?.call(request);
+    return request;
+  }
+
+  Future<void> _performLoadSuggestions() async {
     if (!mounted) return;
     final locale = Localizations.localeOf(context).languageCode;
     _applyState(() {
@@ -517,7 +535,9 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
 
   Future<void> _loadFollowingFeed({String? sortOverride}) {
     if (sortOverride != null) _followingSortMode = sortOverride;
-    return _loadTimeline(_following, _followingSortMode);
+    final request = _loadTimeline(_following, _followingSortMode);
+    widget.onFollowingReadForTesting?.call(request);
+    return request;
   }
 
   Widget _buildMainFeed(
