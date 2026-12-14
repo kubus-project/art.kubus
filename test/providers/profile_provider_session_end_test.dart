@@ -2,7 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -109,6 +113,30 @@ class _HeldProfileLoadApi extends _HeldApi {
   }
 }
 
+class _ProfileLoadApi extends _HeldApi {
+  @override
+  Future<Map<String, dynamic>> getProfileByWallet(String walletAddress) async =>
+      _account();
+}
+
+class _HeldWalletAddressStore extends InMemorySharedPreferencesStore {
+  _HeldWalletAddressStore() : super.empty();
+
+  final Completer<void> walletAddressWriteStarted = Completer<void>();
+  final Completer<void> releaseWalletAddressWrite = Completer<void>();
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (valueType == 'String' && key == 'flutter.wallet_address') {
+      if (!walletAddressWriteStarted.isCompleted) {
+        walletAddressWriteStarted.complete();
+      }
+      await releaseWalletAddressWrite.future;
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -193,6 +221,32 @@ void main() {
     expect(provider.heldProfile, same(userAtDispose));
     expect(provider.isLoading, loadingAtDispose);
     expect(notifications, notificationsAtDispose);
+  });
+
+  test('a profile load does not notify after sign-out during account prefs',
+      () async {
+    final store = _HeldWalletAddressStore();
+    SharedPreferencesStorePlatform.instance = store;
+    BackendApiService().setAuthTokenForTesting(null);
+    BackendApiService().setHttpClient(
+      MockClient((_) async => http.Response('{}', 404)),
+    );
+    addTearDown(() => BackendApiService().setHttpClient(http.Client()));
+
+    final provider = ProfileProvider(apiService: _ProfileLoadApi());
+    addTearDown(provider.dispose);
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+
+    final load = provider.loadProfile('WalletAddr111');
+    await store.walletAddressWriteStarted.future;
+    provider.signOut();
+    final notificationsAfterSignOut = notifications;
+    store.releaseWalletAddressWrite.complete();
+    await load;
+
+    expect(provider.heldProfile, isNull);
+    expect(notifications, notificationsAfterSignOut);
   });
 
   test('a profile save for a session that stays open persists the account',

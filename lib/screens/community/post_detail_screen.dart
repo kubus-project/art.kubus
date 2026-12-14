@@ -32,6 +32,7 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../providers/community_comments_provider.dart';
 import '../../providers/community_hub_provider.dart';
 import '../../providers/community_interactions_provider.dart';
+import '../../providers/community_session.dart';
 import '../../providers/community_subject_provider.dart';
 import '../../providers/pending_action_provider.dart';
 import '../../services/pending_action_executor.dart';
@@ -659,6 +660,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       );
                     }
                     if (snapshot.hasError) {
+                      if (snapshot.error is CommunitySessionChanged) {
+                        return const SizedBox.shrink();
+                      }
                       return Center(
                         child: Padding(
                           padding: const EdgeInsets.all(KubusSpacing.lg),
@@ -815,6 +819,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       );
                     }
                     if (snapshot.hasError) {
+                      if (snapshot.error is CommunitySessionChanged) {
+                        return const SizedBox.shrink();
+                      }
                       return Center(
                         child: Padding(
                           padding: const EdgeInsets.all(KubusSpacing.lg),

@@ -811,8 +811,10 @@ class ProfileProvider extends foundation.ChangeNotifier {
   // Initialize SharedPreferences and settings
   Future<void> initialize() async {
     if (_disposed) return;
+    final sessionEpoch = _accountSessionEpoch;
+    bool isCurrentSession() => _isCurrentSessionRequest(sessionEpoch);
     final prefs = await _ensurePrefs();
-    if (_disposed) return;
+    if (!isCurrentSession()) return;
 
     // Try to load existing profile
     final walletAddress = prefs.getString('wallet_address');
@@ -821,22 +823,23 @@ class ProfileProvider extends foundation.ChangeNotifier {
       try {
         await UserService.initialize();
       } catch (_) {}
-      if (_disposed) return;
+      if (!isCurrentSession()) return;
     }
     if (walletAddress != null && walletAddress.isNotEmpty) {
       await loadProfile(walletAddress);
-      if (_disposed) return;
+      if (!isCurrentSession()) return;
       // Load additional stats from backend
-      await _loadBackendStats(walletAddress);
+      await _loadBackendStats(walletAddress, isCurrent: isCurrentSession);
     } else if (BackendApiService().hasAuthSession) {
       // A restored email or Google session has no wallet; restore it from the
       // token so the account screens (and Edit profile) are reachable.
       try {
         await loadAuthenticatedProfile();
       } catch (_) {}
+      if (!isCurrentSession()) return;
     }
 
-    if (!_disposed) notifyListeners();
+    if (isCurrentSession()) notifyListeners();
   }
 
   /// Load additional stats from backend (collections, followers, following)
@@ -847,9 +850,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
   }) async {
     if (_disposed) return;
     final requestEpoch = _profileLoadEpoch;
+    final sessionEpoch = _accountSessionEpoch;
     bool isCurrentRequest() =>
         !_disposed &&
         requestEpoch == _profileLoadEpoch &&
+        sessionEpoch == _accountSessionEpoch &&
         (isCurrent?.call() ?? true);
     try {
       final snapshot = await _statsApi.fetchSnapshot(
@@ -1054,7 +1059,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
                 await _apiService.getProfileByWallet(walletAddress);
             if (!isCurrentLoad()) return;
             _currentUser = UserProfile.fromJson(profileData);
-          } catch (_) {}
+          } catch (_) {
+            if (!isCurrentLoad()) return;
+          }
         } else {
           final profileData =
               await _apiService.getProfileByWallet(walletAddress);
@@ -1099,13 +1106,15 @@ class ProfileProvider extends foundation.ChangeNotifier {
         final mergedPrefs = _mergePreferencesWithLocalPersona(walletAddress);
         _currentUser = _currentUser?.copyWith(preferences: mergedPrefs);
         await _persistPreferences(mergedPrefs, sessionEpoch: sessionEpoch);
+        if (!isCurrentLoad()) return;
         debugPrint(
             'ProfileProvider: Profile loaded from backend: ${_currentUser?.username}');
 
         // Load additional stats (collections, followers, following)
-        await _loadBackendStats(walletAddress);
+        await _loadBackendStats(walletAddress, isCurrent: isCurrentLoad);
         if (!isCurrentLoad()) return;
       } catch (e) {
+        if (!isCurrentLoad()) return;
         final lowerError = e.toString().toLowerCase();
         final shouldAutoRegister =
             (e is BackendApiRequestException && e.statusCode == 404) ||
@@ -1161,7 +1170,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
                   await _apiService.getProfileByWallet(walletAddress);
               if (!isCurrentLoad()) return;
               _currentUser = UserProfile.fromJson(profileData);
-            } catch (_) {}
+            } catch (_) {
+              if (!isCurrentLoad()) return;
+            }
           } else {
             final profileData =
                 await _apiService.getProfileByWallet(walletAddress);
@@ -1179,6 +1190,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
           _currentUser = _currentUser?.copyWith(preferences: mergedPrefs);
           await _persistPreferences(mergedPrefs, sessionEpoch: sessionEpoch);
         } catch (regError) {
+          if (!isCurrentLoad()) return;
           debugPrint(
               'ProfileProvider: Auto-registration failed: $regError, creating local default');
           // If registration also fails, create local default
@@ -1187,6 +1199,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
           final mergedPrefs = _mergePreferencesWithLocalPersona(walletAddress);
           _currentUser = _currentUser?.copyWith(preferences: mergedPrefs);
           await _persistPreferences(mergedPrefs, sessionEpoch: sessionEpoch);
+          if (!isCurrentLoad()) return;
         }
       }
 
@@ -1198,12 +1211,14 @@ class ProfileProvider extends foundation.ChangeNotifier {
         isCurrentLoad,
         {'wallet_address': walletAddress},
       );
+      if (!isCurrentLoad()) return;
       debugPrint('ProfileProvider: Wallet address saved and profile loaded');
 
       _isLoading = false;
       _hasHydratedProfile = true;
       notifyListeners();
     } catch (e) {
+      if (!isCurrentLoad()) return;
       _error = 'Failed to load profile: $e';
       _isLoading = false;
       _hasHydratedProfile = true;
