@@ -82,9 +82,11 @@ class HomePromotionRailList extends StatelessWidget {
           child: Row(
             children: List<Widget>.generate(items.length, (index) {
               final item = items[index];
+              final trailingInset =
+                  index == items.length - 1 ? 0.0 : cardSpacing;
               final card = Padding(
                 padding: EdgeInsets.only(
-                  right: index == items.length - 1 ? 0 : cardSpacing,
+                  right: trailingInset,
                 ),
                 child: _HomePromotionRailCard(
                   item: item,

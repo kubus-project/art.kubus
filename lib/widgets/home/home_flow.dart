@@ -12,6 +12,10 @@ import '../common/kubus_square_title.dart';
 import '../navigation/kubus_island.dart';
 import 'home_parts.dart';
 
+const _homeHeaderCompactIdentityWidth = 150.0;
+const _homeHeaderSeparateIdentityWidth = 270.0;
+const _homeTitleColumnSpan = 3;
+
 class HomeHeader extends StatelessWidget {
   const HomeHeader(
       {super.key,
@@ -86,7 +90,7 @@ class HomeHeader extends StatelessWidget {
     }
     return Padding(
         padding: wide
-            ? EdgeInsets.zero
+            ? const EdgeInsets.symmetric(vertical: KubusSpace.s8)
             : const EdgeInsets.fromLTRB(
                 KubusSpace.s21, KubusSpace.s8, KubusSpace.s8, KubusSpace.s8),
         child: Row(children: [
@@ -115,7 +119,12 @@ class HomeHeader extends StatelessWidget {
             HomeSquare(KubusGlyph.search, l.homeBoardSearch, search)
           ],
           ...actions,
-          if (wide) SizedBox(width: separate ? 270 : 150, child: identity)
+          if (wide)
+            SizedBox(
+                width: separate
+                    ? _homeHeaderSeparateIdentityWidth
+                    : _homeHeaderCompactIdentityWidth,
+                child: identity)
         ]));
   }
 }
@@ -173,7 +182,7 @@ class HomeChapter extends StatelessWidget {
         slant: falls ? KubusSlant.falling : KubusSlant.rising,
         stair: stair,
         underHighEnd: grid.isDesktop || separateLink ? null : link,
-        contentGap: grid.isDesktop ? 0 : 34,
+        contentGap: grid.isDesktop ? 0 : KubusSpace.s34,
         gutter: grid.isDesktop ? 0 : grid.gutter);
     if (grid.isDesktop) {
       return Padding(
@@ -184,7 +193,7 @@ class HomeChapter extends StatelessWidget {
                   : CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                    width: grid.span(3),
+                    width: grid.span(_homeTitleColumnSpan),
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [word, if (link != null) link!])),
@@ -350,22 +359,22 @@ class _HomeFlowState extends State<HomeFlow> {
                     .copyWith(size: Size(box.maxWidth, box.maxHeight)),
                 child: ListView(
                     padding: EdgeInsets.only(
-                        top:
-                            MediaQuery.paddingOf(context).top + (wide ? 40 : 0),
+                        top: MediaQuery.paddingOf(context).top +
+                            (wide ? KubusSpace.s34 : 0),
                         bottom: wide
-                            ? 89
+                            ? KubusSpace.s89
                             : KubusIslandMetrics.contentClearance(context)),
                     children: [
                       if (wide) HomeReading(widget.header) else widget.header,
                       for (final (i, s) in sections.indexed) ...[
                         SizedBox(
                             height: wide
-                                ? (i == 0 ? 55 : 89)
+                                ? (i == 0 ? KubusSpace.s55 : KubusSpace.s89)
                                 : i == 0
-                                    ? 13
+                                    ? KubusSpace.s13
                                     : s.id == 'labs'
-                                        ? 34
-                                        : 45),
+                                        ? KubusSpace.s34
+                                        : KubusSpace.s55),
                         KeyedSubtree(
                             key: ValueKey(s.id),
                             child: s.id == widget.slot
@@ -471,9 +480,12 @@ class PhoneHomeSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (wallet != null) ...[wallet!, const SizedBox(height: 45)],
+        if (wallet != null) ...[
+          wallet!,
+          const SizedBox(height: KubusSpace.s55)
+        ],
         activity,
-        const SizedBox(height: 26),
+        const SizedBox(height: KubusSpace.s21),
         metrics
       ]);
 }

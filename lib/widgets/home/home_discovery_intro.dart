@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_atmosphere.dart';
 import '../kubus_button.dart';
 
@@ -50,10 +51,10 @@ class HomeDiscoveryIntro extends StatelessWidget {
       accent: roles.active,
       texture: KubusAtmosphereTexture.cartographic,
       padding: EdgeInsets.fromLTRB(
-        large ? KubusSpacing.xl : KubusSpacing.lg,
-        large ? KubusSpacing.xl : KubusSpacing.lg,
-        large ? KubusSpacing.xl : KubusSpacing.lg,
-        large ? KubusSpacing.xl : KubusSpacing.lg,
+        large ? KubusSpace.s34 : KubusSpace.s21,
+        large ? KubusSpace.s34 : KubusSpace.s21,
+        large ? KubusSpace.s34 : KubusSpace.s21,
+        large ? KubusSpace.s34 : KubusSpace.s21,
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -70,12 +71,12 @@ class HomeDiscoveryIntro extends StatelessWidget {
                 letterSpacing: 0.8,
               ),
             ),
-            const SizedBox(height: KubusSpacing.sm),
+            const SizedBox(height: KubusSpace.s8),
             Semantics(
               header: true,
               child: Text(l10n.homeIntroTitle, style: titleStyle),
             ),
-            const SizedBox(height: KubusSpacing.sm),
+            const SizedBox(height: KubusSpace.s8),
             Text(
               l10n.homeIntroLede,
               style: textTheme.bodyLarge?.copyWith(
@@ -83,7 +84,7 @@ class HomeDiscoveryIntro extends StatelessWidget {
                 height: 1.45,
               ),
             ),
-            const SizedBox(height: KubusSpacing.md + KubusSpacing.xs),
+            const SizedBox(height: KubusSpace.s21),
             LayoutBuilder(
               builder: (context, constraints) {
                 final primary = KubusButton(
@@ -104,8 +105,8 @@ class HomeDiscoveryIntro extends StatelessWidget {
                 // Phones stack two equal-width actions; wider layouts keep
                 // them side by side at their natural width.
                 return Wrap(
-                  spacing: KubusSpacing.sm,
-                  runSpacing: KubusSpacing.sm,
+                  spacing: KubusSpace.s8,
+                  runSpacing: KubusSpace.s8,
                   children: [primary, secondary],
                 );
               },

@@ -12,6 +12,8 @@ import '../navigation/kubus_island.dart';
 import '../common/kubus_square_title.dart';
 import 'home_parts.dart';
 
+const _homeTitleColumnSpan = 3;
+
 class UpdateEntry {
   const UpdateEntry(this.title, this.when, this.glyph, this.read, this.open,
       {this.id = '', this.description = ''});
@@ -264,7 +266,7 @@ class UpdatesLayout extends StatelessWidget {
             : Align(
                 alignment: wide ? Alignment.centerLeft : Alignment.centerRight,
                 child: HomeLink(l.homeMarkAllReadButton, mark!)),
-        contentGap: wide ? 34 : 42);
+        contentGap: KubusSpace.s34);
     final columns =
         wide && MediaQuery.textScalerOf(context).scale(610) < grid.span(8);
     final contents =
@@ -279,8 +281,11 @@ class UpdatesLayout extends StatelessWidget {
     Widget list = ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.only(
-            top: MediaQuery.paddingOf(context).top + (wide ? 40 : 8),
-            bottom: wide ? 55 : KubusIslandMetrics.contentClearance(context)),
+            top: MediaQuery.paddingOf(context).top +
+                (wide ? KubusSpace.s34 : KubusSpace.s8),
+            bottom: wide
+                ? KubusSpace.s55
+                : KubusIslandMetrics.contentClearance(context)),
         children: [
           if (wide)
             Padding(
@@ -289,7 +294,8 @@ class UpdatesLayout extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: grid.gap,
                     children: [
-                      SizedBox(width: grid.span(3), child: title),
+                      SizedBox(
+                          width: grid.span(_homeTitleColumnSpan), child: title),
                       Expanded(child: contents),
                       if (columns && preferences != null)
                         Expanded(child: preferences!)

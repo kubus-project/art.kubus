@@ -81,7 +81,7 @@ class _HomeActivityState extends State<HomeActivity> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (widget.more != null) ...[
         HomeHeading(l.homeBoardLately, press: widget.more),
-        const SizedBox(height: 3)
+        const SizedBox(height: KubusSpace.s8)
       ],
       if (rows.isEmpty)
         HomeMessage(
@@ -99,7 +99,7 @@ class _HomeActivityState extends State<HomeActivity> {
             padding: EdgeInsets.only(
                 right: widget.more == null || KubusGrid.of(context).isDesktop
                     ? 0
-                    : 29),
+                    : KubusSpace.s34),
             child: HomeRow(
                 HomeEntry(
                     [

@@ -180,7 +180,8 @@ class HomeRow extends StatelessWidget {
               const SizedBox(width: KubusSpace.s13),
               Expanded(
                   child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      padding:
+                          const EdgeInsets.symmetric(vertical: KubusSpace.s8),
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -246,7 +247,7 @@ class _HomeGalleryState extends State<HomeGallery> {
               ? () => setState(() => all = !all)
               : widget.more,
           action: all ? AppLocalizations.of(context)!.commonClose : null),
-      SizedBox(height: wide ? 6 : 3),
+      const SizedBox(height: KubusSpace.s8),
       HomeGrid(gap: wide ? KubusSpace.s21 : KubusSpace.s13, [
         for (final item in widget.items.take(all ? widget.items.length : 3))
           KubusPressable(
@@ -289,9 +290,9 @@ class HomeNumbers extends StatelessWidget {
             ? 0
             : wide
                 ? KubusSpace.s21
-                : 12,
+                : KubusSpace.s13,
         minimum: 76,
-        rowGap: 17,
+        rowGap: KubusSpace.s13,
         [
           for (final n in items)
             Builder(builder: (_) {
@@ -360,30 +361,29 @@ class HomeNear extends StatelessWidget {
           AppLocalizations.of(context)!.mapDiscoveryPathIdleSubtitle);
     }
     final count = KubusGrid.of(context).isDesktop ? 4 : 2;
-    return HomeGrid(
-        count: count,
-        gap: count == 4 ? KubusSpace.s21 : KubusSpace.s13,
-        minimum: 110,
-        [
-          for (final (i, item) in items.take(4).indexed)
-            KubusPressable(
-                key: ValueKey<String>('near:${item.id ?? item.title}'),
-                label: item.label,
-                onPressed: item.press,
-                child: Padding(
-                    padding: EdgeInsets.only(
-                        top: KubusSpace.s34 * (count - 1 - i % count)),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          AspectRatio(
-                              aspectRatio: 209 / 260,
-                              child: item.photo ?? const HomePhoto(null)),
-                          const SizedBox(height: KubusSpace.s8),
-                          Text(item.title, style: type.rowTitle),
-                          if (item.detail != null)
-                            Text(item.detail!, style: type.small)
-                        ])))
-        ]);
+    final spacing = count == 4 ? KubusSpace.s21 : KubusSpace.s13;
+    return HomeGrid(count: count, gap: spacing, minimum: 110, [
+      for (final (i, item) in items.take(4).indexed)
+        KubusPressable(
+            key: ValueKey<String>('near:${item.id ?? item.title}'),
+            label: item.label,
+            onPressed: item.press,
+            child: Padding(
+                padding: EdgeInsets.only(top: _homeDiscoveryStagger(count, i)),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AspectRatio(
+                          aspectRatio: 209 / 260,
+                          child: item.photo ?? const HomePhoto(null)),
+                      const SizedBox(height: KubusSpace.s8),
+                      Text(item.title, style: type.rowTitle),
+                      if (item.detail != null)
+                        Text(item.detail!, style: type.small)
+                    ])))
+    ]);
   }
 }
+
+double _homeDiscoveryStagger(int count, int index) =>
+    KubusSpace.s34 * (count - 1 - index % count);

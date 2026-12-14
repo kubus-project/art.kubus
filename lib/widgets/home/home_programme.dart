@@ -64,11 +64,8 @@ Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
     }
     final monday = today.subtract(Duration(days: today.weekday - 1));
     final sunday = monday.add(const Duration(days: 6));
-    if (statedDate.isBefore(monday) || !statedDate.isAfter(sunday)) {
-      // The only date before Monday that reaches here is yesterday.
-      return {HomeGroup.week};
-    }
-    return {HomeGroup.opening};
+    if (statedDate.isBefore(monday) || statedDate.isAfter(sunday)) return {};
+    return {HomeGroup.week};
   }
   final today = _day(tz.TZDateTime.from(instant, zone));
   final monday = today.subtract(Duration(days: today.weekday - 1));
@@ -302,7 +299,7 @@ class _HomeProgrammeState extends State<HomeProgramme> {
                                             SizedBox(
                                                 width: MediaQuery.textScalerOf(
                                                         context)
-                                                    .scale(55),
+                                                    .scale(KubusSpace.s55),
                                                 child: Column(children: [
                                                   Text(weekday,
                                                       style: type.smallStrong),
