@@ -497,9 +497,11 @@ void main() {
       host: Center(child: _InstitutionCardHost(width: 390)),
     );
 
-    final save = find.byTooltip('Save institution');
-    await tester.tap(save);
-    await tester.tap(save);
+    await tester.tap(find.byTooltip('Save institution'));
+    await tester.pumpAndSettle();
+    expect(saved.isInstitutionSaved('fake-inst-1'), isTrue);
+
+    await tester.tap(find.byTooltip('Remove institution from saved items'));
     await tester.pumpAndSettle();
 
     expect(saved.isInstitutionSaved('fake-inst-1'), isFalse);
