@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/design_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
@@ -161,11 +162,8 @@ class UpdatePreferences extends StatelessWidget {
                                         ? c.ink
                                         : c.secondary
                                     : c.ground,
-                                border: Border.all(
-                                    width: 2,
-                                    color: enabled && selected
-                                        ? c.ink
-                                        : c.secondary)),
+                                border: KubusBorders.outline(
+                                    enabled && selected ? c.ink : c.secondary)),
                             child: selected
                                 ? KubusIcon(KubusGlyph.check,
                                     color: c.ground, size: 20)

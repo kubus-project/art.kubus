@@ -3,7 +3,14 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
-Future<void> showNotification(String title, String body, [Map<String, dynamic>? data]) async {
+void _openUpdatesOnClick(web.Notification notification) {
+  notification.onclick = ((web.Event _) {
+    web.window.location.assign('/notifications');
+  }).toJS;
+}
+
+Future<void> showNotification(String title, String body,
+    [Map<String, dynamic>? data]) async {
   try {
     final options = web.NotificationOptions(
       body: body,
@@ -14,7 +21,9 @@ Future<void> showNotification(String title, String body, [Map<String, dynamic>? 
 
     // If permission not granted, attempt to request it
     if (web.Notification.permission != 'granted') {
-      final statusAny = await (web.Notification.requestPermission() as JSPromise<JSAny?>).toDart;
+      final statusAny =
+          await (web.Notification.requestPermission() as JSPromise<JSAny?>)
+              .toDart;
       final status = (statusAny as JSString?)?.toDart;
       if (status != 'granted') return;
     }
@@ -22,23 +31,19 @@ Future<void> showNotification(String title, String body, [Map<String, dynamic>? 
     // Prefer service worker registration so notification persists even if tab is closed
     try {
       final swContainer = web.window.navigator.serviceWorker;
-      // Note: getRegistration() is allowed to resolve to null when there's no
-      // active registration. Some web bindings surface this as a JS Promise
-      // that completes with `null`, which can crash if we await it with a
-      // non-nullable generic type.
-      final regAny = await (swContainer.getRegistration() as JSPromise<JSAny?>).toDart;
-      if (regAny != null) {
-        final reg = regAny as web.ServiceWorkerRegistration;
-        await (reg.showNotification(title, options)).toDart;
-        return;
-      }
+      final registration = await swContainer
+          .register('/notification-click/worker.js'.toJS)
+          .toDart;
+      await (registration.showNotification(title, options)).toDart;
+      return;
     } catch (_) {
       // ignore and fallback to in-page Notification
     }
 
     // Fallback to in-page Notification
     try {
-      web.Notification(title, options);
+      final notification = web.Notification(title, options);
+      _openUpdatesOnClick(notification);
       return;
     } catch (_) {
       // ignore and fall back to title-only notification below
@@ -46,7 +51,8 @@ Future<void> showNotification(String title, String body, [Map<String, dynamic>? 
 
     // Some bindings/environments may not accept options; use title-only.
     try {
-      web.Notification(title);
+      final notification = web.Notification(title);
+      _openUpdatesOnClick(notification);
     } catch (_) {}
   } catch (_) {
     // ignore errors

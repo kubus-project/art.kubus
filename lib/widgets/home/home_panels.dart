@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/design_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
@@ -68,8 +69,7 @@ class HomeInfrastructure extends StatelessWidget {
                 ]))),
       if (editions != null || governance != null)
         DecoratedBox(
-            decoration:
-                BoxDecoration(border: Border.all(color: c.offset, width: 2)),
+            decoration: BoxDecoration(border: KubusBorders.outline(c.offset)),
             child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
                 child: Column(children: [

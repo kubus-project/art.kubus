@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 import 'screens/desktop/desktop_shell_registry.dart';
 import 'utils/activity_navigation.dart';
+import 'utils/notification_navigation.dart';
 import 'package:art_kubus/widgets/app_loading.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -102,6 +103,7 @@ import 'screens/spatial/spatial_library_detail_screen.dart';
 import 'screens/spatial/spatial_library_screen.dart';
 import 'screens/settings/availability_node_operator_screen.dart';
 import 'screens/support_center_screen.dart';
+import 'screens/home_updates_screen.dart';
 import 'screens/web3/promotions/promotion_checkout_return_screen.dart';
 // user_service initialization moved to profile and wallet flows.
 import 'services/guest_session_service.dart';
@@ -1119,6 +1121,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
 
   static Map<String, WidgetBuilder> get _namedRoutes => {
         ...ShellRoutes.builders,
+        notificationUpdatesRoutePath: (context) => const HomeUpdatesScreen(),
         '/ar': (context) => const ARScreen(),
         // A localSpatialId argument opens straight to that capture, so the
         // "Saved" flow lands on the record it just created rather than on a
@@ -1545,8 +1548,16 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   void _dispatchNotificationRoute(ResolvedDestination destination) {
     final navigator = appNavigatorKey.currentState;
     if (navigator == null) return;
-    if (destination.kind == AppDestination.messages) {
-      unawaited(_dispatchMessageNotificationRoute(navigator, destination));
+    if (destination.uri.path == notificationUpdatesRoutePath) {
+      final context =
+          DesktopShellRegistry.instance.context ?? navigator.overlay?.context;
+      if (context != null &&
+          NotificationNavigation.dispatch(context, destination)) {
+        return;
+      }
+      navigator.push(_buildAppRoute(
+        RouteSettings(name: notificationUpdatesRoutePath),
+      ));
       return;
     }
     if (destination.kind == AppDestination.ordinary) {
@@ -1560,31 +1571,6 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     if (context != null) {
       unawaited(ActivityNavigation.openDestination(context, destination));
     }
-  }
-
-  Future<void> _dispatchMessageNotificationRoute(
-    NavigatorState navigator,
-    ResolvedDestination destination,
-  ) async {
-    final context = navigator.context;
-    final safeConversationId = destination.id;
-    final arguments = <String, String>{
-      if (safeConversationId != null) 'conversationId': safeConversationId,
-    };
-
-    final l10n = AppLocalizations.of(context);
-    final allowed = await const ContextualAuthGate().ensureAuthenticated(
-      context,
-      requirements: ProtectedActionRequirements.accountOnly,
-      actionLabel: (l10n?.messagesTitle ?? 'messages').toLowerCase(),
-      returnRoute: '/messages',
-      returnArguments: arguments,
-      sourceScreen: 'notification_direct_message',
-    );
-    if (!allowed || !context.mounted || !navigator.mounted) return;
-    await navigator.push(_buildAppRoute(
-        RouteSettings(name: '/messages', arguments: arguments),
-        resolved: destination));
   }
 
   @override

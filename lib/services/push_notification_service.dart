@@ -38,7 +38,6 @@ class PushNotificationService {
   }
 
   // Callbacks for notification actions
-  Function(String)? onNotificationTap;
   Function(String, Map<String, dynamic>)? onNotificationReceived;
 
   final List<Function(String)> _notificationTapListeners = <Function(String)>[];
@@ -283,10 +282,15 @@ class PushNotificationService {
     _dispatchPendingLaunchTapIfReady();
   }
 
+  @visibleForTesting
+  void handleNotificationTapForTesting(String payload) {
+    _onNotificationTapped(NotificationResponse(
+      notificationResponseType: NotificationResponseType.selectedNotification,
+      payload: payload,
+    ));
+  }
+
   void _dispatchNotificationTap(String payload) {
-    try {
-      onNotificationTap?.call(payload);
-    } catch (_) {}
     for (final listener in List<Function(String)>.from(
       _notificationTapListeners,
     )) {
@@ -1908,7 +1912,6 @@ class PushNotificationService {
 
   /// Dispose service
   void dispose() {
-    onNotificationTap = null;
     onNotificationReceived = null;
   }
 

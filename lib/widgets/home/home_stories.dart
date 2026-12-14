@@ -304,6 +304,8 @@ class HomeFollow extends StatelessWidget {
                             Text(l.homeBoardFollowing,
                                 style: KubusFamilyType.of(context).smallStrong),
                             const SizedBox(height: KubusSpace.s13),
+                            if (data.signedIn && data.wallet.isEmpty)
+                              HomeMessage(l.homeFollowsPartialNotice),
                             if (peopleSnapshot.hasError)
                               HomeMessage(l.commonSomethingWentWrong,
                                   retry: retryPeople)
@@ -417,6 +419,8 @@ class HomeFeed extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           spacing: KubusSpace.s34,
                           children: [
+                            if (data.signedIn && data.wallet.isEmpty)
+                              HomeMessage(l.homeFollowsPartialNotice),
                             if (all.hasError)
                               HomeMessage(l.commonSomethingWentWrong,
                                   retry: retryPosts),

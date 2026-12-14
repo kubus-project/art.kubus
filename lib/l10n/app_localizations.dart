@@ -168,6 +168,12 @@ abstract class AppLocalizations {
   /// **'New from what you follow'**
   String get homeBoardFollowing;
 
+  /// No description provided for @homeFollowsPartialNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'If people or institutions you follow haven't posted yet, they won't appear here.'**
+  String get homeFollowsPartialNotice;
+
   /// No description provided for @homeBoardArrange.
   ///
   /// In en, this message translates to:

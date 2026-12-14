@@ -1,3 +1,8 @@
+import 'dart:convert';
+
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/models/recent_activity.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
@@ -11,9 +16,13 @@ import 'package:art_kubus/widgets/home/home_updates.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:art_kubus/services/notification_handler.dart';
+import 'package:art_kubus/utils/notification_navigation.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 Widget surface(Widget child, {double scale = 1, String locale = 'en'}) =>
     MaterialApp(
@@ -143,6 +152,103 @@ void main() {
     expect(find.byType(HomeUpdatesScreen), findsOneWidget);
     expect(provider.activities.single.isRead, isFalse);
     expect(provider.markCalls, 0);
+  });
+
+  testWidgets('notification deep link opens Updates without marking read',
+      (tester) async {
+    final provider = _Recent()
+      ..isLoading = false
+      ..activities = [
+        RecentActivity(
+          id: 'unread-deep-link',
+          category: ActivityCategory.comment,
+          title: 'Unread notification',
+          description: 'A new comment',
+          timestamp: DateTime.now(),
+          isRead: false,
+        ),
+      ];
+    final handler = NotificationHandler();
+    final errors = await pumpProductSurface(
+      tester,
+      child: Builder(builder: (context) {
+        handler.onNavigate = (destination) {
+          NotificationNavigation.dispatch(context, destination);
+        };
+        return Scaffold(
+          body: TextButton(
+            onPressed: () => handler.handleNotificationPayloadForTesting(
+              jsonEncode({
+                'type': 'direct_message',
+                'conversationId': 'thread-1',
+              }),
+            ),
+            child: const Text('Open notification'),
+          ),
+        );
+      }),
+      extraProviders: [
+        ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
+      ],
+    );
+    addTearDown(() => handler.onNavigate = null);
+    expect(errors, isEmpty);
+
+    await tester.tap(find.text('Open notification'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomeUpdatesScreen), findsOneWidget);
+    expect(find.text('Unread notification'), findsOneWidget);
+    expect(provider.activities.single.isRead, isFalse);
+    expect(provider.markCalls, 0);
+  });
+
+  testWidgets('Home notification fallback opens Updates', (tester) async {
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((request) async => http.Response(
+          jsonEncode({
+            'success': true,
+            'data': request.url.path == '/api/community/posts'
+                ? <Object>[]
+                : {
+                    'events': <Object>[],
+                    'posts': <Object>[],
+                    'rails': <Object>[]
+                  },
+          }),
+          200,
+          headers: const {'content-type': 'application/json'},
+        )));
+    addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
+    final provider = _Recent()
+      ..isLoading = false
+      ..activities = [
+        RecentActivity(
+          id: 'home-unread',
+          category: ActivityCategory.comment,
+          title: 'Home unread notification',
+          description: 'A new comment',
+          timestamp: DateTime.now(),
+          isRead: false,
+        ),
+      ];
+    final errors = await pumpProductSurface(
+      tester,
+      child: const HomeScreen(),
+      extraProviders: [
+        ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
+      ],
+    );
+    expect(errors, isEmpty);
+
+    await tester.tap(find.byTooltip('Notifications'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomeUpdatesScreen), findsOneWidget);
+    expect(find.text('Home unread notification'), findsOneWidget);
+    expect(provider.activities.single.isRead, isFalse);
+    expect(provider.markCalls, 0);
+    expect(tester.takeException(), isNull);
   });
 
   for (final width in [320.0, 390.0, 820.0, 1440.0]) {

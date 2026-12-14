@@ -2355,7 +2355,6 @@ class _MapScreenState extends State<MapScreen>
     }
     _proximityCheckTimer?.cancel();
     _perf.timerStopped('proximity_timer');
-    _pushNotificationService.onNotificationTap = null;
     _pushNotificationService.dispose();
     _arIntegrationService.dispose();
     final markerSocketSubscription = _markerSocketSubscription;
@@ -2486,9 +2485,6 @@ class _MapScreenState extends State<MapScreen>
     try {
       await _arIntegrationService.initialize();
       await _pushNotificationService.initialize();
-
-      // Set up notification tap handler
-      _pushNotificationService.onNotificationTap = _handleNotificationTap;
 
       // Start proximity checking timer (every 10 seconds)
       _proximityCheckTimer?.cancel();
@@ -3006,28 +3002,6 @@ class _MapScreenState extends State<MapScreen>
       return jsonEncode(current.toMap()) == jsonEncode(next.toMap());
     } catch (_) {
       return false;
-    }
-  }
-
-  void _handleNotificationTap(String payload) {
-    try {
-      final decoded = jsonDecode(payload);
-      if (decoded is! Map) return;
-      final data = Map<String, dynamic>.from(
-        decoded.map((key, value) => MapEntry(key.toString(), value)),
-      );
-      final type = data['type'] as String?;
-
-      if (type == 'ar_proximity') {
-        final markerId = data['markerId']?.toString().trim();
-        if (markerId == null || markerId.isEmpty) return;
-        final index = _artMarkers.indexWhere((m) => m.id == markerId);
-        if (index < 0) return;
-        final marker = _artMarkers[index];
-        unawaited(_handleMarkerPrimaryAction(marker));
-      }
-    } catch (e) {
-      AppConfig.debugPrint('MapScreen: failed to handle notification tap: $e');
     }
   }
 

@@ -76,7 +76,57 @@ class _Stories extends HomeStories {
       ));
 }
 
+class _WalletlessStories extends HomeStories {
+  _WalletlessStories() : super(signedIn: true, wallet: '');
+
+  @override
+  void retryEvents() {}
+
+  @override
+  void retryPeople() {}
+
+  @override
+  void retryFollowedPosts() {}
+
+  @override
+  void retryPosts() {}
+
+  @override
+  Future<List<CommunityPost>> get posts => Future.value(<CommunityPost>[]);
+
+  @override
+  Future<List<CommunityPost>> get followedPosts =>
+      Future.value(<CommunityPost>[]);
+}
+
 void main() {
+  testWidgets('walletless follow notice wraps at 320px and 2x in Home views',
+      (tester) async {
+    tester.view.physicalSize = const Size(640, 1400);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    const notice =
+        "If people or institutions you follow haven't posted yet, they won't appear here.";
+    final stories = _WalletlessStories();
+
+    await tester.pumpWidget(surface(
+        HomeFollow(stories, () {}, () {}, () {}, () {}, () {}, (_) {}),
+        scale: 2));
+    await tester.pumpAndSettle();
+    final followNotice = find.text(notice, findRichText: true);
+    expect(followNotice, findsOneWidget);
+    expect(tester.getSize(followNotice).width, lessThanOrEqualTo(320));
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(surface(
+        HomeFeed(stories, () {}, () {}, () {}, () {}, () {}, (_) {}),
+        scale: 2));
+    await tester.pumpAndSettle();
+    final feedNotice = find.text(notice, findRichText: true);
+    expect(feedNotice, findsOneWidget);
+    expect(tester.getSize(feedNotice).width, lessThanOrEqualTo(320));
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('Feed opens the dated event from a followed institution only',
       (tester) async {
     final api = BackendApiService();
@@ -219,6 +269,48 @@ void main() {
     );
     expect(homeEventGroups(event('2026-06-10', '2026-06-10'), now),
         {HomeGroup.week, HomeGroup.now});
+  });
+  test('resolved-zone On now requires the actual event interval', () {
+    KubusEvent timed(String start, String end) => KubusEvent.fromJson({
+          'id': 'timed',
+          'status': 'published',
+          'title': 'Timed event',
+          'timeZone': 'Europe/Ljubljana',
+          'startsAt': start,
+          'endsAt': end,
+        });
+
+    final event = timed('2026-06-10T12:00+02:00', '2026-06-10T16:00+02:00');
+    expect(
+      homeEventGroups(event, DateTime.utc(2026, 6, 10, 9)),
+      isNot(contains(HomeGroup.now)),
+      reason: '11:00 in the event zone is before the 12:00 start',
+    );
+    expect(
+      homeEventGroups(event, DateTime.utc(2026, 6, 10, 10)),
+      contains(HomeGroup.now),
+      reason: '12:00 in the event zone is within the event interval',
+    );
+    expect(
+      homeEventGroups(event, DateTime.utc(2026, 6, 10, 15)),
+      isNot(contains(HomeGroup.now)),
+      reason: '17:00 in the event zone is after the 16:00 end',
+    );
+  });
+  test('unresolved-zone event stays on its stated date across viewer days', () {
+    final event = KubusEvent.fromJson({
+      'id': 'unresolved',
+      'status': 'published',
+      'title': 'Unresolved event',
+      'timeZone': 'Mars/Nope',
+      'startsAt': '2026-06-09T10:00',
+      'endsAt': '2026-06-09T12:00',
+    });
+    // The viewer is already on June 10, but the event's source wall date is June 9.
+    expect(
+      homeEventGroups(event, DateTime(2026, 6, 10, 1)),
+      {HomeGroup.week},
+    );
   });
   test(
       'programme sorts active and past events and excludes cancellations, drafts and blank titles',

@@ -41,6 +41,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get homeBoardFollowing => 'Novosti računov, ki jim slediš';
 
   @override
+  String get homeFollowsPartialNotice =>
+      'Tu ne vidiš ljudi in institucij, ki jim slediš, če še niso ničesar objavili.';
+
+  @override
   String get homeBoardArrange => 'Uredi domačo stran';
 
   @override
