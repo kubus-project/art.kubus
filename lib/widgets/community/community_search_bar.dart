@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../widgets/search/kubus_general_search.dart';
+import '../../widgets/search/kubus_search_bar.dart';
 import '../../widgets/search/kubus_search_controller.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_color_roles.dart';
 
 class CommunitySearchBar extends StatelessWidget {
   const CommunitySearchBar({
@@ -14,6 +16,8 @@ class CommunitySearchBar extends StatelessWidget {
     this.trailingBuilder,
     this.width,
     this.height = KubusHeaderMetrics.searchBarHeight,
+    this.autofocus = false,
+    this.flat = false,
   });
 
   final KubusSearchController controller;
@@ -23,6 +27,11 @@ class CommunitySearchBar extends StatelessWidget {
   final Widget Function(BuildContext context, String query)? trailingBuilder;
   final double? width;
   final double height;
+  final bool autofocus;
+
+  /// The family's flat field (square, ground, one ink edge, no blur), as the
+  /// phone Feed draws it. Desktop keeps the default field.
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
@@ -30,8 +39,11 @@ class CommunitySearchBar extends StatelessWidget {
       controller: controller,
       hintText: hintText,
       semanticsLabel: semanticsLabel,
+      autofocus: autofocus,
       onSubmitted: onSubmitted,
       trailingBuilder: trailingBuilder,
+      style:
+          flat ? KubusSearchBarStyle.flat(KubusColorRoles.of(context)) : null,
     );
 
     if (width == null) {

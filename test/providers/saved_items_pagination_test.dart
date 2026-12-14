@@ -29,6 +29,14 @@ class _ScriptedSavedItemsRepository extends SavedItemsRepository {
   final List<Object> artworkPages;
   final List<String?> artworkCursors = <String?>[];
   Completer<bool>? sessionGate;
+  final postStarted = Completer<void>();
+  Completer<SavedItemsPage>? postAnswer;
+
+  @override
+  Future<SavedItemRecord> save(SavedItemRecord item) async => item;
+
+  @override
+  Future<void> unsave(SavedItemType type, String id) async {}
 
   @override
   Future<bool> hasBackendSession() async =>
@@ -53,6 +61,10 @@ class _ScriptedSavedItemsRepository extends SavedItemsRepository {
     int limit = 50,
     String? cursor,
   }) async {
+    if (type == SavedItemType.communityPost && postAnswer != null) {
+      postStarted.complete();
+      return postAnswer!.future;
+    }
     if (type != SavedItemType.artwork) {
       return const SavedItemsPage(items: <SavedItemRecord>[]);
     }
@@ -87,6 +99,28 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   tearDown(AccountIdentity.resetForTesting);
 
+  for (final save in [true, false]) {
+    test('r18 3 a delayed saved list respects a newer save=$save', () async {
+      final (provider, repository) = await _loadSavedItems([]);
+      addTearDown(provider.dispose);
+      if (!save) await provider.setPostSaved('one', true);
+      final held = repository.postAnswer = Completer<SavedItemsPage>();
+      final read = provider.refreshFromBackend();
+      await repository.postStarted.future;
+      await provider.setPostSaved('one', save);
+      expect(provider.isPostSaved('one'), save);
+      held.complete(SavedItemsPage(items: [
+        if (!save)
+          SavedItemRecord(
+              type: SavedItemType.communityPost,
+              id: 'one',
+              savedAt: DateTime.utc(2026))
+      ]));
+      await read;
+      expect(provider.isPostSaved('one'), save);
+    });
+  }
+
   test('an empty cursor page ends the saved-items list despite another cursor',
       () async {
     final (provider, repository) = await _loadSavedItems(<Object>[
@@ -101,6 +135,47 @@ void main() {
 
     expect(repository.artworkCursors, <String?>[null, 'cursor-1']);
     expect(provider.hasMore(SavedItemType.artwork), isFalse);
+  });
+
+  test('a held page returns cancelled after provider disposal', () async {
+    final stalePage = Completer<SavedItemsPage>();
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: _items('first', 100), nextCursor: 'cursor-1'),
+      stalePage.future,
+    ]);
+    final itemsAtDispose = provider.savedArtworkItems;
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+    final pending = provider.loadMore(SavedItemType.artwork);
+    await Future<void>.delayed(Duration.zero);
+    expect(repository.artworkCursors, <String?>[null, 'cursor-1']);
+
+    provider.dispose();
+    final notificationsAtDispose = notifications;
+    final afterDispose = provider.loadMore(SavedItemType.artwork);
+    final afterDisposeSettlement = Completer<Object>();
+    afterDispose.then<void>(
+      afterDisposeSettlement.complete,
+      onError: (Object error, StackTrace _) =>
+          afterDisposeSettlement.complete(error),
+    );
+    await Future<void>.delayed(Duration.zero);
+    final afterDisposeSettledBeforeRelease = afterDisposeSettlement.isCompleted;
+    stalePage.complete(
+      SavedItemsPage(items: _items('late', 4), nextCursor: 'cursor-2'),
+    );
+
+    final pendingResult = await pending.then<Object>(
+      (value) => value,
+      onError: (Object error, StackTrace _) => error,
+    );
+    final afterDisposeResult = await afterDisposeSettlement.future;
+
+    expect(afterDisposeSettledBeforeRelease, isTrue);
+    expect(pendingResult, isFalse);
+    expect(afterDisposeResult, isFalse);
+    expect(provider.savedArtworkItems, itemsAtDispose);
+    expect(notifications, notificationsAtDispose);
   });
 
   test('a short cursor page continues while the server returns a cursor',

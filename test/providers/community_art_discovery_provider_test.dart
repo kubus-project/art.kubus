@@ -114,14 +114,41 @@ class _Rig {
 ArtDiscoverySources _withGatedPublicPosts(
   ArtDiscoverySources base,
   Completer<void> started,
-  Completer<List<CommunityPost>> posts,
-) {
+  Completer<List<CommunityPost>> posts, {
+  void Function()? onCall,
+}) {
   return ArtDiscoverySources(
     artFeed: base.artFeed,
     publicPosts: ({int limit = 30}) {
+      onCall?.call();
       if (!started.isCompleted) started.complete();
       return posts.future;
     },
+    artworks: base.artworks,
+    exhibitions: base.exhibitions,
+    signals: base.signals,
+    selectedArea: base.selectedArea,
+    mapCenter: base.mapCenter,
+    deviceLocation: base.deviceLocation,
+    savedLocation: base.savedLocation,
+    saveLocation: base.saveLocation,
+    now: base.now,
+  );
+}
+
+ArtDiscoverySources _withGatedArtFeed(
+  ArtDiscoverySources base,
+  Completer<void> started,
+  Completer<List<CommunityPost>> posts, {
+  void Function()? onCall,
+}) {
+  return ArtDiscoverySources(
+    artFeed: (lat, lng, radius, {int limit = 30}) {
+      onCall?.call();
+      if (!started.isCompleted) started.complete();
+      return posts.future;
+    },
+    publicPosts: base.publicPosts,
     artworks: base.artworks,
     exhibitions: base.exhibitions,
     signals: base.signals,
@@ -159,6 +186,62 @@ void main() {
     await pending;
     expect(provider.allItems, isEmpty);
     expect(provider.loaded, isFalse);
+  });
+
+  test('dispose invalidates discovery reads and blocks a later refresh',
+      () async {
+    final provider = CommunityArtDiscoveryProvider();
+    final started = Completer<void>();
+    final posts = Completer<List<CommunityPost>>();
+    var requests = 0;
+    final sources = _withGatedPublicPosts(
+      _Rig().sources,
+      started,
+      posts,
+      onCall: () => requests++,
+    );
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+
+    final pending = provider.refresh(sources);
+    await started.future;
+    provider.dispose();
+    final notificationsAtDispose = notifications;
+    final loadingAtDispose = provider.loading;
+    final itemsAtDispose = provider.allItems;
+
+    await provider.refresh(sources);
+    expect(requests, 1);
+    posts.complete([_post('after-dispose')]);
+    await pending;
+    await Future<void>.delayed(Duration.zero);
+
+    expect(provider.allItems, same(itemsAtDispose));
+    expect(provider.loading, loadingAtDispose);
+    expect(notifications, notificationsAtDispose);
+    expect(requests, 1);
+  });
+
+  test('dispose stops radius widening after a held nearby request', () async {
+    final provider = CommunityArtDiscoveryProvider();
+    final started = Completer<void>();
+    final posts = Completer<List<CommunityPost>>();
+    var nearbyRequests = 0;
+    final sources = _withGatedArtFeed(
+      _Rig(map: _mapLocation).sources,
+      started,
+      posts,
+      onCall: () => nearbyRequests++,
+    );
+
+    final pending = provider.refresh(sources);
+    await started.future;
+    provider.dispose();
+    posts.complete(const <CommunityPost>[]);
+    await pending;
+
+    expect(nearbyRequests, 1,
+        reason: 'a stale page must not start another radius request');
   });
 
   test('same-account token refresh preserves discovery feed', () async {
@@ -443,6 +526,7 @@ void main() {
   });
 
   test('a newer refresh supersedes a slower older one', () async {
+    final slowStarted = Completer<void>();
     final slow = Completer<List<CommunityPost>>();
     var call = 0;
     final base = _Rig(publicPosts: 1).sources;
@@ -450,7 +534,11 @@ void main() {
       artFeed: base.artFeed,
       publicPosts: ({int limit = 30}) {
         call += 1;
-        return call == 1 ? slow.future : Future.value([_post('fresh')]);
+        if (call == 1) {
+          slowStarted.complete();
+          return slow.future;
+        }
+        return Future.value([_post('fresh')]);
       },
       artworks: base.artworks,
       exhibitions: base.exhibitions,
@@ -464,6 +552,7 @@ void main() {
     );
     final provider = CommunityArtDiscoveryProvider();
     final first = provider.refresh(sources);
+    await slowStarted.future;
     await provider.refresh(sources);
     slow.complete([_post('stale')]);
     await first;

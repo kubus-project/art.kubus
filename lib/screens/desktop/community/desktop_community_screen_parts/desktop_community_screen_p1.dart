@@ -19,17 +19,21 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     }
   }
 
-  void _startInitialCommunityLoad() {
-    unawaited(() async {
-      await _loadFeed();
+  void _startInitialCommunityLoad({bool startupWork = true}) {
+    scheduleMicrotask(() {
       if (!mounted) return;
-      _schedulePostFeedStartupWork();
-    }());
+      unawaited(() async {
+        await _loadFeed();
+        if (!mounted) return;
+        if (startupWork) _schedulePostFeedStartupWork();
+      }());
+    });
   }
 
   void _schedulePostFeedStartupWork() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(Future<void>.delayed(
+      if (!mounted) return;
+      _sidebarStartup = Timer(
         const Duration(milliseconds: 250),
         () async {
           if (!mounted) return;
@@ -40,7 +44,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
           if (!mounted) return;
           unawaited(_syncFollowingWallets());
         },
-      ));
+      );
     });
   }
 
@@ -61,21 +65,27 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     _lastGlobalRefreshVersion = globalVersion;
 
     if (_refreshInFlight) return;
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     _refreshInFlight = true;
     unawaited(() async {
       try {
         await _loadFeed();
         await _syncFollowingWallets();
       } finally {
-        _refreshInFlight = false;
+        if (fence.isCurrent) _refreshInFlight = false;
       }
     }());
   }
 
   Future<void> _syncFollowingWallets() async {
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     try {
       final wallets = await UserService.getFollowingUsers();
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       _applyState(() {
         _followingWallets = wallets
             .map(WalletUtils.canonical)
@@ -86,6 +96,18 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
   }
 
   Future<void> _toggleSuggestedFollow({
+    required String walletAddress,
+    required String displayName,
+  }) {
+    final request = _performSuggestedFollow(
+      walletAddress: walletAddress,
+      displayName: displayName,
+    );
+    widget.onFollowActionForTesting?.call(request);
+    return request;
+  }
+
+  Future<void> _performSuggestedFollow({
     required String walletAddress,
     required String displayName,
   }) async {
@@ -107,13 +129,19 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
 
     final wallet = WalletUtils.canonical(walletAddress);
     if (wallet.isEmpty) return;
-    if (_followRequestsInFlight.contains(wallet)) return;
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
+    final actorWalletAddress =
+        context.read<WalletProvider?>()?.currentWalletAddress ?? '';
+    final actionKey = '${fence.session}:$wallet';
+    if (_followRequestsInFlight.contains(actionKey)) return;
 
     final wasFollowing = _followingWallets.contains(wallet);
     final shouldFollow = !wasFollowing;
 
     _applyState(() {
-      _followRequestsInFlight.add(wallet);
+      _followRequestsInFlight.add(actionKey);
       if (shouldFollow) {
         _followingWallets.add(wallet);
       } else {
@@ -124,11 +152,20 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     // Optimistically persist local follow state so it survives reloads.
     try {
       if (shouldFollow) {
-        await UserService.followUser(wallet);
+        await UserService.followUser(
+          wallet,
+          actorWalletAddress: actorWalletAddress,
+        );
       } else {
-        await UserService.unfollowUser(wallet);
+        await UserService.unfollowUser(
+          wallet,
+          actorWalletAddress: actorWalletAddress,
+        );
       }
-    } catch (_) {}
+      if (!fence.isCurrent) return;
+    } catch (_) {
+      if (!fence.isCurrent) return;
+    }
 
     final backend = BackendApiService();
     try {
@@ -137,9 +174,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
       } else {
         await backend.unfollowUser(wallet);
       }
-
-      if (!mounted) return;
-      _applyState(() => _followRequestsInFlight.remove(wallet));
+      if (!mounted || !fence.isCurrent) return;
+      _applyState(() => _followRequestsInFlight.remove(actionKey));
       _appRefreshProvider?.triggerCommunity();
       _appRefreshProvider?.triggerProfile();
 
@@ -154,18 +190,25 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
         ),
       );
     } catch (_) {
+      if (!fence.isCurrent) return;
       // Roll back optimistic state on failure.
       try {
         if (shouldFollow) {
-          await UserService.unfollowUser(wallet);
+          await UserService.unfollowUser(
+            wallet,
+            actorWalletAddress: actorWalletAddress,
+          );
         } else {
-          await UserService.followUser(wallet);
+          await UserService.followUser(
+            wallet,
+            actorWalletAddress: actorWalletAddress,
+          );
         }
       } catch (_) {}
 
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       _applyState(() {
-        _followRequestsInFlight.remove(wallet);
+        _followRequestsInFlight.remove(actionKey);
         if (shouldFollow) {
           _followingWallets.remove(wallet);
         } else {
@@ -179,6 +222,10 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
           duration: const Duration(seconds: 3),
         ),
       );
+    } finally {
+      if (mounted && fence.isCurrent) {
+        _applyState(() => _followRequestsInFlight.remove(actionKey));
+      }
     }
   }
 
@@ -220,9 +267,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     final currentTab = _tabs[_tabController.index];
     switch (currentTab) {
       case 'following':
-        if (!_followingFeedLoaded && !_isLoadingFollowing) {
-          unawaited(_loadFollowingFeed());
-        }
+        _following.demand(
+            context.read<CommunityInteractionsProvider>(), _loadFollowingFeed);
         break;
       case 'groups':
         final communityProvider = context.read<CommunityHubProvider>();
@@ -236,9 +282,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
         break;
       case 'discover':
       default:
-        if (!_discoverFeedLoaded && !_isLoadingDiscover) {
-          unawaited(_loadDiscoverFeed());
-        }
+        _discover.demand(
+            context.read<CommunityInteractionsProvider>(), _loadDiscoverFeed);
         break;
     }
   }
@@ -317,66 +362,17 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     });
   }
 
-  Future<List<CommunityPost>> _filterBlockedPosts(
-      List<CommunityPost> posts) async {
-    final blocked = await BlockListService().loadBlockedWallets();
-    if (blocked.isEmpty) return posts;
-    return posts.where((post) {
-      return !BlockListService.blocksAuthor(
-        blocked,
-        wallet: post.authorWallet,
-        accountId: post.authorUserId,
-      );
-    }).toList();
+  Future<void> _loadDiscoverFeed({String? sortOverride}) {
+    if (sortOverride != null) _discoverSortMode = sortOverride;
+    return _loadTimeline(_discover, _discoverSortMode);
   }
 
-  Future<void> _loadDiscoverFeed({String? sortOverride}) async {
-    if (_isLoadingDiscover) return;
-    final sort = sortOverride ?? _discoverSortMode;
-    if (sortOverride != null) {
-      _discoverSortMode = sortOverride;
-    }
-    _applyState(() {
-      _isLoadingDiscover = true;
-      _discoverError = null;
-    });
-    try {
-      if (kDebugMode) {
-        debugPrint(
-            'DesktopCommunityScreen: active feed fetch discover limit=24');
-      }
-      final posts = await BackendApiService().getCommunityPosts(
-        page: 1,
-        limit: 24,
-        followingOnly: false,
-        surface: 'discover',
-        sort: sort,
-      );
-      final filtered = await _filterBlockedPosts(posts);
-      if (mounted) {
-        _primeSubjectPreviews(filtered);
-        context
-            .read<CommunityInteractionsProvider>()
-            .hydratePostsFromServer(filtered);
-        _refreshViewerStates(filtered);
-      }
-      if (mounted) {
-        _applyState(() {
-          _discoverPosts = List<CommunityPost>.of(filtered);
-          _discoverFeedLoaded = true;
-          _isLoadingDiscover = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        _applyState(() {
-          _discoverError = e.toString();
-          _discoverFeedLoaded = true;
-          _isLoadingDiscover = false;
-        });
-      }
-    }
-  }
+  Future<void> _loadTimeline(CommunityTimeline list, String sort) =>
+      list.read(context.read<CommunityInteractionsProvider>(),
+          sort: sort,
+          mounted: () => mounted,
+          changed: () => _applyState(() {}),
+          prime: _primeSubjectPreviews);
 
   Future<void> _loadSidebarData() async {
     if (kDebugMode) {
@@ -467,7 +463,13 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     }
   }
 
-  Future<void> _loadSuggestions() async {
+  Future<void> _loadSuggestions() {
+    final request = _performLoadSuggestions();
+    widget.onSuggestionsLoadForTesting?.call(request);
+    return request;
+  }
+
+  Future<void> _performLoadSuggestions() async {
     if (!mounted) return;
     final locale = Localizations.localeOf(context).languageCode;
     _applyState(() {
@@ -531,52 +533,11 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     }
   }
 
-  Future<void> _loadFollowingFeed({String? sortOverride}) async {
-    if (_isLoadingFollowing) return;
-    final sort = sortOverride ?? _followingSortMode;
-    if (sortOverride != null) {
-      _followingSortMode = sortOverride;
-    }
-    _applyState(() {
-      _isLoadingFollowing = true;
-      _followingError = null;
-    });
-    try {
-      if (kDebugMode) {
-        debugPrint(
-            'DesktopCommunityScreen: active feed fetch following limit=24');
-      }
-      final posts = await BackendApiService().getCommunityPosts(
-        page: 1,
-        limit: 24,
-        followingOnly: true,
-        surface: 'following',
-        sort: sort,
-      );
-      final filtered = await _filterBlockedPosts(posts);
-      if (mounted) {
-        _primeSubjectPreviews(filtered);
-        context
-            .read<CommunityInteractionsProvider>()
-            .hydratePostsFromServer(filtered);
-        _refreshViewerStates(filtered);
-      }
-      if (mounted) {
-        _applyState(() {
-          _followingPosts = List<CommunityPost>.of(filtered);
-          _followingFeedLoaded = true;
-          _isLoadingFollowing = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        _applyState(() {
-          _followingError = e.toString();
-          _followingFeedLoaded = true;
-          _isLoadingFollowing = false;
-        });
-      }
-    }
+  Future<void> _loadFollowingFeed({String? sortOverride}) {
+    if (sortOverride != null) _followingSortMode = sortOverride;
+    final request = _loadTimeline(_following, _followingSortMode);
+    widget.onFollowingReadForTesting?.call(request);
+    return request;
   }
 
   Widget _buildMainFeed(
@@ -742,12 +703,16 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     }
 
     final tagKey = sanitized.toLowerCase();
-    final tagState = _tagFeeds[tagKey] ?? const _TagFeedState();
-    final posts = tagState.posts;
-    final isLoading = tagState.isLoading;
-    final error = tagState.error;
+    final tagState = _tagFeeds.putIfAbsent(tagKey, _TagFeedState.new);
     final sortMode = tagState.sortMode;
-    final followingOnly = tagState.followingOnly;
+    final posts = _sortPosts(tagState.posts, sortMode);
+    final isLoading = tagState.loading;
+    final error = tagState.error != null
+        ? l10n.userProfilePostsLoadFailedDescription
+        : (tagState.loaded && posts.isEmpty
+            ? l10n.desktopCommunityTagFeedNoPostsFoundError(sanitized)
+            : null);
+    final followingOnly = tagState.following;
     final arOnly = tagState.arOnly;
     final Map<String, dynamic> trendEntry = _trendingTopics.firstWhere(
       (topic) => (topic['tag'] ?? '').toString().toLowerCase() == tagKey,
@@ -764,9 +729,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
       taggedCount = num.tryParse(rawCount.toString());
     }
 
-    if (!isLoading && posts.isEmpty && error == null) {
-      Future.microtask(() => _loadTagFeed(sanitized));
-    }
+    tagState.demand(context.read<CommunityInteractionsProvider>(),
+        () => _loadTagFeed(sanitized, forceRefresh: true));
 
     Widget buildBody() {
       if (isLoading && posts.isEmpty) {
@@ -1085,15 +1049,12 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     final sanitized = _sanitizeTagValue(tag);
     if (sanitized == null) return;
     final key = sanitized.toLowerCase();
-    final previous = _tagFeeds[key] ?? const _TagFeedState();
-    final nextState = previous.copyWith(
-      followingOnly: followingOnly ?? previous.followingOnly,
+    final previous = _tagFeeds[key]!;
+    _tagFeeds[key] = _TagFeedState(
+      followingOnly: followingOnly ?? previous.following,
       arOnly: arOnly ?? previous.arOnly,
       sortMode: sortMode ?? previous.sortMode,
-    );
-    _applyState(() {
-      _tagFeeds[key] = nextState;
-    });
+    )..posts = previous.posts;
     await _loadTagFeed(sanitized, forceRefresh: true);
   }
 
@@ -1101,68 +1062,41 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     final sanitized = _sanitizeTagValue(tag);
     if (sanitized == null) return;
     final key = sanitized.toLowerCase();
-    final previous = _tagFeeds[key] ?? const _TagFeedState();
-    final sortMode = previous.sortMode;
-    final followingOnly = previous.followingOnly;
-    final arOnly = previous.arOnly;
-    final isFresh = previous.lastFetched != null &&
-        DateTime.now().difference(previous.lastFetched!) <
-            const Duration(minutes: 5);
-    if (!forceRefresh && previous.isLoading) return;
+    final list = _tagFeeds.putIfAbsent(key, _TagFeedState.new);
+    final fetched = list.lastFetched;
     if (!forceRefresh &&
-        isFresh &&
-        previous.error == null &&
-        previous.posts.isNotEmpty) {
+        fetched != null &&
+        list.posts.isNotEmpty &&
+        DateTime.now().difference(fetched) < const Duration(minutes: 5)) {
       return;
     }
-
-    if (!mounted) return;
-    _applyState(() {
-      _tagFeeds[key] = previous.copyWith(isLoading: true, error: null);
-    });
-
-    try {
-      final posts = await _backendApi.getCommunityPosts(
-        page: 1,
-        limit: 50,
-        tag: sanitized,
-        sort: sortMode,
-        followingOnly: followingOnly,
-        arOnly: arOnly,
-      );
-      final chosenPosts =
-          posts.isNotEmpty ? posts : _filterLocalPostsByTag(sanitized);
-      final filtered = await _filterBlockedPosts(chosenPosts);
-      if (mounted) {
-        _primeSubjectPreviews(filtered);
-      }
-      if (!mounted) return;
-      _applyState(() {
-        _tagFeeds[key] = previous.copyWith(
-          posts: _sortPosts(filtered, sortMode),
-          isLoading: false,
-          error: filtered.isEmpty
-              ? AppLocalizations.of(context)!
-                  .desktopCommunityTagFeedNoPostsFoundError(sanitized)
-              : null,
-          lastFetched: DateTime.now(),
-        );
-      });
-    } catch (e) {
-      final fallback = _filterLocalPostsByTag(sanitized);
-      final filtered = await _filterBlockedPosts(fallback);
-      if (mounted) {
-        _primeSubjectPreviews(filtered);
-      }
-      if (!mounted) return;
-      _applyState(() {
-        _tagFeeds[key] = previous.copyWith(
-          posts: _sortPosts(filtered, sortMode),
-          isLoading: false,
-          error: filtered.isEmpty ? e.toString() : null,
-        );
-      });
-    }
+    final owner = context.read<CommunityInteractionsProvider>();
+    final person = owner.session;
+    bool current() =>
+        mounted && owner.session == person && identical(list, _tagFeeds[key]);
+    await list.read(owner,
+        sort: list.sortMode,
+        mounted: current,
+        changed: () => _applyState(() {}),
+        prime: _primeSubjectPreviews,
+        fetch: (quiet) async {
+          try {
+            final rows = await _backendApi.getCommunityPosts(
+                page: 1,
+                limit: 50,
+                tag: sanitized,
+                sort: list.sortMode,
+                followingOnly: list.following,
+                arOnly: list.arOnly);
+            if (quiet || rows.isNotEmpty || !current()) return rows;
+          } catch (_) {
+            if (quiet || !current()) rethrow;
+            final local = _filterLocalPostsByTag(sanitized);
+            if (local.isEmpty) rethrow;
+            return local;
+          }
+          return _filterLocalPostsByTag(sanitized);
+        });
   }
 
   Widget _buildHeader(ThemeProvider themeProvider) {

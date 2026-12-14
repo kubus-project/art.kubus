@@ -4,6 +4,8 @@ import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/community_subject.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
+import 'package:art_kubus/providers/community_session.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +20,7 @@ class _FakeBackendApiService implements BackendApiService {
 
   @override
   Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
+    void Function()? onDispatch,
     Iterable<String> postIds = const <String>[],
     Iterable<String> commentIds = const <String>[],
     Iterable<String> artworkIds = const <String>[],
@@ -117,6 +120,33 @@ class _FakeBackendApiService implements BackendApiService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _GatedCommunityMutationApi extends _FakeBackendApiService {
+  final Completer<CommunityPost> repostResult = Completer<CommunityPost>();
+  final Completer<void> deleteRepostResult = Completer<void>();
+  final Completer<void> deletePostResult = Completer<void>();
+  final Completer<int?> commentLikeResult = Completer<int?>();
+  final Completer<void> commentLikeStarted = Completer<void>();
+
+  @override
+  Future<CommunityPost> createRepost({
+    required String originalPostId,
+    String? content,
+  }) =>
+      repostResult.future;
+
+  @override
+  Future<void> deleteRepost(String repostId) => deleteRepostResult.future;
+
+  @override
+  Future<void> deleteCommunityPost(String postId) => deletePostResult.future;
+
+  @override
+  Future<int?> likeComment(String commentId) {
+    if (!commentLikeStarted.isCompleted) commentLikeStarted.complete();
+    return commentLikeResult.future;
+  }
+}
+
 CommunityPost _post({
   String id = 'post-1',
   bool isLiked = true,
@@ -150,6 +180,7 @@ class _GatedInteractionApi extends _FakeBackendApiService {
 
   @override
   Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
+    void Function()? onDispatch,
     Iterable<String> postIds = const <String>[],
     Iterable<String> commentIds = const <String>[],
     Iterable<String> artworkIds = const <String>[],
@@ -180,6 +211,42 @@ class _GatedLikeMutationApi extends _FakeBackendApiService {
   Future<int?> likePost(String postId) {
     if (!started.isCompleted) started.complete();
     return result.future;
+  }
+}
+
+class _GatedLikeListApi extends _FakeBackendApiService {
+  final Completer<void> started = Completer<void>();
+  final Completer<List<CommunityLikeUser>> result =
+      Completer<List<CommunityLikeUser>>();
+
+  @override
+  Future<List<CommunityLikeUser>> getPostLikes(String postId,
+      {int limit = 50, int offset = 0}) {
+    if (!started.isCompleted) started.complete();
+    return result.future;
+  }
+
+  @override
+  Future<List<CommunityLikeUser>> getCommentLikes(String commentId,
+      {int limit = 50, int offset = 0}) {
+    if (!started.isCompleted) started.complete();
+    return result.future;
+  }
+}
+
+class _Wallet extends WalletProvider {
+  _Wallet(String? address)
+      : _address = address,
+        super(deferInit: true);
+
+  String? _address;
+
+  @override
+  String? get currentWalletAddress => _address;
+
+  void switchTo(String? address) {
+    _address = address;
+    notifyListeners();
   }
 }
 
@@ -219,6 +286,151 @@ void main() {
     expect(provider.cachedPostState(post.id), isNotNull);
   });
 
+  test('switching linked wallets clears the previous viewer flags', () {
+    AccountIdentity.setAccountKey('account-A');
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet('wallet-A');
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    final post = _post(id: 'wallet-switch');
+    provider.hydratePostsFromServer([post]);
+    final session = provider.session;
+
+    wallet.switchTo('wallet-B');
+
+    expect(provider.cachedPostState(post.id), isNull);
+    expect(provider.session, session + 1);
+  });
+
+  test('unlinking the active wallet clears the previous viewer flags', () {
+    AccountIdentity.setAccountKey('account-A');
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet('wallet-B');
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    final post = _post(id: 'wallet-unlink');
+    provider.hydratePostsFromServer([post]);
+    final session = provider.session;
+
+    wallet.switchTo(null);
+
+    expect(provider.cachedPostState(post.id), isNull);
+    expect(provider.session, session + 1);
+  });
+
+  test('notifying the same linked wallet does not reset viewer state', () {
+    AccountIdentity.setAccountKey('account-A');
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet('wallet-A');
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    final post = _post(id: 'wallet-same');
+    provider.hydratePostsFromServer([post]);
+    final session = provider.session;
+
+    wallet.switchTo(' wallet-A ');
+
+    expect(provider.cachedPostState(post.id), isNotNull);
+    expect(provider.session, session);
+  });
+
+  test('linking the first wallet clears walletless viewer flags', () {
+    AccountIdentity.setAccountKey('account-A');
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet(null);
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    final post = _post(id: 'first-wallet-link');
+    provider.hydratePostsFromServer([post]);
+    final session = provider.session;
+
+    wallet.switchTo('wallet-A');
+
+    expect(provider.cachedPostState(post.id), isNull);
+    expect(provider.session, session + 1);
+  });
+
+  test('one wallet then account change coalesces to one session reset', () {
+    AccountIdentity.setAccountKey('account-A');
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet('wallet-A');
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    final session = provider.session;
+
+    wallet.switchTo('wallet-B');
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+
+    expect(provider.session, session + 1);
+  });
+
+  test('an account change then a wallet change in a later turn reset twice',
+      () async {
+    AccountIdentity.setAccountKey('account-A');
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet('wallet-A');
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    // Binding a first wallet is itself a reset: let that turn end, so the
+    // flags start clear and the case tests only the change under it.
+    await Future<void>.delayed(Duration.zero);
+    final session = provider.session;
+
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    expect(provider.session, session + 1);
+    // The coalescing ends with the turn: a later, separate change counts.
+    await Future<void>.delayed(Duration.zero);
+    wallet.switchTo('wallet-B');
+
+    expect(provider.session, session + 2);
+  });
+
+  test('a wallet change then an account change in a later turn reset twice',
+      () async {
+    AccountIdentity.setAccountKey('account-A');
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet('wallet-A');
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    // Binding a first wallet is itself a reset: let that turn end, so the
+    // flags start clear and the case tests only the change under it.
+    await Future<void>.delayed(Duration.zero);
+    final session = provider.session;
+
+    wallet.switchTo('wallet-B');
+    expect(provider.session, session + 1);
+    await Future<void>.delayed(Duration.zero);
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+
+    expect(provider.session, session + 2);
+  });
+
+  test('wallet changes for a guest do not reset public interaction state', () {
+    final provider = CommunityInteractionsProvider();
+    final wallet = _Wallet('wallet-A');
+    addTearDown(provider.dispose);
+    addTearDown(wallet.dispose);
+    provider.bindWalletProvider(wallet);
+    final post = _post(id: 'guest-wallet-change');
+    provider.hydratePostsFromServer([post]);
+    final session = provider.session;
+
+    wallet.switchTo('wallet-B');
+
+    expect(provider.cachedPostState(post.id), isNotNull);
+    expect(provider.session, session);
+  });
+
   test('a same-account identity notification keeps interaction state', () {
     AccountIdentity.setAccountKey('account-A');
     final provider = CommunityInteractionsProvider();
@@ -246,6 +458,40 @@ void main() {
     await pending;
 
     expect(provider.cachedPostState(post.id)?.isLiked, isTrue);
+  });
+
+  test('r18 3 a flag read during a like cannot change what was confirmed',
+      () async {
+    final api = _GatedLikeMutationApi();
+    final provider = CommunityInteractionsProvider(api: api);
+    addTearDown(provider.dispose);
+    final post = _post(isLiked: false);
+    final write = provider.togglePostLike(post);
+    await api.started.future;
+    await provider.refreshPostStates([post], force: true);
+    api.result.complete(8);
+    await write;
+    expect((post.isLiked, post.likeCount), (true, 8));
+    expect(provider.cachedPostState(post.id)?.isLiked, isTrue);
+  });
+
+  test('r18 6 leaving retires the pending like count before the refusal',
+      () async {
+    AccountIdentity.setAccountKey('account-A');
+    final api = _GatedLikeMutationApi();
+    final provider = CommunityInteractionsProvider(api: api);
+    addTearDown(provider.dispose);
+    final post = _post(isLiked: false, isBookmarked: false);
+    final pending = provider.togglePostLike(post);
+    await api.started.future;
+    expect(post.likeCount, 8);
+    AccountIdentity.setAccountKey('');
+    AccountIdentity.notifyListenersChanged();
+    final leaving = (post.isLiked, post.likeCount);
+    api.result.completeError(StateError('refused'));
+    await pending;
+    expect(leaving, (false, 7));
+    expect((post.isLiked, post.likeCount), (false, 7));
   });
 
   test('late post-like success from A cannot repopulate B interaction state',
@@ -400,6 +646,7 @@ void main() {
 
     expect(api.deletePostCalls, 1);
     expect(provider.cachedPostState(post.id), isNull);
+    expect(provider.isPostDeleted(post.id), isTrue);
 
     final repost = _post(id: 'repost-1');
     provider.hydratePostsFromServer([repost]);
@@ -408,6 +655,132 @@ void main() {
 
     expect(api.deleteRepostCalls, 1);
     expect(provider.cachedPostState(repost.id), isNull);
+    expect(provider.isPostDeleted(repost.id), isTrue);
     expect(api.analyticsEvents, contains('repost_deleted'));
+  });
+
+  test('late repost completion cannot repopulate the next account state',
+      () async {
+    AccountIdentity.setAccountKey('account-A');
+    final api = _GatedCommunityMutationApi();
+    final provider = CommunityInteractionsProvider(api: api);
+    addTearDown(provider.dispose);
+    final original = _post(id: 'original-A', shareCount: 4);
+    final pending = provider.createRepost(originalPost: original);
+
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    final newSession = provider.session;
+    api.repostResult.complete(_post(id: 'repost-A'));
+    Object? failure;
+    try {
+      await pending;
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure, isNotNull,
+        reason: 'the caller must be told that the completion was discarded');
+    expect(provider.session, newSession);
+    expect(provider.cachedPostState('repost-A'), isNull);
+    expect(provider.isPostDeleted('repost-A'), isFalse);
+    expect(original.shareCount, 4);
+    expect(api.analyticsEvents, isNot(contains('repost_created')));
+  });
+
+  test('late delete completions cannot mark a post deleted in the next session',
+      () async {
+    for (final isRepost in [false, true]) {
+      AccountIdentity.setAccountKey('account-A');
+      final api = _GatedCommunityMutationApi();
+      final provider = CommunityInteractionsProvider(api: api);
+      addTearDown(provider.dispose);
+      final post = _post(id: isRepost ? 'repost-A' : 'post-A');
+      provider.hydratePostsFromServer([post]);
+      final pending = isRepost
+          ? provider.deleteRepost(post)
+          : provider.deleteCommunityPost(post);
+
+      AccountIdentity.setAccountKey('account-B');
+      AccountIdentity.notifyListenersChanged();
+      final newSession = provider.session;
+      if (isRepost) {
+        api.deleteRepostResult.complete();
+      } else {
+        api.deletePostResult.complete();
+      }
+      Object? failure;
+      try {
+        await pending;
+      } catch (error) {
+        failure = error;
+      }
+
+      expect(failure, isNotNull);
+      expect(provider.session, newSession);
+      expect(provider.isPostDeleted(post.id), isFalse);
+      expect(api.analyticsEvents, isNot(contains('repost_deleted')));
+    }
+  });
+
+  test('late comment-like response does not write or notify after reset',
+      () async {
+    AccountIdentity.setAccountKey('account-A');
+    final api = _GatedCommunityMutationApi();
+    final provider = CommunityInteractionsProvider(api: api);
+    addTearDown(provider.dispose);
+    final comment = Comment(
+      id: 'comment-A',
+      content: 'Comment',
+      timestamp: DateTime.utc(2026),
+      likeCount: 3,
+    );
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+
+    final pending = provider.toggleCommentLike(
+      postId: 'post-A',
+      comment: comment,
+    );
+    await api.commentLikeStarted.future;
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    final notificationsAfterReset = notifications;
+    api.commentLikeResult.complete(40);
+    await expectLater(pending, throwsA(isA<CommunitySessionChanged>()));
+
+    expect(comment.likeCount, 4,
+        reason:
+            'the detached A comment keeps only its pre-reset optimistic edit');
+    expect(notifications, notificationsAfterReset,
+        reason: 'the stale completion must not notify B consumers');
+  });
+
+  test('late like-list reads report account cancellation', () async {
+    for (final load in ['post', 'comment']) {
+      AccountIdentity.setAccountKey('account-A');
+      final api = _GatedLikeListApi();
+      final provider = CommunityInteractionsProvider(api: api);
+      final pending = load == 'post'
+          ? provider.loadPostLikes('post-A')
+          : provider.loadCommentLikes('comment-A');
+      await api.started.future;
+
+      AccountIdentity.setAccountKey('account-B');
+      AccountIdentity.notifyListenersChanged();
+      var notifications = 0;
+      provider.addListener(() => notifications++);
+      api.result.complete(const <CommunityLikeUser>[]);
+
+      await expectLater(pending, throwsA(isA<CommunitySessionChanged>()));
+      expect(notifications, 0);
+      expect(
+        load == 'post'
+            ? provider.cachedPostLikes('post-A')
+            : provider.cachedCommentLikes('comment-A'),
+        isNull,
+      );
+      provider.dispose();
+    }
   });
 }

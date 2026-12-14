@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 import '../../community/community_post_media.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
+import '../common/kubus_focus_ring.dart';
 import '../inline_loading.dart';
 import 'community_post_video_slide.dart';
 
@@ -114,6 +116,7 @@ class CommunityPostMediaCarousel extends StatefulWidget {
     this.onOpenMedia,
     this.compact = false,
     this.stageAspectRatio = kCommunityMediaStageAspect,
+    this.squareCorners = false,
   });
 
   final List<String> mediaUrls;
@@ -123,6 +126,11 @@ class CommunityPostMediaCarousel extends StatefulWidget {
 
   final bool compact;
   final double stageAspectRatio;
+
+  /// The flat phone Feed's look (contract 4.2 and 12): the stage, the position
+  /// tag, the position marks, the arrows and the loading tiles have no radius,
+  /// and the tag reads at 15 px.
+  final bool squareCorners;
 
   /// Poster probes started since the last reset. Tests read it to prove that a
   /// layout which cannot show a poster never downloads one.
@@ -303,6 +311,12 @@ class _CommunityPostMediaCarouselState
     if (index < 0 || index >= widget.mediaUrls.length) return;
     // Keep arrow-key navigation available after using an arrow control.
     _focusNode.requestFocus();
+    // A page controller is not shortened by the framework under reduced
+    // motion: the picture changes at once (contract 11).
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pages.jumpToPage(index);
+      return;
+    }
     _pages.animateToPage(
       index,
       duration: const Duration(milliseconds: 240),
@@ -312,6 +326,16 @@ class _CommunityPostMediaCarouselState
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    // On the flat Feed the focused picture is a button (see [_flatPage]).
+    if (widget.squareCorners &&
+        widget.onOpenMedia != null &&
+        node.hasPrimaryFocus &&
+        !communityMediaUrlIsVideo(widget.mediaUrls[_index]) &&
+        (event.logicalKey == LogicalKeyboardKey.enter ||
+            event.logicalKey == LogicalKeyboardKey.space)) {
+      widget.onOpenMedia!();
+      return KeyEventResult.handled;
+    }
     if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
       _goTo(_index - 1);
       return KeyEventResult.handled;
@@ -330,15 +354,35 @@ class _CommunityPostMediaCarouselState
     return _buildCarousel(context);
   }
 
+  /// A page of the flat Feed's stage: the keyboard focus the arrow keys need is
+  /// on the named picture ("Media 1 of 3"), not on an unnamed area around it,
+  /// and a picture that opens its post says it is a button.
+  Widget _flatPage(int index, String label, Widget slide) {
+    final current = index == _index;
+    return Semantics(
+      container: true,
+      label: label,
+      button: widget.onOpenMedia != null &&
+              !communityMediaUrlIsVideo(widget.mediaUrls[index])
+          ? true
+          : null,
+      focusable: true,
+      focused: current && _focusNode.hasPrimaryFocus,
+      onFocus: current ? _focusNode.requestFocus : null,
+      child: slide,
+    );
+  }
+
   Widget _buildCompact(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final extra = widget.mediaUrls.length - 1;
     final first = widget.mediaUrls.first;
-    return AspectRatio(
+    final preview = AspectRatio(
       aspectRatio: kCommunityMediaCompactAspect,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(KubusRadius.md),
+        borderRadius: widget.squareCorners
+            ? BorderRadius.zero
+            : BorderRadius.circular(KubusRadius.md),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onOpenMedia,
@@ -358,23 +402,14 @@ class _CommunityPostMediaCarouselState
                   right: KubusSpacing.sm,
                   bottom: KubusSpacing.sm,
                   child: Semantics(
-                    label: l10n.communityMediaCarouselPosition(1, extra + 1),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: KubusSpacing.sm,
-                        vertical: KubusSpacing.xxs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.surface.withValues(alpha: 0.9),
-                        borderRadius: BorderRadius.circular(KubusRadius.pill),
-                      ),
-                      child: Text(
-                        '+$extra',
-                        style: KubusTypography.inter(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
-                        ),
+                    label: widget.squareCorners
+                        ? null
+                        : l10n.communityMediaCarouselPosition(1, extra + 1),
+                    child: ExcludeSemantics(
+                      excluding: widget.squareCorners,
+                      child: _CountTag(
+                        text: '+$extra',
+                        square: widget.squareCorners,
                       ),
                     ),
                   ),
@@ -382,6 +417,20 @@ class _CommunityPostMediaCarouselState
             ],
           ),
         ),
+      ),
+    );
+    if (!widget.squareCorners) return preview;
+    // The flat quote's preview: one named node, a button when it is a picture
+    // (a video keeps its own controls).
+    final label = l10n.communityMediaCarouselPosition(1, extra + 1);
+    if (communityMediaUrlIsVideo(first)) {
+      return Semantics(container: true, label: label, child: preview);
+    }
+    return MergeSemantics(
+      child: Semantics(
+        button: widget.onOpenMedia != null,
+        label: label,
+        child: preview,
       ),
     );
   }
@@ -445,15 +494,20 @@ class _CommunityPostMediaCarouselState
       );
     }
 
-    final stage = sizedStage(
+    Widget stage = sizedStage(
       ClipRRect(
-        borderRadius: BorderRadius.circular(KubusRadius.md),
+        borderRadius: widget.squareCorners
+            ? BorderRadius.zero
+            : BorderRadius.circular(KubusRadius.md),
         child: Stack(
           fit: StackFit.expand,
           children: [
             Focus(
               focusNode: _focusNode,
               onKeyEvent: _handleKey,
+              includeSemantics: !widget.squareCorners,
+              onFocusChange:
+                  widget.squareCorners ? (_) => setState(() {}) : null,
               child: ScrollConfiguration(
                 behavior: ScrollConfiguration.of(context).copyWith(
                   dragDevices: const <PointerDeviceKind>{
@@ -469,19 +523,20 @@ class _CommunityPostMediaCarouselState
                   onPageChanged: (index) => setState(() => _index = index),
                   itemBuilder: (context, index) {
                     final url = widget.mediaUrls[index];
-                    return Semantics(
-                      label: l10n.communityMediaCarouselPosition(
-                        index + 1,
-                        count,
-                      ),
-                      child: _buildSlide(
-                        index,
-                        url,
-                        fit: _fitFor(index),
-                        onTap: widget.onOpenMedia,
-                        isActive: index == _index,
-                      ),
+                    final label = l10n.communityMediaCarouselPosition(
+                      index + 1,
+                      count,
                     );
+                    final slide = _buildSlide(
+                      index,
+                      url,
+                      fit: _fitFor(index),
+                      onTap: widget.onOpenMedia,
+                      isActive: index == _index,
+                    );
+                    return widget.squareCorners
+                        ? _flatPage(index, label, slide)
+                        : Semantics(label: label, child: slide);
                   },
                 ),
               ),
@@ -491,22 +546,12 @@ class _CommunityPostMediaCarouselState
                 top: KubusSpacing.sm,
                 right: KubusSpacing.sm,
                 child: IgnorePointer(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: KubusSpacing.sm,
-                      vertical: KubusSpacing.xxs,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.surface.withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(KubusRadius.pill),
-                    ),
-                    child: Text(
-                      '${_index + 1} / $count',
-                      style: KubusTypography.inter(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurface,
-                      ),
+                  // The page itself says "Media 1 of 3" on the flat Feed.
+                  child: ExcludeSemantics(
+                    excluding: widget.squareCorners,
+                    child: _CountTag(
+                      text: '${_index + 1} / $count',
+                      square: widget.squareCorners,
                     ),
                   ),
                 ),
@@ -520,6 +565,7 @@ class _CommunityPostMediaCarouselState
                   visible: _hovering && _index > 0,
                   icon: Icons.chevron_left,
                   tooltip: l10n.communityMediaPrevious,
+                  square: widget.squareCorners,
                   onPressed: () => _goTo(_index - 1),
                 ),
               ),
@@ -532,6 +578,7 @@ class _CommunityPostMediaCarouselState
                   visible: _hovering && _index < count - 1,
                   icon: Icons.chevron_right,
                   tooltip: l10n.communityMediaNext,
+                  square: widget.squareCorners,
                   onPressed: () => _goTo(_index + 1),
                 ),
               ),
@@ -540,6 +587,9 @@ class _CommunityPostMediaCarouselState
       ),
     );
 
+    if (widget.squareCorners) {
+      stage = KubusFocusRing(borderRadius: BorderRadius.zero, child: stage);
+    }
     final stageWithHover = MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
@@ -569,7 +619,9 @@ class _CommunityPostMediaCarouselState
                   color: i == _index
                       ? scheme.onSurface
                       : scheme.onSurface.withValues(alpha: 0.25),
-                  borderRadius: BorderRadius.circular(KubusRadius.pill),
+                  borderRadius: widget.squareCorners
+                      ? null
+                      : BorderRadius.circular(KubusRadius.pill),
                 ),
               ),
           ],
@@ -596,7 +648,12 @@ class _CommunityPostMediaCarouselState
             _learnVideoAspect(url, aspect, _VideoAspectSource.player),
       );
     }
-    return _CommunityMediaImageSlide(url: url, fit: fit, onTap: onTap);
+    return _CommunityMediaImageSlide(
+      url: url,
+      fit: fit,
+      onTap: onTap,
+      square: widget.squareCorners,
+    );
   }
 }
 
@@ -605,11 +662,15 @@ class _CommunityMediaImageSlide extends StatelessWidget {
     required this.url,
     required this.fit,
     this.onTap,
+    this.square = false,
   });
 
   final String url;
   final BoxFit fit;
   final VoidCallback? onTap;
+
+  /// Square loading tiles in the active colour (the flat Feed).
+  final bool square;
 
   @override
   Widget build(BuildContext context) {
@@ -642,23 +703,70 @@ class _CommunityMediaImageSlide extends StatelessWidget {
                 gaplessPlayback: true,
                 loadingBuilder: (context, child, progress) {
                   if (progress == null) return child;
+                  final loaded = progress.expectedTotalBytes != null
+                      ? progress.cumulativeBytesLoaded /
+                          progress.expectedTotalBytes!
+                      : null;
                   return Center(
-                    child: SizedBox(
-                      width: 36,
-                      height: 36,
-                      child: InlineLoading(
-                        expand: true,
-                        shape: BoxShape.circle,
-                        tileSize: 4,
-                        progress: progress.expectedTotalBytes != null
-                            ? progress.cumulativeBytesLoaded /
-                                progress.expectedTotalBytes!
-                            : null,
-                      ),
-                    ),
+                    child: square
+                        ? InlineLoading.square(
+                            size: 36,
+                            tileSize: 4,
+                            progress: loaded,
+                            color: KubusColorRoles.of(context).active,
+                          )
+                        : SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: InlineLoading(
+                              expand: true,
+                              shape: BoxShape.circle,
+                              tileSize: 4,
+                              progress: loaded,
+                            ),
+                          ),
                   );
                 },
                 errorBuilder: (context, error, stackTrace) => unavailable,
+              ),
+      ),
+    );
+  }
+}
+
+/// "1 / 3" over the stage, "+2" over a quoted preview. On the flat Feed it is
+/// a square tag with its text at 15 px.
+class _CountTag extends StatelessWidget {
+  const _CountTag({required this.text, required this.square});
+
+  final String text;
+  final bool square;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: KubusSpacing.sm,
+        vertical: KubusSpacing.xxs,
+      ),
+      decoration: BoxDecoration(
+        color: scheme.surface.withValues(alpha: 0.9),
+        borderRadius: square ? null : BorderRadius.circular(KubusRadius.pill),
+      ),
+      child: Text(
+        text,
+        style: square
+            ? KubusTypography.content(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                height: 1.25,
+                color: scheme.onSurface,
+              )
+            : KubusTypography.inter(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
               ),
       ),
     );
@@ -671,12 +779,14 @@ class _ArrowButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onPressed,
+    this.square = false,
   });
 
   final bool visible;
   final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
+  final bool square;
 
   @override
   Widget build(BuildContext context) {
@@ -687,14 +797,26 @@ class _ArrowButton extends StatelessWidget {
         opacity: visible ? 1 : 0,
         child: IgnorePointer(
           ignoring: !visible,
-          child: Material(
-            color: scheme.surface.withValues(alpha: 0.9),
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: IconButton(
-              tooltip: tooltip,
-              onPressed: onPressed,
-              icon: Icon(icon, color: scheme.onSurface),
+          // Not shown, it is no stop for Tab either: the picture itself turns
+          // with the arrow keys.
+          child: ExcludeFocus(
+            excluding: !visible,
+            child: Material(
+              color: scheme.surface.withValues(alpha: 0.9),
+              shape: square
+                  ? const RoundedRectangleBorder()
+                  : const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: IconButton(
+                tooltip: tooltip,
+                onPressed: onPressed,
+                style: square
+                    ? const ButtonStyle(
+                        shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
+                      )
+                    : null,
+                icon: Icon(icon, color: scheme.onSurface),
+              ),
             ),
           ),
         ),

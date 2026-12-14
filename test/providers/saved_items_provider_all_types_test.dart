@@ -5,14 +5,23 @@ import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/saved_items_repository.dart';
 import 'package:art_kubus/services/pending_action_executor.dart';
+import 'package:art_kubus/services/pending_action_service.dart';
+import 'package:art_kubus/services/telemetry/optional_analytics_consent.dart';
+import 'package:art_kubus/services/telemetry/telemetry_event.dart';
+import 'package:art_kubus/services/telemetry/telemetry_event_queue.dart';
+import 'package:art_kubus/services/telemetry/telemetry_sender.dart';
+import 'package:art_kubus/services/telemetry/telemetry_service.dart';
 import 'package:art_kubus/services/user_action_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 class _FakeSavedItemsRepository extends SavedItemsRepository {
   _FakeSavedItemsRepository({
@@ -127,6 +136,7 @@ class _GatedSavedItemsRepository extends _FakeSavedItemsRepository {
   final Completer<void> backendPageRequested = Completer<void>();
   final Completer<SavedItemsPage> backendPage = Completer<SavedItemsPage>();
   bool _holdFirstPage = true;
+  int backendPageCalls = 0;
 
   void releaseBackendPage(SavedItemsPage page) => backendPage.complete(page);
 
@@ -136,6 +146,7 @@ class _GatedSavedItemsRepository extends _FakeSavedItemsRepository {
     int limit = 50,
     String? cursor,
   }) {
+    backendPageCalls++;
     if (_holdFirstPage) {
       _holdFirstPage = false;
       backendPageRequested.complete();
@@ -181,6 +192,7 @@ class _ControlledInstitutionMutationRepository
   final bool holdFirstUnsave;
   final Completer<void> saveStarted = Completer<void>();
   final Completer<SavedItemRecord> saveResult = Completer<SavedItemRecord>();
+  final Completer<void> saveReturned = Completer<void>();
   final Completer<void> unsaveStarted = Completer<void>();
   final Completer<void> unsaveResult = Completer<void>();
   int saveCalls = 0;
@@ -193,13 +205,15 @@ class _ControlledInstitutionMutationRepository
   void releaseUnsave() => unsaveResult.complete();
 
   @override
-  Future<SavedItemRecord> save(SavedItemRecord item) {
+  Future<SavedItemRecord> save(SavedItemRecord item) async {
     saveCalls += 1;
     if (holdFirstSave && saveCalls == 1) {
       saveStarted.complete();
-      return saveResult.future;
+      final saved = await saveResult.future;
+      if (!saveReturned.isCompleted) saveReturned.complete();
+      return saved;
     }
-    return Future<SavedItemRecord>.value(item);
+    return item;
   }
 
   @override
@@ -222,6 +236,80 @@ class _FailingInstitutionUnsaveRepository extends _FakeSavedItemsRepository {
   Future<void> unsave(SavedItemType type, String id) async {
     throw StateError('synthetic unsave failure');
   }
+}
+
+class _PendingLegacyPreferenceStore extends InMemorySharedPreferencesStore {
+  _PendingLegacyPreferenceStore() : super.empty();
+
+  final Completer<String> legacyWriteStarted = Completer<String>();
+  final Completer<void> releaseLegacyWrite = Completer<void>();
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (valueType == 'StringList' && !legacyWriteStarted.isCompleted) {
+      legacyWriteStarted.complete(key);
+      await releaseLegacyWrite.future;
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
+
+Future<void> _expectLegacyMutationCancelled({
+  required bool isSave,
+  required bool resetIdentity,
+}) async {
+  if (resetIdentity) AccountIdentity.setAccountKey('account-A');
+  final store = _PendingLegacyPreferenceStore();
+  SharedPreferencesStorePlatform.instance = store;
+  final provider = SavedItemsProvider(
+    repository: _FakeSavedItemsRepository(),
+  );
+  var disposed = false;
+  addTearDown(() {
+    if (!disposed) provider.dispose();
+  });
+  await provider.initialize(syncBackend: false);
+
+  var notifications = 0;
+  provider.addListener(() => notifications++);
+  const savedId = 'legacy-write-pending-item';
+  final operation = isSave
+      ? provider.setArtworkSaved(savedId, true)
+      : provider.setArtworkSaved('legacy-write-pending-missing-item', false);
+
+  final legacyKey = await store.legacyWriteStarted.future;
+  expect(legacyKey, 'flutter.saved_artwork_ids');
+  if (resetIdentity) {
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+  } else {
+    provider.dispose();
+    disposed = true;
+  }
+  final notificationsAfterTransition = notifications;
+
+  store.releaseLegacyWrite.complete();
+  await expectLater(
+    operation,
+    throwsA(isA<SavedItemsOperationCancelled>()),
+  );
+  if (resetIdentity) await provider.identityCleanupForTesting;
+
+  expect(notifications, notificationsAfterTransition);
+  expect(
+    provider.isArtworkSaved(savedId),
+    !resetIdentity && isSave ? isTrue : isFalse,
+  );
+  if (!disposed) {
+    provider.dispose();
+    disposed = true;
+  }
+}
+
+class _NoopTelemetrySender implements TelemetrySender {
+  @override
+  Future<TelemetrySendResult> sendBatch(List<AppTelemetryEvent> events) async =>
+      TelemetrySendResult.ok();
 }
 
 void main() {
@@ -429,6 +517,7 @@ void main() {
       );
       repository.releaseSave(record);
       await Future.wait<void>([first, second]);
+      await provider.institutionSaveLogForTesting;
 
       expect(repository.saveCalls, 1);
       expect(provider.isInstitutionSaved(record.id), isTrue);
@@ -467,6 +556,279 @@ void main() {
     expect(provider.isInstitutionSaved(id), isFalse);
     expect(repository.saveCalls, 1);
     expect(repository.unsaveCalls, 1);
+  });
+
+  test(
+      'account reset cancels active and queued institution waiters immediately',
+      () async {
+    const id = 'fake-institution-account-switch';
+    final recordA = SavedItemRecord(
+      type: SavedItemType.institution,
+      id: id,
+      savedAt: DateTime(2026, 12, 14),
+      title: 'Synthetic account A museum',
+    );
+    final repository = _ControlledInstitutionMutationRepository(
+      holdFirstSave: true,
+    );
+    AccountIdentity.setAccountKey('account-A');
+    final provider = SavedItemsProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    final saveA = provider.toggleInstitutionSaved(id, title: recordA.title);
+    await repository.saveStarted.future;
+    final queuedA = provider.setInstitutionSaved(id, false);
+    final activeSettlement = Completer<Object>();
+    final queuedSettlement = Completer<Object>();
+    saveA.then<void>(
+      (_) => activeSettlement.complete('completed'),
+      onError: (Object error, StackTrace _) => activeSettlement.complete(error),
+    );
+    queuedA.then<void>(
+      (_) => queuedSettlement.complete('completed'),
+      onError: (Object error, StackTrace _) => queuedSettlement.complete(error),
+    );
+
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(activeSettlement.isCompleted, isTrue,
+        reason: 'the active account-A caller must settle before HTTP release');
+    expect(queuedSettlement.isCompleted, isTrue,
+        reason: 'the queued account-A caller must settle before HTTP release');
+    expect(await activeSettlement.future, isA<SavedItemsOperationCancelled>());
+    expect(await queuedSettlement.future, isA<SavedItemsOperationCancelled>());
+    final notificationsAtReset = <int>[];
+    provider.addListener(() => notificationsAtReset.add(1));
+
+    repository.releaseSave(recordA);
+    await repository.saveReturned.future;
+    await provider.identityCleanupForTesting;
+    await Future<void>.delayed(Duration.zero);
+
+    expect(provider.isInstitutionSaved(id), isFalse);
+    expect(provider.totalSavedCount, 0);
+    expect(repository.saveCalls, 1);
+    expect(notificationsAtReset, isEmpty,
+        reason: 'the detached old-account save must not notify after reset');
+    await provider.institutionSaveLogForTesting;
+    expect(await UserActionService().getRecentActions(), isEmpty);
+  });
+
+  test('pending institution action stays retryable after account cancellation',
+      () async {
+    await OptionalAnalyticsConsent.instance.resetForTesting();
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      OptionalAnalyticsConsent.prefsKey:
+          '{"v":2,"granted":true,"revision":"fixture"}',
+    });
+    final telemetryQueue = InMemoryTelemetryEventQueue();
+    final telemetry = TelemetryService.createForTest(
+      queue: telemetryQueue,
+      sender: _NoopTelemetrySender(),
+    );
+    await telemetry.ensureInitialized();
+    addTearDown(telemetry.dispose);
+
+    const id = 'fake-institution-pending-cancel';
+    const title = 'Synthetic pending-action museum';
+    final intent = PendingActionIntent.create(
+      actionType: PendingActionType.save,
+      targetType: PendingActionTargetType.institution,
+      targetId: id,
+      targetLabel: title,
+      returnRoute: '/institutions/$id',
+      sourceScreen: 'institution_detail',
+    )!;
+    final repository = _ControlledInstitutionMutationRepository(
+      holdFirstSave: true,
+    );
+    AccountIdentity.setAccountKey('account-A');
+    final savedItems = SavedItemsProvider(repository: repository);
+    final pendingActions = PendingActionProvider(telemetry: telemetry);
+    addTearDown(savedItems.dispose);
+    addTearDown(pendingActions.dispose);
+
+    await pendingActions.capture(intent);
+    await pendingActions.restore();
+    final confirmation = pendingActions.confirm(
+      artworkProvider: ArtworkProvider(),
+      savedItemsProvider: savedItems,
+    );
+    await repository.saveStarted.future;
+    final queuedSave = savedItems.setInstitutionSaved(id, false);
+    final confirmationSettlement = Completer<Object>();
+    final queuedSettlement = Completer<Object>();
+    confirmation.then<void>(
+      confirmationSettlement.complete,
+      onError: (Object error, StackTrace _) =>
+          confirmationSettlement.complete(error),
+    );
+    queuedSave.then<void>(
+      (_) => queuedSettlement.complete('completed'),
+      onError: (Object error, StackTrace _) => queuedSettlement.complete(error),
+    );
+
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(confirmationSettlement.isCompleted, isTrue,
+        reason: 'confirmation must cancel before the held save is released');
+    expect(queuedSettlement.isCompleted, isTrue,
+        reason: 'the queued save must cancel before the held save is released');
+    final confirmationResult = await confirmationSettlement.future;
+    expect(confirmationResult, isA<PendingActionExecutionResult>());
+    expect((confirmationResult as PendingActionExecutionResult).outcome,
+        PendingActionOutcome.cancelled);
+    expect(await queuedSettlement.future, isA<SavedItemsOperationCancelled>());
+    expect(pendingActions.isExecuting, isFalse);
+    expect(pendingActions.settledRevision, 0);
+    expect(pendingActions.lastSettled, isNull);
+    expect(pendingActions.pending?.identityKey, intent.identityKey);
+    expect(await const PendingActionService().isCompleted(intent), isFalse);
+
+    await pumpEventQueue();
+    final eventsBeforeRelease = await telemetryQueue.peekBatch(200);
+    expect(eventsBeforeRelease.map((event) => event.eventType),
+        isNot(contains('pending_action_completed')));
+    expect(eventsBeforeRelease.map((event) => event.eventType),
+        isNot(contains('pending_action_failed')));
+    expect(eventsBeforeRelease.map((event) => event.eventType),
+        isNot(contains('first_save_completed')));
+    final savedAtCancellation = savedItems.savedInstitutionItems;
+    final pendingAtCancellation = pendingActions.pending?.identityKey;
+    var savedNotificationsAfterCancellation = 0;
+    var pendingNotificationsAfterCancellation = 0;
+    savedItems.addListener(() => savedNotificationsAfterCancellation++);
+    pendingActions.addListener(() => pendingNotificationsAfterCancellation++);
+
+    repository.releaseSave(SavedItemRecord(
+      type: SavedItemType.institution,
+      id: id,
+      savedAt: DateTime(2026, 12, 14),
+      title: title,
+    ));
+    await repository.saveReturned.future;
+    await Future<void>.delayed(Duration.zero);
+    await pumpEventQueue();
+
+    expect(savedItems.savedInstitutionItems, equals(savedAtCancellation));
+    expect(savedItems.isInstitutionSaved(id), isFalse);
+    expect(pendingActions.pending?.identityKey, pendingAtCancellation);
+    expect(pendingActions.settledRevision, 0);
+    expect(savedNotificationsAfterCancellation, 0);
+    expect(pendingNotificationsAfterCancellation, 0);
+    expect(await const PendingActionService().isCompleted(intent), isFalse);
+    final eventsAfterRelease = await telemetryQueue.peekBatch(200);
+    expect(
+      eventsAfterRelease.map((event) => event.eventType).toList(),
+      eventsBeforeRelease.map((event) => event.eventType).toList(),
+    );
+    expect(eventsAfterRelease.map((event) => event.eventType),
+        isNot(contains('pending_action_completed')));
+    expect(eventsAfterRelease.map((event) => event.eventType),
+        isNot(contains('pending_action_failed')));
+    expect(eventsAfterRelease.map((event) => event.eventType),
+        isNot(contains('first_save_completed')));
+  });
+
+  test('a new account tap uses a fresh queue after account reset', () async {
+    const id = 'fake-institution-account-switch-fresh';
+    final recordA = SavedItemRecord(
+      type: SavedItemType.institution,
+      id: id,
+      savedAt: DateTime(2026, 12, 14),
+      title: 'Synthetic account A museum',
+    );
+    final repository = _ControlledInstitutionMutationRepository(
+      holdFirstSave: true,
+    );
+    AccountIdentity.setAccountKey('account-A');
+    final provider = SavedItemsProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    final saveA = provider.toggleInstitutionSaved(id, title: recordA.title);
+    await repository.saveStarted.future;
+    final queuedA = provider.setInstitutionSaved(id, false);
+    final activeSettlement = Completer<Object>();
+    final queuedSettlement = Completer<Object>();
+    saveA.then<void>(
+      (_) => activeSettlement.complete('completed'),
+      onError: (Object error, StackTrace _) => activeSettlement.complete(error),
+    );
+    queuedA.then<void>(
+      (_) => queuedSettlement.complete('completed'),
+      onError: (Object error, StackTrace _) => queuedSettlement.complete(error),
+    );
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    await Future<void>.delayed(Duration.zero);
+    expect(activeSettlement.isCompleted, isTrue,
+        reason: 'the active account-A caller must settle before HTTP release');
+    expect(queuedSettlement.isCompleted, isTrue,
+        reason: 'the queued account-A caller must settle before HTTP release');
+    expect(await activeSettlement.future, isA<SavedItemsOperationCancelled>());
+    expect(await queuedSettlement.future, isA<SavedItemsOperationCancelled>());
+
+    final saveB = provider.toggleInstitutionSaved(
+      id,
+      title: 'Synthetic account B museum',
+    );
+    repository.releaseSave(recordA);
+    await saveB;
+
+    expect(repository.saveCalls, 2);
+    expect(provider.isInstitutionSaved(id), isTrue);
+  });
+
+  test('disposal cancels saved-item queue waiters and prevents late writes',
+      () async {
+    const id = 'fake-institution-dispose';
+    final record = SavedItemRecord(
+      type: SavedItemType.institution,
+      id: id,
+      savedAt: DateTime(2026, 12, 14),
+      title: 'Synthetic disposal museum',
+    );
+    final repository = _ControlledInstitutionMutationRepository(
+      holdFirstSave: true,
+    );
+    final provider = SavedItemsProvider(repository: repository);
+    final active = provider.setInstitutionSaved(id, true, title: record.title);
+    await repository.saveStarted.future;
+    final queued = provider.setInstitutionSaved(id, false);
+    final activeSettlement = Completer<Object>();
+    final queuedSettlement = Completer<Object>();
+    active.then<void>(
+      (_) => activeSettlement.complete('completed'),
+      onError: (Object error, StackTrace _) => activeSettlement.complete(error),
+    );
+    queued.then<void>(
+      (_) => queuedSettlement.complete('completed'),
+      onError: (Object error, StackTrace _) => queuedSettlement.complete(error),
+    );
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+    provider.dispose();
+    final notificationsAtDispose = notifications;
+    final savedAtDispose = provider.savedInstitutionItems;
+    await Future<void>.delayed(Duration.zero);
+
+    expect(activeSettlement.isCompleted, isTrue,
+        reason: 'dispose must settle the active caller before HTTP release');
+    expect(queuedSettlement.isCompleted, isTrue,
+        reason: 'dispose must settle the queued caller before HTTP release');
+    expect(await activeSettlement.future, isA<SavedItemsOperationCancelled>());
+    expect(await queuedSettlement.future, isA<SavedItemsOperationCancelled>());
+    repository.releaseSave(record);
+    await repository.saveReturned.future;
+    await Future<void>.delayed(Duration.zero);
+
+    expect(provider.savedInstitutionItems, equals(savedAtDispose));
+    expect(notifications, notificationsAtDispose);
+    expect(repository.saveCalls, 1);
   });
 
   test('an institution save follows an in-flight remove', () async {
@@ -690,7 +1052,65 @@ void main() {
     },
   );
 
+  test('dispose invalidates saved refresh and blocks a later page request',
+      () async {
+    final savedA = SavedItemRecord(
+      type: SavedItemType.artwork,
+      id: 'dispose-saved-A',
+      savedAt: DateTime.utc(2026, 11, 1),
+    );
+    final repository = _GatedSavedItemsRepository(
+      cachedItems: <SavedItemRecord>[savedA],
+    );
+    final provider = SavedItemsProvider(repository: repository);
+    await provider.initialize(syncBackend: false);
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+
+    final pendingRefresh = provider.refreshFromBackend();
+    await repository.backendPageRequested.future;
+    provider.dispose();
+    final itemsAtDispose = provider.savedArtworkItems;
+    final notificationsAtDispose = notifications;
+    final loadingAtDispose = provider.isRefreshInFlight;
+
+    await provider.refreshFromBackend();
+    repository.releaseBackendPage(
+      SavedItemsPage(items: <SavedItemRecord>[savedA]),
+    );
+    await pendingRefresh;
+    await provider.refreshFromBackend();
+
+    expect(provider.savedArtworkItems, equals(itemsAtDispose));
+    expect(provider.isRefreshInFlight, loadingAtDispose);
+    expect(notifications, notificationsAtDispose);
+    expect(repository.backendPageCalls, 1);
+  });
+
+  test('dispose during a pending legacy save write cancels without notifying',
+      () async {
+    await _expectLegacyMutationCancelled(isSave: true, resetIdentity: false);
+  });
+
+  test('dispose during a pending legacy unsave write cancels without notifying',
+      () async {
+    await _expectLegacyMutationCancelled(isSave: false, resetIdentity: false);
+  });
+
+  test(
+      'identity reset during a pending legacy save write cancels without notifying',
+      () async {
+    await _expectLegacyMutationCancelled(isSave: true, resetIdentity: true);
+  });
+
+  test(
+      'identity reset during a pending legacy unsave write cancels without notifying',
+      () async {
+    await _expectLegacyMutationCancelled(isSave: false, resetIdentity: true);
+  });
+
   test('same-account token refresh preserves saved cache', () async {
+    AccountIdentity.setAccountKey('account-A');
     final savedA = SavedItemRecord(
       type: SavedItemType.artwork,
       id: 'saved-A',
@@ -702,7 +1122,6 @@ void main() {
       ),
     );
     addTearDown(provider.dispose);
-    AccountIdentity.setAccountKey('account-A');
     await provider.initialize(syncBackend: false);
     BackendApiService().setAuthTokenForTesting('token-A');
     BackendApiService().setAuthTokenForTesting('token-A-refreshed');
@@ -734,7 +1153,11 @@ void main() {
       expect(provider.isArtworkSaved(savedA.id), isFalse);
 
       repository.releaseSave(savedA);
-      await pending;
+      await expectLater(
+        pending,
+        throwsA(isA<SavedItemsOperationCancelled>()),
+        reason: 'a stale save must not report normal completion',
+      );
       await provider.identityCleanupForTesting;
       expect(provider.isArtworkSaved(savedA.id), isFalse);
       expect(provider.totalSavedCount, 0);

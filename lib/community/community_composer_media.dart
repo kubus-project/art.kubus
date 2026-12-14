@@ -87,6 +87,10 @@ class CommunityComposerMediaItem {
   bool get isVideo => kind == CommunityComposerMediaKind.video;
 }
 
+class CommunityPublishCancelled implements Exception {
+  const CommunityPublishCancelled();
+}
+
 /// Ordered media for one Community post, shared by the mobile and desktop
 /// composers. Uploads run one at a time and stop at the first failure, so
 /// rate limits are not hammered and a retry resumes where it stopped.
@@ -98,13 +102,16 @@ class CommunityComposerMediaController extends ChangeNotifier {
   CommunityComposerMediaController({
     this.maxItems = kCommunityComposerMaxMediaItems,
     Future<Uint8List?> Function(XFile file)? posterCapture,
+    Future<double?> Function(Uint8List poster)? posterAspectRatio,
     bool? postersEnabled,
   })  : _posterCapture = posterCapture ?? captureCommunityVideoPoster,
+        _posterAspectRatio = posterAspectRatio ?? _capturePosterAspectRatio,
         _postersEnabled = postersEnabled ??
             AppConfig.isFeatureEnabled('communityVideoPosters');
 
   final int maxItems;
   final Future<Uint8List?> Function(XFile file) _posterCapture;
+  final Future<double?> Function(Uint8List poster) _posterAspectRatio;
 
   /// With posters off, selecting a video starts no thumbnail decoding and no
   /// poster is ever uploaded for it.
@@ -152,6 +159,7 @@ class CommunityComposerMediaController extends ChangeNotifier {
   /// Appends picks in order and returns how many fit. Picks beyond the limit
   /// are dropped, and the caller can compare the count to report it.
   int add(Iterable<CommunityComposerPickedMedia> picked) {
+    if (_disposed) return 0;
     if (isLocked) return 0;
     var added = 0;
     final newVideos = <CommunityComposerMediaItem>[];
@@ -191,14 +199,9 @@ class CommunityComposerMediaController extends ChangeNotifier {
       // The captured poster preserves the video's actual displayed geometry.
       // Carry it on the reference so a cold feed can reserve the right stage.
       try {
-        final codec = await ui.instantiateImageCodec(poster);
-        try {
-          final frame = await codec.getNextFrame();
-          item.aspectRatio = frame.image.width / frame.image.height;
-          frame.image.dispose();
-        } finally {
-          codec.dispose();
-        }
+        final aspectRatio = await _posterAspectRatio(poster);
+        if (_disposed || !_items.contains(item)) return;
+        item.aspectRatio = aspectRatio;
       } catch (_) {/* Poster capture remains optional. */}
       if (_disposed || !_items.contains(item)) return;
       item.posterBytes = poster;
@@ -206,13 +209,31 @@ class CommunityComposerMediaController extends ChangeNotifier {
     }());
   }
 
+  static Future<double?> _capturePosterAspectRatio(Uint8List poster) async {
+    final codec = await ui.instantiateImageCodec(poster);
+    try {
+      final frame = await codec.getNextFrame();
+      try {
+        return frame.image.width / frame.image.height;
+      } finally {
+        frame.image.dispose();
+      }
+    } finally {
+      codec.dispose();
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    _session++;
+    _uploading = false;
+    _publishing = false;
     super.dispose();
   }
 
   void remove(String id) {
+    if (_disposed) return;
     if (isLocked) return;
     final before = _items.length;
     _items.removeWhere((item) => item.id == id);
@@ -221,6 +242,7 @@ class CommunityComposerMediaController extends ChangeNotifier {
 
   /// Moves the item at [from] so that it ends at the final index [to].
   void reorder(int from, int to) {
+    if (_disposed) return;
     if (isLocked) return;
     if (from < 0 || from >= _items.length) return;
     if (to < 0 || to >= _items.length || to == from) return;
@@ -231,13 +253,22 @@ class CommunityComposerMediaController extends ChangeNotifier {
 
   /// Moves the item with [id] by [delta] places (for example -1 or +1).
   void moveBy(String id, int delta) {
+    if (_disposed) return;
     final index = _items.indexWhere((item) => item.id == id);
     if (index < 0) return;
     reorder(index, index + delta);
   }
 
-  void clear() {
-    if (isLocked) return;
+  int _session = 0;
+
+  void clear({bool accountChanged = false}) {
+    if (_disposed) return;
+    if (isLocked && !accountChanged) return;
+    if (accountChanged) {
+      _session++;
+      _uploading = false;
+      _publishing = false;
+    }
     _submissionKey = null;
     _publishError = null;
     _items.clear();
@@ -248,22 +279,35 @@ class CommunityComposerMediaController extends ChangeNotifier {
   /// are skipped. The first failure stops the run and is rethrown, so later
   /// items stay pending for the next attempt.
   Future<List<String>> uploadPending(
-    Future<String> Function(CommunityComposerMediaItem item) upload,
+    Future<String> Function(
+      CommunityComposerMediaItem item,
+      bool Function() isCurrentSession,
+    ) upload,
   ) async {
+    if (_disposed) throw const CommunityPublishCancelled();
     if (_uploading) {
       throw StateError('A media upload is already in progress.');
     }
+    final session = _session;
     _uploading = true;
     notifyListeners();
     try {
       for (final item in List<CommunityComposerMediaItem>.of(_items)) {
+        if (session != _session) throw const CommunityPublishCancelled();
         if (item.status == CommunityComposerUploadStatus.uploaded) continue;
         item
           ..status = CommunityComposerUploadStatus.uploading
           ..lastError = null;
         notifyListeners();
         try {
-          final url = (await upload(item)).trim();
+          final url = (await upload(
+            item,
+            () => !_disposed && session == _session,
+          ))
+              .trim();
+          if (session != _session) {
+            throw const CommunityPublishCancelled();
+          }
           if (url.isEmpty) {
             throw StateError('Media upload returned no URL.');
           }
@@ -272,6 +316,9 @@ class CommunityComposerMediaController extends ChangeNotifier {
             ..status = CommunityComposerUploadStatus.uploaded;
           notifyListeners();
         } catch (error) {
+          if (session != _session) {
+            throw const CommunityPublishCancelled();
+          }
           item
             ..status = CommunityComposerUploadStatus.failed
             ..lastError = error;
@@ -281,8 +328,10 @@ class CommunityComposerMediaController extends ChangeNotifier {
       }
       return uploadedUrls;
     } finally {
-      _uploading = false;
-      notifyListeners();
+      if (session == _session) {
+        _uploading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -294,27 +343,37 @@ class CommunityComposerMediaController extends ChangeNotifier {
   /// already uploaded. Unlocking happens in all cases, and a retry uploads only
   /// what is still pending.
   Future<T> publish<T>({
-    required Future<String> Function(CommunityComposerMediaItem item) upload,
+    required Future<String> Function(
+      CommunityComposerMediaItem item,
+      bool Function() isCurrentSession,
+    ) upload,
     required Future<T> Function(List<String> mediaUrls) submit,
   }) async {
+    if (_disposed) throw const CommunityPublishCancelled();
     if (isLocked) {
       throw StateError('A Community post is already being published.');
     }
     _publishError = null;
+    final session = _session;
     _publishing = true;
     notifyListeners();
     try {
       final mediaUrls = await uploadPending(upload);
+      if (session != _session) throw const CommunityPublishCancelled();
       final result = await submit(mediaUrls);
+      if (session != _session) throw const CommunityPublishCancelled();
       _items.clear();
       _submissionKey = null;
       return result;
     } catch (error) {
+      if (session != _session) throw const CommunityPublishCancelled();
       _publishError = error;
       rethrow;
     } finally {
-      _publishing = false;
-      notifyListeners();
+      if (session == _session) {
+        _publishing = false;
+        notifyListeners();
+      }
     }
   }
 }
@@ -339,6 +398,7 @@ Future<String> uploadCommunityComposerMediaItem(
   BackendApiService api,
   CommunityComposerMediaItem item, {
   Map<String, String>? metadata,
+  bool Function()? isCurrentSession,
 }) {
   return uploadCommunityComposerMediaItemWith(
     item,
@@ -357,6 +417,7 @@ Future<String> uploadCommunityComposerMediaItem(
       compress: compress,
     ),
     metadata: metadata,
+    isCurrentSession: isCurrentSession,
   );
 }
 
@@ -366,14 +427,18 @@ Future<String> uploadCommunityComposerMediaItemWith(
   required CommunityComposerFileUpload uploadFile,
   Map<String, String>? metadata,
   bool? postersEnabled,
+  bool Function()? isCurrentSession,
 }) async {
+  final isCurrent = isCurrentSession ?? () => true;
   final bytes = item.imageBytes ?? await item.file.readAsBytes();
+  if (!isCurrent()) throw const CommunityPublishCancelled();
   final result = await uploadFile(
     fileBytes: bytes,
     fileName: item.name,
     fileType: item.isVideo ? 'post-video' : 'post-image',
     metadata: metadata,
   );
+  if (!isCurrent()) throw const CommunityPublishCancelled();
   final url = (result['uploadedUrl'] as String?)?.trim() ?? '';
   if (url.isEmpty) {
     throw StateError('Media upload returned no URL.');
@@ -387,6 +452,7 @@ Future<String> uploadCommunityComposerMediaItemWith(
     metadata: metadata,
     enabled:
         postersEnabled ?? AppConfig.isFeatureEnabled('communityVideoPosters'),
+    isCurrentSession: isCurrent,
   );
   return communityMediaReferenceForPost(
     url,
@@ -401,11 +467,13 @@ Future<String?> _uploadCommunityVideoPoster(
   required CommunityComposerFileUpload uploadFile,
   Map<String, String>? metadata,
   required bool enabled,
+  required bool Function() isCurrentSession,
 }) async {
   // Off means no second upload, whatever was captured.
   if (!enabled) return null;
   final poster = item.posterBytes;
   if (poster == null || poster.isEmpty) return null;
+  if (!isCurrentSession()) throw const CommunityPublishCancelled();
   try {
     final result = await uploadFile(
       fileBytes: poster,
@@ -414,8 +482,11 @@ Future<String?> _uploadCommunityVideoPoster(
       metadata: metadata,
       compress: false,
     );
+    if (!isCurrentSession()) throw const CommunityPublishCancelled();
     final url = (result['uploadedUrl'] as String?)?.trim() ?? '';
     return url.isEmpty ? null : url;
+  } on CommunityPublishCancelled {
+    rethrow;
   } catch (_) {
     return null;
   }

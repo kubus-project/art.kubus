@@ -32,8 +32,11 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
       );
       return;
     }
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     final picked = await pickCommunityComposerPhotos(limit: remaining);
-    if (picked.isEmpty || !mounted) return;
+    if (picked.isEmpty || !mounted || !fence.isCurrent) return;
     var added = 0;
     _applyState(() {
       added = _composerMedia.add(picked);
@@ -61,14 +64,20 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
       );
       return;
     }
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     final picked = await pickCommunityComposerVideo();
-    if (picked == null || !mounted) return;
+    if (picked == null || !mounted || !fence.isCurrent) return;
     _applyState(() {
       _composerMedia.add(<CommunityComposerPickedMedia>[picked]);
     });
   }
 
   Future<void> _pickLocation() async {
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     final controller = TextEditingController(text: _selectedLocation ?? '');
     final result = await showKubusDialog<String>(
       context: context,
@@ -119,7 +128,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
       },
     );
     if (!mounted) return;
-    if (result != null && result.isNotEmpty) {
+    if (result != null && result.isNotEmpty && fence.isCurrent) {
       _applyState(() => _selectedLocation = result);
       Provider.of<CommunityHubProvider>(context, listen: false)
           .setDraftLocation(null, label: result);
@@ -279,8 +288,9 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     final l10n = AppLocalizations.of(context)!;
     return CommunityComposerAttachmentCard(
       onTap: () async {
+        final fence = CommunitySessionFence(hub);
         final selection = await _showGroupPicker();
-        if (selection != null) {
+        if (selection != null && fence.isCurrent) {
           hub.setDraftGroup(selection);
         }
       },
@@ -351,9 +361,10 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     final imageUrl = previewValue?.imageUrl;
     return CommunityComposerAttachmentCard(
       onTap: () async {
+        final fence = CommunitySessionFence(hub);
         final selection = await CommunitySubjectPicker.pick(context,
             initialType: hub.draft.subjectType);
-        if (selection == null) return;
+        if (selection == null || !fence.isCurrent) return;
         if (selection.cleared) {
           hub.setDraftSubject();
           hub.setDraftArtwork(null);
@@ -516,14 +527,16 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
 
   Future<CommunityGroupSummary?> _showGroupPicker() async {
     final hub = Provider.of<CommunityHubProvider>(context, listen: false);
+    final fence = CommunitySessionFence(hub);
     if (!hub.groupsInitialized && !hub.groupsLoading) {
       try {
         await hub.loadGroups(refresh: true, loadMore: false);
       } catch (e) {
+        if (!fence.isCurrent) return null;
         debugPrint('Failed to refresh community groups: $e');
       }
     }
-    if (!mounted) return null;
+    if (!mounted || !fence.isCurrent) return null;
     final groups = hub.groups.where((g) => g.isMember || g.isOwner).toList();
     if (groups.isEmpty) {
       if (!mounted) return null;
@@ -692,15 +705,21 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
   /// set before the first await.
   Future<void> _submitPost() async {
     if (_composerSubmitInFlight) return;
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     _composerSubmitInFlight = true;
     try {
       await _runPost();
     } finally {
-      _composerSubmitInFlight = false;
+      if (fence.isCurrent) _composerSubmitInFlight = false;
     }
   }
 
   Future<void> _runPost() async {
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     final rawContent = _composeController.text.trim();
     if (rawContent.isEmpty && _composerMedia.isEmpty) return;
     if (communityPostExceedsLimit(rawContent)) {
@@ -715,7 +734,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
       actionLabel: AppLocalizations.of(context)!.communityComposeAuthAction,
       sourceScreen: 'desktop_community_screen',
     );
-    if (!canPost || !mounted) return;
+    if (!canPost || !mounted || !fence.isCurrent) return;
 
     final l10n = AppLocalizations.of(context)!;
     // A signed-in account posts with or without a wallet; stop before any
@@ -764,7 +783,11 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
           _selectedLocation ?? draft.locationLabel ?? location?.name;
 
       await _composerMedia.publish<void>(
-        upload: (item) => uploadCommunityComposerMediaItem(api, item),
+        upload: (item, isCurrentSession) => uploadCommunityComposerMediaItem(
+          api,
+          item,
+          isCurrentSession: isCurrentSession,
+        ),
         submit: (mediaUrls) async {
           final content = rawContent.isNotEmpty
               ? rawContent
@@ -812,7 +835,8 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
         },
       );
 
-      if (mounted) {
+      if (!fence.isCurrent) throw const CommunitySessionChanged();
+      if (mounted && fence.isCurrent) {
         _applyState(() {
           _showComposeDialog = false;
           _isPosting = false;
@@ -835,8 +859,12 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
         // Refresh the feed
         await _loadFeed();
       }
+    } on CommunityPublishCancelled {
+      return;
+    } on CommunitySessionChanged {
+      return;
     } catch (e) {
-      if (mounted) {
+      if (mounted && fence.isCurrent) {
         final l10nError = AppLocalizations.of(context)!;
         ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(
@@ -856,7 +884,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
         );
       }
     } finally {
-      if (mounted) {
+      if (mounted && fence.isCurrent) {
         _applyState(() => _isPosting = false);
       }
     }

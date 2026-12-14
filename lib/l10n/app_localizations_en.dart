@@ -774,6 +774,51 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonFeed => 'Feed';
 
   @override
+  String get communityFeedComposerEntry => 'Share what you found';
+
+  @override
+  String get communityForYouTab => 'For you';
+
+  @override
+  String get communityPostPinnedNote => 'Pinned';
+
+  @override
+  String communityPostPinnedOnSurface(Object surface) {
+    return 'Pinned: $surface';
+  }
+
+  @override
+  String get communityPostPromotedNote => 'Promoted';
+
+  @override
+  String get communityOpenEventAction => 'Open event';
+
+  @override
+  String communityPostContextPlace(Object place) {
+    return 'at $place';
+  }
+
+  @override
+  String communityPostContextPlaceLabel(Object place) {
+    return 'Place: $place';
+  }
+
+  @override
+  String get communityPostCategoryArtDrop => 'Art';
+
+  @override
+  String get communityPostCategoryArDrop => 'AR artwork';
+
+  @override
+  String get communityPostCategoryAnnouncement => 'Announcement';
+
+  @override
+  String get communityPostCategorySuggestion => 'Suggestion';
+
+  @override
+  String get communityPostCategoryPoll => 'Poll';
+
+  @override
   String get commonGroup => 'Group';
 
   @override
@@ -10181,6 +10226,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get postDetailAddCommentFailedToast => 'Failed to add comment.';
 
   @override
+  String get postDetailCommentSendUnconfirmed =>
+      'We could not confirm that your comment was sent. Check the comments before you send it again.';
+
+  @override
   String get postDetailUpdateCommentLikeFailedToast => 'Failed to update like.';
 
   @override
@@ -10273,6 +10322,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityGroupsRefreshFailedToast => 'Could not refresh groups.';
 
   @override
+  String get communityGroupsLoadFailed => 'Could not load groups.';
+
+  @override
+  String get communityCommentsLoadFailed => 'Could not load comments.';
+
+  @override
+  String get communityCommentsRefreshFailed => 'Could not refresh comments.';
+
+  @override
   String get communityGroupMembershipUpdateFailedToast =>
       'Could not update group membership.';
 
@@ -10318,16 +10376,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityDiscoverFeedUnavailableToast =>
-      'Discover feed is unavailable. Please try again later.';
+      'Your feed is unavailable. Please try again later.';
 
   @override
   String get communityScreenTitle => 'Community';
 
   @override
   String get communityFollowingTab => 'Following';
-
-  @override
-  String get communityDiscoverTab => 'Discover';
 
   @override
   String get communityGroupsTab => 'Groups';
@@ -10638,7 +10693,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityComposerCategoryArtDropDescription =>
-      'Share a new artwork, exhibition, or collection';
+      'Share an artwork, exhibition or collection';
 
   @override
   String get communityComposerCategoryArtReviewLabel => 'Art review';
@@ -10797,9 +10852,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String communityComposerValidationRejected(String detail) {
-    return 'The server did not accept this post: $detail. Your draft is kept.';
+  String get communityComposerValidationRejected =>
+      'The server did not accept this post. You still have your draft.';
+
+  @override
+  String communityComposerContentRange(String maximum) {
+    return 'Use 1 to $maximum characters for your post. You still have your draft.';
   }
+
+  @override
+  String get communityComposerFileTooLarge =>
+      'Choose a smaller file. You still have your draft.';
 
   @override
   String communityComposerMediaCount(int count, int max) {

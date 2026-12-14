@@ -22,8 +22,8 @@ import '../../providers/app_mode_provider.dart';
 import '../../providers/community_subject_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/community_hub_provider.dart';
+import '../../providers/community_interactions_provider.dart';
 import '../../providers/themeprovider.dart';
-import '../../providers/wallet_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/community_post_save_controller.dart';
 import '../../services/contextual_auth_gate.dart';
@@ -53,10 +53,13 @@ class GroupFeedScreen extends StatefulWidget {
     super.key,
     required this.group,
     this.embedded = false,
+    @visibleForTesting this.composerMediaController,
   });
 
   final CommunityGroupSummary group;
   final bool embedded;
+  @visibleForTesting
+  final CommunityComposerMediaController? composerMediaController;
 
   @override
   State<GroupFeedScreen> createState() => _GroupFeedScreenState();
@@ -64,13 +67,11 @@ class GroupFeedScreen extends StatefulWidget {
 
 class _GroupFeedScreenState extends State<GroupFeedScreen> {
   late CommunityGroupSummary _group;
+  VoidCallback? _stopReset;
   bool _membershipInFlight = false;
   final TextEditingController _composerController = TextEditingController();
   bool _posting = false;
-  final CommunityComposerMediaController _composerMedia =
-      CommunityComposerMediaController(
-    maxItems: communityComposerMaxMediaItems(),
-  );
+  late final CommunityComposerMediaController _composerMedia;
   final Set<String> _deleteDialogOpenPostIds = <String>{};
   final Set<String> _deleteInFlightPostIds = <String>{};
 
@@ -78,18 +79,24 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   void initState() {
     super.initState();
     _group = widget.group;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final hub = Provider.of<CommunityHubProvider>(context, listen: false);
-      hub.loadGroupPosts(_group.id, refresh: true, loadMore: false);
-      if (!hub.groupsInitialized) {
-        hub.loadGroups(loadMore: false);
-      }
+    _composerMedia = widget.composerMediaController ??
+        CommunityComposerMediaController(
+          maxItems: communityComposerMaxMediaItems(),
+        );
+    _stopReset = context.read<CommunityHubProvider>().listenForAccountReset(() {
+      _group = _group.copyWith(isMember: false, isOwner: false);
+      _composerController.clear();
+      _composerMedia.clear(accountChanged: true);
+      _membershipInFlight = false;
+      _posting = false;
     });
   }
 
   @override
   void dispose() {
+    _stopReset?.call();
     _composerController.dispose();
+    _composerMedia.dispose();
     super.dispose();
   }
 
@@ -118,7 +125,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                         vertical: KubusSpacing.sm,
                       ),
                       child: ElevatedButton(
-                        onPressed: isOwner
+                        onPressed: isOwner || (!latest.isPublic && !isMember)
                             ? null
                             : (_membershipInFlight
                                 ? null
@@ -141,7 +148,12 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       body: CommunityMediaViewport(child: Consumer<CommunityHubProvider>(
         builder: (context, hub, _) {
           final summary = _resolveGroup(hub);
-          final posts = hub.groupPosts(summary.id);
+          if (!summary.isPublic && !summary.isMember && !summary.isOwner) {
+            hub.showDirectory();
+            return const SizedBox.shrink();
+          }
+          final posts = hub.visibleGroupPosts(summary.id,
+              interactions: context.read<CommunityInteractionsProvider>());
           final loading = hub.groupPostsLoading(summary.id);
           final error = hub.groupPostsError(summary.id);
 
@@ -179,7 +191,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                         const SizedBox(width: KubusSpacing.md),
                         Expanded(
                           child: Text(
-                            error,
+                            l10n.userProfilePostsLoadFailedDescription,
                             style: KubusTypography.inter(
                               color: Theme.of(context)
                                   .colorScheme
@@ -450,39 +462,43 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       return;
     }
 
+    final session = hub.session;
     setState(() => _posting = true);
     try {
       final api = BackendApiService();
       final draft = hub.draft;
       await _composerMedia.publish<Object?>(
-        upload: (item) => uploadCommunityComposerMediaItem(
+        upload: (item, isCurrentSession) => uploadCommunityComposerMediaItem(
           api,
           item,
           metadata: {'scope': 'group_post', 'groupId': summary.id},
+          isCurrentSession: isCurrentSession,
         ),
-        submit: (mediaUrls) => hub.submitGroupPost(
-          summary.id,
-          idempotencyKey: _composerMedia.submissionKey,
-          content: typedContent.isNotEmpty
-              ? typedContent
-              : communityComposerMediaFallbackCaption(
-                  l10n,
-                  hasImages: _composerMedia.hasImages,
-                  hasVideos: _composerMedia.hasVideos,
+        submit: (mediaUrls) => hub.session != session
+            ? Future<Object?>.value()
+            : hub.submitGroupPost(
+                summary.id,
+                idempotencyKey: _composerMedia.submissionKey,
+                content: typedContent.isNotEmpty
+                    ? typedContent
+                    : communityComposerMediaFallbackCaption(
+                        l10n,
+                        hasImages: _composerMedia.hasImages,
+                        hasVideos: _composerMedia.hasVideos,
+                      ),
+                mediaUrls: mediaUrls.isEmpty ? null : mediaUrls,
+                postType: communityComposerPostType(
+                  hasImage: _composerMedia.hasImages,
+                  hasVideo: _composerMedia.hasVideos,
                 ),
-          mediaUrls: mediaUrls.isEmpty ? null : mediaUrls,
-          postType: communityComposerPostType(
-            hasImage: _composerMedia.hasImages,
-            hasVideo: _composerMedia.hasVideos,
-          ),
-          artworkId: draft.artwork?.id,
-          subjectType: draft.subjectType,
-          subjectId: draft.subjectId,
-          subjects: draft.subjects,
-        ),
+                artworkId: draft.artwork?.id,
+                subjectType: draft.subjectType,
+                subjectId: draft.subjectId,
+                subjects: draft.subjects,
+              ),
       );
 
-      if (!mounted) return;
+      if (!mounted || session != hub.session) return;
       setState(() {
         _posting = false;
         _composerController.clear();
@@ -497,7 +513,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         ),
       );
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || session != hub.session) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(communityGroupPostMembershipRequired(e)
@@ -522,6 +538,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   Future<void> _toggleMembership(
       CommunityHubProvider hub, CommunityGroupSummary group) async {
     if (_membershipInFlight) return;
+    final session = hub.session;
     setState(() => _membershipInFlight = true);
     try {
       if (group.isMember) {
@@ -529,6 +546,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       } else {
         await hub.joinGroup(group.id);
       }
+      if (!mounted || hub.session != session) return;
       setState(() {
         _group = _resolveGroup(hub);
       });
@@ -536,7 +554,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       if (kDebugMode) {
         debugPrint('GroupFeedScreen: failed to update membership: $e');
       }
-      if (!mounted) return;
+      if (!mounted || hub.session != session) return;
       final l10n = AppLocalizations.of(context)!;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.communityGroupMembershipUpdateFailedToast)),
@@ -819,9 +837,12 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         builder: (_) => PostDetailScreen(
           post: post,
           initialAction: initialAction,
+          isPrivateGroupPost: !_group.isPublic,
           onClose: () {
-            hub.removeGroupPost(groupId, post.id);
             Navigator.of(context).maybePop();
+          },
+          onPostDeleted: () {
+            hub.removeGroupPost(groupId, post.id);
           },
         ),
       ),
@@ -905,16 +926,16 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       sourceScreen: 'group_feed',
     );
     if (!authenticated || !mounted) return;
-    final walletAddress = Provider.of<WalletProvider>(context, listen: false)
-        .currentWalletAddress;
-
     try {
-      await CommunityService.togglePostLike(
-        post,
-        currentUserWallet: walletAddress,
-      );
+      final interactions = context.read<CommunityInteractionsProvider>();
+      final requestSession = interactions.session;
+      final confirmedLike = await interactions.togglePostLike(post);
 
-      if (!mounted) return;
+      if (!mounted ||
+          interactions.session != requestSession ||
+          (!wasLiked && !confirmedLike)) {
+        return;
+      }
       setState(() {});
 
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -1006,7 +1027,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     if (!mounted) return;
 
     final theme = Theme.of(context);
-    final future = loader();
+    late final future = loader();
 
     showModalBottomSheet(
       context: context,
@@ -1090,16 +1111,6 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                                 style: KubusTypography.inter(
                                   fontSize: 14,
                                   color: theme.colorScheme.onSurface,
-                                ),
-                              ),
-                              const SizedBox(height: KubusSpacing.sm),
-                              Text(
-                                '${snapshot.error}',
-                                textAlign: TextAlign.center,
-                                style: KubusTypography.inter(
-                                  fontSize: 13,
-                                  color: theme.colorScheme.onSurface
-                                      .withValues(alpha: 0.7),
                                 ),
                               ),
                             ],
