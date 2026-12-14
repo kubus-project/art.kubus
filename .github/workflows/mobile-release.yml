@@ -100,7 +100,7 @@ jobs:
           git checkout --quiet --detach "$sha"
           printf 'sha=%s\ntag=%s\npublish=%s\nprerelease=%s\nbuild_android=%s\nbuild_ios=%s\nios_mode=%s\n' "$sha" "$tag" "$publish" "$prerelease" "$build_android" "$build_ios" "$ios_mode" >> "$GITHUB_OUTPUT"
           echo "Mobile release source: $tag -> $sha (android=$build_android, ios=$build_ios/$ios_mode, publish=$publish)" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
@@ -119,12 +119,12 @@ jobs:
         with:
           ref: ${{ needs.source.outputs.sha }}
           submodules: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
       - run: npm install --global "npm@${NPM_VERSION}"
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: '21', cache: gradle }
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with: { flutter-version: '3.44.2', channel: stable, cache: true }
@@ -210,7 +210,7 @@ jobs:
           path: .release-tools
           sparse-checkout: scripts/deploy
           submodules: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
@@ -368,7 +368,7 @@ jobs:
         with:
           ref: ${{ needs.source.outputs.sha }}
           submodules: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
@@ -472,7 +472,7 @@ jobs:
           ref: ${{ github.sha }}
           sparse-checkout: scripts/deploy
           submodules: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
