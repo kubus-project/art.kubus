@@ -198,6 +198,19 @@ SizedBox(height: 17, child: icon);
     );
   });
 
+  test('spacing guard checks Container dimensions used as spacers', () {
+    const source = '''
+Column(children: [first, Container(height: 17), last]);
+Column(children: [first, Container(height: KubusSpace.s8), last]);
+Column(children: [Container(height: 17, child: Text('content'))]);
+''';
+    final violations = <String>[];
+    _inspectFile('fixture.dart', _maskDartNonCode(source), violations);
+
+    expect(violations, hasLength(1));
+    expect(violations.single, contains('Container.height contains 17'));
+  });
+
   test('the unread badge geometry is allowed only as a Positioned offset', () {
     const source = '''
 Positioned(top: _homeUnreadDotOffset);
@@ -291,10 +304,52 @@ void _inspectFile(String path, String source, List<String> violations) {
     inspectAllArguments: false,
     violations: violations,
   );
+  _inspectContainerSpacers(path, source, violations);
   _inspectSquareSpacers(path, source, violations);
   _inspectPositionedOffsets(path, source, violations);
   _inspectGapArguments(path, source, violations);
   _inspectLocalSpacingConstants(path, source, violations);
+}
+
+void _inspectContainerSpacers(
+  String path,
+  String source,
+  List<String> violations,
+) {
+  final pattern = RegExp(r'\bContainer\s*\(');
+  for (final call in pattern.allMatches(source)) {
+    final open = source.indexOf('(', call.start);
+    final close = _matchingClose(source, open);
+    if (close == null) continue;
+    final arguments = _topLevelArguments(source, open + 1, close);
+    final childArguments = arguments.where((argument) {
+      final colon = _topLevelColon(source, argument.$1, argument.$2);
+      return colon != null &&
+          source.substring(argument.$1, colon).trim() == 'child';
+    }).toList();
+    final childArgument = childArguments.isEmpty ? null : childArguments.first;
+    final childColon = childArgument == null
+        ? null
+        : _topLevelColon(source, childArgument.$1, childArgument.$2);
+    final childIsSpacer = childArgument == null ||
+        RegExp(r'^(?:const\s+)?SizedBox\s*\.\s*shrink\s*\(\s*\)$').hasMatch(
+            source.substring(childColon! + 1, childArgument.$2).trim());
+    if (!childIsSpacer) continue;
+    for (final (start, end) in arguments) {
+      final colon = _topLevelColon(source, start, end);
+      if (colon == null) continue;
+      final name = source.substring(start, colon).trim();
+      if (name != 'width' && name != 'height') continue;
+      _inspectExpression(
+        path,
+        source,
+        colon + 1,
+        end,
+        'Container.$name',
+        violations,
+      );
+    }
+  }
 }
 
 void _inspectPositionedOffsets(

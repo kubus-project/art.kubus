@@ -490,6 +490,126 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recentActivitySystemFallbackDescription => 'No details here';
 
   @override
+  String recentActivityArchiveObjectStartedDescription(Object title) {
+    return 'Digital edition is being made for $title';
+  }
+
+  @override
+  String recentActivityArchiveObjectSucceededDescription(Object title) {
+    return 'Digital edition is ready for $title';
+  }
+
+  @override
+  String recentActivityArchiveObjectFailedDescription(Object title) {
+    return 'Digital edition could not be made for $title';
+  }
+
+  @override
+  String recentActivityArEventDescription(Object title) {
+    return 'Update about the AR experience: $title';
+  }
+
+  @override
+  String recentActivityAchievementUnlockedWithTitleDescription(Object title) {
+    return 'New achievement: $title';
+  }
+
+  @override
+  String get recentActivityAuctionUpdateTitle => 'Auction update';
+
+  @override
+  String recentActivityAuctionStartedDescription(Object title) {
+    return 'Auction started for “$title”';
+  }
+
+  @override
+  String recentActivityAuctionBidPlacedDescription(
+      Object name, Object amount, Object title) {
+    return '$name placed a bid of $amount for “$title”';
+  }
+
+  @override
+  String recentActivityAuctionOutbidDescription(Object title) {
+    return 'You were outbid for “$title”';
+  }
+
+  @override
+  String recentActivityAuctionWonDescription(Object title) {
+    return 'You won the auction for “$title”';
+  }
+
+  @override
+  String recentActivityAuctionEndedDescription(Object title) {
+    return 'Auction ended for “$title”';
+  }
+
+  @override
+  String get recentActivityCollaborationUpdateTitle => 'Collaboration update';
+
+  @override
+  String recentActivityCollaborationInvitedDescription(
+      Object name, Object title) {
+    return '$name invited you to collaborate on “$title”';
+  }
+
+  @override
+  String recentActivityCollaborationContributionDescription(
+      Object name, Object title) {
+    return '$name contributed to “$title”';
+  }
+
+  @override
+  String recentActivityCollaborationCompletedDescription(Object title) {
+    return 'Your project “$title” is complete';
+  }
+
+  @override
+  String get recentActivityCollaborationInviteTitle => 'New invite';
+
+  @override
+  String recentActivityCollaborationInviteDescription(
+      Object name, Object title) {
+    return '$name invited you to help manage “$title”';
+  }
+
+  @override
+  String get recentActivityChallengeTitle => 'Challenge';
+
+  @override
+  String recentActivityChallengeAvailableDescription(Object title) {
+    return 'New challenge available: $title';
+  }
+
+  @override
+  String recentActivityChallengeProgressDescription(
+      Object title, Object progress, Object total) {
+    return 'Challenge progress for $title: $progress/$total';
+  }
+
+  @override
+  String recentActivityChallengeCompletedDescription(Object title) {
+    return 'Challenge completed: $title';
+  }
+
+  @override
+  String get recentActivityStakingUpdateTitle => 'Staking update';
+
+  @override
+  String recentActivityStakingRewardDescription(Object amount, Object pool) {
+    return 'You earned $amount from staking in $pool';
+  }
+
+  @override
+  String recentActivityStakingUnstakeReadyDescription(Object pool) {
+    return 'Your staked tokens are ready to withdraw from $pool';
+  }
+
+  @override
+  String recentActivityStakingPoolUpdateDescription(Object pool) {
+    return 'Pool update: $pool';
+  }
+
+  @override
   String get notificationSomeoneFallback => 'Someone';
 
   @override
@@ -514,6 +634,30 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String notificationCommunityCommentWithTextBody(Object name, Object comment) {
     return '$name: $comment';
+  }
+
+  @override
+  String notificationCommunityLikeWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name liked your post: $excerpt';
+  }
+
+  @override
+  String notificationCommunityShareWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name shared your post: $excerpt';
+  }
+
+  @override
+  String notificationCommunityRepostWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name reposted your post: $excerpt';
+  }
+
+  @override
+  String notificationCommunityMentionWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name mentioned you in a post: $excerpt';
   }
 
   @override

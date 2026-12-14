@@ -102,9 +102,11 @@ void main() {
     await storeInAppNotifications(<Map<String, dynamic>>[
       <String, dynamic>{
         'type': 'comment',
-        'title': 'New comment',
-        'body': 'Alice: Nice artwork!',
-        'payload': <String, dynamic>{'postId': 'post-1'},
+        'sender': <String, dynamic>{'displayName': 'Alice'},
+        'payload': <String, dynamic>{
+          'postId': 'post-1',
+          'commentPreview': 'Nice artwork!',
+        },
         'timestamp': hoursAgo(2),
       },
     ]);
@@ -156,7 +158,15 @@ void main() {
     await provider.refresh(force: true);
 
     expect(provider.error, isNotNull);
-    expect(provider.activities.map((item) => item.title), ['Cached comment']);
+    expect(provider.activities.map((item) => item.title), [
+      AppLocalizationsEn().notificationCommunityCommentTitle,
+    ]);
+    expect(
+      provider.activities.single.description,
+      AppLocalizationsEn().notificationCommunityCommentBody(
+        AppLocalizationsEn().notificationSomeoneFallback,
+      ),
+    );
     expect(provider.activities.single.isRead, isFalse);
   });
 
@@ -217,8 +227,8 @@ void main() {
 
   for (final selectedLanguageCode in <String>['en', 'sl']) {
     test(
-        'missing activity titles and messages use selected $selectedLanguageCode '
-        'with the other platform locale', () async {
+        'known notification types use localized copy instead of server text '
+        'in $selectedLanguageCode', () async {
       final platformLanguageCode = selectedLanguageCode == 'en' ? 'sl' : 'en';
       final binding = TestWidgetsFlutterBinding.ensureInitialized();
       binding.platformDispatcher.localeTestValue =
@@ -244,6 +254,8 @@ void main() {
           <String, dynamic>{
             'id': 'missing-copy-$type',
             'type': type,
+            'title': 'Server title in English',
+            'body': 'Server body in English',
             'sender': <String, dynamic>{'displayName': 'Mira'},
             'payload': <String, dynamic>{},
             'timestamp': hoursAgo(1),
@@ -331,6 +343,448 @@ void main() {
       }
     });
   }
+
+  for (final selectedLanguageCode in <String>['en', 'sl']) {
+    test(
+        'known notification copy preserves human text inside localized copy '
+        'in $selectedLanguageCode', () async {
+      final l10n = selectedLanguageCode == 'sl'
+          ? AppLocalizationsSl()
+          : AppLocalizationsEn();
+      await storeInAppNotifications([
+        {
+          'id': 'human-comment',
+          'type': 'comment',
+          'title': 'Server comment title',
+          'body': 'Server comment body',
+          'sender': {'displayName': 'Mira'},
+          'payload': {'commentPreview': 'A post excerpt'},
+          'timestamp': hoursAgo(1),
+        },
+        {
+          'id': 'human-artwork',
+          'type': 'discovery',
+          'title': 'Server discovery title',
+          'body': 'Server discovery body',
+          'payload': {'artworkTitle': 'At dusk'},
+          'timestamp': hoursAgo(2),
+        },
+        {
+          'id': 'human-event',
+          'type': 'ar_event',
+          'title': 'Server event title',
+          'body': 'Server event body',
+          'payload': {'eventTitle': 'Night Walk'},
+          'timestamp': hoursAgo(3),
+        },
+        {
+          'id': 'human-achievement',
+          'type': 'achievement',
+          'title': 'Server achievement title',
+          'body': 'Server achievement body',
+          'payload': {'title': 'First steps'},
+          'timestamp': hoursAgo(4),
+        },
+        {
+          'id': 'human-like-excerpt',
+          'type': 'like',
+          'sender': {'displayName': 'Mira'},
+          'payload': {
+            'targetType': 'post',
+            'postExcerpt': 'Unchanged post excerpt',
+          },
+          'timestamp': hoursAgo(5),
+        },
+        {
+          'id': 'human-share-excerpt',
+          'type': 'share',
+          'sender': {'displayName': 'Mira'},
+          'payload': {'postPreview': 'Unchanged post excerpt'},
+          'timestamp': hoursAgo(6),
+        },
+        {
+          'id': 'human-repost-excerpt',
+          'type': 'repost',
+          'sender': {'displayName': 'Mira'},
+          'payload': {'postText': 'Unchanged post excerpt'},
+          'timestamp': hoursAgo(7),
+        },
+        {
+          'id': 'human-mention-excerpt',
+          'type': 'mention',
+          'sender': {'displayName': 'Mira'},
+          'payload': {'postContent': 'Unchanged post excerpt'},
+          'timestamp': hoursAgo(8),
+        },
+        {
+          'id': 'human-institution',
+          'type': 'save',
+          'title': 'Server save title',
+          'body': 'Server save body',
+          'sender': {'displayName': 'Mira'},
+          'payload': {
+            'targetType': 'institution',
+            'targetTitle': 'Galerija Zeleni most',
+          },
+          'timestamp': hoursAgo(5),
+        },
+      ]);
+
+      final provider = signedInActivityProvider()
+        ..setLanguageCode(selectedLanguageCode);
+      await provider.refresh(force: true);
+
+      final byId = {for (final item in provider.activities) item.id: item};
+      expect(
+        byId['human-comment']!.description,
+        l10n.notificationCommunityCommentWithTextBody('Mira', 'A post excerpt'),
+      );
+      expect(
+        byId['human-artwork']!.description,
+        l10n.notificationArtworkDiscoveredTitleOnlyBody('At dusk'),
+      );
+      expect(
+        byId['human-event']!.description,
+        l10n.recentActivityArEventDescription('Night Walk'),
+      );
+      expect(
+        byId['human-achievement']!.description,
+        l10n.recentActivityAchievementUnlockedWithTitleDescription(
+          'First steps',
+        ),
+      );
+      expect(
+        byId['human-like-excerpt']!.description,
+        l10n.notificationCommunityLikeWithPostTextBody(
+          'Mira',
+          'Unchanged post excerpt',
+        ),
+      );
+      expect(
+        byId['human-share-excerpt']!.description,
+        l10n.notificationCommunityShareWithPostTextBody(
+          'Mira',
+          'Unchanged post excerpt',
+        ),
+      );
+      expect(
+        byId['human-repost-excerpt']!.title,
+        l10n.notificationCommunityRepostTitle,
+      );
+      expect(
+        byId['human-repost-excerpt']!.description,
+        l10n.notificationCommunityRepostWithPostTextBody(
+          'Mira',
+          'Unchanged post excerpt',
+        ),
+      );
+      expect(
+        byId['human-mention-excerpt']!.description,
+        l10n.notificationCommunityMentionWithPostTextBody(
+          'Mira',
+          'Unchanged post excerpt',
+        ),
+      );
+      expect(byId['human-institution']!.title,
+          l10n.recentActivitySavedTitle('Galerija Zeleni most'));
+      expect(
+        byId['human-institution']!.description,
+        l10n.recentActivitySavedDescription('Mira', 'Galerija Zeleni most'),
+      );
+    });
+  }
+
+  for (final selectedLanguageCode in <String>['en', 'sl']) {
+    test(
+        'unknown announcements pass through while machine labels use the '
+        '$selectedLanguageCode fallback', () async {
+      await storeInAppNotifications([
+        {
+          'id': 'authored-announcement',
+          'type': 'maintenance_notice',
+          'title': 'Planned maintenance',
+          'body': 'Service will pause at midnight.',
+          'timestamp': hoursAgo(1),
+        },
+        {
+          'id': 'machine-labels',
+          'type': 'future_notice',
+          'title': 'future_notice',
+          'body': 'institution',
+          'payload': {'targetType': 'institution'},
+          'timestamp': hoursAgo(2),
+        },
+        {
+          'id': 'machine-title-only',
+          'type': 'another_notice',
+          'title': 'pending',
+          'body': 'Your application has an update.',
+          'payload': {'status': 'pending'},
+          'timestamp': hoursAgo(3),
+        },
+        {
+          'id': 'empty-announcement',
+          'type': 'future_announcement',
+          'payload': <String, dynamic>{},
+          'timestamp': hoursAgo(4),
+        },
+      ]);
+
+      final provider = signedInActivityProvider()
+        ..setLanguageCode(selectedLanguageCode);
+      await provider.refresh(force: true);
+      final l10n = selectedLanguageCode == 'sl'
+          ? AppLocalizationsSl()
+          : AppLocalizationsEn();
+      final byId = {for (final item in provider.activities) item.id: item};
+
+      expect(byId['authored-announcement']!.title, 'Planned maintenance');
+      expect(byId['authored-announcement']!.description,
+          'Service will pause at midnight.');
+      expect(byId['machine-labels']!.title, l10n.recentActivitySystemTitle);
+      expect(byId['machine-labels']!.description,
+          l10n.recentActivitySystemFallbackDescription);
+      expect(byId['machine-title-only']!.title, l10n.recentActivitySystemTitle);
+      expect(byId['machine-title-only']!.description,
+          'Your application has an update.');
+      expect(byId['empty-announcement']!.title, l10n.recentActivitySystemTitle);
+      expect(byId['empty-announcement']!.description,
+          l10n.recentActivitySystemFallbackDescription);
+    });
+  }
+
+  for (final selectedLanguageCode in <String>['en', 'sl']) {
+    test('save and archive fallback copy in $selectedLanguageCode', () async {
+      await storeInAppNotifications([
+        {
+          'id': 'save-enum-target',
+          'type': 'save',
+          'sender': {'displayName': 'Mira'},
+          'payload': {'targetType': 'institution'},
+          'timestamp': hoursAgo(1),
+        },
+        {
+          'id': 'archive-started',
+          'type': 'nft',
+          'payload': {'status': 'started', 'artworkTitle': 'Moon study'},
+          'timestamp': hoursAgo(2),
+        },
+        {
+          'id': 'archive-success',
+          'type': 'nft',
+          'payload': {'status': 'success', 'artworkTitle': 'Moon study'},
+          'timestamp': hoursAgo(3),
+        },
+        {
+          'id': 'archive-failed',
+          'type': 'nft',
+          'payload': {'status': 'failed', 'artworkTitle': 'Moon study'},
+          'timestamp': hoursAgo(4),
+        },
+        {
+          'id': 'archive-unknown-status',
+          'type': 'nft',
+          'payload': {'status': 'pending', 'artworkTitle': 'Moon study'},
+          'timestamp': hoursAgo(5),
+        },
+      ]);
+
+      final provider = signedInActivityProvider()
+        ..setLanguageCode(selectedLanguageCode);
+      await provider.refresh(force: true);
+      final l10n = selectedLanguageCode == 'sl'
+          ? AppLocalizationsSl()
+          : AppLocalizationsEn();
+      final byId = {for (final item in provider.activities) item.id: item};
+
+      expect(byId['save-enum-target']!.title,
+          l10n.recentActivitySavedTitle(l10n.recentActivityFallbackItemTitle));
+      expect(
+        byId['save-enum-target']!.description,
+        l10n.recentActivitySavedDescription(
+          'Mira',
+          l10n.recentActivityFallbackItemTitle,
+        ),
+      );
+      expect(byId['archive-started']!.description,
+          l10n.recentActivityArchiveObjectStartedDescription('Moon study'));
+      expect(byId['archive-success']!.description,
+          l10n.recentActivityArchiveObjectSucceededDescription('Moon study'));
+      expect(byId['archive-failed']!.description,
+          l10n.recentActivityArchiveObjectFailedDescription('Moon study'));
+      expect(byId['archive-unknown-status']!.description,
+          l10n.recentActivityArchiveObjectFallbackDescription('Moon study'));
+      expect(byId['archive-unknown-status']!.description,
+          isNot(contains('pending')));
+      expect(byId['save-enum-target']!.title, isNot(contains('institution')));
+    });
+  }
+
+  test('cached local copy is rebuilt in the current language from payload',
+      () async {
+    await storeInAppNotifications([
+      {
+        'id': 'cached-auction',
+        'type': 'auction',
+        'title': 'Auction Update',
+        'body': 'Auction started for "Silver study"',
+        'payload': {
+          'type': 'auction',
+          'eventType': 'started',
+          'artworkTitle': 'Silver study',
+        },
+        'timestamp': hoursAgo(1),
+      },
+      {
+        'id': 'cached-ar-event',
+        'type': 'ar_event',
+        'title': 'AR Event',
+        'body': 'AR event live: Night Walk',
+        'payload': {'eventTitle': 'Night Walk', 'eventType': 'live'},
+        'timestamp': hoursAgo(2),
+      },
+      {
+        'id': 'cached-collaboration',
+        'type': 'collaboration',
+        'title': 'Collaboration',
+        'body': 'Mira invited you to collaborate on "River study"',
+        'payload': {
+          'type': 'collaboration',
+          'eventType': 'invited',
+          'projectTitle': 'River study',
+          'collaboratorName': 'Mira',
+        },
+        'timestamp': hoursAgo(3),
+      },
+      {
+        'id': 'cached-invite',
+        'type': 'collab_invite',
+        'title': 'New invite',
+        'body': 'Mira invited you to help manage "Night garden"',
+        'payload': {
+          'type': 'collab_invite',
+          'entityTitle': 'Night garden',
+          'inviterName': 'Mira',
+        },
+        'timestamp': hoursAgo(4),
+      },
+      {
+        'id': 'cached-challenge',
+        'type': 'challenge',
+        'title': 'Challenge',
+        'body': 'New challenge available: Slow walk',
+        'payload': {
+          'type': 'challenge',
+          'eventType': 'available',
+          'challengeTitle': 'Slow walk',
+        },
+        'timestamp': hoursAgo(5),
+      },
+      {
+        'id': 'cached-staking',
+        'type': 'staking',
+        'title': 'Staking Update',
+        'body': 'Your staked tokens are ready to withdraw from North pool',
+        'payload': {
+          'type': 'staking',
+          'eventType': 'unstake_ready',
+          'poolName': 'North pool',
+        },
+        'timestamp': hoursAgo(6),
+      },
+      {
+        'id': 'cached-comment',
+        'type': 'comment',
+        'title': 'New comment',
+        'body': 'Mira: A short post excerpt',
+        'sender': {'displayName': 'Mira'},
+        'payload': {'commentPreview': 'A short post excerpt'},
+        'timestamp': hoursAgo(7),
+      },
+      {
+        'id': 'old-cache-no-payload',
+        'type': 'comment',
+        'title': 'Old English title',
+        'body': 'Old English body',
+        'sender': {'displayName': 'Mira'},
+        'timestamp': hoursAgo(8),
+      },
+      {
+        'id': 'old-cache-announcement',
+        'type': 'future_notice',
+        'title': 'Gallery update',
+        'body': 'The gallery opens at six.',
+        'timestamp': hoursAgo(9),
+      },
+    ]);
+
+    final provider = signedInActivityProvider();
+    await provider.refresh(force: true);
+    final english = {for (final item in provider.activities) item.id: item};
+    final en = AppLocalizationsEn();
+    expect(english['cached-auction']!.description,
+        en.recentActivityAuctionStartedDescription('Silver study'));
+    expect(english['cached-ar-event']!.description,
+        en.recentActivityArEventDescription('Night Walk'));
+    expect(
+        english['cached-collaboration']!.description,
+        en.recentActivityCollaborationInvitedDescription(
+            'Mira', 'River study'));
+    expect(
+        english['cached-invite']!.description,
+        en.recentActivityCollaborationInviteDescription(
+            'Mira', 'Night garden'));
+    expect(english['cached-challenge']!.description,
+        en.recentActivityChallengeAvailableDescription('Slow walk'));
+    expect(english['cached-staking']!.description,
+        en.recentActivityStakingUnstakeReadyDescription('North pool'));
+    expect(
+        english['cached-comment']!.description,
+        en.notificationCommunityCommentWithTextBody(
+          'Mira',
+          'A short post excerpt',
+        ));
+    expect(english['old-cache-no-payload']!.title,
+        en.notificationCommunityCommentTitle);
+    expect(english['old-cache-no-payload']!.description,
+        en.notificationCommunityCommentBody('Mira'));
+    expect(english['old-cache-announcement']!.title, 'Gallery update');
+    expect(english['old-cache-announcement']!.description,
+        'The gallery opens at six.');
+
+    provider.setLanguageCode('sl');
+    final slovenian = {for (final item in provider.activities) item.id: item};
+    final sl = AppLocalizationsSl();
+    expect(slovenian['cached-auction']!.description,
+        sl.recentActivityAuctionStartedDescription('Silver study'));
+    expect(slovenian['cached-ar-event']!.description,
+        sl.recentActivityArEventDescription('Night Walk'));
+    expect(
+        slovenian['cached-collaboration']!.description,
+        sl.recentActivityCollaborationInvitedDescription(
+            'Mira', 'River study'));
+    expect(
+        slovenian['cached-invite']!.description,
+        sl.recentActivityCollaborationInviteDescription(
+            'Mira', 'Night garden'));
+    expect(slovenian['cached-challenge']!.description,
+        sl.recentActivityChallengeAvailableDescription('Slow walk'));
+    expect(slovenian['cached-staking']!.description,
+        sl.recentActivityStakingUnstakeReadyDescription('North pool'));
+    expect(
+        slovenian['cached-comment']!.description,
+        sl.notificationCommunityCommentWithTextBody(
+          'Mira',
+          'A short post excerpt',
+        ));
+    expect(slovenian['old-cache-no-payload']!.title,
+        sl.notificationCommunityCommentTitle);
+    expect(slovenian['old-cache-no-payload']!.description,
+        sl.notificationCommunityCommentBody('Mira'));
+    expect(slovenian['old-cache-announcement']!.title, 'Gallery update');
+    expect(slovenian['old-cache-announcement']!.description,
+        'The gallery opens at six.');
+  });
 
   for (final selectedLanguageCode in <String>['en', 'sl']) {
     group('like target copy ($selectedLanguageCode)', () {

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'notification_helper.dart';
@@ -30,12 +29,20 @@ class PushNotificationService {
   bool _permissionRequestInProgress = false;
   Completer<void>? _permissionRequestCompleter;
   String? _pendingLaunchTapPayload;
+  String _languageCode = 'en';
 
-  AppLocalizations get _l10n {
-    final languageCode =
-        ui.PlatformDispatcher.instance.locale.languageCode.toLowerCase();
-    return languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
+  AppLocalizations get _l10n =>
+      _languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
+
+  /// Push copy follows the selected app language, which is bound centrally by
+  /// RecentActivityProvider from LocaleProvider.
+  void setAppLanguageCode(String languageCode) {
+    final normalized = languageCode.toLowerCase().split('-').first;
+    _languageCode = normalized == 'sl' ? 'sl' : 'en';
   }
+
+  @visibleForTesting
+  AppLocalizations get localizationsForTesting => _l10n;
 
   // Callbacks for notification actions
   Function(String, Map<String, dynamic>)? onNotificationReceived;
@@ -1363,8 +1370,12 @@ class PushNotificationService {
           'actionUrl': 'app://auction/$auctionId',
         };
         await webshow.showNotification(titleText, bodyText, mapData);
-        await _storeInAppNotification(cacheAccount, cacheGeneration, 'auction',
-            titleText, bodyText, mapData);
+        await _storeInAppNotification(
+          cacheAccount,
+          cacheGeneration,
+          'auction',
+          mapData,
+        );
         return;
       } catch (e) {
         debugPrint(
@@ -1415,8 +1426,12 @@ class PushNotificationService {
       payload: jsonEncode(payloadData),
     );
 
-    await _storeInAppNotification(cacheAccount, cacheGeneration, 'auction',
-        titleText, bodyText, payloadData);
+    await _storeInAppNotification(
+      cacheAccount,
+      cacheGeneration,
+      'auction',
+      payloadData,
+    );
   }
 
   /// Push notification for collaborative art projects
@@ -1462,8 +1477,6 @@ class PushNotificationService {
           cacheAccount,
           cacheGeneration,
           'collaboration',
-          titleText,
-          bodyText,
           mapData,
         );
         return;
@@ -1517,8 +1530,6 @@ class PushNotificationService {
       cacheAccount,
       cacheGeneration,
       'collaboration',
-      titleText,
-      bodyText,
       payloadData,
     );
   }
@@ -1571,8 +1582,6 @@ class PushNotificationService {
           cacheAccount,
           cacheGeneration,
           'collab_invite',
-          titleText,
-          bodyText,
           payloadData,
         );
         return;
@@ -1617,8 +1626,6 @@ class PushNotificationService {
       cacheAccount,
       cacheGeneration,
       'collab_invite',
-      titleText,
-      bodyText,
       payloadData,
     );
   }
@@ -1663,8 +1670,12 @@ class PushNotificationService {
           'actionUrl': 'app://ar_event/$eventId',
         };
         await webshow.showNotification(titleText, bodyText, mapData);
-        await _storeInAppNotification(cacheAccount, cacheGeneration, 'ar_event',
-            titleText, bodyText, mapData);
+        await _storeInAppNotification(
+          cacheAccount,
+          cacheGeneration,
+          'ar_event',
+          mapData,
+        );
         return;
       } catch (e) {
         debugPrint(
@@ -1712,8 +1723,12 @@ class PushNotificationService {
       payload: jsonEncode(payloadData),
     );
 
-    await _storeInAppNotification(cacheAccount, cacheGeneration, 'ar_event',
-        titleText, bodyText, payloadData);
+    await _storeInAppNotification(
+      cacheAccount,
+      cacheGeneration,
+      'ar_event',
+      payloadData,
+    );
   }
 
   /// Push notification for challenges
@@ -1759,8 +1774,6 @@ class PushNotificationService {
           cacheAccount,
           cacheGeneration,
           'challenge',
-          titleText,
-          bodyText,
           mapData,
         );
         return;
@@ -1815,8 +1828,6 @@ class PushNotificationService {
       cacheAccount,
       cacheGeneration,
       'challenge',
-      titleText,
-      bodyText,
       payloadData,
     );
   }
@@ -1858,8 +1869,12 @@ class PushNotificationService {
           'actionUrl': 'app://staking',
         };
         await webshow.showNotification(titleText, bodyText, mapData);
-        await _storeInAppNotification(cacheAccount, cacheGeneration, 'staking',
-            titleText, bodyText, mapData);
+        await _storeInAppNotification(
+          cacheAccount,
+          cacheGeneration,
+          'staking',
+          mapData,
+        );
         return;
       } catch (e) {
         debugPrint(
@@ -1906,8 +1921,12 @@ class PushNotificationService {
       payload: jsonEncode(payloadData),
     );
 
-    await _storeInAppNotification(cacheAccount, cacheGeneration, 'staking',
-        titleText, bodyText, payloadData);
+    await _storeInAppNotification(
+      cacheAccount,
+      cacheGeneration,
+      'staking',
+      payloadData,
+    );
   }
 
   /// Dispose service
@@ -1916,20 +1935,17 @@ class PushNotificationService {
   }
 
   @visibleForTesting
-  Future<void> storeInAppNotificationForTesting(String title) =>
+  Future<void> storeInAppNotificationForTesting({
+    String type = 'synthetic',
+    Map<String, dynamic> payload = const <String, dynamic>{},
+  }) =>
       _storeInAppNotification(
-          AccountCacheStore.owner,
-          AccountCacheStore.generation,
-          'synthetic',
-          title,
-          'Synthetic body', <String, dynamic>{});
+          AccountCacheStore.owner, AccountCacheStore.generation, type, payload);
 
   Future<void> _storeInAppNotification(
     String account,
     int generation,
     String type,
-    String title,
-    String body,
     Map<String, dynamic> payload,
   ) async {
     if (account.isEmpty) {
@@ -1941,9 +1957,8 @@ class PushNotificationService {
       return;
     }
     existing.insert(0, <String, dynamic>{
+      'source': 'local_notification',
       'type': type,
-      'title': title,
-      'body': body,
       'payload': payload,
       'timestamp': DateTime.now().toUtc().toIso8601String(),
     });
