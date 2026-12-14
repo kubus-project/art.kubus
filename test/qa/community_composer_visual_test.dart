@@ -7,15 +7,18 @@ import 'dart:ui' as ui;
 import 'package:art_kubus/community/community_composer_media.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/screens/community/community_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -241,6 +244,17 @@ void main() {
     ),
   ]) {
     testWidgets('composer ${scene.name}', (tester) async {
+      final desktop = scene.size.width > 1000;
+      if (desktop) {
+        // Keep account-scoped reads from the previous test's fake clock
+        // out of this session, as in the routed Feed tests.
+        AccountIdentity.resetForTesting();
+        AccountIdentity.notifyListenersChanged();
+        FlutterSecureStorage.setMockInitialValues(<String, String>{});
+        BackendApiService().resetCredentialStoreForTesting();
+        SocketService.debugDisableConnect = true;
+        addTearDown(() => SocketService.debugDisableConnect = false);
+      }
       if (!imageFixturePrepared) {
         await tester.runAsync(imageFixture.prepare);
         imageFixturePrepared = true;
@@ -262,9 +276,8 @@ void main() {
       ImagePickerPlatform.instance = picker;
 
       final previousFlutterErrorHandler = FlutterError.onError;
-      final communitySurface = scene.size.width > 1000
-          ? const DesktopCommunityScreen()
-          : const CommunityScreen();
+      final communitySurface =
+          desktop ? const DesktopCommunityScreen() : const CommunityScreen();
       final errors = await pumpProductSurface(
         tester,
         child: Builder(
@@ -320,7 +333,10 @@ void main() {
         final card = find.byType(CommunityPostCard).first;
         final firstAction = find.descendant(
           of: card,
-          matching: find.byIcon(Icons.favorite_border),
+          matching: desktop
+              ? find.byWidgetPredicate(
+                  (w) => w is KubusIcon && w.glyph == KubusGlyph.like)
+              : find.byIcon(Icons.favorite_border),
         );
         expect(
           tester.getTopLeft(mediaItems.first).dy,
@@ -355,16 +371,19 @@ void main() {
           'Community fixture: loading=${loading.evaluate().isNotEmpty}, post=${find.textContaining('Worth the wait').evaluate().length}');
       await _shot(tester, '${scene.name}-01-feed');
 
-      await tester.tap(find.byType(FloatingActionButton).first);
+      final l10n = lookupAppLocalizations(Locale(scene.lang));
+      await tester.tap(desktop
+          ? find.byTooltip(l10n.communityFabNewPost)
+          : find.byType(FloatingActionButton).first);
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 300));
       }
-      final l10n = lookupAppLocalizations(Locale(scene.lang));
       await _shot(tester, '${scene.name}-02-composer-open');
 
-      final add = scene.size.width > 1000
+      final add = desktop
           ? find.byTooltip(l10n.desktopCommunityComposerAddImageTooltip)
           : find.text(l10n.communityComposerMediaAddPhotos);
+      if (desktop) expect(add, findsOneWidget);
       if (add.evaluate().isNotEmpty) {
         await tester.ensureVisible(add.first);
         await tester.tap(add.first);

@@ -82,16 +82,6 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
   /// at 360 px and 1.8x text).
   static const double _minLeftColumn = 150;
 
-  TextStyle _sectionStyle(BuildContext context, {required bool active}) {
-    final roles = KubusColorRoles.of(context);
-    return KubusTypography.content(
-      fontSize: 17,
-      fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-      height: 1.2,
-      color: active ? roles.ground : roles.foregroundMuted,
-    );
-  }
-
   /// Measured widths by label set, text scale, language and the section
   /// style's font. The head rebuilds on every tab animation tick, and the
   /// measure lays out four paragraphs. The cache belongs to this head, not to
@@ -107,8 +97,8 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
     // spacing), so the measure does too.
     final ambient = DefaultTextStyle.of(context).style;
     final styles = [
-      ambient.merge(_sectionStyle(context, active: true)),
-      ambient.merge(_sectionStyle(context, active: false)),
+      ambient.merge(CommunityFeedSections.style(context, active: true)),
+      ambient.merge(CommunityFeedSections.style(context, active: false)),
     ];
     final cacheKey = [
       for (final section in widget.sections) section.label,
@@ -146,84 +136,14 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
     return _measured[cacheKey] = widest.ceilToDouble() + 1 + _gap * 2;
   }
 
-  Widget _sectionControl(BuildContext context, CommunityFeedSection section) {
-    final roles = KubusColorRoles.of(context);
-    final active = section.index == widget.selectedIndex;
-    // The fill is the Material under the ink, so the press splash and the
-    // focus highlight draw on top of it instead of behind an opaque box.
-    return Material(
-      color: active ? roles.foreground : Colors.transparent,
-      child: KubusFlatTap(
-        onTap: () => widget.onSelectSection(section.index),
-        semanticLabel: section.label,
-        selected: active,
-        splashColor:
-            (active ? roles.ground : roles.foreground).withValues(alpha: 0.18),
-        highlightColor:
-            (active ? roles.ground : roles.foreground).withValues(alpha: 0.10),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: _controlHeight),
-          padding: const EdgeInsets.symmetric(
-            horizontal: _gap,
-            vertical: KubusSpacing.sm,
-          ),
-          alignment: Alignment.centerRight,
-          child: Text(
-            section.label,
-            textAlign: TextAlign.right,
-            style: _sectionStyle(context, active: active),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _sectionColumn(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        for (final section in widget.sections)
-          _sectionControl(context, section),
-      ],
-    );
-  }
-
-  Widget _composerEntry(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    return KubusFlatTap(
-      onTap: widget.onComposer,
-      semanticLabel: widget.composerLabel,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 34,
-              height: 34,
-              child: widget.composerAvatar ??
-                  ColoredBox(
-                    color: roles.foregroundSubtle.withValues(alpha: 0.55),
-                  ),
-            ),
-            const SizedBox(width: KubusSpacing.sm),
-            Expanded(
-              child: Text(
-                widget.composerLabel,
-                style: KubusTypography.content(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w400,
-                  height: 1.25,
-                  color: roles.foregroundMuted,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _sectionColumn(BuildContext context) => CommunityFeedSections(
+      sections: widget.sections,
+      selectedIndex: widget.selectedIndex,
+      onSelectSection: widget.onSelectSection);
+  Widget _composerEntry(BuildContext context) => CommunityFeedComposerEntry(
+      composerAvatar: widget.composerAvatar,
+      composerLabel: widget.composerLabel,
+      onComposer: widget.onComposer);
 
   Widget _actionsRow() => Row(
         mainAxisSize: MainAxisSize.min,
@@ -421,6 +341,122 @@ class CommunityFeedActionButton extends StatelessWidget {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The two Feed heads share selection semantics, typography and touch targets.
+class CommunityFeedSections extends StatelessWidget {
+  const CommunityFeedSections(
+      {super.key,
+      required this.sections,
+      required this.selectedIndex,
+      required this.onSelectSection,
+      this.desktop = false});
+  final List<CommunityFeedSection> sections;
+  final int selectedIndex;
+  final ValueChanged<int> onSelectSection;
+  final bool desktop;
+  static TextStyle style(BuildContext context, {required bool active}) {
+    final roles = KubusColorRoles.of(context);
+    return KubusTypography.content(
+      fontSize: 17,
+      fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+      height: 1.2,
+      color: active ? roles.ground : roles.foregroundMuted,
+    );
+  }
+
+  Widget _sectionControl(BuildContext context, CommunityFeedSection section) {
+    final roles = KubusColorRoles.of(context);
+    final active = section.index == selectedIndex;
+    // The fill is the Material under the ink, so the press splash and the
+    // focus highlight draw on top of it instead of behind an opaque box.
+    return Material(
+      color: active ? roles.foreground : Colors.transparent,
+      child: KubusFlatTap(
+        onTap: () => onSelectSection(section.index),
+        semanticLabel: section.label,
+        selected: active,
+        splashColor:
+            (active ? roles.ground : roles.foreground).withValues(alpha: 0.18),
+        highlightColor:
+            (active ? roles.ground : roles.foreground).withValues(alpha: 0.10),
+        child: Container(
+          constraints: const BoxConstraints(
+              minHeight: _CommunityFeedHeaderState._controlHeight),
+          padding: EdgeInsets.symmetric(
+            horizontal: desktop ? 13 : _CommunityFeedHeaderState._gap,
+            vertical: KubusSpacing.sm,
+          ),
+          alignment: desktop ? Alignment.centerLeft : Alignment.centerRight,
+          child: Text(
+            section.label,
+            textAlign: desktop ? TextAlign.left : TextAlign.right,
+            style: style(context, active: active),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (final section in sections) _sectionControl(context, section),
+      ],
+    );
+  }
+}
+
+class CommunityFeedComposerEntry extends StatelessWidget {
+  const CommunityFeedComposerEntry(
+      {super.key,
+      this.composerAvatar,
+      required this.composerLabel,
+      required this.onComposer,
+      this.desktop = false});
+  final Widget? composerAvatar;
+  final String composerLabel;
+  final VoidCallback onComposer;
+  final bool desktop;
+  @override
+  Widget build(BuildContext context) {
+    final roles = KubusColorRoles.of(context);
+    return KubusFlatTap(
+      onTap: onComposer,
+      semanticLabel: composerLabel,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 34,
+              height: 34,
+              child: composerAvatar ??
+                  ColoredBox(
+                    color: roles.foregroundSubtle.withValues(alpha: 0.55),
+                  ),
+            ),
+            SizedBox(width: desktop ? 13 : KubusSpacing.sm),
+            Expanded(
+              child: Text(
+                composerLabel,
+                style: KubusTypography.content(
+                  fontSize: desktop ? 17 : 15,
+                  fontWeight: FontWeight.w400,
+                  height: 1.25,
+                  color: roles.foregroundMuted,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -493,229 +493,6 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     }
   }
 
-  Widget _buildTrendingSection(ThemeProvider themeProvider) {
-    final hub = Provider.of<CommunityHubProvider>(context, listen: false);
-    final l10n = AppLocalizations.of(context)!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text(
-              l10n.desktopCommunityTrendingTitle,
-              style: KubusTextStyles.sectionTitle.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-            const Spacer(),
-            IconButton(
-              onPressed: _loadTrendingTopics,
-              icon: Icon(
-                Icons.refresh,
-                size: 18,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.6),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
-        if (_isLoadingTrending)
-          Center(
-            child: InlineLoading(tileSize: 4, color: themeProvider.accentColor),
-          )
-        else if (_trendingError != null)
-          DesktopCard(
-            onTap: _loadTrendingTopics,
-            child: Row(
-              children: [
-                Icon(
-                  Icons.error_outline,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    l10n.desktopCommunityTrendingLoadFailedTapToRetry,
-                    style: KubusTextStyles.sectionSubtitle.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else if (_trendingTopics.isEmpty)
-          DesktopCard(
-            child: Row(
-              children: [
-                Icon(
-                  Icons.trending_down,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.4),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    l10n.desktopCommunityTrendingEmptyLabel,
-                    style: KubusTextStyles.sectionSubtitle.copyWith(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.7),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_trendingFromFeed)
-                Padding(
-                  padding: const EdgeInsets.only(
-                    bottom: KubusSpacing.sm,
-                    left: KubusSpacing.xs,
-                    right: KubusSpacing.xs,
-                  ),
-                  child: Text(
-                    l10n.desktopCommunityTrendingBasedOnRecentPostsLabel,
-                    style: KubusTextStyles.navMetaLabel.copyWith(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.6),
-                    ),
-                  ),
-                ),
-              ..._trendingTopics.take(5).toList().asMap().entries.map((entry) {
-                final topic = entry.value;
-                final rank = entry.key + 1;
-                final rawTag = topic['tag']?.toString() ?? '';
-                if (rawTag.isEmpty) return const SizedBox.shrink();
-                final displayTag = rawTag.startsWith('#') ? rawTag : '#$rawTag';
-                final count = topic['count'] is num
-                    ? topic['count'] as num
-                    : num.tryParse(topic['count']?.toString() ?? '') ?? 0;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: DesktopCard(
-                    onTap: () => _openTagFeed(rawTag),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: _getTrendingRankColor(rank)
-                                .withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(KubusRadius.sm),
-                          ),
-                          child: Center(
-                            child: Text(
-                              '#$rank',
-                              style: KubusTextStyles.compactBadge.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: _getTrendingRankColor(rank),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                displayTag,
-                                style: KubusTextStyles.detailCardTitle.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color:
-                                      Theme.of(context).colorScheme.onSurface,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                AppLocalizations.of(context)!
-                                    .desktopCommunityTaggedPostsLabel(
-                                        count.toInt().toString()),
-                                style: KubusTextStyles.navMetaLabel.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurface
-                                      .withValues(alpha: 0.6),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: AppLocalizations.of(context)!
-                              .desktopCommunityAddToPostTooltip,
-                          onPressed: () {
-                            final sanitized = _sanitizeTagValue(rawTag);
-                            if (sanitized == null) return;
-                            hub.addTag(sanitized);
-
-                            // Make the action visible immediately by expanding
-                            // the quick composer in the sidebar.
-                            if (!_isComposerExpanded) {
-                              unawaited(_requestComposerExpansion());
-                            } else {
-                              // Still rebuild so the mini-chip row reflects the
-                              // added tag even if the composer is already open.
-                              _applyState(() {});
-                            }
-
-                            _appendComposerToken('#$sanitized');
-                          },
-                          icon: Icon(
-                            Icons.add,
-                            size: 18,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.5),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
-            ],
-          ),
-      ],
-    );
-  }
-
-  /// Get varied color for trending rank badges
-  Color _getTrendingRankColor(int rank) {
-    final scheme = Theme.of(context).colorScheme;
-    switch (rank) {
-      case 1:
-        return AppColorUtils.coralAccent;
-      case 2:
-        return AppColorUtils.amberAccent;
-      case 3:
-        return AppColorUtils.tealAccent;
-      case 4:
-        return scheme.secondary;
-      case 5:
-        return AppColorUtils.indigoAccent;
-      default:
-        return scheme.tertiary;
-    }
-  }
-
   void _appendComposerToken(String token) {
     final trimmed = token.trim();
     if (trimmed.isEmpty) return;
@@ -727,7 +504,8 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
   }
 
   List<Map<String, dynamic>> _normalizeTrendingTopics(
-      List<Map<String, dynamic>> raw) {
+      List<Map<String, dynamic>> raw,
+      {required bool communityTags}) {
     final normalized = <Map<String, dynamic>>[];
     final seen = <String>{};
     for (final entry in raw) {
@@ -735,13 +513,9 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
       if (tag == null) continue;
       final key = tag.toLowerCase();
       if (seen.contains(key)) continue;
-      final countValue = entry['count'] ??
-          entry['search_count'] ??
-          entry['post_count'] ??
-          entry['frequency'] ??
-          entry['occurrences'] ??
-          entry['uses'] ??
-          0;
+      // The fallback ranks searches. A search frequency isn't a post count.
+      final countValue =
+          entry['post_count'] ?? (communityTags ? entry['count'] : null) ?? 0;
       final numCount = countValue is num
           ? countValue
           : num.tryParse(countValue.toString()) ?? 0;
@@ -798,11 +572,15 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     if (combinedPosts.isEmpty) return const [];
 
     final counts = <String, Map<String, dynamic>>{};
+    final seenPosts = <String>{};
     for (final post in combinedPosts) {
+      if (!seenPosts.add(post.id)) continue;
+      final seenTags = <String>{};
       for (final tag in post.tags) {
         final sanitized = _sanitizeTagValue(tag);
         if (sanitized == null) continue;
         final key = sanitized.toLowerCase();
+        if (!seenTags.add(key)) continue;
         final existing =
             counts.putIfAbsent(key, () => {'tag': sanitized, 'count': 0});
         existing['count'] = (existing['count'] as int) + 1;
@@ -884,413 +662,87 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     return deduped;
   }
 
-  Widget _buildWhoToFollowSection(ThemeProvider themeProvider) {
+  Widget _suggestion(Map<String, dynamic> artist) {
     final l10n = AppLocalizations.of(context)!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text(
-              l10n.desktopCommunityWhoToFollowTitle,
-              style: KubusTextStyles.sectionTitle.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-            const Spacer(),
-            IconButton(
-              onPressed: _loadSuggestions,
-              icon: Icon(
-                Icons.refresh,
-                size: 18,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.6),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
-        if (_isLoadingSuggestions)
-          Center(
-            child: InlineLoading(tileSize: 4, color: themeProvider.accentColor),
-          )
-        else if (_suggestionsError != null)
-          DesktopCard(
-            onTap: _loadSuggestions,
-            child: Row(
-              children: [
-                Icon(
-                  Icons.error_outline,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    l10n.desktopCommunitySuggestionsLoadFailedTapToRetry,
-                    style: KubusTextStyles.sectionSubtitle.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else if (_suggestedArtists.isEmpty)
-          DesktopCard(
-            child: Row(
-              children: [
-                Icon(
-                  Icons.people_outline,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.5),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    l10n.desktopCommunitySuggestionsEmptyLabel,
-                    style: KubusTextStyles.sectionSubtitle.copyWith(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.7),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          Column(
-            children: _suggestedArtists.take(4).map((artist) {
-              final entityType =
-                  (artist['entityType'] ?? PromotionEntityType.profile.apiValue)
-                      .toString();
-              final isInstitutionSuggestion =
-                  entityType == PromotionEntityType.institution.apiValue;
-              final handle = (artist['username'] ??
-                      artist['walletAddress'] ??
-                      artist['wallet'] ??
-                      '')
-                  .toString();
-              final institutionId =
-                  (artist['institutionId'] ?? artist['id'])?.toString() ?? '';
-              final walletAddress = (artist['profileTargetId'] ??
-                      artist['walletAddress'] ??
-                      artist['wallet'])
-                  ?.toString();
-              final navigationId = isInstitutionSuggestion
-                  ? institutionId
-                  : ((walletAddress ?? artist['id'])?.toString() ?? handle);
-              final canonicalWallet = WalletUtils.canonical(walletAddress);
-              final canFollow = canonicalWallet.isNotEmpty &&
-                  !context
-                      .read<ProfileProvider>()
-                      .isCurrentAccount(canonicalWallet);
-              final isFollowing =
-                  canFollow && _followingWallets.contains(canonicalWallet);
-              final followingActionKey =
-                  '${context.read<CommunityHubProvider>().session}:$canonicalWallet';
-              final isFollowBusy = canFollow &&
-                  _followRequestsInFlight.contains(followingActionKey);
-              final identity = ProfileIdentityData.fromProfileMap(
-                artist,
-                fallbackLabel: l10n.desktopHomeCreatorFallbackName,
-                fallbackUserId: navigationId,
-              );
-              final VoidCallback? openSuggestion = isInstitutionSuggestion
-                  ? (navigationId.isEmpty && walletAddress == null
-                      ? null
-                      : () => InstitutionNavigation.open(
-                            context,
-                            institutionId: navigationId,
-                            profileTargetId: walletAddress,
-                            title: identity.label,
-                            openProfileTarget: (profileTargetId) =>
-                                _openUserProfileModal(
-                              userId: profileTargetId,
-                              username: identity.username,
-                            ),
-                          ))
-                  : (navigationId.isEmpty
-                      ? null
-                      : () => _openUserProfileModal(
-                            userId: navigationId,
-                            username: identity.username,
-                          ));
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: DesktopCard(
-                  onTap: openSuggestion,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: ProfileIdentitySummary(
-                          identity: identity,
-                          layout: ProfileIdentityLayout.row,
-                          avatarRadius: 22,
-                          allowFabricatedFallback: true,
-                          onTap: openSuggestion,
-                          titleStyle: KubusTextStyles.detailCardTitle.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                          subtitleStyle: KubusTextStyles.navMetaLabel.copyWith(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.6),
-                          ),
-                          titleSuffix: artist['verified'] == true
-                              ? Icon(
-                                  Icons.verified,
-                                  color: themeProvider.accentColor,
-                                  size: 16,
-                                )
-                              : null,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      if (canFollow || isFollowBusy)
-                        TextButton(
-                          onPressed: (!canFollow || isFollowBusy)
-                              ? null
-                              : () => _toggleSuggestedFollow(
-                                    walletAddress: canonicalWallet,
-                                    displayName: identity.label,
-                                  ),
-                          child: Text(
-                            isFollowing
-                                ? AppLocalizations.of(context)!
-                                    .desktopCommunityFollowingButton
-                                : AppLocalizations.of(context)!
-                                    .desktopCommunityFollowButton,
-                            style: KubusTextStyles.navLabel.copyWith(
-                              color: isFollowing
-                                  ? Theme.of(context)
-                                      .colorScheme
-                                      .onSurface
-                                      .withValues(alpha: 0.7)
-                                  : themeProvider.accentColor,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        )
-                      else
-                        Icon(
-                          Icons.chevron_right,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.45),
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-      ],
+    final type = KubusFamilyType.of(context);
+    final entityType =
+        (artist['entityType'] ?? PromotionEntityType.profile.apiValue)
+            .toString();
+    final isInstitutionSuggestion =
+        entityType == PromotionEntityType.institution.apiValue;
+    final handle = (artist['username'] ??
+            artist['walletAddress'] ??
+            artist['wallet'] ??
+            '')
+        .toString();
+    final institutionId =
+        (artist['institutionId'] ?? artist['id'])?.toString() ?? '';
+    final walletAddress = (artist['profileTargetId'] ??
+            artist['walletAddress'] ??
+            artist['wallet'])
+        ?.toString();
+    final navigationId = isInstitutionSuggestion
+        ? institutionId
+        : ((walletAddress ?? artist['id'])?.toString() ?? handle);
+    final canonicalWallet = WalletUtils.canonical(walletAddress);
+    final canFollow = canonicalWallet.isNotEmpty &&
+        !context.read<ProfileProvider>().isCurrentAccount(canonicalWallet);
+    final isFollowing =
+        canFollow && _followingWallets.contains(canonicalWallet);
+    final followingActionKey =
+        '${context.read<CommunityHubProvider>().session}:$canonicalWallet';
+    final isFollowBusy =
+        canFollow && _followRequestsInFlight.contains(followingActionKey);
+    final identity = ProfileIdentityData.fromProfileMap(
+      artist,
+      fallbackLabel: l10n.desktopHomeCreatorFallbackName,
+      fallbackUserId: navigationId,
     );
-  }
+    final VoidCallback? openSuggestion = isInstitutionSuggestion
+        ? (navigationId.isEmpty && walletAddress == null
+            ? null
+            : () => InstitutionNavigation.open(
+                  context,
+                  institutionId: navigationId,
+                  profileTargetId: walletAddress,
+                  title: identity.label,
+                  openProfileTarget: (profileTargetId) => _openUserProfileModal(
+                    userId: profileTargetId,
+                    username: identity.username,
+                  ),
+                ))
+        : (navigationId.isEmpty
+            ? null
+            : () => _openUserProfileModal(
+                  userId: navigationId,
+                  username: identity.username,
+                ));
 
-  Widget _buildActiveCommunitiesSection(ThemeProvider themeProvider) {
-    return Consumer<CommunityHubProvider>(
-      builder: (context, communityProvider, _) {
-        final l10n = AppLocalizations.of(context)!;
-        final query = _groupSearchController.text.trim();
-        final matches = query == communityProvider.requestedGroupSearchQuery &&
-            query == communityProvider.currentGroupSearchQuery;
-        final groups = matches
-            ? communityProvider.groups
-            : const <CommunityGroupSummary>[];
-        final isLoading = communityProvider.groupsLoading;
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  l10n.desktopCommunityActiveCommunitiesTitle,
-                  style: KubusTextStyles.sectionTitle.copyWith(
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-                if (isLoading)
-                  SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: InlineLoading(
-                        tileSize: 4, color: themeProvider.accentColor),
-                  ),
-              ],
-            ),
-            const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
-            if (matches &&
-                groups.isEmpty &&
-                !isLoading &&
-                communityProvider.groupsError == null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(
-                  l10n.desktopCommunityNoCommunitiesFoundLabel,
-                  style: KubusTextStyles.sectionSubtitle.copyWith(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.5),
-                  ),
-                ),
-              )
-            else
-              ...groups.take(3).map((group) =>
-                  _buildCommunityItemFromGroup(group, themeProvider)),
-            if (groups.length > 3)
-              TextButton(
-                onPressed: () {
-                  final groupsIndex = _tabs.indexOf('groups');
-                  if (groupsIndex >= 0) _tabController.animateTo(groupsIndex);
-                },
-                child: Text(
-                  l10n.desktopCommunityViewAllCommunitiesButtonLabel(
-                      groups.length),
-                  style: KubusTextStyles.detailCaption.copyWith(
-                    color: themeProvider.accentColor,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildCommunityItemFromGroup(
-      CommunityGroupSummary group, ThemeProvider themeProvider) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          final shellScope = DesktopShellScope.of(context);
-          if (shellScope != null) {
-            shellScope.pushScreen(
-              DesktopSubScreen(
-                title: group.name,
-                child: GroupFeedScreen(group: group, embedded: true),
-              ),
-            );
-          } else {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => GroupFeedScreen(group: group),
-              ),
-            );
-          }
-        },
-        borderRadius: BorderRadius.circular(KubusRadius.sm),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      themeProvider.accentColor,
-                      themeProvider.accentColor.withValues(alpha: 0.7),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(KubusRadius.md),
-                ),
-                child: MediaUrlResolver.resolveDisplayUrl(group.coverImage) !=
-                        null
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(KubusRadius.md),
-                        child: Image.network(
-                          MediaUrlResolver.resolveDisplayUrl(group.coverImage)!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Icon(
-                            Icons.group,
-                            size: 22,
-                            color: Theme.of(context).colorScheme.onPrimary,
-                          ),
-                        ),
-                      )
-                    : Icon(
-                        Icons.group,
-                        size: 22,
-                        color: Theme.of(context).colorScheme.onPrimary,
-                      ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      group.name,
-                      style: KubusTextStyles.navLabel.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      AppLocalizations.of(context)!
-                          .desktopCommunityGroupMembersLabel(group.memberCount),
-                      style: KubusTextStyles.navMetaLabel.copyWith(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.5),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (group.isMember)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: themeProvider.accentColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(KubusRadius.sm),
-                  ),
-                  child: Text(
-                    AppLocalizations.of(context)!
-                        .desktopCommunityGroupJoinedLabel,
-                    style: KubusTextStyles.compactBadge.copyWith(
-                      color: themeProvider.accentColor,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                )
-              else
-                Icon(
-                  Icons.arrow_forward_ios,
-                  size: 14,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.3),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final person = _railEntry(
+        identity.label, handle.isEmpty ? '' : '@$handle', openSuggestion,
+        leading: KubusIdentityAvatar.fromIdentity(identity,
+            cornerRadiusFactor: 0, showStatusIndicator: false, radius: 17));
+    if (!canFollow) return person;
+    final follow = TextButton(
+        style: TextButton.styleFrom(
+            shape: const RoundedRectangleBorder(),
+            minimumSize: const Size(44, 44)),
+        onPressed: isFollowBusy
+            ? null
+            : () => _toggleSuggestedFollow(
+                walletAddress: canonicalWallet, displayName: identity.label),
+        child: Text(
+            isFollowing
+                ? l10n.desktopCommunityFollowingButton
+                : l10n.desktopCommunityFollowButton,
+            style: isFollowing ? type.smallStrong : type.link));
+    return LayoutBuilder(
+        builder: (context, box) =>
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(240)
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [person, follow])
+                : Row(children: [Expanded(child: person), follow]));
   }
 
   Widget _buildComposeDialog(ThemeProvider themeProvider) {
