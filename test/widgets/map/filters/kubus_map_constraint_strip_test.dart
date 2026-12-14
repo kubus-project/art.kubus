@@ -177,7 +177,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Znotraj 5 km od vas, potrebna lokacija'), findsOneWidget);
+    expect(find.text('Do 5 km od tebe, potrebna je lokacija'), findsOneWidget);
     expect(find.text('Iskanje: mural'), findsOneWidget);
     expect(find.text('Skriti tipi: 1'), findsOneWidget);
     expect(find.text('Ponastavi vse'), findsOneWidget);

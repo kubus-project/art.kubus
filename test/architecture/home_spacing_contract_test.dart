@@ -211,6 +211,27 @@ Column(children: [Container(height: 17, child: Text('content'))]);
     expect(violations.single, contains('Container.height contains 17'));
   });
 
+  test('spacing guard treats an empty SizedBox child as a spacer', () {
+    const source = '''
+Column(children: [first, Container(height: 17, child: SizedBox()), last]);
+Row(children: [first, SizedBox.square(dimension: 17, child: const SizedBox()), last]);
+Column(children: [Container(height: 17, child: SizedBox(child: Text('content')))]);
+Row(children: [SizedBox.square(dimension: 17, child: SizedBox(child: Text('content')))]);
+''';
+    final violations = <String>[];
+    _inspectFile('fixture.dart', _maskDartNonCode(source), violations);
+
+    expect(violations, hasLength(2));
+    expect(
+      violations.join('\n'),
+      contains('Container.height contains 17'),
+    );
+    expect(
+      violations.join('\n'),
+      contains('SizedBox.square.dimension contains 17'),
+    );
+  });
+
   test('the unread badge geometry is allowed only as a Positioned offset', () {
     const source = '''
 Positioned(top: _homeUnreadDotOffset);
@@ -332,8 +353,9 @@ void _inspectContainerSpacers(
         ? null
         : _topLevelColon(source, childArgument.$1, childArgument.$2);
     final childIsSpacer = childArgument == null ||
-        RegExp(r'^(?:const\s+)?SizedBox\s*\.\s*shrink\s*\(\s*\)$').hasMatch(
-            source.substring(childColon! + 1, childArgument.$2).trim());
+        _isEmptySpacerChild(
+          source.substring(childColon! + 1, childArgument.$2).trim(),
+        );
     if (!childIsSpacer) continue;
     for (final (start, end) in arguments) {
       final colon = _topLevelColon(source, start, end);
@@ -421,8 +443,9 @@ void _inspectSquareSpacers(
         ? null
         : _topLevelColon(source, childArgument.$1, childArgument.$2);
     final childIsSpacer = childArgument == null ||
-        RegExp(r'^(?:const\s+)?SizedBox\s*\.\s*shrink\s*\(\s*\)$').hasMatch(
-            source.substring(childColon! + 1, childArgument.$2).trim());
+        _isEmptySpacerChild(
+          source.substring(childColon! + 1, childArgument.$2).trim(),
+        );
     if (!childIsSpacer) continue;
     for (final (start, end) in arguments) {
       final colon = _topLevelColon(source, start, end);
@@ -441,6 +464,11 @@ void _inspectSquareSpacers(
     }
   }
 }
+
+bool _isEmptySpacerChild(String expression) =>
+    RegExp(r'^(?:const\s+)?SizedBox\s*\.\s*shrink\s*\(\s*\)$')
+        .hasMatch(expression) ||
+    RegExp(r'^(?:const\s+)?SizedBox\s*\(\s*\)$').hasMatch(expression);
 
 bool _insideNonSpacingGeometry(String source, int offset) {
   final pattern = RegExp(
