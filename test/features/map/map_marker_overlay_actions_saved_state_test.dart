@@ -32,7 +32,6 @@ class _LocalSavedItemsRepository extends SavedItemsRepository {
   Completer<void>? saveGate;
   final Completer<void> sessionCheckStarted = Completer<void>();
   final Completer<void> saveStarted = Completer<void>();
-  final Completer<void> unsaveStarted = Completer<void>();
 
   @override
   Future<bool> hasBackendSession() async {
@@ -62,7 +61,6 @@ class _LocalSavedItemsRepository extends SavedItemsRepository {
   @override
   Future<void> unsave(SavedItemType type, String id) async {
     unsaveCalls += 1;
-    if (!unsaveStarted.isCompleted) unsaveStarted.complete();
   }
 }
 

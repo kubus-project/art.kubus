@@ -470,6 +470,52 @@ void main() {
     expect(repository.unsaveCalls, 1);
   });
 
+  test('an institution tap after an account switch gets a fresh mutation queue',
+      () async {
+    const id = 'fake-institution-account-switch';
+    final recordA = SavedItemRecord(
+      type: SavedItemType.institution,
+      id: id,
+      savedAt: DateTime(2026, 12, 14),
+      title: 'Synthetic account A museum',
+    );
+    final repository = _ControlledInstitutionMutationRepository(
+      holdFirstSave: true,
+    );
+    AccountIdentity.setAccountKey('account-A');
+    final provider = SavedItemsProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    final saveA = provider.toggleInstitutionSaved(id, title: recordA.title);
+    await repository.saveStarted.future;
+    final queuedA = provider.setInstitutionSaved(id, false);
+    var queuedASettledBeforeSaveA = false;
+    final observeQueuedA = queuedA.then((_) {
+      if (!repository.saveResult.isCompleted) {
+        queuedASettledBeforeSaveA = true;
+      }
+    });
+
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    await Future<void>.delayed(Duration.zero);
+
+    final saveB = provider.toggleInstitutionSaved(
+      id,
+      title: 'Synthetic account B museum',
+    );
+    repository.releaseSave(recordA);
+    await Future.wait<void>([saveA, observeQueuedA, saveB]);
+
+    expect(queuedASettledBeforeSaveA, isTrue,
+        reason:
+            'reset must resolve A queued waiters before its held save ends');
+    expect(repository.saveCalls, 2,
+        reason: 'B must send a save instead of joining A’s stale queue');
+    expect(provider.isInstitutionSaved(id), isTrue,
+        reason: 'A’s late completion must not remove B’s saved institution');
+  });
+
   test('an institution save follows an in-flight remove', () async {
     const id = 'fake-institution-remove-then-save';
     final record = SavedItemRecord(
