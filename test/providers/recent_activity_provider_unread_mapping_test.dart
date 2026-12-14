@@ -315,13 +315,8 @@ void main() {
           l10n.recentActivityArFallbackDescription,
         ),
         'save': (
-          l10n.recentActivitySavedTitle(
-            l10n.recentActivityFallbackItemTitle,
-          ),
-          l10n.recentActivitySavedDescription(
-            'Mira',
-            l10n.recentActivityFallbackItemTitle,
-          ),
+          l10n.recentActivitySavedWithoutTitleTitle,
+          l10n.recentActivitySavedWithoutTitleDescription,
         ),
         'achievement': (
           l10n.recentActivityAchievementUnlockedTitle,
@@ -382,7 +377,21 @@ void main() {
           'type': 'achievement',
           'title': 'Server achievement title',
           'body': 'Server achievement body',
-          'payload': {'title': 'First steps'},
+          'payload': {
+            'achievementId': 'first_discovery',
+            'title': 'First steps',
+          },
+          'timestamp': hoursAgo(4),
+        },
+        {
+          'id': 'unknown-achievement',
+          'type': 'achievement',
+          'title': 'Server achievement title',
+          'body': 'Server achievement body',
+          'payload': {
+            'achievementId': 'backend_milestone',
+            'title': 'Backend Milestone',
+          },
           'timestamp': hoursAgo(4),
         },
         {
@@ -450,8 +459,16 @@ void main() {
       expect(
         byId['human-achievement']!.description,
         l10n.recentActivityAchievementUnlockedWithTitleDescription(
-          'First steps',
+          l10n.pushAchievementFirstDiscoveryTitle,
         ),
+      );
+      expect(
+        byId['unknown-achievement']!.description,
+        l10n.recentActivityAchievementUnlockedDescription,
+      );
+      expect(
+        byId['unknown-achievement']!.description,
+        isNot(contains('Backend Milestone')),
       );
       expect(
         byId['human-like-excerpt']!.description,
@@ -527,6 +544,20 @@ void main() {
           'timestamp': hoursAgo(2),
         },
         {
+          'id': 'title-only-authored-announcement',
+          'type': 'future_announcement',
+          'title': 'Generated system heading',
+          'payload': {'userAuthoredTitle': 'A note from the artist'},
+          'timestamp': hoursAgo(3),
+        },
+        {
+          'id': 'body-only-authored-announcement',
+          'type': 'future_announcement',
+          'title': 'Generated system heading',
+          'payload': {'postPreview': 'The artist wrote this announcement.'},
+          'timestamp': hoursAgo(4),
+        },
+        {
           'id': 'locale-matched-announcement',
           'type': 'locale_notice',
           'locale': selectedLanguageCode,
@@ -571,6 +602,22 @@ void main() {
           byId['user-authored-announcement']!.title, 'A note from the artist');
       expect(byId['user-authored-announcement']!.description,
           'The artist wrote this announcement.');
+      expect(
+        byId['title-only-authored-announcement']!.title,
+        'A note from the artist',
+      );
+      expect(
+        byId['title-only-authored-announcement']!.description,
+        l10n.recentActivitySystemFallbackDescription,
+      );
+      expect(
+        byId['body-only-authored-announcement']!.title,
+        l10n.recentActivitySystemTitle,
+      );
+      expect(
+        byId['body-only-authored-announcement']!.description,
+        'The artist wrote this announcement.',
+      );
       expect(byId['locale-matched-announcement']!.title, localizedTitle);
       expect(byId['locale-matched-announcement']!.description, localizedBody);
       expect(byId['machine-labels']!.title, l10n.recentActivitySystemTitle);
@@ -594,6 +641,12 @@ void main() {
           'sender': {'displayName': 'Mira'},
           'payload': {'targetType': 'institution'},
           'timestamp': hoursAgo(1),
+        },
+        {
+          'id': 'collab-invite-no-title',
+          'type': 'collab_invite',
+          'payload': {'inviterName': 'Mira'},
+          'timestamp': hoursAgo(2),
         },
         {
           'id': 'archive-started',
@@ -630,13 +683,22 @@ void main() {
       final byId = {for (final item in provider.activities) item.id: item};
 
       expect(byId['save-enum-target']!.title,
-          l10n.recentActivitySavedTitle(l10n.recentActivityFallbackItemTitle));
+          l10n.recentActivitySavedWithoutTitleTitle);
       expect(
         byId['save-enum-target']!.description,
-        l10n.recentActivitySavedDescription(
-          'Mira',
-          l10n.recentActivityFallbackItemTitle,
-        ),
+        l10n.recentActivitySavedWithoutTitleDescription,
+      );
+      expect(
+        byId['save-enum-target']!.title,
+        isNot(contains(l10n.recentActivityFallbackItemTitle)),
+      );
+      expect(
+        byId['collab-invite-no-title']!.description,
+        l10n.recentActivityCollaborationInvitedWithoutTitleDescription('Mira'),
+      );
+      expect(
+        byId['collab-invite-no-title']!.description,
+        isNot(contains(l10n.recentActivityFallbackItemTitle)),
       );
       expect(byId['archive-started']!.description,
           l10n.recentActivityArchiveObjectStartedDescription('Moon study'));
@@ -1230,7 +1292,11 @@ void main() {
       },
       <String, dynamic>{
         'type': 'achievement',
-        'data': <String, dynamic>{'title': 'Archive work', 'rewardTokens': 7},
+        'data': <String, dynamic>{
+          'achievementId': 'first_discovery',
+          'title': 'Archive work',
+          'rewardTokens': 7,
+        },
         'timestamp': hoursAgo(2),
       },
       <String, dynamic>{
@@ -1242,13 +1308,21 @@ void main() {
 
     final provider = signedInActivityProvider();
     await provider.refresh(force: true);
+    final achievementTitle =
+        AppLocalizationsEn().pushAchievementFirstDiscoveryTitle;
 
     if (!AppConfig.enableWeb3) {
-      expect(provider.activities.single.description, 'Archive work');
+      expect(provider.activities.single.description, achievementTitle);
       return;
     }
     expect(provider.activities.first.description, '+5 KUB8');
-    expect(provider.activities[1].description, 'Archive work (+7 KUB8)');
+    expect(
+      provider.activities[1].description,
+      AppLocalizationsEn().recentActivityAchievementKub8Description(
+        achievementTitle,
+        7,
+      ),
+    );
     expect(provider.activities.last.description, '+3 KUB8');
   });
 
