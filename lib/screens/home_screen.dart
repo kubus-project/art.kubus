@@ -443,8 +443,9 @@ class _HomeScreenState extends State<HomeScreen> {
         body: Padding(
             padding: EdgeInsets.only(
                 left: KubusGrid.of(context).isDesktop
-                    ? 0
-                    : KubusIslandScope.maybeOf(context)?.uprightInset ?? 0),
+                    ? homeNoSpacing
+                    : KubusIslandScope.maybeOf(context)?.uprightInset ??
+                        homeNoSpacing),
             child: Stack(children: [
               Positioned.fill(
                   child: HomeFlow(

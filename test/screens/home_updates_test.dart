@@ -161,6 +161,69 @@ void main() {
     expect(find.text(l.commonRetry), findsOneWidget);
   });
 
+  testWidgets('stale Updates hint and Retry fit at 320 px with 2x text',
+      (tester) async {
+    final provider = _Recent()
+      ..isLoading = false
+      ..error = 'notification read failed'
+      ..activities = [
+        RecentActivity(
+          id: 'cached-notice',
+          category: ActivityCategory.comment,
+          title: 'Cached comment',
+          description: 'A cached update',
+          timestamp: DateTime.now(),
+          isRead: false,
+        ),
+      ];
+    final errors = await pumpProductSurface(
+      tester,
+      child: const HomeUpdatesScreen(),
+      size: const Size(320, 900),
+      textScale: 2,
+      extraProviders: [
+        ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
+      ],
+    );
+
+    final context = tester.element(find.byType(HomeMessage).first);
+    final l = AppLocalizations.of(context)!;
+    expect(errors, isEmpty);
+    expect(find.text(l.homeNotificationsMayBeOutOfDate), findsOneWidget);
+    expect(find.text(l.commonRetry), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (locale, expected) in <(Locale, String)>[
+    (
+      const Locale('en'),
+      'You might not see the latest notifications here yet.',
+    ),
+    (
+      const Locale('sl'),
+      'Tu morda še ne vidiš najnovejših obvestil.',
+    ),
+  ]) {
+    testWidgets(
+        'stale notification hint uses consulted copy in '
+        '${locale.languageCode}', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: locale,
+          home: Builder(
+            builder: (context) => Text(
+              AppLocalizations.of(context)!.homeNotificationsMayBeOutOfDate,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text(expected), findsOneWidget);
+    });
+  }
+
   testWidgets('notification place opens Updates without marking items read',
       (tester) async {
     final provider = _Recent()

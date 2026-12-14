@@ -8,6 +8,11 @@ import '../common/kubus_pressable.dart';
 import '../../utils/media_url_resolver.dart';
 
 const double _homeGalleryStairStep = KubusSpace.s34;
+const double _homeSquareGlyphSize = 24;
+const double _homeUnreadDotSize = 8;
+// Centers the 8 px dot on the upper-right corner of the 24 px glyph square.
+const double _homeUnreadDotOffset =
+    (_homeSquareGlyphSize - _homeUnreadDotSize) / 2;
 // One family step per gallery column makes the stagger deliberate stair geometry.
 const double homeNoSpacing =
     0; // A zero branch preserves a deliberately flush Home layout.
@@ -32,14 +37,15 @@ class HomeSquare extends StatelessWidget {
         child: SizedBox.square(
             dimension: 48,
             child: Stack(alignment: Alignment.center, children: [
-              KubusIcon(icon, size: 24),
+              KubusIcon(icon, size: _homeSquareGlyphSize),
               if (unread > 0)
                 Positioned(
-                    right: 9,
-                    top: 9,
+                    right: _homeUnreadDotOffset,
+                    top: _homeUnreadDotOffset,
                     child: ColoredBox(
                         color: KubusFamilyColors.of(context).active,
-                        child: const SizedBox.square(dimension: 8))),
+                        child: const SizedBox.square(
+                            dimension: _homeUnreadDotSize))),
             ])));
   }
 }

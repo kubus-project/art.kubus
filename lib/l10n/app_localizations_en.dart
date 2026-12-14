@@ -11383,7 +11383,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Unable to load notifications';
 
   @override
-  String get homeNotificationsMayBeOutOfDate => 'This list may be out of date.';
+  String get homeNotificationsMayBeOutOfDate =>
+      'You might not see the latest notifications here yet.';
 
   @override
   String get homeNoNotificationsTitle => 'No notifications';

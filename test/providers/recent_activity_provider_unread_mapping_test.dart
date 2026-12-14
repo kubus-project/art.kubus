@@ -4,6 +4,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/recent_activity_read_state_store.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -156,6 +157,24 @@ void main() {
     await otherAccount.refresh(force: true);
     expect(otherAccount.activities.single.id, 'local-read-one');
     expect(otherAccount.activities.single.isRead, isFalse);
+  });
+
+  test('oversized stored read state keeps only the first 500 IDs', () async {
+    signedInActivityProvider();
+    final storedIds = List<String>.generate(750, (index) => 'local-$index');
+    await AccountCacheStore.write(
+      'recent_activity_local_notification_read_v1',
+      storedIds,
+      account: syntheticNotificationAccount,
+      generation: AccountCacheStore.generation,
+    );
+
+    final readIds = await RecentActivityReadStateStore()
+        .readLocalNotificationIds(syntheticNotificationAccount);
+
+    expect(readIds, hasLength(500));
+    expect(readIds, storedIds.take(500).toSet());
+    expect(readIds, isNot(contains('local-500')));
   });
 
   test('stored AR and server events keep their own IDs through refresh',

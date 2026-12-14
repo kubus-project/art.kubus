@@ -194,13 +194,13 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
                             left: width < KubusGrid.desktopFrom
                                 ? KubusIslandScope.maybeOf(context)
                                         ?.uprightInset ??
-                                    0
-                                : 0),
+                                    homeNoSpacing
+                                : homeNoSpacing),
                         child: layout)),
                 if (shell == null && KubusGrid.of(context).isDesktop)
                   Positioned(
-                      left: 40,
-                      top: 40,
+                      left: KubusGrid.of(context).gutter,
+                      top: KubusGrid.of(context).gutter,
                       child: KubusBackSquare(onPressed: back))
               ]),
         bottomNavigationBar: phone
