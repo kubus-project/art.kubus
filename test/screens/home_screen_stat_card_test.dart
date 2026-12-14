@@ -12,6 +12,8 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -309,7 +311,7 @@ void main() {
     // The viewer is already on June 10, but the event's source wall date is June 9.
     expect(
       homeEventGroups(eventOn('2026-06-09'), DateTime(2026, 6, 10, 1)),
-      {HomeGroup.week},
+      isEmpty,
     );
     expect(
       homeEventGroups(eventOn('2026-06-08'), DateTime(2026, 6, 10, 1)),
@@ -345,7 +347,7 @@ void main() {
     // is two calendar days back and therefore past.
     expect(
       homeEventGroups(eventOn('2026-06-13'), DateTime(2026, 6, 14, 1)),
-      {HomeGroup.week},
+      isEmpty,
     );
     expect(
       homeEventGroups(eventOn('2026-06-12'), DateTime(2026, 6, 14, 1)),
@@ -364,7 +366,7 @@ void main() {
 
     expect(
       homeEventGroups(eventOn('2026-02-28'), DateTime(2026, 3, 1, 1)),
-      {HomeGroup.week},
+      isEmpty,
     );
     expect(
       homeEventGroups(eventOn('2026-02-27'), DateTime(2026, 3, 1, 1)),
@@ -372,11 +374,134 @@ void main() {
     );
     expect(
       homeEventGroups(eventOn('2026-12-31'), DateTime(2027, 1, 1, 1)),
-      {HomeGroup.week},
+      isEmpty,
     );
     expect(
       homeEventGroups(eventOn('2026-12-30'), DateTime(2027, 1, 1, 1)),
       {HomeGroup.past},
+    );
+  });
+  test('unresolved date ranges match valid-zone grouping except yesterday', () {
+    KubusEvent scheduled(String id, String start, String end, String? zone) =>
+        KubusEvent.fromJson({
+          'id': id,
+          'status': 'published',
+          'title': 'Range $id',
+          'timeZone': zone,
+          'startsAt': start,
+          'endsAt': end,
+        });
+
+    final now = DateTime.utc(2026, 6, 10, 10); // 12:00 in Europe/Ljubljana.
+    final cases = <({
+      String name,
+      String start,
+      String end,
+      Set<HomeGroup> unresolved,
+      Set<HomeGroup> resolved,
+      bool shouldAgree,
+    })>[
+      (
+        name: 'ended two days ago',
+        start: '2026-06-08T10:00',
+        end: '2026-06-08T12:00',
+        unresolved: {HomeGroup.past},
+        resolved: {HomeGroup.past},
+        shouldAgree: true,
+      ),
+      (
+        name: 'ended yesterday',
+        start: '2026-06-09T10:00',
+        end: '2026-06-09T12:00',
+        unresolved: {},
+        resolved: {HomeGroup.past},
+        shouldAgree: false,
+      ),
+      (
+        name: 'single-day event today',
+        start: '2026-06-10T08:00',
+        end: '2026-06-10T09:00',
+        unresolved: {HomeGroup.week},
+        resolved: {HomeGroup.week},
+        shouldAgree: true,
+      ),
+      (
+        name: 'started yesterday and ended today',
+        start: '2026-06-09T22:00',
+        end: '2026-06-10T01:00',
+        unresolved: {HomeGroup.week, HomeGroup.opening, HomeGroup.closing},
+        resolved: {HomeGroup.week, HomeGroup.opening, HomeGroup.closing},
+        shouldAgree: true,
+      ),
+      (
+        name: 'started two days back and ends today',
+        start: '2026-06-08T22:00',
+        end: '2026-06-10T01:00',
+        unresolved: {HomeGroup.week, HomeGroup.opening, HomeGroup.closing},
+        resolved: {HomeGroup.week, HomeGroup.opening, HomeGroup.closing},
+        shouldAgree: true,
+      ),
+      (
+        name: 'started before this week and ends today',
+        start: '2026-06-07T22:00',
+        end: '2026-06-10T01:00',
+        unresolved: {HomeGroup.week, HomeGroup.closing},
+        resolved: {HomeGroup.week, HomeGroup.closing},
+        shouldAgree: true,
+      ),
+      (
+        name: 'continues beyond this week',
+        start: '2026-06-10T22:00',
+        end: '2026-06-15T18:00',
+        unresolved: {HomeGroup.week, HomeGroup.opening},
+        resolved: {HomeGroup.week, HomeGroup.opening},
+        shouldAgree: true,
+      ),
+      (
+        name: 'starts after this week',
+        start: '2026-06-15T10:00',
+        end: '2026-06-15T12:00',
+        unresolved: {},
+        resolved: {},
+        shouldAgree: true,
+      ),
+    ];
+
+    for (final row in cases) {
+      final unresolved = homeEventGroups(
+        scheduled(row.name, row.start, row.end, 'Mars/Nope'),
+        now,
+      );
+      final resolved = homeEventGroups(
+        scheduled(row.name, row.start, row.end, 'Europe/Ljubljana'),
+        now,
+      );
+      expect(unresolved, row.unresolved, reason: '${row.name}: unresolved');
+      expect(resolved, row.resolved, reason: '${row.name}: resolved');
+      expect(
+        unresolved,
+        row.shouldAgree
+            ? unorderedEquals(resolved)
+            : isNot(unorderedEquals(resolved)),
+        reason: '${row.name}: only yesterday-end caution may differ',
+      );
+    }
+  });
+  test('all this week copy names the counted event in both locales', () {
+    final english = AppLocalizationsEn();
+    final slovene = AppLocalizationsSl();
+    expect(english.homeBoardAllWeek(1), 'All 1 event this week');
+    expect(english.homeBoardAllWeek(7), 'All 7 events this week');
+    expect(
+      [
+        for (final count in [1, 2, 3, 5]) slovene.homeBoardAllWeek(count)
+      ],
+      [
+        '1 dogodek ta teden',
+        'Oba dogodka ta teden',
+        'Vsi 3 dogodki ta teden',
+        'Vseh 5 dogodkov ta teden',
+      ],
     );
   });
   test(

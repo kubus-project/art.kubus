@@ -11,11 +11,14 @@ import '../models/recent_activity.dart';
 import '../config/config.dart';
 import '../utils/reward_semantics.dart';
 import '../services/backend_api_service.dart';
+import '../services/recent_activity_read_state_store.dart';
 import '../services/push_notification_service.dart';
 import '../services/user_action_service.dart';
 import 'profile_provider.dart';
 import 'notification_provider.dart';
 import '../utils/creator_display_format.dart';
+
+const String _localNotificationSource = 'local_notification';
 
 bool isActivityAvailable(RecentActivity activity) =>
     AppConfig.allowsDestination(AppDestination.resolve(activity));
@@ -25,14 +28,17 @@ class RecentActivityProvider extends ChangeNotifier {
     BackendApiService? backendApiService,
     PushNotificationService? pushNotificationService,
     UserActionService? userActionService,
+    RecentActivityReadStateStore? readStateStore,
   })  : _backend = backendApiService ?? BackendApiService(),
         _pushNotifications =
             pushNotificationService ?? PushNotificationService(),
-        _actions = userActionService ?? UserActionService();
+        _actions = userActionService ?? UserActionService(),
+        _readStateStore = readStateStore ?? RecentActivityReadStateStore();
 
   final BackendApiService _backend;
   final PushNotificationService _pushNotifications;
   final UserActionService _actions;
+  final RecentActivityReadStateStore _readStateStore;
 
   final int _maxItems = 60;
   static const Duration _minRefreshInterval = Duration(seconds: 25);
@@ -199,11 +205,26 @@ class RecentActivityProvider extends ChangeNotifier {
     }
 
     try {
-      final remote = await _backend.getNotifications(limit: 100);
+      var remote = <Map<String, dynamic>>[];
+      var notificationReadFailed = false;
+      try {
+        remote = await _backend.getNotificationsOrThrow(limit: 100);
+      } catch (e, st) {
+        notificationReadFailed = true;
+        if (kDebugMode) {
+          debugPrint(
+              'RecentActivityProvider notification read failed: $e\n$st');
+        }
+      }
       if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
         return;
       }
       final local = await _pushNotifications.getInAppNotifications();
+      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        return;
+      }
+      final localReadIds =
+          await _readStateStore.readLocalNotificationIds(ownerAccountId);
       if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
         return;
       }
@@ -214,13 +235,22 @@ class RecentActivityProvider extends ChangeNotifier {
       if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
         return;
       }
-      final mapped = _mapActivities([...remote, ...local, ...actions]);
-      final merged = _preserveLocalReadState(mapped);
+      final localRows = [
+        for (final item in local)
+          <String, dynamic>{...item, 'source': _localNotificationSource},
+      ];
+      final mapped = _mapActivities([...remote, ...localRows, ...actions]);
+      final persisted = _applyLocalReadState(mapped, localReadIds);
+      final merged = _preserveLocalReadState(persisted);
       _activities = merged.where(isActivityAvailable).take(_maxItems).toList();
-      _lastSync = DateTime.now();
-      _error = null;
+      if (notificationReadFailed) {
+        _error = 'Unable to load your recent activity';
+      } else {
+        _lastSync = DateTime.now();
+        _error = null;
+        _debugRefreshCount++;
+      }
       _initialized = true;
-      _debugRefreshCount++;
     } catch (e, st) {
       if (_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion) &&
           kDebugMode) {
@@ -243,8 +273,14 @@ class RecentActivityProvider extends ChangeNotifier {
   /// in-app notifications + the user's own actions). Surfaces that are
   /// specifically "Notifications" should mark only notification entries as
   /// read so we don't accidentally mutate the semantics of user-action items.
-  void markAllNotificationsReadLocally() {
+  Future<void> markAllNotificationsReadLocally() async {
     if (!_currentOwnerMatches) return;
+    final ownerAccountId = _ownerAccountId!;
+    final localReadIds = <String>{
+      for (final activity in _activities)
+        if (activity.metadata['source'] == _localNotificationSource)
+          activity.id,
+    };
     var changed = false;
     _activities = _activities.map((activity) {
       if (activity.isRead) return activity;
@@ -255,6 +291,12 @@ class RecentActivityProvider extends ChangeNotifier {
 
     if (changed) {
       notifyListeners();
+    }
+    if (localReadIds.isNotEmpty) {
+      await _readStateStore.persistLocalNotificationIds(
+        ownerAccountId,
+        localReadIds,
+      );
     }
   }
 
@@ -310,6 +352,19 @@ class RecentActivityProvider extends ChangeNotifier {
       return activity;
     }).toList();
   }
+
+  List<RecentActivity> _applyLocalReadState(
+    List<RecentActivity> activities,
+    Set<String> readIds,
+  ) =>
+      activities.map((activity) {
+        if (activity.metadata['source'] == _localNotificationSource &&
+            readIds.contains(activity.id) &&
+            !activity.isRead) {
+          return activity.copyWith(isRead: true);
+        }
+        return activity;
+      }).toList(growable: false);
 
   RecentActivity? _mapSingle(Map<String, dynamic> raw) {
     final type = _string(raw['type']) ??

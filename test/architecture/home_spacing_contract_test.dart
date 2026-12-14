@@ -4,6 +4,17 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _familySpacingSteps = <num>{0, 8, 13, 21, 34, 55, 89, 144};
 
+// The gallery stagger is measured as one family stair step per column.
+const _approvedStairGeometryConstants = <String>{'_homeGalleryStairStep'};
+
+// These named values express structural columns and identity widths, not gaps.
+const _approvedStructuralLayoutConstants = <String>{
+  '_homeHeaderCompactIdentityWidth',
+  '_homeHeaderSeparateIdentityWidth',
+  '_homeTitleColumnSpan',
+  'homeNoSpacing',
+};
+
 // No sub-8 optical insets remain in Home. Add a named constant here only when
 // its declaration has the one-line optical alignment reason required by review.
 const _approvedOpticalInsetConstants = <String>{};
@@ -20,24 +31,24 @@ void main() {
     }.toList()
       ..sort();
     final violations = <String>[];
+    final combinedSource = StringBuffer();
 
     for (final path in paths) {
       final source = _maskDartNonCode(await File(path).readAsString());
-      _inspectCalls(
-        path,
-        source,
-        RegExp(r'\bEdgeInsets(?:\.[A-Za-z_]\w*)?\s*\('),
-        inspectAllArguments: true,
-        violations: violations,
+      combinedSource.writeln(source);
+      _inspectFile(path, source, violations);
+    }
+
+    for (final name in _approvedStairGeometryConstants) {
+      final declaration = RegExp(
+        r'\bconst\s+(?:double\s+)?' +
+            RegExp.escape(name) +
+            r'\s*=\s*KubusSpace\.s34\s*;',
       );
-      _inspectCalls(
-        path,
-        source,
-        RegExp(r'\bSizedBox\s*\('),
-        inspectAllArguments: false,
-        violations: violations,
-      );
-      _inspectGapArguments(path, source, violations);
+      if (!declaration.hasMatch(combinedSource.toString())) {
+        violations
+            .add('Home gallery stair constant $name must use KubusSpace.s34');
+      }
     }
 
     expect(
@@ -46,6 +57,29 @@ void main() {
       reason: 'Use KubusSpace steps in Home layout arguments:\n'
           '${violations.join('\n')}',
     );
+  });
+  test('spacing guard rejects directional literals and raw spacing constants',
+      () {
+    const source = '''
+const double offScaleGap = 17;
+const double hiddenInset = 21;
+Padding(padding: EdgeInsetsDirectional.only(start: 8));
+SizedBox(height: 8 + 8);
+Column(spacing: offScaleGap);
+Row(gap: hiddenInset);
+''';
+    final violations = <String>[];
+    _inspectFile('fixture.dart', _maskDartNonCode(source), violations);
+
+    expect(violations, hasLength(6));
+    expect(violations.join('\n'), contains('EdgeInsets argument contains 8'));
+    expect(
+      violations.join('\n'),
+      contains('off-scale spacing constant offScaleGap = 17'),
+    );
+    expect(violations.join('\n'),
+        contains('off-scale spacing constant offScaleGap'));
+    expect(violations.join('\n'), contains('raw numeric constant hiddenInset'));
   });
 }
 
@@ -91,13 +125,32 @@ void _inspectCalls(
   }
 }
 
+void _inspectFile(String path, String source, List<String> violations) {
+  _inspectCalls(
+    path,
+    source,
+    RegExp(r'\bEdgeInsets(?:Directional)?(?:\.[A-Za-z_]\w*)?\s*\('),
+    inspectAllArguments: true,
+    violations: violations,
+  );
+  _inspectCalls(
+    path,
+    source,
+    RegExp(r'\bSizedBox\s*\('),
+    inspectAllArguments: false,
+    violations: violations,
+  );
+  _inspectGapArguments(path, source, violations);
+  _inspectLocalSpacingConstants(path, source, violations);
+}
+
 void _inspectGapArguments(
   String path,
   String source,
   List<String> violations,
 ) {
   final pattern = RegExp(
-    r'\b(gap|[A-Za-z_]\w*Gap|(?:run)?[Ss]pacing)\s*:',
+    r'(?<![\w.])\b(gap|gutter|[A-Za-z_]\w*(?:Gap|Inset)|(?:run)?[Ss]pacing)\s*:',
   );
   for (final match in pattern.allMatches(source)) {
     final end = _topLevelArgumentEnd(source, match.end);
@@ -136,14 +189,62 @@ void _inspectExpression(
   for (final literal in RegExp(
     r'(?<![A-Za-z0-9_$])[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?![A-Za-z0-9_$])',
   ).allMatches(expression)) {
-    final value = num.tryParse(literal[0]!);
-    if (value == null || _familySpacingSteps.contains(value)) continue;
     violations.add(
       '${_location(path, source, start + literal.start)}: '
       '$kind contains ${literal[0]}',
     );
   }
+
+  for (final declaration in _numericConstantDeclarations(source)) {
+    final name = declaration.$1;
+    if (!RegExp(r'\b' + RegExp.escape(name) + r'\b').hasMatch(expression)) {
+      continue;
+    }
+    if (_approvedStructuralLayoutConstants.contains(name) ||
+        _approvedStairGeometryConstants.contains(name)) {
+      continue;
+    }
+    violations.add(
+      '${_location(path, source, start)}: $kind uses raw numeric constant $name',
+    );
+  }
 }
+
+void _inspectLocalSpacingConstants(
+  String path,
+  String source,
+  List<String> violations,
+) {
+  for (final declaration in _numericConstantDeclarations(source)) {
+    final name = declaration.$1;
+    final value = declaration.$2;
+    if (_approvedStructuralLayoutConstants.contains(name) ||
+        _approvedStairGeometryConstants.contains(name) ||
+        !_looksLikeSpacingName(name) ||
+        _familySpacingSteps.contains(value)) {
+      continue;
+    }
+    violations.add(
+      '${_location(path, source, declaration.$3)}: '
+      'off-scale spacing constant $name = $value',
+    );
+  }
+}
+
+List<(String, num, int)> _numericConstantDeclarations(String source) =>
+    <(String, num, int)>[
+      for (final declaration in RegExp(
+        r'\b(?:const|final)\s+(?:(?:double|int|num)\s+)?'
+        r'([A-Za-z_]\w*)\s*=\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s*;',
+      ).allMatches(source))
+        if (num.tryParse(declaration[2]!) case final num value)
+          (declaration[1]!, value, declaration.start),
+    ];
+
+bool _looksLikeSpacingName(String name) => RegExp(
+      r'(?:space|spacing|gap|padding|inset|stagger|step|offset)',
+      caseSensitive: false,
+    ).hasMatch(name);
 
 List<(int, int)> _topLevelArguments(String source, int start, int end) {
   final arguments = <(int, int)>[];

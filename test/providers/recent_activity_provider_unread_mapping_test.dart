@@ -80,6 +80,84 @@ void main() {
     expect(provider.activities.first.description, 'Alice: Nice artwork!');
   });
 
+  test('a failed notification read leaves an error with no local rows',
+      () async {
+    BackendApiService().setHttpClient(MockClient((_) async => http.Response(
+          '{"error":"unavailable"}',
+          503,
+          headers: const {'content-type': 'application/json'},
+        )));
+
+    final provider = signedInActivityProvider();
+    await provider.refresh(force: true);
+
+    expect(provider.activities, isEmpty);
+    expect(provider.error, isNotNull);
+  });
+
+  test('failed notification read keeps local rows and preserves the error',
+      () async {
+    await storeInAppNotifications([
+      {
+        'id': 'cached-notice',
+        'type': 'comment',
+        'title': 'Cached comment',
+        'body': 'A cached update',
+        'payload': <String, dynamic>{},
+        'timestamp': hoursAgo(1),
+      },
+    ]);
+    BackendApiService().setHttpClient(MockClient((_) async => http.Response(
+          '{"error":"unavailable"}',
+          503,
+          headers: const {'content-type': 'application/json'},
+        )));
+
+    final provider = signedInActivityProvider();
+    await provider.refresh(force: true);
+
+    expect(provider.error, isNotNull);
+    expect(provider.activities.map((item) => item.title), ['Cached comment']);
+    expect(provider.activities.single.isRead, isFalse);
+  });
+
+  test('local notification read state survives provider recreation per account',
+      () async {
+    final local = <Map<String, dynamic>>[
+      {
+        'id': 'local-read-one',
+        'type': 'comment',
+        'title': 'Private local notice',
+        'body': 'A local update',
+        'payload': <String, dynamic>{},
+        'timestamp': hoursAgo(1),
+      },
+    ];
+    await storeInAppNotifications(local);
+
+    final first = signedInActivityProvider();
+    await first.refresh(force: true);
+    expect(first.activities.single.isRead, isFalse);
+
+    await first.markAllNotificationsReadLocally();
+    expect(first.activities.single.isRead, isTrue);
+
+    final restarted = signedInActivityProvider();
+    await restarted.refresh(force: true);
+    expect(restarted.activities.single.isRead, isTrue);
+
+    final otherAccount = signedInActivityProvider(accountId: 'another-account');
+    await AccountCacheStore.write(
+      'in_app_notifications',
+      local,
+      account: AccountCacheStore.owner,
+      generation: AccountCacheStore.generation,
+    );
+    await otherAccount.refresh(force: true);
+    expect(otherAccount.activities.single.id, 'local-read-one');
+    expect(otherAccount.activities.single.isRead, isFalse);
+  });
+
   test('stored AR and server events keep their own IDs through refresh',
       () async {
     await storeInAppNotifications([

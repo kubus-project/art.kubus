@@ -7,6 +7,11 @@ import '../common/kubus_pressable.dart';
 
 import '../../utils/media_url_resolver.dart';
 
+const double _homeGalleryStairStep = KubusSpace.s34;
+// One family step per gallery column makes the stagger deliberate stair geometry.
+const double homeNoSpacing =
+    0; // A zero branch preserves a deliberately flush Home layout.
+
 class HomeSquare extends StatelessWidget {
   const HomeSquare(this.icon, this.label, this.press,
       {super.key, this.unread = 0});
@@ -163,8 +168,7 @@ class HomeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
     final compact = MediaQuery.textScalerOf(context).scale(17) > 22;
-    final label = KubusFamilyBrandText(entry.title,
-        style: type.body.copyWith(height: 21 / 17));
+    final label = Text(entry.title, style: type.body.copyWith(height: 21 / 17));
     final note = Text(entry.detail ?? '', style: type.small);
     return KubusPressable(
         key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
@@ -287,7 +291,7 @@ class HomeNumbers extends StatelessWidget {
     return HomeGrid(
         count: platform ? 2 : 4,
         gap: platform
-            ? 0
+            ? homeNoSpacing
             : wide
                 ? KubusSpace.s21
                 : KubusSpace.s13,
@@ -369,7 +373,8 @@ class HomeNear extends StatelessWidget {
             label: item.label,
             onPressed: item.press,
             child: Padding(
-                padding: EdgeInsets.only(top: _homeDiscoveryStagger(count, i)),
+                padding:
+                    EdgeInsets.only(top: _homeGalleryStairStep * (i % count)),
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -384,6 +389,3 @@ class HomeNear extends StatelessWidget {
     ]);
   }
 }
-
-double _homeDiscoveryStagger(int count, int index) =>
-    KubusSpace.s34 * (count - 1 - index % count);

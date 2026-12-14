@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
 
@@ -53,7 +52,7 @@ class HomeHeader extends StatelessWidget {
               if (!wide) SizedBox.square(dimension: 34, child: photo),
               const SizedBox(width: KubusSpace.s13),
               Expanded(
-                  child: KubusFamilyBrandText(name,
+                  child: Text(name,
                       style: type.rowTitle,
                       textAlign: wide ? TextAlign.end : TextAlign.start)),
               if (wide) ...[
@@ -182,8 +181,8 @@ class HomeChapter extends StatelessWidget {
         slant: falls ? KubusSlant.falling : KubusSlant.rising,
         stair: stair,
         underHighEnd: grid.isDesktop || separateLink ? null : link,
-        contentGap: grid.isDesktop ? 0 : KubusSpace.s34,
-        gutter: grid.isDesktop ? 0 : grid.gutter);
+        contentGap: grid.isDesktop ? homeNoSpacing : KubusSpace.s34,
+        gutter: grid.isDesktop ? homeNoSpacing : grid.gutter);
     if (grid.isDesktop) {
       return Padding(
           padding: EdgeInsets.only(left: grid.titleX, right: grid.gutter),
@@ -352,6 +351,12 @@ class _HomeFlowState extends State<HomeFlow> {
         final sections = sorted(widget.sections, order);
         final shortcuts = sorted(widget.shortcuts, actions);
         final l = AppLocalizations.of(context)!;
+        double sectionGap(int index, String id) {
+          if (wide) return index == 0 ? KubusSpace.s55 : KubusSpace.s89;
+          if (index == 0) return KubusSpace.s13;
+          return id == 'labs' ? KubusSpace.s34 : KubusSpace.s55;
+        }
+
         return ColoredBox(
             color: KubusFamilyColors.of(context).ground,
             child: MediaQuery(
@@ -360,21 +365,14 @@ class _HomeFlowState extends State<HomeFlow> {
                 child: ListView(
                     padding: EdgeInsets.only(
                         top: MediaQuery.paddingOf(context).top +
-                            (wide ? KubusSpace.s34 : 0),
+                            (wide ? KubusSpace.s34 : homeNoSpacing),
                         bottom: wide
                             ? KubusSpace.s89
                             : KubusIslandMetrics.contentClearance(context)),
                     children: [
                       if (wide) HomeReading(widget.header) else widget.header,
                       for (final (i, s) in sections.indexed) ...[
-                        SizedBox(
-                            height: wide
-                                ? (i == 0 ? KubusSpace.s55 : KubusSpace.s89)
-                                : i == 0
-                                    ? KubusSpace.s13
-                                    : s.id == 'labs'
-                                        ? KubusSpace.s34
-                                        : KubusSpace.s55),
+                        SizedBox(height: sectionGap(i, s.id)),
                         KeyedSubtree(
                             key: ValueKey(s.id),
                             child: s.id == widget.slot

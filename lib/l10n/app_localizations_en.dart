@@ -70,8 +70,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'All $count this week',
-      one: 'All $count this week',
+      other: 'All $count events this week',
+      one: 'All $count event this week',
     );
     return '$_temp0';
   }
@@ -11235,27 +11235,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get activityUnreadSemanticLabel => 'Unread';
 
   @override
-  String get homeIntroNotion => 'Discover';
-
-  @override
-  String get homeIntroTitle => 'Public art, places and culture around you';
-
-  @override
-  String get homeIntroLede =>
-      'Find artworks on the map, follow artists and institutions, and see what the community is adding to the archive.';
-
-  @override
-  String get homeIntroExploreMapAction => 'Explore the map';
-
-  @override
-  String get homeIntroCommunityAction => 'See community';
-
-  @override
   String get homeGuestHeaderTitle => 'Welcome';
 
   @override
   String get homeWelcomeSubtitle =>
       'Open art platform for discovery, artists, institutions, and community.';
+
+  @override
+  String get homeIntroExploreMapAction => 'Explore the map';
 
   @override
   String get homeExploreWeb3Button => 'Wallet and Web3 access';
@@ -11394,6 +11381,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get homeUnableToLoadNotificationsTitle =>
       'Unable to load notifications';
+
+  @override
+  String get homeNotificationsMayBeOutOfDate => 'This list may be out of date.';
 
   @override
   String get homeNoNotificationsTitle => 'No notifications';
