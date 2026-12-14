@@ -663,13 +663,14 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     required CommunityComposeIntent intent,
     required VoidCallback open,
   }) async {
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
     final allowed = await ensureCommunityComposeAccess(
       context,
       intent: intent,
       actionLabel: AppLocalizations.of(context)!.communityComposeAuthAction,
       sourceScreen: 'desktop_community_screen',
     );
-    if (!allowed || !mounted) return;
+    if (!allowed || !mounted || !fence.isCurrent) return;
     open();
   }
 
@@ -919,6 +920,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   /// `CommunityComposeIntentResumer`.
   Future<void> _requestCreateGroup(ThemeProvider themeProvider) async {
     final hub = context.read<CommunityHubProvider>();
+    final fence = CommunitySessionFence(hub);
     final allowed = await const ContextualAuthGate().ensureAuthenticated(
       requirements: ProtectedActionRequirements.participant,
       context,
@@ -928,7 +930,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       onAuthJourneyStarted: () =>
           hub.rememberComposeIntentForAuth(CommunityComposeIntent.createGroup),
     );
-    if (!allowed || !mounted) return;
+    if (!allowed || !mounted || !fence.isCurrent) return;
     await _showCreateGroupDialog(themeProvider);
   }
 
@@ -1024,18 +1026,21 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   /// Join or leave from the card. A failed change leaves the list as it was and
   /// says so, rather than showing a membership that did not happen.
   Future<void> _handleGroupMembershipToggle(CommunityGroupSummary group) async {
-    if (_groupActionsInFlight.contains(group.id)) return;
+    final hub = context.read<CommunityHubProvider>();
+    final fence = CommunitySessionFence(hub);
+    final actionKey = '${fence.session}:${group.id}';
+    if (_groupActionsInFlight.contains(actionKey)) return;
     _applyState(() {
-      _groupActionsInFlight.add(group.id);
+      _groupActionsInFlight.add(actionKey);
     });
     try {
-      final hub = context.read<CommunityHubProvider>();
       if (group.isMember) {
         await hub.leaveGroup(group.id);
       } else {
         await hub.joinGroup(group.id);
       }
     } catch (e) {
+      if (!fence.isCurrent) return;
       if (kDebugMode) {
         debugPrint(
             'DesktopCommunityScreen: failed to update group membership: $e');
@@ -1046,9 +1051,9 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         SnackBar(content: Text(l10n.communityGroupMembershipUpdateFailedToast)),
       );
     } finally {
-      if (mounted) {
+      if (mounted && fence.isCurrent) {
         _applyState(() {
-          _groupActionsInFlight.remove(group.id);
+          _groupActionsInFlight.remove(actionKey);
         });
       }
     }
@@ -1056,12 +1061,14 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
 
   Widget _buildGroupCard(
       CommunityGroupSummary group, ThemeProvider themeProvider) {
+    final actionKey =
+        '${context.read<CommunityHubProvider>().session}:${group.id}';
     return CommunityGroupCard(
       group: group,
       accentColor: themeProvider.accentColor,
       variant: CommunityGroupCardVariant.desktop,
       onToggleMembership: () => unawaited(_handleGroupMembershipToggle(group)),
-      isMembershipActionInFlight: _groupActionsInFlight.contains(group.id),
+      isMembershipActionInFlight: _groupActionsInFlight.contains(actionKey),
       onOpenGroupFeed: () {
         final shellScope = DesktopShellScope.of(context);
         if (shellScope != null) {

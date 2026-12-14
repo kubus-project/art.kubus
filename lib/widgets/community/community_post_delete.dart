@@ -8,6 +8,7 @@ import '../../l10n/app_localizations.dart';
 import '../../community/community_interactions.dart';
 import '../../providers/community_art_discovery_provider.dart';
 import '../../providers/community_interactions_provider.dart';
+import '../../providers/community_session.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -94,6 +95,8 @@ Future<bool> confirmAndDeleteCommunityPost({
   if (_deleteInFlight.contains(post.id)) return false;
   final l10n = AppLocalizations.of(context)!;
   final interactions = context.read<CommunityInteractionsProvider>();
+  final fence = CommunitySessionFence(interactions);
+  final requestKey = '${fence.session}:${post.id}';
   CommunityArtDiscoveryProvider? discovery;
   try {
     discovery = context.read<CommunityArtDiscoveryProvider>();
@@ -105,11 +108,14 @@ Future<bool> confirmAndDeleteCommunityPost({
   final deleted = await showKubusDialog<bool>(
     context: context,
     builder: (dialogContext) => _DeletePostDialog(
-      postId: post.id,
-      perform: () => interactions.deleteCommunityPost(post),
+      postId: requestKey,
+      perform: () {
+        fence.throwIfStale();
+        return interactions.deleteCommunityPost(post);
+      },
     ),
   );
-  if (deleted != true) return false;
+  if (deleted != true || !fence.isCurrent) return false;
 
   // A deleted post must leave the Art discovery feed too, and stay out of it.
   discovery?.removePost(post.id);
@@ -149,8 +155,13 @@ class _DeletePostDialogState extends State<_DeletePostDialog> {
     _deleteInFlight.add(widget.postId);
     try {
       await widget.perform();
+      if (!mounted) return;
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
+      if (e is CommunitySessionChanged) {
+        if (mounted) Navigator.of(context).pop(false);
+        return;
+      }
       if (kDebugMode) debugPrint('delete post failed: $e');
       final failure = classifyCommunityPostDeleteError(e);
       if (failure == null) {

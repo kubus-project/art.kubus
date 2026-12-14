@@ -5,8 +5,11 @@ part of '../desktop_community_screen.dart';
 // the State's _applyState shim.
 extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
   Future<void> _showMentionPicker(CommunityHubProvider hub) async {
+    final fence = CommunitySessionFence(hub);
     final selectedHandle = await _presentMentionPickerDialog();
-    if (selectedHandle == null || selectedHandle.isEmpty) return;
+    if (selectedHandle == null || selectedHandle.isEmpty || !fence.isCurrent) {
+      return;
+    }
     hub.addMention(selectedHandle);
     if (mounted) _applyState(() {});
   }
@@ -264,15 +267,18 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
   /// a second tap during the sign-in check cannot start a second post.
   Future<void> _submitInlinePost() async {
     if (_composerSubmitInFlight) return;
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     _composerSubmitInFlight = true;
     try {
-      await _runInlinePost();
+      await _runInlinePost(fence);
     } finally {
-      _composerSubmitInFlight = false;
+      if (fence.isCurrent) _composerSubmitInFlight = false;
     }
   }
 
-  Future<void> _runInlinePost() async {
+  Future<void> _runInlinePost(CommunitySessionFence fence) async {
     if (communityPostExceedsLimit(_composeController.text)) {
       _showComposerTextLimitToast(AppLocalizations.of(context)!);
       return;
@@ -286,7 +292,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
       actionLabel: AppLocalizations.of(context)!.communityComposeAuthAction,
       sourceScreen: 'desktop_community_screen',
     );
-    if (!canPost || !mounted) return;
+    if (!canPost || !mounted || !fence.isCurrent) return;
     // A signed-in account posts with or without a wallet. Only a session with
     // no identity at all stops here, keeping the draft in the composer.
     if (!context.read<ProfileProvider>().isSignedIn) {
@@ -386,6 +392,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
           );
         },
       );
+      if (!fence.isCurrent) throw const CommunitySessionChanged();
       final achievementResult = createdPost.achievementResult;
       if (achievementResult != null && mounted) {
         context.read<TaskProvider>().applyAchievementResult(achievementResult);
@@ -450,7 +457,10 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
       }
     } on CommunityPublishCancelled {
       return;
+    } on CommunitySessionChanged {
+      return;
     } catch (e) {
+      if (!fence.isCurrent) return;
       if (mounted) {
         ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(
@@ -473,7 +483,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
         );
       }
     } finally {
-      if (mounted) {
+      if (mounted && fence.isCurrent) {
         _applyState(() => _isPosting = false);
       }
     }
@@ -978,8 +988,10 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                       .isCurrentAccount(canonicalWallet);
               final isFollowing =
                   canFollow && _followingWallets.contains(canonicalWallet);
+              final followingActionKey =
+                  '${context.read<CommunityHubProvider>().session}:$canonicalWallet';
               final isFollowBusy = canFollow &&
-                  _followRequestsInFlight.contains(canonicalWallet);
+                  _followRequestsInFlight.contains(followingActionKey);
               final identity = ProfileIdentityData.fromProfileMap(
                 artist,
                 fallbackLabel: l10n.desktopHomeCreatorFallbackName,

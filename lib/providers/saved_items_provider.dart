@@ -18,8 +18,11 @@ class SavedItemsAuthenticationRequired implements Exception {
 }
 
 class SavedItemsProvider extends ChangeNotifier {
-  SavedItemsProvider({SavedItemsRepository? repository})
-      : _repository = repository ?? SavedItemsRepository() {
+  SavedItemsProvider({
+    SavedItemsRepository? repository,
+    @visibleForTesting Future<void> Function()? institutionSaveLoggerForTesting,
+  })  : _repository = repository ?? SavedItemsRepository(),
+        _institutionSaveLoggerForTesting = institutionSaveLoggerForTesting {
     AccountIdentity.addListener(_handleAccountIdentityChanged);
     AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
   }
@@ -31,6 +34,11 @@ class SavedItemsProvider extends ChangeNotifier {
   static const _timestampKey = 'saved_timestamps';
 
   final SavedItemsRepository _repository;
+  final Future<void> Function()? _institutionSaveLoggerForTesting;
+  Future<void> _institutionSaveLogTail = Future<void>.value();
+
+  @visibleForTesting
+  Future<void> get institutionSaveLogForTesting => _institutionSaveLogTail;
 
   final Map<SavedItemType, Map<String, SavedItemRecord>> _itemsByType = {
     for (final type in SavedItemType.values) type: <String, SavedItemRecord>{},
@@ -754,7 +762,7 @@ class SavedItemsProvider extends ChangeNotifier {
         if (type == SavedItemType.institution &&
             previous == null &&
             _isCurrentIdentity(generation)) {
-          await UserActionLogger.logInstitutionSave(
+          _queueInstitutionSaveLog(
             institutionId: normalizedId,
             institutionName:
                 (title ?? '').trim().isEmpty ? normalizedId : title!.trim(),
@@ -822,6 +830,43 @@ class SavedItemsProvider extends ChangeNotifier {
       }
       rethrow;
     }
+  }
+
+  Future<void> _logInstitutionSave({
+    required String institutionId,
+    required String institutionName,
+    String? place,
+  }) async {
+    try {
+      final testLogger = _institutionSaveLoggerForTesting;
+      if (testLogger != null) {
+        await testLogger();
+        return;
+      }
+      await UserActionLogger.logInstitutionSave(
+        institutionId: institutionId,
+        institutionName: institutionName,
+        place: place,
+      );
+    } catch (error, stackTrace) {
+      debugPrint(
+          'SavedItemsProvider failed to log institution save: $error\n$stackTrace');
+    }
+  }
+
+  void _queueInstitutionSaveLog({
+    required String institutionId,
+    required String institutionName,
+    String? place,
+  }) {
+    _institutionSaveLogTail = _institutionSaveLogTail.then(
+      (_) => _logInstitutionSave(
+        institutionId: institutionId,
+        institutionName: institutionName,
+        place: place,
+      ),
+    );
+    unawaited(_institutionSaveLogTail);
   }
 
   Future<void> toggleArtworkSaved(String artworkId) async {

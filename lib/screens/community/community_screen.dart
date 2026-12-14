@@ -55,6 +55,8 @@ import '../../services/profile_package_mutation_tracker.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart' as share_types;
 import '../../community/community_timeline.dart';
+import '../../community/community_feed_owner_selection.dart';
+import '../../providers/community_session.dart';
 import '../map_screen.dart';
 import 'post_detail_screen.dart';
 import 'group_feed_screen.dart';
@@ -212,8 +214,7 @@ class _CommunityScreenState extends State<CommunityScreen>
   // Change detection snapshot only; the live answer always comes from
   // ProfileProvider.isSignedIn.
   bool? _lastObservedProfileSignedIn;
-  bool _awaitingProfileHydrationAfterReset = false;
-  bool _manualDiscoverSelectionAfterReset = false;
+  final _feedOwnerSelection = CommunityFeedOwnerSelection();
   bool _applyingProfileDefault = false;
   // Avatar cache removed - ChatProvider or UserService are used for user avatars
   // Scroll controller for the feed to detect when user is away from top
@@ -270,8 +271,6 @@ class _CommunityScreenState extends State<CommunityScreen>
     _groupSearchController =
         TextEditingController(text: groupHub.requestedGroupSearchQuery);
     _stopGroupResetListener = groupHub.listenForAccountReset(() {
-      _awaitingProfileHydrationAfterReset = false;
-      _manualDiscoverSelectionAfterReset = false;
       _following.reset();
       _discover.reset();
       _bufferedIncomingPosts.clear();
@@ -279,9 +278,14 @@ class _CommunityScreenState extends State<CommunityScreen>
       _groupSearchDebounce?.cancel();
       _groupSearchController.clear();
       _newPostController.clear();
+      _isPostingNew = false;
+      _composerSubmitting = false;
       _composerTagController?.clear();
       _composerMentionController?.clear();
       _composerMedia.clear(accountChanged: true);
+      _groupActionsInFlight.clear();
+      _deleteDialogOpenPostIds.clear();
+      _deleteInFlightPostIds.clear();
       for (final controller in _inlineCommentControllers.values) {
         controller.clear();
       }
@@ -292,11 +296,14 @@ class _CommunityScreenState extends State<CommunityScreen>
       // didChangeDependencies follows that owner transition as well.
       scheduleMicrotask(() {
         if (!mounted) return;
-        final isSignedIn = Provider.of<ProfileProvider>(
+        final profile = Provider.of<ProfileProvider>(
           context,
           listen: false,
-        ).isSignedIn;
-        _awaitingProfileHydrationAfterReset = !isSignedIn;
+        );
+        final isSignedIn = profile.isSignedIn;
+        _feedOwnerSelection.reset(
+          profileHydrationPending: profile.isAccountProfileHydrationPending,
+        );
         final feedChanged = _selectFeedForProfile(isSignedIn);
         if (!feedChanged) _startInitialCommunityLoad(startupWork: false);
       });
@@ -383,10 +390,8 @@ class _CommunityScreenState extends State<CommunityScreen>
   }
 
   void _recordManualDiscoverSelection(int index) {
-    if (index == _tabForYou &&
-        _awaitingProfileHydrationAfterReset &&
-        !_applyingProfileDefault) {
-      _manualDiscoverSelectionAfterReset = true;
+    if (index == _tabForYou && !_applyingProfileDefault) {
+      _feedOwnerSelection.recordManualDiscoverSelection();
     }
   }
 
@@ -435,17 +440,17 @@ class _CommunityScreenState extends State<CommunityScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _followMotionSetting();
-    final isSignedIn = Provider.of<ProfileProvider>(context).isSignedIn;
-    if (_lastObservedProfileSignedIn != isSignedIn) {
-      final preserveManualDiscover = isSignedIn &&
-          _awaitingProfileHydrationAfterReset &&
-          _manualDiscoverSelectionAfterReset;
-      _awaitingProfileHydrationAfterReset = false;
-      if (preserveManualDiscover) {
-        _lastObservedProfileSignedIn = isSignedIn;
-      } else {
-        _selectFeedForProfile(isSignedIn);
-      }
+    final profile = Provider.of<ProfileProvider>(context);
+    final isSignedIn = profile.isSignedIn;
+    final hydrationSettled = _feedOwnerSelection.settleHydration(
+      isSignedIn: isSignedIn,
+      profileHydrationPending: profile.isAccountProfileHydrationPending,
+    );
+    if (hydrationSettled == true) {
+      _lastObservedProfileSignedIn = isSignedIn;
+    } else if (hydrationSettled == false ||
+        _lastObservedProfileSignedIn != isSignedIn) {
+      _selectFeedForProfile(isSignedIn);
     }
     _likeSettlements.attach(readPendingActionsOrNull(context));
     if (!_animationsInitialized) {

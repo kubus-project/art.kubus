@@ -5,6 +5,27 @@ import 'package:flutter/foundation.dart';
 import '../services/account_identity.dart';
 import 'wallet_provider.dart';
 
+/// A request's captured generation no longer belongs to the active Community
+/// account. UI callers use this to stop stale feedback and local list edits.
+class CommunitySessionChanged implements Exception {
+  const CommunitySessionChanged();
+}
+
+/// Captures a Community owner's generation before an asynchronous operation.
+/// Check [isCurrent] after every await whose result can change account state.
+class CommunitySessionFence {
+  CommunitySessionFence(this.owner) : session = owner.session;
+
+  final CommunitySession owner;
+  final int session;
+
+  bool get isCurrent => owner.session == session;
+
+  void throwIfStale() {
+    if (!isCurrent) throw const CommunitySessionChanged();
+  }
+}
+
 /// Public Feed reads and in-flight writes belong to the same person through
 /// guest sign-in, session restoration and wallet binding.
 abstract class CommunitySession extends ChangeNotifier {

@@ -429,6 +429,7 @@ void main() {
       );
       repository.releaseSave(record);
       await Future.wait<void>([first, second]);
+      await provider.institutionSaveLogForTesting;
 
       expect(repository.saveCalls, 1);
       expect(provider.isInstitutionSaved(record.id), isTrue);

@@ -119,6 +119,33 @@ class _FakeBackendApiService implements BackendApiService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _GatedCommunityMutationApi extends _FakeBackendApiService {
+  final Completer<CommunityPost> repostResult = Completer<CommunityPost>();
+  final Completer<void> deleteRepostResult = Completer<void>();
+  final Completer<void> deletePostResult = Completer<void>();
+  final Completer<int?> commentLikeResult = Completer<int?>();
+  final Completer<void> commentLikeStarted = Completer<void>();
+
+  @override
+  Future<CommunityPost> createRepost({
+    required String originalPostId,
+    String? content,
+  }) =>
+      repostResult.future;
+
+  @override
+  Future<void> deleteRepost(String repostId) => deleteRepostResult.future;
+
+  @override
+  Future<void> deleteCommunityPost(String postId) => deletePostResult.future;
+
+  @override
+  Future<int?> likeComment(String commentId) {
+    if (!commentLikeStarted.isCompleted) commentLikeStarted.complete();
+    return commentLikeResult.future;
+  }
+}
+
 CommunityPost _post({
   String id = 'post-1',
   bool isLiked = true,
@@ -609,5 +636,102 @@ void main() {
     expect(provider.cachedPostState(repost.id), isNull);
     expect(provider.isPostDeleted(repost.id), isTrue);
     expect(api.analyticsEvents, contains('repost_deleted'));
+  });
+
+  test('late repost completion cannot repopulate the next account state',
+      () async {
+    AccountIdentity.setAccountKey('account-A');
+    final api = _GatedCommunityMutationApi();
+    final provider = CommunityInteractionsProvider(api: api);
+    addTearDown(provider.dispose);
+    final original = _post(id: 'original-A', shareCount: 4);
+    final pending = provider.createRepost(originalPost: original);
+
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    final newSession = provider.session;
+    api.repostResult.complete(_post(id: 'repost-A'));
+    Object? failure;
+    try {
+      await pending;
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure, isNotNull,
+        reason: 'the caller must be told that the completion was discarded');
+    expect(provider.session, newSession);
+    expect(provider.cachedPostState('repost-A'), isNull);
+    expect(provider.isPostDeleted('repost-A'), isFalse);
+    expect(original.shareCount, 4);
+    expect(api.analyticsEvents, isNot(contains('repost_created')));
+  });
+
+  test('late delete completions cannot mark a post deleted in the next session',
+      () async {
+    for (final isRepost in [false, true]) {
+      AccountIdentity.setAccountKey('account-A');
+      final api = _GatedCommunityMutationApi();
+      final provider = CommunityInteractionsProvider(api: api);
+      final post = _post(id: isRepost ? 'repost-A' : 'post-A');
+      provider.hydratePostsFromServer([post]);
+      final pending = isRepost
+          ? provider.deleteRepost(post)
+          : provider.deleteCommunityPost(post);
+
+      AccountIdentity.setAccountKey('account-B');
+      AccountIdentity.notifyListenersChanged();
+      final newSession = provider.session;
+      if (isRepost) {
+        api.deleteRepostResult.complete();
+      } else {
+        api.deletePostResult.complete();
+      }
+      Object? failure;
+      try {
+        await pending;
+      } catch (error) {
+        failure = error;
+      }
+
+      expect(failure, isNotNull);
+      expect(provider.session, newSession);
+      expect(provider.isPostDeleted(post.id), isFalse);
+      expect(api.analyticsEvents, isNot(contains('repost_deleted')));
+      provider.dispose();
+    }
+  });
+
+  test('late comment-like response does not write or notify after reset',
+      () async {
+    AccountIdentity.setAccountKey('account-A');
+    final api = _GatedCommunityMutationApi();
+    final provider = CommunityInteractionsProvider(api: api);
+    addTearDown(provider.dispose);
+    final comment = Comment(
+      id: 'comment-A',
+      content: 'Comment',
+      timestamp: DateTime.utc(2026),
+      likeCount: 3,
+    );
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+
+    final pending = provider.toggleCommentLike(
+      postId: 'post-A',
+      comment: comment,
+    );
+    await api.commentLikeStarted.future;
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    final notificationsAfterReset = notifications;
+    api.commentLikeResult.complete(40);
+    await pending;
+
+    expect(comment.likeCount, 4,
+        reason:
+            'the detached A comment keeps only its pre-reset optimistic edit');
+    expect(notifications, notificationsAfterReset,
+        reason: 'the stale completion must not notify B consumers');
   });
 }

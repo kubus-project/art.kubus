@@ -133,7 +133,7 @@ class CommunityInteractionsProvider extends CommunitySession {
     double? locationLng,
     CommunityPostNormalizer? normalizePost,
   }) async {
-    final epoch = session;
+    final fence = CommunitySessionFence(this);
     final created = await _api.createCommunityPost(
       content: content,
       idempotencyKey: idempotencyKey,
@@ -153,7 +153,7 @@ class CommunityInteractionsProvider extends CommunitySession {
       locationLat: locationLat,
       locationLng: locationLng,
     );
-    if (epoch != session) return created;
+    fence.throwIfStale();
     final resolved = normalizePost?.call(created) ?? created;
     registerCreatedPost(resolved);
     return resolved;
@@ -163,6 +163,7 @@ class CommunityInteractionsProvider extends CommunitySession {
     required CommunityPost originalPost,
     String? content,
   }) async {
+    final fence = CommunitySessionFence(this);
     final trimmedContent = content?.trim();
     final created = await _api.createRepost(
       originalPostId: originalPost.id,
@@ -170,6 +171,7 @@ class CommunityInteractionsProvider extends CommunitySession {
           ? trimmedContent
           : null,
     );
+    fence.throwIfStale();
 
     originalPost.shareCount =
         (originalPost.shareCount + 1).clamp(0, 1 << 30).toInt();
@@ -185,7 +187,9 @@ class CommunityInteractionsProvider extends CommunitySession {
   }
 
   Future<void> deleteRepost(CommunityPost repost) async {
+    final fence = CommunitySessionFence(this);
     await _api.deleteRepost(repost.id);
+    fence.throwIfStale();
     markPostDeleted(repost.id);
     ProfilePackageMutationTracker.postDeleted(
       authorWallet: repost.authorWallet ?? repost.authorId,
@@ -195,7 +199,9 @@ class CommunityInteractionsProvider extends CommunitySession {
   }
 
   Future<void> deleteCommunityPost(CommunityPost post) async {
+    final fence = CommunitySessionFence(this);
     await _api.deleteCommunityPost(post.id);
+    fence.throwIfStale();
     markPostDeleted(post.id);
     ProfilePackageMutationTracker.postDeleted(
       authorWallet: post.authorWallet ?? post.authorId,
@@ -389,6 +395,7 @@ class CommunityInteractionsProvider extends CommunitySession {
     required Comment comment,
   }) async {
     if (postId.trim().isEmpty) return;
+    final fence = CommunitySessionFence(this);
     final previousLiked = comment.isLiked;
     final previousCount = comment.likeCount;
 
@@ -402,6 +409,7 @@ class CommunityInteractionsProvider extends CommunitySession {
       final updatedCount = comment.isLiked
           ? await _api.likeComment(comment.id)
           : await _api.unlikeComment(comment.id);
+      if (!fence.isCurrent) return;
       if (updatedCount != null) {
         comment.likeCount = updatedCount;
       }
@@ -409,6 +417,7 @@ class CommunityInteractionsProvider extends CommunitySession {
       _commentLikeUsers.remove(comment.id);
       notifyListeners();
     } catch (e) {
+      if (!fence.isCurrent) return;
       comment.isLiked = previousLiked;
       comment.likeCount = previousCount;
       notifyListeners();

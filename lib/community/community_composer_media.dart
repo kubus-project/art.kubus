@@ -102,13 +102,16 @@ class CommunityComposerMediaController extends ChangeNotifier {
   CommunityComposerMediaController({
     this.maxItems = kCommunityComposerMaxMediaItems,
     Future<Uint8List?> Function(XFile file)? posterCapture,
+    Future<double?> Function(Uint8List poster)? posterAspectRatio,
     bool? postersEnabled,
   })  : _posterCapture = posterCapture ?? captureCommunityVideoPoster,
+        _posterAspectRatio = posterAspectRatio ?? _capturePosterAspectRatio,
         _postersEnabled = postersEnabled ??
             AppConfig.isFeatureEnabled('communityVideoPosters');
 
   final int maxItems;
   final Future<Uint8List?> Function(XFile file) _posterCapture;
+  final Future<double?> Function(Uint8List poster) _posterAspectRatio;
 
   /// With posters off, selecting a video starts no thumbnail decoding and no
   /// poster is ever uploaded for it.
@@ -195,19 +198,28 @@ class CommunityComposerMediaController extends ChangeNotifier {
       // The captured poster preserves the video's actual displayed geometry.
       // Carry it on the reference so a cold feed can reserve the right stage.
       try {
-        final codec = await ui.instantiateImageCodec(poster);
-        try {
-          final frame = await codec.getNextFrame();
-          item.aspectRatio = frame.image.width / frame.image.height;
-          frame.image.dispose();
-        } finally {
-          codec.dispose();
-        }
+        final aspectRatio = await _posterAspectRatio(poster);
+        if (_disposed || !_items.contains(item)) return;
+        item.aspectRatio = aspectRatio;
       } catch (_) {/* Poster capture remains optional. */}
       if (_disposed || !_items.contains(item)) return;
       item.posterBytes = poster;
       notifyListeners();
     }());
+  }
+
+  static Future<double?> _capturePosterAspectRatio(Uint8List poster) async {
+    final codec = await ui.instantiateImageCodec(poster);
+    try {
+      final frame = await codec.getNextFrame();
+      try {
+        return frame.image.width / frame.image.height;
+      } finally {
+        frame.image.dispose();
+      }
+    } finally {
+      codec.dispose();
+    }
   }
 
   @override
@@ -244,7 +256,11 @@ class CommunityComposerMediaController extends ChangeNotifier {
 
   void clear({bool accountChanged = false}) {
     if (isLocked && !accountChanged) return;
-    if (accountChanged) _session++;
+    if (accountChanged) {
+      _session++;
+      _uploading = false;
+      _publishing = false;
+    }
     _submissionKey = null;
     _publishError = null;
     _items.clear();
@@ -273,6 +289,9 @@ class CommunityComposerMediaController extends ChangeNotifier {
         notifyListeners();
         try {
           final url = (await upload(item)).trim();
+          if (session != _session) {
+            throw const CommunityPublishCancelled();
+          }
           if (url.isEmpty) {
             throw StateError('Media upload returned no URL.');
           }
@@ -281,6 +300,9 @@ class CommunityComposerMediaController extends ChangeNotifier {
             ..status = CommunityComposerUploadStatus.uploaded;
           notifyListeners();
         } catch (error) {
+          if (session != _session) {
+            throw const CommunityPublishCancelled();
+          }
           item
             ..status = CommunityComposerUploadStatus.failed
             ..lastError = error;
@@ -290,8 +312,10 @@ class CommunityComposerMediaController extends ChangeNotifier {
       }
       return uploadedUrls;
     } finally {
-      _uploading = false;
-      notifyListeners();
+      if (session == _session) {
+        _uploading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -326,8 +350,10 @@ class CommunityComposerMediaController extends ChangeNotifier {
       _publishError = error;
       rethrow;
     } finally {
-      _publishing = false;
-      notifyListeners();
+      if (session == _session) {
+        _publishing = false;
+        notifyListeners();
+      }
     }
   }
 }

@@ -65,21 +65,27 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     _lastGlobalRefreshVersion = globalVersion;
 
     if (_refreshInFlight) return;
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     _refreshInFlight = true;
     unawaited(() async {
       try {
         await _loadFeed();
         await _syncFollowingWallets();
       } finally {
-        _refreshInFlight = false;
+        if (fence.isCurrent) _refreshInFlight = false;
       }
     }());
   }
 
   Future<void> _syncFollowingWallets() async {
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     try {
       final wallets = await UserService.getFollowingUsers();
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       _applyState(() {
         _followingWallets = wallets
             .map(WalletUtils.canonical)
@@ -111,13 +117,19 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
 
     final wallet = WalletUtils.canonical(walletAddress);
     if (wallet.isEmpty) return;
-    if (_followRequestsInFlight.contains(wallet)) return;
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
+    final actorWalletAddress =
+        context.read<WalletProvider?>()?.currentWalletAddress ?? '';
+    final actionKey = '${fence.session}:$wallet';
+    if (_followRequestsInFlight.contains(actionKey)) return;
 
     final wasFollowing = _followingWallets.contains(wallet);
     final shouldFollow = !wasFollowing;
 
     _applyState(() {
-      _followRequestsInFlight.add(wallet);
+      _followRequestsInFlight.add(actionKey);
       if (shouldFollow) {
         _followingWallets.add(wallet);
       } else {
@@ -128,11 +140,20 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     // Optimistically persist local follow state so it survives reloads.
     try {
       if (shouldFollow) {
-        await UserService.followUser(wallet);
+        await UserService.followUser(
+          wallet,
+          actorWalletAddress: actorWalletAddress,
+        );
       } else {
-        await UserService.unfollowUser(wallet);
+        await UserService.unfollowUser(
+          wallet,
+          actorWalletAddress: actorWalletAddress,
+        );
       }
-    } catch (_) {}
+      if (!fence.isCurrent) return;
+    } catch (_) {
+      if (!fence.isCurrent) return;
+    }
 
     final backend = BackendApiService();
     try {
@@ -141,9 +162,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
       } else {
         await backend.unfollowUser(wallet);
       }
-
-      if (!mounted) return;
-      _applyState(() => _followRequestsInFlight.remove(wallet));
+      if (!mounted || !fence.isCurrent) return;
+      _applyState(() => _followRequestsInFlight.remove(actionKey));
       _appRefreshProvider?.triggerCommunity();
       _appRefreshProvider?.triggerProfile();
 
@@ -158,18 +178,25 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
         ),
       );
     } catch (_) {
+      if (!fence.isCurrent) return;
       // Roll back optimistic state on failure.
       try {
         if (shouldFollow) {
-          await UserService.unfollowUser(wallet);
+          await UserService.unfollowUser(
+            wallet,
+            actorWalletAddress: actorWalletAddress,
+          );
         } else {
-          await UserService.followUser(wallet);
+          await UserService.followUser(
+            wallet,
+            actorWalletAddress: actorWalletAddress,
+          );
         }
       } catch (_) {}
 
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       _applyState(() {
-        _followRequestsInFlight.remove(wallet);
+        _followRequestsInFlight.remove(actionKey);
         if (shouldFollow) {
           _followingWallets.remove(wallet);
         } else {
@@ -183,6 +210,10 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
           duration: const Duration(seconds: 3),
         ),
       );
+    } finally {
+      if (mounted && fence.isCurrent) {
+        _applyState(() => _followRequestsInFlight.remove(actionKey));
+      }
     }
   }
 

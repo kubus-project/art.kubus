@@ -637,16 +637,17 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                     ].join(', '),
                     toggled: comment.isLiked,
                     onTap: () async {
+                      final interactions =
+                          context.read<CommunityInteractionsProvider>();
+                      final fence = CommunitySessionFence(interactions);
                       try {
-                        await context
-                            .read<CommunityInteractionsProvider>()
-                            .toggleCommentLike(
-                              postId: post.id,
-                              comment: comment,
-                            );
-                        if (mounted) _applyState(() {});
+                        await interactions.toggleCommentLike(
+                          postId: post.id,
+                          comment: comment,
+                        );
+                        if (mounted && fence.isCurrent) _applyState(() {});
                       } catch (_) {
-                        if (!mounted) return;
+                        if (!mounted || !fence.isCurrent) return;
                         ScaffoldMessenger.of(context).showKubusSnackBar(
                           SnackBar(
                             content: Text(
@@ -888,6 +889,9 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       return _handleFeedFabPressed();
     }
     final roles = KubusColorRoles.of(context);
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     final chosen = await showModalBottomSheet<CommunityFabOption>(
       context: context,
       backgroundColor: roles.ground,
@@ -916,7 +920,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
         ),
       ),
     );
-    if (chosen != null && mounted) chosen.onTap();
+    if (chosen != null && mounted && fence.isCurrent) chosen.onTap();
   }
 
   void _showCreateGroupSheet() {
@@ -1063,10 +1067,17 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                                   form.name.text.trim().isEmpty
                               ? null
                               : () async {
+                                  final fence = CommunitySessionFence(
+                                    context.read<CommunityHubProvider>(),
+                                  );
                                   final group = await form.submit(
                                       context, setModalState,
                                       isPublic: isPublic);
-                                  if (group == null || !mounted) return;
+                                  if (group == null ||
+                                      !mounted ||
+                                      !fence.isCurrent) {
+                                    return;
+                                  }
                                   _showSnack(l10n
                                       .communityGroupCreatedToast(group.name));
                                   _openGroupFeed(group);

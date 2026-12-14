@@ -24,13 +24,16 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   }
 
   Future<void> _ensureGroupsLoaded({bool force = false}) async {
+    CommunitySessionFence? fence;
     try {
       final hub = Provider.of<CommunityHubProvider>(context, listen: false);
+      fence = CommunitySessionFence(hub);
       if (!force && (hub.groupsInitialized || hub.groupsLoading)) {
         return;
       }
       await hub.loadGroups(refresh: force, loadMore: false);
     } catch (e) {
+      if (fence != null && !fence.isCurrent) return;
       if (kDebugMode) {
         debugPrint('CommunityScreen: failed to load community groups: $e');
       }
@@ -41,18 +44,21 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   }
 
   Future<void> _handleGroupMembershipToggle(CommunityGroupSummary group) async {
-    if (_groupActionsInFlight.contains(group.id)) return;
+    final hub = Provider.of<CommunityHubProvider>(context, listen: false);
+    final fence = CommunitySessionFence(hub);
+    final actionKey = '${fence.session}:${group.id}';
+    if (_groupActionsInFlight.contains(actionKey)) return;
     _applyState(() {
-      _groupActionsInFlight.add(group.id);
+      _groupActionsInFlight.add(actionKey);
     });
     try {
-      final hub = Provider.of<CommunityHubProvider>(context, listen: false);
       if (group.isMember) {
         await hub.leaveGroup(group.id);
       } else {
         await hub.joinGroup(group.id);
       }
     } catch (e) {
+      if (!fence.isCurrent) return;
       if (kDebugMode) {
         debugPrint('CommunityScreen: failed to update group membership: $e');
       }
@@ -60,9 +66,9 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       final l10n = AppLocalizations.of(context)!;
       _showSnack(l10n.communityGroupMembershipUpdateFailedToast);
     } finally {
-      if (mounted) {
+      if (mounted && fence.isCurrent) {
         _applyState(() {
-          _groupActionsInFlight.remove(group.id);
+          _groupActionsInFlight.remove(actionKey);
         });
       }
     }
@@ -76,11 +82,14 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   }
 
   Future<loc.LocationData?> _obtainCurrentLocation() async {
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     final l10n = AppLocalizations.of(context)!;
     final result = await GeolocatorWalkingLocationService.shared.acquireLiveFix(
       requestPermission: true,
     );
-    if (!mounted) return null;
+    if (!mounted || !fence.isCurrent) return null;
     final fix = result.fix;
     if (result.isAvailable && fix != null) {
       return loc.LocationData.fromMap(<String, dynamic>{
@@ -141,6 +150,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
         ? _timeline
         : (followingOnly ? _following : _discover);
     final owner = context.read<CommunityInteractionsProvider>();
+    final fence = CommunitySessionFence(owner);
     final initial = !list.loaded;
     await list.read(owner,
         sort: 'hybrid',
@@ -148,6 +158,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
         changed: () => _applyState(() {}),
         mounted: () => mounted,
         prime: context.read<CommunitySubjectProvider>().primeFromPosts);
+    if (!fence.isCurrent) return;
     if (mounted && initial && list.error != null && list == _timeline) {
       final l10n = AppLocalizations.of(context)!;
       _showSnack(list.following
@@ -179,21 +190,27 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   void _startInitialCommunityLoad({bool startupWork = true}) {
     scheduleMicrotask(() {
       if (!mounted) return;
+      final fence = CommunitySessionFence(
+        context.read<CommunityHubProvider>(),
+      );
       unawaited(() async {
         await _loadInitialFeeds();
-        if (!mounted) return;
+        if (!mounted || !fence.isCurrent) return;
         if (startupWork) _schedulePostFeedStartupWork();
       }());
     });
   }
 
   void _schedulePostFeedStartupWork() {
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       _postFeedStartupTimer?.cancel();
       _postFeedStartupTimer =
           Timer(const Duration(milliseconds: 250), () async {
-        if (!mounted) return;
+        if (!mounted || !fence.isCurrent) return;
 
         if (kDebugMode) {
           debugPrint('CommunityScreen: post-feed startup work');
@@ -218,13 +235,15 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
           SocketService().addPostListener(_handleIncomingPost);
         } catch (_) {}
 
+        if (!fence.isCurrent) return;
+
         try {
           final provider = Provider.of<NotificationProvider>(
             context,
             listen: false,
           );
           await provider.refresh();
-          if (!mounted) return;
+          if (!mounted || !fence.isCurrent) return;
           _applyState(() {
             _bellUnreadCount = provider.unreadCount;
           });
@@ -234,7 +253,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
         try {
           final cp = Provider.of<ChatProvider>(context, listen: false);
           await cp.initialize();
-          if (!mounted) return;
+          if (!mounted || !fence.isCurrent) return;
           _messageUnreadCount = Provider.of<NotificationProvider>(
             context,
             listen: false,
