@@ -36,6 +36,7 @@ import '../../providers/community_session.dart';
 import '../../providers/community_subject_provider.dart';
 import '../../providers/pending_action_provider.dart';
 import '../../services/pending_action_executor.dart';
+import '../../widgets/community/community_likes_sheet.dart';
 import '../../widgets/community/post_like_settlement.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../providers/themeprovider.dart';
@@ -661,7 +662,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     }
                     if (snapshot.hasError) {
                       if (snapshot.error is CommunitySessionChanged) {
-                        return const SizedBox.shrink();
+                        return const CloseSheetOnSessionChange();
                       }
                       return Center(
                         child: Padding(
@@ -820,7 +821,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     }
                     if (snapshot.hasError) {
                       if (snapshot.error is CommunitySessionChanged) {
-                        return const SizedBox.shrink();
+                        return const CloseSheetOnSessionChange();
                       }
                       return Center(
                         child: Padding(

@@ -138,8 +138,9 @@ void main() {
     interactions.failPostLikesForSessionChange();
     await tester.pumpAndSettle();
     expect(find.text(errorMessage), findsNothing);
-    await tester.tap(find.byIcon(Icons.close).last);
-    await tester.pumpAndSettle();
+    // The sheet closes itself: a blank sheet would look broken.
+    expect(find.byType(CloseSheetOnSessionChange), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
 
     final commentRow = tester.widget<CommunityCommentRow>(
       find.byType(CommunityCommentRow).first,
@@ -149,6 +150,8 @@ void main() {
     interactions.failCommentLikesForSessionChange();
     await tester.pumpAndSettle();
     expect(find.text(errorMessage), findsNothing);
+    expect(find.byType(CloseSheetOnSessionChange), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
   });
 
   testWidgets('shared post likes sheet stays quiet on session change',
@@ -182,5 +185,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Could not load likes.'), findsNothing);
     expect(find.byIcon(Icons.error_outline), findsNothing);
+    expect(find.text('Post likes'), findsNothing);
+    expect(find.text('Open likes'), findsOneWidget);
   });
 }
