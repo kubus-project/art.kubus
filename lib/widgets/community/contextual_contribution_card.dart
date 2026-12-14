@@ -15,6 +15,7 @@ import '../../services/contextual_auth_gate.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_action_tile.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_flat_tap.dart';
@@ -64,13 +65,15 @@ class ContextualContributionCard extends StatefulWidget {
   const ContextualContributionCard({
     super.key,
     required this.returnRoute,
-    this.flat = false,
-  });
+    bool flat = false,
+    this.desktopFeed = false,
+  }) : flat = flat || desktopFeed;
   final String returnRoute;
 
   /// The Feed's flat entry: the same words and the same action as a plain
   /// line with a link, no tile, border, radius or gradient.
   final bool flat;
+  final bool desktopFeed;
   @override
   State<ContextualContributionCard> createState() =>
       _ContextualContributionCardState();
@@ -203,6 +206,7 @@ class _ContextualContributionCardState
     if (action == null) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
+    final desktopType = widget.desktopFeed ? KubusFamilyType.of(context) : null;
     return Padding(
       padding: const EdgeInsets.only(bottom: KubusSpacing.md),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -220,24 +224,28 @@ class _ContextualContributionCardState
                           color: roles.foreground,
                         )
                       : Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: KubusSpacing.xs),
+              SizedBox(
+                  height: widget.desktopFeed ? KubusSpace.s8 : KubusSpacing.xs),
               Text(l10n.contributionBody,
-                  style: widget.flat
-                      ? KubusTypography.content(
-                          fontSize: 15,
-                          height: 1.45,
-                          color: roles.foregroundMuted,
-                        )
-                      : Theme.of(context)
-                          .textTheme
-                          .bodyMedium
-                          ?.copyWith(color: roles.foregroundMuted)),
+                  style: desktopType?.body
+                          .copyWith(color: roles.foregroundMuted) ??
+                      (widget.flat
+                          ? KubusTypography.content(
+                              fontSize: 15,
+                              height: 1.45,
+                              color: roles.foregroundMuted,
+                            )
+                          : Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(color: roles.foregroundMuted))),
             ],
           ),
         ),
-        const SizedBox(height: KubusSpacing.sm),
+        SizedBox(height: widget.desktopFeed ? KubusSpace.s8 : KubusSpacing.sm),
         if (widget.flat)
           _FlatContributionLink(
+            desktop: widget.desktopFeed,
             label: _label(l10n, action),
             loading: _busy,
             onTap: _activate,
@@ -259,11 +267,13 @@ class _ContextualContributionCardState
 /// underlined, with a 48 px tap height.
 class _FlatContributionLink extends StatelessWidget {
   const _FlatContributionLink({
+    required this.desktop,
     required this.label,
     required this.loading,
     required this.onTap,
   });
 
+  final bool desktop;
   final String label;
   final bool loading;
   final VoidCallback onTap;
@@ -286,17 +296,19 @@ class _FlatContributionLink extends StatelessWidget {
                 key: const ValueKey<String>('contribution_flat_loading'),
                 color: roles.active,
               )
-            else
+            else if (!desktop)
               Icon(Icons.add, size: 20, color: roles.active),
-            const SizedBox(width: KubusSpacing.sm),
+            if (!desktop || loading) const SizedBox(width: KubusSpacing.sm),
             Flexible(
               // "Join art.kubus": kubus bold italic, "art." regular, as
               // the family brand rule sets every visible brand name.
               child: Text.rich(
                 KubusFamilyBrandText.span(
-                  label,
+                  // Keep the plus on the same baseline and underline as the
+                  // desktop label, even when the invitation wraps.
+                  desktop && !loading ? '+\u00a0$label' : label,
                   style: KubusTypography.content(
-                    fontSize: 15,
+                    fontSize: desktop ? 17 : 15,
                     fontWeight: FontWeight.w700,
                     height: 1.25,
                     color: roles.active,

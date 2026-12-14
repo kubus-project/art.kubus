@@ -25,6 +25,7 @@ class _InteractionButton extends StatefulWidget {
     this.color,
     this.focusReturnKey,
     this.square = false,
+    this.glyph,
     this.iconStart,
   });
 
@@ -42,6 +43,7 @@ class _InteractionButton extends StatefulWidget {
   /// The flat Feed's square ink and focus ring (contract 12); the classic
   /// card keeps its rounded ones.
   final bool square;
+  final KubusGlyph? glyph;
 
   /// How far the icon stands from the start of its 48 px target; unset, in the
   /// middle. The flat Feed's row sets it, so each count reads with its own icon
@@ -166,11 +168,15 @@ class _InteractionButtonState extends State<_InteractionButton> {
                                 _InteractionButton._iconSize -
                                 iconStart,
                           ),
-                    child: Icon(
-                      icon,
-                      color: finalColor,
-                      size: _InteractionButton._iconSize,
-                    ),
+                    child: widget.glyph != null
+                        ? KubusIcon(widget.glyph!,
+                            color: finalColor,
+                            size: _InteractionButton._iconSize)
+                        : Icon(
+                            icon,
+                            color: finalColor,
+                            size: _InteractionButton._iconSize,
+                          ),
                   ),
                 ),
               ),

@@ -13551,6 +13551,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopCommunitySortRecent => 'Recent';
 
   @override
+  String get desktopCommunitySortHybrid => 'Hybrid';
+
+  @override
+  String get desktopCommunityShow => 'Show';
+
+  @override
+  String get desktopCommunityYourGroups => 'Your groups';
+
+  @override
+  String get desktopCommunityNewGroup => 'New group';
+
+  @override
+  String get desktopCommunityComingUp => 'Coming up';
+
+  @override
+  String get desktopCommunityNoAr => 'There are no AR posts here yet.';
+
+  @override
+  String get desktopCommunityNoTags => 'There are no trending tags yet.';
+
+  @override
+  String get desktopCommunityNoSuggestions =>
+      'There are no suggestions right now.';
+
+  @override
+  String desktopCommunityTagCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count posts',
+      one: '1 post',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get desktopCommunitySortTitle => 'Sort';
 
   @override

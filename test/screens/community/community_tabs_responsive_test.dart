@@ -7,6 +7,7 @@ import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/community_group.dart';
+import 'package:art_kubus/models/conversation.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/activation_prompt_provider.dart';
@@ -29,14 +30,16 @@ import 'package:art_kubus/screens/community/group_feed_screen.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
-import 'package:art_kubus/screens/desktop/components/desktop_widgets.dart'
-    show DesktopSearchBar;
+import 'package:art_kubus/screens/desktop/desktop_shell.dart';
+import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/community/community_post_caption.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
@@ -2688,8 +2691,7 @@ void main() {
             await _settleTabs(tester);
             await _letFeedLoad(tester);
             if (desktop) {
-              await tester.tap(
-                  find.widgetWithText(ElevatedButton, l10n.commonCreate).first);
+              await tester.tap(find.text(l10n.commonCreate).first);
             } else {
               await tester.tap(find.byTooltip(l10n.communityFabNewPost));
               await _settleTabs(tester);
@@ -2908,7 +2910,7 @@ void main() {
         final field = desktop
             ? find
                 .descendant(
-                    of: find.byType(DesktopSearchBar),
+                    of: find.byKey(const Key('desktop-group-search')),
                     matching: find.byType(TextField))
                 .last
             : find.byType(TextField);
@@ -2923,13 +2925,20 @@ void main() {
         unawaited(hub.loadGroups(refresh: true, loadMore: false));
         await _letFeedLoadUntil(tester, () => hub.groupsError != null);
         await tester.pump();
-        expect(card.hitTestable(), findsOneWidget);
         if (desktop) {
-          final open =
-              find.descendant(of: card, matching: find.byType(InkWell)).first;
-          expect(open.hitTestable(), findsOneWidget);
-          expect(tester.widget<InkWell>(open).onTap,
+          final row =
+              find.ancestor(of: card, matching: find.byType(InkWell)).first;
+          expect(row.hitTestable(), findsOneWidget);
+          expect(tester.widget<InkWell>(row).onTap,
               tester.widget<CommunityGroupCard>(card).onOpenGroupFeed);
+          final open = find.ancestor(
+              of: find.text(l10n.communityOpenGroupFeedButton),
+              matching: find.byWidgetPredicate((w) => w is TextButton));
+          expect(open.hitTestable(), findsOneWidget);
+          expect(tester.widget<TextButton>(open).onPressed,
+              tester.widget<CommunityGroupCard>(card).onOpenGroupFeed);
+        } else {
+          expect(card.hitTestable(), findsOneWidget);
         }
         expect(
             find.text(l10n.communityGroupsRefreshFailedToast), findsOneWidget);
@@ -3917,6 +3926,531 @@ void main() {
   });
 
   group('the desktop Community keeps its own layout across the breakpoint', () {
+    Finder glyph(KubusGlyph glyph) =>
+        find.byWidgetPredicate((w) => w is KubusIcon && w.glyph == glyph);
+    Finder inDesktopCard(Finder what) => find.descendant(
+        of: find.byType(CommunityPostCard).first, matching: what);
+
+    for (final width in [900.0, 1024.0, 1440.0, 1920.0, 2560.0, 3840.0]) {
+      for (final signed in [false, true]) {
+        for (final brightness in width == 1440
+            ? Brightness.values
+            : [signed ? Brightness.light : Brightness.dark]) {
+          for (final locale in width == 1440
+              ? [const Locale('en'), const Locale('sl')]
+              : [Locale(signed ? 'sl' : 'en')]) {
+            testWidgets('board width=$width signed=$signed $brightness $locale',
+                (tester) async {
+              tester.platformDispatcher.accessibilityFeaturesTestValue =
+                  const FakeAccessibilityFeatures(disableAnimations: true);
+              addTearDown(tester
+                  .platformDispatcher.clearAccessibilityFeaturesTestValue);
+              final backend = _FakeBackend([
+                {
+                  ..._photoPost(),
+                  'subjects': [
+                    {
+                      'type': 'artwork',
+                      'id': 'art-mural',
+                      'title': 'Mural by the river'
+                    }
+                  ]
+                }
+              ]);
+              final errors = await _pumpCommunity(tester,
+                  size: Size(width, 1030),
+                  brightness: brightness,
+                  locale: locale,
+                  signedIn: signed ? _owner() : null,
+                  backend: backend);
+              await _letFeedLoadUntil(tester,
+                  () => find.byType(CommunityPostCard).evaluate().isNotEmpty);
+              await _letFeedLoad(tester);
+              final sections = tester.widget<CommunityFeedSections>(
+                  find.byType(CommunityFeedSections));
+              expect(sections.selectedIndex, signed ? 1 : 0);
+              expect(find.byType(ContextualContributionCard),
+                  signed ? findsNothing : findsOneWidget);
+              final composer = tester
+                  .getRect(find.byKey(const Key('desktop-feed-composer')));
+              final media =
+                  tester.getRect(find.byType(CommunityPostMediaCarousel));
+              final caption = tester.getRect(find.byType(CommunityPostCaption));
+              final action =
+                  tester.getRect(inDesktopCard(glyph(KubusGlyph.like)));
+              final rail =
+                  tester.getRect(find.byKey(const Key('desktop-feed-rail')));
+              final frameWidth = width.clamp(0.0, 1440.0);
+              final origin = (width - frameWidth) / 2;
+              final line = origin + 40 + (frameWidth - 80 + 21) / 3;
+              final island = tester.getRect(find.byType(KubusUprightIslands));
+              expect(island.left, origin + (width < 1024 ? 21 : 40));
+              expect(tester.getSize(find.byType(DesktopCommunityScreen)).width,
+                  frameWidth);
+              expect(
+                  MediaQuery.sizeOf(
+                          tester.element(find.byType(DesktopCommunityScreen)))
+                      .width,
+                  frameWidth);
+              final expectedWidth = width == 900
+                  ? width - 40 - line
+                  : (1440 - 80 + 21) * 5 / 12 - 21;
+              expect(composer.left, closeTo(line, .01));
+              expect(composer.top, closeTo(40, .01));
+              expect(media.left, closeTo(line, .01));
+              expect(media.width, closeTo(expectedWidth, .01));
+              expect(media.height, closeTo(expectedWidth * 380 / 554, .1));
+              expect(caption.left, closeTo(line, .01));
+              expect(action.top, greaterThanOrEqualTo(media.bottom));
+              expect(action.bottom, lessThanOrEqualTo(caption.top));
+              expect(
+                  tester
+                      .getTopLeft(find
+                          .textContaining('Mural by the river',
+                              findRichText: true)
+                          .first)
+                      .dy,
+                  greaterThanOrEqualTo(caption.bottom));
+              if (width >= 1440) {
+                final sectionsRect =
+                    tester.getRect(find.byType(CommunityFeedSections));
+                expect(sectionsRect.left,
+                    closeTo(line - (1440 - 80 + 21) / 4, .01));
+                expect(
+                    sectionsRect.left - island.left, closeTo(1381 / 12, .01));
+                if (!signed) {
+                  final l = AppLocalizations.of(
+                      tester.element(find.byType(DesktopCommunityScreen)))!;
+                  final invitation =
+                      tester.getRect(find.byType(ContextualContributionCard));
+                  final sortRow = find
+                      .ancestor(
+                          of: find.byTooltip(l.desktopCommunitySortTitle),
+                          matching: find.byType(Wrap))
+                      .first;
+                  expect(invitation.left, closeTo(sectionsRect.left, .01));
+                  expect(invitation.right, closeTo(composer.left - 21, .01));
+                  expect(invitation.top - tester.getBottomLeft(sortRow).dy,
+                      closeTo(34, .01));
+                  final link = find.byKey(const Key('contribution_flat_link'));
+                  expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
+                  final label = tester
+                      .widget<Text>(find.descendant(
+                          of: link, matching: find.byType(Text)))
+                      .textSpan!;
+                  expect(label.toPlainText(), '+\u00a0${l.contributionJoin}');
+                  expect(label.style?.decoration, TextDecoration.underline);
+                  expect(
+                      tester
+                          .widget<Text>(find.text(l.contributionBody))
+                          .style
+                          ?.fontSize,
+                      17);
+                }
+                expect(rail.left, closeTo(media.right + 21, .01));
+                expect(rail.top, 40);
+              } else {
+                expect(rail.right, lessThan(line));
+                expect(
+                    rail.top,
+                    greaterThan(tester
+                        .getBottomLeft(find.byType(CommunityFeedSections))
+                        .dy));
+              }
+              expect(errors, isEmpty);
+              expect(tester.takeException(), isNull);
+              await _closeFeed(tester);
+            });
+          }
+        }
+      }
+    }
+
+    testWidgets('board leaves the open map and its island at the window edge',
+        (tester) async {
+      for (final width in [1440.0, 1920.0, 2560.0, 3840.0]) {
+        await tester.binding.setSurfaceSize(Size(width, 1030));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        const map = Key('map');
+        const island = Key('map-island');
+        await tester.pumpWidget(const MaterialApp(
+            home: DesktopShellFrame(
+          fullWidth: true,
+          island: SizedBox(key: island),
+          child: SizedBox(key: map),
+        )));
+        expect(tester.getSize(find.byKey(map)).width, width);
+        expect(tester.getTopLeft(find.byKey(island)).dx, 40);
+      }
+    });
+
+    for (final signed in [false, true]) {
+      testWidgets(
+          'board empty sections have content or disappear, signed=$signed',
+          (tester) async {
+        final errors = await _pumpCommunity(tester,
+            size: const Size(1440, 1300),
+            backend: _FakeBackend([_photoPost()])..groups = [],
+            signedIn: signed ? _owner() : null);
+        await _letFeedLoad(tester);
+        final l = AppLocalizations.of(
+            tester.element(find.byType(DesktopCommunityScreen)))!;
+        if (signed) {
+          await tester.tap(find.text(l.communityForYouTab));
+          await _letFeedLoad(tester);
+        }
+        Finder entry(String text) => find.descendant(
+            of: find.byKey(const Key('desktop-feed-rail')),
+            matching: find.text(text));
+        for (final heading in [
+          l.messagesTitle,
+          l.desktopCommunityYourGroups,
+          l.desktopCommunityComingUp
+        ]) {
+          expect(entry(heading), findsNothing, reason: heading);
+        }
+        expect(find.byTooltip(l.messagesTitle), findsOneWidget);
+        for (final sentence in [
+          l.desktopCommunityNoTags,
+          l.desktopCommunityNoSuggestions,
+          l.desktopCommunityNoCommunitiesFoundLabel
+        ]) {
+          expect(entry(sentence), findsOneWidget, reason: sentence);
+          expect(tester.widget<Text>(entry(sentence)).style?.fontSize, 17);
+        }
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
+
+    testWidgets(
+        'board signed-in rail shows conversations, memberships and New group',
+        (tester) async {
+      final backend = _FakeBackend([_photoPost()])
+        ..groups = [
+          {
+            'id': 'joined',
+            'name': 'River painters',
+            'isMember': true,
+            'isPublic': true,
+            'memberCount': 5
+          },
+          {
+            'id': 'open',
+            'name': 'Potters',
+            'isMember': false,
+            'isPublic': true,
+            'memberCount': 6
+          },
+        ];
+      final chat = _RailChat();
+      final errors = await _pumpCommunity(tester,
+          size: const Size(1440, 1300),
+          signedIn: _owner(),
+          backend: backend,
+          chat: chat);
+      await _letFeedLoad(tester);
+      final l = AppLocalizations.of(
+          tester.element(find.byType(DesktopCommunityScreen)))!;
+      final rail = find.byKey(const Key('desktop-feed-rail'));
+      Finder entry(String text) =>
+          find.descendant(of: rail, matching: find.text(text));
+      for (final label in [
+        l.messagesTitle,
+        'Thread 1',
+        'Thread 2',
+        'Thread 3',
+        l.desktopCommunityYourGroups,
+        l.desktopCommunityNewGroup,
+        'River painters',
+        l.desktopCommunityActiveCommunitiesTitle,
+        'Potters'
+      ]) {
+        expect(entry(label), findsOneWidget, reason: label);
+      }
+      expect(entry('Thread 4'), findsNothing);
+      await tester.tap(entry(l.desktopCommunityNewGroup));
+      await _settleTabs(tester);
+      expect(find.text(l.desktopCommunityCreateGroupNameLabel), findsOneWidget);
+      await tester.tap(find.text(l.commonCancel));
+      await _settleTabs(tester);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+      chat.dispose();
+    });
+
+    testWidgets(
+        'board text-only post, search, AR and independent timeline orders',
+        (tester) async {
+      final backend = _FakeBackend([
+        {
+          ..._photoPost(),
+          'imageUrl': null,
+          'tags': ['tram']
+        },
+        {
+          ..._photoPost(id: 'other'),
+          'imageUrl': null,
+          'content': 'Ceramic relief',
+          'authorName': 'Bo Kralj'
+        }
+      ]);
+      final errors = await _pumpCommunity(tester,
+          size: const Size(1440, 1300), backend: backend);
+      await _letFeedLoad(tester);
+      final l = AppLocalizations.of(
+          tester.element(find.byType(DesktopCommunityScreen)))!;
+      expect(
+          tester.getTopLeft(inDesktopCard(glyph(KubusGlyph.like))).dy,
+          greaterThan(tester
+              .getBottomLeft(find.byType(CommunityPostCaption).first)
+              .dy));
+      await tester.tap(find.byTooltip(l.commonSearch));
+      await _settleTabs(tester);
+      for (final (query, id) in [
+        ('Ceramic', 'other'),
+        ('Ana', 'post-1'),
+        ('#tram', 'post-1')
+      ]) {
+        await tester.enterText(find.byType(TextField).first, query);
+        await _settleTabs(tester);
+        expect(
+            tester
+                .widget<CommunityPostCard>(find.byType(CommunityPostCard))
+                .post
+                .id,
+            id);
+      }
+      await tester.tap(find.byTooltip(l.commonClose).first);
+      await _settleTabs(tester);
+      expect(find.byType(CommunityPostCard), findsNWidgets(2));
+      await tester.tap(find.text(l.desktopCommunityFilterArOnly));
+      await _letFeedLoad(tester);
+      expect(backend.postRequests.last, contains('arOnly=true'));
+      await tester.tap(find.text(l.desktopCommunityFilterAllPosts));
+      await _letFeedLoad(tester);
+      expect(backend.postRequests.last, isNot(contains('arOnly=true')));
+      for (final (label, mode) in [
+        (l.desktopCommunitySortRecent, 'recent'),
+        (l.desktopCommunitySortTop, 'popularity'),
+        (l.desktopCommunitySortHybrid, 'hybrid')
+      ]) {
+        await tester.tap(find.byTooltip(l.desktopCommunitySortTitle));
+        await _settleTabs(tester);
+        await tester.tap(find.text(label).last);
+        await _settleTabs(tester);
+        await _letFeedLoad(tester);
+        expect(backend.postRequests.last, contains('sort=$mode'));
+        if (mode == 'recent') {
+          await tester.tap(find.text(l.communityFollowingTab));
+          await _letFeedLoad(tester);
+          expect(find.text(l.desktopCommunitySortHybrid), findsOneWidget);
+          await tester.tap(find.text(l.communityForYouTab));
+          await _letFeedLoad(tester);
+          expect(find.text(label), findsOneWidget);
+        }
+      }
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'board count targets open likes, replies and reposts below the post',
+        (tester) async {
+      final backend = _FakeBackend([
+        {..._photoPost(), 'shareCount': 7}
+      ])
+        ..comments = [];
+      final errors = await _pumpCommunity(tester,
+          size: const Size(1440, 1400), backend: backend);
+      await _letFeedLoad(tester);
+      final context = tester.element(find.byType(DesktopCommunityScreen));
+      final l = AppLocalizations.of(context)!;
+      await tester.tap(inDesktopCard(find.text('1')));
+      await _settleTabs(tester);
+      expect(
+          tester
+              .widget<CommunityPostCard>(find.byType(CommunityPostCard))
+              .commentsExpanded,
+          isTrue);
+      await tester.tap(inDesktopCard(glyph(KubusGlyph.comment)).first);
+      await _settleTabs(tester);
+      for (final (target, title) in [
+        (find.text('3'), l.communityPostLikesTitle),
+        (find.text('7'), l.communityRepostedByTitle),
+        (glyph(KubusGlyph.repost), l.communityQuickRepostAction),
+        (glyph(KubusGlyph.more), l.profileMoreOptionsTitle),
+      ]) {
+        await tester.tap(inDesktopCard(target));
+        await _settleTabs(tester);
+        expect(find.text(title), findsWidgets);
+        if (context.mounted) Navigator.of(context).pop();
+        await _settleTabs(tester);
+      }
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    for (final glyphName in [KubusGlyph.share, KubusGlyph.save]) {
+      testWidgets('board opens $glyphName from the post', (tester) async {
+        final observer = _PushCounter();
+        final errors = await _pumpCommunity(tester,
+            size: const Size(1440, 1100),
+            backend: _FakeBackend([_photoPost()]),
+            observers: [observer]);
+        await _letFeedLoad(tester);
+        final before = observer.pushes;
+        await tester.tap(inDesktopCard(glyph(glyphName)));
+        await _settleTabs(tester);
+        expect(observer.pushes, greaterThan(before));
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
+
+    testWidgets(
+        'board guest join, compose, event save and tag draft use the sign-in gate',
+        (tester) async {
+      final backend = _FakeBackend([
+        {
+          ..._photoPost(),
+          'tags': ['tram', 'TRAM'],
+          'subjects': [
+            {
+              'type': 'event',
+              'id': 'ev-1',
+              'title': 'River walk',
+              'startsAt':
+                  DateTime.now().add(const Duration(days: 2)).toIso8601String()
+            }
+          ]
+        }
+      ]);
+      final errors = await _pumpCommunity(tester,
+          size: const Size(1440, 1300), backend: backend);
+      await _letFeedLoad(tester);
+      final l = AppLocalizations.of(
+          tester.element(find.byType(DesktopCommunityScreen)))!;
+      final rail = find.byKey(const Key('desktop-feed-rail'));
+      expect(
+          find.descendant(
+              of: rail, matching: find.text(l.desktopCommunityTagCount(1))),
+          findsOneWidget);
+      for (final target in [
+        find.descendant(of: rail, matching: find.byTooltip(l.commonSave)),
+        find.byTooltip(l.communityFabNewPost),
+        find.byTooltip(l.desktopCommunityAddToPostTooltip).first,
+        find.byKey(const Key('contribution_flat_link'))
+      ]) {
+        await tester.tap(target);
+        await _settleTabs(tester);
+        expect(find.text('Not now'), findsOneWidget);
+        await tester.tap(find.text('Not now'));
+        await _settleTabs(tester);
+      }
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('board signed-in tag opens the draft with the chosen tag',
+        (tester) async {
+      final backend = _FakeBackend([
+        {
+          ..._photoPost(),
+          'tags': ['tram']
+        }
+      ]);
+      final errors = await _pumpCommunity(tester,
+          size: const Size(1440, 1300), backend: backend, signedIn: _owner());
+      await _letFeedLoad(tester);
+      final l = AppLocalizations.of(
+          tester.element(find.byType(DesktopCommunityScreen)))!;
+      await tester.tap(find.text(l.communityForYouTab));
+      await _letFeedLoad(tester);
+      await tester
+          .tap(find.byTooltip(l.desktopCommunityAddToPostTooltip).first);
+      await _settleTabs(tester);
+      expect(
+          tester
+              .widgetList<TextField>(find.byType(TextField))
+              .any((field) => field.controller?.text.trim() == '#tram'),
+          isTrue);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('board rail opens Messages, Groups, and the ranked tag pane',
+        (tester) async {
+      final backend = _FakeBackend([
+        {
+          ..._photoPost(),
+          'tags': ['tram']
+        }
+      ])
+        ..groups = [
+          {
+            'id': 'river',
+            'name': 'River painters',
+            'isPublic': true,
+            'memberCount': 10
+          }
+        ];
+      final errors = await _pumpCommunity(tester,
+          size: const Size(1440, 1500), backend: backend);
+      await _letFeedLoad(tester);
+      final l = AppLocalizations.of(
+          tester.element(find.byType(DesktopCommunityScreen)))!;
+      await tester.tap(find.byTooltip(l.messagesTitle));
+      await _settleTabs(tester);
+      expect(find.byTooltip(l.messagesEmptyStartChatAction), findsOneWidget);
+      await tester.tap(find.text(l.commonFeed));
+      await _settleTabs(tester);
+      await tester.tap(find
+          .descendant(
+              of: find.byKey(const Key('desktop-feed-rail')),
+              matching: find.text(l.commonViewAll))
+          .last);
+      await _settleTabs(tester);
+      expect(find.byType(CommunityGroupCard), findsOneWidget);
+      await tester.tap(find.byTooltip(l.communityFabNewPost));
+      await _settleTabs(tester);
+      expect(
+          find.text(l.desktopCommunityCreateOptionGroupPost), findsOneWidget);
+      await tester.tap(find.text(l.communityForYouTab));
+      await _settleTabs(tester);
+      await tester.tap(find.descendant(
+          of: find.byKey(const Key('desktop-feed-rail')),
+          matching: find.text('#tram')));
+      await _letFeedLoad(tester);
+      expect(find.byKey(const ValueKey('tag-pane-tram')), findsOneWidget);
+      expect(backend.postRequests.last, contains('tag=tram'));
+      expect(tester.getTopLeft(find.byType(CommunityPostMediaCarousel)).dx,
+          closeTo(40 + (1440 - 80 + 21) / 3, .01));
+      await tester.tap(find.text(l.desktopCommunityFilterArOnly));
+      await _letFeedLoad(tester);
+      expect(backend.postRequests.last, contains('arOnly=true'));
+      await tester.tap(find
+          .descendant(
+              of: find.byType(CommunityFeedSections),
+              matching: find.text(l.communityFollowingTab))
+          .first);
+      await _letFeedLoad(tester);
+      expect(find.byKey(const ValueKey('tag-pane-tram')), findsNothing);
+      expect(find.byType(CommunityPostCard), findsOneWidget);
+      await tester.tap(find.text(l.communityForYouTab));
+      await _letFeedLoad(tester);
+      await tester.tap(find.descendant(
+          of: find.byKey(const Key('desktop-feed-rail')),
+          matching: find.text('#tram')));
+      await _letFeedLoad(tester);
+      await tester.tap(find.byTooltip(l.desktopCommunityBackToFeedTooltip));
+      await _letFeedLoad(tester);
+      expect(find.byKey(const ValueKey('tag-pane-tram')), findsNothing);
+      expect(find.byType(CommunityPostCard), findsOneWidget);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
     // DesktopBreakpoints.isDesktop: width >= 900.
     for (final width in <double>[900, 1440]) {
       testWidgets('at ${width.toInt()} px', (tester) async {
@@ -3924,50 +4458,24 @@ void main() {
         expect(find.byType(CommunityScreen), findsNothing);
         final desktop = find.byType(DesktopCommunityScreen);
         expect(desktop, findsOneWidget);
-        final l10n = AppLocalizations.of(tester.element(desktop))!;
-        expect(
-            find.descendant(
-                of: desktop,
-                matching: find.text(l10n.desktopCommunityHeaderSubtitle)),
-            findsOneWidget);
-        expect(find.byType(CommunityFeedHeader), findsNothing);
-        // Known, not caused by the phone Feed: the desktop layout overflows
-        // by 8-42 px in four rows at exactly 900 px (its own, untouched
-        // rows). This is the exact set; a fifth error, or one anywhere else,
-        // fails, and so does fixing one of the four (update the list then).
-        // Inline comment and Groups handling moved the p3 and p5 Rows.
-        final where = [
-          for (final e in errors)
-            RegExp(r'desktop_community_screen_p\d\.dart:\d+')
-                    .firstMatch(e)
-                    ?.group(0) ??
-                e,
-        ]..sort();
-        expect(
-          where,
-          width == 900
-              ? [
-                  'desktop_community_screen_p2.dart:225',
-                  'desktop_community_screen_p3.dart:1345',
-                  'desktop_community_screen_p5.dart:1115',
-                  'desktop_community_screen_p5.dart:892',
-                ]
-              : isEmpty,
-        );
+        expect(find.byType(CommunityFeedSections), findsOneWidget);
+        expect(find.byType(KubusSquareTitle), findsOneWidget);
+        expect(find.byType(FloatingActionButton), findsNothing);
+        expect(errors, isEmpty);
         await tester.pumpWidget(const SizedBox());
       });
     }
 
-    for (final entry in <({Locale locale, String note, String phoneNote})>[
+    for (final entry in <({Locale locale, String note, String otherNote})>[
       (
         locale: const Locale('en'),
-        note: 'Pinned: Discover',
-        phoneNote: 'Pinned: For you',
+        note: 'Pinned: For you',
+        otherNote: 'Pinned: Discover',
       ),
       (
         locale: const Locale('sl'),
-        note: 'Pripeto: Odkrij',
-        phoneNote: 'Pripeto: Zate',
+        note: 'Pripeto: Zate',
+        otherNote: 'Pripeto: Odkrij',
       ),
     ]) {
       // These assert the screen's own wiring (`pinnedSurfaceName` on the
@@ -4003,7 +4511,7 @@ void main() {
         expect(card, findsWidgets);
         expect(find.descendant(of: card, matching: find.text(entry.note)),
             findsOneWidget);
-        expect(find.descendant(of: card, matching: find.text(entry.phoneNote)),
+        expect(find.descendant(of: card, matching: find.text(entry.otherNote)),
             findsNothing);
         await _closeFeed(tester);
       });
@@ -4037,12 +4545,8 @@ void main() {
             ? find.byType(DesktopCommunityScreen)
             : find.byType(CommunityScreen);
         final l10n = AppLocalizations.of(tester.element(screen))!;
-        final followingTab = desktop
-            ? l10n.desktopCommunityTabFollowing
-            : l10n.communityFollowingTab;
-        final discoverTab = desktop
-            ? l10n.desktopCommunityTabDiscover
-            : l10n.communityForYouTab;
+        final followingTab = l10n.communityFollowingTab;
+        final discoverTab = l10n.communityForYouTab;
         int selected() => tester
             .widget<TabBarView>(find.byType(TabBarView))
             .controller!
@@ -4175,9 +4679,9 @@ void main() {
       await tester.pump();
       await _settleTabs(tester);
       expect(profile.isSignedIn, isFalse);
-      await tester.tap(find.text(l10n.desktopCommunityTabFollowing));
+      await tester.tap(find.text(l10n.communityFollowingTab));
       await _settleTabs(tester);
-      await tester.tap(find.text(l10n.desktopCommunityTabDiscover));
+      await tester.tap(find.text(l10n.communityForYouTab));
       await _settleTabs(tester);
       profile.setCurrentUser(account);
       await tester.pump();
@@ -4401,6 +4905,15 @@ UserProfile _owner({String suffix = '1'}) => UserProfile(
     );
 
 /// Chat is not under test: a signed-in feed would open a live socket.
+class _RailChat extends _SilentChat {
+  @override
+  List<Conversation> get conversations => [
+        for (var i = 1; i <= 4; i++)
+          Conversation(
+              id: 'thread-$i', title: 'Thread $i', lastMessage: 'Hello')
+      ];
+}
+
 class _SilentChat extends ChatProvider {
   @override
   Future<void> initialize({String? initialWallet}) async {}
