@@ -622,6 +622,7 @@ class SavedItemsProvider extends ChangeNotifier {
     await _persistCurrentItems(generation);
     _throwIfIdentityChanged(generation);
     await _saveLegacyCompatKeys(generation);
+    _throwIfIdentityChanged(generation);
     notifyListeners();
   }
 
@@ -889,6 +890,7 @@ class SavedItemsProvider extends ChangeNotifier {
         onCommunityPostSaved?.call(normalizedId, false);
       }
       await _saveLegacyCompatKeys(generation);
+      _throwIfIdentityChanged(generation);
       if (removed == null) notifyListeners();
     } catch (_) {
       if (rollbackOnFailure &&

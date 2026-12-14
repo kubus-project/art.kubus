@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../community/community_interactions.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/profile_identity_data.dart';
+import '../../providers/community_session.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../identity/kubus_identity_avatar.dart';
@@ -92,6 +93,9 @@ Future<void> showCommunityLikesSheet({
                       }
 
                       if (snapshot.hasError) {
+                        if (snapshot.error is CommunitySessionChanged) {
+                          return const SizedBox.shrink();
+                        }
                         if (!showDetailedError) {
                           return Center(
                             child: Padding(
