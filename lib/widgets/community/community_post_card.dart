@@ -56,6 +56,7 @@ class CommunityPostCard extends StatelessWidget {
     this.commentsExpanded = false,
     this.expandCaption = false,
     this.mediaBeforeCaption = false,
+    this.groupFeed = false,
     this.flatFeed = false,
     this.desktopFeed = false,
     this.inlineComments,
@@ -91,6 +92,9 @@ class CommunityPostCard extends StatelessWidget {
   /// feed truncation never applies to the full post.
   final bool expandCaption;
   final bool mediaBeforeCaption;
+
+  /// The wide group timeline uses a portrait stage even with its caption first.
+  final bool groupFeed;
 
   /// The phone Feed's flat post (no card, full-width media, counts beside the
   /// action icons). Other surfaces keep the card.
@@ -317,8 +321,7 @@ class CommunityPostCard extends StatelessWidget {
                       CommunityPostMediaCarousel(
                         key: ValueKey<String>('media-${post.id}'),
                         mediaUrls: communityPostMediaUrls(post),
-                        stageAspectRatio:
-                            constraints.maxWidth > 600 ? 554 / 380 : 4 / 5,
+                        stageAspectRatio: 4 / 5,
                         onOpenMedia: () => onOpenPostDetail(post),
                       ),
                     ],
@@ -405,6 +408,10 @@ class CommunityPostCard extends StatelessWidget {
                       CommunityPostMediaCarousel(
                         key: ValueKey<String>('media-${post.id}'),
                         mediaUrls: communityPostMediaUrls(post),
+                        stageAspectRatio:
+                            groupFeed && constraints.maxWidth > 600
+                                ? 4 / 5
+                                : kCommunityMediaStageAspect,
                         onOpenMedia: () => onOpenPostDetail(post),
                       ),
                     ],

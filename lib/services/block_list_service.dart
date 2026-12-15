@@ -113,6 +113,11 @@ class BlockListService {
     return blocked.any((entry) => entry.toLowerCase() == lower);
   }
 
+  /// Recheck a mounted feed and late arrivals against the loaded account.
+  bool currentlyBlocks({String? wallet, String? accountId}) =>
+      _loadedFor == AccountIdentity.accountKey &&
+      blocksAuthor(_blocked, wallet: wallet, accountId: accountId);
+
   Future<Set<String>> loadBlockedWallets() async {
     try {
       final current = await _current();
@@ -142,7 +147,10 @@ class BlockListService {
   Future<void> _mutate(String wallet, {required bool add}) async {
     final normalized = WalletUtils.canonical(wallet);
     if (normalized.isEmpty) return;
+    final owner = AccountIdentity.accountKey;
     final current = await _current();
+    // A cold read may have restarted under a different account.
+    if (current.key != owner) return;
     if (add) {
       current.blocked.add(normalized);
     } else {

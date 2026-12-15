@@ -290,7 +290,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       try {
         final post = await BackendApiService().getCommunityPostById(id);
         if (!mounted || requestSession != hub.session) return;
-        if (_isDuplicatePost(post)) return;
+        if (CommunityTimeline.isBlocked(post) || _isDuplicatePost(post)) return;
         try {
           context.read<CommunitySubjectProvider>().primeFromPosts([post]);
         } catch (_) {}

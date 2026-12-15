@@ -16,10 +16,10 @@ import '../../models/profile_package.dart';
 import '../../models/user.dart';
 import '../../services/user_service.dart';
 import '../../services/public_entity_load_outcome.dart';
-import '../../services/block_list_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
+import '../../widgets/community/community_block_dialog.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../desktop/desktop_shell_scope.dart';
 import '../../utils/design_tokens.dart';
@@ -1717,67 +1717,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   void _showBlockConfirmation() {
-    final l10n = AppLocalizations.of(context)!;
-    showKubusDialog(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(
-          l10n.userProfileBlockDialogTitle(user!.name),
-          style: KubusTextStyles.sectionTitle,
-        ),
-        content: Text(
-          l10n.userProfileBlockDialogDescription,
-          style: KubusTextStyles.sectionSubtitle,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(l10n.commonCancel),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              // The wallet when the account has one, else its account UUID.
-              // The profile row id is never a block key: feeds match blocks
-              // against authorWallet or authorUserId.
-              final targetId = user?.messageTargetId ?? '';
-              if (targetId.isEmpty) {
-                if (!mounted) return;
-                Navigator.pop(context);
-                messenger.showKubusSnackBar(
-                  SnackBar(content: Text(l10n.userProfileUnableToBlockToast)),
-                );
-                return;
-              }
-
-              try {
-                await BlockListService().blockWallet(targetId);
-              } catch (e) {
-                debugPrint('UserProfileScreen: failed to block user: $e');
-                if (!mounted) return;
-                Navigator.pop(context);
-                messenger.showKubusSnackBar(
-                  SnackBar(content: Text(l10n.userProfileBlockFailedToast)),
-                );
-                return;
-              }
-
-              if (!mounted) return;
-              Navigator.pop(context);
-              messenger.showKubusSnackBar(
-                SnackBar(
-                  content: Text(
-                    l10n.userProfileBlockedToast(user?.name ?? targetId),
-                  ),
-                ),
-              );
-            },
-            child: Text(l10n.userProfileBlockButtonLabel),
-          ),
-        ],
-      ),
-    );
+    final profile = user;
+    if (profile == null) return;
+    confirmCommunityBlock(context,
+        name: profile.name, targetId: profile.messageTargetId ?? '');
   }
 
   Future<void> _showReportDialog() async {

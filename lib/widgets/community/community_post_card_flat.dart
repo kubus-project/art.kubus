@@ -64,7 +64,7 @@ class _FlatPostCard extends StatelessWidget {
         ? Padding(
             padding: EdgeInsets.only(
               top: desktop
-                  ? 8
+                  ? 0
                   : hasMedia
                       ? KubusSpacing.xs
                       : KubusSpacing.sm,
@@ -72,12 +72,18 @@ class _FlatPostCard extends StatelessWidget {
             child: _OpenPostSurface(
               flat: true,
               onTap: () => card.onOpenPostDetail(post),
-              child: CommunityPostCaption(
-                text: post.content,
-                hasMedia: hasMedia,
-                initiallyExpanded: card.expandCaption,
-                style: captionStyle,
-                flat: true,
+              child: Container(
+                padding: desktop ? const EdgeInsets.only(top: 8) : null,
+                constraints:
+                    desktop ? const BoxConstraints(minHeight: 48) : null,
+                alignment: desktop ? AlignmentDirectional.topStart : null,
+                child: CommunityPostCaption(
+                  text: post.content,
+                  hasMedia: hasMedia,
+                  initiallyExpanded: card.expandCaption,
+                  style: captionStyle,
+                  flat: true,
+                ),
               ),
             ),
           )
@@ -470,6 +476,21 @@ class _FlatActionRow extends StatelessWidget {
     final roles = KubusColorRoles.of(context);
     final accent = card.accentColor;
 
+    // Take the wider count targets out of the whitespace before the next
+    // glyph. The reply icon and number both open the same thread.
+    const reach = CommunityPostCard.flatActionReach;
+    const extra = kMinInteractiveDimension - 44;
+    final likeSpace =
+        card.desktopFeed && post.likeCount > 0 && card.onShowLikes != null
+            ? extra
+            : 0.0;
+    final repostSpace =
+        card.desktopFeed && post.shareCount > 0 && card.onShowReposts != null
+            ? extra
+            : 0.0;
+    final replyCount = card.desktopFeed && post.commentCount > 0;
+    final afterReply = replyCount ? 0.0 : likeSpace;
+
     Widget counted({
       required Widget button,
       required int count,
@@ -481,7 +502,11 @@ class _FlatActionRow extends StatelessWidget {
         children: [
           button,
           if (count > 0)
-            _FlatCount(count: count, label: countLabel, onTap: onCount),
+            _FlatCount(
+                count: count,
+                label: countLabel,
+                onTap: onCount,
+                desktop: card.desktopFeed),
         ],
       );
     }
@@ -524,7 +549,16 @@ class _FlatActionRow extends StatelessWidget {
                 button: _InteractionButton(
                   square: true,
                   glyph: card.desktopFeed ? KubusGlyph.comment : null,
-                  iconStart: CommunityPostCard.flatActionReach,
+                  iconStart: reach - likeSpace,
+                  trailing: replyCount
+                      ? ConstrainedBox(
+                          constraints: const BoxConstraints(minWidth: 44),
+                          child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              widthFactor: 1,
+                              child: _FlatCount(
+                                  count: post.commentCount, desktop: true)))
+                      : null,
                   icon: Icons.comment_outlined,
                   semanticLabel: _actionLabel([
                     l10n?.communityPostActionComment,
@@ -535,17 +569,13 @@ class _FlatActionRow extends StatelessWidget {
                   color: roles.foreground,
                   accentColor: accent,
                 ),
-                count: post.commentCount,
-                countLabel: card.desktopFeed
-                    ? l10n?.commonCommentsCount(post.commentCount)
-                    : null,
-                onCount: card.desktopFeed ? card.onOpenComments : null,
+                count: card.desktopFeed ? 0 : post.commentCount,
               ),
               counted(
                 button: _InteractionButton(
                   square: true,
                   glyph: card.desktopFeed ? KubusGlyph.repost : null,
-                  iconStart: CommunityPostCard.flatActionReach,
+                  iconStart: reach - afterReply,
                   icon: Icons.repeat,
                   semanticLabel: _actionLabel([
                     l10n?.communityRepostButtonLabel,
@@ -565,7 +595,7 @@ class _FlatActionRow extends StatelessWidget {
               _InteractionButton(
                 square: true,
                 glyph: card.desktopFeed ? KubusGlyph.share : null,
-                iconStart: CommunityPostCard.flatActionReach,
+                iconStart: reach - repostSpace - afterReply,
                 icon: Icons.share_outlined,
                 semanticLabel: l10n?.commonShare ?? '',
                 onTap: card.onShare,
@@ -599,11 +629,14 @@ class _FlatActionRow extends StatelessWidget {
 }
 
 /// A count beside an action icon. When the count opens a list (who liked, who
-/// reposted) it is a labelled button with its own 44 by 48 px target (contract
-/// 4.3), so a thumb aimed at it does not land on the toggle beside it;
+/// reposted) it has its own 48 px square target on desktop and a 44 by 48 px
+/// target on the phone, separate from the toggle beside it;
 /// otherwise it is plain text the action's own label already speaks.
 class _FlatCount extends StatelessWidget {
-  const _FlatCount({required this.count, this.label, this.onTap});
+  const _FlatCount(
+      {required this.count, required this.desktop, this.label, this.onTap});
+
+  final bool desktop;
 
   final int count;
   final String? label;
@@ -629,7 +662,7 @@ class _FlatCount extends StatelessWidget {
       onTap: onTap!,
       semanticLabel: label ?? '$count',
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48, minWidth: 44),
+        constraints: BoxConstraints(minHeight: 48, minWidth: desktop ? 48 : 44),
         // The digits stay beside their icon, at the start of the target.
         child: Align(
           alignment: AlignmentDirectional.centerStart,
