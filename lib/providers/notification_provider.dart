@@ -768,11 +768,17 @@ class NotificationProvider extends ChangeNotifier {
       // Parse notification type and relevant payload fields
       // Work on a mutable copy for potential raw wrappers
       var parsedPayload = Map<String, dynamic>.from(payload);
-      String resolvedType = (parsedPayload['type'] ??
-              parsedPayload['interactionType'] ??
-              parsedPayload['data']?['type'] ??
-              '')
-          .toString();
+      // `data` is not always a map (a string or a list must not throw here).
+      String typeOf(Map<String, dynamic> event) {
+        final nested = event['data'];
+        return (event['type'] ??
+                event['interactionType'] ??
+                (nested is Map ? nested['type'] : null) ??
+                '')
+            .toString();
+      }
+
+      String resolvedType = typeOf(parsedPayload);
       if (resolvedType.isEmpty && parsedPayload['raw'] != null) {
         try {
           final raw = parsedPayload['raw'];
@@ -785,11 +791,7 @@ class NotificationProvider extends ChangeNotifier {
             parsedPayload = Map<String, dynamic>.from(raw);
           }
         } catch (_) {}
-        resolvedType = (parsedPayload['type'] ??
-                parsedPayload['interactionType'] ??
-                parsedPayload['data']?['type'] ??
-                '')
-            .toString();
+        resolvedType = typeOf(parsedPayload);
       }
 
       if (!_isAddressedToCurrentSession(parsedPayload)) return;
