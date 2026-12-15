@@ -126,13 +126,13 @@ void main() {
     expect(provider.activities, isEmpty);
   });
 
-  test('an identity change under a bound profile reloads its activity',
+  test('an identity change reads nothing until the profile follows the session',
       () async {
-    var notificationReads = 0;
+    final authorizations = <String?>[];
     final api = BackendApiService();
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == '/api/notifications') {
-        notificationReads++;
+        authorizations.add(request.headers['Authorization']);
         return http.Response('{"data":[]}', 200);
       }
       return http.Response('{}', 404);
@@ -151,19 +151,28 @@ void main() {
 
     await provider.initialize(force: true);
     expect(provider.initialized, isTrue);
-    final readsBefore = notificationReads;
+    final readsBefore = authorizations.length;
 
-    // The session changes while the profile is still the bound one.
+    // The session is already account B while the profile still names A.
+    api.setAuthTokenForTesting(_accountBToken);
     AccountIdentity.setAccountKey('account-b');
     AccountIdentity.notifyListenersChanged();
-    expect(provider.initialized, isFalse);
+    for (var i = 0; i < 20; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
 
+    expect(authorizations.length, readsBefore,
+        reason: 'no read may run for profile A under the session of B');
+    expect(provider.activities, isEmpty);
+
+    profile.setCurrentUser(_profile('account-b'));
     for (var i = 0; i < 50 && !provider.initialized; i++) {
       await Future<void>.delayed(Duration.zero);
     }
 
     expect(provider.initialized, isTrue);
-    expect(notificationReads, greaterThan(readsBefore));
+    expect(authorizations.length, greaterThan(readsBefore));
+    expect(authorizations.last, contains(_accountBToken));
   });
 
   test('dispose invalidates activity refresh and blocks later requests',
