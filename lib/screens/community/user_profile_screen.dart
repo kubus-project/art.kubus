@@ -774,6 +774,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             ],
           ),
           avatar: AvatarWidget(
+            subjectId: media.subjectId,
+            isInstitution: isInstitution,
             wallet: user!.id,
             displayName: user!.name,
             avatarUrl: user!.profileImageUrl,
@@ -904,6 +906,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               isArtist: isArtist,
               isInstitution: isInstitution,
               child: AvatarWidget(
+                subjectId: ProfileCover.visitor(profile).subjectId,
+                isInstitution: isInstitution,
                 wallet: profile.id,
                 displayName: profile.name,
                 avatarUrl: profile.profileImageUrl,

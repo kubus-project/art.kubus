@@ -3,8 +3,11 @@ import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
+import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/services/user_service.dart';
+import 'package:art_kubus/widgets/home/home_promotion_rail.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -248,6 +251,33 @@ void main() {
 
     tearDown(() async {
       await UserService.clearCache();
+    });
+
+    testWidgets(
+        'a wallet-keyed Home card uses the same account portrait as the profile',
+        (tester) async {
+      const account = 'cafed00d-0000-4000-8000-0123456789ab';
+      UserService.setUsersInCacheAuthoritative(
+        [_cachedUser().copyWith(userId: account)],
+      );
+      final item = HomeRailItem.fromJson(<String, dynamic>{
+        'id': _wallet,
+        'entityType': PromotionEntityType.profile.apiValue,
+        'title': 'Cached',
+        'stats': <String, dynamic>{},
+      });
+      await tester.pumpWidget(_app(HomePromotionRailList(
+        items: [item],
+        placeholderIconBuilder: (_) => Icons.person_outline,
+        profileFallbackLabel: 'Artist',
+        enableHover: false,
+      )));
+      await tester.pump();
+      expect(
+          tester
+              .widget<DefaultPortrait>(find.byType(DefaultPortrait))
+              .subjectId,
+          account);
     });
 
     testWidgets(
