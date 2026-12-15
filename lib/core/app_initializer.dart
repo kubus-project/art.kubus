@@ -868,6 +868,7 @@ class _AppInitializerState extends State<AppInitializer> {
           route: decision.preferredShellRoute,
           caller: 'AppInitializer',
         );
+        AppStartupGate.markShellEntered();
         navigator.pushReplacement(
           MaterialPageRoute(
             builder: (_) => destination,
