@@ -471,13 +471,26 @@ class RecentActivityProvider extends ChangeNotifier {
     final actorAvatar = _string(sender['avatar']) ??
         _string(sender['avatarUrl']) ??
         _string(raw['actorAvatar']);
-    final timestamp = _parseTimestamp(raw['timestamp'] ??
+    final rawTimestamp = raw['timestamp'] ??
         raw['createdAt'] ??
         raw['time'] ??
-        data['timestamp']);
+        data['timestamp'];
+    final timestamp = _parseTimestamp(rawTimestamp);
+    // A row without an id gets one from its raw fields only: the language
+    // never changes it, so a read mark survives a language switch.
     final id = _string(raw['id']) ??
         _string(raw['notificationId']) ??
-        _buildSyntheticId(type, timestamp, actorName, data);
+        _buildSyntheticId(
+          type,
+          rawTimestamp == null ? null : timestamp,
+          CreatorDisplayFormat.format(
+            fallbackLabel: '',
+            displayName: actorDisplayName,
+            username: actorUsername,
+            wallet: actorWallet,
+          ).primary,
+          data,
+        );
     final payloadType = _string(data['type']) ?? type;
     final notificationType = (payloadType == 'community_interaction'
             ? _string(data['interactionType']) ?? payloadType
@@ -633,11 +646,11 @@ class RecentActivityProvider extends ChangeNotifier {
     return DateTime.now();
   }
 
-  String _buildSyntheticId(String? type, DateTime timestamp, String? actor,
+  String _buildSyntheticId(String? type, DateTime? timestamp, String? actor,
       Map<String, dynamic> data) {
     final parts = [
       type ?? 'system',
-      timestamp.toIso8601String(),
+      timestamp?.toIso8601String() ?? '',
       actor ?? '',
       data['targetId']?.toString() ?? data['postId']?.toString() ?? '',
     ];

@@ -422,8 +422,14 @@ void main() {
           ResolvedDestination? pushed;
           handler.onNavigate = (d) => pushed = d;
           handler.handleNotificationPayloadForTesting(jsonEncode(raw));
-          expect(pushed?.uri.path, notificationUpdatesRoutePath);
-          expect(pushed?.id, isNull);
+          if (raw['type'] == 'ar_proximity') {
+            // A nearby-artwork alert has no row: it opens its marker.
+            expect((pushed?.kind, pushed?.id),
+                (AppDestination.marker, raw['markerId']));
+          } else {
+            expect(pushed?.uri.path, notificationUpdatesRoutePath);
+            expect(pushed?.id, isNull);
+          }
         }
         for (final (kind, id, screen, urls) in cases) {
           final allowed = AppConfig.enableWeb3 ||
@@ -504,7 +510,7 @@ void main() {
     }
   }
 
-  testWidgets('native notification callbacks and cold starts open Updates',
+  testWidgets('native notification callbacks and cold starts route by type',
       (tester) async {
     final handler = NotificationHandler();
     final push = PushNotificationService();
@@ -525,8 +531,10 @@ void main() {
         jsonEncode({'type': 'ar_proximity', 'markerId': 'marker-1'}));
     await tester.pump();
     expect(destinations, hasLength(2));
-    expect(destinations.last.uri.path, notificationUpdatesRoutePath);
-    expect(destinations.every((destination) => destination.id == null), isTrue);
+    // The cold-start nearby-artwork alert opens its marker.
+    expect(destinations.last.kind, AppDestination.marker);
+    expect(destinations.last.id, 'marker-1');
+    expect(destinations.first.id, isNull);
   });
 
   test('web notification click handlers open the registered Updates route', () {
