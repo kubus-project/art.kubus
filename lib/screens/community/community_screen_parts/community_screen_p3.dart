@@ -87,48 +87,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
 
   // Navigation and interaction methods
   Future<void> _showNotifications() async {
-    final activityProvider = context.read<RecentActivityProvider>();
-    final notificationProvider = context.read<NotificationProvider>();
-    final fence = CommunitySessionFence(
-      context.read<CommunityHubProvider>(),
-    );
-
-    if (activityProvider.initialized) {
-      await activityProvider.refresh(force: true);
-    } else {
-      await activityProvider.initialize(force: true);
-    }
-
-    if (!mounted || !fence.isCurrent) return;
-
-    // Clear bell unread count when opening notifications.
-    _applyState(() {
-      _bellUnreadCount = 0;
-    });
-
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        return ChangeNotifierProvider.value(
-          value: activityProvider,
-          child: KubusNotificationsSheet(
-            unreadOnly: false,
-            onNotificationSelected: (activity) async {
-              Navigator.of(sheetContext).pop();
-              if (!mounted || !fence.isCurrent) return;
-              await ActivityNavigation.open(context, activity);
-            },
-          ),
-        );
-      },
-    );
-
-    if (!mounted || !fence.isCurrent) return;
-    await notificationProvider.markViewed();
-    if (!fence.isCurrent) return;
-    activityProvider.markAllNotificationsReadLocally();
+    openHomeUpdates(context);
   }
 
   void _createNewPost({

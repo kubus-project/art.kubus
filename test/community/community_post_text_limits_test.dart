@@ -119,11 +119,11 @@ void main() {
     test('new Slovenian feedback preserves its diacritics', () {
       final sl = lookupAppLocalizations(const Locale('sl'));
       expect(sl.communityComposerRateLimitedSeconds(45),
-          'Objavljanje je za\u010dasno omejeno. Poskusite znova \u010dez 45 s. Osnutek je ohranjen.');
+          'Objavljanje je za\u010dasno omejeno. Poskusi znova \u010dez 45 s. Osnutek je ohranjen.');
       expect(sl.communityComposerDiscardDraft,
-          '\u017delite zavre\u010di ta osnutek?');
+          '\u017deli\u0161 zavre\u010di ta osnutek?');
       expect(sl.communityComposerAlreadyCommitted,
-          'Objava je morda \u017ee objavljena. Osnutek je ohranjen. Preden ga izbri\u0161ete ali za\u010dnete novo objavo, preverite vir objav.');
+          'Objava je morda \u017ee v viru. Osnutek je ohranjen. Preden ga izbri\u0161e\u0161 ali za\u010dne\u0161 novo objavo, preveri vir objav.');
     });
 
     test('a create rate limit preserves the wait in both locales', () {

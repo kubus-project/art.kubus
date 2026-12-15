@@ -6,7 +6,7 @@ import 'package:art_kubus/providers/deep_link_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:art_kubus/screens/node/kubus_node_screen.dart';
-import 'package:art_kubus/widgets/notifications/kubus_notifications_sheet.dart';
+import 'package:art_kubus/utils/notification_activity_filter.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/recent_activity.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
@@ -35,8 +35,7 @@ void main() {
         category: ActivityCategory.nft,
         actionUrl: 'app://artwork/Aa');
     expect(isActivityAvailable(mint), AppConfig.enableWeb3);
-    expect(
-        KubusNotificationsSheet.isNotificationItem(mint), AppConfig.enableWeb3);
+    expect(isNotificationActivity(mint), AppConfig.enableWeb3);
     final links = {
       'app://community/posts/Aa': AppDestination.post,
       'app:///users/Aa': AppDestination.profile,
@@ -111,8 +110,7 @@ void main() {
           await t.pumpAndSettle();
           expect(await result, permitted, reason: url);
           expect(isActivityAvailable(a), permitted, reason: url);
-          expect(KubusNotificationsSheet.isNotificationItem(a), permitted,
-              reason: url);
+          expect(isNotificationActivity(a), permitted, reason: url);
           expect(opened, desktop && permitted ? route : null, reason: url);
           expect(pushed, !desktop && permitted, reason: url);
         }

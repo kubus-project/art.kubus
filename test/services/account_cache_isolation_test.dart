@@ -121,9 +121,17 @@ void main() {
           isArtist: false,
           joinedDate: '')
     ]);
-    await push.storeInAppNotificationForTesting('Synthetic A notification');
-    expect((await push.getInAppNotifications()).single['title'],
-        'Synthetic A notification');
+    await push.storeInAppNotificationForTesting(
+      type: 'comment',
+      payload: <String, dynamic>{'commentPreview': 'Synthetic comment'},
+    );
+    final storedNotification = (await push.getInAppNotifications()).single;
+    expect(storedNotification['source'], 'local_notification');
+    expect(storedNotification['type'], 'comment');
+    expect(storedNotification['payload'],
+        <String, dynamic>{'commentPreview': 'Synthetic comment'});
+    expect(storedNotification, isNot(contains('title')));
+    expect(storedNotification, isNot(contains('body')));
     expect(UserService.getCachedUser('synthetic-person'), isNotNull);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('username', 'Synthetic A');

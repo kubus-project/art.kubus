@@ -1,171 +1,695 @@
-import 'package:art_kubus/screens/home_screen.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
-import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
+import 'dart:convert';
+
+import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/screens/home_metrics.dart';
+import 'package:art_kubus/utils/home_activity_cards.dart';
+import 'package:art_kubus/widgets/home/home_flow.dart';
+import 'package:art_kubus/widgets/home/home_programme.dart';
+import 'package:art_kubus/widgets/home/home_stories.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/models/event.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/l10n/app_localizations_sl.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
-import '../support/product_surface_harness.dart';
-import '../support/product_v5_qa_fixtures.dart';
+Widget surface(Widget child, {double scale = 1, String locale = 'en'}) =>
+    MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: Locale(locale),
+        home: Builder(
+            builder: (context) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                    disableAnimations: true,
+                    textScaler: TextScaler.linear(scale)),
+                child: Scaffold(body: SingleChildScrollView(child: child)))));
+
+class _Stories extends HomeStories {
+  _Stories(BackendApiService api)
+      : super(signedIn: true, wallet: 'test', backendApiService: api);
+
+  @override
+  void retryEvents() {}
+
+  @override
+  void retryPeople() {}
+
+  @override
+  void retryFollowedPosts() {}
+
+  @override
+  void retryPosts() {}
+
+  @override
+  Future<List<CommunityPost>> get posts => Future.value(<CommunityPost>[]);
+
+  @override
+  Future<List<CommunityPost>> get followedPosts =>
+      Future.value(<CommunityPost>[]);
+
+  @override
+  Future<HomePage<Map<String, dynamic>>> get people => Future.value((
+        rows: <Map<String, dynamic>>[
+          {'userId': 'gallery', 'displayName': 'Gallery'}
+        ],
+        hasMore: false,
+      ));
+
+  @override
+  Future<HomePage<KubusEvent>> get events => Future.value((
+        rows: <KubusEvent>[
+          for (final name in ['gallery', 'other'])
+            KubusEvent(
+                id: name,
+                title: name,
+                startsAt: DateTime.utc(2026, 6, 12, 8),
+                timeZone: 'Europe/Ljubljana',
+                host: UserSummaryDto(id: name, displayName: name))
+        ],
+        hasMore: false,
+      ));
+}
+
+class _WalletlessStories extends HomeStories {
+  _WalletlessStories() : super(signedIn: true, wallet: '');
+
+  @override
+  void retryEvents() {}
+
+  @override
+  void retryPeople() {}
+
+  @override
+  void retryFollowedPosts() {}
+
+  @override
+  void retryPosts() {}
+
+  @override
+  Future<List<CommunityPost>> get posts => Future.value(<CommunityPost>[]);
+
+  @override
+  Future<List<CommunityPost>> get followedPosts =>
+      Future.value(<CommunityPost>[]);
+}
 
 void main() {
-  group('shouldShowHomeStatCardIcon', () {
-    test('shows icon for stacked mobile analytics cards', () {
-      expect(
-        shouldShowHomeStatCardIcon(showIconOnly: false, isVerticalLayout: true),
-        isTrue,
-      );
-    });
+  testWidgets('walletless follow notice wraps at 320px and 2x in Home views',
+      (tester) async {
+    tester.view.physicalSize = const Size(640, 1400);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    const notice =
+        "If people or institutions you follow haven't posted yet, they won't appear here.";
+    final stories = _WalletlessStories();
 
-    test('shows icon for horizontal icon-forward cards', () {
-      expect(
-        shouldShowHomeStatCardIcon(showIconOnly: true, isVerticalLayout: false),
-        isTrue,
-      );
-    });
+    await tester.pumpWidget(surface(
+        HomeFollow(stories, () {}, () {}, () {}, () {}, () {}, (_) {}),
+        scale: 2));
+    await tester.pumpAndSettle();
+    final followNotice = find.text(notice, findRichText: true);
+    expect(followNotice, findsOneWidget);
+    expect(tester.getSize(followNotice).width, lessThanOrEqualTo(320));
+    expect(tester.takeException(), isNull);
 
-    test(
-      'allows callers to hide icon only for non-vertical full-content cards',
+    await tester.pumpWidget(surface(
+        HomeFeed(stories, () {}, () {}, () {}, () {}, () {}, (_) {}),
+        scale: 2));
+    await tester.pumpAndSettle();
+    final feedNotice = find.text(notice, findRichText: true);
+    expect(feedNotice, findsOneWidget);
+    expect(tester.getSize(feedNotice).width, lessThanOrEqualTo(320));
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('Feed opens the dated event from a followed institution only',
+      (tester) async {
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((_) async => http.Response(
+          jsonEncode({'success': true, 'data': <Object>[]}),
+          200,
+          headers: const {'content-type': 'application/json'},
+        )));
+    addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
+    String? id;
+    await tester.pumpWidget(surface(HomeFeed(_Stories(api), () {}, () {}, () {},
+        () {}, () {}, (event) => id = event.id)));
+    await tester.pumpAndSettle();
+    expect(find.text('other'), findsNothing);
+    expect(find.textContaining('2026'), findsOneWidget);
+    await tester.tap(find.text('gallery'));
+    expect(id, 'gallery');
+  });
+  testWidgets(
+      '320 at 2x keeps the full name above the tools and date above the work',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const name = 'Ana Kovač, ustvarjalka stenskih poslikav';
+    var taps = 0;
+    void hit() => taps++;
+    await tester.pumpWidget(surface(
+        Column(children: [
+          HomeHeader(
+              name: name,
+              greeting: 'Hello',
+              photo: const SizedBox(),
+              unread: 2,
+              account: hit,
+              search: hit,
+              notifications: hit,
+              settings: hit),
+          HomeProgramme([
+            KubusEvent(
+                id: 'e',
+                title: 'Night walk along the river',
+                startsAt: DateTime.utc(2026, 6, 10, 12),
+                timeZone: 'Europe/Ljubljana',
+                status: 'published')
+          ], (_) => hit(),
+              now: DateTime.utc(2026, 6, 9),
+              save: (_) => HomeSquare(KubusGlyph.save, 'Save', hit))
+        ]),
+        scale: 2));
+    await tester.pumpAndSettle();
+    final tools = find.byType(HomeSquare);
+    expect(tester.getBottomLeft(find.text(name, findRichText: true)).dy,
+        lessThanOrEqualTo(tester.getTopLeft(tools.first).dy));
+    expect(
+        tester.getTopLeft(find.text('Wed 10')).dy,
+        lessThan(
+            tester.getTopLeft(find.text('Night walk along the river')).dy));
+    for (final control in [
+      find.text(name, findRichText: true),
+      ...List.generate(4, tools.at),
+      find.text('Night walk along the river')
+    ]) {
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+    }
+    expect(taps, 6);
+    expect(tester.takeException(), isNull);
+  });
+  test('omitted public counters are not measured zeros', () {
+    expect(homeHasPublicCounter(HomeActivityMetric.views, {'likesReceived': 0}),
+        isFalse);
+    expect(homeHasPublicCounter(HomeActivityMetric.likes, {'likesReceived': 0}),
+        isTrue);
+    expect(
+        homeHasPublicCounter(
+            HomeActivityMetric.visitors, {'visitorsReceived': 0}),
+        isTrue);
+    expect(homeHasPublicCounter(HomeActivityMetric.artworks, null), isFalse);
+  });
+  test('Slovene uses one, two, few and other for works and updates', () async {
+    final l = await AppLocalizations.delegate.load(const Locale('sl'));
+    expect([
+      for (final n in [1, 2, 3, 5]) l.homeBoardWorks(n)
+    ], [
+      '1 delo',
+      '2 deli',
+      '3 dela',
+      '5 del'
+    ]);
+    expect([
+      for (final n in [1, 2, 3, 5]) l.homeBoardUnread(n)
+    ], [
+      '1 neprebrana novost',
+      '2 neprebrani novosti',
+      '3 neprebrane novosti',
+      '5 neprebranih novosti'
+    ]);
+  });
+  testWidgets(
+      'network and full wallet copy target remain reachable at 320 and 2x',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var copies = 0;
+    await tester.pumpWidget(
+        surface(HomeWallet('7abc…89xy', 'DEVNET', () => copies++), scale: 2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('DEVNET'));
+    expect(copies, 1);
+    expect(tester.takeException(), isNull);
+  });
+  test(
+      'local event groups include overlaps and retain unresolved zones on wall dates',
       () {
-        expect(
-          shouldShowHomeStatCardIcon(
-            showIconOnly: false,
-            isVerticalLayout: false,
-          ),
-          isFalse,
-        );
-      },
+    final now = DateTime.utc(2026, 6, 9, 22);
+    KubusEvent event(String start, String end,
+            {String? zone = 'Europe/Ljubljana'}) =>
+        KubusEvent.fromJson({
+          'id': 'show',
+          'status': 'published',
+          'title': 'River',
+          'timeZone': zone,
+          'startsAt': start,
+          'endsAt': end
+        });
+    expect(homeEventGroups(event('2026-06-08T19:00', '2026-06-10T00:00'), now),
+        {HomeGroup.past});
+    expect(homeEventGroups(event('2026-06-08T19:00', '2026-06-11T00:00'), now),
+        HomeGroup.values.where((v) => v != HomeGroup.past).toSet());
+    final unknown = event('2026-06-10T00:30+14:00', '2026-06-10T02:00+14:00',
+        zone: 'Mars/Nope');
+    expect(homeScheduled(unknown), isTrue);
+    expect(homeScheduleDate(unknown, unknown.startSchedule!),
+        DateTime.utc(2026, 6, 10, 0, 30));
+    expect(
+      homeEventGroups(unknown, DateTime(2026, 6, 9, 12)),
+      {HomeGroup.week},
+    );
+    expect(homeEventGroups(event('2026-06-10', '2026-06-10'), now),
+        {HomeGroup.week, HomeGroup.now});
+  });
+  test('resolved-zone On now requires the actual event interval', () {
+    KubusEvent timed(String start, String end) => KubusEvent.fromJson({
+          'id': 'timed',
+          'status': 'published',
+          'title': 'Timed event',
+          'timeZone': 'Europe/Ljubljana',
+          'startsAt': start,
+          'endsAt': end,
+        });
+
+    final event = timed('2026-06-10T12:00+02:00', '2026-06-10T16:00+02:00');
+    expect(
+      homeEventGroups(event, DateTime.utc(2026, 6, 10, 9)),
+      isNot(contains(HomeGroup.now)),
+      reason: '11:00 in the event zone is before the 12:00 start',
+    );
+    expect(
+      homeEventGroups(event, DateTime.utc(2026, 6, 10, 10)),
+      contains(HomeGroup.now),
+      reason: '12:00 in the event zone is within the event interval',
+    );
+    expect(
+      homeEventGroups(event, DateTime.utc(2026, 6, 10, 15)),
+      isNot(contains(HomeGroup.now)),
+      reason: '17:00 in the event zone is after the 16:00 end',
     );
   });
+  test('unresolved-zone event stays on its stated date across viewer days', () {
+    KubusEvent eventOn(String date) => KubusEvent.fromJson({
+          'id': 'unresolved',
+          'status': 'published',
+          'title': 'Unresolved event',
+          'timeZone': 'Mars/Nope',
+          'startsAt': '${date}T10:00',
+          'endsAt': '${date}T12:00',
+        });
+    // The viewer is already on June 10, but the event's source wall date is June 9.
+    expect(
+      homeEventGroups(eventOn('2026-06-09'), DateTime(2026, 6, 10, 1)),
+      isEmpty,
+    );
+    expect(
+      homeEventGroups(eventOn('2026-06-08'), DateTime(2026, 6, 10, 1)),
+      {HomeGroup.past},
+    );
+    expect(
+      homeEventGroups(eventOn('2026-06-15'), DateTime(2026, 6, 10, 1)),
+      isEmpty,
+    );
+  });
+  test('unresolved-zone yesterday follows the viewer week at its edges', () {
+    KubusEvent eventOn(String date) => KubusEvent.fromJson({
+          'id': 'unresolved',
+          'status': 'published',
+          'title': 'Unresolved event',
+          'timeZone': 'Mars/Nope',
+          'startsAt': '${date}T10:00',
+          'endsAt': '${date}T12:00',
+        });
 
-  group('home cultural metric layout', () {
-    test('uses a measured content threshold for normal phone widths', () {
-      const viewportToContentWidths = <(int, double)>[
-        (320, 272),
-        (360, 312),
-        (393, 353),
-        (412, 372),
-        (430, 390),
-      ];
-      for (final entry in viewportToContentWidths) {
-        expect(
-          shouldUseSingleColumnHomeCulturalStats(width: entry.$2, textScale: 1),
-          entry.$1 == 320,
-          reason:
-              '${entry.$1}px viewport with ${entry.$2}px content controls columns',
-        );
-      }
-    });
+    // On Monday March 2, the prior Sunday is outside this week; Saturday
+    // remains past under the date-only unresolved-zone rule.
+    expect(
+      homeEventGroups(eventOn('2026-03-01'), DateTime(2026, 3, 2, 1)),
+      isEmpty,
+    );
+    expect(
+      homeEventGroups(eventOn('2026-02-28'), DateTime(2026, 3, 2, 1)),
+      {HomeGroup.past},
+    );
 
-    test('stacks narrow and 150 percent plus text layouts', () {
-      expect(
-        shouldUseSingleColumnHomeCulturalStats(width: 272, textScale: 1),
-        isTrue,
+    // On Sunday, Saturday is still in the Monday-to-Sunday week, while Friday
+    // is two calendar days back and therefore past.
+    expect(
+      homeEventGroups(eventOn('2026-06-13'), DateTime(2026, 6, 14, 1)),
+      isEmpty,
+    );
+    expect(
+      homeEventGroups(eventOn('2026-06-12'), DateTime(2026, 6, 14, 1)),
+      {HomeGroup.past},
+    );
+  });
+  test('unresolved-zone date grouping crosses month and year boundaries', () {
+    KubusEvent eventOn(String date) => KubusEvent.fromJson({
+          'id': 'unresolved',
+          'status': 'published',
+          'title': 'Unresolved event',
+          'timeZone': 'Mars/Nope',
+          'startsAt': '${date}T10:00',
+          'endsAt': '${date}T12:00',
+        });
+
+    expect(
+      homeEventGroups(eventOn('2026-02-28'), DateTime(2026, 3, 1, 1)),
+      isEmpty,
+    );
+    expect(
+      homeEventGroups(eventOn('2026-02-27'), DateTime(2026, 3, 1, 1)),
+      {HomeGroup.past},
+    );
+    expect(
+      homeEventGroups(eventOn('2026-12-31'), DateTime(2027, 1, 1, 1)),
+      isEmpty,
+    );
+    expect(
+      homeEventGroups(eventOn('2026-12-30'), DateTime(2027, 1, 1, 1)),
+      {HomeGroup.past},
+    );
+  });
+  test('unresolved date ranges match valid-zone grouping except yesterday', () {
+    KubusEvent scheduled(String id, String start, String end, String? zone) =>
+        KubusEvent.fromJson({
+          'id': id,
+          'status': 'published',
+          'title': 'Range $id',
+          'timeZone': zone,
+          'startsAt': start,
+          'endsAt': end,
+        });
+
+    final now = DateTime.utc(2026, 6, 10, 10); // 12:00 in Europe/Ljubljana.
+    final cases = <({
+      String name,
+      String start,
+      String end,
+      Set<HomeGroup> unresolved,
+      Set<HomeGroup> resolved,
+      bool shouldAgree,
+    })>[
+      (
+        name: 'ended two days ago',
+        start: '2026-06-08T10:00',
+        end: '2026-06-08T12:00',
+        unresolved: {HomeGroup.past},
+        resolved: {HomeGroup.past},
+        shouldAgree: true,
+      ),
+      (
+        name: 'ended yesterday',
+        start: '2026-06-09T10:00',
+        end: '2026-06-09T12:00',
+        unresolved: {},
+        resolved: {HomeGroup.past},
+        shouldAgree: false,
+      ),
+      (
+        name: 'single-day event today',
+        start: '2026-06-10T08:00',
+        end: '2026-06-10T09:00',
+        unresolved: {HomeGroup.week},
+        resolved: {HomeGroup.week},
+        shouldAgree: true,
+      ),
+      (
+        name: 'started yesterday and ended today',
+        start: '2026-06-09T22:00',
+        end: '2026-06-10T01:00',
+        unresolved: {HomeGroup.week, HomeGroup.opening, HomeGroup.closing},
+        resolved: {HomeGroup.week, HomeGroup.opening, HomeGroup.closing},
+        shouldAgree: true,
+      ),
+      (
+        name: 'started two days back and ends today',
+        start: '2026-06-08T22:00',
+        end: '2026-06-10T01:00',
+        unresolved: {HomeGroup.week, HomeGroup.opening, HomeGroup.closing},
+        resolved: {HomeGroup.week, HomeGroup.opening, HomeGroup.closing},
+        shouldAgree: true,
+      ),
+      (
+        name: 'started before this week and ends today',
+        start: '2026-06-07T22:00',
+        end: '2026-06-10T01:00',
+        unresolved: {HomeGroup.week, HomeGroup.closing},
+        resolved: {HomeGroup.week, HomeGroup.closing},
+        shouldAgree: true,
+      ),
+      (
+        name: 'continues beyond this week',
+        start: '2026-06-10T22:00',
+        end: '2026-06-15T18:00',
+        unresolved: {HomeGroup.week, HomeGroup.opening},
+        resolved: {HomeGroup.week, HomeGroup.opening},
+        shouldAgree: true,
+      ),
+      (
+        name: 'starts after this week',
+        start: '2026-06-15T10:00',
+        end: '2026-06-15T12:00',
+        unresolved: {},
+        resolved: {},
+        shouldAgree: true,
+      ),
+    ];
+
+    for (final row in cases) {
+      final unresolved = homeEventGroups(
+        scheduled(row.name, row.start, row.end, 'Mars/Nope'),
+        now,
       );
-      for (final width in <double>[272, 312, 353, 372, 390]) {
-        expect(
-          shouldUseSingleColumnHomeCulturalStats(width: width, textScale: 2),
-          isTrue,
-          reason: '$width px of content should stack at 200 percent text',
-        );
-      }
-    });
-
-    test('uses the shared metric value size rather than navigation badges', () {
-      expect(KubusTextStyles.statValue.fontSize, greaterThanOrEqualTo(24));
-    });
-
-    for (final width in <double>[320, 360, 393, 412, 430]) {
-      final textScale = width == 412 ? 2.0 : 1.0;
-      testWidgets(
-        'renders four readable metrics at ${width.toInt()}px and ${textScale}x',
-        (tester) async {
-          SharedPreferences.setMockInitialValues(<String, Object>{});
-          final previousFlutterError = FlutterError.onError;
-          final errors = await pumpProductSurface(
-            tester,
-            child: const HomeScreen(),
-            size: Size(width, textScale == 2 ? 1800 : 1400),
-            locale: const Locale('en'),
-            brightness: Brightness.light,
-            textScale: textScale,
-            signedInProfile: qaOwner(),
-          );
-          FlutterError.onError = previousFlutterError;
-          final cards = find.byType(KubusStatCard);
-          for (var i = 0; i < 12 && cards.evaluate().isEmpty; i++) {
-            await tester.drag(
-              find.byType(Scrollable).first,
-              const Offset(0, -650),
-            );
-            await tester.pumpAndSettle();
-          }
-          expect(cards, findsNWidgets(4));
-          expect(find.text('18'), findsOneWidget);
-          final first = tester.getTopLeft(cards.at(0));
-          final second = tester.getTopLeft(cards.at(1));
-          final third = tester.getTopLeft(cards.at(2));
-          final fourth = tester.getTopLeft(cards.at(3));
-          final expectSingleColumn = width == 320 || textScale >= 1.5;
-          if (expectSingleColumn) {
-            expect(second.dy, greaterThan(first.dy));
-          } else {
-            expect(second.dy, closeTo(first.dy, 1));
-            expect(second.dx, greaterThan(first.dx));
-            expect(fourth.dy, closeTo(third.dy, 1));
-          }
-          expect(errors, isEmpty);
-        },
+      final resolved = homeEventGroups(
+        scheduled(row.name, row.start, row.end, 'Europe/Ljubljana'),
+        now,
+      );
+      expect(unresolved, row.unresolved, reason: '${row.name}: unresolved');
+      expect(resolved, row.resolved, reason: '${row.name}: resolved');
+      expect(
+        unresolved,
+        row.shouldAgree
+            ? unorderedEquals(resolved)
+            : isNot(unorderedEquals(resolved)),
+        reason: '${row.name}: only yesterday-end caution may differ',
       );
     }
+  });
+  test('all this week copy names the counted event in both locales', () {
+    final english = AppLocalizationsEn();
+    final slovene = AppLocalizationsSl();
+    expect(english.homeBoardAllWeek(1), 'All 1 event this week');
+    expect(english.homeBoardAllWeek(7), 'All 7 events this week');
+    expect(
+      [
+        for (final count in [1, 2, 3, 5]) slovene.homeBoardAllWeek(count)
+      ],
+      [
+        '1 dogodek ta teden',
+        'Oba dogodka ta teden',
+        'Vsi 3 dogodki ta teden',
+        'Vseh 5 dogodkov ta teden',
+      ],
+    );
+  });
+  test(
+      'programme sorts active and past events and excludes cancellations, drafts and blank titles',
+      () {
+    KubusEvent item(String id, int start, int end,
+            {String status = 'published', String schedule = 'scheduled'}) =>
+        KubusEvent(
+            id: id,
+            title: id.trim(),
+            timeZone: 'Europe/Ljubljana',
+            startsAt: DateTime.utc(2026, 6, start, 9),
+            endsAt: DateTime.utc(2026, 6, end, 14),
+            status: status,
+            scheduleStatus: schedule);
+    final rows = [
+      item('old', 1, 3),
+      item('previous', 4, 8),
+      item('long', 5, 13),
+      item('later', 12, 13),
+      item('z', 10, 11),
+      item('a', 10, 11),
+      item('hidden', 10, 11, status: 'draft'),
+      item('cancelled', 10, 11, schedule: 'cancelled'),
+      item(' ', 10, 11)
+    ];
+    List<String> sorted(HomeGroup g) =>
+        homeEventsFor(rows, g, DateTime.utc(2026, 6, 10, 9))
+            .map((e) => e.id)
+            .toList();
+    expect(sorted(HomeGroup.week), ['a', 'z', 'later', 'long']);
+    expect(sorted(HomeGroup.opening), ['a', 'z', 'later']);
+    expect(sorted(HomeGroup.closing), ['a', 'z', 'later', 'long']);
+    expect(sorted(HomeGroup.now), ['a', 'z', 'long']);
+    expect(sorted(HomeGroup.past), ['previous', 'old']);
+  });
+  test('follow match uses host identity and never names or saved events', () {
+    const e = KubusEvent(
+        id: 'e',
+        title: 'work',
+        host: UserSummaryDto(id: 'museum', displayName: 'A'));
+    expect(
+        homeFollowsEvent(e, [
+          {'id': 'other', 'name': 'A'}
+        ]),
+        isFalse);
+    expect(
+        homeFollowsEvent(e, [
+          {'userId': 'museum'}
+        ]),
+        isTrue);
+  });
+  testWidgets(
+      'Home header keeps 8 px top and bottom padding at phone and wide widths',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
 
-    testWidgets(
-        'natural header wraps a long identity at narrow 200 percent text',
-        (tester) async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      final previousFlutterError = FlutterError.onError;
-      final errors = await pumpProductSurface(
-        tester,
-        child: const HomeScreen(),
-        size: const Size(320, 1800),
-        locale: const Locale('sl'),
-        brightness: Brightness.dark,
-        textScale: 2,
-        signedInProfile: qaOwner().copyWith(
-          displayName:
-              'Ana Kovač, ustvarjalka velikih stenskih poslikav in javne umetnosti',
-        ),
-      );
-      FlutterError.onError = previousFlutterError;
+    for (final width in [390.0, 1440.0]) {
+      tester.view.physicalSize = Size(width, 1200);
+      await tester.pumpWidget(surface(HomeHeader(
+        name: 'Ana',
+        greeting: 'Pozdravljeni',
+        photo: const SizedBox(),
+        unread: 0,
+        account: () {},
+        search: () {},
+        notifications: () {},
+        settings: () {},
+      )));
+      await tester.pumpAndSettle();
 
-      expect(find.byType(SliverFloatingHeader), findsOneWidget);
-      expect(errors, isEmpty);
-    });
-
-    testWidgets('natural header hides on scroll and returns on reverse scroll',
-        (tester) async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      final previousFlutterError = FlutterError.onError;
-      final errors = await pumpProductSurface(
-        tester,
-        child: const HomeScreen(),
-        size: const Size(390, 844),
-        signedInProfile: qaOwner(),
-      );
-      FlutterError.onError = previousFlutterError;
-
-      final search = find.bySemanticsLabel('home_search_input');
-      expect(search, findsOneWidget);
-
-      final scrollable = find.byType(Scrollable).first;
-      await tester.drag(scrollable, const Offset(0, -700));
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(search, findsNothing);
-
-      await tester.drag(scrollable, const Offset(0, 900));
-      await tester.pump(const Duration(milliseconds: 700));
-      expect(search, findsOneWidget);
-      expect(errors, isEmpty);
-    });
+      final outerPadding = find
+          .descendant(
+            of: find.byType(HomeHeader),
+            matching: find.byType(Padding),
+          )
+          .first;
+      final padding = tester
+          .widget<Padding>(outerPadding)
+          .padding
+          .resolve(TextDirection.ltr);
+      expect(padding.top, 8, reason: 'top padding at width $width');
+      expect(padding.bottom, 8, reason: 'bottom padding at width $width');
+    }
+  });
+  for (final width in [320.0, 390.0, 820.0, 1440.0]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('Home reflows at $width / $scale and all actions respond',
+          (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 2000);
+        addTearDown(tester.view.reset);
+        var hits = 0;
+        void press() => hits++;
+        await tester.pumpWidget(surface(
+            Column(children: [
+              HomeHeader(
+                  name:
+                      'Ana Kovač, ustvarjalka velikih stenskih poslikav in javne umetnosti',
+                  greeting: 'Pozdravljeni',
+                  photo: const SizedBox(),
+                  unread: 2,
+                  account: press,
+                  search: press,
+                  notifications: press,
+                  settings: press),
+              Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 21),
+                  child: Column(children: [
+                    HomeNumbers([
+                      for (final v in ['412', '38', '14', '6'])
+                        HomeNumber(v, 'odkritja', press: press)
+                    ]),
+                    HomeGallery('Razstave', [
+                      for (var i = 0; i < 5; i++)
+                        HomeEntry('Razstava $i', press, photo: const SizedBox())
+                    ]),
+                    HomeTabs(
+                        stats: const Text('stats'),
+                        feed: const Text('feed'),
+                        community: press)
+                  ]))
+            ]),
+            scale: scale,
+            locale: 'sl'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text('412'));
+        expect(hits, 1);
+        expect(find.text('Razstava 4'), findsNothing);
+        await tester.ensureVisible(find.text('Vse'));
+        await tester.tap(find.text('Vse'));
+        await tester.pumpAndSettle();
+        expect(find.text('Razstava 4'), findsOneWidget);
+        final tabs = find.byType(HomeChoices);
+        await tester.ensureVisible(tabs);
+        await tester.pumpAndSettle();
+        await tester
+            .tap(find.descendant(of: tabs, matching: find.byType(Text)).last);
+        await tester.pumpAndSettle();
+        expect(find.text('feed'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+  testWidgets('drag persists section order independently of actions',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+            body: HomeFlow(
+                header: const SizedBox(),
+                sections: [
+                  for (final n in ['one', 'two'])
+                    (id: n, label: n, child: Text(n))
+                ],
+                shortcuts: [
+                  for (final n in ['map', 'community'])
+                    (id: n, label: n, child: Text(n))
+                ],
+                owner: 'example',
+                slot: 'quick',
+                shortcutsTitle: 'recent'))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Arrange home'));
+    await tester.pumpAndSettle();
+    final drag = find
+        .byWidgetPredicate((w) => w is KubusIcon && w.glyph == KubusGlyph.drag);
+    await tester.timedDrag(
+        drag.first, const Offset(0, 100), const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('two')).dy,
+        lessThan(tester.getTopLeft(find.text('one')).dy));
+    await tester.timedDrag(
+        drag.at(2), const Offset(0, 100), const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(
+        (await SharedPreferences.getInstance())
+            .getStringList('home.example.sections'),
+        ['two', 'one']);
+    expect(
+        (await SharedPreferences.getInstance())
+            .getStringList('home.example.actions'),
+        ['community', 'map']);
   });
 }
