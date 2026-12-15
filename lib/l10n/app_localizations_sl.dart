@@ -19467,7 +19467,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get institutionDetailCoverPhotoLabel => 'Naslovna fotografija';
 
   @override
-  String get institutionDetailProfilePhotoLabel => 'Profilna fotografija';
+  String get institutionDetailLogoLabel => 'Logotip';
 
   @override
   String institutionDetailCoverPhotoCredit(Object author) {
@@ -19475,8 +19475,8 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String institutionDetailProfilePhotoCredit(Object author) {
-    return 'Profilna fotografija: $author';
+  String institutionDetailLogoCredit(Object author) {
+    return 'Logotip: $author';
   }
 
   @override

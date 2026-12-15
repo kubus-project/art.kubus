@@ -11,6 +11,7 @@ import 'account_identity.dart';
 import 'profile_package_mutation_tracker.dart';
 import 'stats_api_service.dart';
 import 'achievement_service.dart' as achievement_svc;
+import '../utils/avatar_media.dart';
 import '../utils/media_url_resolver.dart';
 import '../utils/wallet_utils.dart';
 import 'user_action_logger.dart';
@@ -669,7 +670,7 @@ class UserService {
             : 'Joined recently',
         achievementProgress: achievementSummary.progress,
         achievementDefinitions: achievementSummary.definitions,
-        profileImageUrl: _extractAvatarCandidate(profile['avatar'], userId),
+        profileImageUrl: _profilePicture(profile),
         coverImageUrl: _extractMediaCandidate(
           profile['coverImage'] ??
               profile['coverImageUrl'] ??
@@ -751,8 +752,10 @@ class UserService {
         achievementDefinitions: profile.achievementDefinitions,
       );
 
-  // Helper to extract avatar string from various payload shapes that may be returned
-  static String? _extractAvatarCandidate(dynamic candidate, String wallet) {
+  static String? _profilePicture(Map<String, dynamic> profile) {
+    if (AvatarMedia.generated(profile)) return null;
+    final candidate =
+        profile['avatar'] ?? profile['avatar_url'] ?? profile['avatarUrl'];
     try {
       String? url;
       if (candidate == null) return null;
@@ -781,7 +784,7 @@ class UserService {
       if (url == null) return null;
       final trimmed = url.trim();
       if (trimmed.isEmpty) return null;
-      // Treat DiceBear/placeholder URLs as missing so UI renders local initials instead of remote SVGs
+      // Treat DiceBear/placeholder URLs as missing so UI renders local portraits instead of remote SVGs
       if (isPlaceholderAvatarUrl(trimmed)) return null;
       if (trimmed.contains('api.dicebear.com') && trimmed.contains('/svg')) {
         return trimmed.replaceAll('/svg', '/png');
@@ -1312,8 +1315,6 @@ class UserService {
 
       final resolvedUsername =
           (profile['username'] ?? lookup).toString().replaceAll('@', '');
-      final avatarCandidate =
-          profile['avatar'] ?? profile['avatar_url'] ?? profile['avatarUrl'];
       final profileRoles = ProfileIdentityRoles.fromProfileMap(profile);
 
       UserAchievementSummaryPayload achievementSummary =
@@ -1357,7 +1358,7 @@ class UserService {
         joinedDate: joinedDate,
         achievementProgress: achievementSummary.progress,
         achievementDefinitions: achievementSummary.definitions,
-        profileImageUrl: _extractAvatarCandidate(avatarCandidate, wallet),
+        profileImageUrl: _profilePicture(profile),
         coverImageUrl: _extractMediaCandidate(
           profile['coverImage'] ??
               profile['coverImageUrl'] ??
@@ -1892,7 +1893,7 @@ class UserService {
   }
 
   /// Returns a deterministic placeholder identifier for wallets without avatars.
-  /// This never points to a remote image; the UI should render local initials.
+  /// This never points to a remote image; the UI should render local portraits.
   static String defaultAvatarUrl(String wallet) {
     final seed = wallet.isEmpty ? 'anon' : WalletUtils.identiconKey(wallet);
     final normalized = seed.trim().isEmpty ? 'anon' : seed.trim();
@@ -2070,7 +2071,10 @@ class UserService {
   static bool isPlaceholderAvatarUrl(String? value) {
     if (value == null || value.isEmpty) return false;
     final lower = value.toLowerCase();
-    if (lower.startsWith(_placeholderAvatarScheme)) return true;
+    if (lower.startsWith(_placeholderAvatarScheme) ||
+        AvatarMedia.isSystemPicture(value)) {
+      return true;
+    }
     // Consider external DiceBear URLs as placeholders (we prefer internal proxy URLs)
     if (lower.contains('dicebear.com')) return true;
     // Do NOT treat internal proxy paths ("/api/avatar/") or query params like
@@ -2465,8 +2469,7 @@ class UserService {
                     ? 'Joined ${DateTime.parse(profile['createdAt']).month}/${DateTime.parse(profile['createdAt']).year}'
                     : 'Joined recently',
                 achievementProgress: [],
-                profileImageUrl:
-                    _extractAvatarCandidate(profile['avatar'], wallet),
+                profileImageUrl: _profilePicture(profile),
                 coverImageUrl: _extractMediaCandidate(
                   profile['coverImage'] ??
                       profile['coverImageUrl'] ??
@@ -2658,8 +2661,7 @@ class UserService {
                   ? 'Joined ${DateTime.parse(profile['createdAt']).month}/${DateTime.parse(profile['createdAt']).year}'
                   : 'Joined recently',
               achievementProgress: [],
-              profileImageUrl:
-                  _extractAvatarCandidate(profile['avatar'], wallet),
+              profileImageUrl: _profilePicture(profile),
               coverImageUrl: _extractMediaCandidate(
                 profile['coverImage'] ??
                     profile['coverImageUrl'] ??

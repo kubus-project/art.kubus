@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
-import '../../utils/media_url_resolver.dart';
 import '../avatar_widget.dart';
 import '../common/kubus_cached_image.dart';
 import '../detail/profile_identity_block.dart';
 import '../glass_components.dart';
 import '../identity/kubus_identity_avatar.dart';
 import 'profile_cover_field.dart';
+
+export 'profile_cover_field.dart' show ProfileCover;
 
 /// The canonical profile hero: cover, overlapping avatar, shared identity block
 /// and relationship actions composed as **one** identity system.
@@ -57,6 +58,7 @@ class ProfileIdentityHero extends StatelessWidget {
     this.isVerified = false,
     this.coverImageUrl,
     this.coverSemanticLabel,
+    this.coverSubjectId,
     this.roleLabel,
     this.avatarEditLabel,
     this.onAvatarEdit,
@@ -98,6 +100,9 @@ class ProfileIdentityHero extends StatelessWidget {
 
   /// Public entity media is content, so a public profile passes a label.
   final String? coverSemanticLabel;
+
+  /// Stable id for the fallback on a cover-led hero such as a venue page.
+  final String? coverSubjectId;
 
   /// The role as a word above the name, for an account whose role is not
   /// already carried by a badge. Ignored for artists and institutions: their
@@ -162,15 +167,15 @@ class ProfileIdentityHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
-    final resolvedCover = MediaUrlResolver.resolveDisplayUrl(coverImageUrl);
-    final hasCover = resolvedCover != null && resolvedCover.isNotEmpty;
-    final coverHeight =
-        hasCover ? coverHeightWithImage : coverHeightWithoutImage;
-    final accent = ProfileCoverField.accentFor(
-      roles,
+    final media = ProfileCover(
+      subjectId: coverSubjectId,
+      imageUrl: coverImageUrl,
       isArtist: isArtist,
       isInstitution: isInstitution,
     );
+    final coverHeight =
+        media.hasImage ? coverHeightWithImage : coverHeightWithoutImage;
+    final accent = media.accentFor(roles);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -410,46 +415,11 @@ class ProfileIdentityHero extends StatelessWidget {
         final cover = ClipRRect(
           key: const ValueKey<String>('profile-identity-hero-cover'),
           borderRadius: BorderRadius.circular(KubusRadius.lg),
-          child: hasCover
-              ? Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    KubusCachedImage(
-                      imageUrl: coverImageUrl,
-                      fit: BoxFit.cover,
-                      filterQuality: FilterQuality.medium,
-                      skipRecentlyFailed: true,
-                      semanticLabel: coverSemanticLabel,
-                      excludeFromSemantics: coverSemanticLabel == null,
-                      placeholderBuilder: (context) =>
-                          ColoredBox(color: roles.surfaceRaised),
-                      errorBuilder: (context, _, __) => ProfileCoverField(
-                        isArtist: isArtist,
-                        isInstitution: isInstitution,
-                      ),
-                    ),
-                    // Light scrim settles the photograph beneath the avatar.
-                    IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.black.withValues(alpha: 0.10),
-                              Colors.transparent,
-                              Colors.black.withValues(alpha: 0.26),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              : ProfileCoverField(
-                  isArtist: isArtist,
-                  isInstitution: isInstitution,
-                ),
+          child: ProfileCoverMedia(
+            cover: media,
+            semanticLabel: coverSemanticLabel,
+            embedded: true,
+          ),
         );
 
         final identity = avatarBesidePlate
@@ -722,32 +692,73 @@ class ProfileIdentityStatsSummary extends StatelessWidget {
   }
 }
 
-/// A real authored profile cover shown with the profile media, never behind
-/// the identity. Profiles without a cover render no image or placeholder.
+/// Only framing differs between a venue hero and a standalone profile board.
+/// A failed upload keeps its reserved frame, so the layout stays put.
 class ProfileCoverMedia extends StatelessWidget {
   const ProfileCoverMedia({
     super.key,
-    required this.imageUrl,
+    required this.cover,
     required this.semanticLabel,
+    this.imageAspectRatio = 1.55,
+    this.embedded = false,
   });
 
-  final String? imageUrl;
-  final String semanticLabel;
+  final ProfileCover cover;
+  final String? semanticLabel;
+  final double imageAspectRatio;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
-    final resolved = MediaUrlResolver.resolveDisplayUrl(imageUrl);
-    if (resolved == null || resolved.isEmpty) return const SizedBox.shrink();
+    if (!embedded && !cover.hasMedia) return const SizedBox.shrink();
+    final fallback = embedded || cover.hasDrawing
+        ? ProfileCoverField(cover: cover)
+        : const SizedBox.shrink();
+    final content = cover.hasImage
+        ? KubusCachedImage(
+            imageUrl: cover.imageUrl,
+            fit: BoxFit.cover,
+            filterQuality: embedded ? FilterQuality.medium : FilterQuality.low,
+            semanticLabel: semanticLabel,
+            excludeFromSemantics: semanticLabel == null,
+            skipRecentlyFailed: true,
+            placeholderBuilder: embedded
+                ? (context) =>
+                    ColoredBox(color: KubusColorRoles.of(context).surfaceRaised)
+                : null,
+            errorBuilder: (context, error, stackTrace) => fallback,
+          )
+        : fallback;
+    if (embedded) {
+      if (!cover.hasImage) return content;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          content,
+          // Light scrim settles the photograph beneath the avatar.
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.10),
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: 0.26),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return AspectRatio(
-      aspectRatio: 1.55,
+      aspectRatio: cover.hasImage ? imageAspectRatio : 2,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(KubusRadius.surface),
-        child: KubusCachedImage(
-          imageUrl: resolved,
-          fit: BoxFit.cover,
-          semanticLabel: semanticLabel,
-          errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
-        ),
+        child: content,
       ),
     );
   }
