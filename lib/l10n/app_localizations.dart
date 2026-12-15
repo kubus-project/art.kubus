@@ -108,6 +108,318 @@ abstract class AppLocalizations {
     Locale('sl')
   ];
 
+  /// No description provided for @homeBoardPeople.
+  ///
+  /// In en, this message translates to:
+  /// **'People'**
+  String get homeBoardPeople;
+
+  /// No description provided for @homeBoardStudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Studio'**
+  String get homeBoardStudio;
+
+  /// No description provided for @homeBoardDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'{meters} m'**
+  String homeBoardDistance(int meters);
+
+  /// No description provided for @homeBoardLately.
+  ///
+  /// In en, this message translates to:
+  /// **'Lately'**
+  String get homeBoardLately;
+
+  /// No description provided for @homeBoardNumbers.
+  ///
+  /// In en, this message translates to:
+  /// **'Your numbers'**
+  String get homeBoardNumbers;
+
+  /// No description provided for @homeBoardNear.
+  ///
+  /// In en, this message translates to:
+  /// **'Near'**
+  String get homeBoardNear;
+
+  /// No description provided for @homeBoardFollow.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow'**
+  String get homeBoardFollow;
+
+  /// No description provided for @homeBoardOnMap.
+  ///
+  /// In en, this message translates to:
+  /// **'On the map'**
+  String get homeBoardOnMap;
+
+  /// No description provided for @homeBoardFind.
+  ///
+  /// In en, this message translates to:
+  /// **'Find more'**
+  String get homeBoardFind;
+
+  /// No description provided for @homeBoardFollowing.
+  ///
+  /// In en, this message translates to:
+  /// **'New from what you follow'**
+  String get homeBoardFollowing;
+
+  /// No description provided for @homeFollowsPartialNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'If people or institutions you follow haven\'t posted yet, they won\'t appear here.'**
+  String get homeFollowsPartialNotice;
+
+  /// No description provided for @homeBoardArrange.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrange home'**
+  String get homeBoardArrange;
+
+  /// No description provided for @homeBoardWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'This week'**
+  String get homeBoardWeek;
+
+  /// No description provided for @homeBoardToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get homeBoardToday;
+
+  /// No description provided for @homeBoardPast.
+  ///
+  /// In en, this message translates to:
+  /// **'Past'**
+  String get homeBoardPast;
+
+  /// No description provided for @homeBoardClosing.
+  ///
+  /// In en, this message translates to:
+  /// **'Closing'**
+  String get homeBoardClosing;
+
+  /// No description provided for @homeBoardNow.
+  ///
+  /// In en, this message translates to:
+  /// **'On now'**
+  String get homeBoardNow;
+
+  /// No description provided for @homeBoardLastDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Last day'**
+  String get homeBoardLastDay;
+
+  /// No description provided for @homeBoardAllWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{All {count} event this week} other{All {count} events this week}}'**
+  String homeBoardAllWeek(int count);
+
+  /// No description provided for @homeBoardNoEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'No events in this group.'**
+  String get homeBoardNoEvents;
+
+  /// No description provided for @homeBoardLabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Labs, on devnet'**
+  String get homeBoardLabs;
+
+  /// No description provided for @homeBoardLabsShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Labs, devnet'**
+  String get homeBoardLabsShort;
+
+  /// No description provided for @homeBoardCollect.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive and collect'**
+  String get homeBoardCollect;
+
+  /// No description provided for @homeBoardProposals.
+  ///
+  /// In en, this message translates to:
+  /// **'Proposals'**
+  String get homeBoardProposals;
+
+  /// No description provided for @homeBoardTrending.
+  ///
+  /// In en, this message translates to:
+  /// **'Trending art'**
+  String get homeBoardTrending;
+
+  /// No description provided for @homeBoardTop.
+  ///
+  /// In en, this message translates to:
+  /// **'Top artists'**
+  String get homeBoardTop;
+
+  /// No description provided for @homeBoardPlatform.
+  ///
+  /// In en, this message translates to:
+  /// **'On kubus'**
+  String get homeBoardPlatform;
+
+  /// No description provided for @homeBoardHardware.
+  ///
+  /// In en, this message translates to:
+  /// **'Your hardware on the network'**
+  String get homeBoardHardware;
+
+  /// No description provided for @homeBoardSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search art, artists and places'**
+  String get homeBoardSearch;
+
+  /// No description provided for @homeBoardUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates'**
+  String get homeBoardUpdates;
+
+  /// No description provided for @homeBoardNotify.
+  ///
+  /// In en, this message translates to:
+  /// **'What to notify'**
+  String get homeBoardNotify;
+
+  /// No description provided for @homeBoardEarlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get homeBoardEarlier;
+
+  /// No description provided for @homeBoardUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} unread update} other{{count} unread updates}}'**
+  String homeBoardUnread(int count);
+
+  /// No description provided for @homeBoardWorks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} work} other{{count} works}}'**
+  String homeBoardWorks(int count);
+
+  /// No description provided for @homeBoardViews.
+  ///
+  /// In en, this message translates to:
+  /// **'views'**
+  String get homeBoardViews;
+
+  /// No description provided for @homeBoardLikes.
+  ///
+  /// In en, this message translates to:
+  /// **'likes'**
+  String get homeBoardLikes;
+
+  /// No description provided for @homeBoardFound.
+  ///
+  /// In en, this message translates to:
+  /// **'found'**
+  String get homeBoardFound;
+
+  /// No description provided for @homeBoardInAr.
+  ///
+  /// In en, this message translates to:
+  /// **'in AR'**
+  String get homeBoardInAr;
+
+  /// No description provided for @homeBoardArtworks.
+  ///
+  /// In en, this message translates to:
+  /// **'artworks'**
+  String get homeBoardArtworks;
+
+  /// No description provided for @homeBoardReady.
+  ///
+  /// In en, this message translates to:
+  /// **'ready for AR'**
+  String get homeBoardReady;
+
+  /// No description provided for @homeBoardPosts.
+  ///
+  /// In en, this message translates to:
+  /// **'posts'**
+  String get homeBoardPosts;
+
+  /// No description provided for @homeBoardGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'active groups'**
+  String get homeBoardGroups;
+
+  /// No description provided for @homeBoardYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'yesterday'**
+  String get homeBoardYesterday;
+
+  /// No description provided for @homeBoardHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} h'**
+  String homeBoardHours(int count);
+
+  /// No description provided for @homeBoardSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'events saved'**
+  String get homeBoardSaved;
+
+  /// No description provided for @homeBoardDiscovered.
+  ///
+  /// In en, this message translates to:
+  /// **'works found'**
+  String get homeBoardDiscovered;
+
+  /// No description provided for @homeBoardArFound.
+  ///
+  /// In en, this message translates to:
+  /// **'found in AR'**
+  String get homeBoardArFound;
+
+  /// No description provided for @homeBoardWorkViews.
+  ///
+  /// In en, this message translates to:
+  /// **'views of your work'**
+  String get homeBoardWorkViews;
+
+  /// No description provided for @homeBoardGreeting.
+  ///
+  /// In en, this message translates to:
+  /// **'{greeting}, {name}'**
+  String homeBoardGreeting(String greeting, String name);
+
+  /// No description provided for @homeBoardWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'{address} · {network}'**
+  String homeBoardWallet(String address, String network);
+
+  /// No description provided for @homeBoardAllRead.
+  ///
+  /// In en, this message translates to:
+  /// **'All updates read.'**
+  String get homeBoardAllRead;
+
+  /// No description provided for @homeBoardActionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This update is unavailable.'**
+  String get homeBoardActionFailed;
+
   /// No description provided for @appTagline.
   ///
   /// In en, this message translates to:
@@ -489,6 +801,363 @@ abstract class AppLocalizations {
   /// **'an artwork'**
   String get recentActivityFallbackArtworkTitle;
 
+  /// No description provided for @recentActivityArEventTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'In AR'**
+  String get recentActivityArEventTitle;
+
+  /// No description provided for @recentActivitySavedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {title}'**
+  String recentActivitySavedTitle(Object title);
+
+  /// No description provided for @recentActivityFallbackItemTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'something'**
+  String get recentActivityFallbackItemTitle;
+
+  /// No description provided for @recentActivityAchievementUnlockedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievement unlocked'**
+  String get recentActivityAchievementUnlockedTitle;
+
+  /// No description provided for @recentActivitySystemTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notice'**
+  String get recentActivitySystemTitle;
+
+  /// No description provided for @recentActivityLikeCommentDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} liked your comment'**
+  String recentActivityLikeCommentDescription(Object name);
+
+  /// No description provided for @recentActivityLikeArtworkDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} liked your artwork'**
+  String recentActivityLikeArtworkDescription(Object name);
+
+  /// No description provided for @recentActivityLikeOtherDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} liked something of yours'**
+  String recentActivityLikeOtherDescription(Object name);
+
+  /// No description provided for @recentActivityArtworkDiscoveredFallbackDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'A new artwork was discovered'**
+  String get recentActivityArtworkDiscoveredFallbackDescription;
+
+  /// No description provided for @recentActivityArchiveObjectFallbackDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital edition update for {title}'**
+  String recentActivityArchiveObjectFallbackDescription(Object title);
+
+  /// No description provided for @recentActivityArFallbackDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'News about an AR experience'**
+  String get recentActivityArFallbackDescription;
+
+  /// No description provided for @recentActivitySavedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} saved {title}'**
+  String recentActivitySavedDescription(Object name, Object title);
+
+  /// No description provided for @recentActivityAchievementUnlockedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You unlocked a new achievement'**
+  String get recentActivityAchievementUnlockedDescription;
+
+  /// No description provided for @recentActivitySystemFallbackDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'No details here'**
+  String get recentActivitySystemFallbackDescription;
+
+  /// No description provided for @recentActivityArchiveObjectStartedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'A digital edition is being prepared for {title}'**
+  String recentActivityArchiveObjectStartedDescription(Object title);
+
+  /// No description provided for @recentActivityArchiveObjectSucceededDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'A digital edition is ready for {title}'**
+  String recentActivityArchiveObjectSucceededDescription(Object title);
+
+  /// No description provided for @recentActivityArchiveObjectFailedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t create a digital edition for {title}'**
+  String recentActivityArchiveObjectFailedDescription(Object title);
+
+  /// No description provided for @recentActivityArEventDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'AR update: {title}'**
+  String recentActivityArEventDescription(Object title);
+
+  /// No description provided for @recentActivityAchievementUnlockedWithTitleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'New achievement: {title}'**
+  String recentActivityAchievementUnlockedWithTitleDescription(Object title);
+
+  /// No description provided for @recentActivityAuctionUpdateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auction update'**
+  String get recentActivityAuctionUpdateTitle;
+
+  /// No description provided for @recentActivityAuctionStartedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Auction started for “{title}”'**
+  String recentActivityAuctionStartedDescription(Object title);
+
+  /// No description provided for @recentActivityAuctionBidPlacedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} placed a bid of {amount} for “{title}”'**
+  String recentActivityAuctionBidPlacedDescription(
+      Object name, Object amount, Object title);
+
+  /// No description provided for @recentActivityAuctionOutbidDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You were outbid for “{title}”'**
+  String recentActivityAuctionOutbidDescription(Object title);
+
+  /// No description provided for @recentActivityAuctionWonDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You won the auction for “{title}”'**
+  String recentActivityAuctionWonDescription(Object title);
+
+  /// No description provided for @recentActivityAuctionEndedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Auction ended for “{title}”'**
+  String recentActivityAuctionEndedDescription(Object title);
+
+  /// No description provided for @recentActivityCollaborationUpdateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Collaboration update'**
+  String get recentActivityCollaborationUpdateTitle;
+
+  /// No description provided for @recentActivityCollaborationInvitedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} invited you to collaborate on “{title}”'**
+  String recentActivityCollaborationInvitedDescription(
+      Object name, Object title);
+
+  /// No description provided for @recentActivityCollaborationContributionDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} contributed to “{title}”'**
+  String recentActivityCollaborationContributionDescription(
+      Object name, Object title);
+
+  /// No description provided for @recentActivityCollaborationCompletedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'The project “{title}” is complete'**
+  String recentActivityCollaborationCompletedDescription(Object title);
+
+  /// No description provided for @recentActivityCollaborationInviteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New invite'**
+  String get recentActivityCollaborationInviteTitle;
+
+  /// No description provided for @recentActivityCollaborationInviteDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} invited you to help manage “{title}”'**
+  String recentActivityCollaborationInviteDescription(
+      Object name, Object title);
+
+  /// No description provided for @recentActivityChallengeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Challenge'**
+  String get recentActivityChallengeTitle;
+
+  /// No description provided for @recentActivityChallengeAvailableDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'New challenge available: {title}'**
+  String recentActivityChallengeAvailableDescription(Object title);
+
+  /// No description provided for @recentActivityChallengeProgressDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress on the challenge “{title}”: {progress}/{total}'**
+  String recentActivityChallengeProgressDescription(
+      Object title, Object progress, Object total);
+
+  /// No description provided for @recentActivityChallengeCompletedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Challenge completed: {title}'**
+  String recentActivityChallengeCompletedDescription(Object title);
+
+  /// No description provided for @recentActivityStakingUpdateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Staking update'**
+  String get recentActivityStakingUpdateTitle;
+
+  /// No description provided for @recentActivityStakingRewardDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You earned {amount} from staking in {pool}'**
+  String recentActivityStakingRewardDescription(Object amount, Object pool);
+
+  /// No description provided for @recentActivityStakingUnstakeReadyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You can now withdraw your staked tokens from {pool}'**
+  String recentActivityStakingUnstakeReadyDescription(Object pool);
+
+  /// No description provided for @recentActivityStakingPoolUpdateDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Staking pool update: {pool}'**
+  String recentActivityStakingPoolUpdateDescription(Object pool);
+
+  /// No description provided for @recentActivityAuctionStartedWithoutTitleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'An auction has started.'**
+  String get recentActivityAuctionStartedWithoutTitleDescription;
+
+  /// No description provided for @recentActivityAuctionBidPlacedWithoutTitleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} placed a bid of {amount}.'**
+  String recentActivityAuctionBidPlacedWithoutTitleDescription(
+      Object name, Object amount);
+
+  /// No description provided for @recentActivityAuctionBidPlacedWithoutAmountDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} placed a new bid for “{title}”.'**
+  String recentActivityAuctionBidPlacedWithoutAmountDescription(
+      Object name, Object title);
+
+  /// No description provided for @recentActivityAuctionBidPlacedWithoutDetailsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} placed a new bid.'**
+  String recentActivityAuctionBidPlacedWithoutDetailsDescription(Object name);
+
+  /// No description provided for @recentActivityAuctionOutbidWithoutTitleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You were outbid.'**
+  String get recentActivityAuctionOutbidWithoutTitleDescription;
+
+  /// No description provided for @recentActivityAuctionWonWithoutTitleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You won the auction.'**
+  String get recentActivityAuctionWonWithoutTitleDescription;
+
+  /// No description provided for @recentActivityAuctionEndedWithoutTitleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'The auction has ended.'**
+  String get recentActivityAuctionEndedWithoutTitleDescription;
+
+  /// No description provided for @recentActivityCollaborationInvitedWithoutTitleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} invited you to collaborate.'**
+  String recentActivityCollaborationInvitedWithoutTitleDescription(Object name);
+
+  /// No description provided for @recentActivityCollaborationContributionWithoutTitleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} contributed to a project.'**
+  String recentActivityCollaborationContributionWithoutTitleDescription(
+      Object name);
+
+  /// No description provided for @recentActivityCollaborationCompletedWithoutTitleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'The project is complete.'**
+  String get recentActivityCollaborationCompletedWithoutTitleDescription;
+
+  /// No description provided for @recentActivityChallengeAvailableWithoutTitleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'A new challenge is available.'**
+  String get recentActivityChallengeAvailableWithoutTitleDescription;
+
+  /// No description provided for @recentActivityChallengeProgressWithoutTitleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Challenge progress: {progress}/{total}.'**
+  String recentActivityChallengeProgressWithoutTitleDescription(
+      Object progress, Object total);
+
+  /// No description provided for @recentActivityChallengeProgressWithoutCountsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'There’s an update on your challenge progress.'**
+  String get recentActivityChallengeProgressWithoutCountsDescription;
+
+  /// No description provided for @recentActivityChallengeCompletedWithoutTitleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Challenge complete.'**
+  String get recentActivityChallengeCompletedWithoutTitleDescription;
+
+  /// No description provided for @recentActivityStakingRewardWithoutPoolDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You earned {amount} from staking.'**
+  String recentActivityStakingRewardWithoutPoolDescription(Object amount);
+
+  /// No description provided for @recentActivityStakingRewardWithoutAmountDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You earned a staking reward in “{pool}”.'**
+  String recentActivityStakingRewardWithoutAmountDescription(Object pool);
+
+  /// No description provided for @recentActivityStakingRewardWithoutDetailsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You earned a staking reward.'**
+  String get recentActivityStakingRewardWithoutDetailsDescription;
+
+  /// No description provided for @recentActivityStakingUnstakeReadyWithoutPoolDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You can now withdraw your staked tokens.'**
+  String get recentActivityStakingUnstakeReadyWithoutPoolDescription;
+
+  /// No description provided for @recentActivityStakingPoolUpdateWithoutNameDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'There’s an update about a staking pool.'**
+  String get recentActivityStakingPoolUpdateWithoutNameDescription;
+
   /// No description provided for @notificationSomeoneFallback.
   ///
   /// In en, this message translates to:
@@ -530,6 +1199,33 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name}: {comment}'**
   String notificationCommunityCommentWithTextBody(Object name, Object comment);
+
+  /// No description provided for @notificationCommunityLikeWithPostTextBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} liked your post: {excerpt}'**
+  String notificationCommunityLikeWithPostTextBody(Object name, Object excerpt);
+
+  /// No description provided for @notificationCommunityShareWithPostTextBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} shared your post: {excerpt}'**
+  String notificationCommunityShareWithPostTextBody(
+      Object name, Object excerpt);
+
+  /// No description provided for @notificationCommunityRepostWithPostTextBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} reposted your post: {excerpt}'**
+  String notificationCommunityRepostWithPostTextBody(
+      Object name, Object excerpt);
+
+  /// No description provided for @notificationCommunityMentionWithPostTextBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} mentioned you in a post: {excerpt}'**
+  String notificationCommunityMentionWithPostTextBody(
+      Object name, Object excerpt);
 
   /// No description provided for @notificationCommunityShareTitle.
   ///
@@ -19347,36 +20043,6 @@ abstract class AppLocalizations {
   /// **'Unread'**
   String get activityUnreadSemanticLabel;
 
-  /// No description provided for @homeIntroNotion.
-  ///
-  /// In en, this message translates to:
-  /// **'Discover'**
-  String get homeIntroNotion;
-
-  /// No description provided for @homeIntroTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Public art, places and culture around you'**
-  String get homeIntroTitle;
-
-  /// No description provided for @homeIntroLede.
-  ///
-  /// In en, this message translates to:
-  /// **'Find artworks on the map, follow artists and institutions, and see what the community is adding to the archive.'**
-  String get homeIntroLede;
-
-  /// No description provided for @homeIntroExploreMapAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Explore the map'**
-  String get homeIntroExploreMapAction;
-
-  /// No description provided for @homeIntroCommunityAction.
-  ///
-  /// In en, this message translates to:
-  /// **'See community'**
-  String get homeIntroCommunityAction;
-
   /// No description provided for @homeGuestHeaderTitle.
   ///
   /// In en, this message translates to:
@@ -19388,6 +20054,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open art platform for discovery, artists, institutions, and community.'**
   String get homeWelcomeSubtitle;
+
+  /// No description provided for @homeIntroExploreMapAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Explore the map'**
+  String get homeIntroExploreMapAction;
 
   /// No description provided for @homeExploreWeb3Button.
   ///
@@ -19646,6 +20318,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to load notifications'**
   String get homeUnableToLoadNotificationsTitle;
+
+  /// No description provided for @homeNotificationsMayBeOutOfDate.
+  ///
+  /// In en, this message translates to:
+  /// **'You might not see the latest notifications here yet.'**
+  String get homeNotificationsMayBeOutOfDate;
 
   /// No description provided for @homeNoNotificationsTitle.
   ///
@@ -35067,6 +35745,539 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'the family in numbers'**
   String get familySentinelLine;
+
+  /// No description provided for @pushArArtworkNearbyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AR artwork nearby'**
+  String get pushArArtworkNearbyTitle;
+
+  /// No description provided for @pushArArtworkNearbyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'“{artworkTitle}” is {distanceMeters} m away.'**
+  String pushArArtworkNearbyBody(Object artworkTitle, Object distanceMeters);
+
+  /// No description provided for @pushCommunityNewPostTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New post from {authorName}'**
+  String pushCommunityNewPostTitle(Object authorName);
+
+  /// No description provided for @pushCommunityNewPostBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{postPreview}'**
+  String pushCommunityNewPostBody(Object postPreview);
+
+  /// No description provided for @pushTradeOfferReceivedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New offer'**
+  String get pushTradeOfferReceivedTitle;
+
+  /// No description provided for @pushTradeOfferReceivedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{buyerName} offered {amount} SOL for “{artworkTitle}”.'**
+  String pushTradeOfferReceivedBody(
+      Object buyerName, Object amount, Object artworkTitle);
+
+  /// No description provided for @pushAchievementUnlockedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievement unlocked'**
+  String get pushAchievementUnlockedTitle;
+
+  /// No description provided for @pushAchievementUnlockedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{title}: {description} (+{rewardTokens} KUB8)'**
+  String pushAchievementUnlockedBody(
+      Object title, Object description, Object rewardTokens);
+
+  /// No description provided for @pushCollectionAddedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to a collection'**
+  String get pushCollectionAddedTitle;
+
+  /// No description provided for @pushCollectionAddedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{collectorName} added “{artworkTitle}” to their collection.'**
+  String pushCollectionAddedBody(Object collectorName, Object artworkTitle);
+
+  /// No description provided for @pushCollectionMilestoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection milestone'**
+  String get pushCollectionMilestoneTitle;
+
+  /// No description provided for @pushCollectionMilestoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Artworks in your collection: {collectionCount}.'**
+  String pushCollectionMilestoneBody(Object collectionCount);
+
+  /// No description provided for @pushCollectionMilestoneWithoutCountBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your collection reached a new milestone.'**
+  String get pushCollectionMilestoneWithoutCountBody;
+
+  /// No description provided for @pushAuctionUpdateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auction update'**
+  String get pushAuctionUpdateTitle;
+
+  /// No description provided for @pushAuctionStartedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The auction for “{artworkTitle}” has started.'**
+  String pushAuctionStartedBody(Object artworkTitle);
+
+  /// No description provided for @pushAuctionBidPlacedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{bidderName} placed a bid of {currentBid}.'**
+  String pushAuctionBidPlacedBody(Object bidderName, Object currentBid);
+
+  /// No description provided for @pushAuctionBidPlacedWithoutAmountBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{bidderName} placed a new bid.'**
+  String pushAuctionBidPlacedWithoutAmountBody(Object bidderName);
+
+  /// No description provided for @pushAuctionOutbidBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You were outbid for “{artworkTitle}”.'**
+  String pushAuctionOutbidBody(Object artworkTitle);
+
+  /// No description provided for @pushAuctionEndedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The auction for “{artworkTitle}” has ended.'**
+  String pushAuctionEndedBody(Object artworkTitle);
+
+  /// No description provided for @pushCollaborationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Collaboration'**
+  String get pushCollaborationTitle;
+
+  /// No description provided for @pushCollaborationInvitedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{collaboratorName} invited you to work on “{projectTitle}”.'**
+  String pushCollaborationInvitedBody(
+      Object collaboratorName, Object projectTitle);
+
+  /// No description provided for @pushCollaborationContributionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{collaboratorName} contributed to “{projectTitle}”.'**
+  String pushCollaborationContributionBody(
+      Object collaboratorName, Object projectTitle);
+
+  /// No description provided for @pushCollaborationCompletedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your project “{projectTitle}” is complete.'**
+  String pushCollaborationCompletedBody(Object projectTitle);
+
+  /// No description provided for @pushCollabInviteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New invitation'**
+  String get pushCollabInviteTitle;
+
+  /// No description provided for @pushCollabInviteNamedEventBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{inviterName} invited you to help manage “{entityTitle}” (event).'**
+  String pushCollabInviteNamedEventBody(Object inviterName, Object entityTitle);
+
+  /// No description provided for @pushCollabInviteNamedExhibitionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{inviterName} invited you to help manage “{entityTitle}” (exhibition).'**
+  String pushCollabInviteNamedExhibitionBody(
+      Object inviterName, Object entityTitle);
+
+  /// No description provided for @pushCollabInviteNamedItemBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{inviterName} invited you to help manage “{entityTitle}” (item).'**
+  String pushCollabInviteNamedItemBody(Object inviterName, Object entityTitle);
+
+  /// No description provided for @pushCollabInviteEventBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{inviterName} invited you to help manage an event.'**
+  String pushCollabInviteEventBody(Object inviterName);
+
+  /// No description provided for @pushCollabInviteExhibitionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{inviterName} invited you to help manage an exhibition.'**
+  String pushCollabInviteExhibitionBody(Object inviterName);
+
+  /// No description provided for @pushCollabInviteItemBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{inviterName} invited you to help manage an item.'**
+  String pushCollabInviteItemBody(Object inviterName);
+
+  /// No description provided for @pushArEventTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AR event'**
+  String get pushArEventTitle;
+
+  /// No description provided for @pushArEventStartingSoonBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting soon: {eventTitle}'**
+  String pushArEventStartingSoonBody(Object eventTitle);
+
+  /// No description provided for @pushArEventLiveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Now underway: {eventTitle}'**
+  String pushArEventLiveBody(Object eventTitle);
+
+  /// No description provided for @pushArEventReminderBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder: {eventTitle}'**
+  String pushArEventReminderBody(Object eventTitle);
+
+  /// No description provided for @pushArEventEndedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Event ended: {eventTitle}'**
+  String pushArEventEndedBody(Object eventTitle);
+
+  /// No description provided for @pushChallengeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Challenge'**
+  String get pushChallengeTitle;
+
+  /// No description provided for @pushChallengeAvailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'New challenge: {challengeTitle}'**
+  String pushChallengeAvailableBody(Object challengeTitle);
+
+  /// No description provided for @pushChallengeProgressBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress: {progress} of {total}.'**
+  String pushChallengeProgressBody(Object progress, Object total);
+
+  /// No description provided for @pushChallengeProgressWithoutCountsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'See your latest challenge progress.'**
+  String get pushChallengeProgressWithoutCountsBody;
+
+  /// No description provided for @pushChallengeCompletedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Challenge complete: {challengeTitle}'**
+  String pushChallengeCompletedBody(Object challengeTitle);
+
+  /// No description provided for @pushStakingUpdateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Staking update'**
+  String get pushStakingUpdateTitle;
+
+  /// No description provided for @pushStakingRewardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You earned {rewardAmount} from staking in “{poolName}”.'**
+  String pushStakingRewardBody(Object rewardAmount, Object poolName);
+
+  /// No description provided for @pushStakingRewardWithoutPoolBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You earned {rewardAmount} from staking.'**
+  String pushStakingRewardWithoutPoolBody(Object rewardAmount);
+
+  /// No description provided for @pushStakingRewardWithoutAmountBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You earned a staking reward in “{poolName}”.'**
+  String pushStakingRewardWithoutAmountBody(Object poolName);
+
+  /// No description provided for @pushStakingRewardWithoutDetailsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You earned a staking reward.'**
+  String get pushStakingRewardWithoutDetailsBody;
+
+  /// No description provided for @pushStakingPoolUpdatedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Pool update: {poolName}.'**
+  String pushStakingPoolUpdatedBody(Object poolName);
+
+  /// No description provided for @pushStakingPoolUpdatedWithoutNameBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A staking pool has an update.'**
+  String get pushStakingPoolUpdatedWithoutNameBody;
+
+  /// No description provided for @pushCommunityNewPostWithoutPreviewBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A new post is available.'**
+  String get pushCommunityNewPostWithoutPreviewBody;
+
+  /// No description provided for @pushTradeSaleCompletedWithoutAmountBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The sale is complete.'**
+  String get pushTradeSaleCompletedWithoutAmountBody;
+
+  /// No description provided for @recentActivitySavedWithoutTitleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved item'**
+  String get recentActivitySavedWithoutTitleTitle;
+
+  /// No description provided for @recentActivitySavedWithoutTitleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'An item was saved.'**
+  String get recentActivitySavedWithoutTitleDescription;
+
+  /// No description provided for @pushTradeOfferReceivedWithoutAmountBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A new offer was made for “{artworkTitle}”.'**
+  String pushTradeOfferReceivedWithoutAmountBody(Object artworkTitle);
+
+  /// No description provided for @pushAchievementUnlockedKnownBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievement: {title} (+{rewardTokens} KUB8)'**
+  String pushAchievementUnlockedKnownBody(Object title, Object rewardTokens);
+
+  /// No description provided for @pushAchievementUnlockedUnknownBody.
+  ///
+  /// In en, this message translates to:
+  /// **'New achievement (+{rewardTokens} KUB8)'**
+  String pushAchievementUnlockedUnknownBody(Object rewardTokens);
+
+  /// No description provided for @pushAchievementUnlockedKnownWithoutRewardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievement: {title}'**
+  String pushAchievementUnlockedKnownWithoutRewardBody(Object title);
+
+  /// No description provided for @pushAchievementUnlockedUnknownWithoutRewardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A new achievement was unlocked.'**
+  String get pushAchievementUnlockedUnknownWithoutRewardBody;
+
+  /// No description provided for @pushRecognitionRewardWithReasonBody.
+  ///
+  /// In en, this message translates to:
+  /// **'+{amount} KUB8: {reason}'**
+  String pushRecognitionRewardWithReasonBody(Object amount, Object reason);
+
+  /// No description provided for @pushRecognitionRewardWithoutReasonBody.
+  ///
+  /// In en, this message translates to:
+  /// **'+{amount} KUB8'**
+  String pushRecognitionRewardWithoutReasonBody(Object amount);
+
+  /// No description provided for @pushAchievementFirstDiscoveryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'First discovery'**
+  String get pushAchievementFirstDiscoveryTitle;
+
+  /// No description provided for @pushAchievementArtExplorerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Art explorer'**
+  String get pushAchievementArtExplorerTitle;
+
+  /// No description provided for @pushAchievementArtMasterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Art master'**
+  String get pushAchievementArtMasterTitle;
+
+  /// No description provided for @pushAchievementArtLegendTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Art legend'**
+  String get pushAchievementArtLegendTitle;
+
+  /// No description provided for @pushAchievementFirstArViewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'First AR view'**
+  String get pushAchievementFirstArViewTitle;
+
+  /// No description provided for @pushAchievementArEnthusiastTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AR enthusiast'**
+  String get pushAchievementArEnthusiastTitle;
+
+  /// No description provided for @pushAchievementArProTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AR pro'**
+  String get pushAchievementArProTitle;
+
+  /// No description provided for @pushAchievementFirstNftMintTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'First digital edition'**
+  String get pushAchievementFirstNftMintTitle;
+
+  /// No description provided for @pushAchievementNftCollectorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive collector'**
+  String get pushAchievementNftCollectorTitle;
+
+  /// No description provided for @pushAchievementNftTraderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive supporter'**
+  String get pushAchievementNftTraderTitle;
+
+  /// No description provided for @pushAchievementFirstPostTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'First post'**
+  String get pushAchievementFirstPostTitle;
+
+  /// No description provided for @pushAchievementInfluencerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Influencer'**
+  String get pushAchievementInfluencerTitle;
+
+  /// No description provided for @pushAchievementCommunityBuilderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Community builder'**
+  String get pushAchievementCommunityBuilderTitle;
+
+  /// No description provided for @pushAchievementFirstLikeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'First like'**
+  String get pushAchievementFirstLikeTitle;
+
+  /// No description provided for @pushAchievementPopularCreatorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Popular creator'**
+  String get pushAchievementPopularCreatorTitle;
+
+  /// No description provided for @pushAchievementFirstCommentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'First comment'**
+  String get pushAchievementFirstCommentTitle;
+
+  /// No description provided for @pushAchievementCommentatorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Commentator'**
+  String get pushAchievementCommentatorTitle;
+
+  /// No description provided for @pushAchievementFirstTradeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'First archive exchange'**
+  String get pushAchievementFirstTradeTitle;
+
+  /// No description provided for @pushAchievementSmartTraderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart trader'**
+  String get pushAchievementSmartTraderTitle;
+
+  /// No description provided for @pushAchievementMarketMasterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Market master'**
+  String get pushAchievementMarketMasterTitle;
+
+  /// No description provided for @pushAchievementEarlyAdopterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Early adopter'**
+  String get pushAchievementEarlyAdopterTitle;
+
+  /// No description provided for @pushAchievementBetaTesterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Beta tester'**
+  String get pushAchievementBetaTesterTitle;
+
+  /// No description provided for @pushAchievementArtSupporterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Art supporter'**
+  String get pushAchievementArtSupporterTitle;
+
+  /// No description provided for @pushAchievementEventAttendeeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Event attendee'**
+  String get pushAchievementEventAttendeeTitle;
+
+  /// No description provided for @pushAchievementGalleryVisitorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Gallery visitor'**
+  String get pushAchievementGalleryVisitorTitle;
+
+  /// No description provided for @pushAchievementWorkshopParticipantTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Workshop participant'**
+  String get pushAchievementWorkshopParticipantTitle;
+
+  /// No description provided for @pushAchievementStreetArtSpotterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Street art spotter'**
+  String get pushAchievementStreetArtSpotterTitle;
+
+  /// No description provided for @pushAchievementStreetArtScoutTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Street art scout'**
+  String get pushAchievementStreetArtScoutTitle;
+
+  /// No description provided for @pushAchievementStreetArtCuratorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Street art curator'**
+  String get pushAchievementStreetArtCuratorTitle;
+
+  /// No description provided for @pushAchievementStreetArtPatronTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Street art patron'**
+  String get pushAchievementStreetArtPatronTitle;
 
   /// Map search field on the map.
   ///

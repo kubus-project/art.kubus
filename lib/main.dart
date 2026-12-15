@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 import 'screens/desktop/desktop_shell_registry.dart';
 import 'utils/activity_navigation.dart';
+import 'utils/notification_navigation.dart';
 import 'package:art_kubus/widgets/app_loading.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -102,6 +103,7 @@ import 'screens/spatial/spatial_library_detail_screen.dart';
 import 'screens/spatial/spatial_library_screen.dart';
 import 'screens/settings/availability_node_operator_screen.dart';
 import 'screens/support_center_screen.dart';
+import 'screens/home_updates_screen.dart';
 import 'screens/web3/promotions/promotion_checkout_return_screen.dart';
 // user_service initialization moved to profile and wallet flows.
 import 'services/guest_session_service.dart';
@@ -635,14 +637,16 @@ class _AppLauncherState extends State<AppLauncher> {
                   return provider;
                 },
               ),
-              ChangeNotifierProxyProvider<NotificationProvider,
-                  RecentActivityProvider>(
+              ChangeNotifierProxyProvider3<NotificationProvider,
+                  ProfileProvider, LocaleProvider, RecentActivityProvider>(
                 create: (context) => RecentActivityProvider(),
-                update:
-                    (context, notificationProvider, recentActivityProvider) {
+                update: (context, notificationProvider, profileProvider,
+                    localeProvider, recentActivityProvider) {
                   final provider =
                       recentActivityProvider ?? RecentActivityProvider();
                   provider.bindNotificationProvider(notificationProvider);
+                  provider.bindProfileProvider(profileProvider);
+                  provider.setLanguageCode(localeProvider.languageCode);
                   if (!provider.initialized && !provider.isLoading) {
                     unawaited(provider.initialize());
                   }
@@ -1122,6 +1126,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
 
   static Map<String, WidgetBuilder> get _namedRoutes => {
         ...ShellRoutes.builders,
+        notificationUpdatesRoutePath: (context) => const HomeUpdatesScreen(),
         '/ar': (context) => const ARScreen(),
         // A localSpatialId argument opens straight to that capture, so the
         // "Saved" flow lands on the record it just created rather than on a
@@ -1449,6 +1454,10 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     // Direct shell URLs still need AppInitializer so auth/session restoration,
     // provider hydration, and warm-up run before the shell renders.
     if (ShellRoutes.shouldWrapInitialUri(uri)) {
+      // A notification click that cold-loads Updates or a conversation opens
+      // it once initialization is done (and, for a guest, behind sign-in).
+      ShellRoutes.scheduleColdNotificationRoute(
+          uri, _dispatchColdNotificationRoute);
       return <Route<dynamic>>[
         MaterialPageRoute(
           builder: (_) =>
@@ -1545,9 +1554,33 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     handler.initialize();
   }
 
+  /// The shell was pushed a moment ago and has not built yet: on a desktop
+  /// width, wait for it so the destination opens inside the shell.
+  void _dispatchColdNotificationRoute(ResolvedDestination destination) {
+    DesktopShellRegistry.instance.runWhenRegistered(
+      () => _dispatchNotificationRoute(destination),
+      expectsShell: () {
+        final context = appNavigatorKey.currentContext;
+        return context != null && DesktopBreakpoints.isDesktop(context);
+      },
+    );
+  }
+
   void _dispatchNotificationRoute(ResolvedDestination destination) {
     final navigator = appNavigatorKey.currentState;
     if (navigator == null) return;
+    if (destination.uri.path == notificationUpdatesRoutePath) {
+      final context =
+          DesktopShellRegistry.instance.context ?? navigator.overlay?.context;
+      if (context != null &&
+          NotificationNavigation.dispatch(context, destination)) {
+        return;
+      }
+      navigator.push(_buildAppRoute(
+        RouteSettings(name: notificationUpdatesRoutePath),
+      ));
+      return;
+    }
     if (destination.kind == AppDestination.messages) {
       unawaited(_dispatchMessageNotificationRoute(navigator, destination));
       return;
@@ -1565,6 +1598,8 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     }
   }
 
+  /// A direct-message alert opens its conversation behind the sign-in gate
+  /// (a guest is asked to sign in first), as before the Updates change.
   Future<void> _dispatchMessageNotificationRoute(
     NavigatorState navigator,
     ResolvedDestination destination,

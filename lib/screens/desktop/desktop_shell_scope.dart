@@ -172,7 +172,6 @@ void popDesktopShellAware(BuildContext context) {
 
 enum DesktopFunctionsPanel {
   none,
-  notifications,
   exploreNearby,
 }
 

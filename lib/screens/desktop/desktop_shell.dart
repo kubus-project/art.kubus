@@ -16,11 +16,9 @@ import '../../providers/collab_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/presence_provider.dart';
 import '../../providers/profile_provider.dart';
-import '../../providers/recent_activity_provider.dart';
 import '../../providers/deep_link_provider.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../providers/saved_items_provider.dart';
-import '../../utils/activity_navigation.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/telemetry/telemetry_service.dart';
@@ -49,7 +47,7 @@ import '../../widgets/navigation/kubus_upright_islands.dart';
 import '../../widgets/user_persona_onboarding_gate.dart';
 import '../../utils/share_deep_link_navigation.dart';
 import '../../services/share/share_deep_link_parser.dart';
-import 'components/desktop_notifications_panel.dart';
+import '../home_updates_screen.dart';
 import '../../widgets/tutorial/tutorial_overlay_controller.dart';
 import '../../widgets/tutorial/tutorial_overlay_presenter.dart';
 import '../../widgets/tutorial/tutorial_overlay_scope.dart';
@@ -334,36 +332,6 @@ class _DesktopShellState extends State<DesktopShell> {
       _functionsPanel = DesktopFunctionsPanel.none;
       _functionsPanelContent = null;
     });
-    try {
-      context.read<RecentActivityProvider>().markAllReadLocally();
-    } catch (_) {}
-    _syncRefreshVisibility();
-  }
-
-  Future<void> _toggleNotificationsPanel() async {
-    if (_functionsPanel == DesktopFunctionsPanel.notifications) {
-      _closeFunctionsPanel();
-      return;
-    }
-
-    final activityProvider = context.read<RecentActivityProvider>();
-    final notificationProvider = context.read<NotificationProvider>();
-
-    if (activityProvider.initialized) {
-      await activityProvider.refresh(force: true);
-    } else {
-      await activityProvider.initialize(force: true);
-    }
-
-    if (!mounted) return;
-    await notificationProvider.markViewed();
-    if (!mounted) return;
-
-    setState(() {
-      _functionsPanel = DesktopFunctionsPanel.notifications;
-      _functionsPanelContent = null;
-      _canonicalPublicEntryTarget = null;
-    });
     _syncRefreshVisibility();
   }
 
@@ -449,7 +417,7 @@ class _DesktopShellState extends State<DesktopShell> {
           }
         }
       case KubusPlace.notifications:
-        unawaited(_toggleNotificationsPanel());
+        openHomeUpdates(context);
       case KubusPlace.settings:
         if (top is! DesktopSettingsScreen) {
           _pushScreenToStack(
@@ -511,8 +479,6 @@ class _DesktopShellState extends State<DesktopShell> {
         for (final place in KubusPlace.values)
           if (place.route == _activeRoute) place,
       },
-      if (_functionsPanel == DesktopFunctionsPanel.notifications)
-        KubusPlace.notifications,
       if (_screenStack.lastOrNull is DesktopSettingsScreen) KubusPlace.settings,
       if (_isInvitesScreenActive()) KubusPlace.invites,
       if (_isSavedScreenActive()) KubusPlace.saved,
@@ -532,8 +498,7 @@ class _DesktopShellState extends State<DesktopShell> {
           _activeRoute == '/community' || _activeRoute == '/messages';
       final isProfileSubscreen =
           _screenStack.isNotEmpty && _screenStack.last is ProfileScreen;
-      final notificationsOpen =
-          _functionsPanel == DesktopFunctionsPanel.notifications;
+      final notificationsOpen = _screenStack.lastOrNull is HomeUpdatesScreen;
 
       final nextCommunityViewActive = isCommunity;
       final nextChatViewActive = isCommunity;
@@ -766,7 +731,7 @@ class _DesktopShellState extends State<DesktopShell> {
             if (!_pageRefusesDeparture()) _popScreenFromStack();
           },
           navigateToRoute: _navigateToRoute,
-          openNotifications: () => unawaited(_toggleNotificationsPanel()),
+          openNotifications: () => openHomeUpdates(context),
           openFunctionsPanel: _openFunctionsPanel,
           setFunctionsPanelContent: _setFunctionsPanelContent,
           closeFunctionsPanel: _closeFunctionsPanel,
@@ -866,9 +831,7 @@ class _DesktopShellState extends State<DesktopShell> {
                                                   context, mainScreen),
                                         ),
 
-                                        // Functions panel (contextual panels like Notifications)
-                                        // Keep available on medium widths too, otherwise notification
-                                        // actions can appear to do nothing on narrower desktop windows.
+                                        // Keep contextual panels available at medium widths.
                                         if (!isCompact &&
                                             !isCanonicalPublicEntry)
                                           AnimatedContainer(
@@ -904,49 +867,6 @@ class _DesktopShellState extends State<DesktopShell> {
                                                             Curves.easeInCubic,
                                                         child: switch (
                                                             _functionsPanel) {
-                                                          DesktopFunctionsPanel
-                                                                .notifications =>
-                                                            DesktopNotificationsPanel(
-                                                              key:
-                                                                  const ValueKey<
-                                                                      String>(
-                                                                'functions_notifications',
-                                                              ),
-                                                              onClose:
-                                                                  _closeFunctionsPanel,
-                                                              onRefresh: () => context
-                                                                  .read<
-                                                                      RecentActivityProvider>()
-                                                                  .refresh(
-                                                                      force:
-                                                                          true),
-                                                              onMarkAllRead:
-                                                                  () async {
-                                                                final activityProvider =
-                                                                    context.read<
-                                                                        RecentActivityProvider>();
-                                                                await context
-                                                                    .read<
-                                                                        NotificationProvider>()
-                                                                    .markViewed(
-                                                                      syncServer:
-                                                                          true,
-                                                                    );
-                                                                activityProvider
-                                                                    .markAllReadLocally();
-                                                              },
-                                                              onActivitySelected:
-                                                                  (activity) async {
-                                                                final parentContext =
-                                                                    context;
-                                                                _closeFunctionsPanel();
-                                                                await ActivityNavigation
-                                                                    .open(
-                                                                  parentContext,
-                                                                  activity,
-                                                                );
-                                                              },
-                                                            ),
                                                           DesktopFunctionsPanel
                                                                 .exploreNearby =>
                                                             _functionsPanelContent ??
@@ -1132,7 +1052,7 @@ class _DesktopShellState extends State<DesktopShell> {
     );
   }
 
-  // Notifications are handled in the functions panel via [_toggleNotificationsPanel].
+  // Notifications open the shared Home Updates screen through the island.
 
   void _showCollabInvites() {
     _pushScreenToStack(const InvitesInboxScreen(embedded: true));

@@ -414,6 +414,22 @@ class PublicFallbackService extends ChangeNotifier {
         : _applySnapshotEligibilityBoundary(normalizedKey, cachedItems);
   }
 
+  /// Returns `null` when the snapshot has no readable copy of this dataset.
+  /// An empty list remains a valid, successfully read empty dataset.
+  Future<List<dynamic>?> loadDatasetArrayIfAvailable(
+    String datasetKey, {
+    bool forceRefresh = false,
+  }) async {
+    final normalizedKey = datasetKey.trim();
+    if (normalizedKey.isEmpty) return null;
+
+    final items = await loadDatasetArray(
+      normalizedKey,
+      forceRefresh: forceRefresh,
+    );
+    return _datasetCache.containsKey(normalizedKey) ? items : null;
+  }
+
   List<dynamic> _applySnapshotEligibilityBoundary(
     String datasetKey,
     List<dynamic> items,

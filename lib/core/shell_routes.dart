@@ -1,10 +1,12 @@
 import 'package:flutter/widgets.dart';
 
+import '../config/config.dart';
 import '../main_app.dart';
 import '../screens/activity/advanced_analytics_screen.dart';
 import '../features/map/shared/map_entry_camera.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
+import 'app_navigator.dart' show AppStartupGate;
 import 'shell_entry_screen.dart';
 
 /// Canonical shell entry routes.
@@ -32,7 +34,45 @@ class ShellRoutes {
     analytics,
   };
 
+  /// The destination a notification click opens when the browser cold-loads
+  /// its URL: Updates, or a direct-message conversation. Such a load must go
+  /// through [AppInitializer] first (wallet, profile and session restore), and
+  /// only then open this destination, as a tap on a running app does.
+  static ResolvedDestination? coldNotificationDestination(Uri uri) {
+    if (uri.path == notificationUpdatesRoutePath) {
+      return AppDestination.resolve(notificationUpdatesRoutePath);
+    }
+    if (uri.path != '/messages' && !uri.path.startsWith('/messages/')) {
+      return null;
+    }
+    final destination = AppDestination.resolve(uri);
+    if (destination.kind != AppDestination.messages ||
+        !AppConfig.allowsDestination(destination) ||
+        (destination.id?.length ?? 0) > 128) {
+      return null;
+    }
+    return destination;
+  }
+
+  /// Opens [dispatch] with the cold notification destination of [uri], once
+  /// [AppInitializer] has finished its routing decision and only when that
+  /// decision was a shell: a person it sent to onboarding, sign-in or wallet
+  /// setup finishes that step first, with nothing pushed over it. Returns
+  /// whether [uri] is such a cold entry.
+  static bool scheduleColdNotificationRoute(
+    Uri uri,
+    void Function(ResolvedDestination destination) dispatch,
+  ) {
+    final destination = coldNotificationDestination(uri);
+    if (destination == null) return false;
+    AppStartupGate.runWhenReady(() {
+      if (AppStartupGate.enteredShell) dispatch(destination);
+    });
+    return true;
+  }
+
   static bool shouldWrapInitialUri(Uri uri) {
+    if (coldNotificationDestination(uri) != null) return true;
     // Analytics is a cold entry only after AppInitializer has hydrated the
     // existing provider tree. Query values are deliberately inert here.
     if (uri.path == analytics) return true;

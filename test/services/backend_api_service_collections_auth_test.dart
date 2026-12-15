@@ -377,4 +377,21 @@ void main() {
     expect(fallbackService.consecutiveBackendFailures, 1);
     expect(fallbackService.mode, AppRuntimeMode.live);
   });
+
+  test('typed 502 event reads increment the outage counter', () async {
+    final fallbackService = PublicFallbackService();
+    final api = BackendApiService();
+
+    api.setHttpClient(MockClient((request) async {
+      return http.Response(
+        jsonEncode(<String, Object?>{'success': false}),
+        502,
+        headers: const <String, String>{'content-type': 'application/json'},
+      );
+    }));
+
+    await api.listEvents();
+
+    expect(fallbackService.consecutiveBackendFailures, 1);
+  });
 }

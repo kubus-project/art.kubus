@@ -1,9 +1,13 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/core/deep_link_bootstrap_screen.dart';
 import 'package:art_kubus/core/shell_entry_screen.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/services/notification_handler.dart';
+import 'package:art_kubus/services/push_notification_service.dart';
+import 'package:art_kubus/screens/home_updates_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
@@ -13,7 +17,7 @@ import 'package:art_kubus/screens/web3/dao/governance_hub.dart';
 import 'package:art_kubus/screens/web3/achievements/achievements_page.dart';
 import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
-import 'package:art_kubus/widgets/notifications/kubus_notifications_sheet.dart';
+import 'package:art_kubus/utils/notification_activity_filter.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/core/app_initializer.dart';
 import 'package:art_kubus/main.dart' show ArtKubus;
@@ -25,6 +29,7 @@ import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/utils/activity_navigation.dart';
+import 'package:art_kubus/utils/notification_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../support/island_harness.dart';
@@ -47,6 +52,10 @@ void main() {
             size: Size(width, 900), locale: Locale(lang));
         final context = t.element(find.text('start'));
         final phone = width == 390;
+        final webNotificationRoute = ArtKubus.buildRoute(
+          const RouteSettings(name: notificationUpdatesRoutePath),
+        ) as MaterialPageRoute;
+        expect(webNotificationRoute.builder(context), isA<HomeUpdatesScreen>());
         final handler = NotificationHandler();
         addTearDown(() => handler.onNavigate = null);
         final cases = <(AppDestination, String?, Type, List<String>)>[
@@ -413,7 +422,14 @@ void main() {
           ResolvedDestination? pushed;
           handler.onNavigate = (d) => pushed = d;
           handler.handleNotificationPayloadForTesting(jsonEncode(raw));
-          expect((pushed?.kind, pushed?.id), (kind, id));
+          if (raw['type'] == 'ar_proximity') {
+            // A nearby-artwork alert has no row: it opens its marker.
+            expect((pushed?.kind, pushed?.id),
+                (AppDestination.marker, raw['markerId']));
+          } else {
+            expect(pushed?.uri.path, notificationUpdatesRoutePath);
+            expect(pushed?.id, isNull);
+          }
         }
         for (final (kind, id, screen, urls) in cases) {
           final allowed = AppConfig.enableWeb3 ||
@@ -477,20 +493,108 @@ void main() {
               final stored = AppDestination.resolve(item);
               expect((stored.kind, stored.id), (kind, id), reason: url);
               expect(isActivityAvailable(item), allowed, reason: url);
-              expect(KubusNotificationsSheet.isNotificationItem(item), allowed,
-                  reason: url);
+              expect(isNotificationActivity(item), allowed, reason: url);
               ResolvedDestination? pushed;
               handler.onNavigate = (d) => pushed = d;
               handler.handleNotificationPayloadForTesting(jsonEncode(notice));
-              expect(pushed == null ? null : (pushed!.kind, pushed!.id),
-                  allowed ? (kind, id) : null,
-                  reason: url);
+              expect(
+                pushed?.uri.path,
+                notificationUpdatesRoutePath,
+                reason: url,
+              );
+              expect(pushed?.id, isNull, reason: url);
             }
           }
         }
       });
     }
   }
+
+  testWidgets('native notification callbacks and cold starts route by type',
+      (tester) async {
+    final handler = NotificationHandler();
+    final push = PushNotificationService();
+    final destinations = <ResolvedDestination>[];
+    handler
+      ..onNavigate = destinations.add
+      ..initialize();
+    addTearDown(() {
+      handler.dispose();
+      handler.onNavigate = null;
+    });
+
+    push.handleNotificationTapForTesting(
+        jsonEncode({'type': 'direct_message', 'conversationId': 'thread-1'}));
+    expect(destinations.last.uri.path, notificationUpdatesRoutePath);
+
+    push.queueLaunchTapForTesting(
+        jsonEncode({'type': 'ar_proximity', 'markerId': 'marker-1'}));
+    await tester.pump();
+    expect(destinations, hasLength(2));
+    // The cold-start nearby-artwork alert opens its marker.
+    expect(destinations.last.kind, AppDestination.marker);
+    expect(destinations.last.id, 'marker-1');
+    expect(destinations.first.id, isNull);
+  });
+
+  test('web notification click handlers open the registered Updates route', () {
+    final worker = File('web/notification-click/worker.js').readAsStringSync();
+    final helper = File('lib/services/notification_show_helper_web.dart')
+        .readAsStringSync();
+
+    expect(worker, contains("self.addEventListener('notificationclick'"));
+    expect(worker, contains("new URL('/notifications', self.location.origin)"));
+    expect(helper, contains(".register('/notification-click/worker.js'.toJS)"));
+    expect(helper, contains("location.assign('/notifications')"));
+  });
+
+  for (final width in [390.0, 1440.0]) {
+    testWidgets(
+        'notification routing uses Updates on the Home surface at $width',
+        (tester) async {
+      Widget? shellScreen;
+      final handler = NotificationHandler();
+      final home = Builder(builder: (context) {
+        handler.onNavigate = (destination) {
+          expect(
+            NotificationNavigation.dispatch(context, destination),
+            isTrue,
+          );
+        };
+        return TextButton(
+          onPressed: () => handler.handleNotificationPayloadForTesting(
+              jsonEncode({'type': 'follow', 'userId': 'person-1'})),
+          child: const Text('tap notification'),
+        );
+      });
+      final child = width > 600
+          ? DesktopShellScope(
+              pushScreen: (screen) => shellScreen = screen,
+              popScreen: () {},
+              navigateToRoute: (_) {},
+              openNotifications: () {},
+              openFunctionsPanel: (_, {content}) {},
+              setFunctionsPanelContent: (_) {},
+              closeFunctionsPanel: () {},
+              canPop: false,
+              child: home,
+            )
+          : home;
+      await pumpWithIsland(tester, child,
+          size: Size(width, 900), locale: const Locale('en'));
+      await tester.tap(find.text('tap notification'));
+      await tester.pumpAndSettle();
+
+      if (width > 600) {
+        expect(shellScreen, isA<HomeUpdatesScreen>());
+      } else {
+        expect(find.byType(HomeUpdatesScreen), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+      handler.onNavigate = null;
+    });
+  }
+
   for (final lang in ['en', 'sl']) {
     for (final url in [
       '/en/posts/Post42',

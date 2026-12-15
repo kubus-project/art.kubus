@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'account_cache_store.dart';
+import 'account_identity.dart';
 
 /// Records the user's own actions (likes, follows, saves, etc.) so they appear
 /// in the unified recent activity timeline alongside backend notifications.
@@ -43,7 +44,16 @@ class UserActionService {
     );
   }
 
-  Future<List<Map<String, dynamic>>> getRecentActions({int limit = 50}) async {
+  /// [accountId], when given, names the account the caller is reading for:
+  /// another account's actions are never returned.
+  Future<List<Map<String, dynamic>>> getRecentActions({
+    String? accountId,
+    int limit = 50,
+  }) async {
+    if (accountId != null &&
+        accountId.trim() != AccountIdentity.accountKey.trim()) {
+      return <Map<String, dynamic>>[];
+    }
     final scope = AccountCacheScope.capture();
     final stored = await AccountCacheStore.read(_prefsKey);
     if (!scope.isCurrent || stored is! List) return <Map<String, dynamic>>[];

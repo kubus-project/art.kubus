@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
@@ -13,10 +12,14 @@ import '../models/recent_activity.dart';
 import '../config/config.dart';
 import '../utils/reward_semantics.dart';
 import '../services/backend_api_service.dart';
+import '../services/recent_activity_read_state_store.dart';
 import '../services/push_notification_service.dart';
 import '../services/user_action_service.dart';
+import 'profile_provider.dart';
 import 'notification_provider.dart';
 import '../utils/creator_display_format.dart';
+
+const String _localNotificationSource = 'local_notification';
 
 bool isActivityAvailable(RecentActivity activity) =>
     AppConfig.allowsDestination(AppDestination.resolve(activity));
@@ -26,10 +29,12 @@ class RecentActivityProvider extends ChangeNotifier {
     BackendApiService? backendApiService,
     PushNotificationService? pushNotificationService,
     UserActionService? userActionService,
+    RecentActivityReadStateStore? readStateStore,
   })  : _backend = backendApiService ?? BackendApiService(),
         _pushNotifications =
             pushNotificationService ?? PushNotificationService(),
-        _actions = userActionService ?? UserActionService() {
+        _actions = userActionService ?? UserActionService(),
+        _readStateStore = readStateStore ?? RecentActivityReadStateStore() {
     AccountIdentity.addListener(_handleAccountIdentityChanged);
     AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
   }
@@ -37,20 +42,25 @@ class RecentActivityProvider extends ChangeNotifier {
   final BackendApiService _backend;
   final PushNotificationService _pushNotifications;
   final UserActionService _actions;
+  final RecentActivityReadStateStore _readStateStore;
 
   final int _maxItems = 60;
   static const Duration _minRefreshInterval = Duration(seconds: 25);
   List<RecentActivity> _activities = const [];
+  List<dynamic>? _rawActivityRows;
+  String _languageCode = 'en';
   bool _isLoading = false;
   bool _initialized = false;
   String? _error;
   DateTime? _lastSync;
   DateTime? _lastRefreshStartedAt;
-  AccountCacheScope _accountScope = AccountCacheScope.capture();
-  int _sessionGeneration = 0;
+  ProfileProvider? _profileProvider;
+  VoidCallback? _profileListener;
+  String? _ownerAccountId;
+  String? _initializingAccountId;
+  int _ownerEpoch = 0;
   int _refreshRequestVersion = 0;
-  int? _initializingSession;
-  int _initializationRequestVersion = 0;
+  AccountCacheScope _accountScope = AccountCacheScope.capture();
   bool _disposed = false;
   NotificationProvider? _notificationProvider;
   Timer? _refreshDebounce;
@@ -58,41 +68,122 @@ class RecentActivityProvider extends ChangeNotifier {
   int _debugRefreshCount = 0;
   int _debugRefreshSkipped = 0;
 
-  AppLocalizations get _l10n {
-    final languageCode =
-        ui.PlatformDispatcher.instance.locale.languageCode.toLowerCase();
-    return languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
+  AppLocalizations get _l10n =>
+      _languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
+
+  void setLanguageCode(String languageCode) {
+    final normalized = languageCode.toLowerCase().split('-').first;
+    final nextLanguageCode = normalized == 'sl' ? 'sl' : 'en';
+    _pushNotifications.setAppLanguageCode(nextLanguageCode);
+    if (_languageCode == nextLanguageCode) return;
+
+    _languageCode = nextLanguageCode;
+    final rawRows = _rawActivityRows;
+    if (rawRows == null) return;
+
+    final localized = _preserveLocalReadState(_mapActivities(rawRows));
+    _activities = localized.where(isActivityAvailable).take(_maxItems).toList();
+    notifyListeners();
   }
 
-  List<RecentActivity> get activities => List.unmodifiable(_activities);
+  String? _profileAccountId() {
+    final profile = _profileProvider;
+    if (profile == null || !profile.isSignedIn) return null;
+    final accountId = profile.currentUser?.accountId?.trim();
+    return accountId == null || accountId.isEmpty ? null : accountId;
+  }
+
+  bool get _currentOwnerMatches =>
+      _ownerAccountId != null && _ownerAccountId == _profileAccountId();
+
+  List<RecentActivity> get activities => _currentOwnerMatches
+      ? List.unmodifiable(_activities)
+      : const <RecentActivity>[];
   List<RecentActivity> get unreadActivities =>
-      List.unmodifiable(_activities.where((activity) => !activity.isRead));
-  bool get isLoading => _isLoading;
-  bool get initialized => _initialized;
-  String? get error => _error;
-  DateTime? get lastSync => _lastSync;
-  bool get hasUnread => _activities.any((activity) => !activity.isRead);
+      List.unmodifiable(activities.where((activity) => !activity.isRead));
+  bool get isLoading => _currentOwnerMatches && _isLoading;
+  bool get initialized => _ownerAccountId == null
+      ? _initialized
+      : _currentOwnerMatches && _initialized;
+  String? get error => _currentOwnerMatches ? _error : null;
+  DateTime? get lastSync => _currentOwnerMatches ? _lastSync : null;
+  bool get hasUnread => activities.any((activity) => !activity.isRead);
+
+  void bindProfileProvider(ProfileProvider provider) {
+    if (identical(_profileProvider, provider)) return;
+    final previous = _profileProvider;
+    final listener = _profileListener;
+    if (previous != null && listener != null) {
+      previous.removeListener(listener);
+    }
+    _profileProvider = provider;
+    _profileListener = _handleProfileProviderChange;
+    provider.addListener(_profileListener!);
+    if (_syncProfileOwner()) _notifyAfterProfileChange();
+  }
+
+  bool _syncProfileOwner() {
+    final nextAccountId = _profileAccountId();
+    if (nextAccountId == _ownerAccountId) return false;
+    _ownerAccountId = nextAccountId;
+    _ownerEpoch++;
+    _refreshRequestVersion++;
+    _activities = const <RecentActivity>[];
+    _rawActivityRows = null;
+    _isLoading = false;
+    _initialized = nextAccountId == null;
+    _error = null;
+    _lastSync = null;
+    _lastRefreshStartedAt = null;
+    _initializingAccountId = null;
+    _refreshDebounce?.cancel();
+    _refreshDebounce = null;
+    return true;
+  }
+
+  void _handleProfileProviderChange() {
+    if (!_syncProfileOwner()) return;
+    _notifyAfterProfileChange();
+    if (_ownerAccountId != null) unawaited(initialize(force: true));
+  }
+
+  void _notifyAfterProfileChange() {
+    Future<void>.microtask(() {
+      if (!_disposed) notifyListeners();
+    });
+  }
 
   Future<void> initialize({bool force = false}) async {
     if (_disposed) return;
-    final session = _sessionGeneration;
-    if (_initializingSession == session) return;
+    if (_syncProfileOwner()) _notifyAfterProfileChange();
+    final ownerAccountId = _ownerAccountId;
+    if (ownerAccountId == null) {
+      _initialized = true;
+      return;
+    }
+    if (_initializingAccountId == ownerAccountId) return;
     if (_initialized && !force) return;
-    final requestVersion = ++_initializationRequestVersion;
-    _initializingSession = session;
+    final ownerEpoch = _ownerEpoch;
+    _initializingAccountId = ownerAccountId;
     try {
       await refresh(force: true);
-      if (requestVersion != _initializationRequestVersion ||
-          session != _sessionGeneration) {
-        return;
+      if (_ownerEpoch == ownerEpoch && _ownerAccountId == ownerAccountId) {
+        _initialized = true;
       }
-      _initialized = true;
     } finally {
-      if (requestVersion == _initializationRequestVersion &&
-          _initializingSession == session) {
-        _initializingSession = null;
+      if (_ownerEpoch == ownerEpoch &&
+          _initializingAccountId == ownerAccountId) {
+        _initializingAccountId = null;
       }
     }
+  }
+
+  bool _isCurrentRefresh(String accountId, int ownerEpoch, int requestVersion) {
+    return !_disposed &&
+        _ownerEpoch == ownerEpoch &&
+        _ownerAccountId == accountId &&
+        _refreshRequestVersion == requestVersion &&
+        _profileAccountId() == accountId;
   }
 
   void bindNotificationProvider(NotificationProvider? provider) {
@@ -110,8 +201,16 @@ class RecentActivityProvider extends ChangeNotifier {
 
   Future<void> refresh({bool force = false}) async {
     if (_disposed) return;
+    if (_syncProfileOwner()) _notifyAfterProfileChange();
+    final ownerAccountId = _ownerAccountId;
+    if (ownerAccountId == null || !_currentOwnerMatches) {
+      _activities = const <RecentActivity>[];
+      _isLoading = false;
+      _error = null;
+      _initialized = true;
+      return;
+    }
     if (_isLoading && !force) return;
-    final session = _sessionGeneration;
     final now = DateTime.now();
     if (!force && _lastRefreshStartedAt != null) {
       final elapsed = now.difference(_lastRefreshStartedAt!);
@@ -120,8 +219,9 @@ class RecentActivityProvider extends ChangeNotifier {
         return;
       }
     }
-    _lastRefreshStartedAt = now;
+    final ownerEpoch = _ownerEpoch;
     final requestVersion = ++_refreshRequestVersion;
+    _lastRefreshStartedAt = now;
     _isLoading = true;
     if (_activities.isEmpty) {
       notifyListeners();
@@ -129,41 +229,78 @@ class RecentActivityProvider extends ChangeNotifier {
 
     try {
       await _backend.loadAuthToken();
-      if (!_isCurrentRefresh(session, requestVersion)) return;
+      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        return;
+      }
       final hasSession = await _backend.restoreExistingSession();
-      if (!_isCurrentRefresh(session, requestVersion)) return;
-      final remote = hasSession
-          ? await _backend.getNotifications(limit: 100)
-          : const <Map<String, dynamic>>[];
-      if (!_isCurrentRefresh(session, requestVersion)) return;
+      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        return;
+      }
+      var remote = <Map<String, dynamic>>[];
+      var notificationReadFailed = false;
+      try {
+        if (hasSession) {
+          remote = await _backend.getNotificationsOrThrow(limit: 100);
+        }
+      } catch (e, st) {
+        notificationReadFailed = true;
+        if (kDebugMode) {
+          debugPrint(
+              'RecentActivityProvider notification read failed: $e\n$st');
+        }
+      }
+      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        return;
+      }
       final local = await _pushNotifications.getInAppNotifications();
-      if (!_isCurrentRefresh(session, requestVersion)) return;
-      final actions = await _actions.getRecentActions(limit: 30);
-      if (!_isCurrentRefresh(session, requestVersion)) return;
-      final mapped = _mapActivities([...remote, ...local, ...actions]);
-      final merged = _preserveLocalReadState(mapped);
+      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        return;
+      }
+      final localReadIds =
+          await _readStateStore.readLocalNotificationIds(ownerAccountId);
+      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        return;
+      }
+      final actions = await _actions.getRecentActions(
+        accountId: ownerAccountId,
+        limit: 30,
+      );
+      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        return;
+      }
+      final localRows = [
+        for (final item in local)
+          <String, dynamic>{...item, 'source': _localNotificationSource},
+      ];
+      final rawRows = <dynamic>[...remote, ...localRows, ...actions];
+      final mapped = _mapActivities(rawRows);
+      final persisted = _applyLocalReadState(mapped, localReadIds);
+      final merged = _preserveLocalReadState(persisted);
       _activities = merged.where(isActivityAvailable).take(_maxItems).toList();
-      _lastSync = DateTime.now();
-      _error = null;
-      _debugRefreshCount++;
+      _rawActivityRows = rawRows;
+      if (notificationReadFailed) {
+        _error = 'Unable to load your recent activity';
+      } else {
+        _lastSync = DateTime.now();
+        _error = null;
+        _debugRefreshCount++;
+      }
+      _initialized = true;
     } catch (e, st) {
-      if (!_isCurrentRefresh(session, requestVersion)) return;
-      if (kDebugMode) {
+      if (_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion) &&
+          kDebugMode) {
         debugPrint('RecentActivityProvider.refresh error: $e\n$st');
       }
-      _error = 'Unable to load your recent activity';
+      if (_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        _error = 'Unable to load your recent activity';
+      }
     } finally {
-      if (_isCurrentRefresh(session, requestVersion)) {
+      if (_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
         _isLoading = false;
         notifyListeners();
       }
     }
   }
-
-  bool _isCurrentRefresh(int session, int requestVersion) =>
-      !_disposed &&
-      session == _sessionGeneration &&
-      requestVersion == _refreshRequestVersion;
 
   void _handleAccountIdentityChanged() {
     if (_disposed) return;
@@ -173,35 +310,31 @@ class RecentActivityProvider extends ChangeNotifier {
       return;
     }
     _accountScope = nextAccountScope;
-    _sessionGeneration++;
+    _ownerEpoch++;
     _refreshRequestVersion++;
-    _initializationRequestVersion++;
-    _initializingSession = null;
+    _initializingAccountId = null;
     _refreshDebounce?.cancel();
     _refreshDebounce = null;
 
+    // Without a profile there is nothing to load, so the empty state is
+    // already the settled one. With a profile nothing is loaded here: the
+    // session may already belong to the next account while the profile still
+    // names the previous one, and a read now would file one account's activity
+    // under the other. The profile listener loads once the profile follows.
+    final settledWithoutProfile = _profileAccountId() == null;
     final changed = _activities.isNotEmpty ||
         _isLoading ||
-        _initialized ||
+        _initialized != settledWithoutProfile ||
         _error != null ||
         _lastSync != null;
     _activities = const [];
+    _rawActivityRows = null;
     _isLoading = false;
-    _initialized = false;
+    _initialized = settledWithoutProfile;
     _error = null;
     _lastSync = null;
     _lastRefreshStartedAt = null;
     if (changed) notifyListeners();
-  }
-
-  void markAllReadLocally() {
-    if (_disposed) return;
-    if (!hasUnread) return;
-    _activities = _activities
-        .map((activity) =>
-            activity.isRead ? activity : activity.copyWith(isRead: true))
-        .toList(growable: false);
-    notifyListeners();
   }
 
   /// Mark only notifications as read locally.
@@ -210,8 +343,15 @@ class RecentActivityProvider extends ChangeNotifier {
   /// in-app notifications + the user's own actions). Surfaces that are
   /// specifically "Notifications" should mark only notification entries as
   /// read so we don't accidentally mutate the semantics of user-action items.
-  void markAllNotificationsReadLocally() {
+  Future<void> markAllNotificationsReadLocally() async {
     if (_disposed) return;
+    if (!_currentOwnerMatches) return;
+    final ownerAccountId = _ownerAccountId!;
+    final localReadIds = <String>{
+      for (final activity in _activities)
+        if (activity.metadata['source'] == _localNotificationSource)
+          activity.id,
+    };
     var changed = false;
     _activities = _activities.map((activity) {
       if (activity.isRead) return activity;
@@ -222,6 +362,12 @@ class RecentActivityProvider extends ChangeNotifier {
 
     if (changed) {
       notifyListeners();
+    }
+    if (localReadIds.isNotEmpty) {
+      await _readStateStore.persistLocalNotificationIds(
+        ownerAccountId,
+        localReadIds,
+      );
     }
   }
 
@@ -239,7 +385,11 @@ class RecentActivityProvider extends ChangeNotifier {
         'refreshSkipped': _debugRefreshSkipped,
       };
 
+  // Old-form ids of id-less local rows, by their current id.
+  final Map<String, Set<String>> _legacyLocalIds = <String, Set<String>>{};
+
   List<RecentActivity> _mapActivities(List<dynamic> rawList) {
+    _legacyLocalIds.clear();
     final List<RecentActivity> mapped = [];
     final Set<String> seen = <String>{};
     for (final item in rawList) {
@@ -256,6 +406,13 @@ class RecentActivityProvider extends ChangeNotifier {
           debugPrint('RecentActivityProvider: failed to map activity: $e');
         }
       }
+    }
+    // An old id passes its read mark to one row only. Rows that shared it
+    // were shown as one row, the first stored, so that row keeps the mark.
+    final claimed = <String>{};
+    for (final activity in mapped) {
+      _legacyLocalIds[activity.id]
+          ?.removeWhere((legacy) => !claimed.add(legacy));
     }
     mapped.sort((a, b) => b.timestamp.compareTo(a.timestamp));
     return mapped;
@@ -278,6 +435,24 @@ class RecentActivityProvider extends ChangeNotifier {
       return activity;
     }).toList();
   }
+
+  List<RecentActivity> _applyLocalReadState(
+    List<RecentActivity> activities,
+    Set<String> readIds,
+  ) =>
+      activities.map((activity) {
+        if (activity.metadata['source'] == _localNotificationSource &&
+            (readIds.contains(activity.id) ||
+                (_legacyLocalIds[activity.id]?.any(readIds.contains) ??
+                    false)) &&
+            !activity.isRead) {
+          return activity.copyWith(isRead: true);
+        }
+        return activity;
+      }).toList(growable: false);
+
+  @visibleForTesting
+  RecentActivity? mapRowForTesting(Map<String, dynamic> raw) => _mapSingle(raw);
 
   RecentActivity? _mapSingle(Map<String, dynamic> raw) {
     final type = _string(raw['type']) ??
@@ -312,36 +487,91 @@ class RecentActivityProvider extends ChangeNotifier {
     final actorAvatar = _string(sender['avatar']) ??
         _string(sender['avatarUrl']) ??
         _string(raw['actorAvatar']);
-    final timestamp = _parseTimestamp(raw['timestamp'] ??
+    final rawTimestamp = raw['timestamp'] ??
         raw['createdAt'] ??
         raw['time'] ??
-        data['timestamp']);
-    final id = _string(raw['id']) ??
-        _string(raw['notificationId']) ??
-        _buildSyntheticId(type, timestamp, actorName, data);
+        data['timestamp'];
+    final timestamp = _parseTimestamp(rawTimestamp);
+    // A row without an id gets one from its raw fields only: the language
+    // never changes it, so a read mark survives a language switch.
+    final explicitId = _string(raw['id']) ?? _string(raw['notificationId']);
+    final id = explicitId ??
+        _buildSyntheticId(
+          type,
+          _stableTimestampKey(rawTimestamp),
+          CreatorDisplayFormat.format(
+            fallbackLabel: '',
+            displayName: actorDisplayName,
+            username: actorUsername,
+            wallet: actorWallet,
+          ).primary,
+          data,
+          _rawContentKey(raw),
+        );
+    if (explicitId == null) {
+      // The ids earlier builds gave this row: accepted when matching a read
+      // mark, never written again.
+      final legacy = <String>{};
+      final parsed = _parsedTimestampOrNull(rawTimestamp);
+      if (parsed != null) {
+        for (final fallback in <String>[
+          AppLocalizationsEn().notificationSomeoneFallback,
+          AppLocalizationsSl().notificationSomeoneFallback,
+        ]) {
+          legacy.add(_buildSyntheticId(
+            type,
+            parsed.toIso8601String(),
+            CreatorDisplayFormat.format(
+              fallbackLabel: fallback,
+              displayName: actorDisplayName,
+              username: actorUsername,
+              wallet: actorWallet,
+            ).primary,
+            data,
+            null,
+          ));
+        }
+        legacy.remove(id);
+      }
+      if (legacy.isNotEmpty) _legacyLocalIds[id] = legacy;
+    }
+    final payloadType = _string(data['type']) ?? type;
+    final notificationType = (payloadType == 'community_interaction'
+            ? _string(data['interactionType']) ?? payloadType
+            : payloadType)
+        .toLowerCase();
     var category = activityCategoryFromString(type);
     if (category == ActivityCategory.system) {
       final fallbackType = _string(data['interactionType']) ??
           _string(data['eventType']) ??
-          _string(data['category']);
-      if (fallbackType != null) {
-        category = activityCategoryFromString(fallbackType);
-      }
+          _string(data['category']) ??
+          notificationType;
+      category = activityCategoryFromString(fallbackType);
     }
-    final resolvedTitle =
-        _string(raw['title']) ?? _defaultTitle(category, actorName, data);
-    final resolvedDescription = _string(raw['message']) ??
-        _string(raw['description']) ??
-        _string(raw['body']) ??
-        _defaultDescription(
-          category,
-          actorName,
-          data,
-          activityType: _string(data['eventType']) ??
-              _string(data['interactionType']) ??
-              _string(data['category']) ??
-              type,
-        );
+    final isKnownType = category != ActivityCategory.system ||
+        notificationType == 'system' ||
+        _isCachedPushNotificationType(notificationType);
+    final announcementCopy = isKnownType ? null : _announcementCopy(raw, data);
+    final resolvedTitle = isKnownType
+        ? _defaultTitle(
+            category,
+            actorName,
+            data,
+            notificationType: notificationType,
+          )
+        : announcementCopy!.$1;
+    final resolvedDescription = isKnownType
+        ? _defaultDescription(
+            category,
+            actorName,
+            data,
+            notificationType: notificationType,
+            activityType: _string(data['eventType']) ??
+                _string(data['interactionType']) ??
+                _string(data['category']) ??
+                type,
+          )
+        : announcementCopy!.$2;
     final actionUrl = _string(raw['actionUrl']) ??
         _string(raw['action_url']) ??
         _string(data['actionUrl']) ??
@@ -349,8 +579,8 @@ class RecentActivityProvider extends ChangeNotifier {
     final explicitRead =
         _bool(raw['isRead']) ?? _bool(raw['is_read']) ?? _bool(raw['read']);
     final explicitUnread = _bool(raw['isUnread']) ?? _bool(raw['is_unread']);
-    final isLikelyInAppNotification =
-        raw.containsKey('payload') && raw.containsKey('body');
+    final isLikelyInAppNotification = raw.containsKey('payload') &&
+        (raw['source'] == _localNotificationSource || raw.containsKey('body'));
     final isRead = explicitRead ??
         (explicitUnread != null ? !explicitUnread : null) ??
         (isLikelyInAppNotification ? false : true);
@@ -460,50 +690,106 @@ class RecentActivityProvider extends ChangeNotifier {
     return DateTime.now();
   }
 
-  String _buildSyntheticId(String? type, DateTime timestamp, String? actor,
-      Map<String, dynamic> data) {
+  String _buildSyntheticId(String? type, String timestampKey, String? actor,
+      Map<String, dynamic> data, String? contentKey) {
     final parts = [
       type ?? 'system',
-      timestamp.toIso8601String(),
+      timestampKey,
       actor ?? '',
       data['targetId']?.toString() ?? data['postId']?.toString() ?? '',
+      contentKey ?? '',
     ];
     return parts.where((element) => element.isNotEmpty).join('-');
   }
 
+  /// A timestamp that was stored, as stored: parsed when it parses, the raw
+  /// text when it does not, nothing when absent. Never the current time.
+  DateTime? _parsedTimestampOrNull(dynamic value) {
+    if (value is DateTime) return value;
+    if (value is num) return _parseTimestamp(value);
+    if (value is String && value.isNotEmpty) return DateTime.tryParse(value);
+    return null;
+  }
+
+  String _stableTimestampKey(dynamic value) {
+    final parsed = _parsedTimestampOrNull(value);
+    if (parsed != null) return parsed.toIso8601String();
+    if (value is String) return value.trim();
+    return '';
+  }
+
+  /// Short hash of what the row stored (title, body, payload), so two rows
+  /// that share type and time stay two rows. No localized text goes in.
+  String _rawContentKey(Map<String, dynamic> raw) {
+    String text(dynamic value) {
+      if (value == null) return '';
+      if (value is String) return value;
+      try {
+        return jsonEncode(value);
+      } catch (_) {
+        return '';
+      }
+    }
+
+    final source = '${text(raw['title'])}\u0000${text(raw['body'])}'
+        '\u0000${text(raw['payload'])}';
+    if (source.replaceAll('\u0000', '').isEmpty) return '';
+    var hash = 0x811c9dc5;
+    for (final unit in source.codeUnits) {
+      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+    }
+    return hash.toRadixString(16).padLeft(8, '0');
+  }
+
   String _defaultTitle(
-      ActivityCategory category, String? actor, Map<String, dynamic> data) {
+    ActivityCategory category,
+    String? actor,
+    Map<String, dynamic> data, {
+    required String notificationType,
+  }) {
     final l10n = _l10n;
+    switch (notificationType) {
+      case 'repost':
+        return l10n.notificationCommunityRepostTitle;
+      case 'auction':
+        return l10n.recentActivityAuctionUpdateTitle;
+      case 'collaboration':
+        return l10n.recentActivityCollaborationUpdateTitle;
+      case 'collab_invite':
+        return l10n.recentActivityCollaborationInviteTitle;
+      case 'challenge':
+        return l10n.recentActivityChallengeTitle;
+      case 'staking':
+        return l10n.recentActivityStakingUpdateTitle;
+    }
     switch (category) {
       case ActivityCategory.like:
-        return 'New Like';
+        return l10n.notificationCommunityLikeTitle;
       case ActivityCategory.comment:
-        return 'New Comment';
+        return l10n.notificationCommunityCommentTitle;
       case ActivityCategory.discovery:
-        return 'Artwork Discovered';
+        return l10n.notificationArtworkDiscoveredTitle;
       case ActivityCategory.reward:
         return l10n.recentActivityRecognitionRecordedTitle;
       case ActivityCategory.follow:
-        return 'New Follower';
+        return l10n.notificationFollowerTitle;
       case ActivityCategory.share:
-        return 'Post Shared';
+        return l10n.notificationCommunityShareTitle;
       case ActivityCategory.mention:
-        return 'You were mentioned';
+        return l10n.notificationCommunityMentionTitle;
       case ActivityCategory.nft:
         return l10n.recentActivityArchiveObjectUpdateTitle;
       case ActivityCategory.ar:
-        return 'AR Event';
+        return l10n.recentActivityArEventTitle;
       case ActivityCategory.save:
-        final targetTitle = data['targetTitle'] ??
-            data['title'] ??
-            data['artworkTitle'] ??
-            data['targetType'] ??
-            'item';
-        return 'Saved ${targetTitle.toString()}';
+        final title = _savedTargetTitle(data);
+        return title == null
+            ? l10n.recentActivitySavedWithoutTitleTitle
+            : l10n.recentActivitySavedTitle(title);
       case ActivityCategory.achievement:
-        return 'Achievement Unlocked';
+        return l10n.recentActivityAchievementUnlockedTitle;
       case ActivityCategory.system:
-        return data['title']?.toString() ?? 'Activity';
+        return l10n.recentActivitySystemTitle;
     }
   }
 
@@ -511,21 +797,62 @@ class RecentActivityProvider extends ChangeNotifier {
     ActivityCategory category,
     String? actor,
     Map<String, dynamic> data, {
+    required String notificationType,
     String? activityType,
   }) {
     final l10n = _l10n;
     final actorName = actor ?? l10n.notificationSomeoneFallback;
+    switch (notificationType) {
+      case 'auction':
+        return _auctionDescription(data);
+      case 'collaboration':
+        return _collaborationDescription(data);
+      case 'collab_invite':
+        final inviter = _payloadActor(data, 'inviterName');
+        final title = _contentText(data['entityTitle']);
+        return title == null
+            ? l10n.recentActivityCollaborationInvitedWithoutTitleDescription(
+                inviter,
+              )
+            : l10n.recentActivityCollaborationInviteDescription(inviter, title);
+      case 'challenge':
+        return _challengeDescription(data);
+      case 'staking':
+        return _stakingDescription(data);
+    }
     switch (category) {
       case ActivityCategory.like:
-        return '$actorName liked your ${data['targetType'] ?? 'post'}';
+        final targetType = _string(data['targetType'])?.trim().toLowerCase();
+        final postExcerpt = _postExcerpt(data);
+        if (targetType == null || targetType == 'post') {
+          if (postExcerpt != null) {
+            return l10n.notificationCommunityLikeWithPostTextBody(
+              actorName,
+              postExcerpt,
+            );
+          }
+          return l10n.notificationCommunityLikeBody(actorName);
+        }
+        return switch (targetType) {
+          'comment' => l10n.recentActivityLikeCommentDescription(actorName),
+          'artwork' => l10n.recentActivityLikeArtworkDescription(actorName),
+          _ => l10n.recentActivityLikeOtherDescription(actorName),
+        };
       case ActivityCategory.comment:
         final comment = data['commentPreview'] ?? data['comment'];
-        final snippet = comment?.toString() ?? 'commented on your post';
-        return '$actorName: $snippet';
+        return comment == null
+            ? l10n.notificationCommunityCommentBody(actorName)
+            : l10n.notificationCommunityCommentWithTextBody(
+                actorName,
+                comment.toString(),
+              );
       case ActivityCategory.discovery:
-        return data['artworkTitle'] != null
-            ? 'Discovered ${data['artworkTitle']}'
-            : 'A new artwork was discovered';
+        final artworkTitle = _contentText(data['artworkTitle']);
+        return artworkTitle != null
+            ? l10n.notificationArtworkDiscoveredTitleOnlyBody(
+                artworkTitle,
+              )
+            : l10n.recentActivityArtworkDiscoveredFallbackDescription;
       case ActivityCategory.reward:
         final amount =
             data['amount'] ?? data['rewards'] ?? data['rewardTokens'];
@@ -539,30 +866,70 @@ class RecentActivityProvider extends ChangeNotifier {
             ? l10n.recentActivityKub8AmountDescription(amount)
             : l10n.recentActivityNewRecognitionDescription;
       case ActivityCategory.follow:
-        return '$actorName started following you';
+        return l10n.notificationFollowerBody(actorName);
       case ActivityCategory.share:
-        return '$actorName shared your post';
+        final postExcerpt = _postExcerpt(data);
+        if (postExcerpt != null) {
+          return switch (notificationType) {
+            'repost' => l10n.notificationCommunityRepostWithPostTextBody(
+                actorName,
+                postExcerpt,
+              ),
+            _ => l10n.notificationCommunityShareWithPostTextBody(
+                actorName,
+                postExcerpt,
+              ),
+          };
+        }
+        if (notificationType == 'repost') {
+          return l10n.notificationCommunityRepostBody(actorName);
+        }
+        return l10n.notificationCommunityShareBody(actorName);
       case ActivityCategory.mention:
-        return '$actorName mentioned you';
+        final postExcerpt = _postExcerpt(data);
+        if (postExcerpt != null) {
+          return l10n.notificationCommunityMentionWithPostTextBody(
+            actorName,
+            postExcerpt,
+          );
+        }
+        return l10n.notificationCommunityMentionBody(actorName);
       case ActivityCategory.nft:
-        final status = data['status'] ?? 'update';
-        return l10n.recentActivityArchiveObjectStatusDescription(
-          status,
-          data['artworkTitle'] ?? l10n.recentActivityFallbackArtworkTitle,
-        );
+        final title = _contentText(data['artworkTitle']) ??
+            l10n.recentActivityFallbackArtworkTitle;
+        return switch (_string(data['status'])?.trim().toLowerCase()) {
+          'started' => l10n.recentActivityArchiveObjectStartedDescription(
+              title,
+            ),
+          'success' => l10n.recentActivityArchiveObjectSucceededDescription(
+              title,
+            ),
+          'failed' => l10n.recentActivityArchiveObjectFailedDescription(
+              title,
+            ),
+          _ => l10n.recentActivityArchiveObjectFallbackDescription(title),
+        };
       case ActivityCategory.ar:
-        return data['eventTitle']?.toString() ?? 'New AR activity nearby';
+        final eventTitle = _contentText(data['eventTitle']) ??
+            _contentText(data['artworkTitle']);
+        return eventTitle == null
+            ? l10n.recentActivityArFallbackDescription
+            : l10n.recentActivityArEventDescription(eventTitle);
       case ActivityCategory.save:
-        final targetTitle = data['targetTitle'] ??
-            data['title'] ??
-            data['artworkTitle'] ??
-            data['targetType'] ??
-            'item';
-        return '$actorName saved ${targetTitle.toString()}';
+        final title = _savedTargetTitle(data);
+        return title == null
+            ? l10n.recentActivitySavedWithoutTitleDescription
+            : l10n.recentActivitySavedDescription(actorName, title);
       case ActivityCategory.achievement:
-        final title = data['title']?.toString();
+        final achievementCode = _string(data['achievementId']) ??
+            _string(data['achievementCode']) ??
+            _string(data['code']);
+        final title = PushNotificationService.localizedAchievementTitle(
+          l10n,
+          achievementCode,
+        );
         if (title == null || title.isEmpty) {
-          return 'You unlocked a new achievement';
+          return l10n.recentActivityAchievementUnlockedDescription;
         }
         if (!AppConfig.allowsDestination(AppDestination.wallet) ||
             !hasExplicitKub8ActivityAmount(
@@ -570,26 +937,318 @@ class RecentActivityProvider extends ChangeNotifier {
               isAchievement: true,
               activityType: activityType,
             )) {
-          return title;
+          return l10n.recentActivityAchievementUnlockedWithTitleDescription(
+            title,
+          );
         }
         final amount = data['rewardTokens'] ?? data['amount'];
         return amount == null
-            ? title
+            ? l10n.recentActivityAchievementUnlockedWithTitleDescription(
+                title,
+              )
             : l10n.recentActivityAchievementKub8Description(title, amount);
       case ActivityCategory.system:
-        return data['message']?.toString() ?? 'Stay tuned for more updates';
+        return l10n.recentActivitySystemFallbackDescription;
     }
   }
+
+  String? _savedTargetTitle(Map<String, dynamic> data) =>
+      _contentText(data['targetTitle']) ??
+      _genericTargetText(data['title'], data) ??
+      _contentText(data['artworkTitle']);
+
+  static const Set<String> _cachedPushNotificationTypes = <String>{
+    'auction',
+    'collaboration',
+    'collab_invite',
+    'challenge',
+    'staking',
+  };
+
+  bool _isCachedPushNotificationType(String type) =>
+      _cachedPushNotificationTypes.contains(type.trim().toLowerCase());
+
+  (String, String) _announcementCopy(
+    Map<String, dynamic> raw,
+    Map<String, dynamic> data,
+  ) {
+    final l10n = _l10n;
+    final rawTitle = _string(raw['title']);
+    final rawBody = _string(raw['body']) ??
+        _string(raw['message']) ??
+        _string(raw['description']);
+    final title = _hasMatchingAnnouncementLocale(raw, data)
+        ? _announcementText(rawTitle, raw, data)
+        : _string(data['userAuthoredTitle']);
+    final body = _hasMatchingAnnouncementLocale(raw, data)
+        ? _announcementText(rawBody, raw, data)
+        : _explicitAnnouncementBody(data);
+    if (title == null && body == null) {
+      return (
+        l10n.recentActivitySystemTitle,
+        l10n.recentActivitySystemFallbackDescription,
+      );
+    }
+    return (
+      title ?? l10n.recentActivitySystemTitle,
+      body ?? l10n.recentActivitySystemFallbackDescription,
+    );
+  }
+
+  bool _hasMatchingAnnouncementLocale(
+    Map<String, dynamic> raw,
+    Map<String, dynamic> data,
+  ) {
+    final appLanguage = _l10n.localeName.toLowerCase();
+    const localeFields = <String>{
+      'locale',
+      'language',
+      'languageCode',
+      'contentLocale',
+      'contentLanguage',
+    };
+    for (final fields in <Map<String, dynamic>>[raw, data]) {
+      for (final key in localeFields) {
+        final value = _string(fields[key]);
+        if (value == null) continue;
+        final language = value.trim().toLowerCase().replaceAll('_', '-');
+        if (language == appLanguage || language.startsWith('$appLanguage-')) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  String? _explicitAnnouncementBody(Map<String, dynamic> data) {
+    for (final key in const <String>[
+      'userAuthoredBody',
+      'postPreview',
+      'postText',
+      'postContent',
+      'contentPreview',
+    ]) {
+      final value = _string(data[key]);
+      if (value != null) return value;
+    }
+    return null;
+  }
+
+  String? _announcementText(
+    String? value,
+    Map<String, dynamic> raw,
+    Map<String, dynamic> data,
+  ) {
+    if (value == null || _isMachineLabel(value, raw, data)) return null;
+    return value;
+  }
+
+  bool _isMachineLabel(
+    String value,
+    Map<String, dynamic> raw,
+    Map<String, dynamic> data,
+  ) {
+    final normalized = value.trim().toLowerCase();
+    if (RegExp(r'^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$').hasMatch(normalized)) {
+      return true;
+    }
+    const enumFields = <String>{
+      'type',
+      'interactionType',
+      'eventType',
+      'category',
+      'targetType',
+      'status',
+      'entityType',
+      'role',
+    };
+    for (final fields in <Map<String, dynamic>>[raw, data]) {
+      for (final key in enumFields) {
+        final candidate = _string(fields[key]);
+        if (candidate != null && candidate.trim().toLowerCase() == normalized) {
+          return true;
+        }
+      }
+    }
+    return const <String>{
+      'institution',
+      'artwork',
+      'event',
+      'exhibition',
+      'pending',
+      'approved',
+      'rejected',
+      'active',
+      'inactive',
+      'started',
+      'success',
+      'failed',
+      'completed',
+      'processing',
+      'published',
+      'draft',
+      'cancelled',
+    }.contains(normalized);
+  }
+
+  String? _contentText(dynamic value) => _string(value);
+
+  String? _genericTargetText(dynamic value, Map<String, dynamic> data) {
+    final text = _string(value);
+    if (text == null) return null;
+    final rawContext = <String, dynamic>{'type': data['type']};
+    return _isMachineLabel(text, rawContext, data) ? null : text;
+  }
+
+  String? _postExcerpt(Map<String, dynamic> data) =>
+      _string(data['postExcerpt']) ??
+      _string(data['postPreview']) ??
+      _string(data['postText']) ??
+      _string(data['postContent']) ??
+      _string(data['contentPreview']);
+
+  String _payloadActor(Map<String, dynamic> data, String key) =>
+      _string(data[key])?.trim().isNotEmpty == true
+          ? _string(data[key])!.trim()
+          : _l10n.notificationSomeoneFallback;
+
+  String _auctionDescription(Map<String, dynamic> data) {
+    final l10n = _l10n;
+    final title = _contentText(data['artworkTitle'])?.trim();
+    final amount = data['currentBid'];
+    final amountMissing = _isMissingDisplayValue(amount);
+    final bidderName = _payloadActor(data, 'bidderName');
+    return switch (_string(data['eventType'])?.trim().toLowerCase()) {
+      'started' => title == null
+          ? l10n.recentActivityAuctionStartedWithoutTitleDescription
+          : l10n.recentActivityAuctionStartedDescription(title),
+      'bid_placed' => amountMissing
+          ? title == null
+              ? l10n.recentActivityAuctionBidPlacedWithoutDetailsDescription(
+                  bidderName,
+                )
+              : l10n.recentActivityAuctionBidPlacedWithoutAmountDescription(
+                  bidderName,
+                  title,
+                )
+          : title == null
+              ? l10n.recentActivityAuctionBidPlacedWithoutTitleDescription(
+                  bidderName,
+                  amount,
+                )
+              : l10n.recentActivityAuctionBidPlacedDescription(
+                  bidderName,
+                  amount,
+                  title,
+                ),
+      'outbid' => title == null
+          ? l10n.recentActivityAuctionOutbidWithoutTitleDescription
+          : l10n.recentActivityAuctionOutbidDescription(title),
+      'won' => title == null
+          ? l10n.recentActivityAuctionWonWithoutTitleDescription
+          : l10n.recentActivityAuctionWonDescription(title),
+      'ended' => title == null
+          ? l10n.recentActivityAuctionEndedWithoutTitleDescription
+          : l10n.recentActivityAuctionEndedDescription(title),
+      _ => l10n.recentActivitySystemFallbackDescription,
+    };
+  }
+
+  String _collaborationDescription(Map<String, dynamic> data) {
+    final l10n = _l10n;
+    final title = _contentText(data['projectTitle'])?.trim();
+    final collaboratorName = _payloadActor(data, 'collaboratorName');
+    return switch (_string(data['eventType'])?.trim().toLowerCase()) {
+      'invited' => title == null
+          ? l10n.recentActivityCollaborationInvitedWithoutTitleDescription(
+              collaboratorName,
+            )
+          : l10n.recentActivityCollaborationInvitedDescription(
+              collaboratorName,
+              title,
+            ),
+      'contribution' => title == null
+          ? l10n.recentActivityCollaborationContributionWithoutTitleDescription(
+              collaboratorName,
+            )
+          : l10n.recentActivityCollaborationContributionDescription(
+              collaboratorName,
+              title,
+            ),
+      'completed' => title == null
+          ? l10n.recentActivityCollaborationCompletedWithoutTitleDescription
+          : l10n.recentActivityCollaborationCompletedDescription(title),
+      _ => l10n.recentActivitySystemFallbackDescription,
+    };
+  }
+
+  String _challengeDescription(Map<String, dynamic> data) {
+    final l10n = _l10n;
+    final title = _contentText(data['challengeTitle'])?.trim();
+    final progress = data['progress'];
+    final total = data['total'];
+    final countsMissing =
+        _isMissingDisplayValue(progress) || _isMissingDisplayValue(total);
+    return switch (_string(data['eventType'])?.trim().toLowerCase()) {
+      'available' => title == null
+          ? l10n.recentActivityChallengeAvailableWithoutTitleDescription
+          : l10n.recentActivityChallengeAvailableDescription(title),
+      'progress' => countsMissing
+          ? l10n.recentActivityChallengeProgressWithoutCountsDescription
+          : title == null
+              ? l10n.recentActivityChallengeProgressWithoutTitleDescription(
+                  progress,
+                  total,
+                )
+              : l10n.recentActivityChallengeProgressDescription(
+                  title,
+                  progress,
+                  total,
+                ),
+      'completed' => title == null
+          ? l10n.recentActivityChallengeCompletedWithoutTitleDescription
+          : l10n.recentActivityChallengeCompletedDescription(title),
+      _ => l10n.recentActivitySystemFallbackDescription,
+    };
+  }
+
+  String _stakingDescription(Map<String, dynamic> data) {
+    final l10n = _l10n;
+    final pool = _contentText(data['poolName'])?.trim();
+    final amount = data['rewardAmount'];
+    final amountMissing = _isMissingDisplayValue(amount);
+    return switch (_string(data['eventType'])?.trim().toLowerCase()) {
+      'reward' => amountMissing
+          ? pool == null
+              ? l10n.recentActivityStakingRewardWithoutDetailsDescription
+              : l10n.recentActivityStakingRewardWithoutAmountDescription(pool)
+          : pool == null
+              ? l10n.recentActivityStakingRewardWithoutPoolDescription(amount)
+              : l10n.recentActivityStakingRewardDescription(amount, pool),
+      'unstake_ready' => pool == null
+          ? l10n.recentActivityStakingUnstakeReadyWithoutPoolDescription
+          : l10n.recentActivityStakingUnstakeReadyDescription(pool),
+      'pool_update' => pool == null
+          ? l10n.recentActivityStakingPoolUpdateWithoutNameDescription
+          : l10n.recentActivityStakingPoolUpdateDescription(pool),
+      _ => l10n.recentActivitySystemFallbackDescription,
+    };
+  }
+
+  bool _isMissingDisplayValue(Object? value) =>
+      value == null || (value is String && value.trim().isEmpty);
 
   @override
   void dispose() {
     _disposed = true;
-    _sessionGeneration++;
+    _ownerEpoch++;
     _refreshRequestVersion++;
-    _initializationRequestVersion++;
-    _initializingSession = null;
+    _initializingAccountId = null;
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
     AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
+    final profile = _profileProvider;
+    final listener = _profileListener;
+    if (profile != null && listener != null) profile.removeListener(listener);
     _notificationProvider?.removeListener(_handleNotificationProviderChange);
     _refreshDebounce?.cancel();
     super.dispose();
