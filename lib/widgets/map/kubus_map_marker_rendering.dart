@@ -43,11 +43,8 @@ class KubusClusterCategory {
   final int count;
 }
 
-/// Maximum number of distinct categories rendered into a combined cluster badge.
-///
-/// Keeps the badge legible: beyond this the remaining (least common) categories
-/// are folded into the dominant ones visually.
-const int kKubusClusterMaxBadgeCategories = 5;
+/// At most three coloured squares. Remaining levels are neutral.
+const int kKubusClusterMaxBadgeCategories = 3;
 
 /// Computes the marker-category composition of [markers], dominant categories
 /// first (ties broken by enum order for stable icon ids).
@@ -318,8 +315,7 @@ Future<void> kubusPreregisterMarkerIcons({
         final signature = kubusClusterCategorySignature(
           kubusClusterCategoryBreakdown(cluster.markers),
         );
-        final label =
-            cluster.markers.length > 99 ? '99+' : '${cluster.markers.length}';
+        final label = '${cluster.markers.length}';
         final iconId = MapMarkerIconIds.cluster(
           categorySignature: signature,
           label: label,
@@ -391,7 +387,7 @@ Future<void> kubusPreregisterMarkerIcons({
         final signature = kubusClusterCategorySignature(
           kubusClusterCategoryBreakdown(group),
         );
-        final label = group.length > 99 ? '99+' : '${group.length}';
+        final label = '${group.length}';
         final iconId = MapMarkerIconIds.cluster(
           categorySignature: signature,
           label: label,

@@ -1,0 +1,910 @@
+part of 'community_post_card.dart';
+
+/// A post of the phone Feed, drawn as the approved Feed board: no card, no
+/// border, no rounded corners. The person and their context sit above the art,
+/// the media runs the full width of the column, the action row is flat with
+/// its counts beside the icons, and the caption and the linked work follow.
+///
+/// Every function of [CommunityPostCard] is kept: profile, overflow menu,
+/// like, comments, repost, share, save, who liked and who reposted (the
+/// counts), tags, mentions, location, group and linked subjects, the
+/// quoted post of a repost, and the inline comments.
+///
+/// The card is given [CommunityPostCard.flatActionReach] more room on the left
+/// than its column: the action row starts there, so its first icon stands on
+/// the column's edge, and every other part is inset by it.
+class _FlatPostCard extends StatelessWidget {
+  const _FlatPostCard({required this.card});
+
+  final CommunityPostCard card;
+
+  static const double _postGap = 55;
+
+  /// The widest a post grows. Above this (a tablet-width phone Feed) the post
+  /// stays a column in the middle instead of stretching its media.
+  static const double maxWidth = 560 + CommunityPostCard.flatActionReach;
+
+  /// Up to this column width the stage is the board's 4:5 portrait; a wider
+  /// column uses a square stage so the art never grows taller than it is wide.
+  static const double _portraitStageMaxWidth = 480;
+
+  @override
+  Widget build(BuildContext context) {
+    final post = card.post;
+    final roles = KubusColorRoles.of(context);
+    final isRepost = post.postType == 'repost';
+    // An event post (a linked event that carries its start) is drawn as the
+    // board's event: a big date numeral, the title, time and venue, the cover
+    // and an "Open event" link.
+    final previews =
+        isRepost ? null : _resolvePostSubjectPreviews(context, post);
+    final event =
+        previews?.where((preview) => preview.isDatedEvent).firstOrNull;
+    var mediaUrls = communityPostMediaUrls(post);
+    if (event != null &&
+        mediaUrls.isEmpty &&
+        (event.imageUrl ?? '').trim().isNotEmpty) {
+      mediaUrls = [event.imageUrl!.trim()];
+    }
+    final hasMedia = !isRepost && mediaUrls.isNotEmpty;
+    final hasCaption = post.content.trim().isNotEmpty;
+    final categoryLabel =
+        communityPostCategoryLabel(AppLocalizations.of(context), post.category);
+    // A post with media leads with the art; a post of words leads with them.
+    final captionStyle = KubusTypography.content(
+      fontSize: hasMedia || isRepost ? 15 : 17,
+      fontWeight: FontWeight.w400,
+      height: 1.45,
+      color: roles.foreground,
+    );
+
+    final actions = _FlatActionRow(card: card);
+    final caption = hasCaption
+        ? Padding(
+            padding: EdgeInsets.only(
+              top: hasMedia ? KubusSpacing.xs : KubusSpacing.sm,
+            ),
+            child: _OpenPostSurface(
+              flat: true,
+              onTap: () => card.onOpenPostDetail(post),
+              child: CommunityPostCaption(
+                text: post.content,
+                hasMedia: hasMedia,
+                initiallyExpanded: card.expandCaption,
+                style: captionStyle,
+                flat: true,
+              ),
+            ),
+          )
+        : const SizedBox.shrink();
+
+    final parts = <Widget>[
+      _FlatPostHeader(card: card),
+      if (post.feedPin.isPinned || post.promotion.isPromoted)
+        _FlatPostNotes(
+          post: post,
+          surfaceName: card.pinnedSurfaceName,
+        ),
+      if (event != null)
+        _FlatEventBlock(event: event)
+      else if (categoryLabel != null)
+        _FlatPostCategory(
+          category: post.category,
+          label: categoryLabel,
+        ),
+      if (hasMedia) ...[
+        SizedBox(
+          height: event != null ? KubusSpacing.lg : KubusSpacing.sm,
+        ),
+        LayoutBuilder(
+          builder: (context, constraints) => CommunityPostMediaCarousel(
+            key: ValueKey<String>('media-${post.id}'),
+            mediaUrls: mediaUrls,
+            stageAspectRatio: event != null
+                ? 16 / 9
+                : constraints.maxWidth <= _portraitStageMaxWidth
+                    ? 4 / 5
+                    : 1,
+            squareCorners: true,
+            onOpenMedia: () => card.onOpenPostDetail(post),
+          ),
+        ),
+        if (event != null)
+          _FlatOpenEventLink(
+            onTap: card.onOpenSubject == null
+                ? null
+                : () => card.onOpenSubject!(event),
+          ),
+        actions,
+        caption,
+      ] else if (event != null) ...[
+        const SizedBox(height: KubusSpacing.sm),
+        _FlatOpenEventLink(
+          onTap: card.onOpenSubject == null
+              ? null
+              : () => card.onOpenSubject!(event),
+        ),
+        actions,
+        caption,
+      ] else if (isRepost) ...[
+        caption,
+        if (post.originalPost != null)
+          _RepostInnerCard(
+            post: post.originalPost!,
+            accentColor: card.accentColor,
+            onOpenPostDetail: card.onOpenPostDetail,
+            onOpenProfileIdentity: card.onOpenProfileIdentity,
+            flat: true,
+          ),
+        actions,
+      ] else ...[
+        caption,
+      ],
+      if (!isRepost)
+        _PostMetadataSection(
+          post: post,
+          accentColor: card.accentColor,
+          flat: true,
+          excludeSubjectKey: event?.ref.key,
+          resolvedPreviews: previews,
+          onTagTap: card.onTagTap,
+          onMentionTap: card.onMentionTap,
+          onOpenLocation: card.onOpenLocation,
+          onOpenGroup: card.onOpenGroup,
+          onOpenSubject: card.onOpenSubject,
+        ),
+      if (!hasMedia && !isRepost && event == null) actions,
+      if (card.inlineComments != null) ...[
+        const SizedBox(height: KubusSpacing.sm),
+        card.inlineComments!,
+      ],
+    ];
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: maxWidth),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: _postGap),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final part in parts)
+                identical(part, actions)
+                    ? part
+                    : Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: CommunityPostCard.flatActionReach,
+                        ),
+                        child: part,
+                      ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FlatPostHeader extends StatelessWidget {
+  const _FlatPostHeader({required this.card});
+
+  final CommunityPostCard card;
+
+  @override
+  Widget build(BuildContext context) {
+    final post = card.post;
+    final identity = post.authorIdentityData;
+    final roles = KubusColorRoles.of(context);
+    final openProfile = card.onOpenProfileIdentity == null
+        ? (card.onOpenAuthorProfile ??
+            () => openProfileIdentity(context, identity))
+        : () => card.onOpenProfileIdentity!(identity);
+    // The same warm-up the old author row did: a visible author's profile is
+    // fetched in the background, and a tap asks for the fuller package first.
+    final prefetchId = (identity.userId ?? '').trim();
+    if (prefetchId.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ProfilePackagePrefetcher.prefetchVisible(
+          prefetchId,
+          username: identity.username,
+        );
+      });
+    }
+    void openAuthorProfile() {
+      if (prefetchId.isNotEmpty) {
+        ProfilePackagePrefetcher.prefetchHighIntent(
+          prefetchId,
+          username: identity.username,
+        );
+      }
+      openProfile();
+    }
+
+    return Row(
+      children: [
+        Expanded(
+          child: _FlatPostAuthor(post: post, onTap: openAuthorProfile),
+        ),
+        if (card.onMoreOptions != null)
+          IconButton(
+            onPressed: card.onMoreOptions,
+            tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            // The icon ends on the column's edge, as the board's does.
+            padding: EdgeInsets.zero,
+            alignment: AlignmentDirectional.centerEnd,
+            // Controls are square (contract 12).
+            style: const ButtonStyle(
+              shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
+            ),
+            icon: Icon(Icons.more_horiz, color: roles.foreground, size: 24),
+          ),
+      ],
+    );
+  }
+}
+
+/// Who wrote a post and where and when, as one 48 px button that opens their
+/// profile: the head of a Feed post and of a quoted one. The context stands
+/// under the name, with the time on its own line when space is tight.
+class _FlatPostAuthor extends StatelessWidget {
+  const _FlatPostAuthor({required this.post, required this.onTap});
+
+  final CommunityPost post;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final identity = post.authorIdentityData;
+    final l10n = AppLocalizations.of(context);
+    final roles = KubusColorRoles.of(context);
+    // The board's context line: where the post was made ("at Cukrarna"),
+    // then when. A post without a named place keeps the handle there, which
+    // tells two people with the same display name apart. The place line under
+    // the caption stays: it is the control that opens the map.
+    final place = (post.location?.name ?? '').trim();
+    final handle = (identity.handle ?? '').trim();
+    final when = _timeAgo(context, post.timestamp, l10n);
+    final prefix = place.isEmpty
+        ? handle
+        : l10n?.communityPostContextPlace(place) ?? 'at $place';
+    final contextLine = prefix.isEmpty ? when : '$prefix \u00b7 $when';
+    final contextSemantics = place.isEmpty
+        ? contextLine
+        : [l10n?.communityPostContextPlaceLabel(place) ?? 'Place: $place', when]
+            .join(', ');
+    final contextStyle = KubusTypography.content(
+      fontSize: 15,
+      fontWeight: FontWeight.w400,
+      height: 1.25,
+      color: roles.foregroundMuted,
+    );
+    return KubusFlatTap(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            KubusIdentityAvatar.fromIdentity(
+              identity,
+              radius: 17,
+              allowFabricatedFallback: true,
+              fetchMissingAvatar: false,
+              // Avatars are squares (contract 12).
+              cornerRadiusFactor: 0,
+              speakInitials: false,
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    identity.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: KubusTypography.content(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      height: 1.25,
+                      color: roles.foreground,
+                    ),
+                  ),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final split = prefix.isNotEmpty &&
+                          TextPainter.computeWidth(
+                                text: TextSpan(
+                                    text: contextLine,
+                                    style: DefaultTextStyle.of(context)
+                                        .style
+                                        .merge(contextStyle)),
+                                textDirection: Directionality.of(context),
+                                textScaler: MediaQuery.textScalerOf(context),
+                                locale: Localizations.localeOf(context),
+                              ) >
+                              constraints.maxWidth;
+                      return Text(
+                        split ? '$prefix\n$when' : contextLine,
+                        key: const ValueKey<String>('flat_post_context'),
+                        semanticsLabel: contextSemantics,
+                        style: contextStyle,
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Pinned / promoted notes: plain words with an icon, no tinted pill.
+class _FlatPostNotes extends StatelessWidget {
+  const _FlatPostNotes({required this.post, this.surfaceName});
+
+  final CommunityPost post;
+  final String? Function(String surfaceId)? surfaceName;
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = KubusColorRoles.of(context);
+    final l10n = AppLocalizations.of(context);
+    final style = KubusTypography.content(
+      fontSize: 15,
+      fontWeight: FontWeight.w600,
+      height: 1.25,
+      color: roles.foregroundMuted,
+    );
+    Widget note(IconData icon, String label) => Semantics(
+          container: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: roles.foregroundMuted),
+              const SizedBox(width: KubusSpacing.xs),
+              Flexible(child: Text(label, style: style)),
+            ],
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: KubusSpacing.xs),
+      child: Wrap(
+        spacing: KubusSpacing.md,
+        runSpacing: KubusSpacing.xs,
+        children: [
+          if (post.feedPin.isPinned)
+            note(
+              Icons.push_pin_outlined,
+              _pinnedNoteLabel(
+                context,
+                l10n,
+                post.feedPin.surface,
+                surfaceName: surfaceName,
+              ),
+            ),
+          if (post.promotion.isPromoted)
+            note(
+              Icons.auto_awesome,
+              l10n?.communityPostPromotedNote ?? 'Promoted',
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The post's kind (AR drop, review, event...) as a plain line, in the
+/// reader's language ([communityPostCategoryLabel]).
+class _FlatPostCategory extends StatelessWidget {
+  const _FlatPostCategory({required this.category, required this.label});
+
+  final String category;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = KubusColorRoles.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: KubusSpacing.xs),
+      child: Semantics(
+        container: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(_getCategoryIcon(category), size: 16, color: roles.active),
+            const SizedBox(width: KubusSpacing.xs),
+            Flexible(
+              child: Text(
+                label,
+                style: KubusTypography.content(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  height: 1.25,
+                  color: roles.active,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The flat action row: like, comment, repost and share on the left with
+/// their counts beside the icons, save on the right. An icon stands 20 px into
+/// its 48 px target and 8 px before its count, so the row starts 20 px left of
+/// the post's column and its first icon on it, on every line it wraps to.
+class _FlatActionRow extends StatelessWidget {
+  const _FlatActionRow({required this.card});
+
+  final CommunityPostCard card;
+
+  @override
+  Widget build(BuildContext context) {
+    final post = card.post;
+    final l10n = AppLocalizations.of(context);
+    final roles = KubusColorRoles.of(context);
+    final accent = card.accentColor;
+
+    Widget counted({
+      required Widget button,
+      required int count,
+      String? countLabel,
+      VoidCallback? onCount,
+    }) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          button,
+          if (count > 0)
+            _FlatCount(count: count, label: countLabel, onTap: onCount),
+        ],
+      );
+    }
+
+    return Row(
+      // Save stays on the first line when a narrow screen wraps share.
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              counted(
+                button: _InteractionButton(
+                  square: true,
+                  iconStart: CommunityPostCard.flatActionReach,
+                  icon: post.isLiked ? Icons.favorite : Icons.favorite_border,
+                  semanticLabel: _actionLabel([
+                    l10n?.communityPostActionLike,
+                    l10n?.communityPostLikesCount(post.likeCount),
+                    post.isLiked
+                        ? l10n?.communityPostStateLiked
+                        : l10n?.communityPostStateNotLiked,
+                  ]),
+                  toggled: post.isLiked,
+                  focusReturnKey: 'like:${post.id}',
+                  onTap: card.onToggleLike,
+                  isActive: post.isLiked,
+                  color: post.isLiked ? roles.likeAction : roles.foreground,
+                  accentColor: accent,
+                ),
+                count: post.likeCount,
+                countLabel: l10n?.communityPostLikesCount(post.likeCount),
+                onCount: card.onShowLikes,
+              ),
+              counted(
+                button: _InteractionButton(
+                  square: true,
+                  iconStart: CommunityPostCard.flatActionReach,
+                  icon: Icons.comment_outlined,
+                  semanticLabel: _actionLabel([
+                    l10n?.communityPostActionComment,
+                    l10n?.commonCommentsCount(post.commentCount),
+                  ]),
+                  onTap: card.onOpenComments,
+                  isActive: card.commentsExpanded,
+                  color: roles.foreground,
+                  accentColor: accent,
+                ),
+                count: post.commentCount,
+              ),
+              counted(
+                button: _InteractionButton(
+                  square: true,
+                  iconStart: CommunityPostCard.flatActionReach,
+                  icon: Icons.repeat,
+                  semanticLabel: _actionLabel([
+                    l10n?.communityRepostButtonLabel,
+                    if (post.shareCount > 0)
+                      l10n?.communityPostRepostsCount(post.shareCount),
+                  ]),
+                  onTap: card.onRepost,
+                  color: roles.foreground,
+                  accentColor: accent,
+                ),
+                count: post.shareCount,
+                countLabel: l10n?.communityPostRepostsCount(post.shareCount),
+                onCount: card.onShowReposts,
+              ),
+              // Share has no count. Its icon stands where the others' do, so
+              // it lines up under the first one when a narrow row wraps it.
+              _InteractionButton(
+                square: true,
+                iconStart: CommunityPostCard.flatActionReach,
+                icon: Icons.share_outlined,
+                semanticLabel: l10n?.commonShare ?? '',
+                onTap: card.onShare,
+                color: roles.foreground,
+                accentColor: accent,
+              ),
+            ],
+          ),
+        ),
+        // The icon ends on the column's edge, level with the media.
+        _InteractionButton(
+          square: true,
+          iconStart: 28,
+          icon: post.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+          semanticLabel: _actionLabel([
+            l10n?.commonSave,
+            post.isBookmarked
+                ? l10n?.communityPostStateSaved
+                : l10n?.communityPostStateNotSaved,
+          ]),
+          toggled: post.isBookmarked,
+          onTap: card.onToggleBookmark,
+          isActive: post.isBookmarked,
+          color: post.isBookmarked ? roles.active : roles.foreground,
+          accentColor: accent,
+        ),
+      ],
+    );
+  }
+}
+
+/// A count beside an action icon. When the count opens a list (who liked, who
+/// reposted) it is a labelled button with its own 44 by 48 px target (contract
+/// 4.3), so a thumb aimed at it does not land on the toggle beside it;
+/// otherwise it is plain text the action's own label already speaks.
+class _FlatCount extends StatelessWidget {
+  const _FlatCount({required this.count, this.label, this.onTap});
+
+  final int count;
+  final String? label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = KubusColorRoles.of(context);
+    final text = Text(
+      '$count',
+      style: KubusTypography.content(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        height: 1.2,
+        color: roles.foreground,
+      ),
+    );
+    // A plain count needs no space of its own: the next icon stands
+    // 20 px into its button, more than twice the 8 px to this count's icon.
+    // That keeps the row on one line at 390 px beside the two 44 px targets.
+    if (onTap == null) return ExcludeSemantics(child: text);
+    return KubusFlatTap(
+      onTap: onTap!,
+      semanticLabel: label ?? '$count',
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48, minWidth: 44),
+        // The digits stay beside their icon, at the start of the target.
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          widthFactor: 1,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(end: KubusSpacing.sm),
+            child: text,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tags, mentions, place, group and linked work as plain lines: the linked
+/// artwork reads as the board's blue line with its icon, never a bordered tile.
+class _FlatPostMetadata extends StatelessWidget {
+  const _FlatPostMetadata({
+    required this.post,
+    required this.subjectPreviews,
+    this.onTagTap,
+    this.onMentionTap,
+    this.onOpenLocation,
+    this.onOpenGroup,
+    this.onOpenSubject,
+  });
+
+  final CommunityPost post;
+  final List<CommunitySubjectPreview> subjectPreviews;
+  final ValueChanged<String>? onTagTap;
+  final ValueChanged<String>? onMentionTap;
+  final ValueChanged<CommunityLocation>? onOpenLocation;
+  final ValueChanged<CommunityGroupReference>? onOpenGroup;
+  final ValueChanged<CommunitySubjectPreview>? onOpenSubject;
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = KubusColorRoles.of(context);
+    TextStyle line(Color color, {FontWeight weight = FontWeight.w600}) =>
+        KubusTypography.content(
+          fontSize: 15,
+          fontWeight: weight,
+          height: 1.3,
+          color: color,
+        );
+
+    Widget linkLine({
+      required IconData icon,
+      required String text,
+      required Color color,
+      VoidCallback? onTap,
+      // Shown after a " \u00b7 ", and spoken after a comma.
+      String? suffix,
+      String? semanticLabel,
+      bool isMachineValue = false,
+    }) {
+      final spoken = [
+        semanticLabel ?? text,
+        if (suffix != null) suffix,
+      ].join(', ');
+      final row = ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: color),
+            const SizedBox(width: KubusSpacing.sm),
+            Flexible(
+              child: Text.rich(
+                communityPostLineSpan(
+                  text,
+                  isCoordinates: isMachineValue,
+                  suffix: suffix,
+                  style: line(color),
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      );
+      if (onTap == null) {
+        return Semantics(
+          container: true,
+          label: spoken,
+          child: ExcludeSemantics(child: row),
+        );
+      }
+      return KubusFlatTap(onTap: onTap, semanticLabel: spoken, child: row);
+    }
+
+    final location = post.location;
+    final place = communityPostPlace(location);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (post.tags.isNotEmpty || post.mentions.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: KubusSpacing.xs),
+            child: Wrap(
+              spacing: KubusSpacing.sm,
+              runSpacing: KubusSpacing.xs,
+              children: [
+                for (final tag in post.tags)
+                  CommunityPostTokenChip(
+                    flat: true,
+                    label: '#$tag',
+                    onTap: onTagTap == null ? null : () => onTagTap!(tag),
+                  ),
+                for (final mention in post.mentions)
+                  CommunityPostTokenChip(
+                    flat: true,
+                    label: '@$mention',
+                    onTap: onMentionTap == null
+                        ? null
+                        : () => onMentionTap!(mention),
+                  ),
+              ],
+            ),
+          ),
+        for (final preview in subjectPreviews)
+          linkLine(
+            icon: _subjectTypeIcon(preview.ref.normalizedType),
+            text: preview.title,
+            // What kind of thing it opens is spoken with its name.
+            semanticLabel:
+                '${_subjectTypeLabel(context, preview.ref.normalizedType, AppLocalizations.of(context))}: ${preview.title}',
+            suffix: (preview.subtitle ?? '').trim().isEmpty
+                ? null
+                : preview.subtitle!.trim(),
+            color: roles.active,
+            onTap: onOpenSubject == null ? null : () => onOpenSubject!(preview),
+          ),
+        if (location != null && place != null)
+          linkLine(
+            icon: Icons.location_on_outlined,
+            text: place.text,
+            isMachineValue: place.isCoordinates,
+            suffix: post.distanceKm == null
+                ? null
+                : '${post.distanceKm!.toStringAsFixed(1)} km',
+            color: roles.foregroundMuted,
+            onTap: onOpenLocation == null ||
+                    location.lat == null ||
+                    location.lng == null
+                ? null
+                : () => onOpenLocation!(location),
+          ),
+        if (post.group != null)
+          linkLine(
+            icon: Icons.groups_2_outlined,
+            text: post.group!.name,
+            color: roles.foregroundMuted,
+            onTap: onOpenGroup == null ? null : () => onOpenGroup!(post.group!),
+          ),
+      ],
+    );
+  }
+}
+
+/// The board's event block: the day as a big numeral, then the weekday and
+/// month, the title, and the time with the venue.
+class _FlatEventBlock extends StatelessWidget {
+  const _FlatEventBlock({required this.event});
+
+  final CommunitySubjectPreview event;
+
+  static const double _numeralColumn = 116;
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = KubusColorRoles.of(context);
+    final l10n = AppLocalizations.of(context);
+    final localeName = l10n?.localeName ??
+        Localizations.maybeLocaleOf(context)?.toLanguageTag() ??
+        'en';
+    // Already the wall-clock value to show (a calendar date is not shifted).
+    final start = event.startsAt!;
+    String weekdayMonth;
+    String time;
+    try {
+      weekdayMonth = DateFormat('EEEE, MMMM', localeName).format(start);
+      time = DateFormat.Hm(localeName).format(start);
+    } catch (_) {
+      weekdayMonth = DateFormat('EEEE, MMMM').format(start);
+      time = DateFormat.Hm().format(start);
+    }
+    final hasTime = event.startsAtHasTime;
+    final timeAndVenue = [
+      if (hasTime) time,
+      if ((event.venue ?? '').trim().isNotEmpty) event.venue!.trim(),
+    ].join(' \u00b7 ');
+    TextStyle muted() => KubusTypography.content(
+          fontSize: 15,
+          fontWeight: FontWeight.w400,
+          height: 1.4,
+          color: roles.foregroundMuted,
+        );
+    final spoken = [
+      '$weekdayMonth ${start.day}',
+      event.title,
+      if (timeAndVenue.isNotEmpty) timeAndVenue,
+    ].join(', ');
+    return Padding(
+      padding: const EdgeInsets.only(top: KubusSpacing.lg),
+      child: Semantics(
+        container: true,
+        label: spoken,
+        excludeSemantics: true,
+        child: Row(
+          key: const ValueKey<String>('flat_event_block'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: _numeralColumn,
+              // A display numeral: it keeps its size with the reader's text
+              // scale so the 116 px column of the board holds it.
+              child: MediaQuery.withNoTextScaling(
+                child: Text(
+                  '${start.day}',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: KubusTypography.content(
+                    fontSize: 89,
+                    fontWeight: FontWeight.w800,
+                    height: 76 / 89,
+                    color: roles.foreground,
+                  ).copyWith(letterSpacing: -1.8),
+                ),
+              ),
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(weekdayMonth, style: muted()),
+                  const SizedBox(height: KubusSpacing.xs),
+                  Text(
+                    event.title,
+                    style: KubusTypography.content(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                      height: 25 / 21,
+                      color: roles.foreground,
+                    ),
+                  ),
+                  if (timeAndVenue.isNotEmpty) ...[
+                    const SizedBox(height: KubusSpacing.xs),
+                    Text(timeAndVenue, style: muted()),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The "Open event" link of an event post: a calendar icon and the label
+/// in the active blue, 48 px tall.
+class _FlatOpenEventLink extends StatelessWidget {
+  const _FlatOpenEventLink({required this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = KubusColorRoles.of(context);
+    final label =
+        AppLocalizations.of(context)?.communityOpenEventAction ?? 'Open event';
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.event_outlined, size: 24, color: roles.active),
+          const SizedBox(width: KubusSpacing.sm),
+          Flexible(
+            child: Text(
+              label,
+              style: KubusTypography.content(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                height: 1.25,
+                color: roles.active,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (onTap == null) return Semantics(container: true, child: row);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: KubusFlatTap(
+        inkKey: const ValueKey<String>('flat_open_event'),
+        onTap: onTap!,
+        semanticLabel: label,
+        child: row,
+      ),
+    );
+  }
+}

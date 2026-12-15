@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'account_cache_store.dart';
 import 'user_action_service.dart';
 import '../utils/creator_display_format.dart';
 
@@ -43,6 +44,7 @@ class UserActionLogger {
     required String postId,
     required String content,
     List<String>? mediaUrls,
+    AccountCacheScope? scope,
   }) async {
     final preview = _truncate(content, maxLength: 140);
     await _record(
@@ -59,6 +61,7 @@ class UserActionLogger {
         if (preview.isNotEmpty) 'contentPreview': preview,
         if (mediaUrls != null && mediaUrls.isNotEmpty) 'mediaUrls': mediaUrls,
       },
+      scope: scope,
     );
   }
 
@@ -174,6 +177,7 @@ class UserActionLogger {
     required String institutionId,
     required String institutionName,
     String? place,
+    AccountCacheScope? scope,
   }) async {
     await _record(
       type: 'save',
@@ -189,6 +193,7 @@ class UserActionLogger {
         if (place != null && place.trim().isNotEmpty) 'place': place,
         'actionUrl': 'app://institutions/$institutionId',
       },
+      scope: scope,
     );
   }
 
@@ -257,6 +262,7 @@ class UserActionLogger {
     required String title,
     String? description,
     Map<String, dynamic>? metadata,
+    AccountCacheScope? scope,
   }) async {
     final entry = UserActionEntry(
       id: _buildId(idPrefix, targetId),
@@ -269,7 +275,7 @@ class UserActionLogger {
     );
 
     try {
-      await _service.recordAction(entry);
+      await _service.recordAction(entry, scope: scope);
     } catch (e, st) {
       debugPrint('UserActionLogger failed to record $type: $e\n$st');
     }

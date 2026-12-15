@@ -301,6 +301,7 @@ void main() {
       'lib/providers/community_comments_provider.dart',
       'lib/providers/community_hub_provider.dart',
       'lib/providers/community_interactions_provider.dart',
+      'lib/providers/community_session.dart',
       'lib/providers/marker_management_provider.dart',
       'lib/providers/notification_provider.dart',
       'lib/providers/saved_items_provider.dart',

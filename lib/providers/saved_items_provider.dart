@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/saved_item.dart';
+import '../services/account_cache_store.dart';
 import '../services/account_identity.dart';
 import '../services/saved_items_repository.dart';
 import '../services/user_action_logger.dart';
@@ -17,10 +18,25 @@ class SavedItemsAuthenticationRequired implements Exception {
   String toString() => 'Authentication required to change saved items';
 }
 
+/// A saved-item mutation stopped because its account owner was replaced or
+/// its provider was disposed. Callers must not treat this as a completed save.
+class SavedItemsOperationCancelled implements Exception {
+  const SavedItemsOperationCancelled();
+
+  @override
+  String toString() => 'Saved-items operation cancelled';
+}
+
 class SavedItemsProvider extends ChangeNotifier {
-  SavedItemsProvider({SavedItemsRepository? repository})
-      : _repository = repository ?? SavedItemsRepository() {
+  SavedItemsProvider({
+    SavedItemsRepository? repository,
+    @visibleForTesting
+    Future<void> Function(AccountCacheScope scope)?
+        institutionSaveLoggerForTesting,
+  })  : _repository = repository ?? SavedItemsRepository(),
+        _institutionSaveLoggerForTesting = institutionSaveLoggerForTesting {
     AccountIdentity.addListener(_handleAccountIdentityChanged);
+    AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
   }
 
   static const _storageKeyV2 = 'saved_items_v2';
@@ -30,6 +46,14 @@ class SavedItemsProvider extends ChangeNotifier {
   static const _timestampKey = 'saved_timestamps';
 
   final SavedItemsRepository _repository;
+  final Future<void> Function(AccountCacheScope scope)?
+      _institutionSaveLoggerForTesting;
+  Future<void> _institutionSaveLogTail = Future<void>.value();
+  int _institutionSaveLogGeneration = 0;
+
+  @visibleForTesting
+  Future<void> get institutionSaveLogForTesting => _institutionSaveLogTail;
+
   final Map<SavedItemType, Map<String, SavedItemRecord>> _itemsByType = {
     for (final type in SavedItemType.values) type: <String, SavedItemRecord>{},
   };
@@ -45,8 +69,11 @@ class SavedItemsProvider extends ChangeNotifier {
   final Map<SavedItemType, PageSession> _pageSessions = {
     for (final type in SavedItemType.values) type: PageSession(),
   };
-  final Map<SavedItemType, Future<void>> _loadMoreRequests =
-      <SavedItemType, Future<void>>{};
+  final Map<SavedItemType, Future<bool>> _loadMoreRequests =
+      <SavedItemType, Future<bool>>{};
+  final Map<String, int> _confirmedPostMutations = <String, int>{};
+  int _postMutationSequence = 0;
+  void Function(String postId, bool isSaved)? onCommunityPostSaved;
 
   bool _isInitialized = false;
   // The account the held items were loaded for. A same-account identity change
@@ -55,6 +82,7 @@ class SavedItemsProvider extends ChangeNotifier {
   bool _legacyMigrationAttempted = false;
   bool _isSyncing = false;
   bool _refreshInFlight = false;
+  bool _disposed = false;
   SharedPreferences? _prefs;
   int _identityGeneration = 0;
   Future<void> _identityCleanup = Future<void>.value();
@@ -71,7 +99,22 @@ class SavedItemsProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _identityGeneration++;
+    _institutionSaveLogGeneration++;
+    _institutionSaveLogTail = Future<void>.value();
+    for (final queue in _itemMutations.values) {
+      _cancelInstitutionMutationQueue(queue);
+    }
+    _itemMutations.clear();
+    for (final session in _pageSessions.values) {
+      session.start();
+    }
+    _loadMoreRequests.clear();
+    _isSyncing = false;
+    _refreshInFlight = false;
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
     _repository.dispose();
     super.dispose();
   }
@@ -141,8 +184,17 @@ class SavedItemsProvider extends ChangeNotifier {
   }
 
   void _resetForIdentityChange() {
+    if (_disposed) return;
     _heldAccountKey = AccountIdentity.accountKey;
     _identityGeneration += 1;
+    for (final queue in _itemMutations.values) {
+      _cancelInstitutionMutationQueue(queue);
+    }
+    _itemMutations.clear();
+    _institutionSaveLogGeneration += 1;
+    _institutionSaveLogTail = Future<void>.value();
+    _confirmedPostMutations.clear();
+    _postMutationSequence = 0;
     for (final session in _pageSessions.values) {
       session.start();
     }
@@ -188,9 +240,28 @@ class SavedItemsProvider extends ChangeNotifier {
     });
   }
 
-  bool _isCurrentIdentity(int generation) => generation == _identityGeneration;
+  bool _isCurrentIdentity(int generation) =>
+      !_disposed && generation == _identityGeneration;
+
+  void _cancelInstitutionMutationQueue(_InstitutionMutationQueue queue) {
+    const cancellation = SavedItemsOperationCancelled();
+    final active = queue.activeResult;
+    if (!active.isCompleted) active.completeError(cancellation);
+    final queued = queue.queued;
+    queue.queued = null;
+    if (queued != null && !queued.result.isCompleted) {
+      queued.result.completeError(cancellation);
+    }
+  }
+
+  void _throwIfIdentityChanged(int generation) {
+    if (!_isCurrentIdentity(generation)) {
+      throw const SavedItemsOperationCancelled();
+    }
+  }
 
   Future<void> initialize({bool syncBackend = true}) async {
+    if (_disposed) return;
     final generation = _identityGeneration;
     await _identityCleanup;
     if (!_isCurrentIdentity(generation)) return;
@@ -222,8 +293,10 @@ class SavedItemsProvider extends ChangeNotifier {
   }
 
   Future<void> refreshFromBackend() async {
+    if (_disposed) return;
     if (_refreshInFlight || _isSyncing) return;
     final generation = _identityGeneration;
+    final mutationSequence = _postMutationSequence;
     _refreshInFlight = true;
     notifyListeners();
     final sessionIds = <SavedItemType, int>{
@@ -255,17 +328,30 @@ class SavedItemsProvider extends ChangeNotifier {
       for (final type in SavedItemType.values) {
         final session = sessionIds[type]!;
         final page = await _repository.loadBackendItems(type: type, limit: 100);
-        if (!_isCurrentIdentity(generation) ||
-            !_pageSessions[type]!.isCurrent(session)) {
-          return;
-        }
+        if (!_isCurrentIdentity(generation)) return;
+        if (!_pageSessions[type]!.isCurrent(session)) continue;
+        final changedKeys = type == SavedItemType.communityPost
+            ? _confirmedPostMutations.entries
+                .where((entry) => entry.value > mutationSequence)
+                .map((entry) => entry.key)
+                .toSet()
+            : const <String>{};
+        final pageItems = page.items
+            .where((item) => !changedKeys.contains(_itemKey(item)))
+            .toList(growable: false);
+        final confirmedSaves = type == SavedItemType.communityPost
+            ? _itemsByType[type]!
+                .values
+                .where((item) => changedKeys.contains(_itemKey(item)))
+                .toList(growable: false)
+            : const <SavedItemRecord>[];
         final nextCursor = _usableCursor(page.nextCursor);
         final firstPageProgress = const PageProgress().afterPage(
           succeeded: true,
           returnedCount: page.returnedCount,
           newItemCount: _countNewServerItems(
             type,
-            page.items,
+            pageItems,
             pendingDeleteKeys: pendingDeleteKeys,
           ),
           pageSize: 100,
@@ -277,8 +363,8 @@ class SavedItemsProvider extends ChangeNotifier {
         _pageProgressByType[type] = firstPageProgress;
         _replaceTypeWithBackendPage(
           type: type,
-          serverItems: page.items,
-          pendingSaves: pendingSaves,
+          serverItems: pageItems,
+          pendingSaves: [...pendingSaves, ...confirmedSaves],
           pendingDeleteKeys: pendingDeleteKeys,
         );
       }
@@ -312,36 +398,43 @@ class SavedItemsProvider extends ChangeNotifier {
   }
 
   Future<bool> loadMore(SavedItemType type) {
+    if (_disposed) return Future<bool>.value(false);
     final sessionState = _pageSessions[type]!;
     if (_refreshInFlight || _isSyncing) {
       sessionState.markLoadMorePending();
       return Future<bool>.value(false);
     }
     final running = _loadMoreRequests[type];
-    if (running != null) return running.then((_) => true);
+    if (running != null) return running;
     if (!(_pageProgressByType[type]?.hasMore ?? true)) {
       return Future<bool>.value(false);
     }
     final session = sessionState.current;
-    late final Future<void> request;
-    request = _loadMorePage(type, session).whenComplete(() {
+    final initialPostIds = type == SavedItemType.communityPost
+        ? _itemsByType[type]!.keys.toSet()
+        : const <String>{};
+    final mutationSequence = _postMutationSequence;
+    late final Future<bool> request;
+    request = _loadMorePage(type, session, initialPostIds, mutationSequence)
+        .whenComplete(() {
       if (identical(_loadMoreRequests[type], request)) {
         _loadMoreRequests.remove(type);
       }
     });
     _loadMoreRequests[type] = request;
-    return request.then((_) => true);
+    return request;
   }
 
-  Future<void> _loadMorePage(SavedItemType type, int session) async {
+  Future<bool> _loadMorePage(SavedItemType type, int session,
+      Set<String> initialPostIds, int mutationSequence) async {
     final generation = _identityGeneration;
     await _identityCleanup;
     if (!_isCurrentIdentity(generation) ||
         !_pageSessions[type]!.isCurrent(session)) {
-      return;
+      return false;
     }
     final progress = _pageProgressByType[type] ?? const PageProgress();
-    if (!progress.hasMore) return;
+    if (!progress.hasMore) return false;
     final cursor = _nextCursorByType[type];
     if ((_typePageLoaded[type] ?? false) && cursor == null) {
       _pageProgressByType[type] = progress.afterPage(
@@ -351,7 +444,7 @@ class SavedItemsProvider extends ChangeNotifier {
         serverHasMore: false,
       );
       notifyListeners();
-      return;
+      return true;
     }
     final page = await _repository.loadBackendItems(
       type: type,
@@ -360,18 +453,39 @@ class SavedItemsProvider extends ChangeNotifier {
     );
     if (!_isCurrentIdentity(generation) ||
         !_pageSessions[type]!.isCurrent(session)) {
-      return;
+      return false;
     }
     final pendingSaves = await _repository.loadPendingSaves();
     if (!_isCurrentIdentity(generation) ||
         !_pageSessions[type]!.isCurrent(session)) {
-      return;
+      return false;
     }
     final pendingDeleteKeys = await _repository.loadPendingDeleteKeys();
     if (!_isCurrentIdentity(generation) ||
         !_pageSessions[type]!.isCurrent(session)) {
-      return;
+      return false;
     }
+    final removedPostIds = type == SavedItemType.communityPost
+        ? initialPostIds.difference(_itemsByType[type]!.keys.toSet())
+        : const <String>{};
+    final changedKeys = _confirmedPostMutations.entries
+        .where((entry) => entry.value > mutationSequence)
+        .map((entry) => entry.key)
+        .toSet();
+    final pageItems = type == SavedItemType.communityPost
+        ? page.items
+            .where((item) =>
+                !removedPostIds.contains(item.id) &&
+                !changedKeys.contains(_itemKey(item)))
+            .toList(growable: false)
+        : page.items;
+    final confirmedSaves = type == SavedItemType.communityPost
+        ? _itemsByType[type]!
+            .values
+            .where((item) => changedKeys.contains(_itemKey(item)))
+            .toList(growable: false)
+        : const <SavedItemRecord>[];
+    final pageSaves = [...pendingSaves, ...confirmedSaves];
     final nextCursor = _usableCursor(page.nextCursor);
     _nextCursorByType[type] = nextCursor;
     _typePageLoaded[type] = true;
@@ -379,7 +493,7 @@ class SavedItemsProvider extends ChangeNotifier {
         cursor == null ? const <String>{} : _itemsByType[type]!.keys.toSet();
     final newItemCount = _countNewServerItems(
       type,
-      page.items,
+      pageItems,
       existingIds: existingIds,
       pendingDeleteKeys: pendingDeleteKeys,
     );
@@ -394,22 +508,23 @@ class SavedItemsProvider extends ChangeNotifier {
     if (cursor == null) {
       _replaceTypeWithBackendPage(
         type: type,
-        serverItems: page.items,
-        pendingSaves: pendingSaves,
+        serverItems: pageItems,
+        pendingSaves: pageSaves,
         pendingDeleteKeys: pendingDeleteKeys,
       );
     } else {
       _upsertAll(
-        page.items.where((item) => !pendingDeleteKeys.contains(_itemKey(item))),
+        pageItems.where((item) => !pendingDeleteKeys.contains(_itemKey(item))),
       );
-      _upsertAll(pendingSaves.where((item) => item.type == type));
+      _upsertAll(pageSaves.where((item) => item.type == type));
     }
     await _persistCurrentItems(generation);
     if (!_isCurrentIdentity(generation) ||
         !_pageSessions[type]!.isCurrent(session)) {
-      return;
+      return false;
     }
     notifyListeners();
+    return true;
   }
 
   Future<void> hydrateSavedStatus({
@@ -422,6 +537,7 @@ class SavedItemsProvider extends ChangeNotifier {
   Future<void> hydrateSavedBatchStatus(
     Map<SavedItemType, Iterable<String>> idsByType,
   ) async {
+    if (_disposed) return;
     final generation = _identityGeneration;
     final items = <SavedItemRecord>[];
     for (final entry in idsByType.entries) {
@@ -475,11 +591,12 @@ class SavedItemsProvider extends ChangeNotifier {
   }
 
   Future<void> saveItem(SavedItemRecord record) async {
+    if (_disposed) throw const SavedItemsOperationCancelled();
     final generation = _identityGeneration;
     await _identityCleanup;
-    if (!_isCurrentIdentity(generation)) return;
+    _throwIfIdentityChanged(generation);
     final hasBackendSession = await _repository.hasBackendSession();
-    if (!_isCurrentIdentity(generation)) return;
+    _throwIfIdentityChanged(generation);
     if (!hasBackendSession) {
       throw const SavedItemsAuthenticationRequired();
     }
@@ -491,16 +608,21 @@ class SavedItemsProvider extends ChangeNotifier {
     _upsert(normalized);
     notifyListeners();
     await _persistCurrentItems(generation);
-    if (!_isCurrentIdentity(generation)) return;
+    _throwIfIdentityChanged(generation);
     final synced = await _serializePersistence<SavedItemRecord>(() async {
       if (!_isCurrentIdentity(generation)) return normalized;
       return _repository.save(normalized);
     });
-    if (!_isCurrentIdentity(generation)) return;
+    _throwIfIdentityChanged(generation);
     _upsert(synced);
+    if (synced.type == SavedItemType.communityPost) {
+      _confirmedPostMutations[_itemKey(synced)] = ++_postMutationSequence;
+      onCommunityPostSaved?.call(synced.id, true);
+    }
     await _persistCurrentItems(generation);
-    if (!_isCurrentIdentity(generation)) return;
+    _throwIfIdentityChanged(generation);
     await _saveLegacyCompatKeys(generation);
+    _throwIfIdentityChanged(generation);
     notifyListeners();
   }
 
@@ -516,6 +638,9 @@ class SavedItemsProvider extends ChangeNotifier {
     String? authorName,
     Map<String, dynamic> metadata = const <String, dynamic>{},
   }) {
+    if (_disposed) {
+      return Future<void>.error(const SavedItemsOperationCancelled());
+    }
     final normalizedId = id.trim();
     if (normalizedId.isEmpty) return Future<void>.value();
 
@@ -559,9 +684,12 @@ class SavedItemsProvider extends ChangeNotifier {
     String? authorName,
     Map<String, dynamic> metadata = const <String, dynamic>{},
   }) {
+    if (_disposed) {
+      return Future<bool>.error(const SavedItemsOperationCancelled());
+    }
     final key = '${SavedItemType.institution.storageKey}:$normalizedId';
     final pending = _itemMutations[key];
-    if (pending != null) {
+    if (pending != null && pending.identityGeneration == _identityGeneration) {
       if (pending.activeDesired == isSaved) {
         final queued = pending.queued;
         if (queued != null) {
@@ -638,9 +766,13 @@ class SavedItemsProvider extends ChangeNotifier {
   }) async {
     try {
       await operation();
-      queue.activeResult.complete(changed);
+      if (!queue.activeResult.isCompleted) {
+        queue.activeResult.complete(changed);
+      }
     } catch (error, stackTrace) {
-      queue.activeResult.completeError(error, stackTrace);
+      if (!queue.activeResult.isCompleted) {
+        queue.activeResult.completeError(error, stackTrace);
+      }
     }
 
     while (queue.queued != null) {
@@ -648,7 +780,7 @@ class SavedItemsProvider extends ChangeNotifier {
       queue.queued = null;
       if (!_isCurrentIdentity(queue.identityGeneration) ||
           isInstitutionSaved(id) == queued.desired) {
-        queued.result.complete(false);
+        if (!queued.result.isCompleted) queued.result.complete(false);
         continue;
       }
 
@@ -656,9 +788,11 @@ class SavedItemsProvider extends ChangeNotifier {
       queue.activeResult = queued.result;
       try {
         await queued.run();
-        queued.result.complete(true);
+        if (!queued.result.isCompleted) queued.result.complete(true);
       } catch (error, stackTrace) {
-        queued.result.completeError(error, stackTrace);
+        if (!queued.result.isCompleted) {
+          queued.result.completeError(error, stackTrace);
+        }
       }
     }
 
@@ -681,6 +815,7 @@ class SavedItemsProvider extends ChangeNotifier {
     Map<String, dynamic> metadata = const <String, dynamic>{},
   }) async {
     final generation = _identityGeneration;
+    _throwIfIdentityChanged(generation);
 
     if (isSaved) {
       final previous = _itemsByType[type]![normalizedId];
@@ -701,11 +836,12 @@ class SavedItemsProvider extends ChangeNotifier {
         if (type == SavedItemType.institution &&
             previous == null &&
             _isCurrentIdentity(generation)) {
-          await UserActionLogger.logInstitutionSave(
+          _queueInstitutionSaveLog(
             institutionId: normalizedId,
             institutionName:
                 (title ?? '').trim().isEmpty ? normalizedId : title!.trim(),
             place: subtitle,
+            scope: AccountCacheScope.capture(),
           );
         }
       } catch (_) {
@@ -729,9 +865,9 @@ class SavedItemsProvider extends ChangeNotifier {
     }
 
     await _identityCleanup;
-    if (!_isCurrentIdentity(generation)) return;
+    _throwIfIdentityChanged(generation);
     final hasBackendSession = await _repository.hasBackendSession();
-    if (!_isCurrentIdentity(generation)) return;
+    _throwIfIdentityChanged(generation);
     if (!hasBackendSession) {
       throw const SavedItemsAuthenticationRequired();
     }
@@ -741,14 +877,20 @@ class SavedItemsProvider extends ChangeNotifier {
     notifyListeners();
     try {
       await _persistCurrentItems(generation);
-      if (!_isCurrentIdentity(generation)) return;
+      _throwIfIdentityChanged(generation);
       await _serializePersistence<void>(() async {
         if (_isCurrentIdentity(generation)) {
           await _repository.unsave(type, normalizedId);
         }
       });
-      if (!_isCurrentIdentity(generation)) return;
+      _throwIfIdentityChanged(generation);
+      if (type == SavedItemType.communityPost) {
+        _confirmedPostMutations['${type.storageKey}:$normalizedId'] =
+            ++_postMutationSequence;
+        onCommunityPostSaved?.call(normalizedId, false);
+      }
       await _saveLegacyCompatKeys(generation);
+      _throwIfIdentityChanged(generation);
       if (removed == null) notifyListeners();
     } catch (_) {
       if (rollbackOnFailure &&
@@ -764,6 +906,55 @@ class SavedItemsProvider extends ChangeNotifier {
       }
       rethrow;
     }
+  }
+
+  Future<void> _logInstitutionSave({
+    required String institutionId,
+    required String institutionName,
+    String? place,
+    required AccountCacheScope scope,
+  }) async {
+    if (!scope.isCurrent) return;
+    try {
+      final testLogger = _institutionSaveLoggerForTesting;
+      if (testLogger != null) {
+        await testLogger(scope);
+        return;
+      }
+      await UserActionLogger.logInstitutionSave(
+        institutionId: institutionId,
+        institutionName: institutionName,
+        place: place,
+        scope: scope,
+      );
+    } catch (error, stackTrace) {
+      debugPrint(
+          'SavedItemsProvider failed to log institution save: $error\n$stackTrace');
+    }
+  }
+
+  void _queueInstitutionSaveLog({
+    required String institutionId,
+    required String institutionName,
+    String? place,
+    required AccountCacheScope scope,
+  }) {
+    if (!scope.isCurrent) return;
+    final generation = _institutionSaveLogGeneration;
+    _institutionSaveLogTail = _institutionSaveLogTail.then(
+      (_) async {
+        if (generation != _institutionSaveLogGeneration || !scope.isCurrent) {
+          return;
+        }
+        await _logInstitutionSave(
+          institutionId: institutionId,
+          institutionName: institutionName,
+          place: place,
+          scope: scope,
+        );
+      },
+    );
+    unawaited(_institutionSaveLogTail);
   }
 
   Future<void> toggleArtworkSaved(String artworkId) async {
@@ -913,9 +1104,19 @@ class SavedItemsProvider extends ChangeNotifier {
     String? authorName,
     Map<String, dynamic> metadata = const <String, dynamic>{},
   }) async {
+    final normalizedId = institutionId.trim();
+    final pending =
+        _itemMutations['${SavedItemType.institution.storageKey}:$normalizedId'];
+    final currentPending =
+        pending != null && pending.identityGeneration == _identityGeneration
+            ? pending
+            : null;
+    final latestDesired = currentPending?.queued?.desired ??
+        currentPending?.activeDesired ??
+        isInstitutionSaved(normalizedId);
     await setInstitutionSaved(
-      institutionId,
-      !isInstitutionSaved(institutionId),
+      normalizedId,
+      !latestDesired,
       title: title,
       subtitle: subtitle,
       imageUrl: imageUrl,
@@ -1090,24 +1291,29 @@ class SavedItemsProvider extends ChangeNotifier {
   Future<void> clearAllPosts() => _clearType(SavedItemType.communityPost);
 
   Future<void> clearAll() async {
+    if (_disposed) throw const SavedItemsOperationCancelled();
     final generation = _identityGeneration;
     await _identityCleanup;
-    if (!_isCurrentIdentity(generation)) return;
+    _throwIfIdentityChanged(generation);
     final records = _sortedRecords();
     for (final record in records) {
-      if (!_isCurrentIdentity(generation)) return;
+      _throwIfIdentityChanged(generation);
       _itemsByType[record.type]!.remove(record.id);
       await _serializePersistence<void>(() async {
         if (_isCurrentIdentity(generation)) {
           await _repository.unsave(record.type, record.id);
         }
       });
+      if (record.type == SavedItemType.communityPost &&
+          _isCurrentIdentity(generation)) {
+        _confirmedPostMutations[_itemKey(record)] = ++_postMutationSequence;
+      }
     }
-    if (!_isCurrentIdentity(generation)) return;
+    _throwIfIdentityChanged(generation);
     await _persistCurrentItems(generation);
-    if (!_isCurrentIdentity(generation)) return;
+    _throwIfIdentityChanged(generation);
     await _saveLegacyCompatKeys(generation);
-    if (!_isCurrentIdentity(generation)) return;
+    _throwIfIdentityChanged(generation);
     notifyListeners();
   }
 
@@ -1118,23 +1324,28 @@ class SavedItemsProvider extends ChangeNotifier {
   }
 
   Future<void> _clearType(SavedItemType type) async {
+    if (_disposed) throw const SavedItemsOperationCancelled();
     final generation = _identityGeneration;
     await _identityCleanup;
-    if (!_isCurrentIdentity(generation)) return;
+    _throwIfIdentityChanged(generation);
     final records = _sortedItemsForType(type);
     _itemsByType[type]!.clear();
     notifyListeners();
     for (final record in records) {
-      if (!_isCurrentIdentity(generation)) return;
+      _throwIfIdentityChanged(generation);
       await _serializePersistence<void>(() async {
         if (_isCurrentIdentity(generation)) {
           await _repository.unsave(type, record.id);
         }
       });
+      if (type == SavedItemType.communityPost &&
+          _isCurrentIdentity(generation)) {
+        _confirmedPostMutations[_itemKey(record)] = ++_postMutationSequence;
+      }
     }
-    if (!_isCurrentIdentity(generation)) return;
+    _throwIfIdentityChanged(generation);
     await _persistCurrentItems(generation);
-    if (!_isCurrentIdentity(generation)) return;
+    _throwIfIdentityChanged(generation);
     await _saveLegacyCompatKeys(generation);
   }
 
@@ -1156,6 +1367,7 @@ class SavedItemsProvider extends ChangeNotifier {
   Future<void> reloadFromDisk() => refreshFromBackend();
 
   Future<void> reconcileVisibleItems(Iterable<SavedItemRecord> items) async {
+    if (_disposed) return;
     final generation = _identityGeneration;
     final visibleItems = items
         .where((item) => item.id.trim().isNotEmpty)

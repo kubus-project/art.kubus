@@ -39,6 +39,9 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
 
   void _showRepostModal(CommunityPost post) {
     if (!mounted) return;
+    final fence = CommunitySessionFence(
+      context.read<CommunityInteractionsProvider>(),
+    );
     final theme = Theme.of(context);
     final repostContentController = TextEditingController();
     final l10n = AppLocalizations.of(context)!;
@@ -93,6 +96,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
                         const SizedBox(width: 8),
                         ElevatedButton(
                           onPressed: () async {
+                            if (!fence.isCurrent) return;
                             final content = repostContentController.text.trim();
                             Navigator.pop(sheetContext);
                             final messenger = ScaffoldMessenger.of(context);
@@ -106,7 +110,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
                                         content.isNotEmpty ? content : null,
                                   );
 
-                              if (!mounted) return;
+                              if (!mounted || !fence.isCurrent) return;
                               // Insert repost into feed immediately for instant feedback
                               _applyState(() {
                                 _communityPosts.insert(0, createdRepost);
@@ -120,6 +124,10 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
                                 ),
                               );
                             } catch (e) {
+                              if (!fence.isCurrent ||
+                                  e is CommunitySessionChanged) {
+                                return;
+                              }
                               if (kDebugMode) {
                                 debugPrint(
                                     'CommunityScreen: repost failed: $e');
@@ -401,6 +409,9 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
 
   Future<void> _showRepostOptions(CommunityPost post) async {
     if (!mounted) return;
+    final fence = CommunitySessionFence(
+      context.read<CommunityInteractionsProvider>(),
+    );
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
 
@@ -442,19 +453,22 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
         ),
       ),
     );
-    if (!mounted || shouldUnrepost != true) return;
+    if (!mounted || !fence.isCurrent || shouldUnrepost != true) return;
     _unrepostPost(post);
   }
 
   void _unrepostPost(CommunityPost post) async {
     if (!mounted) return;
-    if (_deleteDialogOpenPostIds.contains(post.id) ||
-        _deleteInFlightPostIds.contains(post.id)) {
+    final interactions = context.read<CommunityInteractionsProvider>();
+    final fence = CommunitySessionFence(interactions);
+    final actionKey = '${fence.session}:${post.id}';
+    if (_deleteDialogOpenPostIds.contains(actionKey) ||
+        _deleteInFlightPostIds.contains(actionKey)) {
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
-    _deleteDialogOpenPostIds.add(post.id);
+    _deleteDialogOpenPostIds.add(actionKey);
 
     // Show confirmation dialog
     final confirmed = await showKubusDialog<bool>(
@@ -480,17 +494,17 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
         ],
       ),
     ).whenComplete(() {
-      _deleteDialogOpenPostIds.remove(post.id);
+      _deleteDialogOpenPostIds.remove(actionKey);
     });
 
-    if (confirmed != true || !mounted) return;
-    if (_deleteInFlightPostIds.contains(post.id)) return;
-    _deleteInFlightPostIds.add(post.id);
+    if (confirmed != true || !mounted || !fence.isCurrent) return;
+    if (_deleteInFlightPostIds.contains(actionKey)) return;
+    _deleteInFlightPostIds.add(actionKey);
 
     try {
-      await context.read<CommunityInteractionsProvider>().deleteRepost(post);
+      await interactions.deleteRepost(post);
 
-      if (!mounted) return;
+      if (!mounted || !fence.isCurrent) return;
       _applyState(() => _removePostFromLocalFeeds(post.id));
       try {
         final hub = Provider.of<CommunityHubProvider>(context, listen: false);
@@ -504,6 +518,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
         SnackBar(content: Text(l10n.communityRepostRemovedToast)),
       );
     } catch (e) {
+      if (!fence.isCurrent || e is CommunitySessionChanged) return;
       if (kDebugMode) {
         debugPrint('CommunityScreen: unrepost failed: $e');
       }
@@ -512,12 +527,15 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
         SnackBar(content: Text(l10n.communityUnrepostFailedToast)),
       );
     } finally {
-      _deleteInFlightPostIds.remove(post.id);
+      _deleteInFlightPostIds.remove(actionKey);
     }
   }
 
   Future<void> _showPostOptionsForPost(CommunityPost post) async {
     if (!mounted) return;
+    final fence = CommunitySessionFence(
+      context.read<CommunityHubProvider>(),
+    );
     final isOwner = Provider.of<ProfileProvider>(context, listen: false)
         .isCurrentAccountActor(
       accountId: post.authorUserId,
@@ -529,7 +547,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
       post: post,
       isOwner: isOwner,
     );
-    if (!mounted || action == null) return;
+    if (!mounted || !fence.isCurrent || action == null) return;
 
     switch (action) {
       case CommunityPostOptionsAction.report:
@@ -586,15 +604,24 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
 
   Future<void> _confirmDeleteFeedPost(CommunityPost post) async {
     if (!mounted) return;
-    if (_deleteDialogOpenPostIds.contains(post.id)) return;
-    _deleteDialogOpenPostIds.add(post.id);
+    final fence = CommunitySessionFence(
+      context.read<CommunityInteractionsProvider>(),
+    );
+    final actionKey = '${fence.session}:${post.id}';
+    if (_deleteDialogOpenPostIds.contains(actionKey)) return;
+    _deleteDialogOpenPostIds.add(actionKey);
     try {
       await confirmAndDeleteCommunityPost(
         context: context,
         post: post,
         onDeleted: () {
-          if (!mounted) return;
+          if (!mounted || !fence.isCurrent) return;
+          final restartFirstLoad = _timeline.loading;
           _applyState(() => _removePostFromLocalFeeds(post.id));
+          if (restartFirstLoad) {
+            _timeline.reset();
+            unawaited(_loadCommunityData());
+          }
           try {
             final hub = Provider.of<CommunityHubProvider>(
               context,
@@ -609,13 +636,21 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
         },
       );
     } finally {
-      _deleteDialogOpenPostIds.remove(post.id);
+      _deleteDialogOpenPostIds.remove(actionKey);
     }
   }
 
   void _filterByTag(String tag) {
     final cleaned = tag.replaceAll('#', '').trim();
     if (cleaned.isEmpty) return;
+    // The filter is a search query: open the field so it is visible and can be
+    // cleared with the Close control.
+    if (!_communitySearchVisible) {
+      _applyState(() {
+        _communitySearchVisible = true;
+        _communitySearchAutofocus = false;
+      });
+    }
     _communitySearchController.setQuery(context, '#$cleaned');
   }
 

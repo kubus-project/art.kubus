@@ -70,6 +70,35 @@ void main() {
   });
 
   test(
+      'failed filter requests signal each caller and retry preserves cache semantics',
+      () async {
+    var fail = false;
+    BackendApiService().setHttpClient(MockClient((request) async =>
+        fail ? http.Response('{}', 400) : markerListResponse()));
+    final service = MapMarkerService.createForTest();
+    const center = LatLng(46.0569, 14.5058);
+    const bounds = GeoBounds(south: 46, west: 14.4, north: 46.1, east: 14.6);
+    var errors = 0;
+    Future<List<ArtMarker>> radius() => service.loadMarkers(
+        center: center, forceRefresh: true, onFailure: () => errors++);
+    Future<List<ArtMarker>> area() => service.loadMarkersInBounds(
+        center: center,
+        bounds: bounds,
+        forceRefresh: true,
+        onFailure: () => errors++);
+    expect(await radius(), hasLength(1));
+    fail = true;
+    final cached = await Future.wait([radius(), radius()]);
+    expect(cached.every((r) => r.single.id == markerId), isTrue);
+    expect(errors, 2);
+    await area();
+    expect(errors, 3);
+    fail = false;
+    expect(await area(), hasLength(1));
+    expect(errors, 3);
+  });
+
+  test(
     'radius and bounds caches do not expose markers in IPFS fallback',
     () async {
       final requests = <Uri>[];

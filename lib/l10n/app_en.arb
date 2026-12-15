@@ -670,6 +670,67 @@
   },
   "shareMessageFailedToast": "Failed to send message.",
   "commonFeed": "Feed",
+  "communityFeedComposerEntry": "Share what you found",
+  "@communityFeedComposerEntry": {
+    "description": "The composer entry under the Feed title."
+  },
+  "communityForYouTab": "For you",
+  "@communityForYouTab": {
+    "description": "The Feed section of posts picked for the reader."
+  },
+  "communityPostPinnedNote": "Pinned",
+  "@communityPostPinnedNote": {
+    "description": "Note on a pinned post in the Feed."
+  },
+  "communityPostPinnedOnSurface": "Pinned: {surface}",
+  "@communityPostPinnedOnSurface": {
+    "description": "Note on a post pinned to one section of the Feed. {surface} is that section's name as the reader sees it (For you, Following, Art; on desktop Discover, Following, Art). Keep the colon form so the name needs no case.",
+    "placeholders": {
+      "surface": {}
+    }
+  },
+  "communityPostPromotedNote": "Promoted",
+  "@communityPostPromotedNote": {
+    "description": "Note on a promoted post in the Feed."
+  },
+  "communityOpenEventAction": "Open event",
+  "@communityOpenEventAction": {
+    "description": "The link under an event post in the Feed that opens the event."
+  },
+  "communityPostContextPlace": "at {place}",
+  "@communityPostContextPlace": {
+    "description": "The context line under a post's author when the post has a place (the place name as the person wrote it).",
+    "placeholders": {
+      "place": {}
+    }
+  },
+  "communityPostContextPlaceLabel": "Place: {place}",
+  "@communityPostContextPlaceLabel": {
+    "description": "Spoken label of the place in a post's context line.",
+    "placeholders": {
+      "place": {}
+    }
+  },
+  "communityPostCategoryArtDrop": "Art",
+  "@communityPostCategoryArtDrop": {
+    "description": "The kind of a post that shares an artwork, an exhibition or a collection (category art_drop), shown above the post. The app sets this kind from three places: the composer's category picker ('Share artwork', communityComposerCategoryArtDropLabel), an artwork's share action, and the Art section's add button. It is named like the Art section where these posts show (communityArtTab), so one word covers all three. Plain words, no 'drop' jargon."
+  },
+  "communityPostCategoryArDrop": "AR artwork",
+  "@communityPostCategoryArDrop": {
+    "description": "The kind of a post that places an artwork in AR (category ar_drop), shown above the post. A noun, like the other kinds. Keep 'AR' as is; no 'drop' jargon."
+  },
+  "communityPostCategoryAnnouncement": "Announcement",
+  "@communityPostCategoryAnnouncement": {
+    "description": "The kind of a post that announces something (category announcement), shown above the post."
+  },
+  "communityPostCategorySuggestion": "Suggestion",
+  "@communityPostCategorySuggestion": {
+    "description": "The kind of a post that suggests something (category suggestion), shown above the post."
+  },
+  "communityPostCategoryPoll": "Poll",
+  "@communityPostCategoryPoll": {
+    "description": "The kind of a post that asks people to vote (category poll), shown above the post."
+  },
   "commonGroup": "Group",
   "commonImage": "Image",
   "commonCoverImage": "Cover image",
@@ -4500,6 +4561,7 @@
   "postDetailRetryLikeFailedToast": "Retry failed.",
   "postDetailCommentAddedToast": "Comment added",
   "postDetailAddCommentFailedToast": "Failed to add comment.",
+  "postDetailCommentSendUnconfirmed": "We could not confirm that your comment was sent. Check the comments before you send it again.",
   "postDetailUpdateCommentLikeFailedToast": "Failed to update like.",
   "postDetailLoadLikesFailedMessage": "Failed to load likes.",
   "postDetailNoLikesTitle": "No likes yet",
@@ -4538,6 +4600,9 @@
   "postDetailLinkedArtworkLabel": "Linked artwork",
   "postDetailOriginalUnavailableMessage": "Original post is no longer available",
   "communityGroupsRefreshFailedToast": "Could not refresh groups.",
+  "communityGroupsLoadFailed": "Could not load groups.",
+  "communityCommentsLoadFailed": "Could not load comments.",
+  "communityCommentsRefreshFailed": "Could not refresh comments.",
   "communityGroupMembershipUpdateFailedToast": "Could not update group membership.",
   "communityGroupNoDescription": "No description provided.",
   "communityGroupLatestPostLabel": "Latest post",
@@ -4550,10 +4615,9 @@
   "communityArtFeedLoadFailedError": "Unable to load the art feed.",
   "communityArtFeedLoadFailedToast": "Unable to load the art feed right now.",
   "communityFollowingFeedUnavailableToast": "Following feed is unavailable. Please try again later.",
-  "communityDiscoverFeedUnavailableToast": "Discover feed is unavailable. Please try again later.",
+  "communityDiscoverFeedUnavailableToast": "Your feed is unavailable. Please try again later.",
   "communityScreenTitle": "Community",
   "communityFollowingTab": "Following",
-  "communityDiscoverTab": "Discover",
   "communityGroupsTab": "Groups",
   "communityArtTab": "Art",
   "communityFeedEmptyTitle": "No posts yet",
@@ -4684,7 +4748,10 @@
   "communityComposerCategoryPostLabel": "Post",
   "communityComposerCategoryPostDescription": "Share an update with the art community",
   "communityComposerCategoryArtDropLabel": "Share artwork",
-  "communityComposerCategoryArtDropDescription": "Share a new artwork, exhibition, or collection",
+  "communityComposerCategoryArtDropDescription": "Share an artwork, exhibition or collection",
+  "@communityComposerCategoryArtDropDescription": {
+    "description": "Description of the composer's 'Share artwork' category (art_drop). It names everything the kind covers: an artwork, an exhibition or a collection. The post then shows the kind communityPostCategoryArtDrop, named like the Art section (communityArtTab). Sharing an exhibition that exists belongs here; announcing a dated visit is the Event category. No 'drop' jargon."
+  },
   "communityComposerCategoryArtReviewLabel": "Art review",
   "communityComposerCategoryArtReviewDescription": "Share a review, context, or critique",
   "communityComposerCategoryEventLabel": "Event",
@@ -4796,14 +4863,14 @@
       }
     }
   },
-  "communityComposerValidationRejected": "The server did not accept this post: {detail}. Your draft is kept.",
-  "@communityComposerValidationRejected": {
+  "communityComposerValidationRejected": "The server did not accept this post. You still have your draft.",
+  "communityComposerContentRange": "Use 1 to {maximum} characters for your post. You still have your draft.",
+  "@communityComposerContentRange": {
     "placeholders": {
-      "detail": {
-        "type": "String"
-      }
+      "maximum": { "type": "String" }
     }
   },
+  "communityComposerFileTooLarge": "Choose a smaller file. You still have your draft.",
   "communityComposerMediaCount": "{count} of {max} selected",
   "@communityComposerMediaCount": {
     "placeholders": {
@@ -9176,5 +9243,313 @@
   "pushAchievementStreetArtSpotterTitle": "Street art spotter",
   "pushAchievementStreetArtScoutTitle": "Street art scout",
   "pushAchievementStreetArtCuratorTitle": "Street art curator",
-  "pushAchievementStreetArtPatronTitle": "Street art patron"
+  "pushAchievementStreetArtPatronTitle": "Street art patron",
+  "mapSearchFieldHint": "Search art and artists",
+  "@mapSearchFieldHint": {
+    "description": "Map search field on the map."
+  },
+  "mapSearchFieldLabel": "Search art, artists, places and events",
+  "@mapSearchFieldLabel": {
+    "description": "Map search accessibility label on the map."
+  },
+  "mapCredits": "Map credits",
+  "@mapCredits": {
+    "description": "Phone and desktop credits on the map."
+  },
+  "mapViewPlace": "View place",
+  "@mapViewPlace": {
+    "description": "Institution card on the map."
+  },
+  "mapCardNearbyCount": "{count, plural, one{{count} nearby} other{{count} nearby}}",
+  "@mapCardNearbyCount": {
+    "description": "Card nearby link on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapSearchPeople": "People",
+  "@mapSearchPeople": {
+    "description": "Search results on the map."
+  },
+  "mapSearchArtworks": "Artworks",
+  "@mapSearchArtworks": {
+    "description": "Desktop results heading on the map."
+  },
+  "mapSearchResultSummary": "{count, plural, one{{count} result} other{{count} results}} · type at least 2 characters",
+  "@mapSearchResultSummary": {
+    "description": "Desktop result count and typing hint on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapSearchLoadFailed": "We couldn’t load search results.",
+  "@mapSearchLoadFailed": {
+    "description": "Search retry on the map."
+  },
+  "mapFilterLoadFailed": "We couldn’t load places for these filters.",
+  "@mapFilterLoadFailed": {
+    "description": "Filter retry on the map."
+  },
+  "mapFilterOnMapCount": "{count} on the map",
+  "@mapFilterOnMapCount": {
+    "description": "Filter header on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapFilterShowPlaces": "{count, plural, one{Show {count} place} other{Show {count} places}}",
+  "@mapFilterShowPlaces": {
+    "description": "Filter action with result count on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapFilterWhere": "Where",
+  "@mapFilterWhere": {
+    "description": "Filter scope heading on the map."
+  },
+  "mapFilterAreaChoice": "Map area",
+  "@mapFilterAreaChoice": {
+    "description": "Filter scope option on the map."
+  },
+  "mapFilterFoundByYou": "Found by you",
+  "@mapFilterFoundByYou": {
+    "description": "Discovery heading on the map."
+  },
+  "mapFilterNotYet": "Not yet",
+  "@mapFilterNotYet": {
+    "description": "Discovery choice on the map."
+  },
+  "mapFilterFound": "Found",
+  "@mapFilterFound": {
+    "description": "Discovery choice on the map."
+  },
+  "mapFilterWhatToShow": "What to show",
+  "@mapFilterWhatToShow": {
+    "description": "Layer heading on the map."
+  },
+  "mapFilterAlso": "Also",
+  "@mapFilterAlso": {
+    "description": "Additional filters on the map."
+  },
+  "mapFilterReadyForAr": "Ready for AR",
+  "@mapFilterReadyForAr": {
+    "description": "AR filter on the map."
+  },
+  "mapFilterSavedByMe": "Saved by me",
+  "@mapFilterSavedByMe": {
+    "description": "Saved filter on the map."
+  },
+  "mapFilterHiddenKinds": "{count, plural, one{{count} kind hidden} other{{count} kinds hidden}}",
+  "@mapFilterHiddenKinds": {
+    "description": "Active constraints on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapFilterInstitution": "Institution",
+  "@mapFilterInstitution": {
+    "description": "Institution layer on the map."
+  },
+  "mapFilterDrop": "Drop",
+  "@mapFilterDrop": {
+    "description": "Drop layer on the map."
+  },
+  "mapFilterArExperience": "AR experience",
+  "@mapFilterArExperience": {
+    "description": "AR layer on the map."
+  },
+  "mapNearTitle": "Near",
+  "@mapNearTitle": {
+    "description": "Nearby sheet title on the map."
+  },
+  "mapNearArea": "Map area",
+  "@mapNearArea": {
+    "description": "Nearby scope button on the map."
+  },
+  "mapNearAreaCount": "{count} on the map",
+  "@mapNearAreaCount": {
+    "description": "Nearby viewport summary on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapNearRadiusCount": "{count} within {distance}",
+  "@mapNearRadiusCount": {
+    "description": "Nearby radius summary on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "distance": {
+        "type": "String"
+      }
+    }
+  },
+  "mapNearProgress": "{summary} · {percent}% found",
+  "@mapNearProgress": {
+    "description": "Nearby summary with discovery progress on the map.",
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "mapViewModeFlat": "2D",
+  "@mapViewModeFlat": {
+    "description": "Map view control on the map."
+  },
+  "mapViewModeTilted": "3D",
+  "@mapViewModeTilted": {
+    "description": "Map view control on the map."
+  },
+  "mapRouteFrom": "From where you are to",
+  "@mapRouteFrom": {
+    "description": "Route header on the map."
+  },
+  "mapRouteWalk": "Walk",
+  "@mapRouteWalk": {
+    "description": "Walking mode on the map."
+  },
+  "mapRouteBike": "Bike",
+  "@mapRouteBike": {
+    "description": "Bicycle mode on the map."
+  },
+  "mapRouteCar": "Car",
+  "@mapRouteCar": {
+    "description": "Car mode on the map."
+  },
+  "mapRouteStart": "Start",
+  "@mapRouteStart": {
+    "description": "Start walking on the map."
+  },
+  "mapRouteArrival": "{distance} · arrive {time}",
+  "@mapRouteArrival": {
+    "description": "Walking estimate on the map.",
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mapRouteOnTheWay": "On the way",
+  "@mapRouteOnTheWay": {
+    "description": "Desktop directions on the map."
+  },
+  "mapRouteExternalModes": "Bike and car · Google Maps",
+  "@mapRouteExternalModes": {
+    "description": "External mode disclosure on the map."
+  },
+  "mapRouteExternalNotice": "This route opens in Google Maps.",
+  "@mapRouteExternalNotice": {
+    "description": "Bike and car selection on the map."
+  },
+  "mapRouteOpenGoogleMaps": "Open in Google Maps",
+  "@mapRouteOpenGoogleMaps": {
+    "description": "Bike and car action on the map."
+  },
+  "mapMarkerHere": "What is here",
+  "@mapMarkerHere": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerPinned": "Pinned where you stand · you can move it",
+  "@mapMarkerPinned": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerPinPosition": "Pinned here · you can move it",
+  "@mapMarkerPinPosition": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerGroupOther": "Group or other",
+  "@mapMarkerGroupOther": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerLinkExisting": "Link an existing work, place or AR scene",
+  "@mapMarkerLinkExisting": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerCoverNeeded": "Cover photo, needed for street art",
+  "@mapMarkerCoverNeeded": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerLayer": "Layer",
+  "@mapMarkerLayer": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerDrag": "{coordinates} · drag the map to move it",
+  "@mapMarkerDrag": {
+    "description": "Map marker editor.",
+    "placeholders": {
+      "coordinates": {
+        "type": "String"
+      }
+    }
+  },
+  "mapMarkerRange": "Shows up within",
+  "@mapMarkerRange": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerPublishedHint": "Visible on the map now",
+  "@mapMarkerPublishedHint": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerPublicHint": "Anyone can find it",
+  "@mapMarkerPublicHint": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerCommunityAdd": "Community can add to it",
+  "@mapMarkerCommunityAdd": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerNeedsYou": "Needs you nearby",
+  "@mapMarkerNeedsYou": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerRadiusHint": "Opens only within the radius",
+  "@mapMarkerRadiusHint": {
+    "description": "Map marker editor."
+  },
+  "mapMarkerAdd": "Add marker",
+  "@mapMarkerAdd": {
+    "description": "Map marker editor."
+  },
+  "mapGlobeReducedMotion": "Under reduced motion the zoom jumps without the camera flight.",
+  "@mapGlobeReducedMotion": {
+    "description": "World zoom on the map."
+  },
+  "mapGlobeRecords": "{count, plural, one{{count} record} other{{count} records}}",
+  "@mapGlobeRecords": {
+    "description": "World zoom on the map.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapGlobeOpen": "Zoom in to open them.",
+  "@mapGlobeOpen": {
+    "description": "World zoom on the map."
+  },
+  "mapMarkerPlace": "Place",
+  "@mapMarkerPlace": {
+    "description": "Map marker editor."
+  }
 }

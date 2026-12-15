@@ -2115,6 +2115,84 @@ abstract class AppLocalizations {
   /// **'Feed'**
   String get commonFeed;
 
+  /// The composer entry under the Feed title.
+  ///
+  /// In en, this message translates to:
+  /// **'Share what you found'**
+  String get communityFeedComposerEntry;
+
+  /// The Feed section of posts picked for the reader.
+  ///
+  /// In en, this message translates to:
+  /// **'For you'**
+  String get communityForYouTab;
+
+  /// Note on a pinned post in the Feed.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned'**
+  String get communityPostPinnedNote;
+
+  /// Note on a post pinned to one section of the Feed. {surface} is that section's name as the reader sees it (For you, Following, Art; on desktop Discover, Following, Art). Keep the colon form so the name needs no case.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned: {surface}'**
+  String communityPostPinnedOnSurface(Object surface);
+
+  /// Note on a promoted post in the Feed.
+  ///
+  /// In en, this message translates to:
+  /// **'Promoted'**
+  String get communityPostPromotedNote;
+
+  /// The link under an event post in the Feed that opens the event.
+  ///
+  /// In en, this message translates to:
+  /// **'Open event'**
+  String get communityOpenEventAction;
+
+  /// The context line under a post's author when the post has a place (the place name as the person wrote it).
+  ///
+  /// In en, this message translates to:
+  /// **'at {place}'**
+  String communityPostContextPlace(Object place);
+
+  /// Spoken label of the place in a post's context line.
+  ///
+  /// In en, this message translates to:
+  /// **'Place: {place}'**
+  String communityPostContextPlaceLabel(Object place);
+
+  /// The kind of a post that shares an artwork, an exhibition or a collection (category art_drop), shown above the post. The app sets this kind from three places: the composer's category picker ('Share artwork', communityComposerCategoryArtDropLabel), an artwork's share action, and the Art section's add button. It is named like the Art section where these posts show (communityArtTab), so one word covers all three. Plain words, no 'drop' jargon.
+  ///
+  /// In en, this message translates to:
+  /// **'Art'**
+  String get communityPostCategoryArtDrop;
+
+  /// The kind of a post that places an artwork in AR (category ar_drop), shown above the post. A noun, like the other kinds. Keep 'AR' as is; no 'drop' jargon.
+  ///
+  /// In en, this message translates to:
+  /// **'AR artwork'**
+  String get communityPostCategoryArDrop;
+
+  /// The kind of a post that announces something (category announcement), shown above the post.
+  ///
+  /// In en, this message translates to:
+  /// **'Announcement'**
+  String get communityPostCategoryAnnouncement;
+
+  /// The kind of a post that suggests something (category suggestion), shown above the post.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggestion'**
+  String get communityPostCategorySuggestion;
+
+  /// The kind of a post that asks people to vote (category poll), shown above the post.
+  ///
+  /// In en, this message translates to:
+  /// **'Poll'**
+  String get communityPostCategoryPoll;
+
   /// No description provided for @commonGroup.
   ///
   /// In en, this message translates to:
@@ -18429,6 +18507,12 @@ abstract class AppLocalizations {
   /// **'Failed to add comment.'**
   String get postDetailAddCommentFailedToast;
 
+  /// No description provided for @postDetailCommentSendUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not confirm that your comment was sent. Check the comments before you send it again.'**
+  String get postDetailCommentSendUnconfirmed;
+
   /// No description provided for @postDetailUpdateCommentLikeFailedToast.
   ///
   /// In en, this message translates to:
@@ -18597,6 +18681,24 @@ abstract class AppLocalizations {
   /// **'Could not refresh groups.'**
   String get communityGroupsRefreshFailedToast;
 
+  /// No description provided for @communityGroupsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load groups.'**
+  String get communityGroupsLoadFailed;
+
+  /// No description provided for @communityCommentsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load comments.'**
+  String get communityCommentsLoadFailed;
+
+  /// No description provided for @communityCommentsRefreshFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not refresh comments.'**
+  String get communityCommentsRefreshFailed;
+
   /// No description provided for @communityGroupMembershipUpdateFailedToast.
   ///
   /// In en, this message translates to:
@@ -18672,7 +18774,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityDiscoverFeedUnavailableToast.
   ///
   /// In en, this message translates to:
-  /// **'Discover feed is unavailable. Please try again later.'**
+  /// **'Your feed is unavailable. Please try again later.'**
   String get communityDiscoverFeedUnavailableToast;
 
   /// No description provided for @communityScreenTitle.
@@ -18686,12 +18788,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Following'**
   String get communityFollowingTab;
-
-  /// No description provided for @communityDiscoverTab.
-  ///
-  /// In en, this message translates to:
-  /// **'Discover'**
-  String get communityDiscoverTab;
 
   /// No description provided for @communityGroupsTab.
   ///
@@ -19227,10 +19323,10 @@ abstract class AppLocalizations {
   /// **'Share artwork'**
   String get communityComposerCategoryArtDropLabel;
 
-  /// No description provided for @communityComposerCategoryArtDropDescription.
+  /// Description of the composer's 'Share artwork' category (art_drop). It names everything the kind covers: an artwork, an exhibition or a collection. The post then shows the kind communityPostCategoryArtDrop, named like the Art section (communityArtTab). Sharing an exhibition that exists belongs here; announcing a dated visit is the Event category. No 'drop' jargon.
   ///
   /// In en, this message translates to:
-  /// **'Share a new artwork, exhibition, or collection'**
+  /// **'Share an artwork, exhibition or collection'**
   String get communityComposerCategoryArtDropDescription;
 
   /// No description provided for @communityComposerCategoryArtReviewLabel.
@@ -19482,8 +19578,20 @@ abstract class AppLocalizations {
   /// No description provided for @communityComposerValidationRejected.
   ///
   /// In en, this message translates to:
-  /// **'The server did not accept this post: {detail}. Your draft is kept.'**
-  String communityComposerValidationRejected(String detail);
+  /// **'The server did not accept this post. You still have your draft.'**
+  String get communityComposerValidationRejected;
+
+  /// No description provided for @communityComposerContentRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Use 1 to {maximum} characters for your post. You still have your draft.'**
+  String communityComposerContentRange(String maximum);
+
+  /// No description provided for @communityComposerFileTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a smaller file. You still have your draft.'**
+  String get communityComposerFileTooLarge;
 
   /// No description provided for @communityComposerMediaCount.
   ///
@@ -36116,6 +36224,372 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Street art patron'**
   String get pushAchievementStreetArtPatronTitle;
+
+  /// Map search field on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Search art and artists'**
+  String get mapSearchFieldHint;
+
+  /// Map search accessibility label on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Search art, artists, places and events'**
+  String get mapSearchFieldLabel;
+
+  /// Phone and desktop credits on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Map credits'**
+  String get mapCredits;
+
+  /// Institution card on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'View place'**
+  String get mapViewPlace;
+
+  /// Card nearby link on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} nearby} other{{count} nearby}}'**
+  String mapCardNearbyCount(int count);
+
+  /// Search results on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'People'**
+  String get mapSearchPeople;
+
+  /// Desktop results heading on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Artworks'**
+  String get mapSearchArtworks;
+
+  /// Desktop result count and typing hint on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} result} other{{count} results}} · type at least 2 characters'**
+  String mapSearchResultSummary(int count);
+
+  /// Search retry on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn’t load search results.'**
+  String get mapSearchLoadFailed;
+
+  /// Filter retry on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn’t load places for these filters.'**
+  String get mapFilterLoadFailed;
+
+  /// Filter header on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} on the map'**
+  String mapFilterOnMapCount(int count);
+
+  /// Filter action with result count on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Show {count} place} other{Show {count} places}}'**
+  String mapFilterShowPlaces(int count);
+
+  /// Filter scope heading on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Where'**
+  String get mapFilterWhere;
+
+  /// Filter scope option on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Map area'**
+  String get mapFilterAreaChoice;
+
+  /// Discovery heading on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Found by you'**
+  String get mapFilterFoundByYou;
+
+  /// Discovery choice on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get mapFilterNotYet;
+
+  /// Discovery choice on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Found'**
+  String get mapFilterFound;
+
+  /// Layer heading on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'What to show'**
+  String get mapFilterWhatToShow;
+
+  /// Additional filters on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Also'**
+  String get mapFilterAlso;
+
+  /// AR filter on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready for AR'**
+  String get mapFilterReadyForAr;
+
+  /// Saved filter on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved by me'**
+  String get mapFilterSavedByMe;
+
+  /// Active constraints on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} kind hidden} other{{count} kinds hidden}}'**
+  String mapFilterHiddenKinds(int count);
+
+  /// Institution layer on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Institution'**
+  String get mapFilterInstitution;
+
+  /// Drop layer on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop'**
+  String get mapFilterDrop;
+
+  /// AR layer on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'AR experience'**
+  String get mapFilterArExperience;
+
+  /// Nearby sheet title on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Near'**
+  String get mapNearTitle;
+
+  /// Nearby scope button on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Map area'**
+  String get mapNearArea;
+
+  /// Nearby viewport summary on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} on the map'**
+  String mapNearAreaCount(int count);
+
+  /// Nearby radius summary on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} within {distance}'**
+  String mapNearRadiusCount(int count, String distance);
+
+  /// Nearby summary with discovery progress on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{summary} · {percent}% found'**
+  String mapNearProgress(String summary, int percent);
+
+  /// Map view control on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'2D'**
+  String get mapViewModeFlat;
+
+  /// Map view control on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'3D'**
+  String get mapViewModeTilted;
+
+  /// Route header on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'From where you are to'**
+  String get mapRouteFrom;
+
+  /// Walking mode on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Walk'**
+  String get mapRouteWalk;
+
+  /// Bicycle mode on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Bike'**
+  String get mapRouteBike;
+
+  /// Car mode on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Car'**
+  String get mapRouteCar;
+
+  /// Start walking on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get mapRouteStart;
+
+  /// Walking estimate on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{distance} · arrive {time}'**
+  String mapRouteArrival(String distance, String time);
+
+  /// Desktop directions on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'On the way'**
+  String get mapRouteOnTheWay;
+
+  /// External mode disclosure on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Bike and car · Google Maps'**
+  String get mapRouteExternalModes;
+
+  /// Bike and car selection on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'This route opens in Google Maps.'**
+  String get mapRouteExternalNotice;
+
+  /// Bike and car action on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in Google Maps'**
+  String get mapRouteOpenGoogleMaps;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'What is here'**
+  String get mapMarkerHere;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned where you stand · you can move it'**
+  String get mapMarkerPinned;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned here · you can move it'**
+  String get mapMarkerPinPosition;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Group or other'**
+  String get mapMarkerGroupOther;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Link an existing work, place or AR scene'**
+  String get mapMarkerLinkExisting;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover photo, needed for street art'**
+  String get mapMarkerCoverNeeded;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Layer'**
+  String get mapMarkerLayer;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'{coordinates} · drag the map to move it'**
+  String mapMarkerDrag(String coordinates);
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows up within'**
+  String get mapMarkerRange;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Visible on the map now'**
+  String get mapMarkerPublishedHint;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone can find it'**
+  String get mapMarkerPublicHint;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Community can add to it'**
+  String get mapMarkerCommunityAdd;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs you nearby'**
+  String get mapMarkerNeedsYou;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens only within the radius'**
+  String get mapMarkerRadiusHint;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Add marker'**
+  String get mapMarkerAdd;
+
+  /// World zoom on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Under reduced motion the zoom jumps without the camera flight.'**
+  String get mapGlobeReducedMotion;
+
+  /// World zoom on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} record} other{{count} records}}'**
+  String mapGlobeRecords(int count);
+
+  /// World zoom on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in to open them.'**
+  String get mapGlobeOpen;
+
+  /// Map marker editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Place'**
+  String get mapMarkerPlace;
 }
 
 class _AppLocalizationsDelegate

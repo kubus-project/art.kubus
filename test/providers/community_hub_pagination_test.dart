@@ -37,7 +37,9 @@ class _ScriptedCommunityApi implements BackendApiService {
     int page = 1,
     int limit = 20,
     String? search,
+    void Function()? onDispatch,
   }) async {
+    onDispatch?.call();
     requestedSearches.add(search);
     return _take<List<CommunityGroupSummary>>(_ListKind.groups, page, limit);
   }
@@ -45,6 +47,7 @@ class _ScriptedCommunityApi implements BackendApiService {
   @override
   Future<List<CommunityPost>> getGroupPosts(
     String groupId, {
+    void Function()? onDispatch,
     int page = 1,
     int limit = 50,
   }) async =>

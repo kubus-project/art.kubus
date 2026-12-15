@@ -618,6 +618,19 @@
   },
   "shareMessageFailedToast": "Pošiljanje sporočila ni uspelo.",
   "commonFeed": "Objave",
+  "communityFeedComposerEntry": "Deli svoje odkritje",
+  "communityForYouTab": "Zate",
+  "communityPostPinnedNote": "Pripeto",
+  "communityPostPinnedOnSurface": "Pripeto: {surface}",
+  "communityPostPromotedNote": "Izpostavljeno",
+  "communityOpenEventAction": "Odpri dogodek",
+  "communityPostContextPlace": "{place}",
+  "communityPostContextPlaceLabel": "Kraj: {place}",
+  "communityPostCategoryArtDrop": "Umetnost",
+  "communityPostCategoryArDrop": "AR umetnina",
+  "communityPostCategoryAnnouncement": "Obvestilo",
+  "communityPostCategorySuggestion": "Predlog",
+  "communityPostCategoryPoll": "Anketa",
   "commonGroup": "Skupina",
   "commonImage": "Slika",
   "commonCoverImage": "Naslovna slika",
@@ -1844,7 +1857,7 @@
       "radiusKm": {}
     }
   },
-  "mapArArtworkNearbyTitle": "AR umetnina v bližini!",
+  "mapArArtworkNearbyTitle": "Delo v bližini",
   "mapArArtworkNearbySubtitle": "{name} · {distanceMeters} m stran",
   "@mapArArtworkNearbySubtitle": {
     "placeholders": {
@@ -2003,7 +2016,7 @@
   "mapFilterFavorites": "Priljubljene",
   "mapFilterScopeTitle": "Območje",
   "mapFilterScopeCurrentViewport": "Območje zemljevida",
-  "mapFilterScopeNearMe": "V moji bližini",
+  "mapFilterScopeNearMe": "V bližini",
   "mapFilterDiscoveryStatusTitle": "Stanje odkritja",
   "mapFilterAttributesTitle": "Lastnosti",
   "mapFilterContentLayersTitle": "Vsebinske plasti",
@@ -4139,6 +4152,7 @@
   "postDetailRetryLikeFailedToast": "Ponovni poskus ni uspel.",
   "postDetailCommentAddedToast": "Komentar dodan",
   "postDetailAddCommentFailedToast": "Komentarja ni bilo mogoče dodati.",
+  "postDetailCommentSendUnconfirmed": "Nismo mogli potrditi, da je komentar poslan. Preden ga pošlješ znova, preveri komentarje.",
   "postDetailUpdateCommentLikeFailedToast": "Všečka ni bilo mogoče posodobiti.",
   "postDetailLoadLikesFailedMessage": "Všečkov ni bilo mogoče naložiti.",
   "postDetailNoLikesTitle": "Še ni všečkov",
@@ -4177,6 +4191,9 @@
   "postDetailLinkedArtworkLabel": "Povezano umetniško delo",
   "postDetailOriginalUnavailableMessage": "Izvirna objava ni več na voljo",
   "communityGroupsRefreshFailedToast": "Skupin ni bilo mogoče osvežiti.",
+  "communityGroupsLoadFailed": "Skupin ni bilo mogoče naložiti.",
+  "communityCommentsLoadFailed": "Komentarjev ni bilo mogoče naložiti.",
+  "communityCommentsRefreshFailed": "Komentarjev ni bilo mogoče osvežiti.",
   "communityGroupMembershipUpdateFailedToast": "Članstva ni bilo mogoče posodobiti.",
   "communityGroupNoDescription": "Opis ni na voljo.",
   "communityGroupLatestPostLabel": "Zadnja objava",
@@ -4189,17 +4206,16 @@
   "communityArtFeedLoadFailedError": "Umetniškega vira ni mogoče naložiti.",
   "communityArtFeedLoadFailedToast": "Umetniškega vira trenutno ni mogoče naložiti.",
   "communityFollowingFeedUnavailableToast": "Vir Spremljam ni na voljo. Poskusi znova pozneje.",
-  "communityDiscoverFeedUnavailableToast": "Vir Odkrij ni na voljo. Poskusi znova pozneje.",
+  "communityDiscoverFeedUnavailableToast": "Tvoj vir trenutno ni na voljo. Poskusi znova pozneje.",
   "communityScreenTitle": "Skupnost",
   "communityFollowingTab": "Spremljam",
-  "communityDiscoverTab": "Odkrij",
   "communityGroupsTab": "Skupine",
   "communityArtTab": "Umetnost",
   "communityFeedEmptyTitle": "Še ni objav",
   "communityFeedEmptyDescription": "Sledi ustvarjalcem, institucijam in skupinam, da vidiš njihove posodobitve.",
   "communityDiscoverEmptyTitle": "Za zdaj ni nič za odkriti",
   "communityDiscoverEmptyDescription": "Kmalu preveri znova za nove objave.",
-  "communityNewPostsBanner": "Pokaži {count, plural, =1{1 novo objavo} other{{count} novih objav}}",
+  "communityNewPostsBanner": "Pokaži {count, plural, one{{count} novo objavo} two{{count} novi objavi} few{{count} nove objave} other{{count} novih objav}}",
   "@communityNewPostsBanner": {
     "placeholders": {
       "count": {}
@@ -4323,7 +4339,7 @@
   "communityComposerCategoryPostLabel": "Objava",
   "communityComposerCategoryPostDescription": "Deli posodobitev s skupnostjo",
   "communityComposerCategoryArtDropLabel": "Deli umetnino",
-  "communityComposerCategoryArtDropDescription": "Deli novo umetnino ali zbirko",
+  "communityComposerCategoryArtDropDescription": "Deli umetnino, razstavo ali zbirko",
   "communityComposerCategoryArtReviewLabel": "Ocena umetnine",
   "communityComposerCategoryArtReviewDescription": "Deli oceno ali kritiko",
   "communityComposerCategoryEventLabel": "Dogodek",
@@ -4413,7 +4429,7 @@
   "@communityComposerMediaAddVideo": {
     "description": "0.8.2 community media"
   },
-  "communityComposerMediaLimitReached": "V objavo lahko dodaš največ {max} predstavnih datotek.",
+  "communityComposerMediaLimitReached": "V objavo lahko dodaš največ {max} fotografij ali videoposnetkov.",
   "@communityComposerMediaLimitReached": {
     "placeholders": {
       "max": {
@@ -4435,14 +4451,14 @@
       }
     }
   },
-  "communityComposerValidationRejected": "Strežnik objave ni sprejel: {detail}. Osnutek je ohranjen.",
-  "@communityComposerValidationRejected": {
+  "communityComposerValidationRejected": "Strežnik objave ni sprejel. Osnutek je še vedno na voljo.",
+  "communityComposerContentRange": "Objava naj vsebuje od 1 do {maximum} znakov. Osnutek je še vedno na voljo.",
+  "@communityComposerContentRange": {
     "placeholders": {
-      "detail": {
-        "type": "String"
-      }
+      "maximum": { "type": "String" }
     }
   },
+  "communityComposerFileTooLarge": "Izberi manjšo datoteko. Osnutek je še vedno na voljo.",
   "communityComposerMediaCount": "Izbranih: {count} od {max}",
   "@communityComposerMediaCount": {
     "placeholders": {
@@ -8871,5 +8887,66 @@
   "pushAchievementStreetArtSpotterTitle": "Opažanje ulične umetnosti",
   "pushAchievementStreetArtScoutTitle": "Raziskovalec ulične umetnosti",
   "pushAchievementStreetArtCuratorTitle": "Kustos ulične umetnosti",
-  "pushAchievementStreetArtPatronTitle": "Podpora ulični umetnosti"
+  "pushAchievementStreetArtPatronTitle": "Podpora ulični umetnosti",
+  "mapSearchFieldHint": "Išči umetnine in umetnike",
+  "mapSearchFieldLabel": "Išči umetnine, umetnike, kraje in dogodke",
+  "mapCredits": "Viri zemljevida",
+  "mapViewPlace": "Poglej kraj",
+  "mapCardNearbyCount": "{count, plural, one{{count} v bližini} two{{count} v bližini} few{{count} v bližini} other{{count} v bližini}}",
+  "mapSearchPeople": "Ljudje",
+  "mapSearchArtworks": "Umetnine",
+  "mapSearchResultSummary": "{count, plural, one{{count} rezultat} two{{count} rezultata} few{{count} rezultati} other{{count} rezultatov}} · Vnesi vsaj 2 znaka",
+  "mapSearchLoadFailed": "Iskanje ni uspelo.",
+  "mapFilterLoadFailed": "Za te filtre ne moremo prikazati krajev.",
+  "mapFilterOnMapCount": "{count} na zemljevidu",
+  "mapFilterShowPlaces": "{count, plural, one{Prikaži {count} kraj} two{Prikaži {count} kraja} few{Prikaži {count} kraje} other{Prikaži {count} krajev}}",
+  "mapFilterWhere": "Kje",
+  "mapFilterAreaChoice": "Vidno območje",
+  "mapFilterFoundByYou": "Tvoja odkritja",
+  "mapFilterNotYet": "Še ne",
+  "mapFilterFound": "Odkrito",
+  "mapFilterWhatToShow": "Kaj naj prikažem",
+  "mapFilterAlso": "Dodatno",
+  "mapFilterReadyForAr": "Na voljo v AR",
+  "mapFilterSavedByMe": "Shranjeno",
+  "mapFilterHiddenKinds": "{count, plural, one{{count} skrita vrsta} two{{count} skriti vrsti} few{{count} skrite vrste} other{{count} skritih vrst}}",
+  "mapFilterInstitution": "Ustanova",
+  "mapFilterDrop": "Izdaja",
+  "mapFilterArExperience": "Izkušnja v AR",
+  "mapNearTitle": "V bližini",
+  "mapNearArea": "Vidno območje",
+  "mapNearAreaCount": "{count} na zemljevidu",
+  "mapNearRadiusCount": "{count} v polmeru {distance}",
+  "mapNearProgress": "{summary} · odkritja: {percent} %",
+  "mapViewModeFlat": "2D",
+  "mapViewModeTilted": "3D",
+  "mapRouteFrom": "Od tu do cilja",
+  "mapRouteWalk": "Peš",
+  "mapRouteBike": "Kolo",
+  "mapRouteCar": "Avto",
+  "mapRouteStart": "Začni",
+  "mapRouteArrival": "{distance} · prihod ob {time}",
+  "mapRouteOnTheWay": "Na poti",
+  "mapRouteExternalModes": "Kolo in avto · Google Zemljevidi",
+  "mapRouteExternalNotice": "Pot se odpre v Google Zemljevidih.",
+  "mapRouteOpenGoogleMaps": "Odpri v Google Zemljevidih",
+  "mapMarkerHere": "Kaj je tukaj",
+  "mapMarkerPinned": "Pripeto na tvoji lokaciji · lahko premakneš",
+  "mapMarkerPinPosition": "Pripeto tukaj · lahko premakneš",
+  "mapMarkerGroupOther": "Skupina ali drugo",
+  "mapMarkerLinkExisting": "Poveži obstoječe delo, kraj ali prizor AR",
+  "mapMarkerCoverNeeded": "Naslovna fotografija, obvezna za ulično umetnost",
+  "mapMarkerLayer": "Sloj",
+  "mapMarkerDrag": "{coordinates} · premakni zemljevid za spremembo položaja",
+  "mapMarkerRange": "Prikaže se v razdalji",
+  "mapMarkerPublishedHint": "Zdaj vidno na zemljevidu",
+  "mapMarkerPublicHint": "Vsakdo ga lahko najde",
+  "mapMarkerCommunityAdd": "Skupnost lahko prispeva",
+  "mapMarkerNeedsYou": "Moraš biti v bližini",
+  "mapMarkerRadiusHint": "Odpre se le znotraj polmera",
+  "mapMarkerAdd": "Dodaj označevalnik",
+  "mapGlobeReducedMotion": "Pri zmanjšanem gibanju se povečava spremeni brez preleta kamere.",
+  "mapGlobeRecords": "{count, plural, one{{count} zapis} two{{count} zapisa} few{{count} zapisi} other{{count} zapisov}}",
+  "mapGlobeOpen": "Za ogled povečaj zemljevid.",
+  "mapMarkerPlace": "Kraj"
 }

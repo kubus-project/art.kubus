@@ -12,6 +12,7 @@ import '../utils/design_tokens.dart';
 import '../utils/kubus_color_roles.dart';
 import '../utils/map_marker_icon_ids.dart';
 import 'rotatable_cube_painter.dart';
+import 'map/map_cluster_stack.dart';
 
 // Re-export rotatable cube components for convenience.
 export 'rotatable_cube_painter.dart'
@@ -314,113 +315,6 @@ class CubeMarkerStyle {
       );
 }
 
-class _CubePalette {
-  const _CubePalette({
-    required this.top,
-    required this.topAccent,
-    required this.left,
-    required this.right,
-    required this.frontLeft,
-    required this.frontRight,
-    required this.base,
-    required this.edge,
-  });
-
-  final Color top;
-  final Color topAccent;
-  final Color left;
-  final Color right;
-  final Color frontLeft;
-  final Color frontRight;
-  final Color base;
-  final Color edge;
-
-  factory _CubePalette.fromBase(
-    Color color, {
-    required Color edgeColor,
-  }) {
-    final normalized = _normalizeBase(color);
-    final hsl = HSLColor.fromColor(normalized);
-
-    // Increase saturation slightly for more vibrant colors
-    final vibrant =
-        hsl.withSaturation((hsl.saturation * 1.15).clamp(0.0, 1.0)).toColor();
-
-    return _CubePalette(
-      // Top face is brightest (light comes from above)
-      top: _lighten(vibrant, 0.22),
-      topAccent: _saturate(_lighten(vibrant, 0.12), 0.1),
-      // Left face catches some light
-      left: _darken(vibrant, 0.08),
-      // Right face is in shadow
-      right: _darken(vibrant, 0.18),
-      // Front faces are darker (angled away from light)
-      frontLeft: _darken(vibrant, 0.22),
-      frontRight: _darken(vibrant, 0.28),
-      // Base shadow
-      base: normalized.withValues(alpha: 0.4),
-      // Edges for definition
-      edge: edgeColor.withValues(alpha: 0.35),
-    );
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is _CubePalette &&
-            other.top == top &&
-            other.topAccent == topAccent &&
-            other.left == left &&
-            other.right == right &&
-            other.frontLeft == frontLeft &&
-            other.frontRight == frontRight &&
-            other.base == base &&
-            other.edge == edge);
-  }
-
-  @override
-  int get hashCode => Object.hash(
-        top,
-        topAccent,
-        left,
-        right,
-        frontLeft,
-        frontRight,
-        base,
-        edge,
-      );
-}
-
-Color _lighten(Color color, double amount) {
-  final HSLColor hsl = HSLColor.fromColor(color);
-  final double lightness = (hsl.lightness + amount).clamp(0.0, 1.0);
-  return hsl.withLightness(lightness).toColor();
-}
-
-Color _darken(Color color, double amount) {
-  final HSLColor hsl = HSLColor.fromColor(color);
-  final double lightness = (hsl.lightness - amount).clamp(0.0, 1.0);
-  return hsl.withLightness(lightness).toColor();
-}
-
-Color _saturate(Color color, double amount) {
-  final HSLColor hsl = HSLColor.fromColor(color);
-  final double saturation = (hsl.saturation + amount).clamp(0.0, 1.0);
-  return hsl.withSaturation(saturation).toColor();
-}
-
-Color _normalizeBase(Color color) {
-  final hsl = HSLColor.fromColor(color);
-  // Clamp lightness to ensure good contrast on both light and dark maps
-  final lightness = hsl.lightness.clamp(0.28, 0.62);
-  // Ensure minimum saturation for color visibility
-  final saturation = hsl.saturation.clamp(0.35, 1.0);
-  return hsl
-      .withLightness(lightness.toDouble())
-      .withSaturation(saturation.toDouble())
-      .toColor();
-}
-
 /// Renders the cube marker visuals into PNG bytes for MapLibre symbol icons.
 ///
 /// This keeps marker rendering native (no Flutter widget markers on top of the
@@ -487,14 +381,6 @@ class ArtMarkerCubeIconRenderer {
     final pr =
         pixelRatio.isFinite ? pixelRatio.clamp(1.0, 4.0).toDouble() : 2.0;
     return (pr * 100).round();
-  }
-
-  static Color _iconForegroundForTheme({required bool isDark}) {
-    // User preference: marker glyphs should invert from the typical scheme:
-    // dark mode uses black glyphs, light mode uses white glyphs.
-    return isDark
-        ? MarkerCubePalette.glyphDarkMode
-        : MarkerCubePalette.glyphLightMode;
   }
 
   /// How large a glyph's em box is, as a fraction of the badge body's edge,
@@ -731,14 +617,6 @@ class ArtMarkerCubeIconRenderer {
       case ArtMapMarkerShape.capsule:
         return 0.96;
     }
-  }
-
-  /// A count that stays legible on [field]: light ink where it clears
-  /// contrast, otherwise a deep shade of the field itself.
-  static Color _countInkFor(Color field) {
-    const light = MarkerCubePalette.glyphLightMode;
-    if (_contrastRatio(light, field) >= 3.0) return light;
-    return _shiftLightness(field, -0.62);
   }
 
   /// Paints [glyph] centred at [center] with a tonal gradient instead of a
@@ -1417,25 +1295,7 @@ class ArtMarkerCubeIconRenderer {
     TextStyle? labelStyleOverride,
     List<ClusterCategoryBadge> categories = const <ClusterCategoryBadge>[],
   }) async {
-    final style = CubeMarkerStyle.fromScheme(
-      scheme: scheme,
-      isDark: isDark,
-      baseColor: baseColor,
-    );
-    final showGlow = count >= 10;
-    final label = count > 99 ? '99+' : '$count';
-    final iconForeground = _iconForegroundForTheme(isDark: isDark);
-
-    // Carry every resolved category (shape + colour + glyph) through to the
-    // renderer so the badge always communicates category identity:
-    // - 2+ categories => a combined ring of category-shaped pips with glyphs;
-    // - exactly 1 category => that category's shape/colour/glyph plus count
-    //   (no generic circle);
-    // - 0 categories => last-resort generic fallback only.
-    //
-    // The cache key folds in each category's shape/colour/glyph and the visual
-    // renderer version so a composition or renderer change never reuses a stale
-    // (e.g. old generic-circle) cluster image.
+    final label = '$count';
     final categoryKey = <String>[
       MapMarkerIconIds.clusterRendererVersion,
       for (final c in categories)
@@ -1457,23 +1317,18 @@ class ArtMarkerCubeIconRenderer {
       key: key,
       maxEntries: _maxClusterCacheEntries,
       render: () async {
-        final palette =
-            _CubePalette.fromBase(baseColor, edgeColor: style.edgeColor);
-        final labelStyle = (labelStyleOverride ?? KubusTextStyles.badgeCount)
-            .copyWith(color: iconForeground);
-
-        return _renderFlatClusterPng(
-          label: label,
-          labelStyle: labelStyle,
-          iconForeground: iconForeground,
-          baseColor: baseColor,
-          palette: palette,
-          style: style,
-          showGlow: showGlow,
-          categories: categories,
-          isDark: isDark,
-          pixelRatio: pixelRatio,
-        );
+        final colors = categories.isEmpty
+            ? [baseColor]
+            : [for (final category in categories.take(3)) category.color];
+        return _renderPng(
+            width: MapClusterStack.width(count),
+            height: MapClusterStack.height(count),
+            pixelRatio: pixelRatio,
+            paint: (canvas, size) => MapClusterStack.paint(canvas, size,
+                count: count,
+                colors: colors,
+                dark: isDark,
+                labelStyle: labelStyleOverride));
       },
     );
   }
@@ -1488,313 +1343,6 @@ class ArtMarkerCubeIconRenderer {
       style.fontStyle?.index,
       style.letterSpacing,
       style.height,
-    );
-  }
-
-  static Future<Uint8List> _renderFlatClusterPng({
-    required String label,
-    required TextStyle labelStyle,
-    required Color iconForeground,
-    required Color baseColor,
-    required _CubePalette palette,
-    required CubeMarkerStyle style,
-    required bool showGlow,
-    required bool isDark,
-    List<ClusterCategoryBadge> categories = const <ClusterCategoryBadge>[],
-    double pixelRatio = 2.0,
-  }) async {
-    final isCombined = categories.length > 1;
-    final isSingleCategory = categories.length == 1;
-
-    // Clusters reuse the floating-badge language of single markers, but never a
-    // generic circle when category data is available:
-    // - mixed clusters get a ring of category-shaped pips (with glyphs);
-    // - single-category clusters take that category's shape/colour/glyph;
-    // - only a category-less cluster (data error) falls back to a plain circle.
-    return _renderPng(
-      width: badgePngWidth,
-      height: badgePngHeight,
-      pixelRatio: pixelRatio,
-      paint: (canvas, logicalSize) {
-        final center = Offset(logicalSize.width / 2, badgeBodyCenterY);
-        const bodySize = badgeBodySize;
-
-        if (isCombined) {
-          _paintCombinedClusterBadge(
-            canvas: canvas,
-            center: center,
-            label: label,
-            labelStyle: labelStyle,
-            iconForeground: iconForeground,
-            baseColor: baseColor,
-            style: style,
-            showGlow: showGlow,
-            isDark: isDark,
-            categories: categories,
-          );
-          return;
-        }
-
-        if (isSingleCategory) {
-          _paintSingleCategoryClusterBadge(
-            canvas: canvas,
-            center: center,
-            bodySize: bodySize,
-            label: label,
-            labelStyle: labelStyle,
-            iconForeground: iconForeground,
-            style: style,
-            showGlow: showGlow,
-            isDark: isDark,
-            category: categories.first,
-          );
-          return;
-        }
-
-        // Last-resort fallback (no category data): generic circle + count.
-        final shadowPath = _buildBadgePath(
-          ArtMapMarkerShape.circle,
-          center + const Offset(0, 3.5),
-          bodySize,
-        );
-        canvas.drawPath(
-          shadowPath,
-          Paint()
-            ..color = style.shadowColor.withValues(alpha: 0.22)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
-        );
-
-        if (showGlow) {
-          final glowPath =
-              _buildBadgePath(ArtMapMarkerShape.circle, center, bodySize + 12);
-          canvas.drawPath(
-            glowPath,
-            Paint()
-              ..color = baseColor.withValues(alpha: 0.28)
-              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
-          );
-        }
-
-        final bodyPath =
-            _buildBadgePath(ArtMapMarkerShape.circle, center, bodySize);
-        canvas.drawPath(bodyPath, Paint()..color = baseColor);
-
-        canvas.drawPath(
-          bodyPath,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5
-            ..color = iconForeground.withValues(alpha: 0.16),
-        );
-
-        // Draw cluster count label directly on the subject-colored body.
-        final labelPainter = TextPainter(
-          text: TextSpan(text: label, style: labelStyle),
-          textAlign: TextAlign.center,
-          textDirection: TextDirection.ltr,
-        );
-        labelPainter.layout();
-        final labelOffset = Offset(
-          center.dx - labelPainter.width / 2,
-          center.dy - labelPainter.height / 2,
-        );
-        labelPainter.paint(canvas, labelOffset);
-      },
-    );
-  }
-
-  /// Paints a single-category cluster: the category's shape + colour (matching
-  /// individual markers of that type) with a small category glyph in the upper
-  /// body and the count centred below it, so the cluster still reads as that
-  /// category rather than a generic circle.
-  static void _paintSingleCategoryClusterBadge({
-    required Canvas canvas,
-    required Offset center,
-    required double bodySize,
-    required String label,
-    required TextStyle labelStyle,
-    required Color iconForeground,
-    required CubeMarkerStyle style,
-    required bool showGlow,
-    required bool isDark,
-    required ClusterCategoryBadge category,
-  }) {
-    final shape = category.shape;
-    final color = category.color;
-
-    final shadowPath =
-        _buildBadgePath(shape, center + const Offset(0, 3.5), bodySize);
-    canvas.drawPath(
-      shadowPath,
-      Paint()
-        ..color = style.shadowColor.withValues(alpha: 0.22)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
-    );
-
-    if (showGlow) {
-      final glowPath = _buildBadgePath(shape, center, bodySize + 12);
-      canvas.drawPath(
-        glowPath,
-        Paint()
-          ..color = color.withValues(alpha: 0.28)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
-      );
-    }
-
-    // The same face as a single marker of this category, with the ghost
-    // glyph quietened so the count leads: identity from shape, field and
-    // count, not from icon detail.
-    final bodyPath = _buildBadgePath(shape, center, bodySize);
-    _paintExpressiveFace(
-      canvas: canvas,
-      bodyPath: bodyPath,
-      color: color,
-      glyph: category.icon,
-      shape: shape,
-      glyphOpacity: 0.40,
-      glyphScale: 1.1,
-      glyphShift: const Offset(0.26, 0.24),
-    );
-
-    final countStyle = labelStyle.copyWith(
-      fontSize: (labelStyle.fontSize ?? 14.0) * 1.18,
-      fontWeight: FontWeight.w800,
-      color: _countInkFor(color),
-    );
-    final labelPainter = TextPainter(
-      text: TextSpan(text: label, style: countStyle),
-      textAlign: TextAlign.center,
-      textDirection: TextDirection.ltr,
-    );
-    labelPainter.layout();
-    // Upper left, where the light falls and the ghost glyph is not.
-    labelPainter.paint(
-      canvas,
-      Offset(
-        center.dx - bodySize * 0.10 - labelPainter.width / 2,
-        center.dy - bodySize * 0.09 - labelPainter.height / 2,
-      ),
-    );
-  }
-
-  /// Paints a mixed cluster: the dominant category's silhouette and face carry
-  /// the badge and its count; each secondary category is a small plain
-  /// silhouette in its own colour tucked behind the dominant body's trailing
-  /// edge. At far scale identity comes from shape, field and count; the
-  /// secondary cue is geometry and colour only, never a tiny icon.
-  static void _paintCombinedClusterBadge({
-    required Canvas canvas,
-    required Offset center,
-    required String label,
-    required TextStyle labelStyle,
-    required Color iconForeground,
-    required Color baseColor,
-    required CubeMarkerStyle style,
-    required bool showGlow,
-    required bool isDark,
-    required List<ClusterCategoryBadge> categories,
-  }) {
-    final dominant = categories.first;
-    final secondary = categories.skip(1).take(3).toList();
-    // Secondary categories fan out behind the trailing edge, upper right to
-    // lower right, so they read as "and also" rather than as equals.
-    const angles = <double>[-0.55, 0.05, 0.65];
-    Offset pipOffset(int i, double radius) =>
-        Offset(math.cos(angles[i]) * radius, math.sin(angles[i]) * radius);
-
-    // Fit the composition to the canvas from the real silhouettes (a diamond
-    // is wider than its nominal size): body plus pips, centred horizontally
-    // with a 2 px margin and scaled down only when they cannot fit.
-    const double baseMainSize = 36.0;
-    const double basePipSize = 17.0;
-    var bounds =
-        _buildBadgePath(dominant.shape, Offset.zero, baseMainSize).getBounds();
-    for (var i = 0; i < secondary.length; i++) {
-      bounds = bounds.expandToInclude(_buildBadgePath(
-        secondary[i].shape,
-        pipOffset(i, baseMainSize * 0.6),
-        basePipSize,
-      ).getBounds());
-    }
-    final fit = math.min(1.0, (badgePngWidth - 4) / bounds.width);
-    final mainSize = baseMainSize * fit;
-    final pipSize = basePipSize * fit;
-    final pipRadius = mainSize * 0.6;
-    final mainCenter =
-        Offset(center.dx - bounds.center.dx * fit, center.dy + 1);
-
-    // Soft drop shadow grounding the whole badge.
-    canvas.drawPath(
-      _buildBadgePath(
-          dominant.shape, mainCenter + const Offset(0, 3.5), mainSize + 6),
-      Paint()
-        ..color = style.shadowColor.withValues(alpha: 0.20)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
-    );
-
-    if (showGlow) {
-      canvas.drawPath(
-        _buildBadgePath(dominant.shape, mainCenter, mainSize + 10),
-        Paint()
-          ..color = dominant.color.withValues(alpha: 0.24)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
-      );
-    }
-
-    for (var i = 0; i < secondary.length; i++) {
-      final category = secondary[i];
-      final pipCenter = mainCenter + pipOffset(i, pipRadius);
-      final pipPath = _buildBadgePath(category.shape, pipCenter, pipSize);
-      canvas.drawPath(
-        pipPath,
-        Paint()
-          ..shader = ui.Gradient.linear(
-            pipPath.getBounds().topLeft,
-            pipPath.getBounds().bottomRight,
-            <Color>[
-              _shiftLightness(category.color, 0.08),
-              _shiftLightness(category.color, -0.14),
-            ],
-          ),
-      );
-      canvas.drawPath(
-        pipPath,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2
-          ..color =
-              _shiftLightness(category.color, -0.26).withValues(alpha: 0.85),
-      );
-    }
-
-    final mainPath = _buildBadgePath(dominant.shape, mainCenter, mainSize);
-    _paintExpressiveFace(
-      canvas: canvas,
-      bodyPath: mainPath,
-      color: dominant.color,
-      glyph: dominant.icon,
-      shape: dominant.shape,
-      glyphOpacity: 0.36,
-      glyphScale: 1.1,
-      glyphShift: const Offset(0.26, 0.24),
-    );
-
-    final countStyle = labelStyle.copyWith(
-      fontSize: (labelStyle.fontSize ?? 14.0) * 1.02,
-      fontWeight: FontWeight.w800,
-      color: _countInkFor(dominant.color),
-    );
-    final labelPainter = TextPainter(
-      text: TextSpan(text: label, style: countStyle),
-      textAlign: TextAlign.center,
-      textDirection: TextDirection.ltr,
-    )..layout();
-    labelPainter.paint(
-      canvas,
-      Offset(
-        mainCenter.dx - mainSize * 0.06 - labelPainter.width / 2,
-        mainCenter.dy - mainSize * 0.05 - labelPainter.height / 2,
-      ),
     );
   }
 

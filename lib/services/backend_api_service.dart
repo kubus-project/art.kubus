@@ -46,6 +46,7 @@ import '../config/config.dart';
 import 'encrypted_wallet_backup_service.dart';
 import 'public_action_outbox_service.dart';
 import 'public_fallback_service.dart';
+import 'account_cache_store.dart';
 import 'user_action_logger.dart';
 import 'auth_gating_service.dart';
 import 'auth_credential_store.dart';
@@ -120,6 +121,15 @@ bool _isNoArtistApplicationBody(String body) {
     return false;
   }
 }
+
+/// A preflight refusal (including snapshot mode) and a definite server
+/// rejection have no missing acknowledgement to check.
+bool isUncertainCommentResponse(Object error) => switch (error) {
+      TimeoutException() || http.ClientException() || FormatException() => true,
+      BackendApiRequestException(:final statusCode) =>
+        const {0, 408, 502, 504, 522, 524}.contains(statusCode),
+      _ => false,
+    };
 
 class BackendApiRequestException implements Exception {
   final int statusCode;
@@ -1941,6 +1951,7 @@ class BackendApiService
     bool allowRestrictionReadRetry = true,
     int? expectedSessionEpoch,
     Completer<void>? abort,
+    void Function()? onDispatch,
   }) async {
     assert(boundedBody == null || method.toUpperCase() == 'GET');
 
@@ -2005,6 +2016,7 @@ class BackendApiService
       includeAuth: includeAuth,
     );
     final requestSessionEpoch = _authSessionEpoch;
+    onDispatch?.call();
 
     if (kDebugMode &&
         includeAuth &&
@@ -2721,6 +2733,7 @@ class BackendApiService
   Future<Map<String, dynamic>> _fetchJson(
     Uri uri, {
     bool includeAuth = true,
+    void Function()? onDispatch,
     bool allowOrbitFallback = false,
     bool orbitAnswerIsAuthoritative = false,
   }) async {
@@ -2743,6 +2756,7 @@ class BackendApiService
         'GET',
         uri,
         includeAuth: includeAuth,
+        onDispatch: onDispatch,
         headers: headers,
         isIdempotent: true,
       );
@@ -7253,7 +7267,8 @@ class BackendApiService
             candidateBaseUrl,
             '/api/community/posts',
             queryParameters: queryParams,
-            includeAuth: followingOnly == true,
+            includeAuth: followingOnly == true ||
+                ((surface == 'discover' || tag != null) && hasAuthSession),
             allowOrbitFallback: allowFallback,
           );
           final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
@@ -7410,6 +7425,7 @@ class BackendApiService
   /// The backend-authenticated result is authoritative; callers may keep a
   /// short-lived optimistic overlay while the request is in flight.
   Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
+    void Function()? onDispatch,
     Iterable<String> postIds = const <String>[],
     Iterable<String> commentIds = const <String>[],
     Iterable<String> artworkIds = const <String>[],
@@ -7459,6 +7475,7 @@ class BackendApiService
           '$baseUrl/api/community/interactions/state',
         ).replace(queryParameters: queryParams),
         includeAuth: true,
+        onDispatch: onDispatch,
       );
       final payload = data['data'] ?? data;
       if (payload is Map<String, dynamic>) {
@@ -7494,6 +7511,7 @@ class BackendApiService
     double? locationLat,
     double? locationLng,
   }) async {
+    final actionScope = AccountCacheScope.capture();
     _throwIfIpfsFallbackUnavailable('Posting');
     try {
       final aggregatedMedia = <String>[];
@@ -7542,8 +7560,8 @@ class BackendApiService
         final decoratedPost = achievementResult == null
             ? createdPost
             : createdPost.copyWith(achievementResult: achievementResult);
-        try {
-          await UserActionLogger.logPostCreated(
+        if (actionScope.isCurrent) {
+          unawaited(UserActionLogger.logPostCreated(
             postId: decoratedPost.id,
             content: decoratedPost.content,
             mediaUrls: aggregatedMedia.isNotEmpty
@@ -7551,9 +7569,8 @@ class BackendApiService
                 : (decoratedPost.imageUrl != null
                     ? <String>[decoratedPost.imageUrl!]
                     : null),
-          );
-        } catch (e) {
-          AppConfig.debugPrint('UserActionLogger.logPostCreated failed: $e');
+            scope: actionScope,
+          ));
         }
         return decoratedPost;
       } else {
@@ -7820,6 +7837,7 @@ class BackendApiService
     int page = 1,
     int limit = 20,
     String? search,
+    void Function()? onDispatch,
   }) async {
     try {
       final queryParams = <String, String>{
@@ -7836,33 +7854,26 @@ class BackendApiService
         uri,
         includeAuth: true,
         allowOrbitFallback: false,
+        onDispatch: onDispatch,
       );
       final dynamic payload =
           jsonData['data'] ?? jsonData['groups'] ?? jsonData['results'];
+      if (jsonData['success'] == false) {
+        throw const FormatException('Group request failed');
+      }
       final List<dynamic> rows;
       if (payload is List) {
         rows = payload;
       } else if (payload is Map<String, dynamic> && payload['data'] is List) {
         rows = payload['data'] as List<dynamic>;
       } else {
-        rows = <dynamic>[];
+        throw const FormatException('Missing group list');
       }
       return rows
-          .whereType<Map<String, dynamic>>()
+          .cast<Map<String, dynamic>>()
           .map(_communityGroupSummaryFromJson)
           .toList();
     } catch (e) {
-      final status = _tryParseRequestFailedStatus(e);
-      // Older deployments may not implement /api/groups yet, or the DB schema may be missing.
-      // Treat as "feature unavailable" instead of surfacing as a hard error.
-      if (status == 404 || status == 501 || status == 503) {
-        if (kDebugMode) {
-          AppConfig.debugPrint(
-            'BackendApiService: community groups unavailable (HTTP $status)',
-          );
-        }
-        return <CommunityGroupSummary>[];
-      }
       AppConfig.debugPrint('BackendApiService.listCommunityGroups failed: $e');
       rethrow;
     }
@@ -7952,6 +7963,7 @@ class BackendApiService
   /// Fetch posts for a specific group
   Future<List<CommunityPost>> getGroupPosts(
     String groupId, {
+    void Function()? onDispatch,
     int page = 1,
     int limit = 50,
   }) async {
@@ -7962,7 +7974,8 @@ class BackendApiService
       ).replace(queryParameters: qp);
       final data = await _fetchJson(
         uri,
-        includeAuth: false,
+        includeAuth: true,
+        onDispatch: onDispatch,
         allowOrbitFallback: false,
       );
       final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
@@ -7999,6 +8012,7 @@ class BackendApiService
     double? locationLat,
     double? locationLng,
   }) async {
+    final actionScope = AccountCacheScope.capture();
     _throwIfIpfsFallbackUnavailable('Posting');
     try {
       try {
@@ -8051,8 +8065,8 @@ class BackendApiService
           final decoratedPost = achievementResult == null
               ? created
               : created.copyWith(achievementResult: achievementResult);
-          try {
-            await UserActionLogger.logPostCreated(
+          if (actionScope.isCurrent) {
+            unawaited(UserActionLogger.logPostCreated(
               postId: decoratedPost.id,
               content: decoratedPost.content,
               mediaUrls: aggregatedMedia.isNotEmpty
@@ -8060,11 +8074,8 @@ class BackendApiService
                   : (decoratedPost.imageUrl != null
                       ? <String>[decoratedPost.imageUrl!]
                       : null),
-            );
-          } catch (e) {
-            AppConfig.debugPrint(
-              'BackendApiService.createGroupPost: UserActionLogger failed: $e',
-            );
+              scope: actionScope,
+            ));
           }
           return decoratedPost;
         }
@@ -8300,6 +8311,22 @@ class BackendApiService
     }
   }
 
+  // Only decoding a 2xx acknowledgement is ambiguous. Preflight and
+  // rejected requests keep their original error.
+  Comment _commentAcknowledgement(http.Response response) {
+    try {
+      final parsed = jsonDecode(response.body) as Map<String, dynamic>;
+      final row = parsed['comment'] ??
+          parsed['data'] ??
+          parsed['result'] ??
+          parsed['payload'] ??
+          parsed;
+      return _commentFromBackendJson(row as Map<String, dynamic>);
+    } catch (_) {
+      throw const FormatException('Unreadable comment acknowledgement');
+    }
+  }
+
   /// Create a comment on a post
   /// POST /api/community/posts/:id/comments
   Future<Comment> createComment({
@@ -8321,27 +8348,13 @@ class BackendApiService
         }),
       );
 
-      if (response.statusCode == 201) {
-        final parsed = jsonDecode(response.body);
-        if (parsed is Map<String, dynamic>) {
-          final commentJson = parsed['comment'] ??
-              parsed['data'] ??
-              parsed['result'] ??
-              parsed['payload'];
-          if (commentJson is Map<String, dynamic>) {
-            return _commentFromBackendJson(commentJson);
-          }
-          // Some endpoints may return the comment fields at root level
-          if (parsed.containsKey('id') && parsed.containsKey('content')) {
-            return _commentFromBackendJson(parsed);
-          }
-        }
-        throw Exception(
-          'Unexpected response when creating comment: ${response.body}',
-        );
-      } else {
-        throw Exception('Failed to create comment: ${response.statusCode}');
+      if (_isSuccessStatus(response.statusCode)) {
+        return _commentAcknowledgement(response);
       }
+      throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: '/api/community/posts/$postId/comments',
+          body: response.body);
     } catch (e) {
       if (kDebugMode) {
         AppConfig.debugPrint('BackendApiService.createComment failed: $e');
@@ -8356,6 +8369,7 @@ class BackendApiService
     required String commentId,
     required String content,
   }) async {
+    _throwIfIpfsFallbackUnavailable('Comments');
     try {
       try {
         await _ensureAuthWithStoredWallet();
@@ -8367,23 +8381,8 @@ class BackendApiService
         body: jsonEncode({'content': content}),
       );
 
-      if (response.statusCode == 200) {
-        final parsed = jsonDecode(response.body);
-        if (parsed is Map<String, dynamic>) {
-          final commentJson = parsed['comment'] ??
-              parsed['data'] ??
-              parsed['result'] ??
-              parsed['payload'];
-          if (commentJson is Map<String, dynamic>) {
-            return _commentFromBackendJson(commentJson);
-          }
-          if (parsed.containsKey('id') && parsed.containsKey('content')) {
-            return _commentFromBackendJson(parsed);
-          }
-        }
-        throw Exception(
-          'Unexpected response when editing comment: ${response.body}',
-        );
+      if (_isSuccessStatus(response.statusCode)) {
+        return _commentAcknowledgement(response);
       }
 
       throw BackendApiRequestException(
@@ -8403,9 +8402,12 @@ class BackendApiService
     required String postId,
     int page = 1,
     int limit = 50,
+    bool allowSnapshot = true,
+    void Function()? onSnapshot,
   }) async {
     try {
       return await _performPublicRead<List<Comment>>(
+        allowSnapshot: allowSnapshot,
         liveRead: (candidateBaseUrl) async {
           final uri = _buildApiUri(
             candidateBaseUrl,
@@ -8430,14 +8432,20 @@ class BackendApiService
             );
           }
           final parsed = jsonDecode(response.body);
-          final raw = parsed is Map<String, dynamic>
-              ? parsed['comments'] ??
-                  parsed['data'] ??
-                  parsed['result'] ??
-                  parsed['payload'] ??
-                  const <dynamic>[]
-              : const <dynamic>[];
-          if (raw is! List) return <Comment>[];
+          final raw =
+              parsed is Map<String, dynamic> && parsed['success'] != false
+                  ? parsed['comments'] ??
+                      parsed['data'] ??
+                      parsed['result'] ??
+                      parsed['payload']
+                  : null;
+          // A malformed answer is not evidence that a deletion succeeded.
+          if (raw is! List ||
+              raw.any((row) =>
+                  row is! Map<String, dynamic> ||
+                  (row['id']?.toString().trim() ?? '').isEmpty)) {
+            throw const FormatException('Invalid comment list');
+          }
           return _nestComments(
             raw
                 .whereType<Map<String, dynamic>>()
@@ -8456,6 +8464,10 @@ class BackendApiService
               )
               .map(_commentFromBackendJson)
               .toList(growable: false);
+          if (page == 1 && matching.isEmpty) {
+            throw const FormatException('No snapshot for this thread');
+          }
+          onSnapshot?.call();
           final start = ((page - 1) * limit).clamp(0, matching.length).toInt();
           final end = (start + limit).clamp(0, matching.length).toInt();
           return _nestComments(matching.sublist(start, end));
@@ -8463,22 +8475,31 @@ class BackendApiService
       );
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getComments failed: $e');
-      return <Comment>[];
+      // Only a successful read can establish that there are no comments.
+      rethrow;
     }
   }
 
   /// Delete a comment
   /// DELETE /api/community/comments/:id
   Future<void> deleteComment(String commentId) async {
+    _throwIfIpfsFallbackUnavailable('Comments');
     try {
       try {
         await _ensureAuthWithStoredWallet();
       } catch (_) {}
-      await _delete(
+      final response = await _delete(
         Uri.parse('$baseUrl/api/community/comments/$commentId'),
         headers: _getHeaders(),
         isIdempotent: true,
       );
+      if (!_isSuccessStatus(response.statusCode)) {
+        throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: '/api/community/comments/$commentId',
+          body: response.body,
+        );
+      }
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.deleteComment failed: $e');
       rethrow;
@@ -12490,6 +12511,7 @@ class BackendApiService
     required String query,
     int limit = 10,
     bool includeCollections = false,
+    bool throwOnFailure = false,
   }) async {
     try {
       final queryParams = <String, String>{
@@ -12546,11 +12568,9 @@ class BackendApiService
           return suggestions.whereType<Map<String, dynamic>>().toList();
         }
       }
-      AppConfig.debugPrint(
-        'BackendApiService.getSearchSuggestions: unexpected payload for "$query"',
-      );
-      return const [];
+      throw const FormatException('Missing search suggestions');
     } catch (e) {
+      if (throwOnFailure) rethrow;
       AppConfig.debugPrint(
         'BackendApiService.getSearchSuggestions failed for "$query": $e',
       );

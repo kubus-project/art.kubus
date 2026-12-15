@@ -1762,18 +1762,24 @@ class MapLayersManager {
       _ids.markerSourceId,
       _ids.markerDotLayerId,
       ml.CircleLayerProperties(
-        // Far clusters grow with their member count so density stays legible
-        // without any marker artwork; from the mid level they are the plain
-        // coordinate dot under the badge.
         circleRadius: KubusMarkerLod.dotRadiusExpression(
-          dotRadius: MapMarkerStyleConfig.dotRadiusPx,
-          clusterDotRadius: MapMarkerStyleConfig.clusterDotRadiusPx,
-        ),
+            dotRadius: MapMarkerStyleConfig.dotRadiusPx),
         circleColor: const <Object>['get', 'color'],
         circleOpacity: <Object>[
-          'coalesce',
-          <Object>['get', 'entryOpacity'],
-          1.0,
+          'case',
+          KubusMarkerLod.isCluster,
+          0.0,
+          <Object>[
+            'coalesce',
+            <Object>['get', 'entryOpacity'],
+            1.0,
+          ]
+        ],
+        circleStrokeOpacity: const <Object>[
+          'case',
+          KubusMarkerLod.isCluster,
+          0.0,
+          1.0
         ],
         circleStrokeWidth: MapMarkerStyleConfig.dotStrokeWidthPx,
         circleStrokeColor: MapLibreStyleUtils.hexRgb(theme.locationStroke),

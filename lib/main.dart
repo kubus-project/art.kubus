@@ -662,22 +662,13 @@ class _AppLauncherState extends State<AppLauncher> {
               ChangeNotifierProvider(create: (context) => NavigationProvider()),
               ChangeNotifierProvider(create: (context) => TaskProvider()),
               ChangeNotifierProvider(create: (context) => CacheProvider()),
-              ChangeNotifierProxyProvider<CommunitySubjectProvider,
-                  CommunityHubProvider>(
+              ChangeNotifierProxyProvider2<CommunitySubjectProvider,
+                  WalletProvider, CommunityHubProvider>(
                 create: (context) => CommunityHubProvider(),
-                update: (context, subjectProvider, hubProvider) {
+                update: (context, subjectProvider, wallet, hubProvider) {
                   final provider = hubProvider ?? CommunityHubProvider();
                   provider.bindSubjectProvider(subjectProvider);
-                  return provider;
-                },
-              ),
-              ChangeNotifierProxyProvider<WalletProvider,
-                  CommunityArtDiscoveryProvider>(
-                create: (context) => CommunityArtDiscoveryProvider(),
-                update: (context, walletProvider, discoveryProvider) {
-                  final provider =
-                      discoveryProvider ?? CommunityArtDiscoveryProvider();
-                  provider.bindAccount(walletProvider.currentWalletAddress);
+                  provider.bindWalletProvider(wallet);
                   return provider;
                 },
               ),
@@ -688,16 +679,29 @@ class _AppLauncherState extends State<AppLauncher> {
                   final provider =
                       interactionsProvider ?? CommunityInteractionsProvider();
                   provider.bindWalletProvider(walletProvider);
+                  provider.bindSavedItemsProvider(
+                      context.read<SavedItemsProvider>());
                   return provider;
                 },
               ),
-              ChangeNotifierProxyProvider<WalletProvider,
+              ChangeNotifierProvider(
+                  create: (context) => CommunityArtDiscoveryProvider(
+                      interactions:
+                          context.read<CommunityInteractionsProvider>())
+                    ..bindWalletProvider(context.read<WalletProvider>())),
+              ChangeNotifierProxyProvider2<ProfileProvider, WalletProvider,
                   CommunityCommentsProvider>(
                 create: (context) => CommunityCommentsProvider(),
-                update: (context, walletProvider, commentsProvider) {
+                update: (
+                  context,
+                  profileProvider,
+                  walletProvider,
+                  commentsProvider,
+                ) {
                   final provider =
                       commentsProvider ?? CommunityCommentsProvider();
                   provider.bindWalletProvider(walletProvider);
+                  provider.bindProfileProvider(profileProvider);
                   return provider;
                 },
               ),
