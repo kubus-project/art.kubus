@@ -15,7 +15,7 @@ import 'account_identity.dart';
 ///
 /// Backend enforcement can be layered later; this keeps UX functional even when
 /// moderation endpoints are unavailable.
-class BlockListService {
+class BlockListService extends ChangeNotifier {
   static final BlockListService _instance = BlockListService._internal();
   factory BlockListService() => _instance;
 
@@ -151,11 +151,10 @@ class BlockListService {
     final current = await _current();
     // A cold read may have restarted under a different account.
     if (current.key != owner) return;
-    if (add) {
-      current.blocked.add(normalized);
-    } else {
-      current.blocked.remove(normalized);
-    }
+    final changed = add
+        ? current.blocked.add(normalized)
+        : current.blocked.remove(normalized);
+    if (changed) notifyListeners();
     // The set and its key come from one read, so the write goes to the account
     // whose set changed, even if the session moved on while this awaited.
     final scoped = AccountIdentity.scopedKey(
