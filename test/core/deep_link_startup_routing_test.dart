@@ -28,6 +28,11 @@ void main() {
       expect(decision?.accessPolicy, DeepLinkAccessPolicy.publicRead,
           reason: type.name);
       expect(decision?.requiresSignIn, isFalse, reason: type.name);
+      expect(
+        decision?.deferOptionalFeaturePreloads,
+        type != ShareEntityType.marker,
+        reason: type.name,
+      );
     }
   });
 
@@ -61,6 +66,7 @@ void main() {
     expect(decision?.internalRoutePath, '/m/m1');
     expect(decision?.browserRoutePath, '/m/m1');
     expect(decision?.preferredShellRoute, ShellRoutes.map);
+    expect(decision?.deferOptionalFeaturePreloads, isFalse);
   });
 
   test('canonical public entity paths remain separate from shell aliases', () {
