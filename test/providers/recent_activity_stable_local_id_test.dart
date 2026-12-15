@@ -215,7 +215,7 @@ void main() {
     expect(slovenian.activities.map((a) => a.id).toSet(), english);
   });
 
-  test('two rows that shared one old id do not inherit its read mark',
+  test('of two rows that shared one old id only the first keeps its read mark',
       () async {
     final stamp = hoursAgo(1);
     Map<String, dynamic> row(String title) => {
@@ -235,6 +235,6 @@ void main() {
     final provider = _provider();
     await provider.refresh(force: true);
     expect(provider.activities, hasLength(2));
-    expect(provider.activities.every((a) => !a.isRead), isTrue);
+    expect(provider.activities.where((a) => a.isRead), hasLength(1));
   });
 }

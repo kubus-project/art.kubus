@@ -55,15 +55,19 @@ class ShellRoutes {
   }
 
   /// Opens [dispatch] with the cold notification destination of [uri], once
-  /// [AppInitializer] has finished its routing decision. Returns whether [uri]
-  /// is such a cold entry.
+  /// [AppInitializer] has finished its routing decision and only when that
+  /// decision was a shell: a person it sent to onboarding, sign-in or wallet
+  /// setup finishes that step first, with nothing pushed over it. Returns
+  /// whether [uri] is such a cold entry.
   static bool scheduleColdNotificationRoute(
     Uri uri,
     void Function(ResolvedDestination destination) dispatch,
   ) {
     final destination = coldNotificationDestination(uri);
     if (destination == null) return false;
-    AppStartupGate.runWhenReady(() => dispatch(destination));
+    AppStartupGate.runWhenReady(() {
+      if (AppStartupGate.enteredShell) dispatch(destination);
+    });
     return true;
   }
 

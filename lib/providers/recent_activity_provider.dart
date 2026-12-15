@@ -407,16 +407,12 @@ class RecentActivityProvider extends ChangeNotifier {
         }
       }
     }
-    // An old id passes a read mark on only when exactly one row maps to it:
-    // two rows that shared it must not both inherit one row's mark.
-    final owners = <String, int>{};
+    // An old id passes its read mark to one row only. Rows that shared it
+    // were shown as one row, the first stored, so that row keeps the mark.
+    final claimed = <String>{};
     for (final activity in mapped) {
-      for (final legacy in _legacyLocalIds[activity.id] ?? const <String>{}) {
-        owners[legacy] = (owners[legacy] ?? 0) + 1;
-      }
-    }
-    for (final entry in _legacyLocalIds.entries.toList()) {
-      entry.value.removeWhere((legacy) => (owners[legacy] ?? 0) != 1);
+      _legacyLocalIds[activity.id]
+          ?.removeWhere((legacy) => !claimed.add(legacy));
     }
     mapped.sort((a, b) => b.timestamp.compareTo(a.timestamp));
     return mapped;
