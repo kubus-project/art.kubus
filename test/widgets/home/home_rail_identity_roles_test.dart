@@ -14,6 +14,18 @@ HomeRailItem _profile(Map<String, dynamic> extra) {
 
 void main() {
   group('home rail identity roles', () {
+    test('an explicit account ID takes priority over a wallet navigation key',
+        () {
+      const wallet = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+      const account = 'cafed00d-0000-4000-8000-0123456789ab';
+      final data = ProfileIdentityData.fromHomeRailItem(
+        _profile(const {'id': wallet, 'user_id': account}),
+        fallbackLabel: 'Artist',
+      );
+      expect(data.userId, account);
+      expect(data.walletSeed, wallet);
+    });
+
     test('a rail payload without role fields states no role', () {
       final data = ProfileIdentityData.fromHomeRailItem(
         _profile(const <String, dynamic>{}),

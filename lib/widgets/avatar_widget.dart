@@ -323,8 +323,13 @@ class _AvatarWidgetState extends State<AvatarWidget>
   Widget _portrait(double size) {
     final cached =
         widget.wallet.isEmpty ? null : UserService.getCachedUser(widget.wallet);
+    // Older payloads repeat the wallet as the subject. Once we know the
+    // linked account, its drawing must match the one on the profile.
+    final subject = widget.subjectId?.trim();
+    final walletAlias = WalletUtils.looksLikeWallet(subject) &&
+        WalletUtils.equals(subject, widget.wallet);
     final id = [
-      widget.subjectId,
+      if (!walletAlias) subject,
       cached?.userId,
       cached?.profileId,
       widget.wallet

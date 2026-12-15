@@ -239,15 +239,8 @@ class ProfileIdentityData {
     String? fallbackUserId,
   }) {
     final identity = UserIdentityDisplayUtils.fromProfileMap(raw);
-    final explicitUserId = _firstNonEmpty(<dynamic>[
-      raw['userId'],
-      raw['user_id'],
-      raw['accountId'],
-      raw['account_id'],
-    ]);
     final rawId = _normalizeText(raw['id']);
-    final userId = explicitUserId ??
-        (rawId != null && !WalletUtils.looksLikeWallet(rawId) ? rawId : null);
+    final userId = _profileAccountId(raw, rawId);
     final walletSeed = _firstNonEmpty(<dynamic>[
           raw['walletAddress'],
           raw['wallet_address'],
@@ -438,8 +431,7 @@ class ProfileIdentityData {
             (subtitle.startsWith('@') ? subtitle.substring(1) : null),
       );
       final rawId = item.id.trim();
-      final userId = item.profileTargetId ??
-          (WalletUtils.looksLikeWallet(rawId) ? null : rawId);
+      final userId = _profileAccountId(raw, rawId);
       return ProfileIdentityData.fromValues(
         fallbackLabel: fallbackLabel,
         displayName: item.title,
@@ -502,6 +494,16 @@ String? _pickAvatarUrl(Map<String, dynamic> raw) {
     raw['profile_image_url'],
   ]);
 }
+
+// A Home link may be keyed by wallet even when the profile has a stable ID.
+String? _profileAccountId(Map<String, dynamic> raw, String? rawId) =>
+    _firstNonEmpty(<dynamic>[
+      raw['userId'],
+      raw['user_id'],
+      raw['accountId'],
+      raw['account_id'],
+      if (!WalletUtils.looksLikeWallet(rawId)) rawId,
+    ]);
 
 String? _firstNonEmpty(List<dynamic> values) {
   for (final value in values) {
