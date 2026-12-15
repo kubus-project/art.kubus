@@ -4,6 +4,7 @@ import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import '../../../widgets/common/kubus_screen_header.dart';
 import 'package:flutter/material.dart';
 import '../../../widgets/profile/profile_identity_hero.dart';
+import '../../../widgets/profile/profile_owner_roles.dart';
 import '../../../widgets/profile/profile_owner_identity.dart';
 import '../../../utils/profile_data_key.dart';
 import '../../../widgets/inline_loading.dart';
@@ -28,7 +29,6 @@ import '../../../services/share/share_types.dart';
 import '../../../utils/artwork_navigation.dart';
 import '../../../utils/app_color_utils.dart';
 import '../../../widgets/detail/profile_utility_actions.dart';
-import '../../../utils/media_url_resolver.dart';
 import '../../../utils/profile_showcase_normalizer.dart';
 import '../../../community/community_interactions.dart';
 import '../../web3/achievements/achievements_page.dart';
@@ -198,22 +198,6 @@ class _ProfileScreenState extends State<ProfileScreen>
     });
   }
 
-  bool _hasArtistRole(
-    ProfileProvider profileProvider,
-    AccountVerificationProvider verification,
-  ) {
-    if (profileProvider.currentUser?.isArtist ?? false) return true;
-    return verification.isArtist;
-  }
-
-  bool _hasInstitutionRole(
-    ProfileProvider profileProvider,
-    AccountVerificationProvider verification,
-  ) {
-    if (profileProvider.currentUser?.isInstitution ?? false) return true;
-    return verification.hasInstitutionAccess;
-  }
-
   @override
   Widget build(BuildContext context) => GalleryHostScope(
         type: GalleryHostType.profile,
@@ -230,8 +214,8 @@ class _ProfileScreenState extends State<ProfileScreen>
     final screenWidth = MediaQuery.of(context).size.width;
     final isLarge = screenWidth >= 1200;
 
-    final isArtist = _hasArtistRole(profileProvider, verification);
-    final isInstitution = _hasInstitutionRole(profileProvider, verification);
+    final (:isArtist, :isInstitution) =
+        ownerProfileRoles(profileProvider.currentUser, verification);
 
     final body = Scaffold(
       backgroundColor: Colors.transparent,
@@ -805,7 +789,8 @@ class _ProfileScreenState extends State<ProfileScreen>
     final web3Provider = Provider.of<Web3Provider>(context);
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
-    final coverImageUrl = MediaUrlResolver.resolveDisplayUrl(user?.coverImage);
+    final media = ProfileCover.owner(user,
+        isArtist: isArtist, isInstitution: isInstitution);
     final wallet = user?.walletAddress ?? '';
     const avatarRadius = 104.5;
     final displayName = user?.displayName ?? user?.username ?? 'Art Enthusiast';
@@ -818,7 +803,6 @@ class _ProfileScreenState extends State<ProfileScreen>
           handle: user?.username,
           isArtist: isArtist,
           isInstitution: isInstitution,
-          coverImageUrl: coverImageUrl,
           roleLabel: isInstitution
               ? l10n.settingsRoleInstitutionTitle
               : isArtist
@@ -840,7 +824,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                   isArtist: isArtist,
                   isInstitution: isInstitution,
                   cover: ProfileCoverMedia(
-                    imageUrl: coverImageUrl,
+                    cover: media,
                     semanticLabel: displayName,
                   ),
                 )
@@ -938,10 +922,9 @@ class _ProfileScreenState extends State<ProfileScreen>
             onEdit: _editProfile,
           ),
         ),
-        if (!useDesktopBoard && coverImageUrl?.isNotEmpty == true) ...[
+        if (!useDesktopBoard && media.hasMedia) ...[
           const SizedBox(height: DetailSpacing.lg),
-          ProfileCoverMedia(
-              imageUrl: coverImageUrl, semanticLabel: displayName),
+          ProfileCoverMedia(cover: media, semanticLabel: displayName),
         ],
       ],
     );
@@ -1986,8 +1969,8 @@ class _ProfileScreenState extends State<ProfileScreen>
 
     final verification =
         Provider.of<AccountVerificationProvider>(context, listen: false);
-    final isArtist = _hasArtistRole(profileProvider, verification);
-    final isInstitution = _hasInstitutionRole(profileProvider, verification);
+    final (:isArtist, :isInstitution) =
+        ownerProfileRoles(profileProvider.currentUser, verification);
     if (_artistDataLoading && !force) return;
     if (_artistDataRequested && !force) return;
 
