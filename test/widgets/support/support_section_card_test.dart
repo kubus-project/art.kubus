@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/support/support_section.dart';
 import 'package:flutter/material.dart';
@@ -32,7 +33,7 @@ void main() {
     expect(find.text('€15'), findsOneWidget);
     expect(find.text('€50'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.close));
+    await tester.tap(find.byType(HomeSquare));
     await tester.pumpAndSettle();
 
     expect(find.text('What your support enables'), findsNothing);

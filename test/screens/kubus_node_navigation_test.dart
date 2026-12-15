@@ -1,7 +1,10 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/models/user_persona.dart';
+import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/widgets/home/home_labs.dart';
+import 'package:art_kubus/widgets/home/home_panels.dart';
+import 'package:art_kubus/widgets/common/kubus_cube.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
-import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/screens/node/kubus_node_screen.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_labs_feature.dart';
@@ -12,90 +15,51 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// kubus Node is discoverable with the other advanced capabilities — a desktop
-/// destination and a card on the mobile capability strip — without becoming a
-/// sixth permanent bottom tab, and without being treated as a wallet surface.
+/// Node remains available independently of wallet capability.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('mobile capability strip', () {
-    test('Node sits last, after the practice and financial capabilities', () {
+  group('Home stair', () {
+    test(
+        'Node follows Studio and Institution, with no cube for a missing capability',
+        () {
+      final l = AppLocalizationsEn();
+      void hit() {}
       expect(
-        resolveHomeWeb3CardOrder(
-          persona: UserPersona.creator,
-          isArtist: true,
-          isInstitution: false,
-          nodeEnabled: true,
-        ),
-        <String>['artist', 'dao', 'marketplace', 'node'],
-      );
+          homeStair(l, studio: hit, institution: hit, node: hit)
+              .map((p) => p.glyph),
+          [KubusGlyph.studio, KubusGlyph.institution, KubusGlyph.node]);
       expect(
-        resolveHomeWeb3CardOrder(
-          persona: null,
-          isArtist: false,
-          isInstitution: false,
-          nodeEnabled: true,
-        ),
-        <String>['dao', 'marketplace', 'node'],
-      );
+          homeStair(l, studio: hit).map((p) => p.glyph), [KubusGlyph.studio]);
+      expect(homeStair(l), isEmpty);
     });
-
-    test('Node is absent when its rollout flag is off', () {
-      expect(
-        resolveHomeWeb3CardOrder(
-          persona: null,
-          isArtist: false,
-          isInstitution: false,
-        ),
-        isNot(contains('node')),
-      );
-    });
-
-    testWidgets('the Node card opens Node and needs no wallet', (tester) async {
-      SharedPreferences.setMockInitialValues(const <String, Object>{});
-      await tester.binding.setSurfaceSize(const Size(420, 600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      var nodeOpened = 0;
-      var walletOnboarding = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
-            body: Center(
-              child: HomeWeb3CardStrip(
-                // Signed out of any wallet: Node must still open directly.
-                isEffectivelyConnected: false,
-                persona: null,
-                isArtist: false,
-                isInstitution: false,
-                onOpenDao: () {},
-                onOpenArtistStudio: () {},
-                onOpenInstitutionHub: () {},
-                onOpenMarketplace: () {},
-                onOpenNode: () => nodeOpened += 1,
-                onShowWalletOnboarding: () => walletOnboarding += 1,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final card = find.byKey(const ValueKey<String>('home_web3_node'));
-      await tester.dragUntilVisible(
-        card,
-        find.byType(SingleChildScrollView),
-        const Offset(-200, 0),
-      );
-      await tester.tap(card);
-      await tester.pump();
-
-      expect(nodeOpened, 1);
-      expect(walletOnboarding, 0,
-          reason: 'Node pairing is runtime ownership, not a signing action');
-    });
+    for (final desktop in [false, true]) {
+      testWidgets(
+          'Node opens without a wallet on ${desktop ? "desktop" : "phone"}',
+          (tester) async {
+        var opened = 0;
+        void open() => opened++;
+        await tester.pumpWidget(MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+                body: Center(
+                    child: desktop
+                        ? HomeInfrastructure(node: open)
+                        : KubusCube(
+                            item: homeStair(AppLocalizationsEn(), node: open)
+                                .single,
+                            width: 94)))));
+        await tester.pumpAndSettle();
+        await tester.tap(desktop
+            ? find.byWidgetPredicate(
+                (w) => w is KubusIcon && w.glyph == KubusGlyph.node)
+            : find.byType(KubusCube));
+        await tester.pump();
+        expect(opened, 1);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   group('Labs identity', () {
@@ -108,43 +72,6 @@ void main() {
       expect(kubusLabsFeatureForRoute('/kubus-node'), node);
       expect(kubusLabsFeatureForScreenKey('node'), node);
       expect(kubusLabsFeatureForScreenKey('kubus-node'), node);
-    });
-
-    testWidgets('the Node card on the capability strip carries Labs',
-        (tester) async {
-      SharedPreferences.setMockInitialValues(const <String, Object>{});
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
-            body: HomeWeb3CardStrip(
-              isEffectivelyConnected: false,
-              persona: null,
-              isArtist: false,
-              isInstitution: false,
-              onOpenDao: () {},
-              onOpenArtistStudio: () {},
-              onOpenInstitutionHub: () {},
-              onOpenMarketplace: () {},
-              onOpenNode: () {},
-              onShowWalletOnboarding: () {},
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      final card = find.byKey(const ValueKey<String>('home_web3_node'));
-      expect(card, findsOneWidget);
-      final labs = find.descendant(
-        of: card,
-        matching: find.byWidgetPredicate(
-          (w) => w is KubusLabsAdornment && w.feature == KubusLabsFeature.node,
-        ),
-      );
-      if (KubusLabsFeature.node.showLabsMarker) {
-        expect(labs, findsOneWidget);
-      }
     });
   });
 

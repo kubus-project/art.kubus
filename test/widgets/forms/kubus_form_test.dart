@@ -291,7 +291,7 @@ void main() {
     ));
     expect(find.text('Vrsta'), findsOneWidget);
     expect(find.text('Začetek'), findsOneWidget);
-    expect(find.text('Izberite datum'), findsOneWidget);
+    expect(find.text('Izberi datum'), findsOneWidget);
   });
 
   testWidgets('input formatter keeps Space Mono out of content values',

@@ -460,7 +460,7 @@ void main() {
       );
       expect(
         walletless.protectionHeadline(sl),
-        'Z vašim računom ni povezana nobena denarnica.',
+        'S tem računom ni povezana denarnica.',
       );
       expect(walletless.protectionBody(sl), isNot(contains('obnov')));
     });

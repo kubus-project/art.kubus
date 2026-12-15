@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import '../config/config.dart';
+import '../config/app_destination.dart';
+import 'notification_direct_target.dart';
 import 'push_notification_service.dart';
 
 /// Centralized notification handler for routing notification taps
@@ -30,17 +31,11 @@ class NotificationHandler {
     try {
       final data = jsonDecode(payload);
       if (data is! Map) return;
-      final destination = AppDestination.resolve(data);
-      if (!AppConfig.allowsDestination(destination)) return;
-      if (destination.kind == AppDestination.ordinary &&
-          destination.uri.path.isEmpty) {
-        return;
-      }
-      if (destination.kind == AppDestination.messages &&
-          (destination.id?.length ?? 0) > 128) {
-        return;
-      }
-      onNavigate?.call(destination);
+      // Opening a notification lands on Updates, where its row opens the
+      // target. An alert with no row (nearby artwork, or one made on this
+      // device) opens its own target instead, so no tap leads nowhere.
+      onNavigate?.call(directNotificationDestination(data) ??
+          AppDestination.resolve(notificationUpdatesRoutePath));
     } catch (e) {
       debugPrint('NotificationHandler: Error handling tap: ${e.runtimeType}');
     }

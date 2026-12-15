@@ -1130,6 +1130,12 @@ class KubusGlassEffects {
 class KubusBorders {
   KubusBorders._();
 
+  /// Width of the square outlines used by the home slice.
+  static const double outlineWidth = 2;
+
+  static Border outline(Color color) =>
+      Border.all(color: color, width: outlineWidth);
+
   /// Width used by [focus] and [active] emphasis borders.
   static const double emphasisWidth = 1.25;
 

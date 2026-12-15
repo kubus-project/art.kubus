@@ -17,7 +17,7 @@ import '../services/contextual_auth_gate.dart';
 import '../utils/home/home_quick_action_executor.dart';
 import '../utils/home/home_quick_action_models.dart';
 import '../widgets/navigation/kubus_place.dart';
-import '../widgets/notifications/kubus_notifications_sheet.dart';
+import '../screens/home_updates_screen.dart';
 import 'mobile_shell_registry.dart';
 import 'shell_entry_screen.dart';
 
@@ -92,7 +92,7 @@ Future<void> openPlaceOnPhone(BuildContext context, KubusPlace place) async {
     case KubusPlace.invites:
       push(const InvitesInboxScreen());
     case KubusPlace.notifications:
-      await showKubusNotifications(context);
+      openHomeUpdates(context);
     case KubusPlace.map ||
           KubusPlace.ar ||
           KubusPlace.community ||

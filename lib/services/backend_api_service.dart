@@ -1152,6 +1152,9 @@ class BackendApiService
   }
 
   int? _tryParseRequestFailedStatus(Object error) {
+    if (error is BackendApiRequestException && error.statusCode != 0) {
+      return error.statusCode;
+    }
     // _fetchJson throws Exception('Request failed: <code>')
     final message = error.toString();
     final match = RegExp(r'Request failed: (\d{3})').firstMatch(message);
@@ -3122,6 +3125,19 @@ class BackendApiService
     String datasetKey,
   ) async {
     final records = await _publicFallbackService.loadDatasetArray(datasetKey);
+    return records
+        .whereType<Map>()
+        .map((entry) => Map<String, dynamic>.from(entry))
+        .toList(growable: false);
+  }
+
+  Future<List<Map<String, dynamic>>?> _loadSnapshotDatasetMapsIfAvailable(
+    String datasetKey,
+  ) async {
+    final records = await _publicFallbackService.loadDatasetArrayIfAvailable(
+      datasetKey,
+    );
+    if (records == null) return null;
     return records
         .whereType<Map>()
         .map((entry) => Map<String, dynamic>.from(entry))
@@ -9950,6 +9966,57 @@ class BackendApiService
     String? hostUserId,
     int limit = 50,
     int offset = 0,
+  }) =>
+      _listEvents(
+        upcoming: upcoming,
+        from: from,
+        to: to,
+        lat: lat,
+        lng: lng,
+        radiusKm: radiusKm,
+        hostUserId: hostUserId,
+        limit: limit,
+        offset: offset,
+        preserveFailure: false,
+      );
+
+  /// Home needs to distinguish an empty programme from an unavailable read.
+  /// Other callers keep [listEvents]'s established empty-on-failure contract.
+  Future<List<Map<String, dynamic>>> listEventsForHome({
+    bool? upcoming,
+    String? from,
+    String? to,
+    double? lat,
+    double? lng,
+    double? radiusKm,
+    String? hostUserId,
+    int limit = 50,
+    int offset = 0,
+  }) =>
+      _listEvents(
+        upcoming: upcoming,
+        from: from,
+        to: to,
+        lat: lat,
+        lng: lng,
+        radiusKm: radiusKm,
+        hostUserId: hostUserId,
+        limit: limit,
+        offset: offset,
+        preserveFailure: true,
+      );
+
+  Future<List<Map<String, dynamic>>> _listEvents({
+    bool? upcoming,
+    String? from,
+    String? to,
+    double? lat,
+    double? lng,
+    double? radiusKm,
+    String? hostUserId,
+    required int limit,
+    required int offset,
+    required bool preserveFailure,
   }) async {
     try {
       final query = <String, String>{'limit': '$limit', 'offset': '$offset'};
@@ -9994,6 +10061,13 @@ class BackendApiService
 
           if (response.statusCode == 404) {
             _eventsApiAvailable = null;
+            if (preserveFailure) {
+              throw BackendApiRequestException(
+                statusCode: response.statusCode,
+                path: uri.path,
+                body: response.body,
+              );
+            }
             return [];
           }
 
@@ -10050,13 +10124,30 @@ class BackendApiService
             }
 
             _eventsApiAvailable = null;
+            if (preserveFailure) {
+              throw BackendApiRequestException(
+                statusCode: retryRes.statusCode,
+                path: retryUri.path,
+                body: retryRes.body,
+              );
+            }
             return [];
           }
 
-          throw Exception('Request failed: ${response.statusCode}');
+          throw BackendApiRequestException(
+            statusCode: response.statusCode,
+            path: uri.path,
+            body: response.body,
+          );
         },
         snapshotRead: () async {
-          var events = await _loadSnapshotDatasetMaps('events');
+          final availableEvents = preserveFailure
+              ? await _loadSnapshotDatasetMapsIfAvailable('events')
+              : await _loadSnapshotDatasetMaps('events');
+          if (preserveFailure && availableEvents == null) {
+            throw StateError('Public events snapshot is unavailable');
+          }
+          var events = availableEvents ?? const <Map<String, dynamic>>[];
           events = events.where((entry) {
             if (hostUserId != null &&
                 hostUserId.trim().isNotEmpty &&
@@ -10083,9 +10174,11 @@ class BackendApiService
           final end = (start + limit).clamp(0, events.length).toInt();
           return events.sublist(start, end);
         },
+        allowSnapshot: true,
       );
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.listEvents failed: $e');
+      if (preserveFailure) rethrow;
       return [];
     }
   }
@@ -11932,33 +12025,52 @@ class BackendApiService
     String? type,
   }) async {
     try {
-      final queryParams = <String, String>{
-        'page': page.toString(),
-        'limit': limit.toString(),
-        'unreadOnly': unreadOnly.toString(),
-      };
-
-      if (type != null) {
-        queryParams['type'] = type;
-      }
-
-      final uri = Uri.parse(
-        '$baseUrl/api/notifications',
-      ).replace(queryParameters: queryParams);
-      final response = await _get(uri, headers: _getHeaders());
-
-      if (response.statusCode == 200) {
-        final jsonData = jsonDecode(response.body) as Map<String, dynamic>;
-        final notifications = jsonData['data'] as List<dynamic>;
-        return notifications.map((e) => e as Map<String, dynamic>).toList();
-      } else {
-        throw Exception(
-          'Failed to fetch notifications: ${response.statusCode}',
-        );
-      }
+      return await getNotificationsOrThrow(
+        page: page,
+        limit: limit,
+        unreadOnly: unreadOnly,
+        type: type,
+      );
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getNotifications failed: $e');
       return [];
+    }
+  }
+
+  /// Get user notifications while preserving request and response failures.
+  ///
+  /// Most callers use [getNotifications] and keep its historical empty-on-
+  /// failure contract. State owners that need to distinguish an empty list
+  /// from an unavailable read use this method.
+  Future<List<Map<String, dynamic>>> getNotificationsOrThrow({
+    int page = 1,
+    int limit = 50,
+    bool unreadOnly = false,
+    String? type,
+  }) async {
+    final queryParams = <String, String>{
+      'page': page.toString(),
+      'limit': limit.toString(),
+      'unreadOnly': unreadOnly.toString(),
+    };
+
+    if (type != null) {
+      queryParams['type'] = type;
+    }
+
+    final uri = Uri.parse(
+      '$baseUrl/api/notifications',
+    ).replace(queryParameters: queryParams);
+    final response = await _get(uri, headers: _getHeaders());
+
+    if (response.statusCode == 200) {
+      final jsonData = jsonDecode(response.body) as Map<String, dynamic>;
+      final notifications = jsonData['data'] as List<dynamic>;
+      return notifications.map((e) => e as Map<String, dynamic>).toList();
+    } else {
+      throw Exception(
+        'Failed to fetch notifications: ${response.statusCode}',
+      );
     }
   }
 

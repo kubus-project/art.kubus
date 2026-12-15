@@ -9,7 +9,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'direct-message tap preserves its conversation ID for the app route',
+    'direct-message tap opens Updates without a conversation route ID',
     () {
       final handler = NotificationHandler();
       ResolvedDestination? destination;
@@ -23,9 +23,10 @@ void main() {
         }),
       );
 
-      expect(destination?.kind, AppDestination.messages);
-      expect(destination?.id, 'conversation-42');
-      expect(destination?.messageEventId, 'message-17');
+      expect(destination?.kind, AppDestination.ordinary);
+      expect(destination?.uri.path, notificationUpdatesRoutePath);
+      expect(destination?.id, isNull);
+      expect(destination?.messageEventId, isNull);
       handler.onNavigate = null;
     },
   );
@@ -49,7 +50,8 @@ void main() {
     },
   );
 
-  test('rejects oversized conversation route IDs', () {
+  test('oversized conversation IDs still open Updates without routing to them',
+      () {
     final handler = NotificationHandler();
     final routes = <ResolvedDestination>[];
     handler.onNavigate = routes.add;
@@ -61,7 +63,9 @@ void main() {
       }),
     );
 
-    expect(routes, isEmpty);
+    expect(routes, hasLength(1));
+    expect(routes.single.uri.path, notificationUpdatesRoutePath);
+    expect(routes.single.id, isNull);
     handler.onNavigate = null;
   });
 }

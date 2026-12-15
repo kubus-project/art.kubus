@@ -28,7 +28,7 @@ import 'package:art_kubus/widgets/auth_entry_shell.dart';
 import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/screens/auth/verify_email_screen.dart';
-import 'package:art_kubus/screens/home_screen.dart';
+import 'package:art_kubus/widgets/home/home_panels.dart';
 import 'package:art_kubus/screens/node/kubus_node_screen.dart';
 import 'package:art_kubus/screens/node/my_nodes_screen.dart';
 import 'package:art_kubus/screens/settings/availability_node_operator_screen.dart';
@@ -338,18 +338,8 @@ void main() {
       tester,
       'node-capability-rail-wide-dark',
       () => Center(
-        child: HomeWeb3CardStrip(
-          isEffectivelyConnected: false,
-          persona: null,
-          isArtist: true,
-          isInstitution: false,
-          onOpenDao: () {},
-          onOpenArtistStudio: () {},
-          onOpenInstitutionHub: () {},
-          onOpenMarketplace: () {},
-          onOpenNode: () {},
-          onShowWalletOnboarding: () {},
-        ),
+        child:
+            HomeInfrastructure(node: () {}, editions: () {}, governance: () {}),
       ),
       size: const Size(900, 320),
       brightness: Brightness.dark,
@@ -433,18 +423,7 @@ void main() {
       () => Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: HomeWeb3CardStrip(
-            isEffectivelyConnected: false,
-            persona: null,
-            isArtist: true,
-            isInstitution: false,
-            onOpenDao: () {},
-            onOpenArtistStudio: () {},
-            onOpenInstitutionHub: () {},
-            onOpenMarketplace: () {},
-            onOpenNode: () {},
-            onShowWalletOnboarding: () {},
-          ),
+          child: HomeInfrastructure(node: () {}),
         ),
       ),
       size: const Size(390, 420),

@@ -36,6 +36,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/screens/home_updates_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
@@ -52,7 +53,6 @@ import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/search/kubus_general_search.dart';
 import 'package:art_kubus/widgets/search/kubus_search_bar.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result.dart';
-import 'package:art_kubus/widgets/notifications/kubus_notifications_sheet.dart';
 import 'package:art_kubus/widgets/profile_identity_summary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -3706,15 +3706,13 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
 
-    testWidgets('the bell opens the notifications', (tester) async {
+    testWidgets('the bell opens the Home updates', (tester) async {
       final l10n = await openFeed(tester);
-      // The sheet itself raises a layout assertion under the test harness
-      // (kubus_notifications_sheet.dart:52, an Expanded in a glass panel; the
-      // file is not part of this change): only its opening is asserted.
+      // Home and Updates replaced the notifications sheet: the bell pushes the
+      // Home updates screen. Only its opening is asserted here.
       final handler = FlutterError.onError;
       FlutterError.onError = (_) {};
       await tester.tap(find.byTooltip(l10n.commonNotifications));
-      // The sheet opens once the activity list has been asked for.
       for (var i = 0; i < 4; i++) {
         await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 300)));
@@ -3723,13 +3721,8 @@ void main() {
       await _settleTabs(tester);
       // A failing expect hangs while the handler is swallowing: restore it.
       FlutterError.onError = handler;
-      // skipOffstage: false, because the sheet's failed layout leaves a
-      // viewport the default finder cannot walk.
       expect(
-        find
-            .byType(KubusNotificationsSheet, skipOffstage: false)
-            .evaluate()
-            .length,
+        find.byType(HomeUpdatesScreen, skipOffstage: false).evaluate().length,
         1,
       );
       FlutterError.onError = (_) {};
