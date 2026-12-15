@@ -798,7 +798,6 @@ class NotificationProvider extends ChangeNotifier {
       final data = (parsedPayload['data'] is Map)
           ? Map<String, dynamic>.from(parsedPayload['data'] as Map)
           : <String, dynamic>{};
-      final normalizedPayload = <String, dynamic>{...parsedPayload, ...data};
       final eventId = (parsedPayload['eventId'] ??
               parsedPayload['event_id'] ??
               data['eventId'] ??
@@ -816,45 +815,77 @@ class NotificationProvider extends ChangeNotifier {
       // ChatProvider owns the message transport and presents one localized DM
       // alert per stable message ID. Avoid a second alert from this row event.
       if (normalizedType == 'message' || normalizedType == 'dm') return;
-      final postId =
-          (data['postId'] ?? data['targetId'] ?? normalizedPayload['postId'])
-              ?.toString();
-      final comment =
-          (data['commentPreview'] ?? normalizedPayload['comment'])?.toString();
 
-      String? userName;
-      String? userAvatar;
-      final nestedSender = data['sender'];
-      if (nestedSender is Map) {
-        userName = (nestedSender['displayName'] ??
-                nestedSender['username'] ??
-                nestedSender['name'])
-            ?.toString();
-        userAvatar = nestedSender['avatar']?.toString() ??
-            nestedSender['avatarUrl']?.toString();
+      String? usableText(Object? value, {bool identifier = false}) {
+        if (value is String) {
+          final trimmed = value.trim();
+          return trimmed.isEmpty ? null : trimmed;
+        }
+        if (identifier && value is num && value.isFinite) {
+          return value.toString();
+        }
+        return null;
       }
-      userName ??= (data['userName'] ?? data['authorName'])?.toString();
-      userAvatar ??= data['avatar']?.toString();
 
-      final sender = parsedPayload['sender'];
-      if (sender is Map) {
-        userName ??=
-            (sender['displayName'] ?? sender['username'] ?? sender['name'])
-                ?.toString();
-        userAvatar ??=
-            sender['avatar']?.toString() ?? sender['avatarUrl']?.toString();
+      String? readText(
+        List<String> names, {
+        bool identifier = false,
+        Map<String, List<String>> nestedMapFields =
+            const <String, List<String>>{},
+      }) {
+        for (final source in <Map<String, dynamic>>[data, parsedPayload]) {
+          for (final entry in nestedMapFields.entries) {
+            final nestedFields = source[entry.key];
+            if (nestedFields is! Map) continue;
+            for (final name in entry.value) {
+              final value = usableText(
+                nestedFields[name],
+                identifier: identifier,
+              );
+              if (value != null) return value;
+            }
+          }
+          for (final name in names) {
+            final value = usableText(source[name], identifier: identifier);
+            if (value != null) return value;
+          }
+        }
+        return null;
       }
-      userName ??= (parsedPayload['userName'] ?? parsedPayload['authorName'])
-          ?.toString();
-      userAvatar ??= parsedPayload['avatar']?.toString();
 
-      final followerWallet = (data['followerWallet'] ??
-              data['walletAddress'] ??
-              data['wallet'] ??
-              data['userId'] ??
-              parsedPayload['followerWallet'] ??
-              parsedPayload['userId'])
-          ?.toString();
+      num? readNumber(List<String> names) {
+        for (final source in <Map<String, dynamic>>[data, parsedPayload]) {
+          for (final name in names) {
+            final rawValue = source[name];
+            final value = rawValue is num
+                ? rawValue
+                : rawValue is String
+                    ? num.tryParse(rawValue.trim())
+                    : null;
+            if (value != null && value.isFinite) return value;
+          }
+        }
+        return null;
+      }
+
+      final postId = readText(<String>['postId', 'targetId'], identifier: true);
+      final comment = readText(<String>['commentPreview', 'comment']);
+      final userName = readText(
+        <String>['userName', 'authorName'],
+        nestedMapFields: <String, List<String>>{
+          'sender': <String>['displayName', 'username', 'name'],
+        },
+      );
+      final userAvatar = readText(
+        <String>['avatar'],
+        nestedMapFields: <String, List<String>>{
+          'sender': <String>['avatar', 'avatarUrl'],
+        },
+      );
+      final followerWallet = readText(
+        <String>['followerWallet', 'walletAddress', 'wallet', 'userId'],
+        identifier: true,
+      );
 
       // Show local notification for community interactions and other types
       try {
@@ -911,62 +942,65 @@ class NotificationProvider extends ChangeNotifier {
           case 'follow':
           case 'follower':
           case 'followed':
-            final followerId = (followerWallet ?? '').isNotEmpty
-                ? followerWallet!
-                : (normalizedPayload['userId']?.toString() ?? '');
+            final followerId = followerWallet ?? '';
             if (followerId.isNotEmpty) {
               await _pushService.showFollowerNotification(
                 userId: followerId,
                 userName: userName ?? l10n.notificationSomeoneFallback,
-                userAvatar:
-                    userAvatar ?? normalizedPayload['avatar']?.toString(),
+                userAvatar: userAvatar,
               );
             }
             break;
           case 'reward':
             await _pushService.showRewardNotification(
               title: l10n.notificationRecognitionRecordedTitle,
-              amount: parseOptionalNonNegativeInt(normalizedPayload['amount']),
-              reasonCode: (normalizedPayload['reasonCode'] ??
-                      normalizedPayload['reason'])
-                  ?.toString(),
-              currency: (normalizedPayload['currency'] ??
-                      normalizedPayload['rewardCurrency'])
-                  ?.toString(),
+              amount:
+                  parseOptionalNonNegativeInt(readNumber(<String>['amount'])),
+              reasonCode: readText(<String>['reasonCode', 'reason']),
+              currency: readText(<String>['currency', 'rewardCurrency']),
             );
             break;
           case 'artwork_discovery':
             await _pushService.showArtworkDiscoveryNotification(
-              artworkId: normalizedPayload['artworkId']?.toString() ?? '',
-              title: normalizedPayload['title'] ?? '',
-              artist: normalizedPayload['artist'] ?? '',
+              artworkId:
+                  readText(<String>['artworkId'], identifier: true) ?? '',
+              title: readText(<String>['title']) ?? '',
+              artist: readText(<String>['artist']) ?? '',
             );
             break;
           case 'nft_minting':
             await _pushService.showNFTMintingNotification(
-              artworkId: normalizedPayload['artworkId']?.toString() ?? '',
-              artworkTitle: normalizedPayload['artworkTitle'] ?? '',
-              status: normalizedPayload['status'] ?? '',
-              transactionId: normalizedPayload['transactionId']?.toString(),
+              artworkId:
+                  readText(<String>['artworkId'], identifier: true) ?? '',
+              artworkTitle: readText(<String>['artworkTitle']) ?? '',
+              status: readText(<String>['status']) ?? '',
+              transactionId:
+                  readText(<String>['transactionId'], identifier: true),
             );
             break;
           case 'trading':
+            final tradeType = readText(<String>['tradeType']);
+            if (tradeType == null) break;
             await _pushService.showTradingNotification(
-              tradeId: normalizedPayload['tradeId']?.toString() ?? '',
-              type: normalizedPayload['tradeType']?.toString() ?? 'sale',
-              artworkTitle: normalizedPayload['artworkTitle']?.toString() ?? '',
-              amount:
-                  parseOptionalNonNegativeDouble(normalizedPayload['amount']),
-              buyerName: normalizedPayload['buyerName']?.toString(),
-              sellerName: normalizedPayload['sellerName']?.toString(),
+              tradeId: readText(<String>['tradeId'], identifier: true) ?? '',
+              type: tradeType,
+              artworkTitle: readText(<String>['artworkTitle']) ?? '',
+              amount: parseOptionalNonNegativeDouble(
+                  readNumber(<String>['amount'])),
+              buyerName: readText(<String>['buyerName']),
+              sellerName: readText(<String>['sellerName']),
             );
             break;
           case 'achievement':
             await _pushService.showAchievementNotification(
-              achievementId:
-                  normalizedPayload['achievementId']?.toString() ?? '',
+              achievementId: readText(
+                    <String>['achievementId'],
+                    identifier: true,
+                  ) ??
+                  '',
               rewardTokens: parseOptionalNonNegativeInt(
-                  normalizedPayload['rewardTokens']),
+                readNumber(<String>['rewardTokens']),
+              ),
             );
             break;
           default:
