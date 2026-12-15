@@ -723,11 +723,20 @@ class _AppInitializerState extends State<AppInitializer> {
       // trigger expensive polling / socket setup while the user isn't in the
       // shell yet (and increases perceived startup jank).
       final bootstrapper = AppBootstrapService();
-      Future<void> startWarmUp() =>
-          bootstrapper.warmUp(context: context, walletAddress: walletAddress);
-      Future<void> maybeStartWarmUp({bool publicRead = false}) {
+      Future<void> startWarmUp({bool deferOptionalFeaturePreloads = false}) =>
+          bootstrapper.warmUp(
+            context: context,
+            walletAddress: walletAddress,
+            deferOptionalFeaturePreloads: deferOptionalFeaturePreloads,
+          );
+      Future<void> maybeStartWarmUp({
+        bool publicRead = false,
+        bool deferOptionalFeaturePreloads = false,
+      }) {
         if (publicRead && !hasValidSession) return Future<void>.value();
-        return startWarmUp();
+        return startWarmUp(
+          deferOptionalFeaturePreloads: deferOptionalFeaturePreloads,
+        );
       }
 
       // Initial AppLinks resolution is asynchronous. Decide public/auth entry
@@ -848,13 +857,13 @@ class _AppInitializerState extends State<AppInitializer> {
 
         // Do not block the deep-link cold-start shell on warm-up. The
         // destination shell consumes the pending target itself and loads its
-        // own data; warm-up (markers/artworks/web3/profile refresh) runs in the
-        // background after the first frame instead of holding the splash for up
-        // to 15s.
+        // own data; optional list reads wait for a seeded public
+        // detail to settle. Account and notification work starts as usual.
         unawaited(
           maybeStartWarmUp(
             publicRead:
                 decision.accessPolicy == DeepLinkAccessPolicy.publicRead,
+            deferOptionalFeaturePreloads: decision.deferOptionalFeaturePreloads,
           ),
         );
         if (!mounted) return;
