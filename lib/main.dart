@@ -1454,6 +1454,10 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     // Direct shell URLs still need AppInitializer so auth/session restoration,
     // provider hydration, and warm-up run before the shell renders.
     if (ShellRoutes.shouldWrapInitialUri(uri)) {
+      // A notification click that cold-loads Updates or a conversation opens
+      // it once initialization is done (and, for a guest, behind sign-in).
+      ShellRoutes.scheduleColdNotificationRoute(
+          uri, _dispatchNotificationRoute);
       return <Route<dynamic>>[
         MaterialPageRoute(
           builder: (_) =>

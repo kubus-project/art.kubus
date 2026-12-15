@@ -214,4 +214,27 @@ void main() {
     await slovenian.refresh(force: true);
     expect(slovenian.activities.map((a) => a.id).toSet(), english);
   });
+
+  test('two rows that shared one old id do not inherit its read mark',
+      () async {
+    final stamp = hoursAgo(1);
+    Map<String, dynamic> row(String title) => {
+          'source': 'local_notification',
+          'type': 'like',
+          'title': title,
+          'payload': <String, dynamic>{'postId': 'post-9'},
+          'timestamp': stamp,
+        };
+    await storeInAppNotifications([row('First'), row('Second')]);
+    final iso = DateTime.parse(stamp).toIso8601String();
+    await RecentActivityReadStateStore().persistLocalNotificationIds(
+      syntheticNotificationAccount,
+      <String>{'like-$iso-Someone-post-9'},
+    );
+
+    final provider = _provider();
+    await provider.refresh(force: true);
+    expect(provider.activities, hasLength(2));
+    expect(provider.activities.every((a) => !a.isRead), isTrue);
+  });
 }
