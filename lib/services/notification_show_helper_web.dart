@@ -5,12 +5,25 @@ import 'package:web/web.dart' as web;
 
 import 'notification_direct_target.dart';
 
+/// [path] only when it resolves to this site's own origin.
+String? _sameOriginPath(String? path) {
+  final safe = safeNotificationClickPath(path);
+  if (safe == null) return null;
+  try {
+    final origin = web.window.location.origin;
+    return web.URL(safe, origin).origin == origin ? safe : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 void _openOnClick(web.Notification notification, String? targetPath) {
+  final path = _sameOriginPath(targetPath);
   notification.onclick = ((web.Event _) {
-    if (targetPath == null) {
+    if (path == null) {
       web.window.location.assign('/notifications');
     } else {
-      web.window.location.assign(targetPath);
+      web.window.location.assign(path);
     }
   }).toJS;
 }
@@ -25,11 +38,7 @@ Future<void> showNotification(String title, String body,
       body: body,
       // Keep payload simple and analyzer-friendly: a JSON string.
       // (Service workers/handlers can JSON-decode if needed.)
-      data: data == null
-          ? null
-          : jsonEncode(
-              {...data, if (targetPath != null) 'clickPath': targetPath},
-            ).toJS,
+      data: data == null ? null : jsonEncode(notificationWebData(data)).toJS,
     );
 
     // If permission not granted, attempt to request it

@@ -470,6 +470,9 @@ class PushNotificationService {
     required String conversationId,
     required String senderName,
     required String content,
+    // The alert comes from the chat socket, not from a notification row, so
+    // there may be no row in Updates: the tap opens the conversation itself.
+    bool localOnly = true,
   }) async {
     if (!_permissionGranted) return;
     final l10n = _l10n;
@@ -487,6 +490,7 @@ class PushNotificationService {
       'eventId': eventId,
       'conversationId': conversationId,
       'actionUrl': actionUrl,
+      if (localOnly) notificationDirectTargetKey: true,
     });
     final title = l10n.notificationDirectMessageTitle(safeSender);
 
@@ -497,6 +501,7 @@ class PushNotificationService {
           'eventId': eventId,
           'conversationId': conversationId,
           'actionUrl': actionUrl,
+          if (localOnly) notificationDirectTargetKey: true,
         });
         return;
       } catch (e) {
