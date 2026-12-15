@@ -17,6 +17,9 @@ class InlineLoading extends StatelessWidget {
   final BorderRadius? borderRadius;
   final bool expand; // when true, occupy all available parent space
 
+  /// What a screen reader says while this loads; the tiles are only a drawing.
+  final String? semanticLabel;
+
   const InlineLoading({
     super.key,
     this.width,
@@ -30,7 +33,25 @@ class InlineLoading extends StatelessWidget {
     this.shape,
     this.borderRadius,
     this.expand = false,
-  });
+  }) : semanticLabel = null;
+
+  /// The family's flat loading tiles: a fixed square with no radius (contract
+  /// 12), for the surfaces where nothing else is rounded (the phone Feed).
+  const InlineLoading.square({
+    super.key,
+    double size = 20,
+    this.tileSize = 3,
+    this.progress,
+    this.color,
+    this.semanticLabel,
+  })  : width = size,
+        height = size,
+        highlight = null,
+        duration = const Duration(milliseconds: 700),
+        animate = true,
+        shape = BoxShape.rectangle,
+        borderRadius = BorderRadius.zero,
+        expand = false;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +61,10 @@ class InlineLoading extends StatelessWidget {
     // IntrinsicHeight, ...): LayoutBuilder cannot answer intrinsics and
     // throws in debug builds.
     if (!expand && width != null && height != null) {
-      return _buildSized(width!, height!);
+      final sized = _buildSized(width!, height!);
+      return semanticLabel == null
+          ? sized
+          : Semantics(container: true, label: semanticLabel, child: sized);
     }
 
     // Single LayoutBuilder to determine constraints and apply clipping.

@@ -11,7 +11,8 @@ class _SearchApi implements BackendApiService {
   Future<List<Map<String, dynamic>>> getSearchSuggestions(
           {required String query,
           int limit = 10,
-          bool includeCollections = false}) async =>
+          bool includeCollections = false,
+          bool throwOnFailure = false}) async =>
       [];
   @override
   List<Map<String, dynamic>> normalizeSearchSuggestions(dynamic raw) => [];

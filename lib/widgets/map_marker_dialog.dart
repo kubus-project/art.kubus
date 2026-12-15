@@ -1,15 +1,14 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'navigation/kubus_island.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models/art_marker.dart';
 import '../models/artwork.dart';
 import '../models/map_marker_subject.dart';
 import '../utils/map_marker_subject_loader.dart';
-import 'glass_components.dart';
-import 'common/keyboard_inset_padding.dart';
 import 'map/panels/kubus_marker_form_content.dart';
 
 class MapMarkerFormResult {
@@ -22,6 +21,9 @@ class MapMarkerFormResult {
   final Artwork? linkedArtwork;
   final bool isPublic;
   final bool isCommunity;
+  final bool isActive;
+  final bool requiresProximity;
+  final double activationRadius;
   final LatLng? positionOverride;
   final Uint8List? coverImageBytes;
   final String? coverImageFileName;
@@ -45,6 +47,9 @@ class MapMarkerFormResult {
     required this.subjectType,
     required this.isPublic,
     required this.isCommunity,
+    this.isActive = true,
+    this.requiresProximity = true,
+    this.activationRadius = 50,
     this.subject,
     this.linkedArtwork,
     this.positionOverride,
@@ -68,7 +73,6 @@ class MapMarkerDialog extends StatelessWidget {
   final MarkerSubjectType initialSubjectType;
   final Set<MarkerSubjectType>? allowedSubjectTypes;
   final Set<String> blockedArtworkIds;
-  final bool useSheet;
 
   const MapMarkerDialog({
     super.key,
@@ -81,7 +85,6 @@ class MapMarkerDialog extends StatelessWidget {
     this.initialSubjectType = MarkerSubjectType.artwork,
     this.allowedSubjectTypes,
     this.blockedArtworkIds = const {},
-    this.useSheet = false,
   });
 
   static Future<MapMarkerFormResult?> show({
@@ -96,124 +99,58 @@ class MapMarkerDialog extends StatelessWidget {
     MarkerSubjectType initialSubjectType = MarkerSubjectType.artwork,
     Set<MarkerSubjectType>? allowedSubjectTypes,
     Set<String> blockedArtworkIds = const {},
-    bool useSheet = false,
   }) {
-    if (useSheet) {
-      return showModalBottomSheet<MapMarkerFormResult>(
+    return showModalBottomSheet<MapMarkerFormResult>(
         context: context,
         isScrollControlled: true,
+        enableDrag: false,
+        isDismissible: false,
+        showDragHandle: false,
+        elevation: 0,
+        shape: const RoundedRectangleBorder(),
+        useSafeArea: true,
         backgroundColor: Colors.transparent,
-        builder: (_) => KeyboardInsetPadding(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth:
-                    KubusSizes.dialogWidthMd + KubusSizes.sidebarActionIconBox,
-                maxHeight: MediaQuery.of(context).size.height * 0.9,
-              ),
-              child: Material(
-                color: Colors.transparent,
-                child: MapMarkerDialog(
-                  subjectData: subjectData,
-                  onRefreshSubjects: onRefreshSubjects,
-                  initialPosition: initialPosition,
-                  allowManualPosition: allowManualPosition,
-                  mapCenter: mapCenter,
-                  onUseMapCenter: onUseMapCenter,
-                  initialSubjectType: initialSubjectType,
-                  allowedSubjectTypes: allowedSubjectTypes,
-                  blockedArtworkIds: blockedArtworkIds,
-                  useSheet: true,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return showKubusDialog<MapMarkerFormResult>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => MapMarkerDialog(
-        subjectData: subjectData,
-        onRefreshSubjects: onRefreshSubjects,
-        initialPosition: initialPosition,
-        allowManualPosition: allowManualPosition,
-        mapCenter: mapCenter,
-        onUseMapCenter: onUseMapCenter,
-        initialSubjectType: initialSubjectType,
-        allowedSubjectTypes: allowedSubjectTypes,
-        blockedArtworkIds: blockedArtworkIds,
-      ),
-    );
+        barrierColor: Colors.transparent,
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width),
+        builder: (context) => MapMarkerDialog(
+              subjectData: subjectData,
+              onRefreshSubjects: onRefreshSubjects,
+              initialPosition: initialPosition,
+              allowManualPosition: allowManualPosition,
+              mapCenter: mapCenter,
+              onUseMapCenter: onUseMapCenter,
+              initialSubjectType: initialSubjectType,
+              allowedSubjectTypes: allowedSubjectTypes,
+              blockedArtworkIds: blockedArtworkIds,
+            ));
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final media = MediaQuery.of(context);
-    final maxHeight = media.size.height * (useSheet ? 0.9 : 0.75);
-
-    if (useSheet) {
-      return BackdropGlassSheet(
-        padding: const EdgeInsets.fromLTRB(
-          KubusSpacing.md + KubusSpacing.xs,
-          KubusSpacing.md + KubusSpacing.xs,
-          KubusSpacing.md + KubusSpacing.xs,
-          KubusSpacing.sm,
-        ),
-        blurSigma: KubusGlassEffects.blurSigma,
-        backgroundColor: scheme.surface.withValues(alpha: 0.78),
-        showBorder: false,
-        showHandle: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxHeight),
-          child: KubusMarkerFormContent(
-            subjectData: subjectData,
-            onRefreshSubjects: onRefreshSubjects,
-            initialPosition: initialPosition,
-            allowManualPosition: allowManualPosition,
-            mapCenter: mapCenter,
-            onUseMapCenter: onUseMapCenter,
-            initialSubjectType: initialSubjectType,
-            allowedSubjectTypes: allowedSubjectTypes,
-            blockedArtworkIds: blockedArtworkIds,
-            onSubmit: (result) => Navigator.of(context).pop(result),
-            onCancel: () => Navigator.of(context).maybePop(),
-          ),
-        ),
-      );
-    }
-
-    return KubusAlertDialog(
-      backgroundColor: scheme.surface,
-      contentPadding: const EdgeInsets.fromLTRB(
-        KubusSpacing.md + KubusSpacing.xs,
-        KubusSpacing.md + KubusSpacing.xs,
-        KubusSpacing.md + KubusSpacing.xs,
-        KubusSpacing.sm + KubusSpacing.xs,
-      ),
-      title: const SizedBox.shrink(),
-      content: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: KubusMarkerFormContent(
-          subjectData: subjectData,
-          onRefreshSubjects: onRefreshSubjects,
-          initialPosition: initialPosition,
-          allowManualPosition: allowManualPosition,
-          mapCenter: mapCenter,
-          onUseMapCenter: onUseMapCenter,
-          initialSubjectType: initialSubjectType,
-          allowedSubjectTypes: allowedSubjectTypes,
-          blockedArtworkIds: blockedArtworkIds,
-          onSubmit: (result) => Navigator.of(context).pop(result),
-          onCancel: () => Navigator.of(context).pop(),
-        ),
-      ),
-      actions: const [],
-    );
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    final gap = KubusIslandMetrics.contentClearance(context);
+    return Padding(
+        padding: EdgeInsets.only(bottom: inset > gap ? inset : gap),
+        child: Material(
+            color: KubusFamilyColors.of(context).ground,
+            child: KubusMarkerFormContent(
+              subjectData: subjectData,
+              onRefreshSubjects: onRefreshSubjects,
+              initialPosition: initialPosition,
+              allowManualPosition: allowManualPosition,
+              mapCenter: mapCenter,
+              onUseMapCenter: onUseMapCenter,
+              initialSubjectType: initialSubjectType,
+              allowedSubjectTypes: allowedSubjectTypes,
+              blockedArtworkIds: blockedArtworkIds,
+              onSubmit: (result) async {
+                // The caller persists the draft after pop. Keep the form
+                // disabled until the sheet has left the navigator.
+                final route = ModalRoute.of(context);
+                Navigator.of(context).pop(result);
+                await route?.completed;
+              },
+              onCancel: () => Navigator.of(context).maybePop(),
+            )));
   }
 }

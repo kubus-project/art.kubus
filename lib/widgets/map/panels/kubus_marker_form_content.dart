@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -18,6 +18,7 @@ import '../../../utils/map_marker_subject_loader.dart';
 import '../../map_marker_dialog.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'kubus_marker_form_content_parts.dart';
+import 'marker_composer.dart';
 
 /// Reusable stateful form body for creating a map marker.
 ///
@@ -33,7 +34,7 @@ class KubusMarkerFormContent extends StatefulWidget {
   final MarkerSubjectType initialSubjectType;
   final Set<MarkerSubjectType>? allowedSubjectTypes;
   final Set<String> blockedArtworkIds;
-  final ValueChanged<MapMarkerFormResult> onSubmit;
+  final Future<void> Function(MapMarkerFormResult) onSubmit;
   final VoidCallback onCancel;
 
   /// When true, the header row (title, refresh, close) is rendered by this
@@ -74,6 +75,10 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
   late ArtMarkerType _selectedMarkerType;
   bool _isPublic = true;
   bool _isCommunity = false;
+  bool _active = true;
+  bool _nearby = true;
+  bool _submitting = false;
+  final _radius = TextEditingController(text: '50');
   Uint8List? _coverImageBytes;
   String? _coverImageFileName;
   String? _coverImageFileType;
@@ -134,6 +139,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
 
   @override
   void dispose() {
+    _radius.dispose();
     _titleController.dispose();
     _descriptionController.dispose();
     _categoryController.dispose();
@@ -330,93 +336,154 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (widget.showHeader) ...[
-          KubusMarkerFormHeader(
-            isRefreshing: _refreshing,
-            onRefresh: () => _scheduleRefresh(force: true),
-            onClose: widget.onCancel,
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-        ],
-        Expanded(
-          child: KubusMarkerFormBody(
-            formKey: _formKey,
-            allowedTypes: _allowedTypes,
-            allowedMarkerTypes: _allowedMarkerTypes,
-            selectedSubjectType: _selectedSubjectType,
-            subjectOptionsByType: _subjectOptionsByType,
-            selectedSubject: _selectedSubject,
-            arEnabledArtworks: _arEnabledArtworks,
-            selectedArAsset: _selectedArAsset,
-            selectedMarkerType: _selectedMarkerType,
-            isPublic: _isPublic,
-            isCommunity: _isCommunity,
-            allowManualPosition: widget.allowManualPosition,
-            mapCenter: widget.mapCenter,
-            onUseMapCenter: widget.mapCenter != null &&
-                    widget.onUseMapCenter != null
-                ? () {
-                    widget.onUseMapCenter!();
-                    final center = widget.mapCenter!;
-                    setState(() {
-                      _latController.text = center.latitude.toStringAsFixed(6);
-                      _lngController.text = center.longitude.toStringAsFixed(6);
-                    });
-                  }
-                : null,
-            titleController: _titleController,
-            descriptionController: _descriptionController,
-            categoryController: _categoryController,
-            artistNameController: _artistNameController,
-            imageAuthorController: _imageAuthorController,
-            imageLicenseController: _imageLicenseController,
-            latController: _latController,
-            lngController: _lngController,
-            subjectSelectionRequired: _subjectSelectionRequired(
-              _selectedSubjectType,
-            ),
-            showOptionalArAsset: _showOptionalArAsset(_selectedSubjectType),
-            isStreetArtSelection: _isStreetArtSelection(),
-            authoredBySelf: _authoredBySelf && _selfName != null,
-            authoredBySelfName: _selfName,
-            onAuthoredBySelfChanged: _setAuthoredBySelf,
-            onSubjectTypeChanged: _applySubjectType,
-            onSubjectChanged: (value) {
-              setState(() {
-                _selectedSubject = value;
-                _titleController.text = value.title;
-                _descriptionController.text = value.subtitle.isNotEmpty
-                    ? value.subtitle
-                    : AppLocalizations.of(context)!
-                        .mapMarkerDialogMarkerForTitle(value.title);
-                if (_selectedSubjectType == MarkerSubjectType.artwork) {
-                  _selectedArAsset =
-                      findArtworkById(_subjectData.artworks, value.id);
-                }
-              });
-            },
-            onArAssetChanged: (value) =>
-                setState(() => _selectedArAsset = value),
-            onMarkerTypeChanged: (value) =>
-                setState(() => _selectedMarkerType = value),
-            onPublicChanged: (value) => setState(() => _isPublic = value),
-            onCommunityChanged: (value) => setState(() => _isCommunity = value),
-            onPickCover: _pickCoverImage,
-            onRemoveCover: _removeCoverImage,
-            coverImageBytes: _coverImageBytes,
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.sm),
-        KubusMarkerFormActionsRow(
-          onCancel: widget.onCancel,
-          onSubmit: _submit,
-        ),
-      ],
-    );
+    final l = AppLocalizations.of(context)!;
+    final choices = _subjectOptionsByType[_selectedSubjectType] ?? [];
+    final requiredSubject = _subjectSelectionRequired(_selectedSubjectType);
+    final street = _isStreetArtSelection();
+    final position = markerCoordinates(
+        _latController, _lngController, widget.initialPosition);
+    return MarkerComposer(
+        formKey: _formKey,
+        showHeader: widget.showHeader,
+        close: widget.onCancel,
+        pinnedHere: widget.mapCenter == null &&
+            markerCoordinateText(position) ==
+                markerCoordinateText(widget.initialPosition),
+        subject: _selectedSubjectType,
+        types: _allowedTypes,
+        changeSubject: _applySubjectType,
+        layer: _selectedMarkerType,
+        layers: _allowedMarkerTypes,
+        changeLayer: (type) => setState(() => _selectedMarkerType = type),
+        title: _titleController,
+        description: _descriptionController,
+        category: _categoryController,
+        link: MarkerDisclosure(
+            key: ValueKey(_selectedSubjectType),
+            label: l.mapMarkerLinkExisting,
+            open: requiredSubject,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [
+                    Expanded(
+                        child: Text(l.mapMarkerDialogAttachHint,
+                            style: KubusFamilyType.of(context).small)),
+                    MarkerRefresh(
+                        refreshing: _refreshing,
+                        refresh: () => _scheduleRefresh(force: true))
+                  ]),
+                  if (!requiredSubject)
+                    MarkerLinkOptions(
+                        types: _allowedTypes, select: _applySubjectType),
+                  if (requiredSubject) ...[
+                    if (choices.isEmpty)
+                      Text(
+                          l.mapMarkerDialogNoSubjectsAvailable(
+                              markerSubjectLabel(l, _selectedSubjectType)),
+                          style: KubusFamilyType.of(context).body)
+                    else
+                      MarkerSelect<MarkerSubjectOption>(
+                        label: l.mapMarkerDialogSubjectRequiredLabel(
+                            markerSubjectLabel(l, _selectedSubjectType)),
+                        values: choices,
+                        selected: _selectedSubject,
+                        title: (v) => v.title,
+                        subtitle: (v) => v.subtitle,
+                        change: (value) {
+                          setState(() {
+                            _selectedSubject = value;
+                            _titleController.text = value.title;
+                            _descriptionController.text = value
+                                    .subtitle.isNotEmpty
+                                ? value.subtitle
+                                : AppLocalizations.of(context)!
+                                    .mapMarkerDialogMarkerForTitle(value.title);
+                            if (_selectedSubjectType ==
+                                MarkerSubjectType.artwork) {
+                              _selectedArAsset = findArtworkById(
+                                  _subjectData.artworks, value.id);
+                            }
+                          });
+                        },
+                      )
+                  ] else
+                    Text(
+                        street
+                            ? l.mapMarkerDialogStreetArtHint
+                            : l.mapMarkerDialogMiscHint,
+                        style: KubusFamilyType.of(context).body),
+                  if (_showOptionalArAsset(_selectedSubjectType)) ...[
+                    if (_arEnabledArtworks.isEmpty)
+                      Text(l.mapMarkerDialogNoArEnabledArtworksHint,
+                          style: KubusFamilyType.of(context).body)
+                    else
+                      MarkerSelect<Artwork>(
+                          label: l.mapMarkerDialogLinkedArAssetTitle,
+                          values: _arEnabledArtworks,
+                          selected: _selectedArAsset,
+                          title: (v) => v.title,
+                          change: (value) =>
+                              setState(() => _selectedArAsset = value))
+                  ],
+                ])),
+        cover: street
+            ? MarkerCover(
+                bytes: _coverImageBytes,
+                pick: _pickCoverImage,
+                remove: _removeCoverImage)
+            : null,
+        extra: street
+            ? MarkerAttribution(
+                artist: _artistNameController,
+                author: _imageAuthorController,
+                license: _imageLicenseController,
+                self: _authoredBySelf && _selfName != null,
+                name: _selfName,
+                change: _setAuthoredBySelf)
+            : null,
+        placement: MarkerPlacement(
+            position: position,
+            type: _selectedSubjectType,
+            move: widget.allowManualPosition
+                ? (point) => setState(() {
+                      _latController.text = point.latitude.toStringAsFixed(6);
+                      _lngController.text = point.longitude.toStringAsFixed(6);
+                    })
+                : null),
+        draggable: widget.allowManualPosition,
+        coordinates: markerCoordinateText(position),
+        manual: widget.allowManualPosition
+            ? MarkerCoordinates(
+                lat: _latController,
+                lng: _lngController,
+                onChanged: (_) => setState(() {}),
+                useCenter:
+                    widget.mapCenter == null || widget.onUseMapCenter == null
+                        ? null
+                        : () {
+                            widget.onUseMapCenter!();
+                            final center = widget.mapCenter!;
+                            setState(() {
+                              _latController.text =
+                                  center.latitude.toStringAsFixed(6);
+                              _lngController.text =
+                                  center.longitude.toStringAsFixed(6);
+                            });
+                          })
+            : null,
+        radius: _radius,
+        flags: markerFlags(l,
+            active: _active,
+            public: _isPublic,
+            community: _isCommunity,
+            proximity: _nearby,
+            publish: (v) => setState(() => _active = v),
+            visibility: (v) => setState(() => _isPublic = v),
+            collaborate: (v) => setState(() => _isCommunity = v),
+            requireNearby: (v) => setState(() => _nearby = v)),
+        submitLabel: l.mapMarkerAdd,
+        submit: _submitting ? null : _submit);
   }
 
   /// Display name of the signed-in profile, or null for a guest or a profile
@@ -437,7 +504,8 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_submitting) return;
     final l10n = AppLocalizations.of(context)!;
     if (!_formKey.currentState!.validate()) return;
     if (_isStreetArtSelection() && _coverImageBytes == null) {
@@ -471,34 +539,42 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
     final authoredBySelf =
         _authoredBySelf && selfName != null && _isStreetArtSelection();
 
-    widget.onSubmit(
-      MapMarkerFormResult(
-        title: _titleController.text.trim(),
-        description: _descriptionController.text.trim(),
-        category: _categoryController.text.trim(),
-        markerType: _selectedMarkerType,
-        subjectType: _selectedSubjectType,
-        subject: _selectedSubject,
-        linkedArtwork: _selectedArAsset,
-        isPublic: _isPublic,
-        isCommunity: _isCommunity,
-        positionOverride: manualPosition,
-        coverImageBytes: _coverImageBytes,
-        coverImageFileName: _coverImageFileName,
-        coverImageFileType: _coverImageFileType,
-        artistName: authoredBySelf
-            ? selfName
-            : _artistNameController.text.trim().isNotEmpty
-                ? _artistNameController.text.trim()
-                : null,
-        authoredBySelf: authoredBySelf,
-        imageAuthor: _imageAuthorController.text.trim().isNotEmpty
-            ? _imageAuthorController.text.trim()
-            : null,
-        imageLicense: _imageLicenseController.text.trim().isNotEmpty
-            ? _imageLicenseController.text.trim()
-            : null,
-      ),
-    );
+    setState(() => _submitting = true);
+    try {
+      await widget.onSubmit(
+        MapMarkerFormResult(
+          title: _titleController.text.trim(),
+          description: _descriptionController.text.trim(),
+          category: _categoryController.text.trim(),
+          markerType: _selectedMarkerType,
+          subjectType: _selectedSubjectType,
+          subject: _selectedSubject,
+          linkedArtwork: _selectedArAsset,
+          isPublic: _isPublic,
+          isCommunity: _isCommunity,
+          isActive: _active,
+          requiresProximity: _nearby,
+          activationRadius: double.tryParse(_radius.text.trim()) ?? 50,
+          positionOverride: manualPosition,
+          coverImageBytes: _coverImageBytes,
+          coverImageFileName: _coverImageFileName,
+          coverImageFileType: _coverImageFileType,
+          artistName: authoredBySelf
+              ? selfName
+              : _artistNameController.text.trim().isNotEmpty
+                  ? _artistNameController.text.trim()
+                  : null,
+          authoredBySelf: authoredBySelf,
+          imageAuthor: _imageAuthorController.text.trim().isNotEmpty
+              ? _imageAuthorController.text.trim()
+              : null,
+          imageLicense: _imageLicenseController.text.trim().isNotEmpty
+              ? _imageLicenseController.text.trim()
+              : null,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 }

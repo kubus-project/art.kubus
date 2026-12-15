@@ -1,9 +1,46 @@
 import 'package:art_kubus/widgets/search/kubus_search_config.dart';
 import 'package:art_kubus/widgets/search/kubus_search_controller.dart';
 import 'package:flutter/material.dart';
+import 'package:art_kubus/services/search_service.dart';
+import 'package:art_kubus/widgets/search/kubus_search_result.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _FailOnce implements SearchService {
+  final queries = <String>[];
+  @override
+  Future<List<KubusSearchResult>> fetchResults(
+      {required SearchContextSnapshot snapshot,
+      required String query,
+      required KubusSearchConfig config}) async {
+    queries.add(query);
+    if (queries.length == 1) throw Exception('offline');
+    return [];
+  }
+}
+
 void main() {
+  testWidgets('map retry reuses the query and clears failure on empty success',
+      (tester) async {
+    final service = _FailOnce();
+    final controller = KubusSearchController(
+        config: const KubusSearchConfig(
+            scope: KubusSearchScope.map, debounceDuration: Duration.zero),
+        searchService: service);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    final context = tester.element(find.byType(SizedBox).first);
+    controller.setQuery(context, 'sample');
+    await tester.pump(Duration.zero);
+    expect(controller.state.failed, isTrue);
+    controller.retry(context);
+    expect(controller.state.failed, isFalse);
+    expect(controller.state.isFetching, isTrue);
+    await tester.pump(Duration.zero);
+    expect(service.queries, ['sample', 'sample']);
+    expect(controller.state.failed, isFalse);
+    expect(controller.state.results, isEmpty);
+    expect(controller.state.isFetching, isFalse);
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('updateFieldFocus notifies listeners when the active field link changes',

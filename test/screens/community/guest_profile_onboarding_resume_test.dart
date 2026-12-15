@@ -29,12 +29,16 @@ class _FakeOnboardingState extends State<_FakeOnboarding> {
   @override
   void initState() {
     super.initState();
-    // Email sign-in authenticates the session before the profile step opens.
-    final owner = qa.qaOwner();
-    AccountSessionFixture.start(
-      accountId: owner.userId!,
-      wallet: owner.walletAddress,
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // Email sign-in authenticates before the profile step resumes, after its
+      // route has mounted outside the provider build phase.
+      final owner = qa.qaOwner();
+      AccountSessionFixture.start(
+        accountId: owner.userId!,
+        wallet: owner.walletAddress,
+      );
+    });
   }
 
   @override

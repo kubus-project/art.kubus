@@ -94,6 +94,7 @@ const _nonVerbPluralEndingHomographs = <String>{
   'kontinuitete',
   'entitete',
   'neprekrite',
+  'skrite',
 };
 
 final _wordSeparators = RegExp(r'[^\p{L}]+', unicode: true);

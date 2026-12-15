@@ -131,8 +131,12 @@ Future<List<String>> pumpProductSurface(
             create: (_) => CommunityHubProvider()),
         ChangeNotifierProvider<CommunitySubjectProvider>(
             create: (_) => CommunitySubjectProvider()),
-        ChangeNotifierProvider<CommunityCommentsProvider>(
-            create: (_) => CommunityCommentsProvider()),
+        ChangeNotifierProxyProvider<ProfileProvider, CommunityCommentsProvider>(
+          create: (_) => CommunityCommentsProvider(),
+          update: (_, profile, comments) =>
+              (comments ?? CommunityCommentsProvider())
+                ..bindProfileProvider(profile),
+        ),
         ChangeNotifierProvider<RecentActivityProvider>(
             create: (_) => RecentActivityProvider()),
         ChangeNotifierProvider<AppRefreshProvider>(

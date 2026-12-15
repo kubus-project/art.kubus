@@ -12,6 +12,7 @@ Widget _harness({
   required VoidCallback onResetAll,
   Locale locale = const Locale('en'),
   double width = 390,
+  bool world = false,
   double textScale = 1.0,
 }) {
   return MaterialApp(
@@ -26,6 +27,7 @@ Widget _harness({
           child: SizedBox(
             width: width,
             child: KubusMapConstraintStrip(
+              world: world,
               constraints: constraints,
               onClear: onClear,
               onResetAll: onResetAll,
@@ -43,7 +45,28 @@ void main() {
     KubusMapConstraint.query('mural'),
     KubusMapConstraint.arOnly(),
   ];
-
+  testWidgets('world summary keeps individual clearing and reset at 2x',
+      (tester) async {
+    KubusMapConstraint? cleared;
+    var resets = 0;
+    await tester.pumpWidget(_harness(
+        world: true,
+        width: 278,
+        textScale: 2,
+        constraints: searchAndFilter,
+        onClear: (c) => cleared = c,
+        onResetAll: () => resets++));
+    final l = AppLocalizations.of(
+        tester.element(find.byType(KubusMapConstraintStrip)))!;
+    final ar = find.text(l.mapFilterArEnabled);
+    await tester.ensureVisible(ar);
+    await tester.pumpAndSettle();
+    await tester.tap(ar);
+    expect(cleared, searchAndFilter.last);
+    await tester.tap(find.bySemanticsLabel(l.mapConstraintResetAll));
+    expect(resets, 1);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('shows nothing at all when no constraint is active', (
     tester,
   ) async {
@@ -179,7 +202,7 @@ void main() {
 
     expect(find.text('Do 5 km od tebe, potrebna je lokacija'), findsOneWidget);
     expect(find.text('Iskanje: mural'), findsOneWidget);
-    expect(find.text('Skriti tipi: 1'), findsOneWidget);
+    expect(find.text('1 skrita vrsta'), findsOneWidget);
     expect(find.text('Ponastavi vse'), findsOneWidget);
   });
 

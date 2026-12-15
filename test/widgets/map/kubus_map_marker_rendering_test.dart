@@ -112,7 +112,8 @@ void main() {
     final signature =
         kubusClusterCategorySignature(kubusClusterCategoryBreakdown(markers));
 
-    expect(signature.split('-').length, kKubusClusterMaxBadgeCategories);
+    expect(kKubusClusterMaxBadgeCategories, 3);
+    expect(signature.split('-'), hasLength(3));
   });
 
   group('cluster badge render data', () {

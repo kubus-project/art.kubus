@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/app_localizations_en.dart';
 import '../l10n/app_localizations_sl.dart';
+import '../services/account_cache_store.dart';
+import '../services/account_identity.dart';
 import '../models/recent_activity.dart';
 import '../config/config.dart';
 import '../utils/reward_semantics.dart';
@@ -32,7 +34,10 @@ class RecentActivityProvider extends ChangeNotifier {
         _pushNotifications =
             pushNotificationService ?? PushNotificationService(),
         _actions = userActionService ?? UserActionService(),
-        _readStateStore = readStateStore ?? RecentActivityReadStateStore();
+        _readStateStore = readStateStore ?? RecentActivityReadStateStore() {
+    AccountIdentity.addListener(_handleAccountIdentityChanged);
+    AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
+  }
 
   final BackendApiService _backend;
   final PushNotificationService _pushNotifications;
@@ -55,6 +60,7 @@ class RecentActivityProvider extends ChangeNotifier {
   String? _initializingAccountId;
   int _ownerEpoch = 0;
   int _refreshRequestVersion = 0;
+  AccountCacheScope _accountScope = AccountCacheScope.capture();
   bool _disposed = false;
   NotificationProvider? _notificationProvider;
   Timer? _refreshDebounce;
@@ -148,6 +154,7 @@ class RecentActivityProvider extends ChangeNotifier {
   }
 
   Future<void> initialize({bool force = false}) async {
+    if (_disposed) return;
     if (_syncProfileOwner()) _notifyAfterProfileChange();
     final ownerAccountId = _ownerAccountId;
     if (ownerAccountId == null) {
@@ -180,6 +187,7 @@ class RecentActivityProvider extends ChangeNotifier {
   }
 
   void bindNotificationProvider(NotificationProvider? provider) {
+    if (_disposed) return;
     if (_notificationProvider == provider) return;
     _notificationProvider?.removeListener(_handleNotificationProviderChange);
     _notificationProvider = provider;
@@ -192,6 +200,7 @@ class RecentActivityProvider extends ChangeNotifier {
   }
 
   Future<void> refresh({bool force = false}) async {
+    if (_disposed) return;
     if (_syncProfileOwner()) _notifyAfterProfileChange();
     final ownerAccountId = _ownerAccountId;
     if (ownerAccountId == null || !_currentOwnerMatches) {
@@ -219,10 +228,20 @@ class RecentActivityProvider extends ChangeNotifier {
     }
 
     try {
+      await _backend.loadAuthToken();
+      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        return;
+      }
+      final hasSession = await _backend.restoreExistingSession();
+      if (!_isCurrentRefresh(ownerAccountId, ownerEpoch, requestVersion)) {
+        return;
+      }
       var remote = <Map<String, dynamic>>[];
       var notificationReadFailed = false;
       try {
-        remote = await _backend.getNotificationsOrThrow(limit: 100);
+        if (hasSession) {
+          remote = await _backend.getNotificationsOrThrow(limit: 100);
+        }
       } catch (e, st) {
         notificationReadFailed = true;
         if (kDebugMode) {
@@ -283,6 +302,45 @@ class RecentActivityProvider extends ChangeNotifier {
     }
   }
 
+  void _handleAccountIdentityChanged() {
+    if (_disposed) return;
+    final nextAccountScope = AccountCacheScope.capture();
+    if (_accountScope.account == nextAccountScope.account &&
+        _accountScope.generation == nextAccountScope.generation) {
+      return;
+    }
+    _accountScope = nextAccountScope;
+    _ownerEpoch++;
+    _refreshRequestVersion++;
+    _initializingAccountId = null;
+    _refreshDebounce?.cancel();
+    _refreshDebounce = null;
+
+    final changed = _activities.isNotEmpty ||
+        _isLoading ||
+        _initialized ||
+        _error != null ||
+        _lastSync != null;
+    _activities = const [];
+    _rawActivityRows = null;
+    _isLoading = false;
+    _initialized = false;
+    _error = null;
+    _lastSync = null;
+    _lastRefreshStartedAt = null;
+    if (changed) notifyListeners();
+  }
+
+  void markAllReadLocally() {
+    if (_disposed) return;
+    if (!hasUnread) return;
+    _activities = _activities
+        .map((activity) =>
+            activity.isRead ? activity : activity.copyWith(isRead: true))
+        .toList(growable: false);
+    notifyListeners();
+  }
+
   /// Mark only notifications as read locally.
   ///
   /// The RecentActivityProvider is a unified timeline (notifications + local
@@ -290,6 +348,7 @@ class RecentActivityProvider extends ChangeNotifier {
   /// specifically "Notifications" should mark only notification entries as
   /// read so we don't accidentally mutate the semantics of user-action items.
   Future<void> markAllNotificationsReadLocally() async {
+    if (_disposed) return;
     if (!_currentOwnerMatches) return;
     final ownerAccountId = _ownerAccountId!;
     final localReadIds = <String>{
@@ -317,6 +376,7 @@ class RecentActivityProvider extends ChangeNotifier {
   }
 
   void _handleNotificationProviderChange() {
+    if (_disposed) return;
     if ((_notificationProvider?.hasNew ?? false) == false) return;
     _refreshDebounce?.cancel();
     _refreshDebounce = Timer(const Duration(milliseconds: 400), () {
@@ -1087,12 +1147,17 @@ class RecentActivityProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _ownerEpoch++;
+    _refreshRequestVersion++;
+    _initializingAccountId = null;
+    AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
     final profile = _profileProvider;
     final listener = _profileListener;
     if (profile != null && listener != null) profile.removeListener(listener);
     _notificationProvider?.removeListener(_handleNotificationProviderChange);
     _refreshDebounce?.cancel();
-    _disposed = true;
     super.dispose();
   }
 }
