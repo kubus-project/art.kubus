@@ -4,277 +4,22 @@ part of '../desktop_community_screen.dart';
 // private state access is intact. setState is routed through
 // the State's _applyState shim.
 extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
-  Widget _buildTagFilters({
-    required ThemeProvider themeProvider,
-    required String tagValue,
-    required bool followingOnly,
-    required bool arOnly,
-    required String sortMode,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    Widget buildChip({
-      required String label,
-      required bool active,
-      required VoidCallback onTap,
-      IconData? icon,
-    }) {
-      return Padding(
-        padding: const EdgeInsets.only(right: 8, bottom: 8),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: active
-                  ? themeProvider.accentColor.withValues(alpha: 0.12)
-                  : scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: active
-                    ? themeProvider.accentColor.withValues(alpha: 0.5)
-                    : scheme.outline.withValues(alpha: 0.2),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Icon(
-                      icon,
-                      size: 16,
-                      color: active
-                          ? themeProvider.accentColor
-                          : scheme.onSurface.withValues(alpha: 0.7),
-                    ),
-                  ),
-                Text(
-                  label,
-                  style: KubusTextStyles.navMetaLabel.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: active
-                        ? themeProvider.accentColor
-                        : scheme.onSurface.withValues(alpha: 0.7),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+  void _changeTimeline(String tab, {String? sort, bool? arOnly}) {
+    final following = tab == 'following';
+    final list = following ? _following : _discover;
+    final next = sort ?? (following ? _followingSortMode : _discoverSortMode);
+    // Invalidate a pending read before requesting a different server order.
+    list.reset();
+    if (arOnly != null) {
+      if (arOnly) {
+        _arOnly.add(tab);
+      } else {
+        _arOnly.remove(tab);
+      }
     }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-      child: Wrap(
-        children: [
-          buildChip(
-            label: l10n.desktopCommunityFilterAllPosts,
-            active: !followingOnly,
-            onTap: () => _updateTagFeedFilters(tagValue, followingOnly: false),
-            icon: Icons.public,
-          ),
-          buildChip(
-            label: l10n.desktopCommunityFilterFollowing,
-            active: followingOnly,
-            onTap: () => _updateTagFeedFilters(tagValue, followingOnly: true),
-            icon: Icons.people_alt,
-          ),
-          buildChip(
-            label: l10n.desktopCommunityFilterArOnly,
-            active: arOnly,
-            onTap: () => _updateTagFeedFilters(tagValue, arOnly: !arOnly),
-            icon: Icons.view_in_ar_outlined,
-          ),
-          buildChip(
-            label: sortMode == 'popularity'
-                ? l10n.desktopCommunitySortPopularity
-                : l10n.desktopCommunitySortRecent,
-            active: true,
-            onTap: () => _updateTagFeedFilters(
-              tagValue,
-              sortMode: sortMode == 'popularity' ? 'recent' : 'popularity',
-            ),
-            icon: sortMode == 'popularity'
-                ? Icons.trending_up
-                : Icons.access_time,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTabBar(ThemeProvider themeProvider) {
-    final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
-    final radius = BorderRadius.circular(KubusRadius.surface);
-    final icons = <String, IconData>{
-      'discover': Icons.explore_outlined,
-      'following': Icons.people_alt_outlined,
-      'groups': Icons.groups_outlined,
-      'art': Icons.palette_outlined,
-    };
-
-    // Flat segmented control matching mobile: neutral surface and hairline,
-    // restrained active tint plus bold label for the selected tab.
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      padding: const EdgeInsets.all(KubusSpacing.xxs),
-      decoration: BoxDecoration(
-        color: roles.surface,
-        borderRadius: radius,
-        border: Border.all(color: roles.rule, width: KubusSizes.hairline),
-      ),
-      child: TabBar(
-        controller: _tabController,
-        isScrollable: false,
-        tabAlignment: TabAlignment.fill,
-        labelColor: roles.foreground,
-        unselectedLabelColor: roles.foregroundMuted,
-        labelStyle: KubusTypography.textTheme.labelSmall?.copyWith(
-          fontWeight: FontWeight.w700,
-        ),
-        unselectedLabelStyle: KubusTypography.textTheme.labelSmall?.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
-        indicator: BoxDecoration(
-          color: roles.active.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(KubusRadius.control + 2),
-        ),
-        indicatorSize: TabBarIndicatorSize.tab,
-        dividerColor: Colors.transparent,
-        overlayColor: WidgetStateProperty.all(Colors.transparent),
-        splashFactory: NoSplash.splashFactory,
-        padding: EdgeInsets.zero,
-        labelPadding: EdgeInsets.zero,
-        tabs: _tabs
-            .map(
-              (tab) => Tab(
-                height: 56,
-                iconMargin: const EdgeInsets.only(bottom: KubusSpacing.xxs),
-                icon: Icon(
-                  icons[tab] ?? Icons.circle_outlined,
-                  size: KubusHeaderMetrics.actionIcon,
-                ),
-                child: Text(
-                  _tabLabel(l10n, tab),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            )
-            .toList(),
-      ),
-    );
-  }
-
-  Widget _buildSortControls(ThemeProvider themeProvider) {
-    if (_paneStack.isNotEmpty) return const SizedBox.shrink();
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final currentTab = _tabs[_tabController.index];
-    // Groups have no feed order, and Art discovery is ranked by one policy
-    // (follows, saves, proximity, recency), not by a chosen sort.
-    if (currentTab == 'groups' || currentTab == 'art') {
-      return const SizedBox.shrink();
-    }
-    final sortMode = _sortModeForTab(currentTab);
-
-    Widget buildChip(String label, String value, IconData icon) {
-      final selected = sortMode == value;
-      return ChoiceChip(
-        label: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon,
-                size: 16,
-                color: selected
-                    ? scheme.onPrimary
-                    : scheme.onSurface.withValues(alpha: 0.6)),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: KubusTextStyles.navLabel.copyWith(
-                color: selected
-                    ? scheme.onPrimary
-                    : scheme.onSurface.withValues(alpha: 0.72),
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-        selected: selected,
-        onSelected: (isSelected) {
-          if (isSelected) _changeSortForTab(currentTab, value);
-        },
-        selectedColor: themeProvider.accentColor,
-        backgroundColor: scheme.surfaceContainerHighest,
-        labelStyle: KubusTextStyles.navMetaLabel.copyWith(
-          color: selected ? scheme.onPrimary : scheme.onSurface,
-        ),
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
-      child: Row(
-        children: [
-          Icon(Icons.sort,
-              size: 18, color: scheme.onSurface.withValues(alpha: 0.65)),
-          const SizedBox(width: 8),
-          Text(
-            l10n.desktopCommunitySortTitle,
-            style: KubusTextStyles.sectionSubtitle.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.7),
-            ),
-          ),
-          const SizedBox(width: 12),
-          buildChip('Hybrid', 'hybrid', Icons.auto_awesome),
-          const SizedBox(width: 8),
-          buildChip(l10n.desktopCommunitySortRecent, 'recent', Icons.schedule),
-          const SizedBox(width: 8),
-          buildChip(
-              l10n.desktopCommunitySortTop, 'popularity', Icons.trending_up),
-        ],
-      ),
-    );
-  }
-
-  String _sortModeForTab(String tabName) {
-    switch (tabName) {
-      case 'following':
-        return _followingSortMode;
-      case 'art':
-        return _artSortMode;
-      default:
-        return _discoverSortMode;
-    }
-  }
-
-  void _changeSortForTab(String tabName, String mode) {
-    switch (tabName) {
-      case 'following':
-        if (_followingSortMode == mode) return;
-        _followingSortMode = mode;
-        _loadFollowingFeed(sortOverride: mode);
-        break;
-      case 'art':
-        if (_artSortMode == mode) return;
-        _applyState(() {
-          _artSortMode = mode;
-        });
-        break;
-      default:
-        if (_discoverSortMode == mode) return;
-        _discoverSortMode = mode;
-        _loadDiscoverFeed(sortOverride: mode);
-        break;
-    }
+    unawaited(following
+        ? _loadFollowingFeed(sortOverride: next)
+        : _loadDiscoverFeed(sortOverride: next));
   }
 
   List<Map<String, dynamic>> _parseProfileSearchResults(
@@ -452,18 +197,18 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     // Route to appropriate tab content
     switch (tabName) {
       case 'following':
-        return _buildFollowingFeed(themeProvider);
+        return _timelinePosts(_following, tabName, themeProvider);
       case 'groups':
         return _buildGroupsTab(themeProvider);
       case 'art':
         return _buildArtFeed(themeProvider);
       default:
-        return _buildDiscoverFeed(themeProvider);
+        return _timelinePosts(_discover, tabName, themeProvider);
     }
   }
 
   List<CommunityPost> _filterPostsForQuery(List<CommunityPost> posts) {
-    final query = _communitySearchController.state.query.trim().toLowerCase();
+    final query = _feedQuery;
     if (query.isEmpty) return posts;
     final normalizedTagQuery =
         query.startsWith('#') ? query.substring(1) : query;
@@ -492,108 +237,59 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     } catch (_) {}
   }
 
-  Widget _buildDiscoverFeed(ThemeProvider themeProvider) {
-    final l10n = AppLocalizations.of(context)!;
-    final posts =
-        _sortPosts(_filterPostsForQuery(_discoverPosts), _discoverSortMode);
-
-    if (_isLoadingDiscover && _discoverPosts.isEmpty) {
-      return _buildLoadingState(
-          themeProvider, l10n.desktopCommunityLoadingPostsLabel);
-    }
-
-    if (_discoverError != null && _discoverPosts.isEmpty) {
-      return _buildErrorState(themeProvider,
-          l10n.userProfilePostsLoadFailedDescription, _loadDiscoverFeed);
-    }
-
-    if (posts.isEmpty) {
-      final hasQuery = _communitySearchController.state.query.trim().isNotEmpty;
-      return Column(children: [
-        Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            child: _buildContributionCard()),
-        Expanded(
-            child: _buildEmptyState(
-          themeProvider,
-          Icons.travel_explore,
-          !hasQuery
-              ? l10n.desktopCommunityEmptyDiscoverTitle
-              : l10n.desktopCommunityEmptySearchTitle,
-          !hasQuery
-              ? l10n.desktopCommunityEmptyDiscoverBody
-              : l10n.desktopCommunityEmptySearchBody,
-        )),
-      ]);
+  Widget _timelinePosts(
+      CommunityTimeline list, String tab, ThemeProvider theme) {
+    final l = AppLocalizations.of(context)!;
+    final posts = _sortPosts(_filterPostsForQuery(list.posts),
+        list.following ? _followingSortMode : _discoverSortMode);
+    final refresh = list.following ? _loadFollowingFeed : _loadDiscoverFeed;
+    final query = _feedQuery.isNotEmpty;
+    Widget status() {
+      if (list.loading || (!list.loaded && list.error == null)) {
+        return _feedLoading(l.desktopCommunityLoadingPostsLabel);
+      }
+      if (list.error != null) {
+        return _feedNotice(
+            l.userProfilePostsLoadFailedDescription, l.commonRetry, refresh);
+      }
+      if (query) {
+        return _feedNotice(l.desktopCommunityEmptySearchBody, l.commonClear,
+            () => _communitySearchController.clearQueryWithContext(context));
+      }
+      if (_arOnly.contains(tab)) {
+        return _feedNotice(
+            l.desktopCommunityNoAr,
+            l.desktopCommunityFilterAllPosts,
+            () => _changeTimeline(tab, arOnly: false));
+      }
+      return list.following
+          ? _feedNotice(
+              l.desktopCommunityEmptyFollowingBody, l.commonRefresh, refresh)
+          : _feedNotice(
+              l.desktopCommunityEmptyDiscoverTitle, l.commonRefresh, refresh);
     }
 
     return RefreshIndicator(
-      onRefresh: _loadDiscoverFeed,
-      color: themeProvider.accentColor,
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        itemCount: posts.length + 1,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return _buildContributionCard();
-          }
-          final postIndex = index - 1;
-          return _buildPostCard(posts[postIndex], themeProvider);
-        },
-      ),
-    );
-  }
-
-  Widget _buildContributionCard() {
-    return const ContextualContributionCard(returnRoute: '/community');
-  }
-
-  Widget _buildFollowingFeed(ThemeProvider themeProvider) {
-    final l10n = AppLocalizations.of(context)!;
-    final posts =
-        _sortPosts(_filterPostsForQuery(_followingPosts), _followingSortMode);
-
-    if (_isLoadingFollowing && _followingPosts.isEmpty) {
-      return _buildLoadingState(
-          themeProvider, l10n.desktopCommunityLoadingPostsLabel);
-    }
-
-    if (_followingError != null && _followingPosts.isEmpty) {
-      return _buildErrorState(themeProvider,
-          l10n.userProfilePostsLoadFailedDescription, _loadFollowingFeed);
-    }
-
-    if (posts.isEmpty) {
-      final hasQuery = _communitySearchController.state.query.trim().isNotEmpty;
-      return _buildEmptyState(
-        themeProvider,
-        Icons.people_outline,
-        !hasQuery
-            ? l10n.desktopCommunityEmptyFollowingTitle
-            : l10n.desktopCommunityEmptySearchTitle,
-        !hasQuery
-            ? l10n.desktopCommunityEmptyFollowingBody
-            : l10n.desktopCommunityEmptySearchBody,
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: _loadFollowingFeed,
-      color: themeProvider.accentColor,
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        itemCount: posts.length,
-        itemBuilder: (context, index) =>
-            _buildPostCard(posts[index], themeProvider),
-      ),
-    );
+        onRefresh: refresh,
+        color: KubusFamilyColors.of(context).active,
+        child: ListView.builder(
+            key: PageStorageKey('desktop-timeline-$tab'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: KubusSpace.s55),
+            itemCount: math.max(1, posts.length),
+            itemBuilder: (context, index) => posts.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.only(
+                        left: CommunityPostCard.flatActionReach),
+                    child: status())
+                : _buildPostCard(posts[index], theme)));
   }
 
   Widget _buildArtFeed(ThemeProvider themeProvider) {
-    final query = _communitySearchController.state.query.trim().toLowerCase();
+    final query = _feedQuery;
     return CommunityArtDiscoveryFeed(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      maxContentWidth: 760,
+      flat: true,
+      padding: const EdgeInsets.only(bottom: KubusSpace.s55),
       postBuilder: (context, post) => _buildPostCard(post, themeProvider),
       onRefresh: () => _loadArtFeed(force: true),
       onUseMyLocation: () => _loadArtFeed(force: true, promptForLocation: true),
@@ -617,44 +313,6 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         return show.title.toLowerCase().contains(query) ||
             (show.locationName ?? '').toLowerCase().contains(query);
     }
-  }
-
-  Widget _buildFloatingActions(ThemeProvider themeProvider) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final animationTheme = context.animationTheme;
-    final tabIndex = _tabController.index;
-    final options = _getFabOptions(tabIndex, l10n: l10n);
-
-    if (options.length > 1) {
-      return _buildExpandableFab(
-        themeProvider: themeProvider,
-        scheme: scheme,
-        animationTheme: animationTheme,
-        mainIcon: Icons.add,
-        mainLabel: l10n.desktopCommunityCreateFabLabel,
-        options: options,
-      );
-    }
-
-    final single = options.first;
-    return FloatingActionButton.extended(
-      heroTag: 'desktop_comm_fab_$tabIndex',
-      onPressed: single.onTap,
-      backgroundColor: themeProvider.accentColor,
-      foregroundColor: scheme.onPrimary,
-      icon: Icon(
-        single.icon,
-        color: scheme.onPrimary,
-      ),
-      label: Text(
-        single.label,
-        style: KubusTextStyles.navLabel.copyWith(
-          color: scheme.onPrimary,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
   }
 
   /// Guests meet the contextual account surface before any composer opens,
@@ -684,103 +342,6 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     _showARAttachmentInfo();
   }
 
-  List<CommunityFabOption> _getFabOptions(
-    int tabIndex, {
-    required AppLocalizations l10n,
-  }) {
-    switch (tabIndex) {
-      case 2: // Groups
-        return [
-          CommunityFabOption(
-            icon: Icons.group_add_outlined,
-            label: l10n.desktopCommunityCreateOptionCreateGroup,
-            onTap: () {
-              _applyState(() => _isFabExpanded = false);
-              unawaited(_requestCreateGroup(
-                  Provider.of<ThemeProvider>(context, listen: false)));
-            },
-          ),
-          CommunityFabOption(
-            icon: Icons.post_add_outlined,
-            label: l10n.desktopCommunityCreateOptionGroupPost,
-            onTap: () {
-              _applyState(() => _isFabExpanded = false);
-              unawaited(_requestComposer(
-                intent: CommunityComposeIntent.groupPost,
-                open: _openComposeDialog,
-              ));
-            },
-          ),
-        ];
-      case 3: // Art
-        return [
-          CommunityFabOption(
-            icon: Icons.place_outlined,
-            label: l10n.desktopCommunityCreateOptionArtDrop,
-            onTap: () {
-              _applyState(() => _isFabExpanded = false);
-              unawaited(_requestComposer(
-                intent: CommunityComposeIntent.artDrop,
-                open: _openArtDropComposer,
-              ));
-            },
-          ),
-          CommunityFabOption(
-            icon: Icons.rate_review_outlined,
-            label: l10n.desktopCommunityCreateOptionPostReview,
-            onTap: () {
-              _applyState(() => _isFabExpanded = false);
-              unawaited(_requestComposer(
-                intent: CommunityComposeIntent.review,
-                open: _openComposeDialog,
-              ));
-            },
-          ),
-        ];
-      default:
-        return [
-          CommunityFabOption(
-            icon: Icons.edit_outlined,
-            label: l10n.desktopCommunityCreateOptionPost,
-            onTap: () {
-              _applyState(() => _isFabExpanded = false);
-              unawaited(_requestComposer(
-                intent: CommunityComposeIntent.post,
-                open: _openComposeDialog,
-              ));
-            },
-          ),
-        ];
-    }
-  }
-
-  Widget _buildExpandableFab({
-    required ThemeProvider themeProvider,
-    required ColorScheme scheme,
-    required AppAnimationTheme animationTheme,
-    required IconData mainIcon,
-    required String mainLabel,
-    required List<CommunityFabOption> options,
-  }) {
-    return CommunityExpandableFab(
-      isExpanded: _isFabExpanded,
-      accentColor: themeProvider.accentColor,
-      scheme: scheme,
-      animationTheme: animationTheme,
-      mainIcon: mainIcon,
-      mainLabel: mainLabel,
-      closeLabel:
-          AppLocalizations.of(context)!.desktopCommunityCreateFabCloseLabel,
-      mainHeroTag: 'desktop_comm_fab_main',
-      optionHeroTagPrefix: 'desktop_comm_fab_option_',
-      options: options,
-      variant: CommunityExpandableFabVariant.desktop,
-      onExpandedChanged: (expanded) {
-        _applyState(() => _isFabExpanded = expanded);
-      },
-    );
-  }
-
   Widget _buildGroupsTab(ThemeProvider themeProvider) {
     return Consumer<CommunityHubProvider>(
       builder: (context, communityProvider, _) {
@@ -798,8 +359,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
 
         communityProvider.showDirectory();
         if (!communityProvider.groupsInitialized) {
-          return _buildLoadingState(
-              themeProvider, l10n.desktopCommunityLoadingGroupsLabel);
+          return _feedLoading(l10n.desktopCommunityLoadingGroupsLabel);
         }
 
         // The search row is the list's first item even when nothing matches,
@@ -814,7 +374,9 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
           },
           color: themeProvider.accentColor,
           child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            padding: const EdgeInsets.only(
+                left: CommunityPostCard.flatActionReach,
+                bottom: KubusSpace.s55),
             itemCount: 2,
             itemBuilder: (context, index) {
               if (index == 0) {
@@ -823,7 +385,11 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                   child: Row(
                     children: [
                       Expanded(
-                        child: DesktopSearchBar(
+                        child: KubusSearchBar(
+                          key: const Key('desktop-group-search'),
+                          style: KubusSearchBarStyle.flat(
+                              KubusColorRoles.of(context)),
+                          enableBlur: false,
                           controller: _groupSearchController,
                           hintText: l10n.desktopCommunityGroupsSearchHint,
                           onChanged: (value) {
@@ -848,29 +414,16 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                           },
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      ElevatedButton.icon(
-                        onPressed: () =>
-                            unawaited(_requestCreateGroup(themeProvider)),
-                        icon: const Icon(Icons.add),
-                        label: Text(l10n.commonCreate),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: themeProvider.accentColor,
-                          foregroundColor:
-                              Theme.of(context).colorScheme.onPrimary,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 14),
-                          shape: RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.circular(KubusRadius.md)),
-                        ),
-                      ),
+                      const SizedBox(width: KubusSpace.s13),
+                      _feedLink(l10n.commonCreate,
+                          () => _requestCreateGroup(themeProvider)),
                     ],
                   ),
                 );
               }
               if (!requested) return const SizedBox.shrink();
               Widget sections() => CommunityGroupSections(
+                    flat: true,
                     joinedGroups: joinedGroups,
                     discoverableGroups: discoverableGroups,
                     cardBuilder: (group) =>
@@ -878,33 +431,24 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                   );
               if (error != null) {
                 final retain = matches && hasGroups;
-                final retry = _buildErrorState(
-                    themeProvider,
+                final retry = _feedNotice(
                     retain
                         ? l10n.communityGroupsRefreshFailedToast
                         : l10n.communityGroupsLoadFailed,
-                    communityProvider.retryGroups,
-                    title: retain ? l10n.desktopCommunityTabGroups : null);
+                    l10n.commonRetry,
+                    communityProvider.retryGroups);
                 return retain ? Column(children: [retry, sections()]) : retry;
               }
               if (!matches || (isLoading && !hasGroups)) {
-                return _buildLoadingState(
-                    themeProvider, l10n.desktopCommunityLoadingGroupsLabel);
+                return _feedLoading(l10n.desktopCommunityLoadingGroupsLabel);
               }
               if (!hasGroups) {
                 final query = communityProvider.currentGroupSearchQuery;
                 return Padding(
-                  padding: const EdgeInsets.only(top: 48),
-                  child: _buildEmptyState(
-                    themeProvider,
-                    Icons.groups_outlined,
-                    query.isEmpty
-                        ? l10n.desktopCommunityEmptyGroupsTitle
-                        : l10n.communityGroupsEmptyTitle,
-                    query.isEmpty
-                        ? l10n.desktopCommunityEmptyGroupsBody
-                        : l10n.communityGroupsEmptySearchDescription(query),
-                  ),
+                  padding: const EdgeInsets.only(top: KubusSpace.s34),
+                  child: _feedNotice(query.isEmpty
+                      ? l10n.desktopCommunityEmptyGroupsBody
+                      : l10n.communityGroupsEmptySearchDescription(query)),
                 );
               }
               return sections();
@@ -1063,32 +607,39 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       CommunityGroupSummary group, ThemeProvider themeProvider) {
     final actionKey =
         '${context.read<CommunityHubProvider>().session}:${group.id}';
-    return CommunityGroupCard(
-      group: group,
-      accentColor: themeProvider.accentColor,
-      variant: CommunityGroupCardVariant.desktop,
-      onToggleMembership: () => unawaited(_handleGroupMembershipToggle(group)),
-      isMembershipActionInFlight: _groupActionsInFlight.contains(actionKey),
-      onOpenGroupFeed: () {
-        final shellScope = DesktopShellScope.of(context);
-        if (shellScope != null) {
-          shellScope.pushScreen(
-            DesktopSubScreen(
-              title: group.name,
-              child: GroupFeedScreen(group: group, embedded: true),
-            ),
-          );
-        } else {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => GroupFeedScreen(group: group),
-            ),
-          );
-        }
-      },
-      timeAgoBuilder: (dateTime) => _formatTimeAgo(dateTime),
-    );
+    void open() => _openDirectoryGroup(group);
+    // Keep the entire desktop row clickable, including its whitespace.
+    return KubusFlatTap.around(
+        onTap: open,
+        child: CommunityGroupCard(
+          group: group,
+          accentColor: themeProvider.accentColor,
+          variant: CommunityGroupCardVariant.mobile,
+          onToggleMembership: () =>
+              unawaited(_handleGroupMembershipToggle(group)),
+          isMembershipActionInFlight: _groupActionsInFlight.contains(actionKey),
+          onOpenGroupFeed: open,
+          timeAgoBuilder: (dateTime) => _formatTimeAgo(dateTime),
+        ));
+  }
+
+  void _openDirectoryGroup(CommunityGroupSummary group) {
+    final shellScope = DesktopShellScope.of(context);
+    if (shellScope != null) {
+      shellScope.pushScreen(
+        DesktopSubScreen(
+          title: group.name,
+          child: GroupFeedScreen(group: group, embedded: true),
+        ),
+      );
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => GroupFeedScreen(group: group),
+        ),
+      );
+    }
   }
 
   String _formatTimeAgo(DateTime? dateTime) {
@@ -1116,60 +667,5 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       return l10n.commonTimeAgoMinutes(difference.inMinutes);
     }
     return l10n.commonTimeAgoJustNow;
-  }
-
-  Widget _buildLoadingState(ThemeProvider themeProvider, String message) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          SizedBox(
-            width: 48,
-            height: 48,
-            child: InlineLoading(tileSize: 4, color: themeProvider.accentColor),
-          ),
-          const SizedBox(height: KubusSpacing.lg - KubusSpacing.xs),
-          Text(
-            message,
-            style: KubusTextStyles.sectionSubtitle.copyWith(
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.6),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildErrorState(
-      ThemeProvider themeProvider, String error, VoidCallback onRetry,
-      {String? title}) {
-    final l10n = AppLocalizations.of(context)!;
-    return Center(
-      child: EmptyStateCard(
-        icon: Icons.error_outline,
-        title: title ?? l10n.commonFailedToLoadLabel,
-        // A backend message can be a whole body; keep the card compact.
-        description: error.runes.length > 240
-            ? '${String.fromCharCodes(error.runes.take(237))}...'
-            : error,
-        showAction: true,
-        actionLabel: l10n.commonRetry,
-        onAction: onRetry,
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(ThemeProvider themeProvider, IconData icon,
-      String title, String subtitle) {
-    return Center(
-      child: EmptyStateCard(
-        icon: icon,
-        title: title,
-        description: subtitle,
-      ),
-    );
   }
 }

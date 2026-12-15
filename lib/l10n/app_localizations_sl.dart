@@ -6871,12 +6871,12 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String userProfileBlockDialogTitle(Object name) {
-    return 'Blokiraj $name?';
+    return 'Želiš blokirati osebo $name?';
   }
 
   @override
   String get userProfileBlockDialogDescription =>
-      'Ne bo mogel(-la) videti tvojega profila ali objav.';
+      'V viru na tej napravi bodo objave te osebe skrite.';
 
   @override
   String get userProfileUnableToBlockToast => 'Uporabnika ni mogoče blokirati.';
@@ -14169,6 +14169,44 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get desktopCommunitySortRecent => 'Najnovejše';
+
+  @override
+  String get desktopCommunitySortHybrid => 'Mešano';
+
+  @override
+  String get desktopCommunityShow => 'Prikaži';
+
+  @override
+  String get desktopCommunityYourGroups => 'Tvoje skupine';
+
+  @override
+  String get desktopCommunityNewGroup => 'Nova skupina';
+
+  @override
+  String get desktopCommunityComingUp => 'Kmalu';
+
+  @override
+  String get desktopCommunityNoAr =>
+      'Tukaj še ni objav z obogateno resničnostjo.';
+
+  @override
+  String get desktopCommunityNoTags => 'Za zdaj še ni priljubljenih oznak.';
+
+  @override
+  String get desktopCommunityNoSuggestions => 'Trenutno ni novih predlogov.';
+
+  @override
+  String desktopCommunityTagCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count objav',
+      few: '$count objave',
+      two: '$count objavi',
+      one: '$count objava',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get desktopCommunitySortTitle => 'Razvrsti';

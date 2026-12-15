@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../providers/themeprovider.dart';
 import '../../../providers/profile_provider.dart';
+import '../../../providers/saved_items_provider.dart';
 import '../../../providers/community_hub_provider.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../providers/app_mode_provider.dart';
@@ -73,9 +74,16 @@ import '../../../widgets/search/kubus_search_controller.dart';
 import '../../../widgets/search/kubus_search_result.dart';
 import '../../../widgets/community/community_search_actions.dart';
 import '../../../widgets/community/community_search_bar.dart';
-import '../components/desktop_widgets.dart';
+import '../../../widgets/search/kubus_search_bar.dart';
 import '../desktop_shell.dart';
-import '../../../widgets/community/community_expandable_fab.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../../widgets/common/kubus_flat_tap.dart';
+import '../../../widgets/common/kubus_square_title.dart';
+import '../../../widgets/common/kubus_icon.dart';
+import '../../../widgets/common/kubus_screen_header.dart';
+import '../../../widgets/navigation/kubus_island.dart';
+import '../../../widgets/community/community_feed_header.dart';
+import 'package:intl/intl.dart';
 import '../../../widgets/community/community_group_card.dart';
 import '../../../widgets/community/community_group_creation.dart';
 import '../../../widgets/community/community_group_picker_content.dart';
@@ -89,7 +97,7 @@ import '../../download_app_screen.dart';
 import '../../map_screen.dart';
 import '../../web3/achievements/achievements_page.dart';
 import '../../../widgets/community/contextual_contribution_card.dart';
-import '../../../widgets/common/kubus_screen_header.dart';
+
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/community/community_post_delete.dart';
 import 'package:art_kubus/widgets/community/community_posting_wallet.dart';
@@ -98,6 +106,7 @@ import 'package:art_kubus/community/art_discovery.dart';
 import 'package:art_kubus/community/art_discovery_sources.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 
+part 'desktop_community_screen_parts/desktop_feed.dart';
 part 'desktop_community_screen_parts/desktop_community_screen_p1.dart';
 part 'desktop_community_screen_parts/desktop_community_screen_p2.dart';
 part 'desktop_community_screen_parts/desktop_community_screen_p3.dart';
@@ -105,13 +114,14 @@ part 'desktop_community_screen_parts/desktop_community_screen_p4.dart';
 part 'desktop_community_screen_parts/desktop_community_screen_p5.dart';
 part 'desktop_community_screen_parts/desktop_community_screen_p6.dart';
 
-/// Desktop community screen with Twitter/Instagram-style feed
-/// Features multi-column layout with trending and suggestions
-class DesktopCommunityScreen extends StatefulWidget {
+/// The Community place in the desktop shell.
+class DesktopCommunityScreen extends StatefulWidget
+    implements KubusIslandAware {
   const DesktopCommunityScreen({
     super.key,
     this.initialShowMessages = false,
     this.initialConversationId,
+    this.now = DateTime.now,
     this.onSuggestionsLoadForTesting,
     this.onFollowingReadForTesting,
     this.onFollowActionForTesting,
@@ -119,6 +129,7 @@ class DesktopCommunityScreen extends StatefulWidget {
 
   final bool initialShowMessages;
   final String? initialConversationId;
+  final DateTime Function() now;
   @visibleForTesting
   final ValueChanged<Future<void>>? onSuggestionsLoadForTesting;
   @visibleForTesting
@@ -131,12 +142,12 @@ class DesktopCommunityScreen extends StatefulWidget {
 }
 
 class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
-    with TickerProviderStateMixin {
+    with SingleTickerProviderStateMixin {
   /// setState shim for methods extracted into part-file extensions
   /// (State.setState is @protected and not callable from extensions).
   void _applyState(VoidCallback fn) => setState(fn);
 
-  late AnimationController _animationController;
+  final _feedScroll = ScrollController();
   late TabController _tabController;
   bool? _lastObservedProfileSignedIn;
   final _feedOwnerSelection = CommunityFeedOwnerSelection();
@@ -149,7 +160,9 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   Timer? _sidebarStartup;
   late final VoidCallback _stopGroupResetListener;
   final Set<String> _groupActionsInFlight = <String>{};
-  bool _isFabExpanded = false;
+  bool _searchOpen = false;
+  String _feedQuery = '';
+  bool _createOpen = false;
   final List<String> _tabs = ['discover', 'following', 'groups', 'art'];
   final BackendApiService _backendApi = BackendApiService();
   bool _showComposeDialog = false;
@@ -180,7 +193,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   final Map<String, _TagFeedState> _tagFeeds = {};
   String _discoverSortMode = 'hybrid';
   String _followingSortMode = 'hybrid';
-  String _artSortMode = 'hybrid';
+  final _arOnly = <String>{};
 
   AppRefreshProvider? _appRefreshProvider;
   int _lastCommunityRefreshVersion = 0;
@@ -206,10 +219,6 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     onLikeStarted: _applyStartedPostLike,
     onLikeAttemptEnded: _applyEndedPostLike,
   );
-  bool get _isLoadingDiscover => _discover.loading;
-  bool get _isLoadingFollowing => _following.loading;
-  String? get _discoverError => _discover.error;
-  String? get _followingError => _following.error;
 
   // Inline comments state (matching mobile behavior)
   final Set<String> _expandedCommentPostIds = <String>{};
@@ -257,10 +266,6 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   void initState() {
     super.initState();
     _showMessagesPanel = widget.initialShowMessages;
-    _animationController = AnimationController(
-      duration: const Duration(milliseconds: 600),
-      vsync: this,
-    );
     var isSignedIn = false;
     try {
       isSignedIn = context.read<ProfileProvider>().isSignedIn;
@@ -280,10 +285,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
           _feedOwnerSelection.recordManualDiscoverSelection();
         }
       }
-      if (_isFabExpanded) {
-        setState(() => _isFabExpanded = false);
-      }
-      setState(() {}); // refresh FAB options per tab like mobile
+      setState(() => _createOpen = false);
       _ensureActiveTabLoaded();
     });
     final groupHub = context.read<CommunityHubProvider>();
@@ -295,6 +297,17 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       for (final list in _tagFeeds.values) {
         list.reset();
       }
+      _paneStack
+          .removeWhere((route) => route.type == _PaneViewType.conversation);
+      _activeConversationId = null;
+      _showMessagesPanel = false;
+      _showComposeDialog = false;
+      _isComposerExpanded = false;
+      _createOpen = false;
+      _arOnly.clear();
+      _trendingTopics = [];
+      // Suggestions are public. Keep them during refresh, never the former
+      // account’s relationship state.
       _followingWallets.clear();
       _refreshInFlight = false;
       _followRequestsInFlight.clear();
@@ -317,6 +330,9 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       _inlineReplyToCommentIds.clear();
       scheduleMicrotask(() {
         if (!mounted) return;
+        _messageSearchController.clear();
+        _communitySearchController.clearQueryWithContext(context);
+        unawaited(_loadSidebarData());
         final profile = context.read<ProfileProvider>();
         _feedOwnerSelection.reset(
           profileHydrationPending: profile.isAccountProfileHydrationPending,
@@ -334,7 +350,6 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     _communitySearchController.addListener(_handleSearchControllerChanged);
     _messageSearchController = TextEditingController();
     _messageSearchController.addListener(_handleMessageSearchChanged);
-    _animationController.forward();
 
     // Load community feed data first; sidebar/profile work is deferred until
     // the active feed has had a chance to render.
@@ -407,7 +422,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     _sidebarStartup?.cancel();
     _likeSettlements.detach();
     _appRefreshProvider?.removeListener(_onAppRefreshTriggered);
-    _animationController.dispose();
+    _feedScroll.dispose();
     _tabController.dispose();
     _stopGroupResetListener();
     _groupSearchDebounce?.cancel();
@@ -419,6 +434,9 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     _messageSearchController.dispose();
     _tagController.dispose();
     _mentionController.dispose();
+    for (final controller in _inlineCommentControllers.values) {
+      controller.dispose();
+    }
     _composeController.dispose();
     _composerMedia.dispose();
     super.dispose();
@@ -434,71 +452,45 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     }
     _maybeHandleComposerOpenRequest(hub);
     final themeProvider = Provider.of<ThemeProvider>(context);
-    final animationTheme = context.animationTheme;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isLarge = screenWidth >= 1200;
-    final isMedium = screenWidth >= 900 && screenWidth < 1200;
+    hub.showDirectory();
 
     final screen = DesktopProfilePresentationScope(
       presentation: DesktopProfilePresentation.communityOverlay,
       child: PopScope(
-        canPop: _paneStack.isEmpty,
+        canPop: _paneStack.isEmpty && !_showMessagesPanel,
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) return;
           if (_paneStack.isNotEmpty) {
             _popPane();
+          } else if (_showMessagesPanel) {
+            _handleSidebarTabChange(false);
           }
         },
         child: Scaffold(
-          backgroundColor: Colors.transparent,
+          backgroundColor: KubusFamilyColors.of(context).ground,
           body: CommunityMediaViewport(
             child: Stack(
+              fit: StackFit.expand,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Main feed
-                    Expanded(
-                      flex: isLarge ? 3 : 2,
-                      child: _buildMainFeed(themeProvider, animationTheme),
-                    ),
-
-                    // Right sidebar
-                    if (isMedium || isLarge)
-                      SizedBox(
-                        width: isLarge ? 360 : 300,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: KubusColorRoles.of(context).surface,
-                            border: Border(
-                              left: BorderSide(
-                                color: KubusColorRoles.of(context).rule,
-                                width: KubusSizes.hairline,
-                              ),
-                            ),
-                          ),
-                          child: _buildRightSidebar(themeProvider),
-                        ),
-                      ),
-                  ],
-                ),
-
-                kubus_search.KubusSearchResultsOverlay(
-                  controller: _communitySearchController,
-                  accentColor: themeProvider.accentColor,
-                  minCharsHint: AppLocalizations.of(
-                    context,
-                  )!
-                      .desktopCommunitySearchMinCharsHint,
-                  noResultsText: AppLocalizations.of(
-                    context,
-                  )!
-                      .desktopCommunitySearchNoResults,
-                  maxWidth: 320,
-                  onResultTap: (result) {
-                    unawaited(_handleSearchResultTap(result));
-                  },
-                ),
+                _desktopBoard(themeProvider),
+                if (_searchOpen && _paneStack.isEmpty && !_showMessagesPanel)
+                  kubus_search.KubusSearchResultsOverlay(
+                    controller: _communitySearchController,
+                    accentColor: KubusFamilyColors.of(context).active,
+                    minCharsHint: AppLocalizations.of(
+                      context,
+                    )!
+                        .desktopCommunitySearchMinCharsHint,
+                    noResultsText: AppLocalizations.of(
+                      context,
+                    )!
+                        .desktopCommunitySearchNoResults,
+                    panelRadius: 0,
+                    flat: true,
+                    onResultTap: (result) {
+                      unawaited(_handleSearchResultTap(result));
+                    },
+                  ),
 
                 // Compose dialog
                 if (_showComposeDialog) _buildComposeDialog(themeProvider),

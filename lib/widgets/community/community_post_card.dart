@@ -20,6 +20,7 @@ import 'community_post_caption.dart';
 import 'community_post_token_chip.dart';
 import 'community_post_media_carousel.dart';
 import '../common/kubus_flat_tap.dart';
+import '../common/kubus_icon.dart';
 import '../common/kubus_focus_ring.dart';
 import '../../models/pending_action_intent.dart';
 import '../../providers/pending_action_provider.dart';
@@ -55,7 +56,9 @@ class CommunityPostCard extends StatelessWidget {
     this.commentsExpanded = false,
     this.expandCaption = false,
     this.mediaBeforeCaption = false,
+    this.groupFeed = false,
     this.flatFeed = false,
+    this.desktopFeed = false,
     this.inlineComments,
     this.pinnedSurfaceName,
   });
@@ -90,9 +93,15 @@ class CommunityPostCard extends StatelessWidget {
   final bool expandCaption;
   final bool mediaBeforeCaption;
 
+  /// The wide group timeline uses a portrait stage even with its caption first.
+  final bool groupFeed;
+
   /// The phone Feed's flat post (no card, full-width media, counts beside the
   /// action icons). Other surfaces keep the card.
   final bool flatFeed;
+
+  /// Desktop uses the board crop, type scale and spacing for the flat post.
+  final bool desktopFeed;
 
   /// How far the flat post's action row starts left of its column: each icon
   /// stands this far into its 48 px target. The caller gives the flat post this
@@ -103,20 +112,17 @@ class CommunityPostCard extends StatelessWidget {
 
   /// The name the caller's screen gives the feed a post is pinned to, by the
   /// backend's surface id (`discover`, `following`, `art`); null for an id it
-  /// has no section for. The desktop Community names its sections differently
-  /// from the phone Feed ("Discover" there, "For you" here). Unset, the phone
-  /// Feed's section names are used.
+  /// has no section for. The two Feeds use the same section labels. Other
+  /// desktop surfaces may use their own labels.
   final String? Function(String surfaceId)? pinnedSurfaceName;
 
   @override
   Widget build(BuildContext context) {
-    if (flatFeed) return _FlatPostCard(card: this);
+    if (flatFeed || desktopFeed) return _FlatPostCard(card: this);
     final l10n = AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final isSmallScreen = constraints.maxWidth < 375;
-        final desktopFeed = mediaBeforeCaption && constraints.maxWidth > 600;
-        final feedCardWidth = desktopFeed ? 554.0 : constraints.maxWidth;
         final theme = Theme.of(context);
         final scheme = theme.colorScheme;
         final roles = KubusColorRoles.of(context);
@@ -203,9 +209,9 @@ class CommunityPostCard extends StatelessWidget {
             );
 
         return Align(
-          alignment: desktopFeed ? Alignment.centerRight : Alignment.centerLeft,
+          alignment: Alignment.centerLeft,
           child: SizedBox(
-            width: feedCardWidth,
+            width: constraints.maxWidth,
             child: Container(
               margin: const EdgeInsets.only(
                 bottom: KubusChromeMetrics.cardPadding,
@@ -315,13 +321,9 @@ class CommunityPostCard extends StatelessWidget {
                       CommunityPostMediaCarousel(
                         key: ValueKey<String>('media-${post.id}'),
                         mediaUrls: communityPostMediaUrls(post),
-                        stageAspectRatio: desktopFeed ? 554 / 380 : 4 / 5,
+                        stageAspectRatio: 4 / 5,
                         onOpenMedia: () => onOpenPostDetail(post),
                       ),
-                    ],
-                    if (mediaBeforeCaption && post.postType != 'repost') ...[
-                      const SizedBox(height: KubusSpacing.sm),
-                      postActions(),
                     ],
                     if (post.postType == 'repost' &&
                         post.content.isNotEmpty) ...[
@@ -406,6 +408,10 @@ class CommunityPostCard extends StatelessWidget {
                       CommunityPostMediaCarousel(
                         key: ValueKey<String>('media-${post.id}'),
                         mediaUrls: communityPostMediaUrls(post),
+                        stageAspectRatio:
+                            groupFeed && constraints.maxWidth > 600
+                                ? 4 / 5
+                                : kCommunityMediaStageAspect,
                         onOpenMedia: () => onOpenPostDetail(post),
                       ),
                     ],
@@ -420,15 +426,9 @@ class CommunityPostCard extends StatelessWidget {
                         onOpenSubject: onOpenSubject,
                       ),
                     ],
-                    if (mediaBeforeCaption && post.postType != 'repost') ...[
-                      const SizedBox(height: KubusSpacing.sm),
-                      postStats(),
-                    ],
-                    if (!mediaBeforeCaption || post.postType == 'repost') ...[
-                      const SizedBox(height: KubusSpacing.sm),
-                      postStats(),
-                      postActions(),
-                    ],
+                    const SizedBox(height: KubusSpacing.sm),
+                    postStats(),
+                    postActions(),
                     if (inlineComments != null) ...[
                       const SizedBox(height: KubusSpacing.sm),
                       inlineComments!,

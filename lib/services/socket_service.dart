@@ -1100,6 +1100,12 @@ class SocketService {
   }
 
   @visibleForTesting
+  ({int posts, int notifications}) get debugFeedListenerCounts => (
+        posts: _postListeners.length,
+        notifications: _notificationListeners.length
+      );
+
+  @visibleForTesting
   void debugHandleServerAuthError(dynamic payload) {
     if (AccountInactiveSignal.isSocketError(payload)) {
       _handleAccountInactive();
