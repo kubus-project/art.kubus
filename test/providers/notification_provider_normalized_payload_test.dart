@@ -877,4 +877,57 @@ void main() {
       '42',
     );
   });
+
+  test('out-of-range nested numbers fall back to valid outer numbers',
+      () async {
+    for (final invalid in <Object?>[-5, 2.5, '-1', '2.5']) {
+      final rewardHarness = _harness();
+      await rewardHarness.provider.handleIncomingNotification(
+        <String, dynamic>{
+          'amount': 10,
+          'data': <String, Object?>{'type': 'reward', 'amount': invalid},
+        },
+      );
+      expect(
+        rewardHarness.service.calls.single.arguments['amount'],
+        10,
+        reason: 'reward amount with nested $invalid',
+      );
+
+      final achievementHarness = _harness();
+      await achievementHarness.provider.handleIncomingNotification(
+        <String, dynamic>{
+          'achievementId': 'first_discovery',
+          'rewardTokens': 7,
+          'data': <String, Object?>{
+            'type': 'achievement',
+            'rewardTokens': invalid,
+          },
+        },
+      );
+      expect(
+        achievementHarness.service.calls.single.arguments['rewardTokens'],
+        7,
+        reason: 'achievement tokens with nested $invalid',
+      );
+    }
+
+    for (final invalid in <Object?>[-5, '-1', double.nan]) {
+      final tradingHarness = _harness();
+      await tradingHarness.provider.handleIncomingNotification(
+        <String, dynamic>{
+          'tradeId': 'trade-1',
+          'tradeType': 'offer_received',
+          'artworkTitle': 'Fixture work',
+          'amount': 4.5,
+          'data': <String, Object?>{'type': 'trading', 'amount': invalid},
+        },
+      );
+      expect(
+        tradingHarness.service.calls.single.arguments['amount'],
+        4.5,
+        reason: 'trading amount with nested $invalid',
+      );
+    }
+  });
 }

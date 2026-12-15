@@ -853,16 +853,18 @@ class NotificationProvider extends ChangeNotifier {
         return null;
       }
 
-      num? readNumber(List<String> names) {
+      // The field's own parser decides what is usable, so a nested value that
+      // is a number but out of range cannot hide a good outer one.
+      T? readNumber<T extends num>(
+        List<String> names,
+        T? Function(Object? value) parse,
+      ) {
         for (final source in <Map<String, dynamic>>[data, parsedPayload]) {
           for (final name in names) {
             final rawValue = source[name];
-            final value = rawValue is num
-                ? rawValue
-                : rawValue is String
-                    ? num.tryParse(rawValue.trim())
-                    : null;
-            if (value != null && value.isFinite) return value;
+            if (rawValue is! num && rawValue is! String) continue;
+            final value = parse(rawValue);
+            if (value != null) return value;
           }
         }
         return null;
@@ -954,8 +956,10 @@ class NotificationProvider extends ChangeNotifier {
           case 'reward':
             await _pushService.showRewardNotification(
               title: l10n.notificationRecognitionRecordedTitle,
-              amount:
-                  parseOptionalNonNegativeInt(readNumber(<String>['amount'])),
+              amount: readNumber(
+                <String>['amount'],
+                parseOptionalNonNegativeInt,
+              ),
               reasonCode: readText(<String>['reasonCode', 'reason']),
               currency: readText(<String>['currency', 'rewardCurrency']),
             );
@@ -985,8 +989,10 @@ class NotificationProvider extends ChangeNotifier {
               tradeId: readText(<String>['tradeId'], identifier: true) ?? '',
               type: tradeType,
               artworkTitle: readText(<String>['artworkTitle']) ?? '',
-              amount: parseOptionalNonNegativeDouble(
-                  readNumber(<String>['amount'])),
+              amount: readNumber(
+                <String>['amount'],
+                parseOptionalNonNegativeDouble,
+              ),
               buyerName: readText(<String>['buyerName']),
               sellerName: readText(<String>['sellerName']),
             );
@@ -998,8 +1004,9 @@ class NotificationProvider extends ChangeNotifier {
                     identifier: true,
                   ) ??
                   '',
-              rewardTokens: parseOptionalNonNegativeInt(
-                readNumber(<String>['rewardTokens']),
+              rewardTokens: readNumber(
+                <String>['rewardTokens'],
+                parseOptionalNonNegativeInt,
               ),
             );
             break;
