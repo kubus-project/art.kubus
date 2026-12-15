@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:art_kubus/services/app_bootstrap_service.dart';
+
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
@@ -10,6 +12,49 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  test('optional list preloads wait only for the matching public entry', () async {
+    final provider = PublicEntityTakeoverProvider();
+    addTearDown(provider.dispose);
+    provider.seed(
+      initialUri: Uri.parse('/en/artworks/art-42'),
+      target: const ShareDeepLinkTarget(
+        type: ShareEntityType.artwork,
+        id: 'art-42',
+        localeCode: 'en',
+      ),
+    );
+    expect(provider.target, isNotNull);
+    var calls = 0;
+    final pending = const AppBootstrapService()
+        .waitForPublicDetail(provider)
+        .then((_) => calls++);
+    await provider.markArtworkReady('different');
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, 0);
+    await provider.markArtworkReady('art-42');
+    await pending;
+    expect(calls, 1);
+    await const AppBootstrapService().waitForPublicDetail(provider);
+  });
+
+  test('a failed or missing public entry cannot strand list preloads', () async {
+    final provider = PublicEntityTakeoverProvider();
+    addTearDown(provider.dispose);
+    const service = AppBootstrapService();
+    await service.waitForPublicDetail(provider);
+    provider.seed(
+      initialUri: Uri.parse('/en/artworks/art-42'),
+      target: const ShareDeepLinkTarget(
+        type: ShareEntityType.artwork,
+        id: 'art-42',
+        localeCode: 'en',
+      ),
+    );
+    final pending = service.waitForPublicDetail(provider);
+    await provider.markEntityFailed(ShareEntityType.artwork, 'art-42');
+    await pending.timeout(const Duration(seconds: 1));
+  });
+
   test('a restored in-app entity retains desktop shell presentation', () {
     final navigation = PublicEntryNavigation.instance;
     navigation.resetForTest();

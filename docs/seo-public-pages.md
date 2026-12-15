@@ -85,6 +85,13 @@ assets below the entity URL. MapLibre is not downloaded with an entity detail;
 the shared map widget loads and awaits its runtime only when the visitor enters
 the map.
 
+On signed-in public detail entry, artwork, institution, event and collectible
+list preloads wait for the seeded entity to become ready, fail, resolve as
+missing or be replaced. The existing warm-up timeout bounds an abandoned
+entry. Account restoration, notifications and promotion recovery still start
+normally. Marker links keep their map warm-up. Guests keep the existing
+public-read path without account warm-up.
+
 ## Browser history policy
 
 - Initial canonical entry retains the exact localized pathname, query, and

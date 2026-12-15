@@ -21,6 +21,7 @@ import '../providers/kubus_node_provider.dart';
 import '../providers/spatial_library_provider.dart';
 import '../providers/presence_provider.dart';
 import '../providers/promotion_provider.dart';
+import '../providers/public_entity_takeover_provider.dart';
 import '../providers/saved_items_provider.dart';
 import '../providers/stats_provider.dart';
 import '../providers/task_provider.dart';
@@ -38,11 +39,44 @@ class AppBootstrapService {
 
   final Duration taskTimeout;
 
+  /// Let the seeded detail render before competing for bandwidth with lists.
+  /// A failed, superseded or abandoned entry must never disable those lists.
+  Future<void> waitForPublicDetail(PublicEntityTakeoverProvider provider) async {
+    final initial = provider.target;
+    bool settled() =>
+        !identical(provider.target, initial) ||
+        provider.isReady ||
+        provider.isFailed ||
+        provider.isResolvedNotFound;
+    if (initial == null || settled()) return;
+
+    final done = Completer<void>();
+    void check() {
+      if (!done.isCompleted && settled()) done.complete();
+    }
+
+    provider.addListener(check);
+    try {
+      await done.future.timeout(taskTimeout, onTimeout: () {});
+    } finally {
+      provider.removeListener(check);
+    }
+  }
+
   Future<void> warmUp({
     required BuildContext context,
     String? walletAddress,
+    bool deferOptionalFeaturePreloads = false,
   }) async {
     StartupTrace.mark('deferred warm-up start');
+    final detail = deferOptionalFeaturePreloads
+        ? waitForPublicDetail(context.read<PublicEntityTakeoverProvider>())
+        : null;
+    Future<void> preloadList(String label, FutureOr<void> Function() task) async {
+      if (detail != null) await detail;
+      await _runTask(label, task);
+    }
+
     final backend = BackendApiService();
     final appModeProvider = context.read<AppModeProvider>();
 
@@ -124,20 +158,20 @@ class AppBootstrapService {
       // never presented as unpaid to someone who already paid for it.
       _runTask('promotions', promotionProvider.loadConfig),
       // Reuse the Map/home provider cache rather than force a second page-1 query.
-      _runTask('artworks', () => artworkProvider.loadArtworks()),
-      _runTask(
+      preloadList('artworks', () => artworkProvider.loadArtworks()),
+      preloadList(
         'collectibles',
         () => collectiblesProvider.initialize(
           loadMockIfEmpty: AppConfig.isDevelopment,
         ),
       ),
-      _runTask(
+      preloadList(
         'institutions',
         () => institutionProvider.initialize(
           seedMockIfEmpty: AppConfig.isDevelopment,
         ),
       ),
-      _runTask('events', () => eventsProvider.initialize(refresh: true)),
+      preloadList('events', () => eventsProvider.initialize(refresh: true)),
     ];
 
     // A restored session needs its notification state (authoritative unread
