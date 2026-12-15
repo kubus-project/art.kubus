@@ -66,7 +66,14 @@ class KubusAvatarRoleBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!isVisible) return const SizedBox.shrink();
     final roles = KubusColorRoles.of(context);
-    final l10n = AppLocalizations.of(context)!;
+    // A standalone card can have a Material locale without the app delegate.
+    // Keep its role announcement in the host language where supported.
+    final l10n = AppLocalizations.of(context) ??
+        lookupAppLocalizations(
+          Localizations.localeOf(context).languageCode == 'sl'
+              ? const Locale('sl')
+              : const Locale('en'),
+        );
     final dual = isArtist && isInstitution;
     final height = heightFor(avatarRadius);
     final width = dual ? height * 1.4 : height;
