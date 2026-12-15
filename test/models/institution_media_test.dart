@@ -46,6 +46,16 @@ void main() {
     ]);
   });
   group('Institution imagery comes from the schema-backed fields', () {
+    test('a typed null cover never promotes a compacted logo to cover', () {
+      final record = _institutionJson(
+        logoUrl: '/uploads/logo.png',
+        imageUrls: ['/uploads/logo.png'],
+      )..['coverImageUrl'] = null;
+      final venue = Institution.fromJson(record);
+      expect(venue.coverImageUrl, isNull);
+      expect(venue.logoUrl, '/uploads/logo.png');
+    });
+
     test('cover and logo are read from their schema names', () {
       final institution = Institution.fromJson(_institutionJson(
         coverImageUrl: '/uploads/cover.jpg',
