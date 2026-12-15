@@ -16,16 +16,15 @@ import '../../models/profile_package.dart';
 import '../../models/user.dart';
 import '../../services/user_service.dart';
 import '../../services/public_entity_load_outcome.dart';
-import '../../services/block_list_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
+import '../../widgets/community/community_block_dialog.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../desktop/desktop_shell_scope.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/kubus_color_roles.dart';
-import '../../utils/media_url_resolver.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../widgets/common/kubus_entity_card.dart';
 import '../../utils/profile_showcase_normalizer.dart';
@@ -113,7 +112,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   bool _authoredArtworksUnavailable = false;
   List<Map<String, dynamic>> _artistCollections = [];
   List<Map<String, dynamic>> _artistEvents = [];
-  String? _failedCoverImageUrl;
   bool _isFollowMutationInFlight = false;
 
   @override
@@ -720,9 +718,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     required bool isInstitution,
   }) {
     final l10n = AppLocalizations.of(context)!;
-    final coverImageUrl = MediaUrlResolver.resolveDisplayUrl(
-      user!.coverImageUrl,
-    );
+    final media = ProfileCover.visitor(user!);
     final authorKey = ArtworkAuthorKey.resolve(
       walletAddress: user!.walletAddress,
       profileId: user!.profileId,
@@ -750,8 +746,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           isVerified: user!.isVerified,
           isArtist: isArtist,
           isInstitution: isInstitution,
-          coverImageUrl: coverImageUrl,
-          coverSemanticLabel: user!.name,
           roleLabel: _profileRoleLabel(
             l10n,
             isArtist: isArtist,
@@ -780,6 +774,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             ],
           ),
           avatar: AvatarWidget(
+            subjectId: media.subjectId,
+            isInstitution: isInstitution,
             wallet: user!.id,
             displayName: user!.name,
             avatarUrl: user!.profileImageUrl,
@@ -806,7 +802,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         _buildPracticeBlock(l10n, isArtist: isArtist),
         const SizedBox(height: DetailSpacing.md),
         ProfileCoverMedia(
-          imageUrl: coverImageUrl,
+          cover: media,
           semanticLabel: user!.name,
         ),
       ],
@@ -910,6 +906,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               isArtist: isArtist,
               isInstitution: isInstitution,
               child: AvatarWidget(
+                subjectId: ProfileCover.visitor(profile).subjectId,
+                isInstitution: isInstitution,
                 wallet: profile.id,
                 displayName: profile.name,
                 avatarUrl: profile.profileImageUrl,
@@ -984,48 +982,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   bool get _viewerIsSubject =>
       UserProfileNavigation.isCurrentUser(context, widget.userId) ||
       UserProfileNavigation.isCurrentUser(context, user?.id);
-
-  String? get _canonicalPublicCoverUrl {
-    final profile = user;
-    if (profile == null) return null;
-    final url = MediaUrlResolver.resolveDisplayUrl(profile.coverImageUrl);
-    if (url == null || url.isEmpty || url == _failedCoverImageUrl) {
-      return null;
-    }
-    return url;
-  }
-
-  Widget _buildCanonicalPublicCoverMedia(String imageUrl) {
-    final roles = KubusColorRoles.of(context);
-    return AspectRatio(
-      aspectRatio: 0.78,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(KubusRadius.surface),
-        child: Image.network(
-          imageUrl,
-          fit: BoxFit.cover,
-          semanticLabel: user?.name,
-          errorBuilder: (context, error, stackTrace) {
-            if (_failedCoverImageUrl != imageUrl) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (!mounted) return;
-                setState(() => _failedCoverImageUrl = imageUrl);
-              });
-            }
-            return ColoredBox(
-              color: roles.surfaceRaised,
-              child: Center(
-                child: Icon(
-                  Icons.image_not_supported_outlined,
-                  color: roles.foregroundMuted,
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
 
   String? _publicEntryPlaceLabel() {
     try {
@@ -1116,6 +1072,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }) {
     switch (section) {
       case ProfileSection.identity:
+        final media =
+            isCanonicalPublicEntry ? ProfileCover.visitor(user!) : null;
         return [
           if (isCanonicalPublicEntry)
             _buildCanonicalPublicEntryProfileHero(
@@ -1129,9 +1087,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               isArtist: isArtist,
               isInstitution: isInstitution,
             ),
-          if (isCanonicalPublicEntry && _canonicalPublicCoverUrl != null) ...[
+          if (media != null && media.hasMedia) ...[
             const SizedBox(height: DetailSpacing.md),
-            _buildCanonicalPublicCoverMedia(_canonicalPublicCoverUrl!),
+            ProfileCoverMedia(
+              cover: media,
+              semanticLabel: user!.name,
+              imageAspectRatio: 0.78,
+            ),
           ],
         ];
       case ProfileSection.work:
@@ -1717,67 +1679,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   void _showBlockConfirmation() {
-    final l10n = AppLocalizations.of(context)!;
-    showKubusDialog(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(
-          l10n.userProfileBlockDialogTitle(user!.name),
-          style: KubusTextStyles.sectionTitle,
-        ),
-        content: Text(
-          l10n.userProfileBlockDialogDescription,
-          style: KubusTextStyles.sectionSubtitle,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(l10n.commonCancel),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              // The wallet when the account has one, else its account UUID.
-              // The profile row id is never a block key: feeds match blocks
-              // against authorWallet or authorUserId.
-              final targetId = user?.messageTargetId ?? '';
-              if (targetId.isEmpty) {
-                if (!mounted) return;
-                Navigator.pop(context);
-                messenger.showKubusSnackBar(
-                  SnackBar(content: Text(l10n.userProfileUnableToBlockToast)),
-                );
-                return;
-              }
-
-              try {
-                await BlockListService().blockWallet(targetId);
-              } catch (e) {
-                debugPrint('UserProfileScreen: failed to block user: $e');
-                if (!mounted) return;
-                Navigator.pop(context);
-                messenger.showKubusSnackBar(
-                  SnackBar(content: Text(l10n.userProfileBlockFailedToast)),
-                );
-                return;
-              }
-
-              if (!mounted) return;
-              Navigator.pop(context);
-              messenger.showKubusSnackBar(
-                SnackBar(
-                  content: Text(
-                    l10n.userProfileBlockedToast(user?.name ?? targetId),
-                  ),
-                ),
-              );
-            },
-            child: Text(l10n.userProfileBlockButtonLabel),
-          ),
-        ],
-      ),
-    );
+    final profile = user;
+    if (profile == null) return;
+    confirmCommunityBlock(context,
+        name: profile.name, targetId: profile.messageTargetId ?? '');
   }
 
   Future<void> _showReportDialog() async {

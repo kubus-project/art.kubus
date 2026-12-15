@@ -100,6 +100,49 @@ DesktopProfileHydration resolveDesktopProfileHydration({
 int desktopProfileIndex(List<Widget> stack) =>
     stack.indexWhere((page) => page is ProfileScreen);
 
+/// The island, page and panel share one grid. The open map owns the viewport.
+class DesktopShellFrame extends StatelessWidget {
+  const DesktopShellFrame({
+    super.key,
+    required this.child,
+    this.island,
+    this.messengerPadding,
+    this.fullWidth = false,
+  });
+
+  static const maxWidth = 1440.0;
+  final Widget child;
+  final Widget? island;
+  final EdgeInsets? messengerPadding;
+  final bool fullWidth;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints:
+              BoxConstraints(maxWidth: fullWidth ? double.infinity : maxWidth),
+          child: LayoutBuilder(builder: (context, box) {
+            return MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(size: box.biggest, padding: messengerPadding),
+              child: Stack(fit: StackFit.expand, children: [
+                child,
+                if (island != null)
+                  Positioned(
+                    left: KubusIslandMetrics.uprightX(box.maxWidth),
+                    top: 0,
+                    bottom: 0,
+                    width: KubusIslandMetrics.thickness,
+                    child: island!,
+                  ),
+              ]),
+            );
+          }),
+        ),
+      );
+}
+
 /// Main desktop shell: the upright island over the page, and the contextual
 /// panel on the right.
 class DesktopShell extends StatefulWidget {
@@ -737,148 +780,139 @@ class _DesktopShellState extends State<DesktopShell> {
                               : KubusColorRoles.of(context).ground,
                         ),
                       ),
-                      _ordered(
-                        2,
-                        MediaQuery(
-                            data: media.copyWith(padding: messengerPadding),
-                            child: Scaffold(
-                              backgroundColor: Colors.transparent,
-                              // Messenger surfaces use the rail safe area. Pages
-                              // already handle the inset, including full-bleed maps.
-                              body: Builder(
-                                  builder: (bodyContext) => MediaQuery(
-                                      data: MediaQuery.of(bodyContext).copyWith(
-                                        padding:
-                                            MediaQuery.paddingOf(bodyContext)
-                                                .copyWith(
-                                                    left: media.padding.left),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          // Main content area (dominant workspace)
-                                          Expanded(
-                                            child: isCanonicalPublicEntry
-                                                ? Center(
-                                                    child: ConstrainedBox(
-                                                      constraints:
-                                                          const BoxConstraints(
-                                                        maxWidth: 1216,
-                                                      ),
-                                                      child: mainScreen,
-                                                    ),
-                                                  )
-                                                : _clearOfIsland(
-                                                    context, mainScreen),
-                                          ),
-
-                                          // Contextual functions panels remain available on medium widths.
-                                          if (!isCompact &&
-                                              !isCanonicalPublicEntry)
-                                            AnimatedContainer(
-                                              duration: panelDuration,
-                                              curve: Curves.easeOutCubic,
-                                              width: _functionsPanel ==
-                                                      DesktopFunctionsPanel.none
-                                                  ? 0
-                                                  : (isLarge
-                                                      ? functionsPanelWidthLarge
-                                                      : (isExpanded
-                                                          ? functionsPanelWidthExpanded
-                                                          : functionsPanelWidthMedium)),
-                                              child: ClipRect(
-                                                child: IgnorePointer(
-                                                  ignoring: _functionsPanel ==
-                                                      DesktopFunctionsPanel
-                                                          .none,
-                                                  child: AnimatedOpacity(
-                                                    opacity: _functionsPanel ==
-                                                            DesktopFunctionsPanel
-                                                                .none
-                                                        ? 0
-                                                        : 1,
-                                                    duration: fadeDuration,
-                                                    child: Builder(
-                                                      builder: (context) {
-                                                        final panel =
-                                                            AnimatedSwitcher(
-                                                          duration:
-                                                              panelDuration,
-                                                          switchInCurve: Curves
-                                                              .easeOutCubic,
-                                                          switchOutCurve: Curves
-                                                              .easeInCubic,
-                                                          child: switch (
-                                                              _functionsPanel) {
-                                                            DesktopFunctionsPanel
-                                                                  .exploreNearby =>
-                                                              _functionsPanelContent ??
-                                                                  const SizedBox
-                                                                      .shrink(
-                                                                    key: ValueKey<
-                                                                        String>(
-                                                                      'functions_explore_nearby_empty',
-                                                                    ),
-                                                                  ),
-                                                            DesktopFunctionsPanel
-                                                                  .none =>
-                                                              const SizedBox
-                                                                  .shrink(
-                                                                key: ValueKey<
-                                                                    String>(
-                                                                  'functions_empty',
-                                                                ),
-                                                              ),
-                                                          },
-                                                        );
-
-                                                        if (!kIsWeb ||
-                                                            _functionsPanel ==
-                                                                DesktopFunctionsPanel
-                                                                    .none) {
-                                                          return RepaintBoundary(
-                                                              child: panel);
-                                                        }
-                                                        return RepaintBoundary(
-                                                          child:
-                                                              PointerInterceptor(
-                                                            child: panel,
-                                                          ),
-                                                        );
-                                                      },
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ))),
-                            )),
-                      ),
-                      if (!isCanonicalPublicEntry)
-                        Positioned(
-                          left: KubusIslandMetrics.uprightX(
-                            MediaQuery.sizeOf(context).width,
-                          ),
-                          top: 0,
-                          bottom: 0,
-                          width: KubusIslandMetrics.thickness,
-                          child: _ordered(
-                            1,
-                            KubusUprightIslands(
-                              selected: _selectedPlaces(),
-                              onPressed: _onPlacePressed,
-                              onOpen: () => unawaited(_openPlaces()),
-                              onBack:
-                                  _screenStack.lastOrNull is KubusIslandAware
+                      DesktopShellFrame(
+                        fullWidth: mainScreen is DesktopMapScreen,
+                        messengerPadding: messengerPadding,
+                        island: isCanonicalPublicEntry
+                            ? null
+                            : _ordered(
+                                1,
+                                KubusUprightIslands(
+                                  selected: _selectedPlaces(),
+                                  onPressed: _onPlacePressed,
+                                  onOpen: () => unawaited(_openPlaces()),
+                                  onBack: _screenStack.lastOrNull
+                                          is KubusIslandAware
                                       ? () {
                                           if (!_pageRefusesDeparture()) {
                                             _popScreenFromStack();
                                           }
                                         }
                                       : null,
-                            ),
+                                ),
+                              ),
+                        child: _ordered(
+                          2,
+                          Scaffold(
+                            backgroundColor: Colors.transparent,
+                            // Messenger surfaces use the rail safe area. Pages
+                            // already handle the inset, including full-bleed maps.
+                            body: Builder(
+                                builder: (bodyContext) => MediaQuery(
+                                    data: MediaQuery.of(bodyContext).copyWith(
+                                      padding: MediaQuery.paddingOf(bodyContext)
+                                          .copyWith(left: media.padding.left),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        // Main content area (dominant workspace)
+                                        Expanded(
+                                          child: isCanonicalPublicEntry
+                                              ? Center(
+                                                  child: ConstrainedBox(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                      maxWidth: 1216,
+                                                    ),
+                                                    child: mainScreen,
+                                                  ),
+                                                )
+                                              : _clearOfIsland(
+                                                  context, mainScreen),
+                                        ),
+
+                                        // Keep contextual panels available at medium widths.
+                                        if (!isCompact &&
+                                            !isCanonicalPublicEntry)
+                                          AnimatedContainer(
+                                            duration: panelDuration,
+                                            curve: Curves.easeOutCubic,
+                                            width: _functionsPanel ==
+                                                    DesktopFunctionsPanel.none
+                                                ? 0
+                                                : (isLarge
+                                                    ? functionsPanelWidthLarge
+                                                    : (isExpanded
+                                                        ? functionsPanelWidthExpanded
+                                                        : functionsPanelWidthMedium)),
+                                            child: ClipRect(
+                                              child: IgnorePointer(
+                                                ignoring: _functionsPanel ==
+                                                    DesktopFunctionsPanel.none,
+                                                child: AnimatedOpacity(
+                                                  opacity: _functionsPanel ==
+                                                          DesktopFunctionsPanel
+                                                              .none
+                                                      ? 0
+                                                      : 1,
+                                                  duration: fadeDuration,
+                                                  child: Builder(
+                                                    builder: (context) {
+                                                      final panel =
+                                                          AnimatedSwitcher(
+                                                        duration: panelDuration,
+                                                        switchInCurve:
+                                                            Curves.easeOutCubic,
+                                                        switchOutCurve:
+                                                            Curves.easeInCubic,
+                                                        child: switch (
+                                                            _functionsPanel) {
+                                                          DesktopFunctionsPanel
+                                                                .exploreNearby =>
+                                                            _functionsPanelContent ??
+                                                                const SizedBox
+                                                                    .shrink(
+                                                                  key: ValueKey<
+                                                                      String>(
+                                                                    'functions_explore_nearby_empty',
+                                                                  ),
+                                                                ),
+                                                          DesktopFunctionsPanel
+                                                                .none =>
+                                                            const SizedBox
+                                                                .shrink(
+                                                              key: ValueKey<
+                                                                  String>(
+                                                                'functions_empty',
+                                                              ),
+                                                            ),
+                                                        },
+                                                      );
+
+                                                      if (!kIsWeb ||
+                                                          _functionsPanel ==
+                                                              DesktopFunctionsPanel
+                                                                  .none) {
+                                                        return RepaintBoundary(
+                                                            child: panel);
+                                                      }
+                                                      return RepaintBoundary(
+                                                        child:
+                                                            PointerInterceptor(
+                                                          child: panel,
+                                                        ),
+                                                      );
+                                                    },
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ))),
                           ),
                         ),
+                      ),
                       Positioned.fill(
                         child: TutorialOverlayPresenter(
                           controller: _tutorialOverlayController,

@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
@@ -178,7 +180,10 @@ Future<void> _pumpFeed(
 Future<void> _likeAsGuestAndConfirm(WidgetTester tester) async {
   final heart = find.descendant(
     of: find.byType(CommunityPostCard),
-    matching: find.byIcon(Icons.favorite_border),
+    matching: find.byType(DesktopCommunityScreen).evaluate().isEmpty
+        ? find.byIcon(Icons.favorite_border)
+        : find.byWidgetPredicate(
+            (w) => w is KubusIcon && w.glyph == KubusGlyph.like),
   );
   expect(heart, findsOneWidget);
 
@@ -471,7 +476,13 @@ void main() {
         expect(
           find.descendant(
             of: find.byType(CommunityPostCard),
-            matching: find.byIcon(Icons.favorite),
+            matching: find.byWidgetPredicate((w) =>
+                w is KubusIcon &&
+                w.glyph == KubusGlyph.like &&
+                w.color ==
+                    KubusFamilyColors.of(
+                            tester.element(find.byType(CommunityPostCard)))
+                        .active),
           ),
           findsOneWidget,
         );

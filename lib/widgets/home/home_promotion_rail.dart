@@ -160,7 +160,6 @@ class _HomePromotionRailCard extends StatelessWidget {
         cachedRoles: _cachedRailRoles(item),
       );
       final isPerson = item.entityType == PromotionEntityType.profile;
-      final hasMark = (data.avatarUrl ?? '').trim().isNotEmpty;
       return KubusEntityCard(
         variant: KubusEntityCardVariant.identity,
         kind: kind,
@@ -171,25 +170,21 @@ class _HomePromotionRailCard extends StatelessWidget {
         // uses, so it overrides the kind's default.
         fallbackGlyph: placeholderIcon,
         imageUrl: resolveHomeRailIdentityCover(item),
-        // An institution without a logo gets no mark at all rather than a
-        // fabricated person-shaped one: the role field already says what it
-        // is. A person always gets one, fabricated from their wallet if the
-        // account has not set a picture.
-        leading: isPerson || hasMark
-            ? KubusIdentityAvatar(
-                wallet: data.walletSeed,
-                displayName: data.label,
-                avatarUrl: data.avatarUrl,
-                isArtist: data.isArtist,
-                isInstitution: data.isInstitution,
-                isVerified: data.isVerified,
-                radius: profileAvatarRadius,
-                borderWidth: 0,
-                allowFabricatedFallback: isPerson,
-                enableProfileNavigation: false,
-                showStatusIndicator: false,
-              )
-            : null,
+        // A venue has its own identity, separate from a linked account.
+        leading: KubusIdentityAvatar(
+          subjectId: isPerson ? data.userId : item.id,
+          wallet: isPerson ? data.walletSeed : '',
+          displayName: data.label,
+          avatarUrl: data.avatarUrl,
+          isArtist: data.isArtist,
+          isInstitution: data.isInstitution,
+          isVerified: data.isVerified,
+          radius: profileAvatarRadius,
+          fetchMissingAvatar: isPerson,
+          resolveCachedRoles: isPerson,
+          enableProfileNavigation: false,
+          showStatusIndicator: false,
+        ),
         badge: item.promotion.isPromoted ? const _PromotedMark() : null,
         onTap: onTap,
         width: width,
@@ -238,18 +233,7 @@ ProfileIdentityRoles? _cachedRailRoles(HomeRailItem item) {
   return UserService.getCachedUser(id)?.roleStatements;
 }
 
-/// The cover an identity rail card paints behind its avatar or logo.
-///
-/// The backend home-rail query already carries `avatar_url` and
-/// `cover_image_url` for profiles, under several historical spellings. Nothing
-/// here invents a field — it reads the ones the payload actually uses.
-///
-/// A logo is deliberately **not** a cover fallback: an institution's logo is
-/// already the card's leading mark (see
-/// [ProfileIdentityData.fromHomeRailItem]), so using it behind itself would
-/// print the same image twice. With no real cover the card falls through to
-/// the authored role field instead, which is a designed surface rather than an
-/// anonymous gradient.
+/// Only explicit cover fields belong behind the portrait.
 String? resolveHomeRailIdentityCover(HomeRailItem item) {
   for (final key in const <String>[
     'coverImage',

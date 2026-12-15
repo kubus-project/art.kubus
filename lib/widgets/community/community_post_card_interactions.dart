@@ -13,7 +13,8 @@ String _actionLabel(Iterable<String?> parts) =>
 /// [toggled]; one-shot actions (comment, repost, share) leave it `null` so
 /// they never announce a toggle state. The card draws counts in
 /// [_PostStatsLine], so an action never shares its hit area with a count; the
-/// flat Feed shows each count beside its icon as a separate target instead.
+/// flat Feed separates the counts that open lists. The desktop reply count
+/// and icon open the same thread, so they share a single button.
 class _InteractionButton extends StatefulWidget {
   const _InteractionButton({
     required this.icon,
@@ -25,7 +26,9 @@ class _InteractionButton extends StatefulWidget {
     this.color,
     this.focusReturnKey,
     this.square = false,
+    this.glyph,
     this.iconStart,
+    this.trailing,
   });
 
   final IconData icon;
@@ -42,6 +45,8 @@ class _InteractionButton extends StatefulWidget {
   /// The flat Feed's square ink and focus ring (contract 12); the classic
   /// card keeps its rounded ones.
   final bool square;
+  final KubusGlyph? glyph;
+  final Widget? trailing;
 
   /// How far the icon stands from the start of its 48 px target; unset, in the
   /// middle. The flat Feed's row sets it, so each count reads with its own icon
@@ -127,6 +132,26 @@ class _InteractionButtonState extends State<_InteractionButton> {
     final roles = KubusColorRoles.of(context);
     final finalColor = widget.color ??
         (widget.isActive ? widget.accentColor : roles.foregroundMuted);
+    final glyph = Padding(
+      padding: iconStart == null
+          ? EdgeInsets.zero
+          : EdgeInsetsDirectional.only(
+              start: iconStart,
+              end: widget.trailing != null
+                  ? KubusSpacing.sm
+                  : _InteractionButton._target -
+                      _InteractionButton._iconSize -
+                      iconStart,
+            ),
+      child: widget.glyph != null
+          ? KubusIcon(widget.glyph!,
+              color: finalColor, size: _InteractionButton._iconSize)
+          : Icon(
+              icon,
+              color: finalColor,
+              size: _InteractionButton._iconSize,
+            ),
+    );
     return Semantics(
       container: true,
       button: true,
@@ -157,21 +182,11 @@ class _InteractionButtonState extends State<_InteractionButton> {
                 // keeps its 48 px instead of widening to the whole line.
                 child: Center(
                   widthFactor: 1,
-                  child: Padding(
-                    padding: iconStart == null
-                        ? EdgeInsets.zero
-                        : EdgeInsetsDirectional.only(
-                            start: iconStart,
-                            end: _InteractionButton._target -
-                                _InteractionButton._iconSize -
-                                iconStart,
-                          ),
-                    child: Icon(
-                      icon,
-                      color: finalColor,
-                      size: _InteractionButton._iconSize,
-                    ),
-                  ),
+                  child: widget.trailing == null
+                      ? glyph
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [glyph, widget.trailing!]),
                 ),
               ),
             ),
