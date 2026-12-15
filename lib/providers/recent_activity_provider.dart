@@ -317,8 +317,10 @@ class RecentActivityProvider extends ChangeNotifier {
     _refreshDebounce = null;
 
     // Without a profile there is nothing to load, so the empty state is
-    // already the settled one; with a profile the reset is followed by a
-    // reload, because screens only refresh when they open.
+    // already the settled one. With a profile nothing is loaded here: the
+    // session may already belong to the next account while the profile still
+    // names the previous one, and a read now would file one account's activity
+    // under the other. The profile listener loads once the profile follows.
     final settledWithoutProfile = _profileAccountId() == null;
     final changed = _activities.isNotEmpty ||
         _isLoading ||
@@ -333,12 +335,6 @@ class RecentActivityProvider extends ChangeNotifier {
     _lastSync = null;
     _lastRefreshStartedAt = null;
     if (changed) notifyListeners();
-    if (_currentOwnerMatches) {
-      scheduleMicrotask(() {
-        if (_disposed) return;
-        unawaited(initialize(force: true));
-      });
-    }
   }
 
   /// Mark only notifications as read locally.
