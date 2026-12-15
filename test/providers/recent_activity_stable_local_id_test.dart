@@ -4,6 +4,7 @@ import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/push_notification_service.dart';
+import 'package:art_kubus/services/recent_activity_read_state_store.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -132,5 +133,85 @@ void main() {
     for (final id in ids) {
       expect(id as String, startsWith('local-auction-'));
     }
+  });
+
+  for (final (language, word) in <(String, String)>[
+    ('en', 'Someone'),
+    ('sl', 'Nekdo'),
+  ]) {
+    test('a row read before the update stays read ($language legacy id)',
+        () async {
+      final row = _legacyRow();
+      await storeInAppNotifications([row]);
+      // The id earlier builds gave this row, with the actor word of $language.
+      final stamp =
+          DateTime.parse(row['timestamp'] as String).toIso8601String();
+      await RecentActivityReadStateStore().persistLocalNotificationIds(
+        syntheticNotificationAccount,
+        <String>{'like-$stamp-$word-post-9'},
+      );
+
+      for (final current in ['en', 'sl']) {
+        final provider = _provider()..setLanguageCode(current);
+        await provider.refresh(force: true);
+        expect(provider.activities.single.isRead, isTrue, reason: current);
+        expect(provider.activities.single.id, isNot(contains(word)));
+      }
+    });
+  }
+
+  test('a present but unparseable timestamp never changes the id', () async {
+    final provider = _provider();
+    for (final bad in <Object?>['', 'not-a-time', true, <String, dynamic>{}]) {
+      final row = {..._legacyRow(), 'timestamp': bad};
+      final first = provider.mapRowForTesting(row)!.id;
+      await Future<void>.delayed(const Duration(milliseconds: 3));
+      expect(provider.mapRowForTesting(row)!.id, first, reason: '$bad');
+    }
+    final row = {..._legacyRow()}..remove('timestamp');
+    final first = provider.mapRowForTesting(row)!.id;
+    await Future<void>.delayed(const Duration(milliseconds: 3));
+    expect(provider.mapRowForTesting(row)!.id, first);
+  });
+
+  test('id-less rows without a time are told apart by what they stored', () {
+    final provider = _provider();
+    Map<String, dynamic> row(String title) => {
+          'type': 'like',
+          'title': title,
+          'payload': <String, dynamic>{},
+        };
+    expect(provider.mapRowForTesting(row('A'))!.id,
+        isNot(provider.mapRowForTesting(row('B'))!.id));
+  });
+
+  test('id-less rows with the same type and time stay distinct', () async {
+    final stamp = hoursAgo(1);
+    await storeInAppNotifications([
+      {
+        'source': 'local_notification',
+        'type': 'like',
+        'title': 'First',
+        'payload': <String, dynamic>{},
+        'timestamp': stamp,
+      },
+      {
+        'source': 'local_notification',
+        'type': 'like',
+        'title': 'Second',
+        'payload': <String, dynamic>{},
+        'timestamp': stamp,
+      },
+    ]);
+    final provider = _provider();
+    await provider.refresh(force: true);
+    expect(provider.activities, hasLength(2));
+    expect(provider.activities.map((a) => a.id).toSet(), hasLength(2));
+
+    await provider.markAllNotificationsReadLocally();
+    final english = provider.activities.map((a) => a.id).toSet();
+    final slovenian = _provider()..setLanguageCode('sl');
+    await slovenian.refresh(force: true);
+    expect(slovenian.activities.map((a) => a.id).toSet(), english);
   });
 }

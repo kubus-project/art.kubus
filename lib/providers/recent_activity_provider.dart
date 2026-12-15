@@ -385,7 +385,11 @@ class RecentActivityProvider extends ChangeNotifier {
         'refreshSkipped': _debugRefreshSkipped,
       };
 
+  // Old-form ids of id-less local rows, by their current id.
+  final Map<String, Set<String>> _legacyLocalIds = <String, Set<String>>{};
+
   List<RecentActivity> _mapActivities(List<dynamic> rawList) {
+    _legacyLocalIds.clear();
     final List<RecentActivity> mapped = [];
     final Set<String> seen = <String>{};
     for (final item in rawList) {
@@ -431,12 +435,17 @@ class RecentActivityProvider extends ChangeNotifier {
   ) =>
       activities.map((activity) {
         if (activity.metadata['source'] == _localNotificationSource &&
-            readIds.contains(activity.id) &&
+            (readIds.contains(activity.id) ||
+                (_legacyLocalIds[activity.id]?.any(readIds.contains) ??
+                    false)) &&
             !activity.isRead) {
           return activity.copyWith(isRead: true);
         }
         return activity;
       }).toList(growable: false);
+
+  @visibleForTesting
+  RecentActivity? mapRowForTesting(Map<String, dynamic> raw) => _mapSingle(raw);
 
   RecentActivity? _mapSingle(Map<String, dynamic> raw) {
     final type = _string(raw['type']) ??
@@ -478,11 +487,11 @@ class RecentActivityProvider extends ChangeNotifier {
     final timestamp = _parseTimestamp(rawTimestamp);
     // A row without an id gets one from its raw fields only: the language
     // never changes it, so a read mark survives a language switch.
-    final id = _string(raw['id']) ??
-        _string(raw['notificationId']) ??
+    final explicitId = _string(raw['id']) ?? _string(raw['notificationId']);
+    final id = explicitId ??
         _buildSyntheticId(
           type,
-          rawTimestamp == null ? null : timestamp,
+          _stableTimestampKey(rawTimestamp),
           CreatorDisplayFormat.format(
             fallbackLabel: '',
             displayName: actorDisplayName,
@@ -490,7 +499,35 @@ class RecentActivityProvider extends ChangeNotifier {
             wallet: actorWallet,
           ).primary,
           data,
+          _rawContentKey(raw),
         );
+    if (explicitId == null) {
+      // The ids earlier builds gave this row: accepted when matching a read
+      // mark, never written again.
+      final legacy = <String>{};
+      final parsed = _parsedTimestampOrNull(rawTimestamp);
+      if (parsed != null) {
+        for (final fallback in <String>[
+          AppLocalizationsEn().notificationSomeoneFallback,
+          AppLocalizationsSl().notificationSomeoneFallback,
+        ]) {
+          legacy.add(_buildSyntheticId(
+            type,
+            parsed.toIso8601String(),
+            CreatorDisplayFormat.format(
+              fallbackLabel: fallback,
+              displayName: actorDisplayName,
+              username: actorUsername,
+              wallet: actorWallet,
+            ).primary,
+            data,
+            null,
+          ));
+        }
+        legacy.remove(id);
+      }
+      if (legacy.isNotEmpty) _legacyLocalIds[id] = legacy;
+    }
     final payloadType = _string(data['type']) ?? type;
     final notificationType = (payloadType == 'community_interaction'
             ? _string(data['interactionType']) ?? payloadType
@@ -646,15 +683,55 @@ class RecentActivityProvider extends ChangeNotifier {
     return DateTime.now();
   }
 
-  String _buildSyntheticId(String? type, DateTime? timestamp, String? actor,
-      Map<String, dynamic> data) {
+  String _buildSyntheticId(String? type, String timestampKey, String? actor,
+      Map<String, dynamic> data, String? contentKey) {
     final parts = [
       type ?? 'system',
-      timestamp?.toIso8601String() ?? '',
+      timestampKey,
       actor ?? '',
       data['targetId']?.toString() ?? data['postId']?.toString() ?? '',
+      contentKey ?? '',
     ];
     return parts.where((element) => element.isNotEmpty).join('-');
+  }
+
+  /// A timestamp that was stored, as stored: parsed when it parses, the raw
+  /// text when it does not, nothing when absent. Never the current time.
+  DateTime? _parsedTimestampOrNull(dynamic value) {
+    if (value is DateTime) return value;
+    if (value is num) return _parseTimestamp(value);
+    if (value is String && value.isNotEmpty) return DateTime.tryParse(value);
+    return null;
+  }
+
+  String _stableTimestampKey(dynamic value) {
+    final parsed = _parsedTimestampOrNull(value);
+    if (parsed != null) return parsed.toIso8601String();
+    if (value is String) return value.trim();
+    return '';
+  }
+
+  /// Short hash of what the row stored (title, body, payload), so two rows
+  /// that share type and time stay two rows. No localized text goes in.
+  String _rawContentKey(Map<String, dynamic> raw) {
+    String text(dynamic value) {
+      if (value == null) return '';
+      if (value is String) return value;
+      try {
+        return jsonEncode(value);
+      } catch (_) {
+        return '';
+      }
+    }
+
+    final source = '${text(raw['title'])}\u0000${text(raw['body'])}'
+        '\u0000${text(raw['payload'])}';
+    if (source.replaceAll('\u0000', '').isEmpty) return '';
+    var hash = 0x811c9dc5;
+    for (final unit in source.codeUnits) {
+      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+    }
+    return hash.toRadixString(16).padLeft(8, '0');
   }
 
   String _defaultTitle(

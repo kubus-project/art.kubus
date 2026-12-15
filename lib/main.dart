@@ -1565,6 +1565,10 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       ));
       return;
     }
+    if (destination.kind == AppDestination.messages) {
+      unawaited(_dispatchMessageNotificationRoute(navigator, destination));
+      return;
+    }
     if (destination.kind == AppDestination.ordinary) {
       navigator.push(_buildAppRoute(
           RouteSettings(name: destination.uri.toString()),
@@ -1576,6 +1580,33 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     if (context != null) {
       unawaited(ActivityNavigation.openDestination(context, destination));
     }
+  }
+
+  /// A direct-message alert opens its conversation behind the sign-in gate
+  /// (a guest is asked to sign in first), as before the Updates change.
+  Future<void> _dispatchMessageNotificationRoute(
+    NavigatorState navigator,
+    ResolvedDestination destination,
+  ) async {
+    final context = navigator.context;
+    final safeConversationId = destination.id;
+    final arguments = <String, String>{
+      if (safeConversationId != null) 'conversationId': safeConversationId,
+    };
+
+    final l10n = AppLocalizations.of(context);
+    final allowed = await const ContextualAuthGate().ensureAuthenticated(
+      context,
+      requirements: ProtectedActionRequirements.accountOnly,
+      actionLabel: (l10n?.messagesTitle ?? 'messages').toLowerCase(),
+      returnRoute: '/messages',
+      returnArguments: arguments,
+      sourceScreen: 'notification_direct_message',
+    );
+    if (!allowed || !context.mounted || !navigator.mounted) return;
+    await navigator.push(_buildAppRoute(
+        RouteSettings(name: '/messages', arguments: arguments),
+        resolved: destination));
   }
 
   @override

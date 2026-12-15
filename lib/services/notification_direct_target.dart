@@ -35,14 +35,51 @@ ResolvedDestination? directNotificationDestination(Map<dynamic, dynamic> raw) {
       destination.uri.path.isEmpty) {
     return null;
   }
+  // As on dev: a conversation id this long is never routed to.
+  if (destination.kind == AppDestination.messages &&
+      (destination.id?.length ?? 0) > 128) {
+    return null;
+  }
   return destination;
 }
 
+/// A click path is one slash, then characters with no backslash, no space and
+/// no control character: a browser reads `/\evil.com` and `/<TAB>/evil.com` as
+/// another host. `web/notification-click/worker.js` holds the same rule
+/// (checked by a source test) and also compares the resolved origin.
+const String notificationClickPathPattern = r'^/(?!/)[^\\\x00-\x20\x7f]*$';
+
+/// [path] when it stays on this site by the rule above, else null (Updates).
+String? safeNotificationClickPath(Object? path) {
+  if (path is! String) return null;
+  return RegExp(notificationClickPathPattern).hasMatch(path) ? path : null;
+}
+
 /// Browser path a notification click opens for [data], or null for Updates.
+/// Only the app's own computed path counts: a `clickPath` already in [data]
+/// is never used.
 String? directNotificationWebPath(Map<dynamic, dynamic> data) {
   final destination = directNotificationDestination(data);
-  final type = destination?.kind.entityType;
-  final id = destination?.id;
-  if (destination == null || type == null || id == null) return null;
-  return const ShareDeepLinkCodec().canonicalPathFor(type, id);
+  if (destination == null) return null;
+  final id = destination.id;
+  if (id == null) return null;
+  if (destination.kind == AppDestination.messages) {
+    return safeNotificationClickPath(
+        '/messages?conversationId=${Uri.encodeQueryComponent(id)}');
+  }
+  final type = destination.kind.entityType;
+  if (type == null) return null;
+  return safeNotificationClickPath(
+      const ShareDeepLinkCodec().canonicalPathFor(type, id));
+}
+
+/// The data a browser notification carries: [data] without any `clickPath` it
+/// arrived with, plus the app's own computed one when the alert has a target.
+Map<String, dynamic> notificationWebData(Map<String, dynamic> data) {
+  final path = directNotificationWebPath(data);
+  return <String, dynamic>{
+    for (final entry in data.entries)
+      if (entry.key != 'clickPath') entry.key: entry.value,
+    if (path != null) 'clickPath': path,
+  };
 }

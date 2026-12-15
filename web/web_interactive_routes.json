@@ -217,6 +217,12 @@
                        "group":  "finite",
                        "classification":  "interactive",
                        "testUrl":  "/notifications"
+                   },
+                   {
+                       "path":  "/messages",
+                       "group":  "finite",
+                       "classification":  "interactive",
+                       "testUrl":  "/messages?conversationId=contract-conversation"
                    }
                ]
 }

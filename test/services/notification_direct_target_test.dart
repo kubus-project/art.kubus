@@ -101,13 +101,89 @@ void main() {
     );
   });
 
-  test('the web click handlers carry the target path and keep the default', () {
+  test('a direct-message alert opens its conversation, as on dev', () {
+    final destination = _tap(<String, Object?>{
+      'type': 'direct_message',
+      'eventId': 'message-17',
+      'conversationId': 'conversation-42',
+      'actionUrl': 'app://messages/conversation-42',
+      notificationDirectTargetKey: true,
+    });
+    expect(destination?.kind, AppDestination.messages);
+    expect(destination?.id, 'conversation-42');
+  });
+
+  test('a conversation id over 128 characters is never routed to', () {
+    final destination = _tap(<String, Object?>{
+      'type': 'direct_message',
+      'conversationId': 'c' * 129,
+      'actionUrl': 'app://messages/${'c' * 129}',
+      notificationDirectTargetKey: true,
+    });
+    expect(destination?.uri.path, notificationUpdatesRoutePath);
+    expect(destination?.id, isNull);
+  });
+
+  test('the web click path for a conversation, and never one from data', () {
+    final payload = <String, Object?>{
+      'type': 'direct_message',
+      'conversationId': 'conversation 42',
+      'actionUrl': 'app://messages/conversation%2042',
+      notificationDirectTargetKey: true,
+    };
+    expect(directNotificationWebPath(payload),
+        '/messages?conversationId=conversation+42');
+    final data = notificationWebData(<String, dynamic>{
+      ...payload,
+      'clickPath': '//evil.com',
+    });
+    expect(data['clickPath'], '/messages?conversationId=conversation+42');
+    final none = notificationWebData(<String, dynamic>{
+      'type': 'follower',
+      'actionUrl': 'app://user/u-1',
+      'clickPath': '/m/anything',
+    });
+    expect(none.containsKey('clickPath'), isFalse);
+  });
+
+  test('hostile click paths are refused', () {
+    for (final hostile in <Object?>[
+      '/\\evil.com',
+      '//evil.com',
+      '/\t/evil.com',
+      '/\n/evil.com',
+      '/ /evil.com',
+      'https://evil.com',
+      'javascript:alert(1)',
+      'evil.com',
+      '',
+      null,
+      42,
+    ]) {
+      expect(safeNotificationClickPath(hostile), isNull, reason: '$hostile');
+    }
+    for (final fine in <String>[
+      '/m/marker-1',
+      '/m/m%201',
+      '/messages?conversationId=c-1',
+      '/notifications',
+    ]) {
+      expect(safeNotificationClickPath(fine), fine);
+    }
+  });
+
+  test('the click handlers compare origins and share the path rule', () {
     final worker = File('web/notification-click/worker.js').readAsStringSync();
     final helper = File('lib/services/notification_show_helper_web.dart')
         .readAsStringSync();
-    expect(worker, contains('clickPath'));
+    // The worker holds the same pattern as the Dart rule, and checks that the
+    // resolved URL has this origin before it opens anything.
+    final jsPattern = notificationClickPathPattern.replaceAll('/', r'\/');
+    expect(worker, contains(jsPattern));
+    expect(worker, contains('target.origin === self.location.origin'));
     expect(worker, contains("new URL('/notifications', self.location.origin)"));
-    expect(helper, contains("'clickPath'"));
+    expect(helper, contains('.origin == origin'));
+    expect(helper, contains('notificationWebData(data)'));
     expect(helper, contains("location.assign('/notifications')"));
   });
 }
