@@ -160,9 +160,9 @@ void main() {
       of: find.byKey(const ValueKey('profile-identity-hero-cover')),
       matching: find.byType(KubusCachedImage),
     ));
-    // The avatar mounts the logo as a plain network image.
+    // A credited logo lives outside the profile picture.
     final profile = tester.widget<KubusCachedImage>(find.descendant(
-      of: find.byKey(const ValueKey('institution-profile-image')),
+      of: find.byKey(const ValueKey('institution-logo-mark')),
       matching: find.byType(KubusCachedImage),
     ));
     expect(profile.fit, BoxFit.contain);
@@ -173,7 +173,7 @@ void main() {
   });
 
   testWidgets(
-      'logo-only profile uses the logo once, as the avatar, not as hero',
+      'logo-only profile separates logo, local portrait and local cover',
       (tester) async {
     BackendApiService().setHttpClient(MockClient((request) async {
       if (request.url.path == '/api/institutions') {
@@ -206,8 +206,14 @@ void main() {
       find.descendant(of: hero, matching: find.byType(KubusCachedImage)),
       findsNothing,
     );
+    expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('institution-profile-image')),
+          matching: find.byKey(const ValueKey('default-portrait')),
+        ),
+        findsOneWidget);
     final avatar = tester.widget<KubusCachedImage>(find.descendant(
-      of: find.byKey(const ValueKey('institution-profile-image')),
+      of: find.byKey(const ValueKey('institution-logo-mark')),
       matching: find.byType(KubusCachedImage),
     ));
     expect(avatar.fit, BoxFit.contain);
