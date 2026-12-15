@@ -25,6 +25,7 @@ class DeepLinkStartupDecision {
   final String browserRoutePath;
   final String preferredShellRoute;
   final DeepLinkAccessPolicy accessPolicy;
+
   /// Public detail routes already load their own first screen. Unrelated list
   /// preloads can wait for the seeded entry to settle.
   final bool deferOptionalFeaturePreloads;

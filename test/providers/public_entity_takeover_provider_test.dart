@@ -12,7 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 void main() {
-  test('optional list preloads wait only for the matching public entry', () async {
+  test('optional list preloads wait only for the matching public entry',
+      () async {
     final provider = PublicEntityTakeoverProvider();
     addTearDown(provider.dispose);
     provider.seed(
@@ -37,7 +38,8 @@ void main() {
     await const AppBootstrapService().waitForPublicDetail(provider);
   });
 
-  test('a failed or missing public entry cannot strand list preloads', () async {
+  test('a failed or missing public entry cannot strand list preloads',
+      () async {
     final provider = PublicEntityTakeoverProvider();
     addTearDown(provider.dispose);
     const service = AppBootstrapService();
