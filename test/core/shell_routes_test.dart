@@ -185,10 +185,9 @@ void main() {
       final shellPushes =
           RegExp(r'builder: \(_\) => destination,').allMatches(source).length;
       expect(shellPushes, 2);
+      // The three shell exits above are the only places that set the mark.
       expect(
-          source,
-          isNot(contains('OnboardingFlowScreen( '
-              'AppStartupGate.markShellEntered')));
+          'AppStartupGate.markShellEntered()'.allMatches(source), hasLength(3));
     });
 
     test('other cold routes and unsafe conversations are left alone', () {
