@@ -463,6 +463,10 @@ void main() {
       final avatarTop = tester.getTopLeft(find.byKey(_avatarKey)).dy;
       expect(avatarTop, 198);
       expect(find.byKey(const ValueKey('profile_cover_field')), findsOneWidget);
+      expect(
+          find.byWidgetPredicate((w) =>
+              w.key.toString().contains('assets/profile_covers/artist-')),
+          findsOneWidget);
 
       // A parent refresh/rebuild keeps the authored URL and cover bounds,
       // while the shared recent-failure registry prevents another request.

@@ -327,6 +327,10 @@ void main() {
     // icon, so the cover is a designed surface rather than a broken image.
     expect(find.byType(ProfileCoverField), findsOneWidget);
     expect(
+        find.byWidgetPredicate((w) =>
+            w.key.toString().contains('assets/profile_covers/institution-')),
+        findsOneWidget);
+    expect(
       find.byKey(const ValueKey('institution-image-credits')),
       findsNothing,
     );

@@ -156,10 +156,14 @@ inline counts as statistic cards. The standalone public desktop profile uses the
 Profile identity follows the frozen 0.8.9 profile boards: a compact avatar and
 name row, localized role and place details, count summary, then permission-led
 actions. The biography and work follow in normal flow. Do not put glass or a
-decorative cover placeholder behind the identity. When a user has supplied a
-cover, show that real image in the profile media area with the shared media
-resolver; when no cover exists, omit that media item. Profile editing continues
-to expose cover management to the owner.
+decorative cover placeholder behind the identity. Use the shared media resolver to show
+the owner's cover first. If it is absent or fails, artist and institution
+profiles use the local 2:1 drawings in `assets/profile_covers/`. The institution
+role takes precedence. Select one of three variants by the stable account
+or institution ID (UTF-8 FNV-1a modulo three, plus one). Without an ID use
+variant one. The palette follows the theme. A drawing is decorative and
+never becomes an upload, attribution, avatar or account field. Other accounts
+omit missing covers. Profile editing keeps the owner's cover controls.
 On mobile the avatar's lower-right badge uses the role's contextual color and
 corresponding artist, institution or account icon. Verification qualifies its
 accessible label only when verified; a role icon never grants verification.
