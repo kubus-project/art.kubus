@@ -930,4 +930,29 @@ void main() {
       );
     }
   });
+
+  test('a data field that is not a map does not drop a typed event', () async {
+    for (final data in <Object?>[
+      '{"type":"like"}',
+      <String>['like'],
+      7
+    ]) {
+      final harness = _harness();
+      await harness.provider.handleIncomingNotification(<String, dynamic>{
+        'data': data,
+        'raw': jsonEncode(<String, Object?>{
+          'type': 'artwork_discovery',
+          'artworkId': 'raw-artwork',
+          'title': 'Raw title',
+          'artist': 'Raw artist',
+        }),
+      });
+
+      expect(
+        harness.service.calls.single.method,
+        'artwork_discovery',
+        reason: 'data was $data',
+      );
+    }
+  });
 }
