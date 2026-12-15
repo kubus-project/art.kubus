@@ -125,6 +125,7 @@ class NFTMintingService {
         artworkId: artworkId,
         artworkTitle: artworkTitle,
         status: 'started',
+        localOnly: true,
       );
 
       debugPrint('NFTMintingService: Starting mint for $artworkTitle');
@@ -235,6 +236,7 @@ class NFTMintingService {
         artworkTitle: artworkTitle,
         status: 'success',
         transactionId: transactionId,
+        localOnly: true,
       );
 
       // Minting achievements are backend-owned: the client reports none.
@@ -261,6 +263,7 @@ class NFTMintingService {
         artworkId: artworkId,
         artworkTitle: artworkTitle,
         status: 'failed',
+        localOnly: true,
       );
 
       return MintingResult(success: false, error: e.toString());
@@ -427,6 +430,7 @@ class TradingService {
       artworkTitle: artworkTitle,
       amount: offerAmount,
       buyerName: buyerName,
+      localOnly: true,
     );
 
     return tradeId;
@@ -456,6 +460,7 @@ class TradingService {
       artworkTitle: artworkTitle,
       amount: amount,
       buyerName: buyerName,
+      localOnly: true,
     );
 
     await _notificationService.showTradingNotification(
@@ -464,6 +469,7 @@ class TradingService {
       artworkTitle: artworkTitle,
       amount: amount,
       buyerName: buyerName,
+      localOnly: true,
     );
   }
 }

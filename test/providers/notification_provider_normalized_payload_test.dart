@@ -91,6 +91,7 @@ class _RecordingPushNotificationService implements PushNotificationService {
     required String artworkTitle,
     required String status,
     String? transactionId,
+    bool localOnly = false,
   }) async {
     _record('nft_minting', <String, Object?>{
       'artworkId': artworkId,
@@ -108,6 +109,7 @@ class _RecordingPushNotificationService implements PushNotificationService {
     required double? amount,
     String? buyerName,
     String? sellerName,
+    bool localOnly = false,
   }) async {
     _record('trading', <String, Object?>{
       'tradeId': tradeId,

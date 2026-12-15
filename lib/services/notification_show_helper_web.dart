@@ -3,20 +3,33 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
-void _openUpdatesOnClick(web.Notification notification) {
+import 'notification_direct_target.dart';
+
+void _openOnClick(web.Notification notification, String? targetPath) {
   notification.onclick = ((web.Event _) {
-    web.window.location.assign('/notifications');
+    if (targetPath == null) {
+      web.window.location.assign('/notifications');
+    } else {
+      web.window.location.assign(targetPath);
+    }
   }).toJS;
 }
 
 Future<void> showNotification(String title, String body,
     [Map<String, dynamic>? data]) async {
   try {
+    // An alert with no row in Updates opens its own target; the service
+    // worker reads `clickPath` from the same data.
+    final targetPath = data == null ? null : directNotificationWebPath(data);
     final options = web.NotificationOptions(
       body: body,
       // Keep payload simple and analyzer-friendly: a JSON string.
       // (Service workers/handlers can JSON-decode if needed.)
-      data: data == null ? null : jsonEncode(data).toJS,
+      data: data == null
+          ? null
+          : jsonEncode(
+              {...data, if (targetPath != null) 'clickPath': targetPath},
+            ).toJS,
     );
 
     // If permission not granted, attempt to request it
@@ -43,7 +56,7 @@ Future<void> showNotification(String title, String body,
     // Fallback to in-page Notification
     try {
       final notification = web.Notification(title, options);
-      _openUpdatesOnClick(notification);
+      _openOnClick(notification, targetPath);
       return;
     } catch (_) {
       // ignore and fall back to title-only notification below
@@ -52,7 +65,7 @@ Future<void> showNotification(String title, String body,
     // Some bindings/environments may not accept options; use title-only.
     try {
       final notification = web.Notification(title);
-      _openUpdatesOnClick(notification);
+      _openOnClick(notification, targetPath);
     } catch (_) {}
   } catch (_) {
     // ignore errors

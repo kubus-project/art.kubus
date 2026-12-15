@@ -1,6 +1,16 @@
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const updatesUrl = new URL('/notifications', self.location.origin).href;
+  let updatesUrl = new URL('/notifications', self.location.origin).href;
+  // An alert with no row in Updates carries its own target path.
+  try {
+    const data = JSON.parse(event.notification.data);
+    const path = data && data.clickPath;
+    if (typeof path === 'string' && /^\/(?!\/)/.test(path)) {
+      updatesUrl = new URL(path, self.location.origin).href;
+    }
+  } catch (_) {
+    // No usable data: Updates.
+  }
 
   event.waitUntil((async () => {
     const clients = await self.clients.matchAll({

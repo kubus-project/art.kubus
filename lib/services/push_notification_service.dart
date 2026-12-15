@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'
     show kDebugMode, kIsWeb, visibleForTesting;
+import 'notification_direct_target.dart';
 import 'notification_helper.dart';
 import 'notification_show_helper.dart' as webshow;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -700,6 +701,8 @@ class PushNotificationService {
     required String artworkTitle,
     required String status, // 'started', 'success', 'failed'
     String? transactionId,
+    // True when this device made the alert and no row in Updates matches it.
+    bool localOnly = false,
   }) async {
     if (!_permissionGranted) return;
     final l10n = _l10n;
@@ -719,6 +722,7 @@ class PushNotificationService {
           'status': normalizedStatus,
           'transactionId': transactionId,
           'actionUrl': 'app://artwork/$artworkId',
+          if (localOnly) notificationDirectTargetKey: true,
         };
         await webshow.showNotification(copy.title, copy.body, mapData);
         return;
@@ -759,6 +763,7 @@ class PushNotificationService {
       'status': normalizedStatus,
       if (transactionId != null) 'transactionId': transactionId,
       'actionUrl': 'app://artwork/$artworkId',
+      if (localOnly) notificationDirectTargetKey: true,
     });
 
     await _flutterLocalNotificationsPlugin.show(
@@ -778,6 +783,8 @@ class PushNotificationService {
     required double? amount,
     String? buyerName,
     String? sellerName,
+    // True when this device made the alert and no row in Updates matches it.
+    bool localOnly = false,
   }) async {
     final l10n = _l10n;
     final safeArtworkTitle = _notificationArtworkTitle(l10n, artworkTitle);
@@ -810,6 +817,7 @@ class PushNotificationService {
           'buyerName': buyerName,
           'sellerName': sellerName,
           'actionUrl': 'app://trade/$tradeId',
+          if (localOnly) notificationDirectTargetKey: true,
         };
         await webshow.showNotification(copy.title, copy.body, mapData);
         return;
@@ -850,6 +858,7 @@ class PushNotificationService {
       'tradeType': type,
       'artworkTitle': safeArtworkTitle,
       'actionUrl': 'app://trade/$tradeId',
+      if (localOnly) notificationDirectTargetKey: true,
     });
 
     await _flutterLocalNotificationsPlugin.show(
@@ -2458,6 +2467,8 @@ class PushNotificationService {
       _storeInAppNotification(
           AccountCacheStore.owner, AccountCacheStore.generation, type, payload);
 
+  static int _localNotificationSequence = 0;
+
   Future<void> _storeInAppNotification(
     String account,
     int generation,
@@ -2472,11 +2483,15 @@ class PushNotificationService {
         generation != AccountCacheStore.generation) {
       return;
     }
+    final storedAt = DateTime.now().toUtc();
     existing.insert(0, <String, dynamic>{
+      // Stable and language-free: read marks are keyed by this id.
+      'id': 'local-$type-${storedAt.microsecondsSinceEpoch}-'
+          '${_localNotificationSequence++}',
       'source': 'local_notification',
       'type': type,
       'payload': payload,
-      'timestamp': DateTime.now().toUtc().toIso8601String(),
+      'timestamp': storedAt.toIso8601String(),
     });
     await AccountCacheStore.write(
         'in_app_notifications', existing.take(100).toList(),
