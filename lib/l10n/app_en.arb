@@ -2911,7 +2911,7 @@
       "name": {}
     }
   },
-  "userProfileBlockDialogDescription": "They won't be able to see your profile or posts.",
+  "userProfileBlockDialogDescription": "Their posts will be hidden from your feed on this device.",
   "userProfileUnableToBlockToast": "Unable to block user.",
   "userProfileBlockFailedToast": "Failed to block user. Please try again.",
   "userProfileBlockedToast": "Blocked {name}",
@@ -6036,6 +6036,16 @@
   "desktopCommunityFilterArOnly": "AR only",
   "desktopCommunitySortPopularity": "Popularity",
   "desktopCommunitySortRecent": "Recent",
+  "desktopCommunitySortHybrid": "Hybrid",
+  "desktopCommunityShow": "Show",
+  "desktopCommunityYourGroups": "Your groups",
+  "desktopCommunityNewGroup": "New group",
+  "desktopCommunityComingUp": "Coming up",
+  "desktopCommunityNoAr": "There are no AR posts here yet.",
+  "desktopCommunityNoTags": "There are no trending tags yet.",
+  "desktopCommunityNoSuggestions": "There are no suggestions right now.",
+  "desktopCommunityTagCount": "{count, plural, =1{1 post} other{{count} posts}}",
+  "@desktopCommunityTagCount": { "placeholders": { "count": { "type": "int" } } },
   "desktopCommunitySortTitle": "Sort",
   "desktopCommunitySortTop": "Top",
   "desktopCommunityFollowButton": "Follow",
@@ -8385,15 +8395,15 @@
   "institutionDetailCreditsTitle": "Image credits",
   "institutionDetailPhotoCreditsAction": "Photo credits",
   "institutionDetailCoverPhotoLabel": "Cover photo",
-  "institutionDetailProfilePhotoLabel": "Profile photo",
+  "institutionDetailLogoLabel": "Logo",
   "institutionDetailCoverPhotoCredit": "Cover photo: {author}",
   "@institutionDetailCoverPhotoCredit": {
     "placeholders": {
       "author": {}
     }
   },
-  "institutionDetailProfilePhotoCredit": "Profile photo: {author}",
-  "@institutionDetailProfilePhotoCredit": {
+  "institutionDetailLogoCredit": "Logo: {author}",
+  "@institutionDetailLogoCredit": {
     "placeholders": {
       "author": {}
     }

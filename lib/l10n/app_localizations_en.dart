@@ -6811,7 +6811,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userProfileBlockDialogDescription =>
-      'They won\'t be able to see your profile or posts.';
+      'Their posts will be hidden from your feed on this device.';
 
   @override
   String get userProfileUnableToBlockToast => 'Unable to block user.';
@@ -14021,6 +14021,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopCommunitySortRecent => 'Recent';
 
   @override
+  String get desktopCommunitySortHybrid => 'Hybrid';
+
+  @override
+  String get desktopCommunityShow => 'Show';
+
+  @override
+  String get desktopCommunityYourGroups => 'Your groups';
+
+  @override
+  String get desktopCommunityNewGroup => 'New group';
+
+  @override
+  String get desktopCommunityComingUp => 'Coming up';
+
+  @override
+  String get desktopCommunityNoAr => 'There are no AR posts here yet.';
+
+  @override
+  String get desktopCommunityNoTags => 'There are no trending tags yet.';
+
+  @override
+  String get desktopCommunityNoSuggestions =>
+      'There are no suggestions right now.';
+
+  @override
+  String desktopCommunityTagCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count posts',
+      one: '1 post',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get desktopCommunitySortTitle => 'Sort';
 
   @override
@@ -19224,7 +19260,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get institutionDetailCoverPhotoLabel => 'Cover photo';
 
   @override
-  String get institutionDetailProfilePhotoLabel => 'Profile photo';
+  String get institutionDetailLogoLabel => 'Logo';
 
   @override
   String institutionDetailCoverPhotoCredit(Object author) {
@@ -19232,8 +19268,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String institutionDetailProfilePhotoCredit(Object author) {
-    return 'Profile photo: $author';
+  String institutionDetailLogoCredit(Object author) {
+    return 'Logo: $author';
   }
 
   @override

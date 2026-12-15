@@ -2753,13 +2753,13 @@
   "userProfileMoreOptionsReportUser": "Prijavi uporabnika",
   "userProfileMoreOptionsCopyLink": "Kopiraj povezavo do profila",
   "userProfileLinkCopiedToast": "Povezava do profila kopirana",
-  "userProfileBlockDialogTitle": "Blokiraj {name}?",
+  "userProfileBlockDialogTitle": "Želiš blokirati osebo {name}?",
   "@userProfileBlockDialogTitle": {
     "placeholders": {
       "name": {}
     }
   },
-  "userProfileBlockDialogDescription": "Ne bo mogel(-la) videti tvojega profila ali objav.",
+  "userProfileBlockDialogDescription": "V viru na tej napravi bodo objave te osebe skrite.",
   "userProfileUnableToBlockToast": "Uporabnika ni mogoče blokirati.",
   "userProfileBlockFailedToast": "Uporabnika ni bilo mogoče blokirati. Poskusi znova.",
   "userProfileBlockedToast": "Blokiran(-a): {name}",
@@ -5596,6 +5596,15 @@
   "desktopCommunityFilterArOnly": "Samo AR",
   "desktopCommunitySortPopularity": "Priljubljenost",
   "desktopCommunitySortRecent": "Najnovejše",
+  "desktopCommunitySortHybrid": "Mešano",
+  "desktopCommunityShow": "Prikaži",
+  "desktopCommunityYourGroups": "Tvoje skupine",
+  "desktopCommunityNewGroup": "Nova skupina",
+  "desktopCommunityComingUp": "Kmalu",
+  "desktopCommunityNoAr": "Tukaj še ni objav z obogateno resničnostjo.",
+  "desktopCommunityNoTags": "Za zdaj še ni priljubljenih oznak.",
+  "desktopCommunityNoSuggestions": "Trenutno ni novih predlogov.",
+  "desktopCommunityTagCount": "{count, plural, one{{count} objava} two{{count} objavi} few{{count} objave} other{{count} objav}}",
   "desktopCommunitySortTitle": "Razvrsti",
   "desktopCommunitySortTop": "Top",
   "desktopCommunityFollowButton": "Sledi",
@@ -8179,15 +8188,15 @@
   "institutionDetailCreditsTitle": "Avtorstvo slik",
   "institutionDetailPhotoCreditsAction": "Avtorstvo fotografije",
   "institutionDetailCoverPhotoLabel": "Naslovna fotografija",
-  "institutionDetailProfilePhotoLabel": "Profilna fotografija",
+  "institutionDetailLogoLabel": "Logotip",
   "institutionDetailCoverPhotoCredit": "Naslovna fotografija: {author}",
   "@institutionDetailCoverPhotoCredit": {
     "placeholders": {
       "author": {}
     }
   },
-  "institutionDetailProfilePhotoCredit": "Profilna fotografija: {author}",
-  "@institutionDetailProfilePhotoCredit": {
+  "institutionDetailLogoCredit": "Logotip: {author}",
+  "@institutionDetailLogoCredit": {
     "placeholders": {
       "author": {}
     }

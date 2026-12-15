@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart';
 
 import '../community/art_discovery.dart';
 import '../community/community_interactions.dart';
+import '../community/community_timeline.dart';
 import '../models/artwork.dart';
 import '../models/exhibition.dart';
+import '../services/block_list_service.dart';
 import 'community_session.dart';
 import 'community_interactions_provider.dart';
 
@@ -74,7 +76,9 @@ class ArtDiscoverySources {
 /// radius, a missing location falls back to public discovery, and a source
 /// that fails only removes its own entries.
 class CommunityArtDiscoveryProvider extends CommunitySession {
-  CommunityArtDiscoveryProvider({this.pageSize = 12, this.interactions});
+  CommunityArtDiscoveryProvider({this.pageSize = 12, this.interactions}) {
+    BlockListService().addListener(_blocksChanged);
+  }
   final CommunityInteractionsProvider? interactions;
   int _revision = -1;
   bool get needsRefresh =>
@@ -93,12 +97,24 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
   final Set<String> _removedPostIds = <String>{};
   int _failedSources = 0;
 
-  /// Everything ranked, in order.
+  // A block can be confirmed while a ranked page is on screen or a refresh
+  // is in flight. Consult the current viewer's timeline policy in both cases.
+  static bool _blocked(ArtDiscoveryItem item) {
+    final post = item.post;
+    return post != null && CommunityTimeline.isBlocked(post);
+  }
+
+  void _blocksChanged() {
+    if (isDisposed || !_items.any(_blocked)) return;
+    _items = _items.where((item) => !_blocked(item)).toList(growable: false);
+    notifyListeners();
+  }
+
   List<ArtDiscoveryItem> get allItems => _items;
 
   /// The slice shown now; grows by one page per [loadMore].
   List<ArtDiscoveryItem> get items =>
-      _items.take(_visibleCount).toList(growable: false);
+      allItems.take(_visibleCount).toList(growable: false);
 
   /// The slice shown now when only entries accepted by [matches] count.
   ///
@@ -109,14 +125,14 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
     bool Function(ArtDiscoveryItem item)? matches,
   ) {
     if (matches == null) return items;
-    return _items.where(matches).take(_visibleCount).toList(growable: false);
+    return allItems.where(matches).take(_visibleCount).toList(growable: false);
   }
 
   /// Whether another page exists once [matches] has been applied.
   bool hasMoreMatching(bool Function(ArtDiscoveryItem item)? matches) {
     if (matches == null) return hasMore;
     var seen = 0;
-    for (final item in _items) {
+    for (final item in allItems) {
       if (!matches(item)) continue;
       seen += 1;
       if (seen > _visibleCount) return true;
@@ -127,13 +143,14 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
   bool get loading => _loading && !_quiet;
   bool _quiet = false;
   bool get loaded => _loaded;
-  bool get hasMore => _visibleCount < _items.length;
+  bool get hasMore => _visibleCount < allItems.length;
 
   /// Set only when nothing could be loaded at all.
   String? get error => _error;
 
   @override
   void dispose() {
+    BlockListService().removeListener(_blocksChanged);
     _generation++;
     super.dispose();
   }
@@ -206,6 +223,7 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
         isCurrent: isCurrent,
       );
       if (!isCurrent()) return;
+      final blocksReady = BlockListService().loadBlockedWallets();
       final signalsFuture =
           _guard(sources.signals, ArtDiscoverySignals.none, isCurrent);
       final publicFuture = _guard(
@@ -234,16 +252,16 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
       final signals = await signalsFuture;
       final publicPosts = await publicFuture;
       final artworks = await artworksFuture;
+      await blocksReady;
       if (!isCurrent() || _revision != viewer) return;
 
+      bool eligible(CommunityPost post) =>
+          !_removedPostIds.contains(post.id) &&
+          !CommunityTimeline.isBlocked(post);
       final ranked = ArtDiscoveryRanker.rank(
         candidates: ArtDiscoveryCandidates(
-          nearbyPosts: nearby
-              .where((p) => !_removedPostIds.contains(p.id))
-              .toList(growable: false),
-          publicPosts: publicPosts
-              .where((p) => !_removedPostIds.contains(p.id))
-              .toList(growable: false),
+          nearbyPosts: nearby.where(eligible).toList(growable: false),
+          publicPosts: publicPosts.where(eligible).toList(growable: false),
           artworks: artworks,
           exhibitions: exhibitions,
         ),
@@ -263,11 +281,12 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
       _error = null;
       _location = location;
       _radiusKm = radius;
-      _items = ranked;
+      // Interaction refresh can finish after a block was confirmed.
+      _items = ranked.where((item) => !_blocked(item)).toList(growable: false);
       final limit =
           replacing && _visibleCount > pageSize ? _visibleCount : pageSize;
-      _visibleCount = ranked.length < limit ? ranked.length : limit;
-      if (ranked.isEmpty && (nearbyFailed || _failedSources > 0)) {
+      _visibleCount = _items.length < limit ? _items.length : limit;
+      if (_items.isEmpty && (nearbyFailed || _failedSources > 0)) {
         _error = 'community-art-discovery-unavailable';
       }
       _loaded = true;

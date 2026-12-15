@@ -11797,7 +11797,7 @@ abstract class AppLocalizations {
   /// No description provided for @userProfileBlockDialogDescription.
   ///
   /// In en, this message translates to:
-  /// **'They won\'t be able to see your profile or posts.'**
+  /// **'Their posts will be hidden from your feed on this device.'**
   String get userProfileBlockDialogDescription;
 
   /// No description provided for @userProfileUnableToBlockToast.
@@ -24293,6 +24293,60 @@ abstract class AppLocalizations {
   /// **'Recent'**
   String get desktopCommunitySortRecent;
 
+  /// No description provided for @desktopCommunitySortHybrid.
+  ///
+  /// In en, this message translates to:
+  /// **'Hybrid'**
+  String get desktopCommunitySortHybrid;
+
+  /// No description provided for @desktopCommunityShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get desktopCommunityShow;
+
+  /// No description provided for @desktopCommunityYourGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'Your groups'**
+  String get desktopCommunityYourGroups;
+
+  /// No description provided for @desktopCommunityNewGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'New group'**
+  String get desktopCommunityNewGroup;
+
+  /// No description provided for @desktopCommunityComingUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Coming up'**
+  String get desktopCommunityComingUp;
+
+  /// No description provided for @desktopCommunityNoAr.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no AR posts here yet.'**
+  String get desktopCommunityNoAr;
+
+  /// No description provided for @desktopCommunityNoTags.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no trending tags yet.'**
+  String get desktopCommunityNoTags;
+
+  /// No description provided for @desktopCommunityNoSuggestions.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no suggestions right now.'**
+  String get desktopCommunityNoSuggestions;
+
+  /// No description provided for @desktopCommunityTagCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 post} other{{count} posts}}'**
+  String desktopCommunityTagCount(int count);
+
   /// No description provided for @desktopCommunitySortTitle.
   ///
   /// In en, this message translates to:
@@ -33117,11 +33171,11 @@ abstract class AppLocalizations {
   /// **'Cover photo'**
   String get institutionDetailCoverPhotoLabel;
 
-  /// No description provided for @institutionDetailProfilePhotoLabel.
+  /// No description provided for @institutionDetailLogoLabel.
   ///
   /// In en, this message translates to:
-  /// **'Profile photo'**
-  String get institutionDetailProfilePhotoLabel;
+  /// **'Logo'**
+  String get institutionDetailLogoLabel;
 
   /// No description provided for @institutionDetailCoverPhotoCredit.
   ///
@@ -33129,11 +33183,11 @@ abstract class AppLocalizations {
   /// **'Cover photo: {author}'**
   String institutionDetailCoverPhotoCredit(Object author);
 
-  /// No description provided for @institutionDetailProfilePhotoCredit.
+  /// No description provided for @institutionDetailLogoCredit.
   ///
   /// In en, this message translates to:
-  /// **'Profile photo: {author}'**
-  String institutionDetailProfilePhotoCredit(Object author);
+  /// **'Logo: {author}'**
+  String institutionDetailLogoCredit(Object author);
 
   /// No description provided for @institutionDetailDepictedArchitecture.
   ///

@@ -30,7 +30,7 @@ class InstitutionLogoMark extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final padding = size * 0.14;
     return SizedBox(
-      key: const ValueKey<String>('institution-profile-image'),
+      key: const ValueKey<String>('institution-logo-mark'),
       width: size,
       height: size,
       child: DecoratedBox(

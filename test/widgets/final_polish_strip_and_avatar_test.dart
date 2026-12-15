@@ -3,6 +3,7 @@ import 'package:art_kubus/utils/kubus_entity_semantics.dart';
 import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
 import 'package:art_kubus/widgets/common/kubus_shadow_safe_strip.dart';
 import 'package:art_kubus/widgets/profile_identity_summary.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,7 +17,7 @@ Widget _host(Widget child) => MaterialApp(
     );
 
 void main() {
-  group('post author avatar initials', () {
+  group('post author portrait', () {
     Future<void> pump(WidgetTester tester, ProfileIdentityData id) async {
       await tester.pumpWidget(
         _host(
@@ -33,7 +34,7 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('come from the display name, not the wallet', (tester) async {
+    testWidgets('a named author gets a local portrait', (tester) async {
       await pump(
         tester,
         const ProfileIdentityData(
@@ -43,11 +44,17 @@ void main() {
           walletSeed: _wallet,
         ),
       );
-      expect(find.text('AK'), findsOneWidget);
+      expect(find.text('AK'), findsNothing);
+      expect(
+          tester
+              .widget<DefaultPortrait>(find.byType(DefaultPortrait))
+              .subjectId,
+          _wallet);
       expect(find.text('7'), findsNothing);
     });
 
-    testWidgets('fall back to the username before any wallet', (tester) async {
+    testWidgets('a username never becomes a portrait label on the drawing',
+        (tester) async {
       await pump(
         tester,
         const ProfileIdentityData(
@@ -56,7 +63,12 @@ void main() {
           walletSeed: _wallet,
         ),
       );
-      expect(find.text('A'), findsOneWidget);
+      expect(find.text('A'), findsNothing);
+      expect(
+          tester
+              .widget<DefaultPortrait>(find.byType(DefaultPortrait))
+              .subjectId,
+          _wallet);
       expect(find.text('7'), findsNothing);
     });
 

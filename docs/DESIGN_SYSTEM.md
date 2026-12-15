@@ -156,10 +156,28 @@ inline counts as statistic cards. The standalone public desktop profile uses the
 Profile identity follows the frozen 0.8.9 profile boards: a compact avatar and
 name row, localized role and place details, count summary, then permission-led
 actions. The biography and work follow in normal flow. Do not put glass or a
-decorative cover placeholder behind the identity. When a user has supplied a
-cover, show that real image in the profile media area with the shared media
-resolver; when no cover exists, omit that media item. Profile editing continues
-to expose cover management to the owner.
+decorative cover placeholder behind the identity. Use `ProfileCover` to resolve the
+profile ID, role, image, variant and theme. Render it through `ProfileCoverMedia`
+in every layout, including direct links and venue headers. Show the owner's cover first. If it is absent or fails, artist and institution
+profiles use the local 2:1 drawings in `assets/profile_covers/`. The institution
+role takes precedence. Select one of three variants by the stable account
+or institution ID (UTF-8 FNV-1a modulo three, plus one). Without an ID use
+variant one. The palette follows the theme. A drawing is decorative and
+never becomes an upload, attribution, avatar or account field. Other accounts
+omit missing covers. Profile editing keeps the owner's cover controls.
+
+Use the shared `AvatarWidget` for account and institution portraits. Keep
+authored pictures first, including existing proxies that may serve an upload.
+When a picture is missing, confirmed as generated, or fails to load, draw a
+local square using the same subject ID as the cover. People use an upright
+mirrored grid. Institutions use a stack of cubes. A venue keeps its own ID
+and only an explicit manager picture can replace its drawing. Editorial
+logos and their credits stay separate. Never save a drawing to the profile.
+
+The family reference in `tool/portraits/avatar.cjs` defines both drawings.
+Run `node tool/portraits/generate.cjs --check` to check the palette and SVG
+fixtures, or omit `--check` to regenerate them. The Flutter tests compare
+the complete SVG for both themes against those fixtures.
 On mobile the avatar's lower-right badge uses the role's contextual color and
 corresponding artist, institution or account icon. Verification qualifies its
 accessible label only when verified; a role icon never grants verification.
