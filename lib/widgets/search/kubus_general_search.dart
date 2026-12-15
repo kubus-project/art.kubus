@@ -3,6 +3,7 @@ import '../inline_loading.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/artwork_media_resolver.dart';
+import '../../utils/avatar_media.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
@@ -820,13 +821,23 @@ class KubusSearchResultLeading extends StatelessWidget {
     if (result.kind == KubusSearchResultKind.profile ||
         (result.kind == KubusSearchResultKind.post &&
             (result.avatarUrl?.trim().isNotEmpty ?? false))) {
-      final wallet = (result.walletSeed ?? result.id ?? result.label).trim();
+      // The visible label is neither a stable display seed nor a lookup key.
+      final profile = result.kind == KubusSearchResultKind.profile;
+      final wallet = (result.walletSeed ?? '').trim();
+      final subjectId = profile
+          ? result.dataString(
+                  const ['userId', 'user_id', 'profileId', 'profile_id']) ??
+              result.id
+          : result.dataString(const ['authorId', 'author_id']);
+      final generated = AvatarMedia.generated(result.data);
       return SizedBox(
         width: 44,
         height: 44,
         child: KubusIdentityAvatar(
-          avatarUrl: result.avatarUrl,
-          wallet: wallet.isEmpty ? result.label : wallet,
+          avatarUrl: generated ? null : result.avatarUrl,
+          wallet: wallet,
+          subjectId: subjectId,
+          fetchMissingAvatar: !generated && wallet.isNotEmpty,
           displayName: result.label,
           isArtist: result.authorRoles.isArtist,
           isInstitution: result.authorRoles.isInstitution,
