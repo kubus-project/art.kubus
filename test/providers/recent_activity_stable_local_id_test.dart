@@ -235,6 +235,12 @@ void main() {
     final provider = _provider();
     await provider.refresh(force: true);
     expect(provider.activities, hasLength(2));
-    expect(provider.activities.where((a) => a.isRead), hasLength(1));
+    final firstId = provider.mapRowForTesting(row('First'))!.id;
+    final secondId = provider.mapRowForTesting(row('Second'))!.id;
+    expect(firstId, isNot(secondId));
+    expect(
+      {for (final a in provider.activities) a.id: a.isRead},
+      {firstId: true, secondId: false},
+    );
   });
 }

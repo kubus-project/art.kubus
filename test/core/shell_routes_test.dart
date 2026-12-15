@@ -163,7 +163,7 @@ void main() {
       });
     });
 
-    test('the initializer records a shell entry on both shell exits', () {
+    test('the initializer records a shell entry on every shell exit', () {
       final source = File('lib/core/app_initializer.dart')
           .readAsStringSync()
           .replaceAll(RegExp(r'\s+'), ' ');
@@ -171,8 +171,20 @@ void main() {
           source,
           contains('void _replaceWithShell(NavigatorState navigator, '
               'String route) { AppStartupGate.markShellEntered();'));
+      // Each push of a shell widget (pending public target, public deep
+      // link) is marked just before it.
       expect(
-          'AppStartupGate.markShellEntered()'.allMatches(source), hasLength(2));
+          source,
+          contains(': const MainApp(); _didNavigate = true; '
+              'AppStartupGate.markShellEntered(); navigator.pushReplacement('));
+      expect(
+          source,
+          contains("caller: 'AppInitializer', ); "
+              'AppStartupGate.markShellEntered(); navigator.pushReplacement('));
+      // No shell widget is pushed without the mark.
+      final shellPushes =
+          RegExp(r'builder: \(_\) => destination,').allMatches(source).length;
+      expect(shellPushes, 2);
       expect(
           source,
           isNot(contains('OnboardingFlowScreen( '
