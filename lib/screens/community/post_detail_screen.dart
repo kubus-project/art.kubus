@@ -1099,6 +1099,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     if (!mounted || action == null) return;
 
     switch (action) {
+      case CommunityPostOptionsAction.block:
+        context.read<AppRefreshProvider?>()?.triggerCommunity();
+        (widget.onClose ?? () => Navigator.of(context).maybePop())();
+        break;
       case CommunityPostOptionsAction.report:
         _showReportPostDialog();
         break;

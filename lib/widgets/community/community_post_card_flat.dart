@@ -32,6 +32,7 @@ class _FlatPostCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final post = card.post;
     final roles = KubusColorRoles.of(context);
+    final desktop = card.desktopFeed;
     final isRepost = post.postType == 'repost';
     // An event post (a linked event that carries its start) is drawn as the
     // board's event: a big date numeral, the title, time and venue, the cover
@@ -52,9 +53,9 @@ class _FlatPostCard extends StatelessWidget {
         communityPostCategoryLabel(AppLocalizations.of(context), post.category);
     // A post with media leads with the art; a post of words leads with them.
     final captionStyle = KubusTypography.content(
-      fontSize: hasMedia || isRepost ? 15 : 17,
+      fontSize: !desktop && (hasMedia || isRepost) ? 15 : 17,
       fontWeight: FontWeight.w400,
-      height: 1.45,
+      height: desktop ? 24 / 17 : 1.45,
       color: roles.foreground,
     );
 
@@ -62,17 +63,27 @@ class _FlatPostCard extends StatelessWidget {
     final caption = hasCaption
         ? Padding(
             padding: EdgeInsets.only(
-              top: hasMedia ? KubusSpacing.xs : KubusSpacing.sm,
+              top: desktop
+                  ? 0
+                  : hasMedia
+                      ? KubusSpacing.xs
+                      : KubusSpacing.sm,
             ),
             child: _OpenPostSurface(
               flat: true,
               onTap: () => card.onOpenPostDetail(post),
-              child: CommunityPostCaption(
-                text: post.content,
-                hasMedia: hasMedia,
-                initiallyExpanded: card.expandCaption,
-                style: captionStyle,
-                flat: true,
+              child: Container(
+                padding: desktop ? const EdgeInsets.only(top: 8) : null,
+                constraints:
+                    desktop ? const BoxConstraints(minHeight: 48) : null,
+                alignment: desktop ? AlignmentDirectional.topStart : null,
+                child: CommunityPostCaption(
+                  text: post.content,
+                  hasMedia: hasMedia,
+                  initiallyExpanded: card.expandCaption,
+                  style: captionStyle,
+                  flat: true,
+                ),
               ),
             ),
           )
@@ -86,7 +97,7 @@ class _FlatPostCard extends StatelessWidget {
           surfaceName: card.pinnedSurfaceName,
         ),
       if (event != null)
-        _FlatEventBlock(event: event)
+        _FlatEventBlock(event: event, desktop: desktop)
       else if (categoryLabel != null)
         _FlatPostCategory(
           category: post.category,
@@ -94,29 +105,35 @@ class _FlatPostCard extends StatelessWidget {
         ),
       if (hasMedia) ...[
         SizedBox(
-          height: event != null ? KubusSpacing.lg : KubusSpacing.sm,
+          height: desktop
+              ? 13
+              : event != null
+                  ? KubusSpacing.lg
+                  : KubusSpacing.sm,
         ),
         LayoutBuilder(
           builder: (context, constraints) => CommunityPostMediaCarousel(
             key: ValueKey<String>('media-${post.id}'),
             mediaUrls: mediaUrls,
-            stageAspectRatio: event != null
-                ? 16 / 9
-                : constraints.maxWidth <= _portraitStageMaxWidth
-                    ? 4 / 5
-                    : 1,
+            stageAspectRatio: desktop
+                ? 554 / 380
+                : event != null
+                    ? 16 / 9
+                    : constraints.maxWidth <= _portraitStageMaxWidth
+                        ? 4 / 5
+                        : 1,
             squareCorners: true,
             onOpenMedia: () => card.onOpenPostDetail(post),
           ),
         ),
+        if (desktop) ...[actions, caption],
         if (event != null)
           _FlatOpenEventLink(
             onTap: card.onOpenSubject == null
                 ? null
                 : () => card.onOpenSubject!(event),
           ),
-        actions,
-        caption,
+        if (!desktop) ...[actions, caption],
       ] else if (event != null) ...[
         const SizedBox(height: KubusSpacing.sm),
         _FlatOpenEventLink(
@@ -124,7 +141,7 @@ class _FlatPostCard extends StatelessWidget {
               ? null
               : () => card.onOpenSubject!(event),
         ),
-        actions,
+        if (!desktop) actions,
         caption,
       ] else if (isRepost) ...[
         caption,
@@ -153,7 +170,7 @@ class _FlatPostCard extends StatelessWidget {
           onOpenGroup: card.onOpenGroup,
           onOpenSubject: card.onOpenSubject,
         ),
-      if (!hasMedia && !isRepost && event == null) actions,
+      if (!isRepost && !hasMedia && (desktop || event == null)) actions,
       if (card.inlineComments != null) ...[
         const SizedBox(height: KubusSpacing.sm),
         card.inlineComments!,
@@ -223,7 +240,8 @@ class _FlatPostHeader extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: _FlatPostAuthor(post: post, onTap: openAuthorProfile),
+          child: _FlatPostAuthor(
+              post: post, onTap: openAuthorProfile, desktop: card.desktopFeed),
         ),
         if (card.onMoreOptions != null)
           IconButton(
@@ -237,7 +255,9 @@ class _FlatPostHeader extends StatelessWidget {
             style: const ButtonStyle(
               shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
             ),
-            icon: Icon(Icons.more_horiz, color: roles.foreground, size: 24),
+            icon: card.desktopFeed
+                ? KubusIcon(KubusGlyph.more, color: roles.foreground)
+                : Icon(Icons.more_horiz, color: roles.foreground, size: 24),
           ),
       ],
     );
@@ -248,7 +268,10 @@ class _FlatPostHeader extends StatelessWidget {
 /// profile: the head of a Feed post and of a quoted one. The context stands
 /// under the name, with the time on its own line when space is tight.
 class _FlatPostAuthor extends StatelessWidget {
-  const _FlatPostAuthor({required this.post, required this.onTap});
+  const _FlatPostAuthor(
+      {required this.post, required this.onTap, this.desktop = false});
+
+  final bool desktop;
 
   final CommunityPost post;
   final VoidCallback onTap;
@@ -302,10 +325,11 @@ class _FlatPostAuthor extends StatelessWidget {
                 children: [
                   Text(
                     identity.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: desktop ? null : 1,
+                    overflow:
+                        desktop ? TextOverflow.visible : TextOverflow.ellipsis,
                     style: KubusTypography.content(
-                      fontSize: 15,
+                      fontSize: desktop ? 17 : 15,
                       fontWeight: FontWeight.w800,
                       height: 1.25,
                       color: roles.foreground,
@@ -452,6 +476,21 @@ class _FlatActionRow extends StatelessWidget {
     final roles = KubusColorRoles.of(context);
     final accent = card.accentColor;
 
+    // Take the wider count targets out of the whitespace before the next
+    // glyph. The reply icon and number both open the same thread.
+    const reach = CommunityPostCard.flatActionReach;
+    const extra = kMinInteractiveDimension - 44;
+    final likeSpace =
+        card.desktopFeed && post.likeCount > 0 && card.onShowLikes != null
+            ? extra
+            : 0.0;
+    final repostSpace =
+        card.desktopFeed && post.shareCount > 0 && card.onShowReposts != null
+            ? extra
+            : 0.0;
+    final replyCount = card.desktopFeed && post.commentCount > 0;
+    final afterReply = replyCount ? 0.0 : likeSpace;
+
     Widget counted({
       required Widget button,
       required int count,
@@ -463,7 +502,11 @@ class _FlatActionRow extends StatelessWidget {
         children: [
           button,
           if (count > 0)
-            _FlatCount(count: count, label: countLabel, onTap: onCount),
+            _FlatCount(
+                count: count,
+                label: countLabel,
+                onTap: onCount,
+                desktop: card.desktopFeed),
         ],
       );
     }
@@ -479,6 +522,7 @@ class _FlatActionRow extends StatelessWidget {
               counted(
                 button: _InteractionButton(
                   square: true,
+                  glyph: card.desktopFeed ? KubusGlyph.like : null,
                   iconStart: CommunityPostCard.flatActionReach,
                   icon: post.isLiked ? Icons.favorite : Icons.favorite_border,
                   semanticLabel: _actionLabel([
@@ -492,7 +536,9 @@ class _FlatActionRow extends StatelessWidget {
                   focusReturnKey: 'like:${post.id}',
                   onTap: card.onToggleLike,
                   isActive: post.isLiked,
-                  color: post.isLiked ? roles.likeAction : roles.foreground,
+                  color: post.isLiked
+                      ? (card.desktopFeed ? roles.active : roles.likeAction)
+                      : roles.foreground,
                   accentColor: accent,
                 ),
                 count: post.likeCount,
@@ -502,7 +548,17 @@ class _FlatActionRow extends StatelessWidget {
               counted(
                 button: _InteractionButton(
                   square: true,
-                  iconStart: CommunityPostCard.flatActionReach,
+                  glyph: card.desktopFeed ? KubusGlyph.comment : null,
+                  iconStart: reach - likeSpace,
+                  trailing: replyCount
+                      ? ConstrainedBox(
+                          constraints: const BoxConstraints(minWidth: 44),
+                          child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              widthFactor: 1,
+                              child: _FlatCount(
+                                  count: post.commentCount, desktop: true)))
+                      : null,
                   icon: Icons.comment_outlined,
                   semanticLabel: _actionLabel([
                     l10n?.communityPostActionComment,
@@ -513,12 +569,13 @@ class _FlatActionRow extends StatelessWidget {
                   color: roles.foreground,
                   accentColor: accent,
                 ),
-                count: post.commentCount,
+                count: card.desktopFeed ? 0 : post.commentCount,
               ),
               counted(
                 button: _InteractionButton(
                   square: true,
-                  iconStart: CommunityPostCard.flatActionReach,
+                  glyph: card.desktopFeed ? KubusGlyph.repost : null,
+                  iconStart: reach - afterReply,
                   icon: Icons.repeat,
                   semanticLabel: _actionLabel([
                     l10n?.communityRepostButtonLabel,
@@ -537,7 +594,8 @@ class _FlatActionRow extends StatelessWidget {
               // it lines up under the first one when a narrow row wraps it.
               _InteractionButton(
                 square: true,
-                iconStart: CommunityPostCard.flatActionReach,
+                glyph: card.desktopFeed ? KubusGlyph.share : null,
+                iconStart: reach - repostSpace - afterReply,
                 icon: Icons.share_outlined,
                 semanticLabel: l10n?.commonShare ?? '',
                 onTap: card.onShare,
@@ -550,6 +608,7 @@ class _FlatActionRow extends StatelessWidget {
         // The icon ends on the column's edge, level with the media.
         _InteractionButton(
           square: true,
+          glyph: card.desktopFeed ? KubusGlyph.save : null,
           iconStart: 28,
           icon: post.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
           semanticLabel: _actionLabel([
@@ -570,11 +629,14 @@ class _FlatActionRow extends StatelessWidget {
 }
 
 /// A count beside an action icon. When the count opens a list (who liked, who
-/// reposted) it is a labelled button with its own 44 by 48 px target (contract
-/// 4.3), so a thumb aimed at it does not land on the toggle beside it;
+/// reposted) it has its own 48 px square target on desktop and a 44 by 48 px
+/// target on the phone, separate from the toggle beside it;
 /// otherwise it is plain text the action's own label already speaks.
 class _FlatCount extends StatelessWidget {
-  const _FlatCount({required this.count, this.label, this.onTap});
+  const _FlatCount(
+      {required this.count, required this.desktop, this.label, this.onTap});
+
+  final bool desktop;
 
   final int count;
   final String? label;
@@ -600,7 +662,7 @@ class _FlatCount extends StatelessWidget {
       onTap: onTap!,
       semanticLabel: label ?? '$count',
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48, minWidth: 44),
+        constraints: BoxConstraints(minHeight: 48, minWidth: desktop ? 48 : 44),
         // The digits stay beside their icon, at the start of the target.
         child: Align(
           alignment: AlignmentDirectional.centerStart,
@@ -765,7 +827,8 @@ class _FlatPostMetadata extends StatelessWidget {
 /// The board's event block: the day as a big numeral, then the weekday and
 /// month, the title, and the time with the venue.
 class _FlatEventBlock extends StatelessWidget {
-  const _FlatEventBlock({required this.event});
+  const _FlatEventBlock({required this.event, required this.desktop});
+  final bool desktop;
 
   final CommunitySubjectPreview event;
 
@@ -816,7 +879,7 @@ class _FlatEventBlock extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: _numeralColumn,
+              width: desktop ? 110 : _numeralColumn,
               // A display numeral: it keeps its size with the reader's text
               // scale so the 116 px column of the board holds it.
               child: MediaQuery.withNoTextScaling(
@@ -833,7 +896,7 @@ class _FlatEventBlock extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 13),
+            SizedBox(width: desktop ? 21 : 13),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -843,9 +906,9 @@ class _FlatEventBlock extends StatelessWidget {
                   Text(
                     event.title,
                     style: KubusTypography.content(
-                      fontSize: 21,
+                      fontSize: desktop ? 24 : 21,
                       fontWeight: FontWeight.w800,
-                      height: 25 / 21,
+                      height: desktop ? 29 / 24 : 25 / 21,
                       color: roles.foreground,
                     ),
                   ),

@@ -1,18 +1,24 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../community/community_interactions.dart';
+import '../../providers/community_interactions_provider.dart';
+import '../../providers/community_session.dart';
 import '../../utils/design_tokens.dart';
 import '../common/kubus_glass_icon_button.dart';
 import '../common/kubus_screen_header.dart';
 import '../glass_components.dart';
+import 'community_block_dialog.dart';
 
 /// Shared post "more" options sheet.
 ///
-/// - If [isOwner] is false: shows "Report".
+/// - If [isOwner] is false: shows Report and Block. Block is returned only
+///   after the profile confirmation and local write succeed.
 /// - If [isOwner] is true: shows "Edit" and "Delete".
 enum CommunityPostOptionsAction {
   report,
+  block,
   edit,
   delete,
 }
@@ -24,6 +30,8 @@ Future<CommunityPostOptionsAction?> showCommunityPostOptionsSheet({
 }) async {
   final theme = Theme.of(context);
   final l10n = AppLocalizations.of(context);
+  final fence =
+      CommunitySessionFence(context.read<CommunityInteractionsProvider>());
   bool selectionMade = false;
 
   Widget optionTile({
@@ -54,7 +62,7 @@ Future<CommunityPostOptionsAction?> showCommunityPostOptionsSheet({
     );
   }
 
-  return showModalBottomSheet<CommunityPostOptionsAction>(
+  final action = await showModalBottomSheet<CommunityPostOptionsAction>(
     context: context,
     backgroundColor: Colors.transparent,
     builder: (sheetContext) => BackdropGlassSheet(
@@ -82,14 +90,21 @@ Future<CommunityPostOptionsAction?> showCommunityPostOptionsSheet({
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (!isOwner)
+                if (!isOwner) ...[
                   optionTile(
                     sheetContext: sheetContext,
                     icon: Icons.report,
                     label: l10n?.postDetailMoreOptionsReportAction ?? 'Report',
                     action: CommunityPostOptionsAction.report,
-                  )
-                else ...[
+                  ),
+                  if (l10n != null)
+                    optionTile(
+                      sheetContext: sheetContext,
+                      icon: Icons.block,
+                      label: l10n.userProfileMoreOptionsBlockUser,
+                      action: CommunityPostOptionsAction.block,
+                    ),
+                ] else ...[
                   optionTile(
                     sheetContext: sheetContext,
                     icon: Icons.edit_outlined,
@@ -112,4 +127,10 @@ Future<CommunityPostOptionsAction?> showCommunityPostOptionsSheet({
       ),
     ),
   );
+  if (!context.mounted || !fence.isCurrent) return null;
+  if (action != CommunityPostOptionsAction.block) return action;
+  final blocked = await confirmCommunityBlock(context,
+      name: post.authorName,
+      targetId: post.authorWallet ?? post.authorUserId ?? '');
+  return blocked && fence.isCurrent ? action : null;
 }

@@ -15,7 +15,7 @@ import 'account_identity.dart';
 ///
 /// Backend enforcement can be layered later; this keeps UX functional even when
 /// moderation endpoints are unavailable.
-class BlockListService {
+class BlockListService extends ChangeNotifier {
   static final BlockListService _instance = BlockListService._internal();
   factory BlockListService() => _instance;
 
@@ -113,6 +113,11 @@ class BlockListService {
     return blocked.any((entry) => entry.toLowerCase() == lower);
   }
 
+  /// Recheck a mounted feed and late arrivals against the loaded account.
+  bool currentlyBlocks({String? wallet, String? accountId}) =>
+      _loadedFor == AccountIdentity.accountKey &&
+      blocksAuthor(_blocked, wallet: wallet, accountId: accountId);
+
   Future<Set<String>> loadBlockedWallets() async {
     try {
       final current = await _current();
@@ -142,12 +147,14 @@ class BlockListService {
   Future<void> _mutate(String wallet, {required bool add}) async {
     final normalized = WalletUtils.canonical(wallet);
     if (normalized.isEmpty) return;
+    final owner = AccountIdentity.accountKey;
     final current = await _current();
-    if (add) {
-      current.blocked.add(normalized);
-    } else {
-      current.blocked.remove(normalized);
-    }
+    // A cold read may have restarted under a different account.
+    if (current.key != owner) return;
+    final changed = add
+        ? current.blocked.add(normalized)
+        : current.blocked.remove(normalized);
+    if (changed) notifyListeners();
     // The set and its key come from one read, so the write goes to the account
     // whose set changed, even if the session moved on while this awaited.
     final scoped = AccountIdentity.scopedKey(

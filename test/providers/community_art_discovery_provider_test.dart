@@ -7,8 +7,10 @@ import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/block_list_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final DateTime _now = DateTime.utc(2026, 10, 11, 12);
 
@@ -49,6 +51,7 @@ class _Rig {
   _Rig({
     this.artFeedByRadius = const <double, int>{},
     this.publicPosts = 0,
+    this.publicFeed,
     this.artworks = 0,
     this.map,
     this.selected,
@@ -61,6 +64,7 @@ class _Rig {
 
   final Map<double, int> artFeedByRadius;
   final int publicPosts;
+  final List<CommunityPost>? publicFeed;
   final int artworks;
   final ArtDiscoveryLocation? map;
   final ArtDiscoveryLocation? selected;
@@ -87,6 +91,7 @@ class _Rig {
         publicPosts: ({int limit = 30}) async {
           if (failPublic) throw StateError('public down');
           return [
+            ...?publicFeed,
             for (var i = 0; i < publicPosts; i++)
               _post('pub-$i', wallet: 'p$i'),
           ];
@@ -163,6 +168,45 @@ ArtDiscoverySources _withGatedArtFeed(
 
 void main() {
   tearDown(AccountIdentity.resetForTesting);
+
+  test(
+      'a confirmed block removes Art posts before filtering, paging and refresh',
+      () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountIdentity.setAccountKey('art-viewer');
+    const author = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+    const other = '9xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+    final provider = CommunityArtDiscoveryProvider(pageSize: 1);
+    addTearDown(provider.dispose);
+    final sources = _Rig(publicFeed: [
+      _post('one', wallet: author),
+      _post('two', wallet: other),
+    ]).sources;
+    await provider.refresh(sources);
+    expect(provider.allItems, hasLength(2));
+    final first = provider.items.single.post!;
+    final wallet = first.authorWallet!;
+    var changed = false;
+    provider.addListener(() => changed = true);
+    await BlockListService().blockWallet(wallet);
+    addTearDown(() => BlockListService().unblockWallet(wallet));
+    expect(changed, isTrue, reason: 'an open Art tab rebuilds on confirmation');
+    void verify() {
+      expect(provider.allItems, hasLength(1));
+      expect(provider.items.single.post!.authorWallet, isNot(wallet));
+      expect(
+          provider.visibleItems((item) => item.post?.id == first.id), isEmpty);
+      expect(provider.hasMore, isFalse);
+      expect(provider.hasMoreMatching((item) => true), isFalse);
+    }
+
+    verify();
+    await provider.refresh(sources);
+    verify();
+    await BlockListService().unblockWallet(wallet);
+    await provider.refresh(sources);
+    expect(provider.allItems, hasLength(2));
+  });
 
   test('walletless account change clears and invalidates discovery feed',
       () async {
