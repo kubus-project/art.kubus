@@ -33117,11 +33117,11 @@ abstract class AppLocalizations {
   /// **'Cover photo'**
   String get institutionDetailCoverPhotoLabel;
 
-  /// No description provided for @institutionDetailProfilePhotoLabel.
+  /// No description provided for @institutionDetailLogoLabel.
   ///
   /// In en, this message translates to:
-  /// **'Profile photo'**
-  String get institutionDetailProfilePhotoLabel;
+  /// **'Logo'**
+  String get institutionDetailLogoLabel;
 
   /// No description provided for @institutionDetailCoverPhotoCredit.
   ///
@@ -33129,11 +33129,11 @@ abstract class AppLocalizations {
   /// **'Cover photo: {author}'**
   String institutionDetailCoverPhotoCredit(Object author);
 
-  /// No description provided for @institutionDetailProfilePhotoCredit.
+  /// No description provided for @institutionDetailLogoCredit.
   ///
   /// In en, this message translates to:
-  /// **'Profile photo: {author}'**
-  String institutionDetailProfilePhotoCredit(Object author);
+  /// **'Logo: {author}'**
+  String institutionDetailLogoCredit(Object author);
 
   /// No description provided for @institutionDetailDepictedArchitecture.
   ///

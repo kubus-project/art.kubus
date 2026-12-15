@@ -14,9 +14,10 @@ import '../utils/media_url_resolver.dart';
 import '../utils/profile_package_prefetcher.dart';
 import '../utils/user_profile_navigation.dart';
 import '../utils/wallet_utils.dart';
+import 'identity/default_portrait.dart';
 
 class AvatarWidget extends StatefulWidget {
-  static const double defaultCornerRadiusFactor = 0.22;
+  static const double defaultCornerRadiusFactor = 0;
 
   static double shapeRadiusFor({
     required double radius,
@@ -29,9 +30,10 @@ class AvatarWidget extends StatefulWidget {
   final String wallet;
   final List<String> walletAliases;
 
-  /// The account's display name, used only for the initials shown when there is
-  /// no image. Without it the initials come from the wallet string, which reads
-  /// as an arbitrary character (a profile hero showed "7").
+  /// Display identity only. Navigation, presence and cache lookups keep using
+  /// the original account identifiers.
+  final String? subjectId;
+  final bool? isInstitution;
   final String? displayName;
   final double radius;
   final double borderWidth;
@@ -51,8 +53,7 @@ class AvatarWidget extends StatefulWidget {
   /// second request.
   final ValueChanged<User?>? onProfileResolved;
 
-  /// Off where the account's name stands beside the avatar: its initials are a
-  /// drawing of that name, not more text to read out.
+  /// Announce the name when this portrait is the only identity label.
   final bool speakInitials;
 
   const AvatarWidget({
@@ -61,6 +62,8 @@ class AvatarWidget extends StatefulWidget {
     required this.wallet,
     this.walletAliases = const <String>[],
     this.displayName,
+    this.subjectId,
+    this.isInstitution,
     this.radius = 18,
     this.borderWidth = 0,
     this.borderColor,
@@ -115,7 +118,9 @@ class _AvatarWidgetState extends State<AvatarWidget>
     final setupGeneration = ++_setupGeneration;
     final walletId = WalletUtils.normalize(widget.wallet);
     final cacheKey = walletId.isNotEmpty ? walletId : widget.wallet;
-    final fallbackSeed = WalletUtils.canonical(widget.wallet);
+    // Never paint a previous account's URL in a reused list row.
+    _effectiveUrl = null;
+    _setLoading(false);
     // 1. If explicit URL provided, only trust it when it normalizes to a
     // usable HTTP(S) URL (or a backend-relative path that resolves to one).
     // Some API responses historically contained malformed absolute URLs like
@@ -147,27 +152,14 @@ class _AvatarWidgetState extends State<AvatarWidget>
       }
       return;
     }
-    // Malformed or absent avatars fall through to the fetch/fallback path.
-
-    // 3. Fetch authoritative profile
+    // Fetch an authoritative profile only when this surface requests one.
     // Skip fetch for placeholder/unknown wallets to avoid unnecessary 404s
     final invalidWalletPlaceholders = ['unknown', 'anonymous', 'n/a', 'none'];
     if (walletId.isEmpty ||
         invalidWalletPlaceholders.contains(walletId) ||
         !widget.fetchMissingAvatar) {
-      if (widget.allowFabricatedFallback) {
-        if (_effectiveUrl == null || _effectiveUrl!.isEmpty) {
-          setState(() {
-            _effectiveUrl =
-                UserService.safeAvatarUrl(WalletUtils.canonical(widget.wallet));
-          });
-        }
-      }
       return;
     }
-    // Don't set fabricated URL yet to avoid "Robot -> Real" flash.
-    // Show initials/loading state instead.
-
     _setLoading(true);
     try {
       final u = await UserService.getUserById(
@@ -186,33 +178,9 @@ class _AvatarWidgetState extends State<AvatarWidget>
         return;
       }
 
-      // 4. If fetch returned nothing, fallback to fabricated if allowed
-      if (widget.allowFabricatedFallback) {
-        // Only set if we don't have one yet
-        if (_effectiveUrl == null || _effectiveUrl!.isEmpty) {
-          setState(() {
-            _effectiveUrl = UserService.safeAvatarUrl(
-                fallbackSeed.isNotEmpty ? fallbackSeed : cacheKey);
-          });
-          _setLoading(false);
-        } else {
-          _setLoading(false);
-        }
-      } else {
-        _setLoading(false);
-      }
+      _setLoading(false);
     } catch (_) {
-      if (mounted && setupGeneration == _setupGeneration) {
-        // On error, fallback if allowed
-        if (widget.allowFabricatedFallback &&
-            (_effectiveUrl == null || _effectiveUrl!.isEmpty)) {
-          setState(() {
-            _effectiveUrl = UserService.safeAvatarUrl(
-                fallbackSeed.isNotEmpty ? fallbackSeed : cacheKey);
-          });
-        }
-        _setLoading(false);
-      }
+      if (mounted && setupGeneration == _setupGeneration) _setLoading(false);
     }
   }
 
@@ -352,26 +320,28 @@ class _AvatarWidgetState extends State<AvatarWidget>
     super.dispose();
   }
 
-  /// Up to two initials from the display name, else from the wallet string.
-  String _initials() {
-    final source = (widget.displayName ?? '').trim().isNotEmpty
-        ? widget.displayName!
-        : widget.wallet;
-    return source
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .map((p) => String.fromCharCode(p.runes.first))
-        .take(2)
-        .join()
-        .toUpperCase();
+  Widget _portrait(double size) {
+    final cached =
+        widget.wallet.isEmpty ? null : UserService.getCachedUser(widget.wallet);
+    final id = [
+      widget.subjectId,
+      cached?.userId,
+      cached?.profileId,
+      widget.wallet
+    ]
+        .whereType<String>()
+        .map((value) => value.trim())
+        .firstWhere((value) => value.isNotEmpty, orElse: () => 'anonymous');
+    final portrait = DefaultPortrait(
+      key: const ValueKey('default-portrait'),
+      subjectId: id,
+      isInstitution: widget.isInstitution ?? cached?.isInstitution ?? false,
+      size: size,
+    );
+    final name = widget.displayName?.trim();
+    if (!widget.speakInitials || name == null || name.isEmpty) return portrait;
+    return Semantics(label: name, image: true, child: portrait);
   }
-
-  /// Small avatars keep the compact 10-14 px label; a profile-sized one scales
-  /// with the mark instead of a 14 px letter in a 90 px square.
-  double _initialsFontSize() => widget.radius >= 32
-      ? widget.radius * 0.62
-      : (widget.radius * 0.7).clamp(10, 14).toDouble();
 
   @override
   Widget build(BuildContext context) {
@@ -386,56 +356,27 @@ class _AvatarWidgetState extends State<AvatarWidget>
     final borderRadius = BorderRadius.circular(shapeRadius);
 
     final colorScheme = Theme.of(context).colorScheme;
-    final backgroundColor = colorScheme.surface;
-    Widget content;
-    if (useNetwork) {
-      content = SizedBox(
-        width: size,
-        height: size,
-        child: ClipRRect(
-          borderRadius: borderRadius,
-          child: Container(
-            color: backgroundColor,
-            child: Image.network(
-              effective,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              errorBuilder: (ctx, error, stack) {
-                final initials = _initials();
-                return Container(
-                  decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHighest,
-                    borderRadius: borderRadius,
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(initials.isNotEmpty ? initials : 'U',
-                      semanticsLabel: widget.speakInitials ? null : '',
-                      style: TextStyle(
-                          fontSize: _initialsFontSize(),
-                          fontWeight: FontWeight.w600)),
-                );
-              },
+    Widget content = useNetwork
+        ? ClipRRect(
+            borderRadius: borderRadius,
+            child: ColoredBox(
+              color: colorScheme.surface,
+              child: Image.network(
+                effective,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stack) => _portrait(size),
+              ),
             ),
-          ),
-        ),
-      );
-    } else {
-      final initials = _initials();
-      content = Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: colorScheme.surfaceContainerHighest,
-          borderRadius: borderRadius,
-        ),
-        alignment: Alignment.center,
-        child: Text(initials.isNotEmpty ? initials : 'U',
-            semanticsLabel: widget.speakInitials ? null : '',
-            style: TextStyle(
-                fontSize: _initialsFontSize(), fontWeight: FontWeight.w600)),
-      );
-    }
+          )
+        : Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(borderRadius: borderRadius),
+            clipBehavior: Clip.antiAlias,
+            child: _portrait(size),
+          );
 
     if (_loading || widget.isLoading) {
       content = ClipRRect(

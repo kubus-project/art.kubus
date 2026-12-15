@@ -8385,15 +8385,15 @@
   "institutionDetailCreditsTitle": "Image credits",
   "institutionDetailPhotoCreditsAction": "Photo credits",
   "institutionDetailCoverPhotoLabel": "Cover photo",
-  "institutionDetailProfilePhotoLabel": "Profile photo",
+  "institutionDetailLogoLabel": "Logo",
   "institutionDetailCoverPhotoCredit": "Cover photo: {author}",
   "@institutionDetailCoverPhotoCredit": {
     "placeholders": {
       "author": {}
     }
   },
-  "institutionDetailProfilePhotoCredit": "Profile photo: {author}",
-  "@institutionDetailProfilePhotoCredit": {
+  "institutionDetailLogoCredit": "Logo: {author}",
+  "@institutionDetailLogoCredit": {
     "placeholders": {
       "author": {}
     }

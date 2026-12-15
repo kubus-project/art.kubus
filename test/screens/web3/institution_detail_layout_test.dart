@@ -287,14 +287,34 @@ void main() {
           ProfileIdentityHero.plateOverlap,
     );
     expect(avatar.top, lessThan(cover.bottom));
-    // The logo keeps its proportions: contained on a neutral surface, never cropped.
+    final venue = tester.widget<AvatarWidget>(find.byKey(_avatarKey));
+    expect(venue.avatarUrl, isNull);
+    expect(venue.isInstitution, isTrue);
+    expect(venue.subjectId, isNotEmpty);
+    // The separate logo retains its proportions.
     final image = tester.widget<KubusCachedImage>(
       find.descendant(
-        of: find.byKey(_avatarKey),
+        of: find.byKey(const ValueKey('institution-logo-mark')),
         matching: find.byType(KubusCachedImage),
       ),
     );
     expect(image.fit, BoxFit.contain);
+  });
+
+  testWidgets('a manager picture wins while the logo keeps its own credit',
+      (tester) async {
+    final errors = await _pump(tester, institution: {
+      ..._payload(
+        logoUrl: 'https://example.test/logo.png',
+        logoAttribution: {'credit': 'Synthetic studio'},
+      ),
+      'avatarUrl': 'https://example.test/portrait.png',
+    });
+    expect(errors, isEmpty);
+    final avatar = tester.widget<AvatarWidget>(find.byKey(_avatarKey));
+    expect(avatar.avatarUrl, 'https://example.test/portrait.png');
+    expect(find.text('Logo: Synthetic studio'), findsOneWidget);
+    expect(find.byKey(const ValueKey('institution-logo-mark')), findsOneWidget);
   });
 
   testWidgets('a logo identical to the cover is not repeated as an avatar', (

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../utils/avatar_media.dart';
 import '../utils/creator_display_format.dart';
 import '../utils/user_identity_display.dart';
 import '../utils/wallet_utils.dart';
@@ -372,15 +373,17 @@ class ProfileIdentityData {
           (rawId != null && WalletUtils.looksLikeWallet(rawId)
               ? rawId
               : userId),
-      avatarUrl: pick(const [
-        'avatarUrl',
-        'avatar_url',
-        'avatar',
-        'authorAvatar',
-        'author_avatar',
-        'profileImage',
-        'profile_image',
-      ]),
+      avatarUrl: AvatarMedia.generated(nested) || AvatarMedia.generated(json)
+          ? null
+          : pick(const [
+              'avatarUrl',
+              'avatar_url',
+              'avatar',
+              'authorAvatar',
+              'author_avatar',
+              'profileImage',
+              'profile_image',
+            ]),
       roles: ProfileIdentityRoles.fromAuthorPayload(nested, envelope: json),
     );
   }
@@ -443,7 +446,9 @@ class ProfileIdentityData {
         username: username,
         userId: userId,
         wallet: item.profileTargetId ?? rawId,
-        avatarUrl: _pickAvatarUrl(raw) ?? profileImageAsMark,
+        avatarUrl: AvatarMedia.generated(raw)
+            ? null
+            : _pickAvatarUrl(raw) ?? profileImageAsMark,
         roles: _resolveRailRoles(
           ProfileIdentityRoles.fromProfileMap(raw),
           cachedRoles,
@@ -459,7 +464,7 @@ class ProfileIdentityData {
         username: CreatorDisplayFormat.normalizeUsername(raw['username']),
         userId: profileTargetId,
         wallet: profileTargetId ?? item.id,
-        avatarUrl: _pickLogoOrAvatarUrl(raw) ?? imageAsMark,
+        avatarUrl: AvatarMedia.managerPicture(raw),
         // The rail item *is* an institution entity: its type states the role.
         roles: _resolveRailRoles(
           ProfileIdentityRoles.fromProfileMap(raw)
@@ -487,20 +492,8 @@ ProfileIdentityRoles _resolveRailRoles(
     cached == null ? fromPayload : cached.merge(fromPayload);
 
 String? _pickAvatarUrl(Map<String, dynamic> raw) {
+  if (AvatarMedia.generated(raw)) return null;
   return _firstNonEmpty(<dynamic>[
-    raw['avatar'],
-    raw['avatarUrl'],
-    raw['avatar_url'],
-    raw['profileImage'],
-    raw['profileImageUrl'],
-    raw['profile_image_url'],
-  ]);
-}
-
-String? _pickLogoOrAvatarUrl(Map<String, dynamic> raw) {
-  return _firstNonEmpty(<dynamic>[
-    raw['logoUrl'],
-    raw['logo_url'],
     raw['avatar'],
     raw['avatarUrl'],
     raw['avatar_url'],

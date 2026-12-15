@@ -175,6 +175,7 @@ class KubusIdentityAvatar extends StatefulWidget {
   const KubusIdentityAvatar({
     super.key,
     required this.wallet,
+    this.subjectId,
     this.walletAliases = const <String>[],
     this.avatarUrl,
     this.displayName,
@@ -197,7 +198,7 @@ class KubusIdentityAvatar extends StatefulWidget {
     this.speakInitials = true,
   });
 
-  /// The avatar of an account described by [identity]: wallet seed, initials,
+  /// The avatar of an account described by [identity]: identifiers, label,
   /// profile-fetch policy and stated roles are derived the one canonical way.
   factory KubusIdentityAvatar.fromIdentity(
     ProfileIdentityData identity, {
@@ -246,6 +247,7 @@ class KubusIdentityAvatar extends StatefulWidget {
       );
 
   final String wallet;
+  final String? subjectId;
 
   /// Other stable identifiers for this same profile, used for cache-update
   /// events when one API surface addresses the profile by account ID and
@@ -360,6 +362,8 @@ class _KubusIdentityAvatarState extends State<KubusIdentityAvatar> {
     final roles = _identityRoles();
     final avatar = AvatarWidget(
       wallet: widget.wallet,
+      subjectId: widget.subjectId,
+      isInstitution: roles.isInstitution,
       walletAliases: widget.walletAliases,
       avatarUrl: widget.avatarUrl,
       displayName: widget.displayName,

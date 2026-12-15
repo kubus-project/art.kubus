@@ -527,7 +527,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     return access.admissionText;
   }
 
-  /// `Cover photo: <author> · <licence> · Source` (or Profile photo), with the licence and source as
+  /// `Cover photo: <author> · <licence> · Source` (or Logo), with the licence and source as
   /// tappable links. Missing parts are left out rather than shown empty.
   Widget _buildImageCredit(
     BuildContext context,
@@ -549,13 +549,13 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
         Text(
             switch ((cover, credit)) {
               (true, null) => l10n.institutionDetailCoverPhotoLabel,
-              (false, null) => l10n.institutionDetailProfilePhotoLabel,
+              (false, null) => l10n.institutionDetailLogoLabel,
               (true, final String author) =>
                 l10n.institutionDetailCoverPhotoCredit(
                   author,
                 ),
               (false, final String author) =>
-                l10n.institutionDetailProfilePhotoCredit(author),
+                l10n.institutionDetailLogoCredit(author),
             },
             style: textStyle),
         if (licenceUrl != null && licenceLabel != null) ...[
@@ -753,16 +753,18 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
     final logoUrl = MediaUrlResolver.resolveDisplayUrl(
       MediaUrlResolver.firstSafeRef(<String?>[institution.logoUrl]),
     );
-    // A logo is never the hero: it appears once, as the avatar, and only when
-    // it is not the same file as the cover.
-    final avatarUrl = logoUrl != null && logoUrl != coverUrl ? logoUrl : null;
+    final avatarUrl = MediaUrlResolver.resolveDisplayUrl(
+      MediaUrlResolver.firstSafeRef(<String?>[institution.avatarUrl]),
+    );
+    final showLogo =
+        logoUrl != null && logoUrl != coverUrl && logoUrl != avatarUrl;
 
     // Credits are shown only for images that are actually on screen.
     // Each credit names the role of its image, so the reader knows which photo it covers.
     final credits = <({bool cover, InstitutionImageAttribution attribution})>[
       if (coverUrl != null && institution.coverAttribution != null)
         (cover: true, attribution: institution.coverAttribution!),
-      if (avatarUrl != null && institution.logoAttribution != null)
+      if (showLogo && institution.logoAttribution != null)
         (cover: false, attribution: institution.logoAttribution!),
     ].where((entry) => !entry.attribution.isEmpty).toList(growable: false);
 
@@ -883,6 +885,14 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
             ),
           ),
         ],
+        if (showLogo) ...[
+          const SizedBox(height: KubusSpacing.md),
+          InstitutionLogoMark(
+            imageUrl: logoUrl,
+            size: 84,
+            semanticLabel: l10n.institutionDetailLogoSemanticLabel(name),
+          ),
+        ],
         if (description.isNotEmpty) ...[
           const SizedBox(height: KubusSpacing.lg),
           Text(
@@ -963,25 +973,18 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
       coverSubjectId: institution.id,
       coverSemanticLabel: l10n.institutionDetailCoverSemanticLabel(name),
       avatarRadius: 42,
-      // An approved logo keeps its proportions on a neutral surface (never a
-      // circular crop, never a verification mark). Without one, the existing
-      // initials placeholder from the institution's name is used.
-      avatar: avatarUrl != null
-          ? InstitutionLogoMark(
-              imageUrl: avatarUrl,
-              size: 84,
-              semanticLabel: l10n.institutionDetailLogoSemanticLabel(name),
-            )
-          : AvatarWidget(
-              key: const ValueKey('institution-profile-image'),
-              wallet: '',
-              displayName: name,
-              avatarUrl: null,
-              radius: 42,
-              fetchMissingAvatar: false,
-              enableProfileNavigation: false,
-              showStatusIndicator: false,
-            ),
+      avatar: AvatarWidget(
+        key: const ValueKey('institution-profile-image'),
+        subjectId: institution.id,
+        isInstitution: true,
+        wallet: '',
+        displayName: name,
+        avatarUrl: avatarUrl,
+        radius: 42,
+        fetchMissingAvatar: false,
+        enableProfileNavigation: false,
+        showStatusIndicator: false,
+      ),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

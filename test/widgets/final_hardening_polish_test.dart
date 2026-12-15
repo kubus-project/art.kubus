@@ -6,6 +6,7 @@ import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/common/kubus_atmosphere.dart';
 import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
 import 'package:art_kubus/widgets/profile/profile_posts_preview_section.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -22,7 +23,7 @@ Widget _host(Widget child) => MaterialApp(
 const String _wallet = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
 
 void main() {
-  group('avatar initials', () {
+  group('default portrait', () {
     Future<void> pump(
       WidgetTester tester, {
       String? displayName,
@@ -43,34 +44,26 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('come from the display name, not the wallet', (tester) async {
-      await pump(tester, displayName: 'Ana Kovač');
-      expect(find.text('AK'), findsOneWidget);
-      expect(find.text('7'), findsNothing);
-    });
-
-    testWidgets('fall back to the wallet only when there is no name',
+    testWidgets('a name change leaves the display seed unchanged',
         (tester) async {
-      await pump(tester);
-      expect(find.text('7'), findsOneWidget);
+      for (final name in ['Ana Kovač', 'Another Name', null, '  ']) {
+        await pump(tester, displayName: name);
+        final portrait =
+            tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
+        expect(portrait.subjectId, _wallet);
+        expect(portrait.isInstitution, isFalse);
+        expect(find.text('7'), findsNothing);
+        expect(find.text('AK'), findsNothing);
+      }
     });
 
-    testWidgets('a blank name is no name', (tester) async {
-      await pump(tester, displayName: '   ');
-      expect(find.text('7'), findsOneWidget);
-    });
-
-    testWidgets('a profile-sized avatar scales its label with the mark',
+    testWidgets('the same portrait fills list and profile sizes',
         (tester) async {
-      await pump(tester, displayName: 'Ana Kovač', radius: 46);
-      final big = tester.widget<Text>(find.text('AK')).style!.fontSize!;
-      expect(big, greaterThan(24),
-          reason: 'not a 14 px letter in a 92 px mark');
-
-      await pump(tester, displayName: 'Ana Kovač', radius: 18);
-      final small = tester.widget<Text>(find.text('AK')).style!.fontSize!;
-      expect(small, inInclusiveRange(10, 14),
-          reason: 'list avatars stay compact');
+      for (final radius in [46.0, 18.0]) {
+        await pump(tester, displayName: 'Ana Kovač', radius: radius);
+        expect(tester.getSize(find.byType(DefaultPortrait)),
+            Size.square(radius * 2));
+      }
     });
   });
 

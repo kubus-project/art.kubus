@@ -908,6 +908,8 @@ class _ProfileScreenState extends State<ProfileScreen>
             ],
           ),
           avatar: AvatarWidget(
+            subjectId: media.subjectId,
+            isInstitution: isInstitution,
             wallet: wallet,
             displayName: user?.displayName,
             avatarUrl: user?.avatar,
