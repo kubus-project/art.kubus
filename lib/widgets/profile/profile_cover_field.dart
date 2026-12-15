@@ -1,32 +1,36 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_atmosphere.dart';
 
-/// The cover a profile shows when it has no cover image.
-///
-/// Instead of an empty band it is an identity field in the profile's role
-/// colour, with the role's symbol cropped in the trailing corner: artist
-/// coral with a palette, institution blue with a building, any other account
-/// family teal with a compass (people who explore the map). The avatar sits
-/// bottom-left and edit top-right, so the light comes from the top-right and
-/// the symbol sits in the free bottom-right corner, cropped by the edge.
-///
-/// It is deliberately quiet: no texture, one hue, a faint glyph. The identity
-/// plate and the avatar sit on it, and they are the subject.
-///
-/// The colour is a *role* signal (the same one the artist / institution
-/// badges use), never the personal user accent. Owner and public profiles,
-/// phone and desktop, all use this one widget.
+/// Local, decorative fallback only. Never written to the profile or sent as
+/// media. The institution role wins if both roles are active.
 class ProfileCoverField extends StatelessWidget {
   const ProfileCoverField({
     super.key,
+    this.subjectId,
     required this.isArtist,
     required this.isInstitution,
   });
 
+  final String? subjectId;
   final bool isArtist;
   final bool isInstitution;
+
+  /// FNV-1a over the exact UTF-8 bytes of the stable public id. Split the
+  /// prime into a shift and a small product to stay exact on the web.
+  static int variantFor(String? id) {
+    if (id == null || id.isEmpty) return 1;
+    var hash = 0x811c9dc5;
+    for (final byte in utf8.encode(id)) {
+      hash ^= byte;
+      hash = ((hash << 24) + hash * 0x193).toUnsigned(32);
+    }
+    return hash % 3 + 1;
+  }
 
   static Color accentFor(
     KubusColorRoles roles, {
@@ -56,6 +60,22 @@ class ProfileCoverField extends StatelessWidget {
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
     final brightness = Theme.of(context).brightness;
+    if (isInstitution || isArtist) {
+      final role = isInstitution ? 'institution' : 'artist';
+      final variant = variantFor(subjectId);
+      final palette = brightness == Brightness.dark ? 'dark' : 'light';
+      final asset = 'assets/profile_covers/$role-$variant-$palette.svg';
+      return ColoredBox(
+        key: const ValueKey<String>('profile_cover_field'),
+        color: roles.surface,
+        child: SvgPicture.asset(
+          asset,
+          key: ValueKey<String>(asset),
+          fit: BoxFit.contain,
+          excludeFromSemantics: true,
+        ),
+      );
+    }
     final accent =
         accentFor(roles, isArtist: isArtist, isInstitution: isInstitution);
     // A quiet identity field, not a placeholder and not a shader demo: the

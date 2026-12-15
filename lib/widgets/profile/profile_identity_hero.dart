@@ -57,6 +57,7 @@ class ProfileIdentityHero extends StatelessWidget {
     this.isVerified = false,
     this.coverImageUrl,
     this.coverSemanticLabel,
+    this.coverSubjectId,
     this.roleLabel,
     this.avatarEditLabel,
     this.onAvatarEdit,
@@ -98,6 +99,9 @@ class ProfileIdentityHero extends StatelessWidget {
 
   /// Public entity media is content, so a public profile passes a label.
   final String? coverSemanticLabel;
+
+  /// Stable id for the fallback on a cover-led hero such as a venue page.
+  final String? coverSubjectId;
 
   /// The role as a word above the name, for an account whose role is not
   /// already carried by a badge. Ignored for artists and institutions: their
@@ -424,6 +428,7 @@ class ProfileIdentityHero extends StatelessWidget {
                       placeholderBuilder: (context) =>
                           ColoredBox(color: roles.surfaceRaised),
                       errorBuilder: (context, _, __) => ProfileCoverField(
+                        subjectId: coverSubjectId,
                         isArtist: isArtist,
                         isInstitution: isInstitution,
                       ),
@@ -447,6 +452,7 @@ class ProfileIdentityHero extends StatelessWidget {
                   ],
                 )
               : ProfileCoverField(
+                  subjectId: coverSubjectId,
                   isArtist: isArtist,
                   isInstitution: isInstitution,
                 ),
@@ -722,32 +728,51 @@ class ProfileIdentityStatsSummary extends StatelessWidget {
   }
 }
 
-/// A real authored profile cover shown with the profile media, never behind
-/// the identity. Profiles without a cover render no image or placeholder.
+/// Own images keep their authored placement. A role drawing sits in its
+/// original 2:1 frame when there is no cover. Other profiles stay text-only.
 class ProfileCoverMedia extends StatelessWidget {
   const ProfileCoverMedia({
     super.key,
     required this.imageUrl,
     required this.semanticLabel,
+    required this.subjectId,
+    required this.isArtist,
+    required this.isInstitution,
+    this.imageAspectRatio = 1.55,
   });
 
   final String? imageUrl;
   final String semanticLabel;
+  final String? subjectId;
+  final bool isArtist;
+  final bool isInstitution;
+  final double imageAspectRatio;
 
   @override
   Widget build(BuildContext context) {
     final resolved = MediaUrlResolver.resolveDisplayUrl(imageUrl);
-    if (resolved == null || resolved.isEmpty) return const SizedBox.shrink();
+    final hasImage = resolved != null && resolved.isNotEmpty;
+    final fallback = isArtist || isInstitution
+        ? ProfileCoverField(
+            subjectId: subjectId,
+            isArtist: isArtist,
+            isInstitution: isInstitution,
+          )
+        : const SizedBox.shrink();
+    if (!hasImage && !isArtist && !isInstitution) return fallback;
     return AspectRatio(
-      aspectRatio: 1.55,
+      aspectRatio: hasImage ? imageAspectRatio : 2,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(KubusRadius.surface),
-        child: KubusCachedImage(
-          imageUrl: resolved,
-          fit: BoxFit.cover,
-          semanticLabel: semanticLabel,
-          errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
-        ),
+        child: hasImage
+            ? KubusCachedImage(
+                imageUrl: resolved,
+                fit: BoxFit.cover,
+                semanticLabel: semanticLabel,
+                skipRecentlyFailed: true,
+                errorBuilder: (context, error, stackTrace) => fallback,
+              )
+            : fallback,
       ),
     );
   }

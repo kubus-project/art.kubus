@@ -559,6 +559,9 @@ class _ProfileScreenState extends State<ProfileScreen>
             ),
             const SizedBox(height: DetailSpacing.md),
             ProfileCoverMedia(
+              subjectId: user?.accountId ?? user?.id,
+              isArtist: isArtist,
+              isInstitution: isInstitution,
               imageUrl: coverImageUrl,
               semanticLabel: displayName,
             ),

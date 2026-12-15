@@ -960,6 +960,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
       isInstitution: true,
       isVerified: institution.isVerified,
       coverImageUrl: coverUrl,
+      coverSubjectId: institution.id,
       coverSemanticLabel: l10n.institutionDetailCoverSemanticLabel(name),
       avatarRadius: 42,
       // An approved logo keeps its proportions on a neutral surface (never a

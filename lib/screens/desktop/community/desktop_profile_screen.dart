@@ -840,6 +840,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                   isArtist: isArtist,
                   isInstitution: isInstitution,
                   cover: ProfileCoverMedia(
+                    subjectId: user?.accountId ?? user?.id,
+                    isArtist: isArtist,
+                    isInstitution: isInstitution,
                     imageUrl: coverImageUrl,
                     semanticLabel: displayName,
                   ),
@@ -938,10 +941,17 @@ class _ProfileScreenState extends State<ProfileScreen>
             onEdit: _editProfile,
           ),
         ),
-        if (!useDesktopBoard && coverImageUrl?.isNotEmpty == true) ...[
+        if (!useDesktopBoard &&
+            (isArtist ||
+                isInstitution ||
+                coverImageUrl?.isNotEmpty == true)) ...[
           const SizedBox(height: DetailSpacing.lg),
           ProfileCoverMedia(
-              imageUrl: coverImageUrl, semanticLabel: displayName),
+              subjectId: user?.accountId ?? user?.id,
+              isArtist: isArtist,
+              isInstitution: isInstitution,
+              imageUrl: coverImageUrl,
+              semanticLabel: displayName),
         ],
       ],
     );

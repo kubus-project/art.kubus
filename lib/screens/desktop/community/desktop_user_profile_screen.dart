@@ -870,29 +870,20 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       ],
     );
 
-    if (coverImageUrl == null || coverImageUrl.isEmpty) return identity;
+    if (!isArtist &&
+        !isInstitution &&
+        (coverImageUrl == null || coverImageUrl.isEmpty)) {
+      return identity;
+    }
 
-    final cover = AspectRatio(
-      aspectRatio: 0.73,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(KubusRadius.surface),
-        child: Image.network(
-          coverImageUrl,
-          fit: BoxFit.cover,
-          semanticLabel: profile.name,
-          errorBuilder: (context, error, stackTrace) => ColoredBox(
-            color: roles.surfaceRaised,
-            child: Center(
-              child: Icon(
-                Icons.image_not_supported_outlined,
-                color: roles.foregroundMuted,
-              ),
-            ),
-          ),
-        ),
-      ),
+    final cover = ProfileCoverMedia(
+      subjectId: profile.userId ?? profile.profileId ?? profile.id,
+      isArtist: isArtist,
+      isInstitution: isInstitution,
+      imageUrl: coverImageUrl,
+      semanticLabel: profile.name,
+      imageAspectRatio: 0.73,
     );
-
     if (isWide) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1193,6 +1184,9 @@ class _UserProfileScreenState extends State<UserProfileScreen>
         ),
         const SizedBox(height: KubusSpacing.md),
         ProfileCoverMedia(
+          subjectId: user!.userId ?? user!.profileId ?? user!.id,
+          isArtist: isArtist,
+          isInstitution: isInstitution,
           imageUrl: coverImageUrl,
           semanticLabel: user!.name,
         ),
