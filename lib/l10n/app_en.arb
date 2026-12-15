@@ -2911,7 +2911,7 @@
       "name": {}
     }
   },
-  "userProfileBlockDialogDescription": "They won't be able to see your profile or posts.",
+  "userProfileBlockDialogDescription": "Their posts will be hidden from your feed on this device.",
   "userProfileUnableToBlockToast": "Unable to block user.",
   "userProfileBlockFailedToast": "Failed to block user. Please try again.",
   "userProfileBlockedToast": "Blocked {name}",

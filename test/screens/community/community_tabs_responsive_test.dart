@@ -76,6 +76,16 @@ import '../../support/semantics_tree.dart';
 import '../../helpers/recording_socket.dart';
 
 void main() {
+  test('blocking describes a local feed filter in both languages', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    final sl = lookupAppLocalizations(const Locale('sl'));
+    expect(en.userProfileBlockDialogDescription,
+        'Their posts will be hidden from your feed on this device.');
+    expect(sl.userProfileBlockDialogDescription,
+        'V viru na tej napravi bodo objave te osebe skrite.');
+    expect(sl.userProfileBlockDialogTitle('Ana'), 'Želiš blokirati osebo Ana?');
+  });
+
   setUp(() {
     // The block list and the legacy-record cleanup keep a pending read in a
     // static between tests; one that began inside an earlier test's fake clock
@@ -622,6 +632,7 @@ void main() {
     testWidgets('a socket post lookup completing after reset is discarded',
         (tester) async {
       final socketService = SocketService();
+      final before = socketService.debugFeedListenerCounts;
       final socket = RecordingSocket();
       socketService.debugAttachSocketForTesting(socket);
       socketService.debugRegisterHandlersForTesting();
@@ -651,6 +662,7 @@ void main() {
       await _settleTabs(tester);
       await _letFeedLoad(tester);
 
+      expect(socketService.debugFeedListenerCounts.posts, before.posts + 1);
       socket.fire('community:new_post', <String, dynamic>{'id': 'socket-post'});
       await tester.runAsync(
         () => backend.socketPostLookupStarted!.future,
@@ -677,6 +689,7 @@ void main() {
       );
       expect(errors, isEmpty);
       await _closeFeed(tester);
+      expect(socketService.debugFeedListenerCounts, before);
     });
 
     testWidgets('a swipe loads the section it lands on, in the listed order',

@@ -2753,13 +2753,13 @@
   "userProfileMoreOptionsReportUser": "Prijavi uporabnika",
   "userProfileMoreOptionsCopyLink": "Kopiraj povezavo do profila",
   "userProfileLinkCopiedToast": "Povezava do profila kopirana",
-  "userProfileBlockDialogTitle": "Blokiraj {name}?",
+  "userProfileBlockDialogTitle": "Želiš blokirati osebo {name}?",
   "@userProfileBlockDialogTitle": {
     "placeholders": {
       "name": {}
     }
   },
-  "userProfileBlockDialogDescription": "Ne bo mogel(-la) videti tvojega profila ali objav.",
+  "userProfileBlockDialogDescription": "V viru na tej napravi bodo objave te osebe skrite.",
   "userProfileUnableToBlockToast": "Uporabnika ni mogoče blokirati.",
   "userProfileBlockFailedToast": "Uporabnika ni bilo mogoče blokirati. Poskusi znova.",
   "userProfileBlockedToast": "Blokiran(-a): {name}",
