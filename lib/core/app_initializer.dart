@@ -863,8 +863,7 @@ class _AppInitializerState extends State<AppInitializer> {
           maybeStartWarmUp(
             publicRead:
                 decision.accessPolicy == DeepLinkAccessPolicy.publicRead,
-            deferOptionalFeaturePreloads:
-                decision.deferOptionalFeaturePreloads,
+            deferOptionalFeaturePreloads: decision.deferOptionalFeaturePreloads,
           ),
         );
         if (!mounted) return;

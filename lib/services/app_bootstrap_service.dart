@@ -41,7 +41,8 @@ class AppBootstrapService {
 
   /// Let the seeded detail render before competing for bandwidth with lists.
   /// A failed, superseded or abandoned entry must never disable those lists.
-  Future<void> waitForPublicDetail(PublicEntityTakeoverProvider provider) async {
+  Future<void> waitForPublicDetail(
+      PublicEntityTakeoverProvider provider) async {
     final initial = provider.target;
     bool settled() =>
         !identical(provider.target, initial) ||
@@ -72,7 +73,8 @@ class AppBootstrapService {
     final detail = deferOptionalFeaturePreloads
         ? waitForPublicDetail(context.read<PublicEntityTakeoverProvider>())
         : null;
-    Future<void> preloadList(String label, FutureOr<void> Function() task) async {
+    Future<void> preloadList(
+        String label, FutureOr<void> Function() task) async {
       if (detail != null) await detail;
       await _runTask(label, task);
     }
