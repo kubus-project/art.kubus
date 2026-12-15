@@ -15,6 +15,8 @@ import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/widgets/search/kubus_general_search.dart';
 import 'package:art_kubus/widgets/search/kubus_search_config.dart';
 import 'package:art_kubus/widgets/search/kubus_search_controller.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/core/app_initializer.dart';
@@ -760,7 +762,10 @@ void main() {
             lang: lang);
         check('Home $lang $phone');
         if (phone) {
-          final settings = find.byIcon(Icons.settings_outlined).first;
+          final settings = find.byWidgetPredicate((widget) =>
+              widget is HomeSquare && widget.icon == KubusGlyph.settings);
+          expect(settings, findsOneWidget);
+          await t.ensureVisible(settings);
           await t.tap(settings);
           await advance(t);
           expect(find.byType(KubusFamilyHeader), findsNothing);

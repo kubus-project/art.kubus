@@ -33,6 +33,8 @@ abstract final class AccountIdentity {
     'artwork_view_history_v1',
     blockedWalletsKey,
     reportedPostsKey,
+    // Unowned pre-account history is discarded, never adopted by a new user.
+    'user_action_history',
     // Local collectible and institution stores.
     'collectibles_v1',
     'collectible_series_v1',
@@ -112,9 +114,8 @@ abstract final class AccountIdentity {
     return '$base.$safe';
   }
 
-  /// Discards unowned legacy block/report records. Already scoped records
-  /// remain untouched. The historical entry-point name is retained for callers;
-  /// no account is inferred from the first subsequent sign-in.
+  /// Discards unowned legacy records. Already scoped records remain untouched.
+  /// No account is inferred from the first subsequent sign-in.
   static Future<void> adoptLegacyRecords(String key) {
     if (key.trim().isEmpty) return Future<void>.value();
     return _legacyAdoption ??= _discardUnownedLegacyRecords();
@@ -124,7 +125,11 @@ abstract final class AccountIdentity {
     try {
       final prefs = await SharedPreferences.getInstance();
       var complete = true;
-      for (final key in const [blockedWalletsKey, reportedPostsKey]) {
+      for (final key in const [
+        blockedWalletsKey,
+        reportedPostsKey,
+        'user_action_history',
+      ]) {
         try {
           if (!await prefs.remove(key)) complete = false;
         } catch (_) {

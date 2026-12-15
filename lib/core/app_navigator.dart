@@ -24,12 +24,20 @@ class AppStartupGate {
 
   static Completer<void> _completer = Completer<void>();
   static bool _ready = false;
+  static bool _enteredShell = false;
 
   /// True once `AppInitializer` has completed its routing decision.
   static bool get isReady => _ready;
 
   /// Resolves once `AppInitializer` has completed its routing decision.
   static Future<void> get ready => _completer.future;
+
+  /// True when `AppInitializer` ended on a shell (home, map, community), not
+  /// on onboarding, sign-in or another step the person has to finish first.
+  static bool get enteredShell => _enteredShell;
+
+  /// Records that `AppInitializer` replaced itself with a shell.
+  static void markShellEntered() => _enteredShell = true;
 
   /// Marks startup routing complete. Idempotent — safe to call from every
   /// `AppInitializer` exit path (including the watchdog timeout).
@@ -66,5 +74,6 @@ class AppStartupGate {
   static void reset() {
     _completer = Completer<void>();
     _ready = false;
+    _enteredShell = false;
   }
 }

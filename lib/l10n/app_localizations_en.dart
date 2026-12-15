@@ -9,6 +9,195 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get homeBoardPeople => 'People';
+
+  @override
+  String get homeBoardStudio => 'Studio';
+
+  @override
+  String homeBoardDistance(int meters) {
+    return '$meters m';
+  }
+
+  @override
+  String get homeBoardLately => 'Lately';
+
+  @override
+  String get homeBoardNumbers => 'Your numbers';
+
+  @override
+  String get homeBoardNear => 'Near';
+
+  @override
+  String get homeBoardFollow => 'Follow';
+
+  @override
+  String get homeBoardOnMap => 'On the map';
+
+  @override
+  String get homeBoardFind => 'Find more';
+
+  @override
+  String get homeBoardFollowing => 'New from what you follow';
+
+  @override
+  String get homeFollowsPartialNotice =>
+      'If people or institutions you follow haven\'t posted yet, they won\'t appear here.';
+
+  @override
+  String get homeBoardArrange => 'Arrange home';
+
+  @override
+  String get homeBoardWeek => 'This week';
+
+  @override
+  String get homeBoardToday => 'Today';
+
+  @override
+  String get homeBoardPast => 'Past';
+
+  @override
+  String get homeBoardClosing => 'Closing';
+
+  @override
+  String get homeBoardNow => 'On now';
+
+  @override
+  String get homeBoardLastDay => 'Last day';
+
+  @override
+  String homeBoardAllWeek(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'All $count events this week',
+      one: 'All $count event this week',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeBoardNoEvents => 'No events in this group.';
+
+  @override
+  String get homeBoardLabs => 'Labs, on devnet';
+
+  @override
+  String get homeBoardLabsShort => 'Labs, devnet';
+
+  @override
+  String get homeBoardCollect => 'Archive and collect';
+
+  @override
+  String get homeBoardProposals => 'Proposals';
+
+  @override
+  String get homeBoardTrending => 'Trending art';
+
+  @override
+  String get homeBoardTop => 'Top artists';
+
+  @override
+  String get homeBoardPlatform => 'On kubus';
+
+  @override
+  String get homeBoardHardware => 'Your hardware on the network';
+
+  @override
+  String get homeBoardSearch => 'Search art, artists and places';
+
+  @override
+  String get homeBoardUpdates => 'Updates';
+
+  @override
+  String get homeBoardNotify => 'What to notify';
+
+  @override
+  String get homeBoardEarlier => 'Earlier';
+
+  @override
+  String homeBoardUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unread updates',
+      one: '$count unread update',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeBoardWorks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count works',
+      one: '$count work',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeBoardViews => 'views';
+
+  @override
+  String get homeBoardLikes => 'likes';
+
+  @override
+  String get homeBoardFound => 'found';
+
+  @override
+  String get homeBoardInAr => 'in AR';
+
+  @override
+  String get homeBoardArtworks => 'artworks';
+
+  @override
+  String get homeBoardReady => 'ready for AR';
+
+  @override
+  String get homeBoardPosts => 'posts';
+
+  @override
+  String get homeBoardGroups => 'active groups';
+
+  @override
+  String get homeBoardYesterday => 'yesterday';
+
+  @override
+  String homeBoardHours(int count) {
+    return '$count h';
+  }
+
+  @override
+  String get homeBoardSaved => 'events saved';
+
+  @override
+  String get homeBoardDiscovered => 'works found';
+
+  @override
+  String get homeBoardArFound => 'found in AR';
+
+  @override
+  String get homeBoardWorkViews => 'views of your work';
+
+  @override
+  String homeBoardGreeting(String greeting, String name) {
+    return '$greeting, $name';
+  }
+
+  @override
+  String homeBoardWallet(String address, String network) {
+    return '$address · $network';
+  }
+
+  @override
+  String get homeBoardAllRead => 'All updates read.';
+
+  @override
+  String get homeBoardActionFailed => 'This update is unavailable.';
+
+  @override
   String get appTagline => 'kubus - your art companion.';
 
   @override
@@ -244,6 +433,272 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recentActivityFallbackArtworkTitle => 'an artwork';
 
   @override
+  String get recentActivityArEventTitle => 'In AR';
+
+  @override
+  String recentActivitySavedTitle(Object title) {
+    return 'Saved $title';
+  }
+
+  @override
+  String get recentActivityFallbackItemTitle => 'something';
+
+  @override
+  String get recentActivityAchievementUnlockedTitle => 'Achievement unlocked';
+
+  @override
+  String get recentActivitySystemTitle => 'Notice';
+
+  @override
+  String recentActivityLikeCommentDescription(Object name) {
+    return '$name liked your comment';
+  }
+
+  @override
+  String recentActivityLikeArtworkDescription(Object name) {
+    return '$name liked your artwork';
+  }
+
+  @override
+  String recentActivityLikeOtherDescription(Object name) {
+    return '$name liked something of yours';
+  }
+
+  @override
+  String get recentActivityArtworkDiscoveredFallbackDescription =>
+      'A new artwork was discovered';
+
+  @override
+  String recentActivityArchiveObjectFallbackDescription(Object title) {
+    return 'Digital edition update for $title';
+  }
+
+  @override
+  String get recentActivityArFallbackDescription =>
+      'News about an AR experience';
+
+  @override
+  String recentActivitySavedDescription(Object name, Object title) {
+    return '$name saved $title';
+  }
+
+  @override
+  String get recentActivityAchievementUnlockedDescription =>
+      'You unlocked a new achievement';
+
+  @override
+  String get recentActivitySystemFallbackDescription => 'No details here';
+
+  @override
+  String recentActivityArchiveObjectStartedDescription(Object title) {
+    return 'A digital edition is being prepared for $title';
+  }
+
+  @override
+  String recentActivityArchiveObjectSucceededDescription(Object title) {
+    return 'A digital edition is ready for $title';
+  }
+
+  @override
+  String recentActivityArchiveObjectFailedDescription(Object title) {
+    return 'Couldn\'t create a digital edition for $title';
+  }
+
+  @override
+  String recentActivityArEventDescription(Object title) {
+    return 'AR update: $title';
+  }
+
+  @override
+  String recentActivityAchievementUnlockedWithTitleDescription(Object title) {
+    return 'New achievement: $title';
+  }
+
+  @override
+  String get recentActivityAuctionUpdateTitle => 'Auction update';
+
+  @override
+  String recentActivityAuctionStartedDescription(Object title) {
+    return 'Auction started for “$title”';
+  }
+
+  @override
+  String recentActivityAuctionBidPlacedDescription(
+      Object name, Object amount, Object title) {
+    return '$name placed a bid of $amount for “$title”';
+  }
+
+  @override
+  String recentActivityAuctionOutbidDescription(Object title) {
+    return 'You were outbid for “$title”';
+  }
+
+  @override
+  String recentActivityAuctionWonDescription(Object title) {
+    return 'You won the auction for “$title”';
+  }
+
+  @override
+  String recentActivityAuctionEndedDescription(Object title) {
+    return 'Auction ended for “$title”';
+  }
+
+  @override
+  String get recentActivityCollaborationUpdateTitle => 'Collaboration update';
+
+  @override
+  String recentActivityCollaborationInvitedDescription(
+      Object name, Object title) {
+    return '$name invited you to collaborate on “$title”';
+  }
+
+  @override
+  String recentActivityCollaborationContributionDescription(
+      Object name, Object title) {
+    return '$name contributed to “$title”';
+  }
+
+  @override
+  String recentActivityCollaborationCompletedDescription(Object title) {
+    return 'The project “$title” is complete';
+  }
+
+  @override
+  String get recentActivityCollaborationInviteTitle => 'New invite';
+
+  @override
+  String recentActivityCollaborationInviteDescription(
+      Object name, Object title) {
+    return '$name invited you to help manage “$title”';
+  }
+
+  @override
+  String get recentActivityChallengeTitle => 'Challenge';
+
+  @override
+  String recentActivityChallengeAvailableDescription(Object title) {
+    return 'New challenge available: $title';
+  }
+
+  @override
+  String recentActivityChallengeProgressDescription(
+      Object title, Object progress, Object total) {
+    return 'Progress on the challenge “$title”: $progress/$total';
+  }
+
+  @override
+  String recentActivityChallengeCompletedDescription(Object title) {
+    return 'Challenge completed: $title';
+  }
+
+  @override
+  String get recentActivityStakingUpdateTitle => 'Staking update';
+
+  @override
+  String recentActivityStakingRewardDescription(Object amount, Object pool) {
+    return 'You earned $amount from staking in $pool';
+  }
+
+  @override
+  String recentActivityStakingUnstakeReadyDescription(Object pool) {
+    return 'You can now withdraw your staked tokens from $pool';
+  }
+
+  @override
+  String recentActivityStakingPoolUpdateDescription(Object pool) {
+    return 'Staking pool update: $pool';
+  }
+
+  @override
+  String get recentActivityAuctionStartedWithoutTitleDescription =>
+      'An auction has started.';
+
+  @override
+  String recentActivityAuctionBidPlacedWithoutTitleDescription(
+      Object name, Object amount) {
+    return '$name placed a bid of $amount.';
+  }
+
+  @override
+  String recentActivityAuctionBidPlacedWithoutAmountDescription(
+      Object name, Object title) {
+    return '$name placed a new bid for “$title”.';
+  }
+
+  @override
+  String recentActivityAuctionBidPlacedWithoutDetailsDescription(Object name) {
+    return '$name placed a new bid.';
+  }
+
+  @override
+  String get recentActivityAuctionOutbidWithoutTitleDescription =>
+      'You were outbid.';
+
+  @override
+  String get recentActivityAuctionWonWithoutTitleDescription =>
+      'You won the auction.';
+
+  @override
+  String get recentActivityAuctionEndedWithoutTitleDescription =>
+      'The auction has ended.';
+
+  @override
+  String recentActivityCollaborationInvitedWithoutTitleDescription(
+      Object name) {
+    return '$name invited you to collaborate.';
+  }
+
+  @override
+  String recentActivityCollaborationContributionWithoutTitleDescription(
+      Object name) {
+    return '$name contributed to a project.';
+  }
+
+  @override
+  String get recentActivityCollaborationCompletedWithoutTitleDescription =>
+      'The project is complete.';
+
+  @override
+  String get recentActivityChallengeAvailableWithoutTitleDescription =>
+      'A new challenge is available.';
+
+  @override
+  String recentActivityChallengeProgressWithoutTitleDescription(
+      Object progress, Object total) {
+    return 'Challenge progress: $progress/$total.';
+  }
+
+  @override
+  String get recentActivityChallengeProgressWithoutCountsDescription =>
+      'There’s an update on your challenge progress.';
+
+  @override
+  String get recentActivityChallengeCompletedWithoutTitleDescription =>
+      'Challenge complete.';
+
+  @override
+  String recentActivityStakingRewardWithoutPoolDescription(Object amount) {
+    return 'You earned $amount from staking.';
+  }
+
+  @override
+  String recentActivityStakingRewardWithoutAmountDescription(Object pool) {
+    return 'You earned a staking reward in “$pool”.';
+  }
+
+  @override
+  String get recentActivityStakingRewardWithoutDetailsDescription =>
+      'You earned a staking reward.';
+
+  @override
+  String get recentActivityStakingUnstakeReadyWithoutPoolDescription =>
+      'You can now withdraw your staked tokens.';
+
+  @override
+  String get recentActivityStakingPoolUpdateWithoutNameDescription =>
+      'There’s an update about a staking pool.';
+
+  @override
   String get notificationSomeoneFallback => 'Someone';
 
   @override
@@ -268,6 +723,30 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String notificationCommunityCommentWithTextBody(Object name, Object comment) {
     return '$name: $comment';
+  }
+
+  @override
+  String notificationCommunityLikeWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name liked your post: $excerpt';
+  }
+
+  @override
+  String notificationCommunityShareWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name shared your post: $excerpt';
+  }
+
+  @override
+  String notificationCommunityRepostWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name reposted your post: $excerpt';
+  }
+
+  @override
+  String notificationCommunityMentionWithPostTextBody(
+      Object name, Object excerpt) {
+    return '$name mentioned you in a post: $excerpt';
   }
 
   @override
@@ -11109,27 +11588,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get activityUnreadSemanticLabel => 'Unread';
 
   @override
-  String get homeIntroNotion => 'Discover';
-
-  @override
-  String get homeIntroTitle => 'Public art, places and culture around you';
-
-  @override
-  String get homeIntroLede =>
-      'Find artworks on the map, follow artists and institutions, and see what the community is adding to the archive.';
-
-  @override
-  String get homeIntroExploreMapAction => 'Explore the map';
-
-  @override
-  String get homeIntroCommunityAction => 'See community';
-
-  @override
   String get homeGuestHeaderTitle => 'Welcome';
 
   @override
   String get homeWelcomeSubtitle =>
       'Open art platform for discovery, artists, institutions, and community.';
+
+  @override
+  String get homeIntroExploreMapAction => 'Explore the map';
 
   @override
   String get homeExploreWeb3Button => 'Wallet and Web3 access';
@@ -11268,6 +11734,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get homeUnableToLoadNotificationsTitle =>
       'Unable to load notifications';
+
+  @override
+  String get homeNotificationsMayBeOutOfDate =>
+      'You might not see the latest notifications here yet.';
 
   @override
   String get homeNoNotificationsTitle => 'No notifications';
@@ -20242,6 +20712,358 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get familySentinelLine => 'the family in numbers';
+
+  @override
+  String get pushArArtworkNearbyTitle => 'AR artwork nearby';
+
+  @override
+  String pushArArtworkNearbyBody(Object artworkTitle, Object distanceMeters) {
+    return '“$artworkTitle” is $distanceMeters m away.';
+  }
+
+  @override
+  String pushCommunityNewPostTitle(Object authorName) {
+    return 'New post from $authorName';
+  }
+
+  @override
+  String pushCommunityNewPostBody(Object postPreview) {
+    return '$postPreview';
+  }
+
+  @override
+  String get pushTradeOfferReceivedTitle => 'New offer';
+
+  @override
+  String pushTradeOfferReceivedBody(
+      Object buyerName, Object amount, Object artworkTitle) {
+    return '$buyerName offered $amount SOL for “$artworkTitle”.';
+  }
+
+  @override
+  String get pushAchievementUnlockedTitle => 'Achievement unlocked';
+
+  @override
+  String pushAchievementUnlockedBody(
+      Object title, Object description, Object rewardTokens) {
+    return '$title: $description (+$rewardTokens KUB8)';
+  }
+
+  @override
+  String get pushCollectionAddedTitle => 'Added to a collection';
+
+  @override
+  String pushCollectionAddedBody(Object collectorName, Object artworkTitle) {
+    return '$collectorName added “$artworkTitle” to their collection.';
+  }
+
+  @override
+  String get pushCollectionMilestoneTitle => 'Collection milestone';
+
+  @override
+  String pushCollectionMilestoneBody(Object collectionCount) {
+    return 'Artworks in your collection: $collectionCount.';
+  }
+
+  @override
+  String get pushCollectionMilestoneWithoutCountBody =>
+      'Your collection reached a new milestone.';
+
+  @override
+  String get pushAuctionUpdateTitle => 'Auction update';
+
+  @override
+  String pushAuctionStartedBody(Object artworkTitle) {
+    return 'The auction for “$artworkTitle” has started.';
+  }
+
+  @override
+  String pushAuctionBidPlacedBody(Object bidderName, Object currentBid) {
+    return '$bidderName placed a bid of $currentBid.';
+  }
+
+  @override
+  String pushAuctionBidPlacedWithoutAmountBody(Object bidderName) {
+    return '$bidderName placed a new bid.';
+  }
+
+  @override
+  String pushAuctionOutbidBody(Object artworkTitle) {
+    return 'You were outbid for “$artworkTitle”.';
+  }
+
+  @override
+  String pushAuctionEndedBody(Object artworkTitle) {
+    return 'The auction for “$artworkTitle” has ended.';
+  }
+
+  @override
+  String get pushCollaborationTitle => 'Collaboration';
+
+  @override
+  String pushCollaborationInvitedBody(
+      Object collaboratorName, Object projectTitle) {
+    return '$collaboratorName invited you to work on “$projectTitle”.';
+  }
+
+  @override
+  String pushCollaborationContributionBody(
+      Object collaboratorName, Object projectTitle) {
+    return '$collaboratorName contributed to “$projectTitle”.';
+  }
+
+  @override
+  String pushCollaborationCompletedBody(Object projectTitle) {
+    return 'Your project “$projectTitle” is complete.';
+  }
+
+  @override
+  String get pushCollabInviteTitle => 'New invitation';
+
+  @override
+  String pushCollabInviteNamedEventBody(
+      Object inviterName, Object entityTitle) {
+    return '$inviterName invited you to help manage “$entityTitle” (event).';
+  }
+
+  @override
+  String pushCollabInviteNamedExhibitionBody(
+      Object inviterName, Object entityTitle) {
+    return '$inviterName invited you to help manage “$entityTitle” (exhibition).';
+  }
+
+  @override
+  String pushCollabInviteNamedItemBody(Object inviterName, Object entityTitle) {
+    return '$inviterName invited you to help manage “$entityTitle” (item).';
+  }
+
+  @override
+  String pushCollabInviteEventBody(Object inviterName) {
+    return '$inviterName invited you to help manage an event.';
+  }
+
+  @override
+  String pushCollabInviteExhibitionBody(Object inviterName) {
+    return '$inviterName invited you to help manage an exhibition.';
+  }
+
+  @override
+  String pushCollabInviteItemBody(Object inviterName) {
+    return '$inviterName invited you to help manage an item.';
+  }
+
+  @override
+  String get pushArEventTitle => 'AR event';
+
+  @override
+  String pushArEventStartingSoonBody(Object eventTitle) {
+    return 'Starting soon: $eventTitle';
+  }
+
+  @override
+  String pushArEventLiveBody(Object eventTitle) {
+    return 'Now underway: $eventTitle';
+  }
+
+  @override
+  String pushArEventReminderBody(Object eventTitle) {
+    return 'Reminder: $eventTitle';
+  }
+
+  @override
+  String pushArEventEndedBody(Object eventTitle) {
+    return 'Event ended: $eventTitle';
+  }
+
+  @override
+  String get pushChallengeTitle => 'Challenge';
+
+  @override
+  String pushChallengeAvailableBody(Object challengeTitle) {
+    return 'New challenge: $challengeTitle';
+  }
+
+  @override
+  String pushChallengeProgressBody(Object progress, Object total) {
+    return 'Progress: $progress of $total.';
+  }
+
+  @override
+  String get pushChallengeProgressWithoutCountsBody =>
+      'See your latest challenge progress.';
+
+  @override
+  String pushChallengeCompletedBody(Object challengeTitle) {
+    return 'Challenge complete: $challengeTitle';
+  }
+
+  @override
+  String get pushStakingUpdateTitle => 'Staking update';
+
+  @override
+  String pushStakingRewardBody(Object rewardAmount, Object poolName) {
+    return 'You earned $rewardAmount from staking in “$poolName”.';
+  }
+
+  @override
+  String pushStakingRewardWithoutPoolBody(Object rewardAmount) {
+    return 'You earned $rewardAmount from staking.';
+  }
+
+  @override
+  String pushStakingRewardWithoutAmountBody(Object poolName) {
+    return 'You earned a staking reward in “$poolName”.';
+  }
+
+  @override
+  String get pushStakingRewardWithoutDetailsBody =>
+      'You earned a staking reward.';
+
+  @override
+  String pushStakingPoolUpdatedBody(Object poolName) {
+    return 'Pool update: $poolName.';
+  }
+
+  @override
+  String get pushStakingPoolUpdatedWithoutNameBody =>
+      'A staking pool has an update.';
+
+  @override
+  String get pushCommunityNewPostWithoutPreviewBody =>
+      'A new post is available.';
+
+  @override
+  String get pushTradeSaleCompletedWithoutAmountBody => 'The sale is complete.';
+
+  @override
+  String get recentActivitySavedWithoutTitleTitle => 'Saved item';
+
+  @override
+  String get recentActivitySavedWithoutTitleDescription => 'An item was saved.';
+
+  @override
+  String pushTradeOfferReceivedWithoutAmountBody(Object artworkTitle) {
+    return 'A new offer was made for “$artworkTitle”.';
+  }
+
+  @override
+  String pushAchievementUnlockedKnownBody(Object title, Object rewardTokens) {
+    return 'Achievement: $title (+$rewardTokens KUB8)';
+  }
+
+  @override
+  String pushAchievementUnlockedUnknownBody(Object rewardTokens) {
+    return 'New achievement (+$rewardTokens KUB8)';
+  }
+
+  @override
+  String pushAchievementUnlockedKnownWithoutRewardBody(Object title) {
+    return 'Achievement: $title';
+  }
+
+  @override
+  String get pushAchievementUnlockedUnknownWithoutRewardBody =>
+      'A new achievement was unlocked.';
+
+  @override
+  String pushRecognitionRewardWithReasonBody(Object amount, Object reason) {
+    return '+$amount KUB8: $reason';
+  }
+
+  @override
+  String pushRecognitionRewardWithoutReasonBody(Object amount) {
+    return '+$amount KUB8';
+  }
+
+  @override
+  String get pushAchievementFirstDiscoveryTitle => 'First discovery';
+
+  @override
+  String get pushAchievementArtExplorerTitle => 'Art explorer';
+
+  @override
+  String get pushAchievementArtMasterTitle => 'Art master';
+
+  @override
+  String get pushAchievementArtLegendTitle => 'Art legend';
+
+  @override
+  String get pushAchievementFirstArViewTitle => 'First AR view';
+
+  @override
+  String get pushAchievementArEnthusiastTitle => 'AR enthusiast';
+
+  @override
+  String get pushAchievementArProTitle => 'AR pro';
+
+  @override
+  String get pushAchievementFirstNftMintTitle => 'First digital edition';
+
+  @override
+  String get pushAchievementNftCollectorTitle => 'Archive collector';
+
+  @override
+  String get pushAchievementNftTraderTitle => 'Archive supporter';
+
+  @override
+  String get pushAchievementFirstPostTitle => 'First post';
+
+  @override
+  String get pushAchievementInfluencerTitle => 'Influencer';
+
+  @override
+  String get pushAchievementCommunityBuilderTitle => 'Community builder';
+
+  @override
+  String get pushAchievementFirstLikeTitle => 'First like';
+
+  @override
+  String get pushAchievementPopularCreatorTitle => 'Popular creator';
+
+  @override
+  String get pushAchievementFirstCommentTitle => 'First comment';
+
+  @override
+  String get pushAchievementCommentatorTitle => 'Commentator';
+
+  @override
+  String get pushAchievementFirstTradeTitle => 'First archive exchange';
+
+  @override
+  String get pushAchievementSmartTraderTitle => 'Smart trader';
+
+  @override
+  String get pushAchievementMarketMasterTitle => 'Market master';
+
+  @override
+  String get pushAchievementEarlyAdopterTitle => 'Early adopter';
+
+  @override
+  String get pushAchievementBetaTesterTitle => 'Beta tester';
+
+  @override
+  String get pushAchievementArtSupporterTitle => 'Art supporter';
+
+  @override
+  String get pushAchievementEventAttendeeTitle => 'Event attendee';
+
+  @override
+  String get pushAchievementGalleryVisitorTitle => 'Gallery visitor';
+
+  @override
+  String get pushAchievementWorkshopParticipantTitle => 'Workshop participant';
+
+  @override
+  String get pushAchievementStreetArtSpotterTitle => 'Street art spotter';
+
+  @override
+  String get pushAchievementStreetArtScoutTitle => 'Street art scout';
+
+  @override
+  String get pushAchievementStreetArtCuratorTitle => 'Street art curator';
+
+  @override
+  String get pushAchievementStreetArtPatronTitle => 'Street art patron';
 
   @override
   String get mapSearchFieldHint => 'Search art and artists';

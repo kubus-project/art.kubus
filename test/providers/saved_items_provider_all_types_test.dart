@@ -491,6 +491,7 @@ void main() {
   test(
     'concurrent institution saves coalesce and record the typed activity',
     () async {
+      AccountIdentity.setAccountKey('synthetic-save-owner');
       final repository = _GatedSavedMutationRepository();
       final provider = SavedItemsProvider(repository: repository);
       addTearDown(provider.dispose);
@@ -521,7 +522,8 @@ void main() {
 
       expect(repository.saveCalls, 1);
       expect(provider.isInstitutionSaved(record.id), isTrue);
-      final actions = await UserActionService().getRecentActions();
+      final actions = await UserActionService()
+          .getRecentActions(accountId: 'synthetic-save-owner');
       expect(actions, hasLength(1));
       expect(actions.single['type'], 'save');
       expect(

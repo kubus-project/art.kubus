@@ -1,0 +1,168 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+const _ownerReviewKeys = <String>{
+  'accountClosureReceiptPrivacy',
+  'accountClosureStatusUnavailable',
+  'analyticsConsentPromptBody',
+  'analyticsConsentPromptTitle',
+  'arErrorCameraPermissionRequired',
+  'artistGalleryDeleteConfirmBody',
+  'artistPortfolioPublicArtEmptyDescription',
+  'artworkPrivatePreviewDenied',
+  'collabPanelRemoveConfirmBody',
+  'collectionSettingsDeleteDialogContent',
+  'daoNotEligibleBody',
+  'eventManagerDeleteBody',
+  'galleryPublishNotAllowed',
+  'institutionClaimSheetIntro',
+  'kubusAddNodeGrants',
+  'kubusAddNodeIntro',
+  'kubusAddNodeReview',
+  'kubusComputeAuthorizationRequired',
+  'kubusNetworkStagingExplanation',
+  'kubusPermissionUpdateBody',
+  'moderationNoteRequired',
+  'onboardingFlowAccountVerifyHint',
+  'passkeyProtectionSignInOnlyMessage',
+  'promotionBuilderConnectWalletForKub8',
+  'promotionCheckoutReturnCancelledBody',
+  'reportContentAccountNote',
+  'reportContentDetailsRequired',
+  'reportContentRightsNote',
+  'settingsDeactivateAccountDialogBodyTitle',
+  'settingsDeleteAccountBackendFailedToast',
+  'settingsDeleteAccountFinalConfirmationBody',
+  'settingsDeleteAccountPendingToast',
+  'settingsDeleteAccountRefusedToast',
+  'settingsEmailGroupEssentialNote',
+  'settingsExportDataDialogBody',
+  'settingsExportRecoveryPhraseDialogConfirm',
+  'settingsShareLastVisitedLocationSubtitle',
+  'spatialArchiveConfirmBody',
+  'spatialArchiveConfirmBodyUnknownSize',
+  'spatialArchiveConsentBody',
+  'spatialArtworkDraftsSubtitle',
+  'spatialCaptureNodeRequired',
+  'spatialFullConsentBody',
+  'statePermissionDescription',
+  'statePermissionTitle',
+  'supportClosedHint',
+  'supportFaqAnswer2',
+  'supportFaqAnswer6',
+  'supportSignInBody',
+  'supportSignInRequired',
+  'walkingNavigationPreviewNotice',
+  'walletBackupConfirmAction',
+  'walletBackupProtectionWalletlessBody',
+  'walletHomeAccountShellDescription',
+};
+
+const _formalAuxiliaryAndPronouns = <String>{
+  'vi',
+  'vas',
+  'vam',
+  'vami',
+  'ste',
+  'niste',
+  'imate',
+  'morate',
+  'morete',
+};
+
+const _knownFormalVerbFormsOutsidePluralImperativeEndings = <String>{
+  'dokumentirate',
+  'urejate',
+  'uporabljate',
+  'spreminjate',
+};
+
+// These words share a plural-verb ending but are nouns, adjectives, or a domain
+// component in the current Slovenian copy. Keep the scan focused on verbs;
+// exemptions remain lexical rather than allowing entire localization rows.
+const _nonVerbPluralEndingHomographs = <String>{
+  'zaščite',
+  'odkrite',
+  'site',
+  'identitete',
+  'prioritete',
+  'predmete',
+  'klepete',
+  'pripete',
+  'kontinuitete',
+  'entitete',
+  'neprekrite',
+  'skrite',
+};
+
+final _wordSeparators = RegExp(r'[^\p{L}]+', unicode: true);
+final _formalPossessivePronoun = RegExp(r'^vaš\p{L}*$', unicode: true);
+final _formalPluralVerbEnding = RegExp(r'(?:ite|ete|ajte|ujte|ejte)$');
+
+bool _hasFormalPluralAddress(String text) {
+  return _formalPluralAddressWords(text).isNotEmpty;
+}
+
+List<String> _formalPluralAddressWords(String text) {
+  final words = text.toLowerCase().split(_wordSeparators);
+  return words
+      .where(
+        (word) =>
+            _formalAuxiliaryAndPronouns.contains(word) ||
+            _knownFormalVerbFormsOutsidePluralImperativeEndings
+                .contains(word) ||
+            _formalPossessivePronoun.hasMatch(word) ||
+            (_formalPluralVerbEnding.hasMatch(word) &&
+                !_nonVerbPluralEndingHomographs.contains(word)),
+      )
+      .toList();
+}
+
+void main() {
+  test('formal plural scanner recognizes verb endings and pronouns', () {
+    for (final sample in <String>[
+      'Izberite možnost.',
+      'Ko preberete obvestilo, odgovorite.',
+      'Poglejte in vprašajte.',
+      'Povejte nam, kaj se je zgodilo.',
+      'Nadaljujte z urejanjem.',
+      'Vi lahko preverite svoje podatke.',
+      'Vaš profil je pripravljen.',
+      'Imate nov zahtevek.',
+    ]) {
+      expect(_hasFormalPluralAddress(sample), isTrue, reason: sample);
+    }
+    for (final sample in <String>[
+      'Izberi možnost.',
+      'Tvoj profil je pripravljen.',
+    ]) {
+      expect(_hasFormalPluralAddress(sample), isFalse, reason: sample);
+    }
+  });
+
+  test('Slovenian direct address is informal outside owner-review copy',
+      () async {
+    final arb = jsonDecode(
+      await File('lib/l10n/app_sl.arb').readAsString(),
+    ) as Map<String, dynamic>;
+    final matches = <String>{
+      for (final entry in arb.entries)
+        if (!entry.key.startsWith('@') &&
+            entry.value is String &&
+            _hasFormalPluralAddress(entry.value as String))
+          entry.key,
+    };
+
+    expect(
+      matches.difference(_ownerReviewKeys),
+      isEmpty,
+      reason: {
+        for (final key in matches.difference(_ownerReviewKeys))
+          key: _formalPluralAddressWords(arb[key] as String),
+      }.toString(),
+    );
+    expect(arb['supportSenderYou'], 'Ti');
+  });
+}

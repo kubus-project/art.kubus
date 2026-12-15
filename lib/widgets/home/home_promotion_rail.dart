@@ -8,6 +8,7 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/media_url_resolver.dart';
 import '../identity/kubus_identity_avatar.dart';
+import '../common/kubus_icon.dart';
 import '../../widgets/common/kubus_entity_card.dart';
 import '../../widgets/staggered_fade_slide.dart';
 
@@ -82,9 +83,11 @@ class HomePromotionRailList extends StatelessWidget {
           child: Row(
             children: List<Widget>.generate(items.length, (index) {
               final item = items[index];
+              final trailingInset =
+                  index == items.length - 1 ? 0.0 : cardSpacing;
               final card = Padding(
                 padding: EdgeInsets.only(
-                  right: index == items.length - 1 ? 0 : cardSpacing,
+                  right: trailingInset,
                 ),
                 child: _HomePromotionRailCard(
                   item: item,
@@ -218,8 +221,8 @@ class _PromotedMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ExcludeSemantics(
-      child: Icon(
-        Icons.star,
+      child: KubusIcon(
+        KubusGlyph.star,
         color: KubusColorRoles.of(context).achievementGold,
         size: KubusSizes.trailingChevron + 2,
       ),

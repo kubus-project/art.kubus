@@ -110,6 +110,7 @@ class _AppInitializerState extends State<AppInitializer> {
   }
 
   void _replaceWithShell(NavigatorState navigator, String route) {
+    AppStartupGate.markShellEntered();
     final launchUri = widget.initialUri ?? (kIsWeb ? Uri.base : null);
     final mapEntryUri =
         route == ShellRoutes.map && launchUri?.path == ShellRoutes.map
@@ -168,6 +169,7 @@ class _AppInitializerState extends State<AppInitializer> {
         ? const ShellEntryScreen.map()
         : const MainApp();
     _didNavigate = true;
+    AppStartupGate.markShellEntered();
     navigator.pushReplacement(
       MaterialPageRoute(
         builder: (_) => destination,
@@ -866,6 +868,7 @@ class _AppInitializerState extends State<AppInitializer> {
           route: decision.preferredShellRoute,
           caller: 'AppInitializer',
         );
+        AppStartupGate.markShellEntered();
         navigator.pushReplacement(
           MaterialPageRoute(
             builder: (_) => destination,

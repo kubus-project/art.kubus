@@ -12,7 +12,6 @@ import 'package:art_kubus/providers/analytics_filters_provider.dart';
 import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/home_screen.dart';
-import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -220,15 +219,19 @@ void main() {
     );
     FlutterError.onError = previousOnError;
 
-    final cards = find.byType(KubusStatCard);
-    for (var i = 0; i < 12 && cards.evaluate().isEmpty; i++) {
+    final home = find.byType(HomeScreen);
+    final l10n = AppLocalizations.of(tester.element(home))!;
+    final trends = find.text(l10n.analyticsTabTrends);
+    for (var i = 0; i < 12 && trends.evaluate().isEmpty; i++) {
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -650));
       await tester.pumpAndSettle();
     }
-    expect(cards, findsWidgets);
-    await tester.tap(cards.first);
+    expect(trends, findsOneWidget);
+    await tester.ensureVisible(trends);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('View details'));
+    await tester.tap(trends);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.homeViewAdvancedButton));
     await tester.pumpAndSettle();
 
     expect(observer.lastPushed?.settings.name, ShellRoutes.analytics);

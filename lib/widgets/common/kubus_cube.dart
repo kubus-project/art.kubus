@@ -16,6 +16,7 @@ class KubusCubeItem {
     required this.label,
     required KubusGlyph this.glyph,
     required this.onPressed,
+    this.id,
     this.isNew = false,
     this.semanticLabel,
   })  : photo = null,
@@ -27,6 +28,7 @@ class KubusCubeItem {
     required this.label,
     required this.onPressed,
     this.photo,
+    this.id,
     this.isNew = false,
     this.semanticLabel,
   })  : glyph = null,
@@ -37,6 +39,7 @@ class KubusCubeItem {
     required this.label,
     required KubusGlyph this.glyph,
     required this.onPressed,
+    this.id,
     this.semanticLabel,
   })  : photo = null,
         isOpen = true,
@@ -44,6 +47,7 @@ class KubusCubeItem {
 
   /// The flat words under the cube.
   final String label;
+  final String? id;
   final KubusGlyph? glyph;
   final Widget? photo;
   final VoidCallback? onPressed;
@@ -165,6 +169,7 @@ class KubusCube extends StatelessWidget {
           );
 
     return KubusPressable(
+      key: ValueKey<String>('cube:${item.id ?? item.label}'),
       label: item.semanticLabel ?? item.label,
       onPressed: item.onPressed,
       child: SizedBox(
