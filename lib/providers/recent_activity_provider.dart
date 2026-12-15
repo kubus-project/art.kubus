@@ -316,29 +316,29 @@ class RecentActivityProvider extends ChangeNotifier {
     _refreshDebounce?.cancel();
     _refreshDebounce = null;
 
+    // Without a profile there is nothing to load, so the empty state is
+    // already the settled one; with a profile the reset is followed by a
+    // reload, because screens only refresh when they open.
+    final settledWithoutProfile = _profileAccountId() == null;
     final changed = _activities.isNotEmpty ||
         _isLoading ||
-        _initialized ||
+        _initialized != settledWithoutProfile ||
         _error != null ||
         _lastSync != null;
     _activities = const [];
     _rawActivityRows = null;
     _isLoading = false;
-    _initialized = false;
+    _initialized = settledWithoutProfile;
     _error = null;
     _lastSync = null;
     _lastRefreshStartedAt = null;
     if (changed) notifyListeners();
-  }
-
-  void markAllReadLocally() {
-    if (_disposed) return;
-    if (!hasUnread) return;
-    _activities = _activities
-        .map((activity) =>
-            activity.isRead ? activity : activity.copyWith(isRead: true))
-        .toList(growable: false);
-    notifyListeners();
+    if (_currentOwnerMatches) {
+      scheduleMicrotask(() {
+        if (_disposed) return;
+        unawaited(initialize(force: true));
+      });
+    }
   }
 
   /// Mark only notifications as read locally.
