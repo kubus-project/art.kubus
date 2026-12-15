@@ -19224,7 +19224,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get institutionDetailCoverPhotoLabel => 'Cover photo';
 
   @override
-  String get institutionDetailProfilePhotoLabel => 'Profile photo';
+  String get institutionDetailLogoLabel => 'Logo';
 
   @override
   String institutionDetailCoverPhotoCredit(Object author) {
@@ -19232,8 +19232,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String institutionDetailProfilePhotoCredit(Object author) {
-    return 'Profile photo: $author';
+  String institutionDetailLogoCredit(Object author) {
+    return 'Logo: $author';
   }
 
   @override

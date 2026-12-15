@@ -8179,15 +8179,15 @@
   "institutionDetailCreditsTitle": "Avtorstvo slik",
   "institutionDetailPhotoCreditsAction": "Avtorstvo fotografije",
   "institutionDetailCoverPhotoLabel": "Naslovna fotografija",
-  "institutionDetailProfilePhotoLabel": "Profilna fotografija",
+  "institutionDetailLogoLabel": "Logotip",
   "institutionDetailCoverPhotoCredit": "Naslovna fotografija: {author}",
   "@institutionDetailCoverPhotoCredit": {
     "placeholders": {
       "author": {}
     }
   },
-  "institutionDetailProfilePhotoCredit": "Profilna fotografija: {author}",
-  "@institutionDetailProfilePhotoCredit": {
+  "institutionDetailLogoCredit": "Logotip: {author}",
+  "@institutionDetailLogoCredit": {
     "placeholders": {
       "author": {}
     }

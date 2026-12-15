@@ -165,6 +165,19 @@ or institution ID (UTF-8 FNV-1a modulo three, plus one). Without an ID use
 variant one. The palette follows the theme. A drawing is decorative and
 never becomes an upload, attribution, avatar or account field. Other accounts
 omit missing covers. Profile editing keeps the owner's cover controls.
+
+Use the shared `AvatarWidget` for account and institution portraits. Keep
+authored pictures first, including existing proxies that may serve an upload.
+When a picture is missing, confirmed as generated, or fails to load, draw a
+local square using the same subject ID as the cover. People use an upright
+mirrored grid. Institutions use a stack of cubes. A venue keeps its own ID
+and only an explicit manager picture can replace its drawing. Editorial
+logos and their credits stay separate. Never save a drawing to the profile.
+
+The family reference in `tool/portraits/avatar.cjs` defines both drawings.
+Run `node tool/portraits/generate.cjs --check` to check the palette and SVG
+fixtures, or omit `--check` to regenerate them. The Flutter tests compare
+the complete SVG for both themes against those fixtures.
 On mobile the avatar's lower-right badge uses the role's contextual color and
 corresponding artist, institution or account icon. Verification qualifies its
 accessible label only when verified; a role icon never grants verification.
