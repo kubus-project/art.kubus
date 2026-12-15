@@ -34,6 +34,8 @@ import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/block_list_service.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
@@ -69,6 +71,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/account_session_fixture.dart';
 import '../../support/drawn_text.dart';
 import '../../support/product_surface_harness.dart';
+import '../../support/qa_font_loader.dart';
 import '../../support/semantics_tree.dart';
 import '../../helpers/recording_socket.dart';
 
@@ -3931,6 +3934,432 @@ void main() {
     Finder inDesktopCard(Finder what) => find.descendant(
         of: find.byType(CommunityPostCard).first, matching: what);
 
+    testWidgets('review wide group post keeps the portrait picture stage',
+        (tester) async {
+      final backend = _FakeBackend([_photoPost()])
+        ..groups = [
+          {'id': 'g', 'name': 'River', 'isPublic': true}
+        ];
+      final errors = await _pumpCommunity(tester,
+          size: const Size(1024, 1900),
+          backend: backend,
+          wrap: (_) => const GroupFeedScreen(
+              group: CommunityGroupSummary(
+                  id: 'g',
+                  name: 'River',
+                  isPublic: true,
+                  ownerWallet: '',
+                  memberCount: 1,
+                  isMember: false,
+                  isOwner: false)));
+      await _letFeedLoad(tester);
+      final stage = tester.getSize(find.byType(CommunityPostMediaCarousel));
+      expect(stage.width, greaterThan(600));
+      expect(stage.aspectRatio, closeTo(4 / 5, .001));
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    for (final (width, mediaFirst, group, expected) in [
+      (390.0, false, true, 4 / 3),
+      (390.0, false, false, 4 / 3),
+      (1024.0, false, false, 4 / 3),
+      (390.0, true, false, 4 / 5),
+      (1024.0, true, false, 4 / 5),
+    ]) {
+      testWidgets(
+          'review non-Feed crop at $width, media first $mediaFirst, group $group',
+          (tester) async {
+        final errors = await _pumpCommunity(tester,
+            size: Size(width, 1900),
+            backend: _FakeBackend([]),
+            wrap: (_) => Material(
+                child: SingleChildScrollView(
+                    child: CommunityPostCard(
+                        post: CommunityPost(
+                            id: 'portrait',
+                            content: 'Portrait',
+                            authorName: 'Ana',
+                            timestamp: DateTime(2026),
+                            imageUrl: 'https://example.test/uploads/mural.jpg'),
+                        accentColor: Colors.blue,
+                        onOpenPostDetail: (_) {},
+                        groupFeed: group,
+                        mediaBeforeCaption: mediaFirst))));
+        await _letFeedLoad(tester);
+        final stage = tester.getSize(find.byType(CommunityPostMediaCarousel));
+        expect(stage.aspectRatio, closeTo(expected, .001));
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
+
+    testWidgets('review Coming up honours event times and civil dates at 18:00',
+        (tester) async {
+      final backend = _FakeBackend([
+        for (final time in ['09:00', '18:00', '19:00', 'today', 'yesterday'])
+          {
+            ..._photoPost(id: time),
+            'subjects': [
+              {
+                'id': time,
+                'title': 'Exhibition $time',
+                'type': 'event',
+                'startsAt': switch (time) {
+                  'today' => '2026-03-12',
+                  'yesterday' => '2026-03-11',
+                  _ => '2026-03-12T$time:00',
+                }
+              },
+            ],
+          }
+      ]);
+      final errors = await _pumpCommunity(tester,
+          size: const Size(1440, 1300),
+          backend: backend,
+          wrap: (_) =>
+              DesktopCommunityScreen(now: () => DateTime(2026, 3, 12, 18)));
+      await _letFeedLoad(tester);
+      for (final time in ['09:00', '18:00', '19:00', 'today', 'yesterday']) {
+        final row = find.descendant(
+            of: find.byKey(const Key('desktop-feed-rail')),
+            matching: find.text('Exhibition $time'));
+        expect(row,
+            time == '19:00' || time == 'today' ? findsOneWidget : findsNothing,
+            reason: time);
+      }
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    for (final width in [390.0, 1440.0]) {
+      testWidgets(
+          'review Block uses the profile confirmation and hides the author at $width',
+          (tester) async {
+        const author = 'b7fe7da0-8d7e-4534-a287-88679309eaf7';
+        final backend = _FakeBackend([
+          for (final id in ['a', 'b'])
+            {
+              ..._photoPost(id: id),
+              'authorId': author,
+              'authorUserId': author,
+              'author': {
+                'id': author,
+                'userId': author,
+                'displayName': 'Ana Umetnica'
+              }
+            },
+          {..._photoPost(id: 'other'), 'authorName': 'Bo Kralj'},
+        ]);
+        final errors = await _pumpCommunity(tester,
+            size: Size(width, 1600), backend: backend, signedIn: _owner());
+        await _letFeedLoad(tester);
+        final card = find.byType(CommunityPostCard).first;
+        final l = AppLocalizations.of(tester.element(card))!;
+        expect(
+            tester.widget<CommunityPostCard>(card).post.authorUserId, author);
+        final menu = find.descendant(
+            of: card,
+            matching: find.byTooltip(
+                MaterialLocalizations.of(tester.element(card))
+                    .showMenuTooltip));
+        Future<void> open() async {
+          await tester.tap(menu);
+          await _settleTabs(tester);
+          expect(
+              find.text(l.postDetailMoreOptionsReportAction), findsOneWidget);
+          await tester.tap(find.text(l.userProfileMoreOptionsBlockUser));
+          await _settleTabs(tester);
+          expect(find.text(l.userProfileBlockDialogTitle('Ana Umetnica')),
+              findsOneWidget);
+          expect(
+              find.text(l.userProfileBlockDialogDescription), findsOneWidget);
+        }
+
+        await open();
+        await tester.tap(find.text(l.commonCancel));
+        await _settleTabs(tester);
+        expect(await BlockListService().isWalletBlocked(author), isFalse);
+        await open();
+        await tester.tap(find.text(l.userProfileBlockButtonLabel));
+        await _settleTabs(tester);
+        await _letFeedLoad(tester);
+        expect(await BlockListService().isWalletBlocked(author), isTrue);
+        expect(
+            tester
+                .widget<CommunityPostCard>(find.byType(CommunityPostCard))
+                .post
+                .id,
+            'other');
+        await BlockListService().unblockWallet(author);
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
+
+    testWidgets(
+        'review Block is absent for the owner and expires with the session',
+        (tester) async {
+      final backend = _FakeBackend([
+        for (final wallet in ['owner-wallet-1', 'another-wallet'])
+          {
+            ..._photoPost(id: wallet),
+            'authorWallet': wallet,
+            'author': {
+              'displayName': 'Member $wallet',
+              'walletAddress': wallet,
+            }
+          },
+      ]);
+      final errors = await _pumpCommunity(tester,
+          size: const Size(1440, 2100), backend: backend, signedIn: _owner());
+      await _letFeedLoad(tester);
+      final ctx = tester.element(find.byType(DesktopCommunityScreen));
+      final l = AppLocalizations.of(ctx)!;
+      final menu = MaterialLocalizations.of(ctx).showMenuTooltip;
+      Future<void> open(String wallet) async {
+        final card = find.byWidgetPredicate(
+            (w) => w is CommunityPostCard && w.post.authorWallet == wallet);
+        await tester
+            .tap(find.descendant(of: card, matching: find.byTooltip(menu)));
+        await _settleTabs(tester);
+      }
+
+      await open('owner-wallet-1');
+      expect(find.text(l.commonEdit), findsOneWidget);
+      expect(find.text(l.commonDelete), findsOneWidget);
+      expect(find.text(l.userProfileMoreOptionsBlockUser), findsNothing);
+      await tester.tapAt(const Offset(20, 20));
+      await _settleTabs(tester);
+      await open('another-wallet');
+      await tester.tap(find.text(l.userProfileMoreOptionsBlockUser));
+      await _settleTabs(tester);
+      AccountSessionFixture.start(
+          accountId: 'user-owner-2', wallet: 'owner-wallet-2');
+      AccountIdentity.notifyListenersChanged();
+      await tester.tap(find.text(l.userProfileBlockButtonLabel));
+      await _settleTabs(tester);
+      expect(
+          await BlockListService().isWalletBlocked('another-wallet'), isFalse);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    for (final brightness in Brightness.values) {
+      testWidgets(
+          'review composer has one framed field with an inset avatar in $brightness',
+          (tester) async {
+        final errors = await _pumpCommunity(tester,
+            size: const Size(1440, 1030),
+            brightness: brightness,
+            backend: _FakeBackend([_photoPost()]));
+        await _letFeedLoad(tester);
+        final entry = find.byType(CommunityFeedComposerEntry);
+        final field = tester.getRect(entry);
+        expect(field.height, 48);
+        final frame = find.descendant(
+            of: entry,
+            matching: find.byWidgetPredicate((w) =>
+                w is DecoratedBox &&
+                w.decoration is BoxDecoration &&
+                (w.decoration as BoxDecoration).border != null));
+        final border =
+            (tester.widget<DecoratedBox>(frame).decoration as BoxDecoration)
+                .border! as Border;
+        expect(border.isUniform, isTrue);
+        expect(border.top.width, 1);
+        expect(
+            border.top.color, KubusFamilyColors.of(tester.element(entry)).ink);
+        expect(tester.getRect(frame), field);
+        final avatar = find.descendant(
+            of: entry,
+            matching: find.byWidgetPredicate(
+                (w) => w is SizedBox && w.width == 34 && w.height == 34));
+        expect(tester.getTopLeft(avatar).dx - field.left, 8);
+        expect(find.descendant(of: entry, matching: find.byType(InkWell)),
+            findsOneWidget);
+        await tester.tapAt(field.bottomRight - const Offset(2, 2));
+        await _settleTabs(tester);
+        expect(find.text('Not now'), findsOneWidget);
+        await tester.tap(find.text('Not now'));
+        await _settleTabs(tester);
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
+
+    for (final width in [900.0, 1023.0, 1024.0]) {
+      testWidgets('review narrow Slovene rail and Show choices at $width',
+          (tester) async {
+        await tester.runAsync(QaFontLoader.ensureLoaded);
+        final backend = _FakeBackend([_photoPost()])
+          ..groups = [
+            {'id': 'g', 'name': 'River', 'isPublic': true, 'isMember': true},
+            {'id': 'h', 'name': 'Hill', 'isPublic': true}
+          ];
+        final chat = _RailChat();
+        final errors = await _pumpCommunity(tester,
+            size: Size(width, 2300),
+            locale: const Locale('sl'),
+            backend: backend,
+            signedIn: _owner(),
+            chat: chat);
+        await _letFeedLoad(tester);
+        final l = AppLocalizations.of(
+            tester.element(find.byType(DesktopCommunityScreen)))!;
+        final rail = find.byKey(const Key('desktop-feed-rail'));
+        Finder item(String name) =>
+            find.descendant(of: rail, matching: find.text(name));
+        for (final (heading, action) in [
+          (l.messagesTitle, item(l.commonViewAll).first),
+          (l.desktopCommunityYourGroups, item(l.desktopCommunityNewGroup)),
+          (
+            l.desktopCommunityWhoToFollowTitle,
+            find
+                .descendant(of: rail, matching: find.byTooltip(l.commonRefresh))
+                .first
+          ),
+          (l.desktopCommunityActiveCommunitiesTitle, item(l.commonViewAll).last)
+        ]) {
+          final title = tester.getRect(item(heading));
+          expect(
+              tester.getTopLeft(action).dy, greaterThanOrEqualTo(title.bottom),
+              reason: heading);
+          if (heading == l.desktopCommunityYourGroups) {
+            expect(title.height, lessThan(48), reason: heading);
+            expect(tester.getSize(action).height, lessThan(42));
+          }
+        }
+        final all = find.text(l.desktopCommunityFilterAllPosts);
+        final ar = find.text(l.desktopCommunityFilterArOnly);
+        Rect target(Finder text) => tester.getRect(
+            find.ancestor(of: text, matching: find.byType(InkWell)).first);
+        expect(target(all).size, target(ar).size);
+        if (width == 1023) {
+          expect(target(all).top, target(ar).top);
+        } else {
+          expect(target(all).left, target(ar).left);
+          expect(tester.getTopLeft(all).dx, tester.getTopLeft(ar).dx);
+          expect(target(all).bottom, lessThanOrEqualTo(target(ar).top));
+        }
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+        chat.dispose();
+      });
+    }
+
+    testWidgets(
+        'review desktop controls have 48 px targets without growing the ink',
+        (tester) async {
+      final backend = _FakeBackend([
+        {..._photoPost(), 'shareCount': 7}
+      ])
+        ..groups = [
+          {'id': 'g', 'name': 'River', 'isPublic': true, 'isMember': true},
+          {'id': 'h', 'name': 'Hill', 'isPublic': true}
+        ]
+        ..artists = [
+          {
+            'id': 'friend',
+            'walletAddress': 'friend',
+            'username': 'klara',
+            'displayName': 'Klara Svit'
+          }
+        ];
+      final chat = _RailChat();
+      final errors = await _pumpCommunity(tester,
+          size: const Size(1440, 1900),
+          backend: backend,
+          signedIn: _owner(),
+          chat: chat);
+      await _letFeedLoad(tester);
+      final l = AppLocalizations.of(
+          tester.element(find.byType(DesktopCommunityScreen)))!;
+      void check(Finder finder) {
+        expect(finder, findsWidgets);
+        for (final e in finder.evaluate()) {
+          final rect = (e.findRenderObject()! as RenderBox).size;
+          expect(rect.shortestSide, greaterThanOrEqualTo(48),
+              reason: '$finder size $rect');
+        }
+      }
+
+      Finder ink(Finder child) =>
+          find.ancestor(of: child, matching: find.byType(InkWell));
+      check(ink(inDesktopCard(find.byType(CommunityPostCaption))));
+      final avatar = find.descendant(
+          of: find.byType(CommunityFeedComposerEntry),
+          matching: find.byType(KubusIdentityAvatar));
+      expect(tester.widget<KubusIdentityAvatar>(avatar).enableProfileNavigation,
+          isFalse);
+      for (final icon in [
+        KubusGlyph.like,
+        KubusGlyph.comment,
+        KubusGlyph.repost,
+        KubusGlyph.share,
+        KubusGlyph.save
+      ]) {
+        check(ink(inDesktopCard(glyph(icon))));
+      }
+      for (final label in [
+        l.commonViewAll,
+        l.desktopCommunityNewGroup,
+        l.desktopCommunityFollowButton,
+        l.desktopCommunityFilterAllPosts,
+        l.desktopCommunityFilterArOnly,
+        l.desktopCommunitySortHybrid
+      ]) {
+        check(ink(find.text(label)));
+      }
+      for (final label in [
+        l.messagesTitle,
+        l.commonSearch,
+        l.communityFabNewPost,
+        l.commonRefresh
+      ]) {
+        check(find.byTooltip(label));
+      }
+      for (final count in ['3', '1', '7']) {
+        check(ink(inDesktopCard(find.text(count))));
+      }
+      final start = tester.getTopLeft(inDesktopCard(glyph(KubusGlyph.like))).dx;
+      for (final (index, icon) in [
+        KubusGlyph.like,
+        KubusGlyph.comment,
+        KubusGlyph.repost,
+        KubusGlyph.share
+      ].indexed) {
+        expect(tester.getTopLeft(inDesktopCard(glyph(icon))).dx - start,
+            closeTo(index * 92, .01));
+      }
+      for (final (index, count) in ['3', '1', '7'].indexed) {
+        expect(tester.getTopLeft(inDesktopCard(find.text(count))).dx - start,
+            closeTo(index * 92 + 28, .01));
+      }
+      final choice = find
+          .ancestor(
+              of: find.text(l.desktopCommunityFilterAllPosts),
+              matching: find.byType(Ink))
+          .first;
+      expect(tester.getSize(choice), const Size(112, 44));
+      expect(
+          tester.getTopLeft(choice).dy -
+              tester.getBottomLeft(find.text(l.desktopCommunityShow)).dy,
+          8);
+      await tester.tap(find.text(l.communityForYouTab));
+      await _letFeedLoad(tester);
+      backend.failGroups = true;
+      await tester
+          .element(find.byType(DesktopCommunityScreen))
+          .read<CommunityHubProvider>()
+          .loadGroups(refresh: true, loadMore: false);
+      await _letFeedLoad(tester);
+      check(ink(find.text(l.commonRetry)));
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+      chat.dispose();
+    });
+
     for (final width in [900.0, 1024.0, 1440.0, 1920.0, 2560.0, 3840.0]) {
       for (final signed in [false, true]) {
         for (final brightness in width == 1440
@@ -4726,6 +5155,7 @@ class _FakeBackend {
 
   /// When set, the groups route answers these.
   List<Map<String, dynamic>>? groups;
+  List<Map<String, dynamic>>? artists;
 
   /// While true, the groups route answers 500 (the Groups error banner).
   bool failGroups = false;
@@ -4834,6 +5264,10 @@ class _FakeBackend {
         200,
         headers: const {'content-type': 'application/json'},
       );
+    }
+    if (artists != null && request.url.path == '/api/profiles/artists/list') {
+      return http.Response(jsonEncode({'data': artists}), 200,
+          headers: {'content-type': 'application/json'});
     }
     if (failGroups && request.url.path == '/api/groups') {
       final query = request.url.queryParameters;

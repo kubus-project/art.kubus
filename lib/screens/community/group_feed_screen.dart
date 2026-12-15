@@ -10,6 +10,7 @@ import '../../services/share/share_types.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 
 import '../../community/community_interactions.dart';
+import '../../community/community_timeline.dart';
 import '../../community/community_composer_media.dart';
 import '../../community/community_post_text_limits.dart';
 import '../../community/community_upload_feedback.dart';
@@ -152,8 +153,10 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
             hub.showDirectory();
             return const SizedBox.shrink();
           }
-          final posts = hub.visibleGroupPosts(summary.id,
-              interactions: context.read<CommunityInteractionsProvider>());
+          final posts = hub
+              .visibleGroupPosts(summary.id,
+                  interactions: context.read<CommunityInteractionsProvider>())
+              .where((post) => !CommunityTimeline.isBlocked(post));
           final loading = hub.groupPostsLoading(summary.id);
           final error = hub.groupPostsError(summary.id);
 
@@ -796,6 +799,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     final themeProvider = Provider.of<ThemeProvider>(context, listen: false);
     return CommunityPostCard(
       post: post,
+      groupFeed: true,
       accentColor: themeProvider.accentColor,
       onOpenPostDetail: _openPostDetail,
       onOpenProfileIdentity: (identity) =>
@@ -876,6 +880,9 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     if (!mounted || action == null) return;
 
     switch (action) {
+      case CommunityPostOptionsAction.block:
+        setState(() {});
+        break;
       case CommunityPostOptionsAction.report:
         _openPostDetail(post, initialAction: PostDetailInitialAction.report);
         break;

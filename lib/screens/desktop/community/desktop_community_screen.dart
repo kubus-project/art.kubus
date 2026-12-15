@@ -121,6 +121,7 @@ class DesktopCommunityScreen extends StatefulWidget
     super.key,
     this.initialShowMessages = false,
     this.initialConversationId,
+    this.now = DateTime.now,
     this.onSuggestionsLoadForTesting,
     this.onFollowingReadForTesting,
     this.onFollowActionForTesting,
@@ -128,6 +129,7 @@ class DesktopCommunityScreen extends StatefulWidget
 
   final bool initialShowMessages;
   final String? initialConversationId;
+  final DateTime Function() now;
   @visibleForTesting
   final ValueChanged<Future<void>>? onSuggestionsLoadForTesting;
   @visibleForTesting

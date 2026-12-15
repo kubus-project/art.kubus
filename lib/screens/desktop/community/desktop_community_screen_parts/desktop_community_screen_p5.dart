@@ -726,7 +726,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     final follow = TextButton(
         style: TextButton.styleFrom(
             shape: const RoundedRectangleBorder(),
-            minimumSize: const Size(44, 44)),
+            minimumSize: const Size.square(48)),
         onPressed: isFollowBusy
             ? null
             : () => _toggleSuggestedFollow(

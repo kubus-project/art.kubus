@@ -939,6 +939,15 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
     if (!mounted || !fence.isCurrent || action == null) return;
 
     switch (action) {
+      case CommunityPostOptionsAction.block:
+        _applyState(() {
+          _discover.removeBlocked();
+          _following.removeBlocked();
+          for (final tag in _tagFeeds.values) {
+            tag.removeBlocked();
+          }
+        });
+        break;
       case CommunityPostOptionsAction.report:
         _openPostDetailWithAction(post, PostDetailInitialAction.report);
         break;

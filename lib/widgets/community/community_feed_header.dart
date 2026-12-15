@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_flat_tap.dart';
 import '../common/kubus_reading_order.dart';
 import '../common/kubus_square_title.dart';
@@ -431,7 +432,18 @@ class CommunityFeedComposerEntry extends StatelessWidget {
     return KubusFlatTap(
       onTap: onComposer,
       semanticLabel: composerLabel,
-      child: ConstrainedBox(
+      child: Container(
+        decoration: desktop
+            ? BoxDecoration(
+                border: Border.fromBorderSide(KubusBorders.hairlineSide(context)
+                    .copyWith(color: KubusFamilyColors.of(context).ink)),
+              )
+            : null,
+        // Paint the border inside the field's inset.
+        padding: desktop
+            ? const EdgeInsets.symmetric(
+                horizontal: KubusSpace.s8 - KubusSizes.hairline)
+            : null,
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
