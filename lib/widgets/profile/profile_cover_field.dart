@@ -1,51 +1,99 @@
-import 'package:flutter/material.dart';
+import 'dart:convert';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import '../../models/user.dart';
+import '../../models/user_profile.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/media_url_resolver.dart';
 import '../common/kubus_atmosphere.dart';
 
-/// The cover a profile shows when it has no cover image.
-///
-/// Instead of an empty band it is an identity field in the profile's role
-/// colour, with the role's symbol cropped in the trailing corner: artist
-/// coral with a palette, institution blue with a building, any other account
-/// family teal with a compass (people who explore the map). The avatar sits
-/// bottom-left and edit top-right, so the light comes from the top-right and
-/// the symbol sits in the free bottom-right corner, cropped by the edge.
-///
-/// It is deliberately quiet: no texture, one hue, a faint glyph. The identity
-/// plate and the avatar sit on it, and they are the subject.
-///
-/// The colour is a *role* signal (the same one the artist / institution
-/// badges use), never the personal user accent. Owner and public profiles,
-/// phone and desktop, all use this one widget.
+enum _Role { artist, institution, personal }
+
+/// The only cover selection policy for owner, visitor and venue layouts.
+/// These IDs are display seeds only, never account or authorization keys.
+@immutable
+class ProfileCover {
+  ProfileCover({
+    required String? subjectId,
+    required bool isArtist,
+    required bool isInstitution,
+    String? imageUrl,
+  })  : subjectId = _firstId([subjectId]),
+        _role = isInstitution
+            ? _Role.institution
+            : isArtist
+                ? _Role.artist
+                : _Role.personal,
+        imageUrl = MediaUrlResolver.resolveDisplayUrl(imageUrl);
+
+  /// Owner badges and covers both honor the active verification state.
+  factory ProfileCover.owner(
+    UserProfile? profile, {
+    required bool isArtist,
+    required bool isInstitution,
+  }) =>
+      ProfileCover(
+        subjectId: profile?.accountId ?? profile?.id,
+        isArtist: isArtist,
+        isInstitution: isInstitution,
+        imageUrl: profile?.coverImage,
+      );
+
+  factory ProfileCover.visitor(User profile) => ProfileCover(
+        subjectId: _firstId([profile.userId, profile.profileId, profile.id]),
+        isArtist: profile.isArtist,
+        isInstitution: profile.isInstitution,
+        imageUrl: profile.coverImageUrl,
+      );
+
+  final String? subjectId;
+  final String? imageUrl;
+  final _Role _role;
+
+  static String? _firstId(List<String?> candidates) {
+    for (final candidate in candidates) {
+      final id = candidate?.trim();
+      if (id != null && id.isNotEmpty) return id;
+    }
+    return null;
+  }
+
+  bool get hasImage => imageUrl?.isNotEmpty == true;
+  bool get hasDrawing => _role != _Role.personal;
+  bool get hasMedia => hasImage || hasDrawing;
+
+  String? drawingFor(Brightness brightness) {
+    if (!hasDrawing) return null;
+    final palette = brightness == Brightness.dark ? 'dark' : 'light';
+    return 'assets/profile_covers/${_role.name}-${variantFor(subjectId)}-$palette.svg';
+  }
+
+  Color accentFor(KubusColorRoles roles) => switch (_role) {
+        _Role.institution => roles.institutionBadgeAccent,
+        _Role.artist => roles.artistBadgeAccent,
+        _Role.personal => roles.active,
+      };
+
+  /// FNV-1a over the exact UTF-8 bytes of the stable public id. Split the
+  /// prime into a shift and a small product to stay exact on the web.
+  static int variantFor(String? id) {
+    if (id == null || id.isEmpty) return 1;
+    var hash = 0x811c9dc5;
+    for (final byte in utf8.encode(id)) {
+      hash ^= byte;
+      hash = ((hash << 24) + hash * 0x193).toUnsigned(32);
+    }
+    return hash % 3 + 1;
+  }
+}
+
+/// Decorative fallback only. Never written to the profile or sent as media.
 class ProfileCoverField extends StatelessWidget {
-  const ProfileCoverField({
-    super.key,
-    required this.isArtist,
-    required this.isInstitution,
-  });
+  const ProfileCoverField({super.key, required this.cover});
 
-  final bool isArtist;
-  final bool isInstitution;
-
-  static Color accentFor(
-    KubusColorRoles roles, {
-    required bool isArtist,
-    required bool isInstitution,
-  }) {
-    if (isInstitution) return roles.institutionBadgeAccent;
-    if (isArtist) return roles.artistBadgeAccent;
-    return roles.active;
-  }
-
-  static IconData glyphFor({
-    required bool isArtist,
-    required bool isInstitution,
-  }) {
-    if (isInstitution) return Icons.account_balance_outlined;
-    if (isArtist) return Icons.palette_outlined;
-    return Icons.explore_outlined;
-  }
+  final ProfileCover cover;
 
   /// Glyph opacity: quieter than the generic ghost glyph, because this field
   /// spans a whole hero and the identity plate sits on it.
@@ -56,8 +104,20 @@ class ProfileCoverField extends StatelessWidget {
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
     final brightness = Theme.of(context).brightness;
-    final accent =
-        accentFor(roles, isArtist: isArtist, isInstitution: isInstitution);
+    final asset = cover.drawingFor(brightness);
+    if (asset != null) {
+      return ColoredBox(
+        key: const ValueKey<String>('profile_cover_field'),
+        color: roles.surface,
+        child: SvgPicture.asset(
+          asset,
+          key: ValueKey<String>(asset),
+          fit: BoxFit.contain,
+          excludeFromSemantics: true,
+        ),
+      );
+    }
+    final accent = cover.accentFor(roles);
     // A quiet identity field, not a placeholder and not a shader demo: the
     // raised surface, one atmospheric wash of the role colour from the top
     // right, a directional tonal depth toward the avatar corner, and the
@@ -97,7 +157,7 @@ class ProfileCoverField extends StatelessWidget {
             ),
           ),
           KubusGhostGlyph(
-            icon: glyphFor(isArtist: isArtist, isInstitution: isInstitution),
+            icon: Icons.explore_outlined,
             color: accent,
             alignment: Alignment.bottomRight,
             placement: KubusGhostGlyphPlacement.hero,
