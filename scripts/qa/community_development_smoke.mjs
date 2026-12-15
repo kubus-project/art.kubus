@@ -239,10 +239,8 @@ async function runCase(browser, result) {
     const navigationBox = await navigationTarget.boundingBox({ timeout: 15_000 });
     assert(navigationBox, 'The app shell did not offer Community navigation.');
     await page.mouse.click(navigationBox.x + navigationBox.width / 2, navigationBox.y + navigationBox.height / 2);
-    // The phone Feed header exposes its sections as selectable buttons; the desktop Community keeps a tab bar.
-    // 900 px is the app's desktop breakpoint (DesktopBreakpoints.isDesktop).
-    const followingRole = result.viewport.width < 900 ? 'button' : 'tab';
-    await page.getByRole(followingRole, { name: 'Following', exact: true }).first().waitFor({ state: 'attached', timeout: 15_000 });
+    // Both layouts use CommunityFeedSections, which exposes selectable buttons.
+    await page.getByRole('button', { name: 'Following', exact: true }).first().waitFor({ state: 'attached', timeout: 15_000 });
     await chooseVisiblePost(page, readFeed);
     assert(new URL(page.url()).origin === origin, 'Community navigation left the requested origin.');
     await assertHealthyFrame(page);
@@ -260,6 +258,8 @@ async function runCase(browser, result) {
     result.revisionAfterReload = await verifyRevision(context);
     result.completed.push(result.phase);
   } finally {
+    // Let pending guest reads finish before closing the loopback replay context.
+    if (localOrigin) await context.unrouteAll({ behavior: 'wait' });
     await context.close();
   }
 }
