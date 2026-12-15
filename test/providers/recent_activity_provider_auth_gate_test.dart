@@ -106,6 +106,66 @@ void main() {
     expect(provider.isLoading, isFalse);
   });
 
+  test('an identity change without a profile leaves the empty state settled',
+      () async {
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((_) async => http.Response('{}', 404)));
+    final provider = RecentActivityProvider(backendApiService: api);
+    addTearDown(() {
+      provider.dispose();
+      AccountIdentity.resetForTesting();
+    });
+
+    await provider.initialize();
+    expect(provider.initialized, isTrue);
+
+    AccountIdentity.setAccountKey('account-b');
+    AccountIdentity.notifyListenersChanged();
+
+    expect(provider.initialized, isTrue);
+    expect(provider.activities, isEmpty);
+  });
+
+  test('an identity change under a bound profile reloads its activity',
+      () async {
+    var notificationReads = 0;
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/notifications') {
+        notificationReads++;
+        return http.Response('{"data":[]}', 200);
+      }
+      return http.Response('{}', 404);
+    }));
+    api.setAuthTokenForTesting(_accountAToken);
+    AccountIdentity.setAccountKey('account-a');
+    final profile = ProfileProvider()..setCurrentUser(_profile('account-a'));
+    final provider = RecentActivityProvider(backendApiService: api)
+      ..bindProfileProvider(profile);
+    addTearDown(() {
+      provider.dispose();
+      profile.dispose();
+      api.setAuthTokenForTesting(null);
+      AccountIdentity.resetForTesting();
+    });
+
+    await provider.initialize(force: true);
+    expect(provider.initialized, isTrue);
+    final readsBefore = notificationReads;
+
+    // The session changes while the profile is still the bound one.
+    AccountIdentity.setAccountKey('account-b');
+    AccountIdentity.notifyListenersChanged();
+    expect(provider.initialized, isFalse);
+
+    for (var i = 0; i < 50 && !provider.initialized; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    expect(provider.initialized, isTrue);
+    expect(notificationReads, greaterThan(readsBefore));
+  });
+
   test('dispose invalidates activity refresh and blocks later requests',
       () async {
     final requestStarted = Completer<void>();
