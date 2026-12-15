@@ -11797,7 +11797,7 @@ abstract class AppLocalizations {
   /// No description provided for @userProfileBlockDialogDescription.
   ///
   /// In en, this message translates to:
-  /// **'They won\'t be able to see your profile or posts.'**
+  /// **'Their posts will be hidden from your feed on this device.'**
   String get userProfileBlockDialogDescription;
 
   /// No description provided for @userProfileUnableToBlockToast.

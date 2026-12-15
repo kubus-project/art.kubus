@@ -6811,7 +6811,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userProfileBlockDialogDescription =>
-      'They won\'t be able to see your profile or posts.';
+      'Their posts will be hidden from your feed on this device.';
 
   @override
   String get userProfileUnableToBlockToast => 'Unable to block user.';

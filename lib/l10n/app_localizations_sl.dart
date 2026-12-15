@@ -6871,12 +6871,12 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String userProfileBlockDialogTitle(Object name) {
-    return 'Blokiraj $name?';
+    return 'Želiš blokirati osebo $name?';
   }
 
   @override
   String get userProfileBlockDialogDescription =>
-      'Ne bo mogel(-la) videti tvojega profila ali objav.';
+      'V viru na tej napravi bodo objave te osebe skrite.';
 
   @override
   String get userProfileUnableToBlockToast => 'Uporabnika ni mogoče blokirati.';

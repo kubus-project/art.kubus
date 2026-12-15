@@ -225,14 +225,14 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
 
         try {
           SocketService().addNotificationListener(
-            _onSocketNotificationForCommunity,
+            _notificationListener,
           );
         } catch (_) {}
 
         try {
           await SocketService().connect();
           if (!mounted) return;
-          SocketService().addPostListener(_handleIncomingPost);
+          SocketService().addPostListener(_postListener);
         } catch (_) {}
 
         if (!fence.isCurrent) return;
@@ -280,6 +280,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   }
 
   void _handleIncomingPost(Map<String, dynamic> data) async {
+    if (!mounted) return;
     try {
       final id = (data['id'] ?? data['postId'] ?? data['post_id'])?.toString();
       if (id == null) return;

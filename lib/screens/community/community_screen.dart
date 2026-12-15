@@ -134,6 +134,12 @@ class _CommunityScreenState extends State<CommunityScreen>
   /// (State.setState is @protected and not callable from extensions).
   void _applyState(VoidCallback fn) => setState(fn);
 
+  // Extension method tear-offs create fresh closures. Retain the registered
+  // callbacks so dispose removes the same listeners from the shared socket.
+  late final NotificationCallback _postListener = _handleIncomingPost;
+  late final NotificationCallback _notificationListener =
+      _onSocketNotificationForCommunity;
+
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
@@ -525,7 +531,7 @@ class _CommunityScreenState extends State<CommunityScreen>
     _composerMedia.dispose();
     try {
       SocketService().removeNotificationListener(
-        _onSocketNotificationForCommunity,
+        _notificationListener,
       );
     } catch (_) {}
     try {
@@ -540,7 +546,7 @@ class _CommunityScreenState extends State<CommunityScreen>
       _appRefreshProvider?.removeListener(_onAppRefreshTriggered);
     } catch (_) {}
     try {
-      SocketService().removePostListener(_handleIncomingPost);
+      SocketService().removePostListener(_postListener);
     } catch (_) {}
     try {
       _feedScrollController.dispose();
