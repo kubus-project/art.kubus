@@ -1457,7 +1457,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       // A notification click that cold-loads Updates or a conversation opens
       // it once initialization is done (and, for a guest, behind sign-in).
       ShellRoutes.scheduleColdNotificationRoute(
-          uri, _dispatchNotificationRoute);
+          uri, _dispatchColdNotificationRoute);
       return <Route<dynamic>>[
         MaterialPageRoute(
           builder: (_) =>
@@ -1552,6 +1552,18 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           () => _dispatchNotificationRoute(destination));
     };
     handler.initialize();
+  }
+
+  /// The shell was pushed a moment ago and has not built yet: on a desktop
+  /// width, wait for it so the destination opens inside the shell.
+  void _dispatchColdNotificationRoute(ResolvedDestination destination) {
+    DesktopShellRegistry.instance.runWhenRegistered(
+      () => _dispatchNotificationRoute(destination),
+      expectsShell: () {
+        final context = appNavigatorKey.currentContext;
+        return context != null && DesktopBreakpoints.isDesktop(context);
+      },
+    );
   }
 
   void _dispatchNotificationRoute(ResolvedDestination destination) {

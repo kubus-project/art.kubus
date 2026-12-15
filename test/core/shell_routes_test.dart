@@ -135,6 +135,7 @@ void main() {
       // Nothing opens while providers are still hydrating.
       expect(opened, isEmpty);
 
+      AppStartupGate.markShellEntered();
       AppStartupGate.markReady();
       // The gate completes through a microtask.
       return Future<void>.delayed(Duration.zero).then((_) {
@@ -144,6 +145,38 @@ void main() {
         expect(opened.last.uri.path, notificationUpdatesRoutePath);
         expect(opened.last.id, isNull);
       });
+    });
+
+    test('nothing opens over onboarding, sign-in or wallet setup', () {
+      final opened = <ResolvedDestination>[];
+      for (final uri in [
+        Uri.parse('/messages?conversationId=conversation-42'),
+        Uri.parse('/notifications'),
+      ]) {
+        expect(
+            ShellRoutes.scheduleColdNotificationRoute(uri, opened.add), isTrue);
+      }
+      // AppInitializer ended on a step the person must finish: no shell.
+      AppStartupGate.markReady();
+      return Future<void>.delayed(Duration.zero).then((_) {
+        expect(opened, isEmpty);
+      });
+    });
+
+    test('the initializer records a shell entry on both shell exits', () {
+      final source = File('lib/core/app_initializer.dart')
+          .readAsStringSync()
+          .replaceAll(RegExp(r'\s+'), ' ');
+      expect(
+          source,
+          contains('void _replaceWithShell(NavigatorState navigator, '
+              'String route) { AppStartupGate.markShellEntered();'));
+      expect(
+          'AppStartupGate.markShellEntered()'.allMatches(source), hasLength(2));
+      expect(
+          source,
+          isNot(contains('OnboardingFlowScreen( '
+              'AppStartupGate.markShellEntered')));
     });
 
     test('other cold routes and unsafe conversations are left alone', () {
@@ -170,7 +203,7 @@ void main() {
       final wrapped =
           main.indexOf('if (ShellRoutes.shouldWrapInitialUri(uri))');
       final scheduled = main.indexOf(
-          'ShellRoutes.scheduleColdNotificationRoute( uri, _dispatchNotificationRoute)');
+          'ShellRoutes.scheduleColdNotificationRoute( uri, _dispatchColdNotificationRoute)');
       final initializer = main.indexOf('AppInitializer(preferredShellRoute');
       expect(wrapped, greaterThan(0));
       expect(scheduled, greaterThan(wrapped));
