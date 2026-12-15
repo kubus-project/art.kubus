@@ -25,7 +25,6 @@ import '../desktop/desktop_shell_scope.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/kubus_color_roles.dart';
-import '../../utils/media_url_resolver.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../widgets/common/kubus_entity_card.dart';
 import '../../utils/profile_showcase_normalizer.dart';
@@ -719,9 +718,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     required bool isInstitution,
   }) {
     final l10n = AppLocalizations.of(context)!;
-    final coverImageUrl = MediaUrlResolver.resolveDisplayUrl(
-      user!.coverImageUrl,
-    );
+    final media = ProfileCover.visitor(user!);
     final authorKey = ArtworkAuthorKey.resolve(
       walletAddress: user!.walletAddress,
       profileId: user!.profileId,
@@ -749,8 +746,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           isVerified: user!.isVerified,
           isArtist: isArtist,
           isInstitution: isInstitution,
-          coverImageUrl: coverImageUrl,
-          coverSemanticLabel: user!.name,
           roleLabel: _profileRoleLabel(
             l10n,
             isArtist: isArtist,
@@ -805,10 +800,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         _buildPracticeBlock(l10n, isArtist: isArtist),
         const SizedBox(height: DetailSpacing.md),
         ProfileCoverMedia(
-          subjectId: user!.userId ?? user!.profileId ?? user!.id,
-          isArtist: isArtist,
-          isInstitution: isInstitution,
-          imageUrl: coverImageUrl,
+          cover: media,
           semanticLabel: user!.name,
         ),
       ],
@@ -1076,6 +1068,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }) {
     switch (section) {
       case ProfileSection.identity:
+        final media =
+            isCanonicalPublicEntry ? ProfileCover.visitor(user!) : null;
         return [
           if (isCanonicalPublicEntry)
             _buildCanonicalPublicEntryProfileHero(
@@ -1089,18 +1083,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               isArtist: isArtist,
               isInstitution: isInstitution,
             ),
-          if (isCanonicalPublicEntry &&
-              (isArtist ||
-                  isInstitution ||
-                  (MediaUrlResolver.resolveDisplayUrl(user!.coverImageUrl)
-                          ?.isNotEmpty ??
-                      false))) ...[
+          if (media != null && media.hasMedia) ...[
             const SizedBox(height: DetailSpacing.md),
             ProfileCoverMedia(
-              subjectId: user!.userId ?? user!.profileId ?? user!.id,
-              isArtist: isArtist,
-              isInstitution: isInstitution,
-              imageUrl: user!.coverImageUrl,
+              cover: media,
               semanticLabel: user!.name,
               imageAspectRatio: 0.78,
             ),

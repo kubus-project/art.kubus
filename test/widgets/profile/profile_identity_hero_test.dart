@@ -592,9 +592,11 @@ void main() {
   testWidgets('the fallback cover field has no texture layer', (tester) async {
     await tester.pumpWidget(
       _harness(
-        const SizedBox(
+        SizedBox(
           height: 200,
-          child: ProfileCoverField(isArtist: true, isInstitution: false),
+          child: ProfileCoverField(
+              cover: ProfileCover(
+                  subjectId: null, isArtist: true, isInstitution: false)),
         ),
       ),
     );

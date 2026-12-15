@@ -3,22 +3,78 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../models/user.dart';
+import '../../models/user_profile.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/media_url_resolver.dart';
 import '../common/kubus_atmosphere.dart';
 
-/// Local, decorative fallback only. Never written to the profile or sent as
-/// media. The institution role wins if both roles are active.
-class ProfileCoverField extends StatelessWidget {
-  const ProfileCoverField({
-    super.key,
-    this.subjectId,
-    required this.isArtist,
-    required this.isInstitution,
-  });
+enum _Role { artist, institution, personal }
+
+/// The only cover selection policy for owner, visitor and venue layouts.
+/// These IDs are display seeds only, never account or authorization keys.
+@immutable
+class ProfileCover {
+  ProfileCover({
+    required String? subjectId,
+    required bool isArtist,
+    required bool isInstitution,
+    String? imageUrl,
+  })  : subjectId = _firstId([subjectId]),
+        _role = isInstitution
+            ? _Role.institution
+            : isArtist
+                ? _Role.artist
+                : _Role.personal,
+        imageUrl = MediaUrlResolver.resolveDisplayUrl(imageUrl);
+
+  /// Owner badges and covers both honor the active verification state.
+  factory ProfileCover.owner(
+    UserProfile? profile, {
+    required bool isArtist,
+    required bool isInstitution,
+  }) =>
+      ProfileCover(
+        subjectId: profile?.accountId ?? profile?.id,
+        isArtist: isArtist,
+        isInstitution: isInstitution,
+        imageUrl: profile?.coverImage,
+      );
+
+  factory ProfileCover.visitor(User profile) => ProfileCover(
+        subjectId: _firstId([profile.userId, profile.profileId, profile.id]),
+        isArtist: profile.isArtist,
+        isInstitution: profile.isInstitution,
+        imageUrl: profile.coverImageUrl,
+      );
 
   final String? subjectId;
-  final bool isArtist;
-  final bool isInstitution;
+  final String? imageUrl;
+  final _Role _role;
+
+  static String? _firstId(List<String?> candidates) {
+    for (final candidate in candidates) {
+      final id = candidate?.trim();
+      if (id != null && id.isNotEmpty) return id;
+    }
+    return null;
+  }
+
+  bool get hasImage => imageUrl?.isNotEmpty == true;
+  bool get hasDrawing => _role != _Role.personal;
+  bool get hasMedia => hasImage || hasDrawing;
+
+  String? drawingFor(Brightness brightness) {
+    if (!hasDrawing) return null;
+    final palette = brightness == Brightness.dark ? 'dark' : 'light';
+    return 'assets/profile_covers/${_role.name}-${variantFor(subjectId)}-$palette.svg';
+  }
+
+  Color accentFor(KubusColorRoles roles) => switch (_role) {
+        _Role.institution => roles.institutionBadgeAccent,
+        _Role.artist => roles.artistBadgeAccent,
+        _Role.personal => roles.active,
+      };
 
   /// FNV-1a over the exact UTF-8 bytes of the stable public id. Split the
   /// prime into a shift and a small product to stay exact on the web.
@@ -31,25 +87,13 @@ class ProfileCoverField extends StatelessWidget {
     }
     return hash % 3 + 1;
   }
+}
 
-  static Color accentFor(
-    KubusColorRoles roles, {
-    required bool isArtist,
-    required bool isInstitution,
-  }) {
-    if (isInstitution) return roles.institutionBadgeAccent;
-    if (isArtist) return roles.artistBadgeAccent;
-    return roles.active;
-  }
+/// Decorative fallback only. Never written to the profile or sent as media.
+class ProfileCoverField extends StatelessWidget {
+  const ProfileCoverField({super.key, required this.cover});
 
-  static IconData glyphFor({
-    required bool isArtist,
-    required bool isInstitution,
-  }) {
-    if (isInstitution) return Icons.account_balance_outlined;
-    if (isArtist) return Icons.palette_outlined;
-    return Icons.explore_outlined;
-  }
+  final ProfileCover cover;
 
   /// Glyph opacity: quieter than the generic ghost glyph, because this field
   /// spans a whole hero and the identity plate sits on it.
@@ -60,11 +104,8 @@ class ProfileCoverField extends StatelessWidget {
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
     final brightness = Theme.of(context).brightness;
-    if (isInstitution || isArtist) {
-      final role = isInstitution ? 'institution' : 'artist';
-      final variant = variantFor(subjectId);
-      final palette = brightness == Brightness.dark ? 'dark' : 'light';
-      final asset = 'assets/profile_covers/$role-$variant-$palette.svg';
+    final asset = cover.drawingFor(brightness);
+    if (asset != null) {
       return ColoredBox(
         key: const ValueKey<String>('profile_cover_field'),
         color: roles.surface,
@@ -76,8 +117,7 @@ class ProfileCoverField extends StatelessWidget {
         ),
       );
     }
-    final accent =
-        accentFor(roles, isArtist: isArtist, isInstitution: isInstitution);
+    final accent = cover.accentFor(roles);
     // A quiet identity field, not a placeholder and not a shader demo: the
     // raised surface, one atmospheric wash of the role colour from the top
     // right, a directional tonal depth toward the avatar corner, and the
@@ -117,7 +157,7 @@ class ProfileCoverField extends StatelessWidget {
             ),
           ),
           KubusGhostGlyph(
-            icon: glyphFor(isArtist: isArtist, isInstitution: isInstitution),
+            icon: Icons.explore_outlined,
             color: accent,
             alignment: Alignment.bottomRight,
             placement: KubusGhostGlyphPlacement.hero,
