@@ -156,8 +156,9 @@ inline counts as statistic cards. The standalone public desktop profile uses the
 Profile identity follows the frozen 0.8.9 profile boards: a compact avatar and
 name row, localized role and place details, count summary, then permission-led
 actions. The biography and work follow in normal flow. Do not put glass or a
-decorative cover placeholder behind the identity. Use the shared media resolver to show
-the owner's cover first. If it is absent or fails, artist and institution
+decorative cover placeholder behind the identity. Use `ProfileCover` to resolve the
+profile ID, role, image, variant and theme. Render it through `ProfileCoverMedia`
+in every layout, including direct links and venue headers. Show the owner's cover first. If it is absent or fails, artist and institution
 profiles use the local 2:1 drawings in `assets/profile_covers/`. The institution
 role takes precedence. Select one of three variants by the stable account
 or institution ID (UTF-8 FNV-1a modulo three, plus one). Without an ID use

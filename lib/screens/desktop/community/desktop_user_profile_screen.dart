@@ -22,7 +22,6 @@ import '../../../services/block_list_service.dart';
 import '../../../services/contextual_auth_gate.dart';
 import '../../../utils/artwork_navigation.dart';
 import '../../../utils/app_color_utils.dart';
-import '../../../utils/media_url_resolver.dart';
 import '../../../utils/profile_showcase_normalizer.dart';
 import '../../../community/community_interactions.dart';
 import '../../../providers/themeprovider.dart';
@@ -791,9 +790,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     final profile = user!;
     final roles = KubusColorRoles.of(context);
     final placeLabel = _publicEntryPlaceLabel();
-    final coverImageUrl = MediaUrlResolver.resolveDisplayUrl(
-      profile.coverImageUrl,
-    );
+    final media = ProfileCover.visitor(profile);
     final titleStyle = KubusTextStyles.responsiveTitleStyle(
       context,
       KubusTypography.content(fontSize: 64, fontWeight: FontWeight.w700),
@@ -870,17 +867,12 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       ],
     );
 
-    if (!isArtist &&
-        !isInstitution &&
-        (coverImageUrl == null || coverImageUrl.isEmpty)) {
+    if (!media.hasMedia) {
       return identity;
     }
 
     final cover = ProfileCoverMedia(
-      subjectId: profile.userId ?? profile.profileId ?? profile.id,
-      isArtist: isArtist,
-      isInstitution: isInstitution,
-      imageUrl: coverImageUrl,
+      cover: media,
       semanticLabel: profile.name,
       imageAspectRatio: 0.73,
     );
@@ -1101,9 +1093,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     final isDesktopBoardPane = MediaQuery.sizeOf(context).width >= 1440 &&
         DesktopProfilePresentationScope.maybeOf(context) !=
             DesktopProfilePresentation.communityOverlay;
-    final coverImageUrl = MediaUrlResolver.resolveDisplayUrl(
-      user!.coverImageUrl,
-    );
+    final media = ProfileCover.visitor(user!);
     final artworksCount = _authoredArtworksUnavailable
         ? l10n.commonNotAvailable
         : _formatCount(
@@ -1122,8 +1112,6 @@ class _UserProfileScreenState extends State<UserProfileScreen>
           isVerified: user!.isVerified,
           isArtist: isArtist,
           isInstitution: isInstitution,
-          coverImageUrl: coverImageUrl,
-          coverSemanticLabel: user!.name,
           roleLabel: _profileRoleLabel(
             l10n,
             isArtist: isArtist,
@@ -1184,10 +1172,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
         ),
         const SizedBox(height: KubusSpacing.md),
         ProfileCoverMedia(
-          subjectId: user!.userId ?? user!.profileId ?? user!.id,
-          isArtist: isArtist,
-          isInstitution: isInstitution,
-          imageUrl: coverImageUrl,
+          cover: media,
           semanticLabel: user!.name,
         ),
       ],

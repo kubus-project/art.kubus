@@ -1,3 +1,4 @@
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:art_kubus/widgets/profile/profile_cover_field.dart';
@@ -40,6 +41,40 @@ Future<void> _pumpOwnerProfile(
 }
 
 void main() {
+  test('one cover selection for owner, visitor and public entity', () {
+    final owner = UserProfile.fromJson({
+      'id': 'row',
+      'userId': '  account-42 ',
+      'isArtist': true,
+      'isInstitution': true,
+    });
+    final visitor = ProfileFixtures.user(isArtist: true, isInstitution: true)
+        .copyWith(userId: 'account-42', profileId: 'row');
+    final covers = [
+      ProfileCover.owner(owner, isArtist: true, isInstitution: true),
+      ProfileCover.visitor(visitor),
+      ProfileCover(
+          subjectId: 'account-42', isArtist: false, isInstitution: true),
+    ];
+    for (final cover in covers) {
+      expect(cover.subjectId, 'account-42');
+      expect(cover.hasMedia, isTrue);
+      expect(cover.imageUrl, isNull);
+      for (final brightness in Brightness.values) {
+        expect(
+            cover.drawingFor(brightness), covers.first.drawingFor(brightness));
+        expect(cover.drawingFor(brightness), contains('/institution-'));
+      }
+    }
+    expect(
+        ProfileCover.visitor(visitor.copyWith(userId: '  ')).subjectId, 'row');
+    expect(
+        ProfileCover.visitor(visitor.copyWith(userId: '', profileId: ' '))
+            .subjectId,
+        visitor.id);
+    expect(ProfileCover.visitor(ProfileFixtures.user()).hasMedia, isFalse);
+  });
+
   testWidgets('all twelve role covers are bundled with portable transforms',
       (tester) async {
     // The SVG renderer interprets skewY(-30) differently from browsers.
@@ -65,7 +100,7 @@ void main() {
       ('abc', 3),
       ('šola', 3),
     ]) {
-      expect(ProfileCoverField.variantFor(id), slot, reason: id);
+      expect(ProfileCover.variantFor(id), slot, reason: id);
     }
   });
 
