@@ -292,39 +292,7 @@ class KubusMarkerOverlayCard extends StatelessWidget {
       required String visibleDescription,
     }) {
       final imageHeight = composition.mediaHeight;
-      // Reflow before a title or a byline exceeds the reserved header.
-      bool fits(String value, TextStyle style, int lines) {
-        if (value.trim().isEmpty) return true;
-        final painter = TextPainter(
-            text: TextSpan(text: value, style: style),
-            textDirection: Directionality.of(context),
-            maxLines: lines,
-            textScaler: MediaQuery.textScalerOf(context))
-          ..layout(
-              maxWidth: MarkerOverlayCardMetrics.boardWidth -
-                  MarkerOverlayCardMetrics.titleStart -
-                  MarkerOverlayCardMetrics.touchTargetHeight);
-        final result = !painter.didExceedMaxLines;
-        painter.dispose();
-        return result;
-      }
-
-      final type = KubusFamilyType.of(context);
-      final overhang = composition.coverOverhang &&
-          fits(displayTitle, type.rowTitle.copyWith(fontSize: 24), 1) &&
-          fits(
-              [
-                linkedSubjectTitle == displayTitle ? null : linkedSubjectTitle,
-                linkedSubjectSubtitle,
-                artwork?.artist,
-                placeText
-              ].whereType<String>().where((s) => s.isNotEmpty).join('\n'),
-              type.body,
-              2) &&
-          actions.length <= 6 &&
-          !(actions.length == 6 &&
-              marker.subjectId != null &&
-              _isInstitutionCard);
+      final overhang = composition.coverOverhang;
       final cacheWidth =
           ((overhang ? MarkerOverlayCardMetrics.coverWidth : 304) * dpr)
               .clamp(128.0, 960.0)
@@ -373,7 +341,7 @@ class KubusMarkerOverlayCard extends StatelessWidget {
             maxLines: composition.descriptionMaxLines,
           ),
         ],
-        if (composition.showAttribution)
+        if (composition.showAttribution && !overhang)
           MarkerAttributionSection.fromMarkerAndArtwork(marker, artwork),
       ];
 
@@ -478,7 +446,9 @@ class KubusMarkerOverlayCard extends StatelessWidget {
                           MarkerOverlayCardMetrics.touchTargetHeight *
                               (actions.isEmpty ? 1 : 2),
                       child: SingleChildScrollView(
-                          primary: false, child: previewContent),
+                          key: const ValueKey<String>('marker_overlay_preview'),
+                          primary: false,
+                          child: previewContent),
                     ),
                     PositionedDirectional(
                       start: MarkerOverlayCardMetrics.pagerStart,

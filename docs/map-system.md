@@ -107,9 +107,11 @@ styles change.
 ## Marker presentation and grouping
 
 Canonical marker visibility depends on marker data and canonical icon assets, never
-on artwork downloads. Far markers use low-cost dots; mid markers use canonical
-geometry; close eligible individual markers replace the face with artwork inside
-the same geometry. Thresholds belong in `KubusMarkerLod`, not scattered widget
+on artwork downloads. Distant records use a shared family diamond. City markers
+use the approved isometric models. An eligible close model can show a photograph
+on its authored plane. Other photographs stay on the card. The family sheets
+come from the Council 20 marker directory via `tool/export_marker_models.cjs`.
+Thresholds belong in `KubusMarkerLod`, not scattered widget
 conditions. Prefetch warms decoded artwork before close-level display.
 
 Preserve feature identity, hitboxes, selected-marker representation and grouping
@@ -149,7 +151,7 @@ computation; the loaded marker list is not touched, so a viewport refresh can ne
 or double a flag, and no marker, source or renderer is added. The marker stays at the
 true venue coordinates; selection, the programme control (whose accessible name says "On
 now: ..." with the counts of what the flags stand for, else what the programme holds)
-and `handleProgrammeTap` are unchanged. The far dot stays plain. Events and exhibitions
+and `handleProgrammeTap` are unchanged. The far diamond stays plain. Events and exhibitions
 that are not at an institution are ordinary event and exhibition markers; a creator's own
 event or exhibition marker whose `subjectId` is a programme item currently counted at a
 held venue is left off the map by `ProgrammeFlagDecorator` (`institutionProgrammeIds`),

@@ -427,9 +427,11 @@ class KubusMarkerLayerStyler {
 
     final double pop = selectedId == null
         ? 1.0
-        : (1.0 +
-            (MapMarkerStyleConfig.selectedPopScaleFactor - 1.0) *
-                math.sin(state.selectionPopAnimationValue * math.pi));
+        : (1.0 /
+            MapMarkerStyleConfig.stableBaseScale *
+            (1.0 +
+                (MapMarkerStyleConfig.selectedPopScaleFactor - 1.0) *
+                    math.sin(state.selectionPopAnimationValue * math.pi)));
 
     // On MapLibre GL JS, `['zoom']` must be the input to a top-level
     // "step"/"interpolate". Encode interaction multipliers inside the stop
@@ -625,10 +627,18 @@ class KubusMarkerLayerStyler {
               state.markerPulsePhase,
             ),
             circleColor: const <Object>['get', 'color'],
-            circleOpacity: markerVisible
-                ? MapMarkerStyleConfig.pulseOpacityForPhase(
-                    state.markerPulsePhase,
-                  )
+            circleOpacity: markerVisible && selectedId != null
+                ? <Object>[
+                    'case',
+                    <Object>[
+                      '==',
+                      <Object>['id'],
+                      selectedId
+                    ],
+                    MapMarkerStyleConfig.pulseOpacityForPhase(
+                        state.markerPulsePhase),
+                    0.0
+                  ]
                 : 0.0,
             circleBlur: 0.35,
             circleStrokeWidth: 0.0,
@@ -1765,23 +1775,14 @@ class MapLayersManager {
         circleRadius: KubusMarkerLod.dotRadiusExpression(
             dotRadius: MapMarkerStyleConfig.dotRadiusPx),
         circleColor: const <Object>['get', 'color'],
-        circleOpacity: <Object>[
-          'case',
-          KubusMarkerLod.isCluster,
-          0.0,
-          <Object>[
-            'coalesce',
-            <Object>['get', 'entryOpacity'],
-            1.0,
-          ]
-        ],
-        circleStrokeOpacity: const <Object>[
-          'case',
-          KubusMarkerLod.isCluster,
-          0.0,
-          1.0
-        ],
-        circleStrokeWidth: MapMarkerStyleConfig.dotStrokeWidthPx,
+        // Marker geometry already carries its own ground contact. A second
+        // contrasting coordinate pin beneath every floating model reads as a
+        // white anchor dot and visually doubles the marker at dense zooms.
+        // Keep this stable layer id for source/layer lifecycle compatibility,
+        // but do not paint a second marker face.
+        circleOpacity: 0.0,
+        circleStrokeOpacity: 0.0,
+        circleStrokeWidth: 0.0,
         circleStrokeColor: MapLibreStyleUtils.hexRgb(theme.locationStroke),
         circlePitchAlignment: 'map',
       ),

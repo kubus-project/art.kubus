@@ -399,6 +399,8 @@ void main() {
                             }))))));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        expect(find.byType(UpdatePreferences), findsNothing,
+            reason: 'desktop notification settings start on demand');
         expect(tester.getTopLeft(find.text('Today')).dy,
             lessThan(tester.getTopLeft(find.text('This week')).dy));
         expect(tester.getTopLeft(find.text('Earlier')).dy,
@@ -420,6 +422,31 @@ void main() {
       });
     }
   }
+
+  testWidgets('Updates can reveal notification settings on demand',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 1000);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: UpdatesLayout(
+          body: const Text('updates'),
+          preferences:
+              UpdatePreferences(const NotificationPreferenceSettings(), (_) {}),
+          showPreferences: true,
+          back: () {},
+          openPreferences: () {},
+          mark: null,
+          refresh: null,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(UpdatePreferences), findsOneWidget);
+  });
   testWidgets('preference retry asks the provider to replay its pending save',
       (tester) async {
     int retried = 0;

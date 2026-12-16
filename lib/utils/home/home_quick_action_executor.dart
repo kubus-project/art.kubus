@@ -104,7 +104,9 @@ class HomeQuickActionExecutor {
     if (builder == null) return false;
 
     final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null && definition.key == 'achievements') {
+    if (shellScope != null) {
+      // Some destinations (such as achievements) own their page title and
+      // back control. Keep them in the shell stack without adding a second bar.
       shellScope.pushScreen(builder(context));
       return true;
     }

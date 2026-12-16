@@ -144,6 +144,7 @@ class MarkerOverlayCardMetrics {
   const MarkerOverlayCardMetrics._();
 
   static const double boardWidth = 348;
+  static const double boardMinimumWidth = 318;
   static const double boardHeight = 288;
   static const double boardInset = 13;
   static const double coverWidth = 104;
@@ -161,7 +162,7 @@ class MarkerOverlayCardMetrics {
     required double availableHeight,
     required double textScale,
   }) =>
-      (cardWidth ?? 0) >= boardWidth &&
+      (cardWidth ?? 0) >= boardMinimumWidth &&
       _safeTextScale(textScale) <= 1.05 &&
       availableHeight >= boardHeight;
 
@@ -190,11 +191,11 @@ class MarkerOverlayCardMetrics {
   static const double headerKickerHeight = 11.0;
   static const double headerKickerGap = KubusSpacing.xxs;
   static const double headerTitleLineHeight = 18.0;
-  static const int headerTitleLines = 2;
-  static const double headerLinkedTitleHeight = 15.0;
+  static const int headerTitleLines = 3;
+  static const double headerLinkedTitleHeight = 21.0;
   static const double headerLinkedSubtitleHeight = 28.0;
-  static const double headerBylineHeight = 15.0;
-  static const double headerPlaceHeight = 15.0;
+  static const double headerBylineHeight = 21.0;
+  static const double headerPlaceHeight = 21.0;
   static const double headerExtraGap = KubusSpacing.xs;
 
   /// Smallest touch target for any control on the card (close, actions, pager,
@@ -282,7 +283,7 @@ class MarkerOverlayCardMetrics {
   static int titleLinesFor(String title, {required bool isCompactWidth}) {
     final trimmed = title.trim();
     if (trimmed.isEmpty) return 1;
-    final charsPerLine = isCompactWidth ? 26.0 : 30.0;
+    final charsPerLine = isCompactWidth ? 18.0 : 20.0;
     final approx = (trimmed.length / charsPerLine).ceil();
     return approx.clamp(1, headerTitleLines).toInt();
   }
@@ -494,17 +495,26 @@ class MarkerOverlayCardMetrics {
           (spec.hasLinkedSubtitle ? kindHeight : 0) +
           (spec.hasPlace ? headerPlaceHeight + headerExtraGap : 0);
       final previewTop = math.max(coverHeight - coverLift, header) + boardInset;
-      final lines = math.min(desiredLines, 2);
+      var lines = math.min(desiredLines, 2);
       final body = badgeClusterHeight(
-            spec,
-            isCompactWidth: false,
-            textScale: scale,
-          ) +
-          lines * lineHeight +
-          attributionHeight(spec, scale);
+        spec,
+        isCompactWidth: false,
+        textScale: scale,
+      );
       final footer = touchTargetHeight * (1 + spec.secondaryActionRows);
-      final height =
-          math.max(boardHeight, previewTop + body + footer + boardInset);
+      double heightFor(int descriptionLines) => math.max(
+            boardHeight,
+            previewTop +
+                body +
+                (descriptionLines * lineHeight) +
+                (descriptionLines > 0 && body > 0 ? innerGap : 0) +
+                footer +
+                boardInset,
+          );
+      while (lines > 0 && heightFor(lines) > availableHeight) {
+        lines--;
+      }
+      final height = heightFor(lines);
       if (height <= availableHeight) {
         return MarkerOverlayCardComposition(
           mediaHeight: coverHeight,

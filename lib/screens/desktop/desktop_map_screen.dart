@@ -4854,6 +4854,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       artworks: artworks,
       markers: _artMarkers,
       programmeVenues: _programmeVenues,
+      filterState: _filterState,
+      searchQuery: _mapSearchController.state.query,
       basePosition: base,
       isLoading: isLoading,
       viewportScope: _filterState.scope == KubusMapScope.currentViewport,

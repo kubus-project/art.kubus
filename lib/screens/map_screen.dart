@@ -5833,9 +5833,9 @@ class _MapScreenState extends State<MapScreen>
         taskProvider?.getActiveTaskProgress().length ?? 0;
     final hasDiscovery = discoveryTaskCount > 0;
     final activeSurface = _mapUiStateCoordinator.value.contextSurface;
-    final showDiscovery = hasDiscovery &&
-        (mapContextAllowsDiscoveryChrome(activeSurface) ||
-            activeSurface == MapContextSurface.markerPreview);
+    // Keep both the selected model and its tether clear of the task strip.
+    final showDiscovery =
+        hasDiscovery && mapContextAllowsDiscoveryChrome(activeSurface);
 
     final top =
         MediaQuery.paddingOf(context).top + (isMapWorld(_lastZoom) ? 21 : 24);
@@ -6518,7 +6518,6 @@ class _MapScreenState extends State<MapScreen>
       badgeGap: KubusSpacing.sm + KubusSpacing.xxs,
       tasksTopGap: KubusSpacing.sm + KubusSpacing.xxs,
       compactWhenCollapsed: true,
-      surfaceRadius: KubusMapMetrics.headerSurfaceRadius,
     );
   }
 
@@ -6702,6 +6701,8 @@ class _MapScreenState extends State<MapScreen>
                   artworks: artworks,
                   markers: _artMarkers,
                   programmeVenues: _programmeVenues,
+                  filterState: _filterState,
+                  searchQuery: _mapSearchController.state.query,
                   basePosition: base,
                   isLoading: isLoading,
                   viewportScope:

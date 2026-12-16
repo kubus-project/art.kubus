@@ -337,10 +337,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
   void _openFullActivity() {
     final shellScope = DesktopShellScope.of(context);
     if (shellScope != null) {
-      shellScope.pushSubScreen(
-        title: AppLocalizations.of(context)!.homeActivityTitle,
-        child: const ActivityScreen(embedded: true),
-      );
+      shellScope.pushScreen(const ActivityScreen());
     } else {
       Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const ActivityScreen()),
