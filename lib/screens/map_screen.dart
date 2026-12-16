@@ -4133,9 +4133,13 @@ class _MapScreenState extends State<MapScreen>
     final discoveryRect = _rectInMapViewport(_discoveryCardKey);
     final controlsRect = _rectInMapViewport(_primaryControlsKey);
     final nearbyRect = _rectInMapViewport(_nearbyPeekKey);
+    final flags =
+        _kubusMapController.selectionState.selectedMarker?.programmeFlags;
     final next = MapMarkerChromeOcclusionPlan.resolve(
       revision: _kubusMapController.markerOverlayLayoutRevision,
       cardRect: cardRect,
+      markerAnchor: _selectedMarkerAnchorNotifier.value,
+      flagged: flags != null && (flags.hasEvent || flags.hasExhibition),
       searchRect: searchRect,
       discoveryRect: discoveryRect,
       controlsRect: controlsRect,

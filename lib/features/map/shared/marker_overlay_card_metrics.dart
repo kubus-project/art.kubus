@@ -202,6 +202,25 @@ class MarkerOverlayCardMetrics {
   /// primary). 48 is the platform minimum a thumb can hit reliably.
   static const double touchTargetHeight = 48;
 
+  /// The portrait footer has one action row. Reserve the programme control
+  /// while its data loads so it cannot push an action onto a second row.
+  static int visibleBoardActions({
+    required double width,
+    required List<double> actionWidths,
+    required bool programme,
+    required bool credits,
+  }) {
+    var room = width - (programme ? touchTargetHeight : 0);
+    final compact = width < boardWidth - 2 * boardInset;
+    final limit = math.min(compact ? 4 : 5, actionWidths.length);
+    for (var i = 0; i < limit; i++) {
+      final more = credits || i < actionWidths.length - 1;
+      room -= actionWidths[i];
+      if (room < (more ? touchTargetHeight : 0)) return i;
+    }
+    return limit;
+  }
+
   /// The close control's hit area; the header can never be shorter.
   static const double headerMinHeight = touchTargetHeight;
 
