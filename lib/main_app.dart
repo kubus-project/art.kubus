@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:art_kubus/features/map/shared/map_entry_camera.dart';
 import 'package:flutter/foundation.dart';
@@ -14,6 +16,7 @@ import 'providers/collab_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/presence_provider.dart';
 import 'core/mobile_shell_registry.dart';
+import 'core/shell_routes.dart';
 import 'services/telemetry/telemetry_service.dart';
 import 'utils/share_deep_link_navigation.dart';
 import 'screens/home_screen.dart';
@@ -53,6 +56,7 @@ class _MainAppState extends State<MainApp> {
   MainTabProvider? _tabProvider;
   int _lastTelemetryIndex = -1;
   bool _didConsumeInitialDeepLink = false;
+  bool _deferInitialMapForEntityEntry = false;
   bool? _previousDesktopLayout;
 
   late final TutorialOverlayController _tutorialOverlayController;
@@ -68,6 +72,12 @@ class _MainAppState extends State<MainApp> {
   void initState() {
     super.initState();
     _tutorialOverlayController = TutorialOverlayController();
+    final pendingTarget =
+        Provider.of<DeepLinkProvider?>(context, listen: false)?.pending;
+    final initialTarget =
+        pendingTarget ?? (kIsWeb ? _currentPublicEntityTarget() : null);
+    _deferInitialMapForEntityEntry = kIsWeb &&
+        ShellRoutes.shouldDeferInitialMapForEntityEntry(initialTarget);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final index = context.read<MainTabProvider>().currentIndex;
@@ -87,14 +97,24 @@ class _MainAppState extends State<MainApp> {
 
       ShareDeepLinkTarget? target;
       try {
-        target = context.read<DeepLinkProvider>().consumePending();
+        target = Provider.of<DeepLinkProvider?>(context, listen: false)
+            ?.consumePending();
       } catch (_) {
         target = null;
       }
-      if (target == null) return;
+      if (target == null && kIsWeb && _deferInitialMapForEntityEntry) {
+        target = _currentPublicEntityTarget();
+      }
+      if (target == null) {
+        _resumeMapAfterEntityEntry();
+        return;
+      }
+      if (_deferInitialMapForEntityEntry &&
+          !ShellRoutes.shouldDeferInitialMapForEntityEntry(target)) {
+        _resumeMapAfterEntityEntry();
+      }
 
-      // ignore: discarded_futures
-      ShareDeepLinkNavigation.open(context, target);
+      unawaited(_openInitialDeepLink(target));
     });
   }
 
@@ -121,7 +141,9 @@ class _MainAppState extends State<MainApp> {
     _lastTelemetryIndex = index;
 
     // Track that this tab has been visited so the widget can be mounted.
-    _mountedTabs.add(index);
+    if (!_deferInitialMapForEntityEntry || index != 0) {
+      _mountedTabs.add(index);
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -151,18 +173,32 @@ class _MainAppState extends State<MainApp> {
       // Desktop details live inside DesktopShell. Removing that shell on a
       // breakpoint change must not leave its canonical URL showing the map.
       // Replay only the exact public entry still owning the browser pathname.
-      final entry = context.read<PublicEntityTakeoverProvider>().target;
+      final entry = Provider.of<PublicEntityTakeoverProvider?>(
+        context,
+        listen: false,
+      )?.target;
       if (entry != null && entry.path == Uri.base.path) {
         final target = const ShareDeepLinkParser().parse(
           Uri.parse(entry.browserRoute),
         );
         if (target != null) {
+          _deferInitialMapForEntityEntry =
+              kIsWeb && ShellRoutes.shouldDeferInitialMapForEntityEntry(target);
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || DesktopBreakpoints.isDesktop(context)) return;
-            // ignore: discarded_futures
-            ShareDeepLinkNavigation.open(context, target, ensureShell: false);
+            if (!mounted) return;
+            if (DesktopBreakpoints.isDesktop(context)) {
+              _resumeMapAfterEntityEntry();
+              return;
+            }
+            unawaited(
+              _openInitialDeepLink(target, ensureShell: false),
+            );
           });
+        } else {
+          _deferInitialMapForEntityEntry = false;
         }
+      } else {
+        _deferInitialMapForEntityEntry = false;
       }
     }
 
@@ -177,7 +213,9 @@ class _MainAppState extends State<MainApp> {
     final keyboardVisible = KeyboardInsetResolver.isKeyboardVisible(context);
 
     // Ensure the currently visible tab is mounted.
-    _mountedTabs.add(currentIndex);
+    if (!_deferInitialMapForEntityEntry || currentIndex != 0) {
+      _mountedTabs.add(currentIndex);
+    }
 
     final mapNeedsPlatformViewBackgroundPassthrough =
         kIsWeb && currentIndex == 0;
@@ -269,6 +307,48 @@ class _MainAppState extends State<MainApp> {
         enabled: tabIndex == currentIndex,
         child: screens[tabIndex],
       );
+    });
+  }
+
+  Future<void> _openInitialDeepLink(
+    ShareDeepLinkTarget target, {
+    bool ensureShell = true,
+  }) async {
+    try {
+      await ShareDeepLinkNavigation.open(
+        context,
+        target,
+        ensureShell: ensureShell,
+      );
+    } finally {
+      _resumeMapAfterEntityEntry();
+    }
+  }
+
+  ShareDeepLinkTarget? _currentPublicEntityTarget() {
+    try {
+      final entry = Provider.of<PublicEntityTakeoverProvider?>(
+        context,
+        listen: false,
+      )?.target;
+      if (entry == null || entry.path != Uri.base.path) return null;
+      return const ShareDeepLinkParser().parse(Uri.parse(entry.browserRoute));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _resumeMapAfterEntityEntry() {
+    if (!mounted || !_deferInitialMapForEntityEntry) return;
+    final wasDeferred = _deferInitialMapForEntityEntry;
+    setState(() {
+      _deferInitialMapForEntityEntry = false;
+      if (ShellRoutes.shouldMountMapAfterEntityEntryReturn(
+        wasDeferred: wasDeferred,
+        currentTab: _tabProvider?.currentIndex ?? 0,
+      )) {
+        _mountedTabs.add(0);
+      }
     });
   }
 
