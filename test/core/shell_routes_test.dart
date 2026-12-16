@@ -4,11 +4,66 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/core/app_navigator.dart';
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/features/map/shared/map_entry_camera.dart';
+import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
+import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+      'public artwork and institution entries can defer the hidden initial map',
+      () {
+    expect(
+      ShellRoutes.shouldDeferInitialMapForEntityEntry(
+        const ShareDeepLinkTarget(type: ShareEntityType.artwork, id: 'art-1'),
+      ),
+      isTrue,
+    );
+    expect(
+      ShellRoutes.shouldDeferInitialMapForEntityEntry(
+        const ShareDeepLinkTarget(
+            type: ShareEntityType.institution, id: 'place-1'),
+      ),
+      isTrue,
+    );
+    expect(
+      ShellRoutes.shouldDeferInitialMapForEntityEntry(
+        const ShareDeepLinkTarget(type: ShareEntityType.marker, id: 'marker-1'),
+      ),
+      isFalse,
+    );
+    expect(ShellRoutes.shouldDeferInitialMapForEntityEntry(null), isFalse);
+  });
+
+  test(
+      'a deferred map resumes after detail return only while tab 0 is selected',
+      () {
+    expect(
+      ShellRoutes.shouldMountMapAfterEntityEntryReturn(
+        wasDeferred: true,
+        currentTab: 0,
+      ),
+      isTrue,
+      reason: 'artwork detail returns to the still-selected map tab',
+    );
+    expect(
+      ShellRoutes.shouldMountMapAfterEntityEntryReturn(
+        wasDeferred: true,
+        currentTab: 3,
+      ),
+      isFalse,
+      reason: 'institution detail leaves the shell on Home',
+    );
+    expect(
+      ShellRoutes.shouldMountMapAfterEntityEntryReturn(
+        wasDeferred: false,
+        currentTab: 0,
+      ),
+      isFalse,
+    );
+  });
+
   test('shell cold starts accept only benign launch parameters', () {
     expect(ShellRoutes.shouldWrapInitialUri(Uri.parse('/map')), isTrue);
     expect(
