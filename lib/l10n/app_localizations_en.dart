@@ -380,6 +380,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get markerBadgeAttendanceRecord => 'Attendance record';
 
   @override
+  String get markerWorkPainting => 'Painting';
+
+  @override
+  String get markerWorkMural => 'Mural';
+
+  @override
   String get markerDescriptionSemanticLabel => 'marker description';
 
   @override

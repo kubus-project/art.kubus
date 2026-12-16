@@ -336,14 +336,12 @@ class ArtMarkerCubeIconRenderer {
   // ---------------------------------------------------------------------------
   // Floating badge geometry
   // ---------------------------------------------------------------------------
-  // The badge PNG is taller than it is wide: the shaped body lives in the upper
-  // region and the bottom is intentionally empty. The symbol layer anchors this
-  // image at its bottom, so the badge appears to hover above its coordinate dot
-  // with a clean gap — no per-zoom geometry, no fake 3D cube.
+  // The full atlas cell includes its own antialias margin. Anchor its bottom
+  // to the coordinate with no extra air below the artwork.
   static const double badgePngWidth = 56.0;
-  static const double badgePngHeight = 72.0;
+  static const double badgePngHeight = badgePngWidth;
   static const double badgeBodySize = 44.0;
-  static const double badgeBottomGap = 18.0;
+  static const double badgeBottomGap = 0.0;
 
   /// Vertical center of the badge body inside the PNG canvas.
   static const double badgeBodyCenterY =

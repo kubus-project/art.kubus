@@ -389,6 +389,12 @@ class AppLocalizationsSl extends AppLocalizations {
   String get markerBadgeAttendanceRecord => 'Zapis prisotnosti';
 
   @override
+  String get markerWorkPainting => 'Slika';
+
+  @override
+  String get markerWorkMural => 'Stenska poslikava';
+
+  @override
   String get markerDescriptionSemanticLabel => 'opis označevalca';
 
   @override

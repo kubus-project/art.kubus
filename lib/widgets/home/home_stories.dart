@@ -12,6 +12,7 @@ import '../../utils/avatar_media.dart';
 import '../../utils/share_deep_link_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../common/kubus_cube.dart';
+import '../common/programme_cover_fallback.dart';
 import '../common/kubus_pressable.dart';
 import 'home_flow.dart';
 import 'home_parts.dart';
@@ -359,7 +360,10 @@ class HomeFollow extends StatelessWidget {
                                         bottom: KubusSpace.s21),
                                     child: HomeRow(HomeEntry(
                                         event.title, () => open(event),
-                                        photo: HomePhoto(event.coverUrl),
+                                        photo: HomePhoto(event.coverUrl,
+                                            recordId: event.id,
+                                            programme:
+                                                ProgrammeCoverKind.event),
                                         detail: event.startSchedule == null
                                             ? event.locationName
                                             : DateFormat.MMMd(l.localeName)
@@ -491,10 +495,12 @@ class HomeFeed extends StatelessWidget {
                                           CrossAxisAlignment.start,
                                       spacing: KubusSpace.s8,
                                       children: [
-                                        if (event.coverUrl?.isNotEmpty == true)
-                                          AspectRatio(
-                                              aspectRatio: 1,
-                                              child: HomePhoto(event.coverUrl)),
+                                        AspectRatio(
+                                            aspectRatio: 1,
+                                            child: HomePhoto(event.coverUrl,
+                                                recordId: event.id,
+                                                programme:
+                                                    ProgrammeCoverKind.event)),
                                         Text(event.title, style: type.rowTitle),
                                         Text(
                                             [

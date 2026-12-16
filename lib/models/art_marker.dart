@@ -1,6 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
 import 'programme_flags.dart';
+import 'public_work_media.g.dart';
 import 'promotion.dart';
 import '../providers/storage_provider.dart';
 import '../utils/artwork_media_resolver.dart';
@@ -374,6 +375,12 @@ class ArtMarker {
     return 'ArtMarker(id: $id, type: ${type.name}, name: $name)';
   }
 
+  static bool isGenericPublicArt(String? text) =>
+      switch (text?.trim().toLowerCase()) {
+        'public_art' || 'public-art' || 'public art' || 'publicart' => true,
+        _ => false,
+      };
+
   static ArtMarkerType parseMarkerType(
     dynamic raw, [
     Map<String, dynamic>? metadata,
@@ -448,14 +455,11 @@ class ArtMarker {
         normalized.contains('gallery')) {
       return ArtMarkerType.institution;
     }
+    if (isGenericPublicArt(normalized)) return ArtMarkerType.artwork;
     if (normalized.contains('streetart') ||
         normalized.contains('street_art') ||
         normalized.contains('street-art') ||
-        normalized.contains('street art') ||
-        normalized.contains('publicart') ||
-        normalized.contains('public_art') ||
-        normalized.contains('public-art') ||
-        normalized.contains('public art')) {
+        normalized.contains('street art')) {
       return ArtMarkerType.streetArt;
     }
     if (_matchesExhibitionType(normalized)) {
@@ -501,14 +505,11 @@ class ArtMarker {
         normalized.contains('gallery')) {
       return ArtMarkerType.institution;
     }
+    if (isGenericPublicArt(normalized)) return ArtMarkerType.artwork;
     if (normalized.contains('streetart') ||
         normalized.contains('street_art') ||
         normalized.contains('street-art') ||
-        normalized.contains('street art') ||
-        normalized.contains('publicart') ||
-        normalized.contains('public_art') ||
-        normalized.contains('public-art') ||
-        normalized.contains('public art')) {
+        normalized.contains('street art')) {
       return ArtMarkerType.streetArt;
     }
     if (_matchesExhibitionType(normalized)) return ArtMarkerType.exhibition;
@@ -716,6 +717,47 @@ class ArtMarker {
       return readFromMap(Map<String, dynamic>.from(nested));
     }
     return null;
+  }
+
+  /// Read-only correction for legacy imports. A specific published category,
+  /// a review hold or a different identity always wins over the snapshot.
+  String? get publicWorkMedium {
+    if (type != ArtMarkerType.streetArt && type != ArtMarkerType.artwork) {
+      return null;
+    }
+    final m = metadata;
+    if (m == null || !isGenericPublicArt(m['sourceCategory']?.toString())) {
+      return null;
+    }
+    bool generic(String? s) =>
+        isGenericPublicArt(s) ||
+        const {
+          '',
+          'artwork',
+          'general',
+          'street art',
+          'streetart',
+          'street_art',
+        }.contains(s?.trim().toLowerCase() ?? '');
+    if (!generic(category) || !generic(subjectCategory)) return null;
+    final id = m['sourceId'];
+    if (m['source']?.toString().toLowerCase() != 'wikidata' ||
+        id is! String ||
+        !id.startsWith('Q') ||
+        m['wikidataId'] != id ||
+        m['sourceUrl'] != 'https://www.wikidata.org/wiki/$id' ||
+        (m['ingestionRunId']?.toString().trim() ?? '').isEmpty ||
+        m['mediumClassification'] != null ||
+        m['curatorialRelevance'] != null) {
+      return 'public_art';
+    }
+    final q = int.tryParse(id.substring(1));
+    if (q != null && id == 'Q$q') {
+      for (final entry in publicWorkMedia.entries) {
+        if (entry.value.contains(q)) return entry.key;
+      }
+    }
+    return 'public_art';
   }
 
   String? get subjectType {

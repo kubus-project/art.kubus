@@ -1,5 +1,24 @@
 part of 'kubus_marker_overlay_card.dart';
 
+String? _workCategory(
+    ArtMarker marker, Artwork? artwork, AppLocalizations l10n) {
+  final published = artwork?.category.trim();
+  if (published != null &&
+      published.isNotEmpty &&
+      published != 'General' &&
+      !ArtMarker.isGenericPublicArt(published)) {
+    return published;
+  }
+  return switch (marker.publicWorkMedium) {
+    'sculpture' => l10n.eventCreatorCategorySculpture,
+    'painting' => l10n.markerWorkPainting,
+    'mural' => l10n.markerWorkMural,
+    'public_art' => l10n.commonArtwork,
+    _ =>
+      ArtMarker.isGenericPublicArt(published) ? l10n.commonArtwork : published,
+  };
+}
+
 class _CardTapArea extends StatelessWidget {
   const _CardTapArea({required this.child, required this.onTap});
 
