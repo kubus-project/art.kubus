@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'package:latlong2/latlong.dart';
 import '../widgets/home/home_labs.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/walking_navigation_provider.dart';
+import '../features/map/session/kubus_map_session_memory.dart';
 import '../utils/artwork_media_resolver.dart';
 
 import 'package:flutter/foundation.dart';
@@ -86,6 +88,30 @@ class HomeDesktopActions {
   final VoidCallback onRefresh;
   final Future<void> Function(HomeRailItem) onRail;
   final ValueChanged<KubusSearchResult> onSearch;
+}
+
+@immutable
+class HomeNearbyScope {
+  const HomeNearbyScope({required this.origin, required this.isMapArea});
+  final LatLng? origin;
+  final bool isMapArea;
+
+  String detailLabel(AppLocalizations l10n, int distanceMeters) =>
+      isMapArea ? l10n.mapNearArea : l10n.homeBoardDistance(distanceMeters);
+}
+
+@visibleForTesting
+HomeNearbyScope resolveHomeNearbyScope({
+  LatLng? currentPosition,
+  KubusMapSessionCamera? mapCamera,
+}) {
+  if (currentPosition != null) {
+    return HomeNearbyScope(origin: currentPosition, isMapArea: false);
+  }
+  if (mapCamera == null || mapCamera.zoom < minimumMeaningfulMapZoom) {
+    return const HomeNearbyScope(origin: null, isMapArea: false);
+  }
+  return HomeNearbyScope(origin: mapCamera.center, isMapArea: true);
 }
 
 class _HomeScreenState extends State<HomeScreen> {
@@ -290,6 +316,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         ProgrammeCoverKind.exhibition,
                       _ => null,
                     }),
+            coverImageUrl:
+                identity == null ? null : resolveHomeRailIdentityCover(item),
             detail: item.promotion.isPromoted
                 ? [l.markerBadgePromoted, author?.label ?? item.subtitle]
                     .whereType<String>()
@@ -362,7 +390,13 @@ class _HomeScreenState extends State<HomeScreen> {
           _event,
           more: () => _action('map'),
         ));
-    final origin = context.watch<WalkingNavigationProvider?>()?.currentPosition;
+    final currentPosition =
+        context.watch<WalkingNavigationProvider?>()?.currentPosition;
+    final nearbyScope = resolveHomeNearbyScope(
+      currentPosition: currentPosition,
+      mapCamera: context.read<KubusMapSessionMemory?>()?.camera,
+    );
+    final origin = nearbyScope.origin;
     final near = origin == null
         ? <HomeEntry>[]
         : (context.watch<ArtworkProvider>().getArtworksNear(origin)
@@ -373,7 +407,8 @@ class _HomeScreenState extends State<HomeScreen> {
             .map((a) => HomeEntry(
                 a.title, () => openArtwork(context, a.id, source: 'home_near'),
                 id: a.id,
-                detail: l.homeBoardDistance(a.getDistanceFrom(origin).round()),
+                detail: nearbyScope.detailLabel(
+                    l, a.getDistanceFrom(origin).round()),
                 photo:
                     HomePhoto(ArtworkMediaResolver.resolveCover(artwork: a))))
             .toList();
@@ -437,9 +472,24 @@ class _HomeScreenState extends State<HomeScreen> {
                   ? null
                   : () => rails.loadHomeRails(locale: _locale!, force: true))));
     }
-    gallery(PromotionEntityType.profile, l.homeRailArtistsTitle);
-    gallery(PromotionEntityType.institution, l.homeRailInstitutionsTitle);
-    gallery(PromotionEntityType.exhibition, l.homeRailExhibitionsTitle);
+    if (desktop == null) {
+      gallery(PromotionEntityType.profile, l.homeRailArtistsTitle);
+      gallery(PromotionEntityType.institution, l.homeRailInstitutionsTitle);
+      gallery(PromotionEntityType.exhibition, l.homeRailExhibitionsTitle);
+    } else {
+      for (final (kind, title) in <(PromotionEntityType, String)>[
+        (PromotionEntityType.profile, l.homeRailArtistsTitle),
+        (PromotionEntityType.institution, l.homeRailInstitutionsTitle),
+        (PromotionEntityType.exhibition, l.homeRailExhibitionsTitle),
+        (PromotionEntityType.event, l.homeRailEventsTitle),
+        (PromotionEntityType.artwork, l.homeRailArtworksTitle),
+      ]) {
+        final items = groups[kind];
+        if (items != null && items.isNotEmpty) {
+          section(kind.name, title, HomeGallery(title, items, compact: true));
+        }
+      }
+    }
 
     if (desktop != null && walletLine != null) {
       section('wallet', l.navigationScreenWallet, HomeReading(walletLine));
@@ -463,8 +513,10 @@ class _HomeScreenState extends State<HomeScreen> {
     } else if (AppConfig.allowsDestination('web3')) {
       section('labs', l.homeBoardLabs, HomeReading(labs));
     }
-    gallery(PromotionEntityType.event, l.homeRailEventsTitle);
-    gallery(PromotionEntityType.artwork, l.homeRailArtworksTitle);
+    if (desktop == null) {
+      gallery(PromotionEntityType.event, l.homeRailEventsTitle);
+      gallery(PromotionEntityType.artwork, l.homeRailArtworksTitle);
+    }
     final actionTitle =
         recent.isEmpty ? l.homeQuickActionsTitle : l.homeRecentlyUsedLabel;
     if (shortcuts.isNotEmpty) {
@@ -484,6 +536,14 @@ class _HomeScreenState extends State<HomeScreen> {
               Positioned.fill(
                   child: HomeFlow(
                       key: ValueKey(_identity),
+                      desktopRailInset: desktop == null
+                          ? null
+                          : KubusGrid.of(context).isDesktop
+                              ? KubusIslandScope.maybeOf(context)
+                                      ?.uprightInset ??
+                                  KubusIslandMetrics.uprightInset(
+                                      MediaQuery.sizeOf(context).width)
+                              : homeNoSpacing,
                       refresh: _refresh,
                       header: header,
                       sections: sections,
