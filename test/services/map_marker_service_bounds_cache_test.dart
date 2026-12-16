@@ -118,6 +118,67 @@ void main() {
         second);
   });
 
+  test('a selected margin pin survives a new search until withdrawn', () async {
+    var rows = markerMaps;
+    BackendApiService().setHttpClient(MockClient((request) async =>
+        http.Response(jsonEncode({'success': true, 'data': rows}), 200,
+            headers: const {'content-type': 'application/json'})));
+    final service = MapMarkerService.createForTest();
+    const center = LatLng(46.1, 14.55);
+    const broad = GeoBounds(south: 46, west: 14.3, north: 46.3, east: 14.9);
+    const narrow = GeoBounds(south: 46, west: 14.3, north: 46.1, east: 14.6);
+    Future<List<ArtMarker>> load(String key) => service.loadMarkersInBounds(
+        center: center,
+        bounds: broad,
+        zoomBucket: 13,
+        limit: 100,
+        filtersKey: key);
+    final first = await load('all');
+    final active = [first.first];
+    final pin = service
+        .forViewportPaint(active,
+            bounds: narrow, zoomBucket: 13, limit: 100, filtersKey: 'all')
+        .last;
+    expect(pin.id, 'cache-marker-b');
+    List<ArtMarker> paint() => service.forViewportPaint(active,
+        selected: pin,
+        bounds: narrow,
+        zoomBucket: 13,
+        limit: 100,
+        filtersKey: 'search');
+    expect(paint().map((m) => m.id), ['cache-marker-a', 'cache-marker-b']);
+    List<ArtMarker> nearMe() => service.forViewportPaint(const [],
+        selected: pin,
+        bounds: null,
+        zoomBucket: null,
+        limit: null,
+        filtersKey: 'near');
+    expect(nearMe(), [pin], reason: 'scope changes clear the viewport bounds');
+    expect(active, hasLength(1));
+    expect(
+        service.forViewportPaint(first,
+            selected: pin,
+            bounds: narrow,
+            zoomBucket: 13,
+            limit: 100,
+            filtersKey: 'search'),
+        first);
+
+    rows = [markerMaps.first];
+    await load('newer');
+    expect(paint(), active, reason: 'a complete newer read omitted this pin');
+    rows = markerMaps;
+    await load('again');
+    expect(paint(), hasLength(2));
+    service.clearCache();
+    expect(paint(), active, reason: 'account reset');
+    expect(nearMe(), isEmpty);
+    await load('fresh');
+    service.notifyMarkerDeleted(pin.id);
+    expect(paint(), active, reason: 'socket withdrawal');
+    expect(nearMe(), isEmpty);
+  });
+
   test('prefetches one bounded adjacent area without changing active state',
       () async {
     final requests = <Uri>[];
