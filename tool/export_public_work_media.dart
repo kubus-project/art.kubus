@@ -55,5 +55,10 @@ void main(List<String> args) {
   }
   out.writeln('};');
   File('lib/models/public_work_media.g.dart').writeAsStringSync(out.toString());
+  final formatted = Process.runSync(Platform.resolvedExecutable,
+      ['format', 'lib/models/public_work_media.g.dart']);
+  if (formatted.exitCode != 0) {
+    throw StateError('Could not format public work media index');
+  }
   stdout.writeln('Verified Wikidata sources: ${seen.length}');
 }
