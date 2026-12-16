@@ -71,8 +71,13 @@ MapMarkerOverlayAnchorLayout resolveMapMarkerOverlayAnchorLayout({
 
   final fitsWidth = cardSize.width <= right - left;
   if (preference == MapMarkerOverlayAnchorPreference.phone && fitsWidth) {
-    final belowTop = markerAnchor.dy + _phoneCardGap;
+    // Keep the board's connector length where it fits. On a pitched map
+    // the camera can settle a little lower than its requested projection.
+    // Shorten the line before falling back to a card above the point.
+    final belowTop = math.min(markerAnchor.dy + _phoneCardGap, lastTop);
+    final minimumGap = coverLift + _markerFaceInset + 8;
     if (belowTop >= top &&
+        belowTop - markerAnchor.dy >= minimumGap &&
         belowTop + cardSize.height <= bottom &&
         markerAnchor.dx >= centeredLeft &&
         markerAnchor.dx <= centeredLeft + cardSize.width) {
