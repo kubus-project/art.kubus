@@ -4481,6 +4481,7 @@
   "daoSelfDelegationEnabledToast": "Self-delegation enabled",
   "commonPost": "Post",
   "commonComments": "Comments",
+  "postDetailRepliesTitle": "Replies",
   "commonLikes": "Likes",
   "commonReply": "Reply",
   "commonSend": "Send",
