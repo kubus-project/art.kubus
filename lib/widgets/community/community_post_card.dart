@@ -20,6 +20,7 @@ import 'community_post_caption.dart';
 import 'community_post_token_chip.dart';
 import 'community_post_media_carousel.dart';
 import '../common/kubus_flat_tap.dart';
+import '../common/kubus_square_title.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_focus_ring.dart';
 import '../../models/pending_action_intent.dart';
@@ -59,6 +60,9 @@ class CommunityPostCard extends StatelessWidget {
     this.groupFeed = false,
     this.flatFeed = false,
     this.desktopFeed = false,
+    this.desktopPostDetail = false,
+    this.flatPostDetail = false,
+    this.leadingAuthorAction,
     this.inlineComments,
     this.pinnedSurfaceName,
   });
@@ -103,10 +107,25 @@ class CommunityPostCard extends StatelessWidget {
   /// Desktop uses the board crop, type scale and spacing for the flat post.
   final bool desktopFeed;
 
+  /// Desktop post detail places the title in a left rail beside the
+  /// reading column. Feed cards keep their ordinary single-column layout.
+  final bool desktopPostDetail;
+  final bool flatPostDetail;
+
+  /// Optional control at the author row's leading edge, used by phone detail
+  /// to keep Back beside the author as shown on the Post board.
+  final Widget? leadingAuthorAction;
+
   /// How far the flat post's action row starts left of its column: each icon
   /// stands this far into its 48 px target. The caller gives the flat post this
   /// much more room on the left, so the column itself stays on the gutter.
   static const double flatActionReach = 20;
+
+  // The detail card, replies and pinned composer share this reading column.
+  static const double detailTitleWidth = 320;
+  static const double detailGutter = 25;
+  static const double detailContentStart = detailTitleWidth + detailGutter;
+  static const double detailMaxWidth = detailContentStart + 785;
 
   final Widget? inlineComments;
 
@@ -118,7 +137,9 @@ class CommunityPostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (flatFeed || desktopFeed) return _FlatPostCard(card: this);
+    if (flatFeed || desktopFeed || desktopPostDetail) {
+      return _FlatPostCard(card: this);
+    }
     final l10n = AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
