@@ -10,6 +10,9 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../services/share/share_deep_link_parser.dart';
 import '../../services/share/share_types.dart';
 
+/// A shell page that draws its own approved visual and semantic screen title.
+abstract interface class DesktopSubScreenOwnTitle {}
+
 /// Returns true only for the exact stable-ID canonical entity route that
 /// seeded the public Flutter takeover. Ordinary in-app shares do not qualify.
 bool matchesCanonicalPublicEntry({
@@ -203,10 +206,15 @@ class DesktopSubScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final shellScope = DesktopShellScope.of(context);
     final isCanonicalPublicEntry = shellScope?.isCanonicalPublicEntry ?? false;
+    final childOwnsTitle = child is DesktopSubScreenOwnTitle;
     final roles = KubusColorRoles.of(context);
 
     Widget buildHeader() => KubusScreenHeaderBar(
-          title: isCanonicalPublicEntry ? 'art.kubus' : title,
+          title: isCanonicalPublicEntry
+              ? 'art.kubus'
+              : childOwnsTitle
+                  ? ''
+                  : title,
           brandTitle: isCanonicalPublicEntry,
           compact: true,
           minHeight: KubusHeaderMetrics.actionHitArea,
