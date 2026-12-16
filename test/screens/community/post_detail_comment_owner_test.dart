@@ -459,7 +459,14 @@ void main() {
       final l10n =
           AppLocalizations.of(tester.element(find.byType(PostDetailScreen)))!;
       final field = find.byType(TextField).last;
-      await tester.tap(find.text(l10n.commonReply).first);
+      // The newest root appears first. This account-switch case replies to c1.
+      final parentRow = find.byWidgetPredicate(
+        (w) => w is CommunityCommentRow && w.comment.id == 'c1',
+      );
+      final reply =
+          find.descendant(of: parentRow, matching: find.text(l10n.commonReply));
+      await tester.ensureVisible(reply);
+      await tester.tap(reply);
       await tester.pump();
       await tester.enterText(field, 'A reply');
       await tester.tap(find.byTooltip(l10n.commonSend));
