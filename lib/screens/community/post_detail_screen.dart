@@ -64,6 +64,10 @@ enum PostDetailInitialAction { edit, delete, report, options }
 
 class PostDetailScreen extends StatefulWidget
     implements DesktopSubScreenOwnTitle {
+  @override
+  bool ownsDesktopTitle(double availableWidth) =>
+      availableWidth >= KubusIslandMetrics.uprightFrom;
+
   final CommunityPost? post;
   final String? postId;
   final VoidCallback? onClose;
@@ -2021,7 +2025,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) =>
+            _buildDetail(context, constraints.maxWidth),
+      );
+
+  Widget _buildDetail(BuildContext context, double availableWidth) {
     final owner = context.watch<CommunityInteractionsProvider>();
     final row = _post;
     if (row == null && widget.postId != null) {
@@ -2049,8 +2058,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     // loading and on unavailable posts, where the author row does not exist.
     final hostedInDesktopSubScreen =
         context.findAncestorWidgetOfExactType<DesktopSubScreen>() != null;
-    final phoneLayout =
-        MediaQuery.sizeOf(context).width < KubusIslandMetrics.uprightFrom;
+    final phoneLayout = !widget.ownsDesktopTitle(availableWidth);
     final showPost = !_loading && _error == null && !_privateGroupClosed;
     final inlineBack = phoneLayout && showPost && !hostedInDesktopSubScreen;
     final content = Scaffold(
