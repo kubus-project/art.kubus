@@ -660,10 +660,12 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
   }
 
   Widget _buildArtInfo(Artwork artwork) {
-    final category = localizedArtworkWorkCategory(
+    final workCategory = resolveWorkCategory(
       l10n: AppLocalizations.of(context)!,
       artwork: artwork,
     );
+    final category = workCategory.label;
+    final tags = artworkDetailTags(artwork.tags, workCategory);
     final publicPlaceLabel = _publicEntryPlaceLabel(artwork.id);
     final showKicker =
         category != null && category.isNotEmpty && category != 'General';
@@ -728,11 +730,11 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
           ],
         ),
         const SizedBox(height: DetailSpacing.lg),
-        if (artwork.tags.isNotEmpty)
+        if (tags.isNotEmpty)
           Wrap(
             spacing: DetailSpacing.sm,
             runSpacing: DetailSpacing.sm,
-            children: artwork.tags.map((tag) => _buildTag(tag)).toList(),
+            children: tags.map((tag) => _buildTag(tag)).toList(),
           ),
       ],
     );

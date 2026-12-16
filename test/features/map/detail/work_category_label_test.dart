@@ -132,4 +132,15 @@ void main() {
     expect(localizedArtworkWorkCategory(l10n: en, artwork: work),
         en.commonArtwork);
   });
+
+  test('only verified imports shed the obsolete generic display tags', () {
+    const tags = ['public art', 'public_art', 'street art', 'bronze', 'Vienna'];
+    List<String> visible(Artwork work) => artworkDetailTags(tags,
+        resolveWorkCategory(l10n: en, artwork: work, cachedMarkers: const []));
+    expect(visible(_artwork(category: 'public_art', metadata: _verifiedBust)),
+        ['bronze', 'Vienna']);
+    expect(visible(_artwork(category: 'public_art')), tags);
+    expect(
+        visible(_artwork(category: 'Painting', metadata: _verifiedBust)), tags);
+  });
 }
