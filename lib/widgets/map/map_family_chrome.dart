@@ -137,7 +137,11 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                               : colors.secondary),
                                       const SizedBox(width: gap)
                                     ],
+                                    // The leading icon yields to Clear on narrow screens.
+                                    // Keep the focused editor and its keyboard connection.
                                     Expanded(
+                                        key:
+                                            const ValueKey('map_search_editor'),
                                         child: Semantics(
                                             container: true,
                                             label: l.mapSearchFieldLabel,
@@ -152,9 +156,10 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                                     TextInputAction.search,
                                                 onChanged: (v) => controller
                                                     .onQueryChanged(context, v),
-                                                onSubmitted: widget.onSubmitted ??
-                                                    (_) => controller
-                                                        .onSubmitted(),
+                                                onSubmitted:
+                                                    widget.onSubmitted ??
+                                                        (_) => controller
+                                                            .onSubmitted(),
                                                 // The row is the field. Override the app theme's
                                                 // state borders as well as its default outline.
                                                 decoration: InputDecoration(
@@ -181,8 +186,7 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                                             : type.body)
                                                         .copyWith(
                                                             height: 1.2,
-                                                            color: colors
-                                                                .secondary))))),
+                                                            color: colors.secondary))))),
                                     if (clear)
                                       MapSquare(
                                           l.mapClearSearchTooltip,
