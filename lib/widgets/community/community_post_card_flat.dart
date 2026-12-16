@@ -32,7 +32,7 @@ class _FlatPostCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final post = card.post;
     final roles = KubusColorRoles.of(context);
-    final desktop = card.desktopFeed;
+    final desktop = card.desktopFeed || card.desktopPostDetail;
     final isRepost = post.postType == 'repost';
     // An event post (a linked event that carries its start) is drawn as the
     // board's event: a big date numeral, the title, time and venue, the cover
@@ -176,17 +176,53 @@ class _FlatPostCard extends StatelessWidget {
         card.inlineComments!,
       ],
     ];
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: maxWidth),
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: _postGap),
-          child: Column(
+    final detailRail = card.desktopPostDetail;
+    final body = detailRail
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 320,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    KubusSquareTitle(
+                      title: AppLocalizations.of(context)!.commonPost,
+                      slant: KubusSlant.rising,
+                      square: 13,
+                      contentGap: 0,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 25),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 70),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      parts.first,
+                      Padding(
+                        padding: const EdgeInsets.only(top: 70),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final part in parts.skip(1)) part,
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          )
+        : Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (final part in parts)
-                identical(part, actions)
+                card.flatPostDetail || identical(part, actions)
                     ? part
                     : Padding(
                         padding: const EdgeInsetsDirectional.only(
@@ -195,7 +231,18 @@ class _FlatPostCard extends StatelessWidget {
                         child: part,
                       ),
             ],
+          );
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: detailRail ? double.infinity : maxWidth,
+        ),
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: card.flatPostDetail ? 0 : _postGap,
           ),
+          child: body,
         ),
       ),
     );
@@ -239,6 +286,7 @@ class _FlatPostHeader extends StatelessWidget {
 
     return Row(
       children: [
+        if (card.leadingAuthorAction != null) card.leadingAuthorAction!,
         Expanded(
           child: _FlatPostAuthor(
               post: post, onTap: openAuthorProfile, desktop: card.desktopFeed),
