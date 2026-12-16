@@ -2,6 +2,7 @@ import 'package:art_kubus/features/map/detail/work_category_label.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/art_marker.dart';
+import 'package:art_kubus/widgets/map/marker_model.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -31,6 +32,63 @@ const _verifiedBust = <String, dynamic>{
 void main() {
   final en = lookupAppLocalizations(const Locale('en'));
   final sl = lookupAppLocalizations(const Locale('sl'));
+
+  test(
+      'direct OSM and classified Wikidata sculptures have one display category',
+      () {
+    for (final (source, raw) in [
+      (
+        {
+          'source': 'OpenStreetMap',
+          'sourceId': 'node/6297781799',
+          'sourceCategory': 'sculpture',
+          'ingestionRunId': 'fixture',
+        },
+        'sculpture'
+      ),
+      (
+        {
+          ..._verifiedBust,
+          'sourceId': 'Q23465862',
+          'wikidataId': 'Q23465862',
+          'sourceUrl': 'https://www.wikidata.org/wiki/Q23465862'
+        },
+        'public_art'
+      )
+    ]) {
+      final work = _artwork(category: raw);
+      final marker = ArtMarker(
+        id: 'legacy',
+        name: work.title,
+        artworkId: work.id,
+        description: '',
+        type: ArtMarkerType.streetArt,
+        category: 'Street Art',
+        position: work.position,
+        createdBy: 'fixture',
+        createdAt: DateTime.utc(2026),
+        metadata: {
+          ...source,
+          'subjectCategory': 'Street Art',
+          'subjectType': 'streetArt'
+        },
+      );
+      final resolved =
+          resolveWorkCategory(l10n: en, artwork: work, marker: marker);
+      expect(resolved.label, 'Sculpture');
+      expect(
+          localizedArtworkWorkCategory(
+              l10n: sl, artwork: work, cachedMarkers: [marker]),
+          sl.eventCreatorCategorySculpture);
+      expect(
+          artworkDetailTags(
+              ['public art', raw, 'street art', 'bronze'], resolved),
+          ['bronze']);
+      expect(MarkerModel.forMarker(marker).key, 'artwork-sculpture-1');
+      expect(marker.type, ArtMarkerType.streetArt,
+          reason: 'Source and claim rights are unchanged');
+    }
+  });
 
   test('verified public work medium is localized from artwork metadata', () {
     final work = _artwork(category: 'public_art', metadata: _verifiedBust);

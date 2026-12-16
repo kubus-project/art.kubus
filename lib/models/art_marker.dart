@@ -1,5 +1,6 @@
 import 'package:latlong2/latlong.dart';
 
+import 'marker_vocabulary.g.dart';
 import 'programme_flags.dart';
 import 'public_work_media.g.dart';
 import 'promotion.dart';
@@ -728,6 +729,17 @@ class ArtMarker {
         metadata: metadata,
       );
 
+  /// Transport type is still used for claims and permissions. Every visual
+  /// layer, including the filter and the small overview diamond, uses this.
+  ArtMarkerType get displayType => switch (publicWorkMedium) {
+        'sculpture' || 'painting' => ArtMarkerType.artwork,
+        'mural' => ArtMarkerType.streetArt,
+        _ => type,
+      };
+
+  static bool isSculptureCategory(String? value) =>
+      markerWorkKinds[value?.trim().toLowerCase()] == 'sculpture';
+
   static bool hasPublicWorkReview(Map<String, dynamic>? metadata) =>
       metadata?['mediumClassification'] != null ||
       metadata?['curatorialRelevance'] != null;
@@ -745,9 +757,8 @@ class ArtMarker {
       return null;
     }
     final m = metadata;
-    if (m == null || !isGenericPublicArt(m['sourceCategory']?.toString())) {
-      return null;
-    }
+    if (m == null) return null;
+    final sourceCategory = m['sourceCategory']?.toString();
     bool generic(String? s) =>
         isGenericPublicArt(s) ||
         const {
@@ -758,8 +769,25 @@ class ArtMarker {
           'streetart',
           'street_art',
         }.contains(s?.trim().toLowerCase() ?? '');
-    if (!generic(category) || !generic(subjectCategory)) return null;
     final id = m['sourceId'];
+    // OSM and Wikidata also publish explicit media. Keep these out of the
+    // generic lookup, and never override a conflicting or reviewed category.
+    if (isSculptureCategory(sourceCategory) &&
+        (generic(category) || isSculptureCategory(category)) &&
+        (generic(subjectCategory) || isSculptureCategory(subjectCategory)) &&
+        !hasPublicWorkReview(m) &&
+        (m['ingestionRunId']?.toString().trim() ?? '').isNotEmpty &&
+        id is String &&
+        id.trim().isNotEmpty &&
+        const {'openstreetmap', 'wikidata'}
+            .contains(m['source']?.toString().toLowerCase())) {
+      return 'sculpture';
+    }
+    if (!isGenericPublicArt(sourceCategory) ||
+        !generic(category) ||
+        !generic(subjectCategory)) {
+      return null;
+    }
     if (m['source']?.toString().toLowerCase() != 'wikidata' ||
         id is! String ||
         !id.startsWith('Q') ||

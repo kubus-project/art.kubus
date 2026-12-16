@@ -357,7 +357,7 @@ class KubusMapMarkerSyncEngine {
       if (!isCurrentSource()) return;
 
       if (!needsArtwork) {
-        for (final type in geoMarkers.map((m) => m.type).toSet()) {
+        for (final type in geoMarkers.map((m) => m.displayType).toSet()) {
           await _ensureDiamond(type, isDark, controller, () => !isFresh());
           if (!isCurrentSource()) return;
         }
@@ -385,7 +385,7 @@ class KubusMapMarkerSyncEngine {
                 colorHex: MapLibreStyleUtils.hexRgb(
                   host.resolveArtMarkerBaseColor(marker, themeProvider),
                 ),
-                blankIconId: _diamondId(marker.type, isDark),
+                blankIconId: _diamondId(marker.displayType, isDark),
                 entryScale: renderById[marker.id]?.entryScale ?? 1.0,
                 entryOpacity: renderById[marker.id]?.entryOpacity ?? 1.0,
                 spiderfied: renderById[marker.id]?.isSpiderfied ?? false,

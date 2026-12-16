@@ -106,8 +106,8 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
 
     if (marker != null) {
       return AppColorUtils.markerSubjectColor(
-        markerType: marker.type.name,
-        metadata: marker.metadata,
+        markerType: marker.displayType.name,
+        metadata: marker.displayType == marker.type ? marker.metadata : null,
         scheme: scheme,
         roles: roles,
       );

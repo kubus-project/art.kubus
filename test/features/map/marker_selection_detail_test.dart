@@ -71,10 +71,14 @@ void main() {
     }
     expect(MapMarkerStyleConfig.symbolScale(3), stops[4]);
     expect(MapMarkerStyleConfig.symbolScale(9), closeTo(.65, .001));
-    expect(MapMarkerStyleConfig.symbolScale(15), closeTo(.83, .001));
+    expect(MapMarkerStyleConfig.symbolScale(15), closeTo(1.02, .001));
     expect(MapMarkerStyleConfig.symbolScale(22), stops.last);
-    expect(MapMarkerStyleConfig.symbolScale(19, pitched: true),
-        closeTo(.94 * MapMarkerStyleConfig.pitchedSymbolScale, .0001));
+    expect(
+        MapMarkerStyleConfig.symbolScale(19, pitched: true),
+        closeTo(
+            MapMarkerStyleConfig.stableCloseScale *
+                MapMarkerStyleConfig.pitchedSymbolScale,
+            .0001));
   });
 
   testWidgets(
