@@ -75,6 +75,7 @@ Future<void> _pumpDetail(
   Locale locale = const Locale('en'),
   Brightness brightness = Brightness.light,
   double textScale = 1,
+  double? panelWidth,
 }) async {
   _mockComments();
   final previous = FlutterError.onError;
@@ -91,9 +92,14 @@ Future<void> _pumpDetail(
           color: brightness == Brightness.dark
               ? KubusProductPalette.groundDark
               : KubusProductPalette.groundLight,
-          child: size.width >= 900
-              ? _shell(PostDetailScreen(post: _post()))
-              : PostDetailScreen(post: _post()),
+          child: panelWidth != null
+              ? Center(
+                  child: SizedBox(
+                      width: panelWidth,
+                      child: _shell(PostDetailScreen(post: _post()))))
+              : size.width >= 900
+                  ? _shell(PostDetailScreen(post: _post()))
+                  : PostDetailScreen(post: _post()),
         ),
       ),
     ),
@@ -179,6 +185,24 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('an open desktop panel leaves the post one narrow reading column',
+      (tester) async {
+    await _pumpDetail(
+      tester,
+      captureKey: const ValueKey<String>('post-detail-capture'),
+      size: const Size(900, 844),
+      panelWidth: 486,
+    );
+    expect(
+        tester
+            .widget<CommunityPostCard>(find.byType(CommunityPostCard))
+            .desktopPostDetail,
+        isFalse);
+    expect(find.text('Post'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+    expect(tester.getRect(find.byType(TextField).last).width, greaterThan(300));
+  });
 
   testWidgets('comment sort orders roots while nested replies stay attached',
       (tester) async {
