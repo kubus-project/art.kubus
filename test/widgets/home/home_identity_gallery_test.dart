@@ -3,14 +3,26 @@ import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Widget _app(Widget child, {double width = 900}) => MaterialApp(
+Widget _app(Widget child, {double width = 900, NavigatorObserver? observer}) =>
+    MaterialApp(
+      navigatorObservers: [if (observer != null) observer],
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(body: Center(child: SizedBox(width: width, child: child))),
     );
+
+class _CountingNavigatorObserver extends NavigatorObserver {
+  int pushes = 0;
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushes++;
+    super.didPush(route, previousRoute);
+  }
+}
 
 void main() {
   testWidgets(
@@ -141,11 +153,12 @@ void main() {
 
   testWidgets('paired desktop rails remain separate Arrange Home entries',
       (tester) async {
-    tester.view.physicalSize = const Size(1440, 1000);
-    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(2880, 2000);
+    tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({});
+    final observer = _CountingNavigatorObserver();
     final sections = <HomeSection>[
       for (final (id, label) in <(String, String)>[
         ('profile', 'Artists'),
@@ -160,6 +173,7 @@ void main() {
     ];
     await tester.pumpWidget(_app(
       HomeFlow(
+        desktopRailInset: 120,
         header: const SizedBox(height: 48),
         sections: sections,
         shortcuts: const [],
@@ -168,8 +182,10 @@ void main() {
         shortcutsTitle: 'Shortcuts',
       ),
       width: 1440,
+      observer: observer,
     ));
     await tester.pumpAndSettle();
+    final routePushes = observer.pushes;
     final gallery = find.byType(HomeGallery);
     expect(tester.getTopLeft(gallery.at(1)).dx,
         greaterThan(tester.getTopLeft(gallery.at(0)).dx));
@@ -177,8 +193,64 @@ void main() {
         tester.getTopLeft(gallery.at(1)).dy -
             tester.getTopLeft(gallery.at(0)).dy,
         55);
-    await tester.tap(find.text('Arrange home'));
+    await tester
+        .ensureVisible(find.byKey(const ValueKey<String>('home-arrange')));
+    final homeScrollable = find
+        .descendant(
+          of: find.byType(ListView).first,
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final homeScroll = tester.state<ScrollableState>(homeScrollable);
+    final scrollOffset = homeScroll.position.pixels;
+    await tester.tap(find.byKey(const ValueKey<String>('home-arrange')));
     await tester.pumpAndSettle();
+    expect(
+        tester.getTopLeft(find.byType(ReorderableDragStartListener).first).dx,
+        greaterThanOrEqualTo(120));
+    expect(observer.pushes, routePushes,
+        reason: 'desktop arrangement must stay in the current shell route');
     expect(find.byType(ReorderableDragStartListener), findsNWidgets(3));
+    final sectionsList = tester.widget<ReorderableListView>(
+      find.byType(ReorderableListView).first,
+    );
+    sectionsList.onReorderItem!(0, 2);
+    await tester.pump();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(homeScroll.position.pixels, scrollOffset,
+        reason: 'leaving arrangement should retain Home scroll position');
+
+    final prefs = await SharedPreferences.getInstance();
+    final savedOrder = prefs.getStringList('home.guest.sections');
+    expect(savedOrder, ['institution', 'exhibition', 'profile']);
+
+    await tester.tap(find.byKey(const ValueKey<String>('home-arrange')));
+    await tester.pumpAndSettle();
+    final cancelList = tester.widget<ReorderableListView>(
+      find.byType(ReorderableListView).first,
+    );
+    cancelList.onReorderItem!(0, 1);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(observer.pushes, routePushes);
+    expect(prefs.getStringList('home.guest.sections'), savedOrder,
+        reason: 'Escape cancels the draft without changing saved order');
+    expect(find.byType(ReorderableDragStartListener), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey<String>('home-arrange')));
+    await tester.pumpAndSettle();
+    final backList = tester.widget<ReorderableListView>(
+      find.byType(ReorderableListView).first,
+    );
+    backList.onReorderItem!(0, 1);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(prefs.getStringList('home.guest.sections'), savedOrder,
+        reason: 'Back cancels the draft without changing saved order');
+    expect(find.byType(ReorderableDragStartListener), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -1728,6 +1728,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _kubusMapController.handleCameraIdle(
       fromProgrammaticMove: wasProgrammatic,
     );
+    _markerSyncEngine.resumeDetails();
     if (_kubusMapController.hasCameraFrame) {
       _sessionMemory?.rememberCamera(
         _kubusMapController.camera.center,
@@ -3072,6 +3073,16 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                       child: _buildMapLayer(themeProvider),
                     ),
 
+                    if (uiState.contextSurface == MapContextSurface.none &&
+                        !route)
+                      Positioned.fill(
+                          child: RestingMarkerDetail(
+                        target: _markerSyncEngine.restingModel,
+                        project: _markerSyncEngine.projectStructure,
+                        scale: () => MapMarkerStyleConfig.symbolScale(
+                            _cameraZoom,
+                            pitched: _renderCoordinator.cubeLayerVisible),
+                      )),
                     if (platformBackdropHostEnabled)
                       KubusMapPlatformBackdropHost(
                         controller: _mapBackdropHostController,
@@ -3272,6 +3283,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           },
           onCameraMove: (position) {
             if (_mapController == null) return;
+            _markerSyncEngine.pauseDetails();
             _kubusMapController.handleCameraMove(position);
             if (!_kubusMapController.programmaticCameraMove) {
               _mapEngagement.cameraGesture(

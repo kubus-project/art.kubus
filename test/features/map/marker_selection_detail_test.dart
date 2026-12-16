@@ -7,6 +7,47 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 void main() {
+  testWidgets(
+      'a settled structure moves on its own and immediately clears on pan',
+      (tester) async {
+    final target = ValueNotifier<RestingModel?>(null);
+    addTearDown(target.dispose);
+    var projections = 0;
+    Widget map(bool reduced) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+            data: MediaQueryData(disableAnimations: reduced),
+            child: SizedBox.expand(
+                child: RestingMarkerDetail(
+              target: target,
+              project: (model) async {
+                projections++;
+                return const Offset(300, 220);
+              },
+              scale: () => .9,
+            ))));
+    await tester.pumpWidget(map(true));
+    target.value = (id: 'show', model: 'event-1', lat: 46.0, lng: 14.0);
+    await tester.pump(const Duration(seconds: 3));
+    expect(projections, 0);
+    await tester.pumpWidget(map(false));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(projections, 1);
+    final ink = find.byKey(const ValueKey('marker-structure-ink'));
+    expect(ink, findsOneWidget);
+    expect(find.byKey(const ValueKey('marker-selection-ink')), findsNothing);
+    final anchor = tester.getCenter(ink);
+    await tester.pump(const Duration(milliseconds: 540));
+    expect(tester.getCenter(ink), anchor);
+    target.value = null;
+    await tester.pump();
+    expect(ink, findsNothing);
+    await tester.pump(const Duration(seconds: 15));
+    expect(projections, 1);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
   test('only Android native projections need conversion to logical pixels', () {
     const raw = Offset(600, 900);
     for (final platform in TargetPlatform.values) {

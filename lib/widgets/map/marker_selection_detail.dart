@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,103 @@ import 'package:flutter/material.dart';
 import '../../models/art_marker.dart';
 import '../map_marker_style_config.dart';
 import 'marker_model.dart';
+
+typedef RestingModel = ({String id, String model, double lat, double lng});
+
+/// Only one ungrouped structure takes a turn. Sleeping between gestures
+/// avoids a permanent frame loop, and panning discards the old projection.
+class RestingMarkerDetail extends StatefulWidget {
+  const RestingMarkerDetail(
+      {super.key,
+      required this.target,
+      required this.project,
+      required this.scale});
+  final ValueListenable<RestingModel?> target;
+  final Future<Offset?> Function(RestingModel) project;
+  final double Function() scale;
+
+  @override
+  State<RestingMarkerDetail> createState() => _RestingMarkerDetailState();
+}
+
+class _RestingMarkerDetailState extends State<RestingMarkerDetail> {
+  Timer? _timer;
+  Offset? _anchor;
+  int _revision = 0;
+  bool _enabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.target.addListener(_changed);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled = TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        !MediaQuery.accessibleNavigationOf(context);
+    if (enabled == _enabled) return;
+    _enabled = enabled;
+    _reset();
+  }
+
+  @override
+  void didUpdateWidget(RestingMarkerDetail old) {
+    super.didUpdateWidget(old);
+    if (old.target == widget.target) return;
+    old.target.removeListener(_changed);
+    widget.target.addListener(_changed);
+    _reset();
+  }
+
+  void _changed() => setState(_reset);
+
+  void _reset() {
+    _timer?.cancel();
+    _anchor = null;
+    final revision = ++_revision;
+    final target = widget.target.value;
+    if (!_enabled || target == null) return;
+    _timer = Timer(const Duration(milliseconds: 1450), () async {
+      final anchor = await widget.project(target);
+      if (!mounted ||
+          revision != _revision ||
+          anchor == null ||
+          !anchor.isFinite) {
+        return;
+      }
+      final size = context.size;
+      if (size == null || !(Offset.zero & size).contains(anchor)) return;
+      setState(() => _anchor = anchor);
+      _timer = Timer(const Duration(seconds: 10), _changed);
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.target.removeListener(_changed);
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+          child: Stack(children: [
+        if (_anchor case final point?)
+          Positioned(
+              left: point.dx - 48,
+              top: point.dy - 66,
+              width: 96,
+              height: 96,
+              child: RepaintBoundary(
+                  child: _Detail(
+                      key: ValueKey(_revision),
+                      model: widget.target.value!.model,
+                      scale: widget.scale))),
+      ]));
+}
 
 /// The one active model shares the card's live projection. No frame changes
 /// the MapLibre source, sprite sheet, placement, hit area or camera.
@@ -59,12 +157,9 @@ class MarkerSelectionDetail extends StatelessWidget {
 
 class _Detail extends StatefulWidget {
   const _Detail(
-      {super.key,
-      required this.model,
-      required this.color,
-      required this.scale});
+      {super.key, required this.model, this.color, required this.scale});
   final String model;
-  final Color color;
+  final Color? color;
   final double Function() scale;
   @override
   State<_Detail> createState() => _DetailState();
@@ -83,7 +178,9 @@ class _DetailState extends State<_Detail> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-        key: const ValueKey('marker-selection-ink'),
+        key: ValueKey(widget.color == null
+            ? 'marker-structure-ink'
+            : 'marker-selection-ink'),
         painter: _Ink(_clock, widget.model, widget.color, widget.scale),
       );
 }
@@ -92,7 +189,7 @@ class _Ink extends CustomPainter {
   _Ink(this.clock, this.model, this.color, this.scale) : super(repaint: clock);
   final Animation<double> clock;
   final String model;
-  final Color color;
+  final Color? color;
   final double Function() scale;
 
   @override
@@ -102,12 +199,12 @@ class _Ink extends CustomPainter {
     canvas.translate(size.width / 2, size.height - 30);
     canvas.scale(scale());
     // Two open corners briefly press in towards the footprint.
-    if (t < .21) {
+    if (t < .21 && color != null) {
       final progress = Curves.easeOutCubic.transform(t / .21);
       final x = 36 - 12 * progress;
       final paint = Paint()
-        ..color =
-            color.withValues(alpha: .94 * (1 - math.pow(t / .21, 2).toDouble()))
+        ..color = color!
+            .withValues(alpha: .94 * (1 - math.pow(t / .21, 2).toDouble()))
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.4;
       for (final side in [-1, 1]) {

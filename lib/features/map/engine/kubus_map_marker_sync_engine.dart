@@ -20,6 +20,7 @@ import '../../../utils/map_performance_debug.dart';
 import '../../../utils/maplibre_style_utils.dart';
 import '../../../widgets/art_marker_cube.dart';
 import '../../../widgets/map/marker_model.dart';
+import '../../../widgets/map/marker_selection_detail.dart';
 import '../shared/map_screen_shared_helpers.dart';
 import '../../../widgets/map/kubus_map_marker_features.dart';
 import '../../../widgets/map/kubus_map_marker_geojson_builder.dart';
@@ -105,6 +106,53 @@ class KubusMapMarkerSyncEngine {
   final int Function() _nowMs;
 
   final KubusMapMarkerSyncHost host;
+  final restingModel = ValueNotifier<RestingModel?>(null);
+  RestingModel? _lastStructure;
+
+  void pauseDetails() {
+    if (!_disposed) restingModel.value = null;
+  }
+
+  void resumeDetails() {
+    if (!_disposed &&
+        host.styleInitialized &&
+        host.markerOverview == null &&
+        host.kubusMapController.selectedMarkerId == null &&
+        _topologyStyleEpoch == host.kubusMapController.styleEpoch) {
+      restingModel.value = _lastStructure;
+    }
+  }
+
+  Future<Offset?> projectStructure(RestingModel model) async {
+    final map = host.mapController;
+    final owner = host.kubusMapController;
+    final epoch = owner.styleEpoch;
+    bool current() =>
+        !_disposed &&
+        host.hostMounted &&
+        host.styleInitialized &&
+        host.markerOverview == null &&
+        identical(host.mapController, map) &&
+        epoch == owner.styleEpoch &&
+        _topologyStyleEpoch == epoch &&
+        model == restingModel.value &&
+        !owner.cameraIsMoving &&
+        owner.selectedMarkerId == null;
+    if (map == null || !current()) return null;
+    try {
+      final p = await map.toScreenLocation(ml.LatLng(model.lat, model.lng));
+      if (!current()) return null;
+      return KubusMapController.overlayPoint(
+          Offset(p.x.toDouble(), p.y.toDouble()),
+          platform: defaultTargetPlatform,
+          web: kIsWeb,
+          devicePixelRatio: owner.viewPixelRatio?.call() ?? 1);
+    } catch (_) {
+      // The style or platform view can be replaced during projection.
+      return null;
+    }
+  }
+
   final KubusMarkerCoverLoader _coverLoader;
   late final KubusCoverWorkGate _coverGate = KubusCoverWorkGate(
     isPaced: () => host.kubusMapController.cameraIsMoving,
@@ -145,6 +193,7 @@ class KubusMapMarkerSyncEngine {
 
   void dispose() {
     _disposed = true;
+    restingModel.dispose();
     _sourceSyncGeneration += 1;
     _topologyFrameTimer?.cancel();
     _clusterTransition.reset();
@@ -178,6 +227,8 @@ class KubusMapMarkerSyncEngine {
     if (!host.hostMounted) return;
     final styleEpoch = mapController.styleEpoch;
     if (_topologyStyleEpoch != styleEpoch) {
+      pauseDetails();
+      _lastStructure = null;
       _topologyStyleEpoch = styleEpoch;
       _clusterTransition.reset();
       _topologyFrameTimer?.cancel();
@@ -248,6 +299,8 @@ class KubusMapMarkerSyncEngine {
       // the source for the length of the fetch.
       final overview = host.markerOverview;
       if (overview != null) {
+        _lastStructure = null;
+        pauseDetails();
         await _syncOverview(
           overview: overview,
           themeProvider: themeProvider,
@@ -309,6 +362,8 @@ class KubusMapMarkerSyncEngine {
           if (!isCurrentSource()) return;
         }
       }
+      RestingModel? structure;
+      var nearest = double.infinity;
       final features = await kubusBuildMarkerFeatureList(
         markers: geoMarkers,
         useClustering: useClustering,
@@ -338,6 +393,31 @@ class KubusMapMarkerSyncEngine {
                 entrySerial: renderById[marker.id]?.entrySerial ?? 0,
               ),
             );
+          }
+          // Choose only an actual single model, never a hidden or grouped
+          // point. Use the same enriched marker and spider position as the pin.
+          if (!reduceMotion &&
+              needsArtwork &&
+              selectedId == null &&
+              mapController.visibleMarkerIds.contains(marker.id)) {
+            final key = MarkerModel.forMarker(marker).key;
+            if (key == 'event-1' ||
+                key.contains('-installation-') ||
+                key.contains('-sculpture-')) {
+              final center = mapController.camera.center;
+              final dx = marker.position.longitude - center.longitude;
+              final dy = marker.position.latitude - center.latitude;
+              final distance = dx * dx + dy * dy;
+              if (distance < nearest) {
+                nearest = distance;
+                structure = (
+                  id: marker.id,
+                  model: key,
+                  lat: marker.position.latitude,
+                  lng: marker.position.longitude
+                );
+              }
+            }
           }
           return markerFeatureFor(
             marker: marker,
@@ -376,6 +456,12 @@ class KubusMapMarkerSyncEngine {
           reduceMotion: reduceMotion, isCurrentSource: isCurrentSource);
 
       if (!isCurrentSource()) return;
+      _lastStructure = structure;
+      if (structure == null || mapController.cameraIsMoving) {
+        pauseDetails();
+      } else {
+        resumeDetails();
+      }
       await host.afterMarkerSync(themeProvider);
       if (!isCurrentSource()) return;
 
