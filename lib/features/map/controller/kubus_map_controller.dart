@@ -1501,6 +1501,8 @@ class KubusMapController {
   Future<void> _refreshActiveMarkerAnchor() async {
     final controller = _mapController;
     final marker = _selectedMarkerData;
+    final token = _markerSelectionToken;
+    final epoch = _styleEpoch;
     if (controller == null || marker == null) return;
     if (!_styleInitialized) return;
 
@@ -1510,6 +1512,13 @@ class KubusMapController {
       final screen = await controller.toScreenLocation(
         ml.LatLng(renderedPosition.latitude, renderedPosition.longitude),
       );
+      // Another selection or a style reload can overtake a native projection.
+      if (token != _markerSelectionToken ||
+          epoch != _styleEpoch ||
+          marker.id != _selectedMarkerId ||
+          controller != _mapController) {
+        return;
+      }
       final next = Offset(screen.x.toDouble(), screen.y.toDouble());
       if (selectedMarkerAnchor.value == next) return;
       selectedMarkerAnchor.value = next;

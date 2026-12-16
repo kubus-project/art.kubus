@@ -18,6 +18,38 @@ import 'package:latlong2/latlong.dart';
 import '../../support/qa_font_loader.dart';
 
 void main() {
+  testWidgets(
+      'a new selection cannot reattach the departing card to its anchor',
+      (tester) async {
+    final anchor = ValueNotifier<Offset?>(const Offset(450, 260));
+    addTearDown(anchor.dispose);
+    Future<void> show(String id) => tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: Stack(children: [
+            KubusMapMarkerOverlayShell.build(
+              isVisible: true,
+              anchorListenable: anchor,
+              contentKey: ValueKey(id),
+              onDismiss: () {},
+              placementStrategy: KubusMarkerOverlayPlacementStrategy.anchored,
+              widthResolver: (_, __) => 240,
+              maxHeightResolver: (_, __) => 180,
+              heightResolver: (_, __, ___) => 180,
+              cardBuilder: (_, __) => Text(id),
+            )
+          ])),
+        ));
+    await show('first');
+    await tester.pumpAndSettle();
+    expect(find.text('first'), findsOneWidget);
+    anchor.value = null;
+    await show('second');
+    anchor.value = const Offset(310, 210);
+    await tester.pump(const Duration(milliseconds: 24));
+    expect(find.text('second'), findsOneWidget);
+    expect(find.text('first'), findsNothing);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   for (final (mode, size, point, panel) in [

@@ -134,7 +134,8 @@ class _FakeMapState implements KubusMapController {
   @override
   bool get hasExpandedSameLocation => false;
   @override
-  String? get selectedMarkerId => overview == null ? null : 'marker-1';
+  String? get selectedMarkerId => overview == null ? selected : 'marker-1';
+  String? selected;
   @override
   Set<String> get visibleMarkerIds =>
       rendered.map((item) => item.marker.id).toSet();
@@ -529,6 +530,44 @@ void main() {
       healthyEngine.dispose();
     },
   );
+
+  testWidgets('a registered cover stays visible when its marker is selected',
+      (tester) async {
+    const url = 'https://images.example.test/cover.png';
+    final images = <String>{};
+    _addCanonicalIcons(images);
+    final manager = _FakeLayersManager();
+    final state = _FakeMapState(registeredMapImages: images, manager: manager)
+      ..selected = 'marker-1'
+      ..rendered.clear()
+      ..rendered.addAll(_rendered(category: 'painting', metadata: const {
+        'imageUrl': url,
+        'markerVariant': 'artwork-painting-1',
+      }));
+    final marker = state.rendered.single.marker;
+    for (final dark in [true, false]) {
+      images.add(MapMarkerIconIds.markerCover(
+          markerId: '${marker.id}_${MarkerModel.forMarker(marker).key}',
+          coverHash: url.hashCode,
+          isDark: dark,
+          selected: false,
+          flagKey: marker.programmeFlags.key));
+    }
+    final host = _FakeHost(mapController: _FakeMapController(), mapState: state)
+      ..zoom = 15;
+    final theme = ThemeProvider();
+    await tester.pumpWidget(_testApp(theme, (context) {
+      host.context = context;
+    }));
+    final engine = KubusMapMarkerSyncEngine(host,
+        coverLoader: KubusMarkerCoverLoader(fetch: (_, __) async => null));
+    await engine.syncMarkers(themeProvider: theme);
+    final props = (manager.markerCollections.last['features'] as List)
+        .single['properties'] as Map;
+    engine.dispose();
+    expect(props['coverIcon'], isNotNull);
+    expect(props['coverIconSelected'], props['coverIcon']);
+  });
 
   testWidgets('cover image completion cannot poison a replacement style', (
     tester,
