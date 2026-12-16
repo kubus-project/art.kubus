@@ -202,6 +202,7 @@ flutter:
     - assets/map_styles/kubus_light.json
     - assets/map_styles/kubus_dark.json
     - assets/profile_covers/
+    - assets/programme_covers/
     - assets/map_filters/
     - assets/map_models/
     - assets/spatial_viewer/index.html

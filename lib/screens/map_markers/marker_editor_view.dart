@@ -9,6 +9,7 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 import 'package:provider/provider.dart';
 
 import '../../config/config.dart';
+import '../../features/map/map_view_mode_prefs.dart';
 import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
 import '../../models/map_marker_subject.dart';
@@ -346,6 +347,10 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         ml.CameraPosition(
           target: ml.LatLng(target.latitude, target.longitude),
           zoom: 15,
+          tilt:
+              controller.cameraPosition?.tilt ?? MapViewModePrefs.initialPitch,
+          bearing: controller.cameraPosition?.bearing ??
+              MapViewModePrefs.initialBearing,
         ),
       ),
       duration: const Duration(milliseconds: 240),

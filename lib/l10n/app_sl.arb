@@ -132,6 +132,8 @@
   "communityViewAchievementsAction": "Prikaži dosežke",
   "markerBadgePromoted": "Izpostavljeno",
   "markerBadgeAttendanceRecord": "Zapis prisotnosti",
+  "markerWorkPainting": "Slika",
+  "markerWorkMural": "Stenska poslikava",
   "markerDescriptionSemanticLabel": "opis označevalca",
   "markerInfoDetailKicker": "Informacije o označevalcu",
   "markerInfoDetailNoDescription": "Ta označevalec še nima opisa.",

@@ -181,6 +181,8 @@
   "communityViewAchievementsAction": "View achievements",
   "markerBadgePromoted": "Promoted",
   "markerBadgeAttendanceRecord": "Attendance record",
+  "markerWorkPainting": "Painting",
+  "markerWorkMural": "Mural",
   "markerDescriptionSemanticLabel": "marker description",
   "markerInfoDetailKicker": "Marker information",
   "markerInfoDetailNoDescription": "This marker has no description yet.",

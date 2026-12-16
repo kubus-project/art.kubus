@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart' as ll;
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../config/config.dart';
+import '../features/map/map_view_mode_prefs.dart';
 import '../features/map/capabilities/kubus_map_capabilities.dart';
 import '../features/map/shared/map_spatial_framing.dart';
 import '../services/map_style_service.dart';
@@ -762,6 +763,8 @@ class _ArtMapViewState extends State<ArtMapView> {
                     widget.initialCenter.longitude,
                   ),
                   zoom: widget.initialZoom,
+                  tilt: MapViewModePrefs.initialPitch,
+                  bearing: MapViewModePrefs.initialBearing,
                 ),
                 // Preserve the WebGL drawing buffer to improve context stability
                 // in some environments, but can significantly hurt performance.

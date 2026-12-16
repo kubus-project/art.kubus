@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
+import '../common/programme_cover_fallback.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
 import '../identity/kubus_identity_avatar.dart';
@@ -135,16 +136,23 @@ class HomeHeading extends StatelessWidget {
 }
 
 class HomePhoto extends StatelessWidget {
-  const HomePhoto(this.url, {super.key});
+  const HomePhoto(this.url, {super.key, this.programme, this.recordId});
   final String? url;
+  final ProgrammeCoverKind? programme;
+  final String? recordId;
   @override
   Widget build(BuildContext context) {
     final src = MediaUrlResolver.resolveDisplayUrl(url);
-    final blank = ColoredBox(color: KubusFamilyColors.of(context).offset);
+    final blank = programme == null
+        ? ColoredBox(color: KubusFamilyColors.of(context).offset)
+        : ProgrammeCoverFallback(kind: programme!, recordId: recordId);
     if (src == null || src.isEmpty) return blank;
     return Image.network(src,
         fit: BoxFit.cover,
         excludeFromSemantics: true,
+        frameBuilder: programme == null
+            ? null
+            : (_, child, frame, __) => frame == null ? blank : child,
         errorBuilder: (_, __, ___) => blank);
   }
 }

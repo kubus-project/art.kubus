@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 
 import '../../models/art_marker.dart';
+import '../../utils/family_picture_variant.dart';
 import 'marker_photo_planes.g.dart';
 import 'marker_vocabulary.g.dart';
 
@@ -63,16 +64,39 @@ class MarkerModel {
         marker.type != ArtMarkerType.streetArt) {
       return marker.type.name;
     }
+    final source = meta?['sourceCategory'] ?? meta?['source_category'];
     final medium = _medium([marker.subjectCategory ?? '']) ??
+        _medium([if (source is String) source]) ??
         _medium([marker.category]) ??
         _medium(marker.tags);
+    if (medium == null &&
+        source is String &&
+        const {'street art', 'streetart'}.contains(_normal(source))) {
+      return ArtMarkerType.streetArt.name;
+    }
+    if (medium == null &&
+        [
+          marker.subjectCategory,
+          if (source is String) source,
+          marker.category,
+          ...marker.tags,
+        ].any(ArtMarker.isGenericPublicArt)) {
+      return ArtMarkerType.artwork.name;
+    }
     return medium == null || medium.isEmpty ? marker.type.name : medium;
   }
 
   static MarkerModel forMarker(ArtMarker marker) {
     final metadata = marker.metadata;
-    final kind = _kind(marker);
-    final family = marker.type.name;
+    final correction = marker.publicWorkMedium;
+    final kind = correction == null || correction == 'public_art'
+        ? _kind(marker)
+        : correction;
+    final family = switch (correction) {
+      'mural' => 'streetArt',
+      'sculpture' || 'painting' => 'artwork',
+      _ => kind == 'artwork' || kind == 'streetArt' ? kind : marker.type.name,
+    };
     final stem = kind != family &&
             (marker.type == ArtMarkerType.artwork ||
                 marker.type == ArtMarkerType.streetArt)
@@ -88,14 +112,7 @@ class MarkerModel {
     final id = [marker.artworkId, marker.subjectId, marker.id]
         .whereType<String>()
         .firstWhere((s) => s.isNotEmpty, orElse: () => marker.id);
-    // FNV-1a on UTF-8. Split the multiply so the web build stays within the
-    // exact integer range of a JS number.
-    var hash = 0x811c9dc5;
-    for (final byte in utf8.encode(id)) {
-      hash ^= byte;
-      hash = (hash * 0x193 + (hash << 24)).toUnsigned(32);
-    }
-    return MarkerModel._('$stem-${hash % 3 + 1}');
+    return MarkerModel._('$stem-${familyPictureVariant(id)}');
   }
 
   /// Join only the public work's typed fields. The order of these tiers is
@@ -108,6 +125,10 @@ class MarkerModel {
     }
     if (_medium([marker.subjectCategory ?? '']) != null) return marker;
     if (_medium([category]) != null) return marker.copyWith(category: category);
+    if (ArtMarker.isGenericPublicArt(category) &&
+        _medium([marker.category]) == null) {
+      return marker.copyWith(category: category, tags: tags);
+    }
     if (_medium([marker.category]) != null || _medium(tags) == null) {
       return marker;
     }

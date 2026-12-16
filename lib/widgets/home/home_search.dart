@@ -4,6 +4,7 @@ import '../../services/backend_api_service.dart';
 import '../../services/search_service.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
+import '../common/programme_cover_fallback.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_pressable.dart';
 import '../navigation/kubus_island.dart';
@@ -140,7 +141,14 @@ class HomeSearchView extends StatelessWidget {
         dimension: size,
         child: person || item.kind == KubusSearchResultKind.institution
             ? KubusSearchResultPortrait(result: item, size: size, flat: true)
-            : HomePhoto(item.previewImageUrl ?? item.avatarUrl));
+            : HomePhoto(item.previewImageUrl ?? item.avatarUrl,
+                recordId: item.id,
+                programme: switch (item.kind) {
+                  KubusSearchResultKind.event => ProgrammeCoverKind.event,
+                  KubusSearchResultKind.exhibition =>
+                    ProgrammeCoverKind.exhibition,
+                  _ => null,
+                }));
   }
 
   const HomeSearchView(
