@@ -11065,6 +11065,25 @@ class AppLocalizationsSl extends AppLocalizations {
   String get communityFabPostReview => 'Ocena umetnine';
 
   @override
+  String get communityGroupIntro =>
+      'Ustanovi skupino za skupno ustvarjanje in odkrivanje umetnosti.';
+
+  @override
+  String get communityGroupNext => 'Kaj sledi';
+
+  @override
+  String get communityGroupOwnership => 'Skupina je tvoja';
+
+  @override
+  String get communityGroupOwnerHint => 'Napišeš lahko prvo objavo.';
+
+  @override
+  String get communityGroupPublicHeading => 'Javne skupine';
+
+  @override
+  String get communityGroupPrivateHeading => 'Zasebne skupine';
+
+  @override
   String get communityCreateGroupTitle => 'Ustvari skupino';
 
   @override
@@ -11088,7 +11107,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get communityCreateGroupPrivateHint =>
-      'Člani se pridružijo z vabilom.';
+      'Skupino in objave v njej vidijo le lastnik in člani.';
 
   @override
   String get communityCreateGroupButton => 'Ustvari skupino';

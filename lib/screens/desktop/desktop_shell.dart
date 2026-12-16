@@ -731,6 +731,7 @@ class _DesktopShellState extends State<DesktopShell> {
         controller: _tutorialOverlayController,
         child: DesktopShellScope(
           pushScreen: _pushScreenToStack,
+          isCurrentScreen: (page) => identical(_screenStack.lastOrNull, page),
           openPlace: _goToPlace,
           popScreen: () {
             if (!_pageRefusesDeparture()) _popScreenFromStack();
