@@ -107,7 +107,7 @@ class CommunityPostCard extends StatelessWidget {
   /// Desktop uses the board crop, type scale and spacing for the flat post.
   final bool desktopFeed;
 
-  /// Desktop post detail places identity and actions in a left rail beside the
+  /// Desktop post detail places the title in a left rail beside the
   /// reading column. Feed cards keep their ordinary single-column layout.
   final bool desktopPostDetail;
   final bool flatPostDetail;
@@ -120,6 +120,12 @@ class CommunityPostCard extends StatelessWidget {
   /// stands this far into its 48 px target. The caller gives the flat post this
   /// much more room on the left, so the column itself stays on the gutter.
   static const double flatActionReach = 20;
+
+  // The detail card, replies and pinned composer share this reading column.
+  static const double detailTitleWidth = 320;
+  static const double detailGutter = 25;
+  static const double detailContentStart = detailTitleWidth + detailGutter;
+  static const double detailMaxWidth = detailContentStart + 785;
 
   final Widget? inlineComments;
 

@@ -159,7 +159,7 @@ void main() {
     }
   }
 
-  for (final width in [320.0, 900.0]) {
+  for (final width in [320.0, 900.0, 1080.0]) {
     testWidgets('Slovene post fits at width $width with enlarged text',
         (tester) async {
       await _pumpDetail(
@@ -170,6 +170,12 @@ void main() {
         textScale: 1.6,
       );
       expect(find.byType(CommunityPostCard), findsOneWidget);
+      if (width >= 900) {
+        final card = tester.getRect(find.byType(CommunityPostCard));
+        final field = tester.getRect(find.byType(TextField).last);
+        expect(field.left, closeTo(card.left + 345 + KubusSpacing.md, 1));
+        expect(field.right, lessThanOrEqualTo(card.right));
+      }
       expect(tester.takeException(), isNull);
     });
   }
