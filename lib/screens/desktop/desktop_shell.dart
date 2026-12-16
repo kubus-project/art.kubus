@@ -283,6 +283,11 @@ class _DesktopShellState extends State<DesktopShell> {
     _syncRefreshVisibility();
   }
 
+  void _openNotificationsInShell() {
+    if (_screenStack.lastOrNull is HomeUpdatesScreen) return;
+    _pushScreenToStack(const HomeUpdatesScreen());
+  }
+
   /// Pop a screen from the in-shell stack
   void _popScreenFromStack() {
     if (_screenStack.isNotEmpty) {
@@ -417,7 +422,7 @@ class _DesktopShellState extends State<DesktopShell> {
           }
         }
       case KubusPlace.notifications:
-        openHomeUpdates(context);
+        _openNotificationsInShell();
       case KubusPlace.settings:
         if (top is! DesktopSettingsScreen) {
           _pushScreenToStack(
@@ -731,7 +736,7 @@ class _DesktopShellState extends State<DesktopShell> {
             if (!_pageRefusesDeparture()) _popScreenFromStack();
           },
           navigateToRoute: _navigateToRoute,
-          openNotifications: () => openHomeUpdates(context),
+          openNotifications: _openNotificationsInShell,
           openFunctionsPanel: _openFunctionsPanel,
           setFunctionsPanelContent: _setFunctionsPanelContent,
           closeFunctionsPanel: _closeFunctionsPanel,

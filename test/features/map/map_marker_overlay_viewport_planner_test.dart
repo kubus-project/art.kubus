@@ -44,8 +44,8 @@ void main() {
       );
       expect(result.side, MapMarkerOverlayAnchorSide.right);
       expect(result.card, const Rect.fromLTWH(930, 311, 348, 288));
-      expect(result.connectorStart, const Offset(832, 389));
-      expect(result.connectorEnd, const Offset(909, 389));
+      expect(result.connectorStart, const Offset(832, 349));
+      expect(result.connectorEnd, const Offset(909, 349));
     });
 
     test('viewport edges keep the card visible and separate from the marker',

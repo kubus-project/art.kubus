@@ -3,12 +3,9 @@ import '../inline_loading.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/artwork_media_resolver.dart';
-import '../../utils/avatar_media.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
-import '../avatar_widget.dart';
-import '../identity/kubus_identity_avatar.dart';
 import '../map/kubus_map_glass_surface.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_offset_block.dart';
@@ -16,6 +13,7 @@ import '../map_overlay_blocker.dart';
 import 'kubus_search_bar.dart';
 import 'kubus_search_controller.dart';
 import 'kubus_search_result.dart';
+import 'kubus_search_result_portrait.dart';
 
 class KubusGeneralSearch extends StatefulWidget {
   const KubusGeneralSearch({
@@ -818,39 +816,17 @@ class KubusSearchResultLeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (result.kind == KubusSearchResultKind.profile ||
+    if (result.kind == KubusSearchResultKind.institution ||
+        result.kind == KubusSearchResultKind.profile ||
         (result.kind == KubusSearchResultKind.post &&
             (result.avatarUrl?.trim().isNotEmpty ?? false))) {
-      // The visible label is neither a stable display seed nor a lookup key.
-      final profile = result.kind == KubusSearchResultKind.profile;
-      final wallet = (result.walletSeed ?? '').trim();
-      final subjectId = profile
-          ? result.dataString(
-                  const ['userId', 'user_id', 'profileId', 'profile_id']) ??
-              result.id
-          : result.dataString(const ['authorId', 'author_id']);
-      final generated = AvatarMedia.generated(result.data);
-      return SizedBox(
-        width: 44,
-        height: 44,
-        child: KubusIdentityAvatar(
-          avatarUrl: generated ? null : result.avatarUrl,
-          wallet: wallet,
-          subjectId: subjectId,
-          fetchMissingAvatar: !generated && wallet.isNotEmpty,
-          displayName: result.label,
-          isArtist: result.authorRoles.isArtist,
-          isInstitution: result.authorRoles.isInstitution,
-          isVerified: result.authorRoles.isVerified,
-          radius: 22,
-          cornerRadiusFactor: flat ? 0 : AvatarWidget.defaultCornerRadiusFactor,
-          // The flat row's name stands beside it.
-          speakInitials: !flat,
-          allowFabricatedFallback: true,
-          enableProfileNavigation: false,
-          showStatusIndicator: false,
-        ),
-      );
+      return SizedBox.square(
+          dimension: 44,
+          child: KubusSearchResultPortrait(
+            result: result,
+            size: 44,
+            flat: flat,
+          ));
     }
 
     final roles = KubusColorRoles.of(context);

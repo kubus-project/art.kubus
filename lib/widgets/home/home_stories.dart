@@ -8,6 +8,7 @@ import '../../services/backend_api_service.dart';
 import '../../services/share/share_deep_link_parser.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/avatar_media.dart';
 import '../../utils/share_deep_link_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../common/kubus_cube.dart';
@@ -279,18 +280,38 @@ class HomeFollow extends StatelessWidget {
                     if (id.isEmpty || name.isEmpty) continue;
                     if (row['isInstitution'] == true ||
                         row['is_institution'] == true) {
-                      people.add(KubusCubeItem.place(
+                      people.add(KubusCubeItem.person(
                           label: name,
                           id: id,
-                          glyph: KubusGlyph.institution,
+                          photo: HomeIdentityPortrait(
+                            subjectId: id,
+                            displayName: name,
+                            avatarUrl: AvatarMedia.generated(row)
+                                ? null
+                                : _field(
+                                    row, ['avatarUrl', 'avatar_url', 'avatar']),
+                            isInstitution: true,
+                            isVerified: row['isVerified'] == true ||
+                                row['is_verified'] == true,
+                          ),
                           onPressed: () =>
                               UserProfileNavigation.open(context, userId: id)));
                     } else {
                       people.add(KubusCubeItem.person(
                           label: name,
                           id: id,
-                          photo: HomePhoto(_field(
-                              row, ['avatarUrl', 'avatar_url', 'avatar'])),
+                          photo: HomeIdentityPortrait(
+                            subjectId: id,
+                            displayName: name,
+                            avatarUrl: AvatarMedia.generated(row)
+                                ? null
+                                : _field(
+                                    row, ['avatarUrl', 'avatar_url', 'avatar']),
+                            isArtist: row['isArtist'] == true ||
+                                row['is_artist'] == true,
+                            isVerified: row['isVerified'] == true ||
+                                row['is_verified'] == true,
+                          ),
                           onPressed: () =>
                               UserProfileNavigation.open(context, userId: id)));
                     }

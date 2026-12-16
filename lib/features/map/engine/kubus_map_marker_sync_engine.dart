@@ -19,6 +19,7 @@ import '../../../utils/map_marker_icon_ids.dart';
 import '../../../utils/map_performance_debug.dart';
 import '../../../utils/maplibre_style_utils.dart';
 import '../../../widgets/art_marker_cube.dart';
+import '../../../widgets/map/marker_model.dart';
 import '../shared/map_screen_shared_helpers.dart';
 import '../../../widgets/map/kubus_map_marker_features.dart';
 import '../../../widgets/map/kubus_map_marker_geojson_builder.dart';
@@ -210,16 +211,18 @@ class KubusMapMarkerSyncEngine {
       final useClustering = topologyZoom < host.clusterMaxZoom &&
           !host.kubusMapController.hasExpandedSameLocation;
       final renderedMarkers = host.kubusMapController.buildRenderedMarkers();
-      final visibleMarkers =
-          renderedMarkers.map((m) => m.marker).toList(growable: false);
+      final visibleMarkers = renderedMarkers
+          .map((m) => _modelRecord(m.marker))
+          .toList(growable: false);
       final renderById = <String, KubusRenderedMarker>{
         for (final marker in renderedMarkers) marker.marker.id: marker,
       };
-      final geoMarkers = renderedMarkers
-          .map((m) => m.marker.copyWith(position: m.position))
-          .toList(growable: false);
+      final geoMarkers = [
+        for (var i = 0; i < renderedMarkers.length; i++)
+          visibleMarkers[i].copyWith(position: renderedMarkers[i].position),
+      ];
 
-      // Far zoom keeps singles as dots and groups as count stacks.
+      // Far zoom keeps singles as diamonds and groups as count stacks.
       // Mid and close zoom use the canonical individual marker.
       // Close: a bounded set of markers carry their artwork cover inside the
       // canonical geometry. The selected marker is pinned out of clusters at
@@ -300,8 +303,12 @@ class KubusMapMarkerSyncEngine {
       );
       if (!isCurrentSource()) return;
 
-      final blankIconId =
-          host.kubusMapController.ids.layers.markerHitboxImageId;
+      if (!needsArtwork) {
+        for (final type in geoMarkers.map((m) => m.type).toSet()) {
+          await _ensureDiamond(type, isDark, controller, () => !isFresh());
+          if (!isCurrentSource()) return;
+        }
+      }
       final features = await kubusBuildMarkerFeatureList(
         markers: geoMarkers,
         useClustering: useClustering,
@@ -323,7 +330,7 @@ class KubusMapMarkerSyncEngine {
                 colorHex: MapLibreStyleUtils.hexRgb(
                   host.resolveArtMarkerBaseColor(marker, themeProvider),
                 ),
-                blankIconId: blankIconId,
+                blankIconId: _diamondId(marker.type, isDark),
                 entryScale: renderById[marker.id]?.entryScale ?? 1.0,
                 entryOpacity: renderById[marker.id]?.entryOpacity ?? 1.0,
                 spiderfied: renderById[marker.id]?.isSpiderfied ?? false,
@@ -463,11 +470,19 @@ class KubusMapMarkerSyncEngine {
         for (final entry in categories)
           KubusClusterCategory(type: entry.key, count: entry.value),
       ];
-      final iconId = MapMarkerIconIds.cluster(
-        categorySignature: kubusClusterCategorySignature(breakdown),
-        label: '${node.count}',
-        isDark: isDark,
-      );
+      final iconId = node.count == 1
+          ? await _ensureDiamond(
+              ArtMarker.parseMarkerType(node.dominantType, null),
+              isDark,
+              controller,
+              shouldAbort)
+          : MapMarkerIconIds.cluster(
+              categorySignature:
+                  'world_${kubusClusterCategorySignature(breakdown)}',
+              label: '${node.count}',
+              isDark: isDark,
+            );
+      if (shouldAbort()) return;
       if (!host.registeredMapImages.contains(iconId)) {
         final badges = <ClusterCategoryBadge>[
           for (final entry in categories.take(kKubusClusterMaxBadgeCategories))
@@ -480,6 +495,7 @@ class KubusMapMarkerSyncEngine {
             ),
         ];
         final bytes = await ArtMarkerCubeIconRenderer.renderClusterPng(
+          overview: true,
           count: node.count,
           baseColor: badges.first.color,
           categories: badges,
@@ -750,7 +766,36 @@ class KubusMapMarkerSyncEngine {
   int get _coverDownloadWidthPx =>
       KubusMarkerLod.coverDownloadWidthPx(host.markerPixelRatio());
 
+  ArtMarker _modelRecord(ArtMarker marker) {
+    final id = marker.artworkId;
+    if (id == null || id.isEmpty) return marker;
+    final work = Provider.of<ArtworkProvider?>(host.hostContext, listen: false)
+        ?.getArtworkById(id);
+    return work == null
+        ? marker
+        : MarkerModel.withWorkFields(marker, work.category, work.tags);
+  }
+
+  static String _diamondId(ArtMarkerType type, bool dark) =>
+      'diamond_${type.name}_${dark ? "dark" : "light"}';
+
+  Future<String> _ensureDiamond(ArtMarkerType type, bool dark,
+      ml.MapLibreMapController controller, bool Function() shouldAbort) async {
+    final id = _diamondId(type, dark);
+    if (!host.registeredMapImages.contains(id)) {
+      final bytes = await ArtMarkerCubeIconRenderer.renderModelPng(
+          modelKey: '${type.name}-far',
+          isDark: dark,
+          pixelRatio: host.markerPixelRatio());
+      if (shouldAbort()) return id;
+      await controller.addImage(id, bytes);
+      if (!shouldAbort()) host.registeredMapImages.add(id);
+    }
+    return id;
+  }
+
   String? _coverUrlFor(ArtMarker marker) {
+    if (!MarkerModel.forMarker(marker).hasPhotoPlane) return null;
     final width = _coverDownloadWidthPx;
     final artworkId = marker.artworkId;
     final artwork = artworkId == null || artworkId.isEmpty
@@ -825,7 +870,7 @@ class KubusMapMarkerSyncEngine {
                 item.marker.id == selectedId) &&
             // A same-coordinate stack is one cluster feature, not a marker.
             ((countAt[item.sameCoordinateKey] ?? 1) == 1 || item.isSpiderfied))
-          item.marker,
+          _modelRecord(item.marker),
     ];
     final failed = <String>{};
     for (final marker in candidates) {
@@ -875,7 +920,7 @@ class KubusMapMarkerSyncEngine {
         if (byId[id] != null &&
             !host.registeredMapImages.contains(
               MapMarkerIconIds.markerCover(
-                markerId: id,
+                markerId: '${id}_${MarkerModel.forMarker(byId[id]!).key}',
                 coverHash: (_coverUrlFor(byId[id]!) ?? '').hashCode,
                 isDark: isDark,
                 selected: false,
@@ -890,14 +935,14 @@ class KubusMapMarkerSyncEngine {
       if (marker == null || url == null) continue;
       final hash = url.hashCode;
       final base = MapMarkerIconIds.markerCover(
-        markerId: id,
+        markerId: '${id}_${MarkerModel.forMarker(byId[id]!).key}',
         coverHash: hash,
         isDark: isDark,
         selected: false,
         flagKey: marker.programmeFlags.key,
       );
       final selected = MapMarkerIconIds.markerCover(
-        markerId: id,
+        markerId: '${id}_${MarkerModel.forMarker(byId[id]!).key}',
         coverHash: hash,
         isDark: isDark,
         selected: true,
@@ -1017,15 +1062,14 @@ class KubusMapMarkerSyncEngine {
           return;
         }
         if (shouldAbort()) return;
-        final baseColor = host.resolveArtMarkerBaseColor(marker, themeProvider);
-        final shape = ArtMapMarkerShape.forType(marker.type);
+        final model = MarkerModel.forMarker(marker);
         final hash = url.hashCode;
 
         // Whether an image was actually added: a resync is only worth its cost
         // when the source can now show something new.
         Future<bool> register(bool selected) async {
           final id = MapMarkerIconIds.markerCover(
-            markerId: marker.id,
+            markerId: '${marker.id}_${model.key}',
             coverHash: hash,
             isDark: isDark,
             selected: selected,
@@ -1038,19 +1082,14 @@ class KubusMapMarkerSyncEngine {
             return false;
           }
           final renderWatch = Stopwatch()..start();
-          final bytes = await ArtMarkerCubeIconRenderer.renderCoverMarkerPng(
+          final bytes = await ArtMarkerCubeIconRenderer.renderModelPng(
+            modelKey: model.image(selected: selected, cover: true),
+            marker: marker,
             cover: image!,
-            baseColor: baseColor,
-            tier: marker.signalTier,
-            shape: shape,
             scheme: scheme,
             roles: roles,
             isDark: isDark,
-            forceGlow: selected,
-            showPromotionStar: marker.isPromoted,
             pixelRatio: pixelRatio,
-            exhibitionFlag: marker.programmeFlags.hasExhibition,
-            eventFlag: marker.programmeFlags.hasEvent,
           );
           recordKubusCoverPhase(KubusCoverPhase.renderPng, renderWatch.elapsed);
           if (shouldAbort()) return false;

@@ -233,12 +233,14 @@ class UpdatesLayout extends StatelessWidget {
       {super.key,
       required this.body,
       required this.preferences,
+      this.showPreferences = false,
       required this.back,
       required this.openPreferences,
       required this.mark,
       required this.refresh});
   final Widget body;
   final Widget? preferences;
+  final bool showPreferences;
   final VoidCallback back, openPreferences;
   final VoidCallback? mark;
   final Future<void> Function()? refresh;
@@ -268,8 +270,6 @@ class UpdatesLayout extends StatelessWidget {
                 alignment: wide ? Alignment.centerLeft : Alignment.centerRight,
                 child: HomeLink(l.homeMarkAllReadButton, mark!)),
         contentGap: KubusSpace.s34);
-    final columns =
-        wide && MediaQuery.textScalerOf(context).scale(610) < grid.span(8);
     final contents =
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       body,
@@ -298,7 +298,7 @@ class UpdatesLayout extends StatelessWidget {
                       SizedBox(
                           width: grid.span(_homeTitleColumnSpan), child: title),
                       Expanded(child: contents),
-                      if (columns && preferences != null)
+                      if (wide && preferences != null && showPreferences)
                         Expanded(child: preferences!)
                     ]))
           else ...[

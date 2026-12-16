@@ -13,6 +13,7 @@ import '../utils/kubus_color_roles.dart';
 import '../utils/map_marker_icon_ids.dart';
 import 'rotatable_cube_painter.dart';
 import 'map/map_cluster_stack.dart';
+import 'map/marker_model.dart';
 
 // Re-export rotatable cube components for convenience.
 export 'rotatable_cube_painter.dart'
@@ -670,6 +671,47 @@ class ArtMarkerCubeIconRenderer {
   }
 
   /// Renders a marker as a flat top-down square (top face + shadow).
+  static Future<Uint8List> renderModelPng({
+    required String modelKey,
+    required bool isDark,
+    required double pixelRatio,
+    ColorScheme? scheme,
+    KubusColorRoles? roles,
+    ArtMarker? marker,
+    ui.Image? cover,
+  }) async {
+    final sheet = await MarkerModelSheet.load(isDark);
+    final programme = marker?.programmeFlags;
+    final flagged =
+        programme != null && (programme.hasExhibition || programme.hasEvent);
+    return _renderPng(
+      width: badgePngWidth,
+      height: badgeImageHeight(flagged: flagged),
+      pixelRatio: pixelRatio,
+      paint: (canvas, size) {
+        const center = Offset(badgePngWidth / 2, badgeBodyCenterY);
+        if (flagged) {
+          canvas.translate(0, flagHeadroom);
+          final flags = _programmeFlagColors(
+              scheme: scheme!,
+              roles: roles!,
+              exhibition: programme.hasExhibition,
+              event: programme.hasEvent);
+          paintProgrammeFlags(canvas,
+              bodyBounds: Rect.fromCenter(
+                  center: center, width: badgeBodySize, height: badgeBodySize),
+              exhibitionColor: flags.exhibition,
+              eventColor: flags.event,
+              isDark: isDark);
+        }
+        sheet.paint(canvas, modelKey, cover: cover);
+        if (marker?.isPromoted ?? false) {
+          _paintPromotionStar(canvas, center, badgeBodySize);
+        }
+      },
+    );
+  }
+
   static Future<Uint8List> renderMarkerPng({
     required Color baseColor,
     required IconData icon,
@@ -1286,6 +1328,7 @@ class ArtMarkerCubeIconRenderer {
   }
 
   static Future<Uint8List> renderClusterPng({
+    bool overview = false,
     required int count,
     required Color baseColor,
     required ColorScheme scheme,
@@ -1298,6 +1341,7 @@ class ArtMarkerCubeIconRenderer {
     final label = '$count';
     final categoryKey = <String>[
       MapMarkerIconIds.clusterRendererVersion,
+      overview ? 'world' : 'city',
       for (final c in categories)
         '${c.shape.index}:${c.color.toARGB32()}:${c.icon.codePoint}',
     ].join('|');
@@ -1320,6 +1364,14 @@ class ArtMarkerCubeIconRenderer {
         final colors = categories.isEmpty
             ? [baseColor]
             : [for (final category in categories.take(3)) category.color];
+        if (!overview) {
+          return _renderPng(
+              width: MapClusterStack.cityWidth(count),
+              height: 56,
+              pixelRatio: pixelRatio,
+              paint: (canvas, size) => MapClusterStack.paintCity(canvas, size,
+                  count: count, colors: colors, dark: isDark));
+        }
         return _renderPng(
             width: MapClusterStack.width(count),
             height: MapClusterStack.height(count),

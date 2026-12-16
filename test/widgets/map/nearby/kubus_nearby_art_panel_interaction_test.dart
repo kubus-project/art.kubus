@@ -1,4 +1,5 @@
 import 'package:art_kubus/features/map/controller/kubus_map_controller.dart';
+import 'package:art_kubus/features/map/filters/map_filter_state.dart';
 import 'package:art_kubus/features/map/nearby/nearby_art_controller.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
@@ -67,8 +68,17 @@ void main() {
         child: KubusNearbyArtPanel(
           controller: controller,
           layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
-          artworks: const <Artwork>[],
-          markers: <ArtMarker>[_venueMarker(markerId)],
+          artworks: <Artwork>[
+            _artwork(),
+            _artwork(id: 'art-2', title: 'Nearby Artwork 2'),
+            _artwork(id: 'art-3', title: 'Nearby Artwork 3'),
+            _artwork(id: 'art-4', title: 'Nearby Artwork 4'),
+            _artwork(id: 'art-5', title: 'Nearby Artwork 5'),
+          ],
+          markers: <ArtMarker>[
+            _venueMarker(markerId),
+            _marker(artworkId: 'art-1')
+          ],
           programmeVenues: <PublicVenueProjection>[venue],
           basePosition: const LatLng(46.05, 14.5),
           isLoading: false,
@@ -77,20 +87,274 @@ void main() {
         ),
       )));
       await tester.pumpAndSettle();
+      final nearbyScroll = find.descendant(
+        of: find.byKey(const ValueKey('map.nearby.scroll')),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.text('Nearby Artwork 4'),
+        180,
+        scrollable: nearbyScroll,
+      );
+      expect(find.text('Nearby Artwork 4'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Exhibitions'),
+        180,
+        scrollable: nearbyScroll,
+      );
       expect(find.text('Exhibitions'), findsOneWidget);
       expect(find.text('Exhibition'), findsOneWidget);
       expect(find.text('Event'), findsOneWidget);
+      expect(find.text('Public art'), findsWidgets);
+      expect(find.text('public_art'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Nearby Artwork 5'),
+        180,
+        scrollable: nearbyScroll,
+      );
+      expect(
+        tester.getTopLeft(find.text('Events')).dy,
+        lessThan(tester.getTopLeft(find.text('Nearby Artwork 5')).dy),
+      );
       expect(find.widgetWithText(TextButton, 'Linz open data'), findsOneWidget);
       expect(find.widgetWithText(TextButton, 'CC BY 4.0'), findsOneWidget);
       expect(find.text('Adapted to event facts.'), findsOneWidget);
       expect(tester.getTopLeft(find.text('Exhibitions')).dy,
           lessThan(tester.getTopLeft(find.text('Events')).dy));
+      await tester.scrollUntilVisible(
+        find.text('Exhibition'),
+        180,
+        scrollable: nearbyScroll,
+      );
       await tester.tap(find.text('Exhibition'));
       await tester.pumpAndSettle();
       expect(mapDelegate.selectedMarker?.id, markerId);
       expect(mapDelegate.lastAnimatedTarget, const LatLng(46.05, 14.5));
     },
   );
+
+  testWidgets('active content filters also remove nearby programme rows',
+      (tester) async {
+    final controller = NearbyArtController(map: _FakeNearbyMapDelegate());
+    const markerId = 'a8de5833-288e-4d5a-8d0a-328b54aa218d';
+    const institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+    final venue = PublicVenueProjection.fromJson({
+      'markerId': markerId,
+      'institutionId': institutionId,
+      'name': 'Venue',
+      'lat': 46.05,
+      'lng': 14.5,
+      'items': [
+        {
+          'id': 'b6efce55-ed20-4947-b047-044c5ef1e56e',
+          'type': 'event',
+          'title': 'Event'
+        },
+      ],
+    }, expectedInstitutionId: institutionId)!;
+    final state = KubusMapFilterState.defaults().withContentLayerVisibility(
+      ArtMarkerType.institution,
+      visible: false,
+    );
+    Widget panel(KubusMapFilterState filters) => SizedBox(
+          width: 420,
+          height: 640,
+          child: KubusNearbyArtPanel(
+            controller: controller,
+            layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+            artworks: const <Artwork>[],
+            markers: <ArtMarker>[_venueMarker(markerId)],
+            programmeVenues: <PublicVenueProjection>[venue],
+            filterState: filters,
+            basePosition: const LatLng(46.05, 14.5),
+            isLoading: false,
+            viewportScope: true,
+            radiusKm: 2,
+          ),
+        );
+    await tester.pumpWidget(_buildApp(panel(KubusMapFilterState.defaults())));
+    await tester.pumpAndSettle();
+    expect(find.text('Event'), findsOneWidget);
+    await tester.pumpWidget(_buildApp(panel(state)));
+    await tester.pumpAndSettle();
+    expect(find.text('Event'), findsNothing);
+  });
+
+  testWidgets('Nearby filters programme item types and titles individually',
+      (tester) async {
+    final controller = NearbyArtController(map: _FakeNearbyMapDelegate());
+    const markerId = 'a8de5833-288e-4d5a-8d0a-328b54aa218d';
+    const institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+    const itemId = 'b6efce55-ed20-4947-b047-044c5ef1e56e';
+    final venue = PublicVenueProjection.fromJson({
+      'markerId': markerId,
+      'institutionId': institutionId,
+      'name': 'Venue',
+      'lat': 46.05,
+      'lng': 14.5,
+      'items': [
+        {'id': itemId, 'type': 'event', 'title': 'Group show opening'},
+        {
+          'id': 'a6efce55-ed20-494a-a40f-67cbe051c8c8',
+          'type': 'exhibition',
+          'title': 'Quiet rooms'
+        },
+      ],
+    }, expectedInstitutionId: institutionId)!;
+    final eventHidden =
+        KubusMapFilterState.defaults().withContentLayerVisibility(
+      ArtMarkerType.event,
+      visible: false,
+    );
+    Widget panel(KubusMapFilterState filters, String query,
+            {bool withArt = false}) =>
+        SizedBox(
+          width: 420,
+          height: 640,
+          child: KubusNearbyArtPanel(
+            controller: controller,
+            layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+            artworks: <Artwork>[if (withArt) _artwork()],
+            discoveryProgress: withArt ? 1 : null,
+            markers: <ArtMarker>[_venueMarker(markerId)],
+            programmeVenues: <PublicVenueProjection>[venue],
+            filterState: filters,
+            searchQuery: query,
+            basePosition: const LatLng(46.05, 14.5),
+            isLoading: false,
+            viewportScope: true,
+            radiusKm: 2,
+          ),
+        );
+    await tester
+        .pumpWidget(_buildApp(panel(KubusMapFilterState.defaults(), '')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 on the map'), findsOneWidget);
+    await tester.pumpWidget(
+        _buildApp(panel(KubusMapFilterState.defaults(), '', withArt: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('3 on the map'), findsOneWidget);
+    expect(find.textContaining('% found'), findsNothing);
+    await tester.pumpWidget(_buildApp(panel(
+        KubusMapFilterState.defaults(), 'Nearby Artwork',
+        withArt: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('1 on the map · 100% found'), findsOneWidget);
+    await tester.pumpWidget(_buildApp(panel(eventHidden, '')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 on the map'), findsOneWidget);
+    expect(find.text('Group show opening'), findsNothing);
+    expect(find.text('Quiet rooms'), findsOneWidget);
+
+    await tester.pumpWidget(
+        _buildApp(panel(KubusMapFilterState.defaults(), 'Group show')));
+    await tester.pumpAndSettle();
+    expect(find.text('Group show opening'), findsOneWidget);
+    expect(find.text('Quiet rooms'), findsNothing);
+    expect(find.text('1 on the map'), findsOneWidget);
+  });
+
+  testWidgets('nearby programme respects near-me radius', (tester) async {
+    final controller = NearbyArtController(map: _FakeNearbyMapDelegate());
+    const markerId = 'a8de5833-288e-4d5a-8d0a-328b54aa218d';
+    const institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+    final venue = PublicVenueProjection.fromJson({
+      'markerId': markerId,
+      'institutionId': institutionId,
+      'name': 'Far venue',
+      'lat': 47.05,
+      'lng': 14.5,
+      'items': [
+        {
+          'id': 'b6efce55-ed20-4947-b047-044c5ef1e56e',
+          'type': 'event',
+          'title': 'Far event'
+        },
+      ],
+    }, expectedInstitutionId: institutionId)!;
+    final filters = KubusMapFilterState.defaults()
+        .withScope(KubusMapScope.nearMe)
+        .withNearMeRadiusKm(1);
+    await tester.pumpWidget(_buildApp(SizedBox(
+      width: 420,
+      height: 640,
+      child: KubusNearbyArtPanel(
+        controller: controller,
+        layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+        artworks: const <Artwork>[],
+        markers: <ArtMarker>[
+          _venueMarker(markerId, position: const LatLng(47.05, 14.5))
+        ],
+        programmeVenues: <PublicVenueProjection>[venue],
+        filterState: filters,
+        basePosition: const LatLng(46.05, 14.5),
+        isLoading: false,
+        viewportScope: false,
+        radiusKm: 1,
+      ),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Far event'), findsNothing);
+  });
+
+  testWidgets('pending venue bridge requires every non-geographic gate',
+      (tester) async {
+    final controller = NearbyArtController(map: _FakeNearbyMapDelegate());
+    const institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+    final venue = PublicVenueProjection.fromJson({
+      'markerId': 'a8de5833-288e-4d5a-8d0a-328b54aa218d',
+      'institutionId': institutionId,
+      'name': 'Nearby venue',
+      'lat': 46.05,
+      'lng': 14.5,
+      'items': [
+        {
+          'id': 'b6efce55-ed20-4947-b047-044c5ef1e56e',
+          'type': 'event',
+          'title': 'Nearby event'
+        },
+      ],
+    }, expectedInstitutionId: institutionId)!;
+    Widget panel(KubusMapFilterState filters) => SizedBox(
+          width: 420,
+          height: 640,
+          child: KubusNearbyArtPanel(
+            controller: controller,
+            layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+            artworks: const <Artwork>[],
+            markers: const <ArtMarker>[],
+            programmeVenues: <PublicVenueProjection>[venue],
+            filterState: filters,
+            basePosition: const LatLng(46.05, 14.5),
+            isLoading: false,
+            viewportScope: false,
+            radiusKm: 1,
+          ),
+        );
+    final nearMe = KubusMapFilterState.defaults()
+        .withScope(KubusMapScope.nearMe)
+        .withNearMeRadiusKm(1);
+    final hideStreetArt = KubusMapFilterState.defaults()
+        .withContentLayerVisibility(ArtMarkerType.streetArt, visible: false);
+    await tester.pumpWidget(_buildApp(panel(hideStreetArt)));
+    await tester.pumpAndSettle();
+    expect(find.text('Nearby event'), findsOneWidget);
+    await tester.pumpWidget(_buildApp(panel(nearMe)));
+    await tester.pumpAndSettle();
+    expect(find.text('Nearby event'), findsOneWidget);
+
+    await tester.pumpWidget(_buildApp(panel(nearMe.withArOnly(true))));
+    await tester.pumpAndSettle();
+    expect(find.text('Nearby event'), findsNothing);
+
+    final institutionHidden = nearMe.withContentLayerVisibility(
+      ArtMarkerType.institution,
+      visible: false,
+    );
+    await tester.pumpWidget(_buildApp(panel(institutionHidden)));
+    await tester.pumpAndSettle();
+    expect(find.text('Nearby event'), findsNothing);
+  });
 
   testWidgets('programme tap uses exact by-ID fallback when marker is absent',
       (tester) async {
@@ -606,16 +870,16 @@ void _expectHeaderFits(
       lessThanOrEqualTo(viewport.height - reservedBottom + 0.5));
 }
 
-Artwork _artwork() {
+Artwork _artwork({String id = 'art-1', String title = 'Nearby Artwork'}) {
   return Artwork(
-    id: 'art-1',
-    title: 'Nearby Artwork',
+    id: id,
+    title: title,
     artist: 'Artist',
     description: 'Description',
     position: const LatLng(46.0569, 14.5058),
     rewards: 8,
     createdAt: DateTime(2024, 1, 1),
-    category: 'Painting',
+    category: 'public_art',
   );
 }
 
@@ -632,11 +896,13 @@ ArtMarker _marker({required String artworkId}) {
   );
 }
 
-ArtMarker _venueMarker(String id) => ArtMarker(
+ArtMarker _venueMarker(String id,
+        {LatLng position = const LatLng(46.05, 14.5)}) =>
+    ArtMarker(
       id: id,
       name: 'Venue',
       description: 'Public venue',
-      position: const LatLng(46.05, 14.5),
+      position: position,
       artworkId: '',
       type: ArtMarkerType.institution,
       createdAt: DateTime(2024),

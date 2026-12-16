@@ -586,6 +586,13 @@ void main() {
           .resolve(TextDirection.ltr);
       expect(padding.top, 8, reason: 'top padding at width $width');
       expect(padding.bottom, 8, reason: 'bottom padding at width $width');
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is HomeSquare && widget.label == 'Settings',
+        ),
+        findsOneWidget,
+        reason: 'settings remain reachable at width $width',
+      );
     }
   });
   for (final width in [320.0, 390.0, 820.0, 1440.0]) {

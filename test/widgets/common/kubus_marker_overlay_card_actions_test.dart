@@ -98,7 +98,8 @@ Widget _card({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('board rows keep both counts and the last action in EN and SL',
+  testWidgets(
+      'board keeps both counts inline and exposes overflow actions in EN and SL',
       (tester) async {
     await tester.runAsync(QaFontLoader.ensureLoaded);
     for (final sl in [true, false]) {
@@ -121,8 +122,7 @@ void main() {
           '4',
           'Save',
           'Share',
-          'Directions',
-          end
+          'Directions'
         ];
         final cells =
             labels.map((s) => tester.getRect(find.byTooltip(s))).toList();
@@ -133,7 +133,7 @@ void main() {
         for (var i = 1; i < cells.length; i++) {
           expect(cells[i].left, greaterThanOrEqualTo(cells[i - 1].right));
         }
-        for (final label in [labels.first, '4', if (place) end]) {
+        for (final label in [labels.first, '4']) {
           expect(
               tester
                   .renderObject<RenderParagraph>(find.text(label))
@@ -141,6 +141,27 @@ void main() {
               isFalse,
               reason: label);
         }
+        final more = find.byKey(
+          const ValueKey<String>('marker_overlay_action_overflow'),
+        );
+        expect(more, findsOneWidget);
+        expect(panel.contains(tester.getRect(more).center), isTrue);
+        expect(tester.getRect(more).center.dy, cells.first.center.dy);
+        expect(
+            tester.getRect(more).left, greaterThanOrEqualTo(cells.last.right));
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        expect(find.text(end), findsOneWidget,
+            reason: 'the sixth action stays reachable through More');
+        expect(
+            tester
+                .renderObject<RenderParagraph>(find.text(end))
+                .didExceedMaxLines,
+            isFalse,
+            reason: end);
+        // Select it to close the menu before the next locale/layout iteration.
+        await tester.tap(find.text(end));
+        await tester.pumpAndSettle();
       }
     }
   });
@@ -328,17 +349,26 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // The first focus stop is the close control; it is passed over here, not
-    // activated. The actions follow in visual order, the primary action last.
+    // The board sorts reactions and saves into a predictable visual order;
+    // the fifth action moves to More when the compact rail is full.
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    const order = ['claim', 'directions', 'save', 'share', 'like'];
-    for (final id in order) {
+    const order = ['claim', 'directions', 'save', 'share'];
+    for (var i = 0; i < order.length; i++) {
+      final id = order[i];
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(fired.last, id);
     }
-    expect(fired, order);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('Likes 3'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    // The fifth action stays keyboard reachable from the More menu.
+    expect(fired, [...order, 'like']);
   });
 
   testWidgets('an unknown artist stays unknown and never reads the uploader',

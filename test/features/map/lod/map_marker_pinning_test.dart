@@ -244,7 +244,7 @@ void main() {
     int grid(double zoom) => zoom.floor();
 
     KubusMarkerRegroup step(KubusMarkerRegroupGate gate, double zoom) =>
-        gate.update(zoom: zoom, clusterMaxZoom: 12, gridLevelForZoom: grid);
+        gate.update(zoom: zoom, clusterMaxZoom: 14, gridLevelForZoom: grid);
 
     test('the first reading is a topology change; repeating it is none', () {
       final gate = KubusMarkerRegroupGate();
@@ -269,14 +269,13 @@ void main() {
 
     test('each cover stage is a visual change, not a regroup', () {
       final gate = KubusMarkerRegroupGate();
-      step(gate, 12.1);
-      // Past clusterMaxZoom there is no grid; covers display from 12.5 for
-      // every eligible marker, so there is no further stage beyond it.
-      expect(step(gate, 12.3), KubusMarkerRegroup.none);
-      expect(step(gate, 12.6), KubusMarkerRegroup.visual);
-      expect(step(gate, 13.0), KubusMarkerRegroup.none);
-      expect(step(gate, 13.6), KubusMarkerRegroup.none);
-      expect(step(gate, 14.6), KubusMarkerRegroup.none);
+      step(gate, 14.1);
+      // City clustering remains active through zoom 14; close markers and
+      // covers arrive only after the grouping field has dissolved.
+      expect(step(gate, 14.3), KubusMarkerRegroup.none);
+      expect(step(gate, 14.6), KubusMarkerRegroup.visual);
+      expect(step(gate, 15.0), KubusMarkerRegroup.none);
+      expect(step(gate, 15.6), KubusMarkerRegroup.none);
       expect(step(gate, 16.0), KubusMarkerRegroup.none);
     });
 
@@ -292,26 +291,26 @@ void main() {
 
     test('jitter around the street threshold does not flip the grouping', () {
       final gate = KubusMarkerRegroupGate();
-      expect(step(gate, 11.94), KubusMarkerRegroup.topology);
-      expect(step(gate, 12.06), KubusMarkerRegroup.topology,
+      expect(step(gate, 13.94), KubusMarkerRegroup.topology);
+      expect(step(gate, 14.06), KubusMarkerRegroup.topology,
           reason: 'zooming in crosses the threshold exactly where it was');
-      expect(gate.clusteringAt(12.06, clusterMaxZoom: 12), isFalse);
+      expect(gate.clusteringAt(14.06, clusterMaxZoom: 14), isFalse);
       final changes = <KubusMarkerRegroup>[
-        for (var i = 0; i < 12; i++) step(gate, i.isEven ? 11.94 : 12.06),
+        for (var i = 0; i < 12; i++) step(gate, i.isEven ? 13.94 : 14.06),
       ];
       expect(changes, everyElement(KubusMarkerRegroup.none));
-      expect(gate.clusteringAt(11.94, clusterMaxZoom: 12), isFalse);
+      expect(gate.clusteringAt(13.94, clusterMaxZoom: 14), isFalse);
     });
 
     test('a deliberate zoom-out regroups once the play is used up', () {
       final gate = KubusMarkerRegroupGate();
-      step(gate, 12.4);
-      expect(step(gate, 11.85), KubusMarkerRegroup.none,
+      step(gate, 14.4);
+      expect(step(gate, 13.85), KubusMarkerRegroup.none,
           reason: 'one wheel notch (~0.15) below the threshold keeps markers');
-      expect(step(gate, 11.7), KubusMarkerRegroup.topology);
-      expect(gate.clusteringAt(11.7, clusterMaxZoom: 12), isTrue);
-      expect(step(gate, 11.95), KubusMarkerRegroup.none);
-      expect(step(gate, 12.0), KubusMarkerRegroup.topology,
+      expect(step(gate, 13.7), KubusMarkerRegroup.topology);
+      expect(gate.clusteringAt(13.7, clusterMaxZoom: 14), isTrue);
+      expect(step(gate, 13.95), KubusMarkerRegroup.none);
+      expect(step(gate, 14.0), KubusMarkerRegroup.topology,
           reason: 'entering individual markers always happens at A');
     });
 
