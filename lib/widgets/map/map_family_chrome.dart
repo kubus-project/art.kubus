@@ -131,7 +131,10 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                     const SizedBox(width: inset),
                                     if (!clear || !tight) ...[
                                       KubusIcon(KubusGlyph.search,
-                                          size: icon, color: colors.secondary),
+                                          size: icon,
+                                          color: widget.focus.hasFocus
+                                              ? colors.active
+                                              : colors.secondary),
                                       const SizedBox(width: gap)
                                     ],
                                     Expanded(
@@ -149,11 +152,27 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                                     TextInputAction.search,
                                                 onChanged: (v) => controller
                                                     .onQueryChanged(context, v),
-                                                onSubmitted:
-                                                    widget.onSubmitted ??
-                                                        (_) => controller
-                                                            .onSubmitted(),
-                                                decoration: InputDecoration.collapsed(
+                                                onSubmitted: widget.onSubmitted ??
+                                                    (_) => controller
+                                                        .onSubmitted(),
+                                                // The row is the field. Override the app theme's
+                                                // state borders as well as its default outline.
+                                                decoration: InputDecoration(
+                                                    isCollapsed: true,
+                                                    contentPadding:
+                                                        EdgeInsets.zero,
+                                                    filled: false,
+                                                    border: InputBorder.none,
+                                                    enabledBorder:
+                                                        InputBorder.none,
+                                                    focusedBorder:
+                                                        InputBorder.none,
+                                                    disabledBorder:
+                                                        InputBorder.none,
+                                                    errorBorder:
+                                                        InputBorder.none,
+                                                    focusedErrorBorder:
+                                                        InputBorder.none,
                                                     hintText: compact
                                                         ? l.commonSearch
                                                         : l.mapSearchFieldHint,
@@ -162,7 +181,8 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                                             : type.body)
                                                         .copyWith(
                                                             height: 1.2,
-                                                            color: colors.secondary))))),
+                                                            color: colors
+                                                                .secondary))))),
                                     if (clear)
                                       MapSquare(
                                           l.mapClearSearchTooltip,
