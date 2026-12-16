@@ -1,9 +1,11 @@
 import 'package:flutter/widgets.dart';
 
+import '../../../widgets/art_marker_cube.dart';
+
 /// Immutable geometric visibility decision for passive mobile map chrome.
 ///
 /// Dominant contextual state remains outside this model. This plan only hides
-/// independently measured chrome whose rectangle intersects the marker card.
+/// independently measured chrome covering the selected model or its card.
 @immutable
 class MapMarkerChromeOcclusionPlan {
   const MapMarkerChromeOcclusionPlan._({
@@ -27,6 +29,8 @@ class MapMarkerChromeOcclusionPlan {
   factory MapMarkerChromeOcclusionPlan.resolve({
     required int revision,
     required Rect cardRect,
+    Offset? markerAnchor,
+    bool flagged = false,
     Rect? searchRect,
     Rect? discoveryRect,
     Rect? controlsRect,
@@ -41,11 +45,24 @@ class MapMarkerChromeOcclusionPlan {
         ? collisionMargin.clamp(0.0, double.infinity).toDouble()
         : 0.0;
     final collisionRect = cardRect.inflate(margin);
+    // Both the symbol and the card use map viewport coordinates. The symbol
+    // is anchored at the bottom of its PNG, below the visible model.
+    const halfWidth = ArtMarkerCubeIconRenderer.badgePngWidth / 2;
+    final markerRect = markerAnchor != null && markerAnchor.isFinite
+        ? Rect.fromLTRB(
+            markerAnchor.dx - halfWidth,
+            markerAnchor.dy -
+                ArtMarkerCubeIconRenderer.badgeImageHeight(flagged: flagged),
+            markerAnchor.dx + halfWidth,
+            markerAnchor.dy,
+          ).inflate(margin)
+        : null;
 
     bool occludes(Rect? chromeRect) {
       return chromeRect != null &&
           _isMeasurable(chromeRect) &&
-          collisionRect.overlaps(chromeRect);
+          (collisionRect.overlaps(chromeRect) ||
+              (markerRect?.overlaps(chromeRect) ?? false));
     }
 
     return MapMarkerChromeOcclusionPlan._(

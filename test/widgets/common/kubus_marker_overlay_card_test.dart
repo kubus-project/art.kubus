@@ -99,6 +99,25 @@ void main() {
     StorageConfig.setHttpBackend('http://127.0.0.1:${_imageServer.port}');
   });
 
+  test('lifted institution cards reserve programme and credits on one row', () {
+    for (final width in [318.0, 333.0, 348.0]) {
+      final inner = width - 2 * MarkerOverlayCardMetrics.boardInset;
+      const actions = [60.0, 52.0, 48.0, 48.0, 48.0];
+      final count = MarkerOverlayCardMetrics.visibleBoardActions(
+          width: inner, actionWidths: actions, programme: true, credits: true);
+      expect(count, width == 318 ? 3 : 4);
+      expect(actions.take(count).reduce((a, b) => a + b) + 2 * 48,
+          lessThanOrEqualTo(inner));
+    }
+    expect(
+        MarkerOverlayCardMetrics.visibleBoardActions(
+            width: 330,
+            actionWidths: const [60, 52, 48, 48, 48],
+            programme: true,
+            credits: false),
+        5);
+  });
+
   tearDownAll(() async {
     StorageConfig.customHttpBackend = null;
     await _imageServer.close(force: true);

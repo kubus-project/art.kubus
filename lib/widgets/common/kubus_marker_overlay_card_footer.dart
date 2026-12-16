@@ -38,29 +38,30 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
         }
 
         ordered.sort((a, b) => rank(a).compareTo(rank(b)));
-        final visibleActionLimit = constraints.maxWidth <
-                MarkerOverlayCardMetrics.boardWidth -
-                    MarkerOverlayCardMetrics.boardInset * 2
-            ? 4
-            : 5;
-        final overflowActions =
-            coverOverhang && ordered.length > visibleActionLimit
-                ? ordered.skip(visibleActionLimit).toList()
-                : const <MarkerOverlayActionSpec>[];
         final creditValues =
             MarkerAttributionSection.rowValuesForMarkerAndArtwork(
                 marker, artwork);
-        final showMoreMenu =
-            overflowActions.isNotEmpty || creditValues.isNotEmpty;
-        final visibleActions = overflowActions.isEmpty
-            ? ordered
-            : ordered.take(visibleActionLimit).toList();
         final showClaim = !programme &&
             constraints.maxWidth >= 330 &&
             MediaQuery.textScalerOf(context).scale(16) <= 16.8 &&
             ordered.any((s) => s.id == 'marker_claim');
         final type = KubusFamilyType.of(context);
         final sl = l.localeName.startsWith('sl');
+        final visibleActionLimit = coverOverhang
+            ? MarkerOverlayCardMetrics.visibleBoardActions(
+                width: constraints.maxWidth,
+                actionWidths: [
+                  for (final action in ordered)
+                    _actionWidth(action, showClaim, sl)
+                ],
+                programme: programme,
+                credits: creditValues.isNotEmpty,
+              )
+            : ordered.length;
+        final overflowActions = ordered.skip(visibleActionLimit);
+        final showMoreMenu =
+            overflowActions.isNotEmpty || creditValues.isNotEmpty;
+        final visibleActions = ordered.take(visibleActionLimit);
         final nearby = onNearby == null
             ? null
             : KubusPressable(
