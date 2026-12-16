@@ -206,13 +206,16 @@ void main() {
       ArtMarkerType.event,
       visible: false,
     );
-    Widget panel(KubusMapFilterState filters, String query) => SizedBox(
+    Widget panel(KubusMapFilterState filters, String query,
+            {bool withArt = false}) =>
+        SizedBox(
           width: 420,
           height: 640,
           child: KubusNearbyArtPanel(
             controller: controller,
             layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
-            artworks: const <Artwork>[],
+            artworks: <Artwork>[if (withArt) _artwork()],
+            discoveryProgress: withArt ? 1 : null,
             markers: <ArtMarker>[_venueMarker(markerId)],
             programmeVenues: <PublicVenueProjection>[venue],
             filterState: filters,
@@ -223,8 +226,23 @@ void main() {
             radiusKm: 2,
           ),
         );
+    await tester
+        .pumpWidget(_buildApp(panel(KubusMapFilterState.defaults(), '')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 on the map'), findsOneWidget);
+    await tester.pumpWidget(
+        _buildApp(panel(KubusMapFilterState.defaults(), '', withArt: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('3 on the map'), findsOneWidget);
+    expect(find.textContaining('% found'), findsNothing);
+    await tester.pumpWidget(_buildApp(panel(
+        KubusMapFilterState.defaults(), 'Nearby Artwork',
+        withArt: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('1 on the map · 100% found'), findsOneWidget);
     await tester.pumpWidget(_buildApp(panel(eventHidden, '')));
     await tester.pumpAndSettle();
+    expect(find.text('1 on the map'), findsOneWidget);
     expect(find.text('Group show opening'), findsNothing);
     expect(find.text('Quiet rooms'), findsOneWidget);
 
@@ -233,6 +251,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Group show opening'), findsOneWidget);
     expect(find.text('Quiet rooms'), findsNothing);
+    expect(find.text('1 on the map'), findsOneWidget);
   });
 
   testWidgets('nearby programme respects near-me radius', (tester) async {

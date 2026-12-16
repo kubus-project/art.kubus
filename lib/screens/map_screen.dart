@@ -114,6 +114,7 @@ import '../features/map/session/kubus_map_session_memory.dart';
 import '../features/map/shared/map_marker_lod.dart';
 import '../features/map/shared/map_marker_regroup_gate.dart';
 import '../features/map/nearby/nearby_art_controller.dart';
+import '../features/map/nearby/nearby_results.dart';
 import '../features/map/nearby/public_programme_flag_tracker.dart';
 import '../features/map/nearby/public_programme_flags.dart';
 import '../features/map/nearby/public_programme_viewport_loader.dart';
@@ -5675,9 +5676,15 @@ class _MapScreenState extends State<MapScreen>
         distanceText: pageDistanceText,
         onClose: _dismissSelectedMarker,
         onOpenDetails: openDetails,
-        nearbyCount: _filterArtworks(context.read<ArtworkProvider>().artworks,
-                basePosition: _currentPosition)
-            .length,
+        nearbyCount: nearbyResults(
+          artworks: _filterArtworks(context.read<ArtworkProvider>().artworks,
+              basePosition: _currentPosition),
+          markers: _artMarkers,
+          programmeVenues: _programmeVenues,
+          filterState: _filterState,
+          searchQuery: _mapSearchController.state.query,
+          basePosition: _currentPosition ?? _cameraCenter,
+        ).count,
         onNearby: () {
           _mapUiStateCoordinator.clearSuspendedSurface();
           _nearbySheetExtentBeforeMarker = 0.542;

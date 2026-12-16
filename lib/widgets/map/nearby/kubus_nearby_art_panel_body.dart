@@ -4,7 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../features/map/nearby/nearby_art_controller.dart';
 import '../../../features/map/filters/map_filter_state.dart';
-import '../../../features/map/shared/map_marker_filtering.dart';
+import '../../../features/map/nearby/nearby_results.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
 import '../../../models/public_venue_projection.dart';
@@ -70,84 +70,6 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
   final List<PublicVenueProjection> programmeVenues;
   final KubusMapFilterState filterState;
   final String searchQuery;
-
-  List<PublicVenueProjection> _filteredProgrammeVenues() {
-    final markersById = <String, ArtMarker>{
-      for (final marker in markers) marker.id: marker,
-    };
-    final context = KubusMapFilterContext(
-      state: filterState,
-      query: '',
-      basePosition: basePosition,
-      strictNearMeWithoutBase: true,
-    );
-    final query = searchQuery.trim().toLowerCase();
-    final distance = const Distance();
-    final filtered = <PublicVenueProjection>[];
-    for (final venue in programmeVenues) {
-      final marker = markersById[venue.markerId];
-      final passesMarkerFilters = marker == null
-          ? (filterState.discoveryStatus == KubusMapDiscoveryStatus.all &&
-              !filterState.arOnly &&
-              !filterState.favoritesOnly &&
-              filterState.visibleContentLayers
-                  .contains(ArtMarkerType.institution) &&
-              (filterState.scope == KubusMapScope.currentViewport ||
-                  basePosition != null &&
-                      distance.as(
-                            LengthUnit.Meter,
-                            basePosition!,
-                            LatLng(venue.latitude, venue.longitude),
-                          ) <=
-                          filterState.nearMeRadiusKm * 1000))
-          : mapMarkerMatchesFilters(
-              marker: marker,
-              context: context,
-              isDiscovered: (candidate) => artworks.any(
-                (artwork) =>
-                    artwork.id == candidate.artworkId && artwork.isDiscovered,
-              ),
-              isFavorite: (candidate) => artworks.any(
-                (artwork) =>
-                    artwork.id == candidate.artworkId &&
-                    (artwork.isFavoriteByCurrentUser || artwork.isFavorite),
-              ),
-              isArCapable: (candidate) =>
-                  defaultMarkerIsArCapable(candidate) ||
-                  artworks.any(
-                    (artwork) =>
-                        artwork.id == candidate.artworkId && artwork.arEnabled,
-                  ),
-            );
-      if (!passesMarkerFilters) continue;
-      final venueMatchesQuery =
-          query.isNotEmpty && venue.name.toLowerCase().contains(query);
-      final items = venue.items.where((item) {
-        final itemLayer = switch (item.type) {
-          'event' => ArtMarkerType.event,
-          'exhibition' => ArtMarkerType.exhibition,
-          _ => null,
-        };
-        if (itemLayer == null ||
-            !filterState.visibleContentLayers.contains(itemLayer)) {
-          return false;
-        }
-        return query.isEmpty ||
-            venueMatchesQuery ||
-            item.title.toLowerCase().contains(query);
-      }).toList(growable: false);
-      if (items.isEmpty) continue;
-      filtered.add(PublicVenueProjection(
-        markerId: venue.markerId,
-        institutionId: venue.institutionId,
-        name: venue.name,
-        latitude: venue.latitude,
-        longitude: venue.longitude,
-        items: List<PublicVenueItemProjection>.unmodifiable(items),
-      ));
-    }
-    return List<PublicVenueProjection>.unmodifiable(filtered);
-  }
 
   List<Artwork> _sorted(List<Artwork> input, LatLng? base) {
     if (input.isEmpty) return input;
@@ -274,7 +196,15 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final isMobile = layout == KubusNearbyArtPanelLayout.mobileBottomSheet;
     final sorted = _sorted(artworks, basePosition);
-    final visibleProgrammeVenues = _filteredProgrammeVenues();
+    final results = nearbyResults(
+      artworks: artworks,
+      markers: markers,
+      programmeVenues: programmeVenues,
+      filterState: filterState,
+      searchQuery: searchQuery,
+      basePosition: basePosition,
+    );
+    final visibleProgrammeVenues = results.venues;
 
     return LayoutBuilder(builder: (context, box) {
       final peek = isMobile &&
@@ -293,7 +223,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
               child: Offstage(
                   child: MapNearbyPeek(
                       key: headerMeasurementKey,
-                      count: artworks.length,
+                      count: results.count,
                       expand: onExpand!))),
         if (!peek)
           const Positioned.fill(
@@ -308,7 +238,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                 SliverToBoxAdapter(
                     child: MapNearbyPeek(
                         key: headerMeasurementKey,
-                        count: artworks.length,
+                        count: results.count,
                         expand: onExpand!,
                         titleKey: titleKey))
               else ...[
@@ -318,8 +248,11 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                     titleKey: titleKey,
                     measurementKey:
                         onExpand == null ? headerMeasurementKey : null,
-                    artworkCount: artworks.length,
-                    discoveryProgress: discoveryProgress,
+                    artworkCount: results.count,
+                    // Discovery applies only to artworks, never event rows.
+                    discoveryProgress: visibleProgrammeVenues.isEmpty
+                        ? discoveryProgress
+                        : null,
                     viewportScope: viewportScope,
                     radiusKm: radiusKm,
                     useGrid: useGrid,
