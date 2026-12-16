@@ -27,6 +27,7 @@ import '../../../services/share/share_types.dart';
 import '../../../utils/artwork_media_resolver.dart';
 import '../../../utils/artwork_location_actions.dart';
 import '../../../features/map/shared/map_screen_shared_helpers.dart';
+import '../../../features/map/detail/work_category_label.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../widgets/artwork_gallery_view.dart';
@@ -847,7 +848,10 @@ class _DesktopArtworkDetailScreenState
   }
 
   Widget _buildHeader(Artwork artwork) {
-    final category = artwork.category.trim();
+    final category = localizedArtworkWorkCategory(
+      l10n: AppLocalizations.of(context)!,
+      artwork: artwork,
+    );
     return LayoutBuilder(
       builder: (context, constraints) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -856,7 +860,9 @@ class _DesktopArtworkDetailScreenState
             title: artwork.title,
             showTitle: !_repeatsShellTitle(context, artwork.title),
             kicker:
-                category.isNotEmpty && category != 'General' ? category : null,
+                category != null && category.isNotEmpty && category != 'General'
+                    ? category
+                    : null,
             titleStyle: KubusTextStyles.responsiveTitleStyle(
               context,
               KubusTextStyles.display.copyWith(

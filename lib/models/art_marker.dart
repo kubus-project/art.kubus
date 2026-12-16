@@ -721,7 +721,26 @@ class ArtMarker {
 
   /// Read-only correction for legacy imports. A specific published category,
   /// a review hold or a different identity always wins over the snapshot.
-  String? get publicWorkMedium {
+  String? get publicWorkMedium => classifyPublicWorkMedium(
+        type: type,
+        category: category,
+        subjectCategory: subjectCategory,
+        metadata: metadata,
+      );
+
+  static bool hasPublicWorkReview(Map<String, dynamic>? metadata) =>
+      metadata?['mediumClassification'] != null ||
+      metadata?['curatorialRelevance'] != null;
+
+  /// Applies the existing conservative imported-medium classifier to an
+  /// artwork record as well as a map marker. Authored categories and review
+  /// metadata remain authoritative; callers should not infer from names.
+  static String? classifyPublicWorkMedium({
+    required ArtMarkerType type,
+    required String category,
+    String? subjectCategory,
+    Map<String, dynamic>? metadata,
+  }) {
     if (type != ArtMarkerType.streetArt && type != ArtMarkerType.artwork) {
       return null;
     }
@@ -747,8 +766,7 @@ class ArtMarker {
         m['wikidataId'] != id ||
         m['sourceUrl'] != 'https://www.wikidata.org/wiki/$id' ||
         (m['ingestionRunId']?.toString().trim() ?? '').isEmpty ||
-        m['mediumClassification'] != null ||
-        m['curatorialRelevance'] != null) {
+        hasPublicWorkReview(m)) {
       return 'public_art';
     }
     final q = int.tryParse(id.substring(1));
