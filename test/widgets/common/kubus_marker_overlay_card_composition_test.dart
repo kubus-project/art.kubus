@@ -288,6 +288,7 @@ void main() {
         availableHeight: 640,
         isCompactWidth: false,
         textScale: 1.0,
+        cardWidth: desktopWidth,
       );
 
       final estimated = KubusMarkerOverlayHelpers.estimateCardHeight(
@@ -300,7 +301,7 @@ void main() {
         hasSecondaryActions: true,
       );
 
-      expect(estimated, greaterThanOrEqualTo(expected.estimatedHeight));
+      expect(estimated, expected.estimatedHeight);
       expect(estimated, lessThanOrEqualTo(640));
     });
 
@@ -355,10 +356,17 @@ void main() {
       );
       expect(
         MarkerOverlayCardMetrics.titleLinesFor(
-          'A considerably longer marker title that has to wrap',
+          'A marker title long enough to wrap',
           isCompactWidth: false,
         ),
         2,
+      );
+      expect(
+        MarkerOverlayCardMetrics.titleLinesFor(
+          'A considerably longer marker title that needs a third line',
+          isCompactWidth: false,
+        ),
+        MarkerOverlayCardMetrics.headerTitleLines,
       );
     });
 
@@ -403,7 +411,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('keeps the full media area on a normal-height card',
+    testWidgets('keeps the lifted board cover inside its reserved media area',
         (tester) async {
       final marker = _eventMarker(description: _words(60));
       await tester.pumpWidget(
@@ -417,7 +425,11 @@ void main() {
       final mediaBox = tester.getSize(
         find.byKey(const ValueKey<String>('marker_overlay_media')),
       );
-      expect(mediaBox.height, MarkerOverlayCardMetrics.mediaHeightRegular);
+      expect(mediaBox.height, MarkerOverlayCardMetrics.coverHeight);
+      expect(
+        mediaBox.height,
+        lessThan(MarkerOverlayCardMetrics.mediaHeightRegular),
+      );
       expect(tester.takeException(), isNull);
     });
 
@@ -445,8 +457,17 @@ void main() {
       );
       expect(descriptionFinder, findsOneWidget);
       final descriptionText = tester.widget<Text>(descriptionFinder);
-      expect(descriptionText.maxLines, greaterThan(5));
-
+      expect(descriptionText.maxLines, 2);
+      expect(find.byType(MarkerAttributionSection), findsNothing);
+      final more = find.byKey(
+        const ValueKey<String>('marker_overlay_action_overflow'),
+      );
+      expect(more, findsOneWidget);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(tester.element(more))!;
+      await tester.tap(find.text(l10n.institutionDetailPhotoCreditsAction));
+      await tester.pumpAndSettle();
       expect(find.byType(MarkerAttributionSection), findsOneWidget);
       expect(find.textContaining('Kino Siska'), findsWidgets);
       expect(tester.takeException(), isNull);
@@ -635,7 +656,7 @@ void main() {
                 find.byKey(const ValueKey<String>('marker_overlay_media')),
               )
               .height,
-          MarkerOverlayCardMetrics.mediaHeightRegular,
+          MarkerOverlayCardMetrics.coverHeight,
         );
       }
 

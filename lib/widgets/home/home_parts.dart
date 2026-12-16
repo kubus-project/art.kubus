@@ -4,6 +4,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
+import '../identity/kubus_identity_avatar.dart';
 
 import '../../utils/media_url_resolver.dart';
 
@@ -146,6 +147,45 @@ class HomePhoto extends StatelessWidget {
         excludeFromSemantics: true,
         errorBuilder: (_, __, ___) => blank);
   }
+}
+
+/// Home portrait for an account or institution without treating a missing
+/// avatar URL as an empty media square or fetching by an unrelated wallet.
+class HomeIdentityPortrait extends StatelessWidget {
+  const HomeIdentityPortrait({
+    super.key,
+    required this.subjectId,
+    this.wallet = '',
+    required this.displayName,
+    this.avatarUrl,
+    this.isArtist = false,
+    this.isInstitution = false,
+    this.isVerified = false,
+  });
+
+  final String? subjectId;
+  final String wallet;
+  final String displayName;
+  final String? avatarUrl;
+  final bool isArtist;
+  final bool isInstitution;
+  final bool isVerified;
+
+  @override
+  Widget build(BuildContext context) => KubusIdentityAvatar(
+        subjectId: subjectId,
+        wallet: wallet,
+        displayName: displayName,
+        avatarUrl: avatarUrl,
+        isArtist: isArtist,
+        isInstitution: isInstitution,
+        isVerified: isVerified,
+        radius: 27.5,
+        fetchMissingAvatar: false,
+        resolveCachedRoles: false,
+        enableProfileNavigation: false,
+        showStatusIndicator: false,
+      );
 }
 
 class HomeEntry {

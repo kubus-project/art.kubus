@@ -12,7 +12,7 @@ import '../navigation/kubus_island.dart';
 import 'home_parts.dart';
 
 const _homeHeaderCompactIdentityWidth = 150.0;
-const _homeHeaderSeparateIdentityWidth = 270.0;
+const _homeHeaderSeparateIdentityWidth = 340.0;
 const _homeTitleColumnSpan = 3;
 
 class HomeHeader extends StatelessWidget {
@@ -54,6 +54,9 @@ class HomeHeader extends StatelessWidget {
               Expanded(
                   child: Text(name,
                       style: type.rowTitle,
+                      maxLines: wide ? 1 : 2,
+                      overflow:
+                          wide ? TextOverflow.ellipsis : TextOverflow.clip,
                       textAlign: wide ? TextAlign.end : TextAlign.start)),
               if (wide) ...[
                 const SizedBox(width: KubusSpace.s13),
@@ -61,7 +64,9 @@ class HomeHeader extends StatelessWidget {
               ]
             ])));
     final scaler = MediaQuery.textScalerOf(context);
-    final available = wide ? 76.0 : MediaQuery.sizeOf(context).width - 220;
+    final available = wide
+        ? _homeHeaderSeparateIdentityWidth - 80
+        : MediaQuery.sizeOf(context).width - 220;
     final measure = TextPainter(
         text: TextSpan(text: name, style: type.rowTitle),
         textDirection: Directionality.of(context),
@@ -73,7 +78,7 @@ class HomeHeader extends StatelessWidget {
     final actions = [
       HomeSquare(KubusGlyph.bell, l.commonNotifications, notifications,
           unread: unread),
-      HomeSquare(KubusGlyph.settings, l.settingsTitle, settings)
+      HomeSquare(KubusGlyph.settings, l.settingsTitle, settings),
     ];
     if (separate && !wide) {
       return Padding(

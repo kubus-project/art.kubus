@@ -114,6 +114,7 @@ import '../features/map/session/kubus_map_session_memory.dart';
 import '../features/map/shared/map_marker_lod.dart';
 import '../features/map/shared/map_marker_regroup_gate.dart';
 import '../features/map/nearby/nearby_art_controller.dart';
+import '../features/map/nearby/nearby_results.dart';
 import '../features/map/nearby/public_programme_flag_tracker.dart';
 import '../features/map/nearby/public_programme_flags.dart';
 import '../features/map/nearby/public_programme_viewport_loader.dart';
@@ -4133,9 +4134,13 @@ class _MapScreenState extends State<MapScreen>
     final discoveryRect = _rectInMapViewport(_discoveryCardKey);
     final controlsRect = _rectInMapViewport(_primaryControlsKey);
     final nearbyRect = _rectInMapViewport(_nearbyPeekKey);
+    final flags =
+        _kubusMapController.selectionState.selectedMarker?.programmeFlags;
     final next = MapMarkerChromeOcclusionPlan.resolve(
       revision: _kubusMapController.markerOverlayLayoutRevision,
       cardRect: cardRect,
+      markerAnchor: _selectedMarkerAnchorNotifier.value,
+      flagged: flags != null && (flags.hasEvent || flags.hasExhibition),
       searchRect: searchRect,
       discoveryRect: discoveryRect,
       controlsRect: controlsRect,
@@ -5671,9 +5676,15 @@ class _MapScreenState extends State<MapScreen>
         distanceText: pageDistanceText,
         onClose: _dismissSelectedMarker,
         onOpenDetails: openDetails,
-        nearbyCount: _filterArtworks(context.read<ArtworkProvider>().artworks,
-                basePosition: _currentPosition)
-            .length,
+        nearbyCount: nearbyResults(
+          artworks: _filterArtworks(context.read<ArtworkProvider>().artworks,
+              basePosition: _currentPosition),
+          markers: _artMarkers,
+          programmeVenues: _programmeVenues,
+          filterState: _filterState,
+          searchQuery: _mapSearchController.state.query,
+          basePosition: _currentPosition ?? _cameraCenter,
+        ).count,
         onNearby: () {
           _mapUiStateCoordinator.clearSuspendedSurface();
           _nearbySheetExtentBeforeMarker = 0.542;
@@ -5833,9 +5844,9 @@ class _MapScreenState extends State<MapScreen>
         taskProvider?.getActiveTaskProgress().length ?? 0;
     final hasDiscovery = discoveryTaskCount > 0;
     final activeSurface = _mapUiStateCoordinator.value.contextSurface;
-    final showDiscovery = hasDiscovery &&
-        (mapContextAllowsDiscoveryChrome(activeSurface) ||
-            activeSurface == MapContextSurface.markerPreview);
+    // Keep both the selected model and its tether clear of the task strip.
+    final showDiscovery =
+        hasDiscovery && mapContextAllowsDiscoveryChrome(activeSurface);
 
     final top =
         MediaQuery.paddingOf(context).top + (isMapWorld(_lastZoom) ? 21 : 24);
@@ -6518,7 +6529,6 @@ class _MapScreenState extends State<MapScreen>
       badgeGap: KubusSpacing.sm + KubusSpacing.xxs,
       tasksTopGap: KubusSpacing.sm + KubusSpacing.xxs,
       compactWhenCollapsed: true,
-      surfaceRadius: KubusMapMetrics.headerSurfaceRadius,
     );
   }
 
@@ -6702,6 +6712,8 @@ class _MapScreenState extends State<MapScreen>
                   artworks: artworks,
                   markers: _artMarkers,
                   programmeVenues: _programmeVenues,
+                  filterState: _filterState,
+                  searchQuery: _mapSearchController.state.query,
                   basePosition: base,
                   isLoading: isLoading,
                   viewportScope:

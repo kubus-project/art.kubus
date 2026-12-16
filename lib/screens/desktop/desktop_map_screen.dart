@@ -154,6 +154,7 @@ import '../../widgets/search/kubus_search_controller.dart';
 import '../../widgets/search/kubus_search_result.dart';
 import '../../widgets/map/panels/kubus_detail_panel.dart';
 import '../../features/map/nearby/nearby_art_controller.dart';
+import '../../features/map/nearby/nearby_results.dart';
 import '../../features/map/nearby/public_programme_flag_tracker.dart';
 import '../../features/map/nearby/public_programme_flags.dart';
 import '../../features/map/nearby/public_programme_viewport_loader.dart';
@@ -4738,8 +4739,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       );
     }
     // Default: nearby art panel
-    final nearbyBasePosition =
-        _nearbySidebarAnchor ?? _userLocation ?? _effectiveCenter;
+    final nearbyBasePosition = _nearbyBasePosition;
     final filteredArtworks = _getFilteredArtworks(
       artworkProvider.artworks,
       basePositionOverride: nearbyBasePosition,
@@ -4759,6 +4759,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       ),
     );
   }
+
+  LatLng get _nearbyBasePosition =>
+      _nearbySidebarAnchor ?? _userLocation ?? _effectiveCenter;
 
   Widget _buildCreateMarkerSidebar() {
     final subjectData = _createMarkerSubjectData;
@@ -4842,10 +4845,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     LatLng? basePosition,
     required bool isLoading,
   }) {
-    final base = basePosition ??
-        _nearbySidebarAnchor ??
-        _userLocation ??
-        _effectiveCenter;
+    final base = basePosition ?? _nearbyBasePosition;
 
     return KubusNearbyArtPanel(
       key: const ValueKey<String>('kubus_nearby_art_panel_desktop'),
@@ -4854,6 +4854,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       artworks: artworks,
       markers: _artMarkers,
       programmeVenues: _programmeVenues,
+      filterState: _filterState,
+      searchQuery: _mapSearchController.state.query,
       basePosition: base,
       isLoading: isLoading,
       viewportScope: _filterState.scope == KubusMapScope.currentViewport,
@@ -6002,9 +6004,16 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           _kubusMapController.dismissSelection();
           if (!_isNearbyPanelOpen) _openNearbyArtPanel();
         },
-        nearbyCount:
-            _getFilteredArtworks(context.read<ArtworkProvider>().artworks)
-                .length,
+        nearbyCount: nearbyResults(
+          artworks: _getFilteredArtworks(
+              context.read<ArtworkProvider>().artworks,
+              basePositionOverride: _nearbyBasePosition),
+          markers: _artMarkers,
+          programmeVenues: _programmeVenues,
+          filterState: _filterState,
+          searchQuery: _mapSearchController.state.query,
+          basePosition: _nearbyBasePosition,
+        ).count,
         actions: overlayActions,
         stackCount: stackCount,
         stackIndex: stackIndex,

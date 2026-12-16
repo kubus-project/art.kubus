@@ -37,7 +37,7 @@ abstract final class MapScreenConstants {
   // ---------------------------------------------------------------------------
   // Clustering
   // ---------------------------------------------------------------------------
-  static const double clusterMaxZoom = 12.0;
+  static const double clusterMaxZoom = 14.0;
 
   /// Cluster grid level for the current zoom, shared by mobile + desktop, the
   /// web globe and the flat maps.
@@ -56,7 +56,7 @@ abstract final class MapScreenConstants {
       zoom,
       targetScreenSpacing: clusterTargetSpacingPx(zoom),
     );
-    return level.clamp(3, 14);
+    return level.clamp(3, 16);
   }
 
   /// Widest geographic span (projected metres at the equator, so a Mercator
@@ -73,8 +73,8 @@ abstract final class MapScreenConstants {
   /// A continuous, piecewise-linear curve, so the integer grid level is a
   /// monotonic function of zoom (no topology flicker, deterministic membership
   /// when zooming out and back in). It deliberately does **not** widen with
-  /// distance: far out it starts tight (~48-56 px) and settles at 64-68 px for
-  /// regions and countries, then 60-64 px for cities.
+  /// distance: far out it starts tight (~48-56 px) and widens through country
+  /// and city scales, where a denser dataset needs room for readable clusters.
   ///
   /// On top of the curve, [clusterMaxSpanMeters] caps the cell so that at world
   /// scale a cluster is a coherent geographic region (see
@@ -84,9 +84,9 @@ abstract final class MapScreenConstants {
     final base = _lerp(z, const <List<double>>[
       [0, 48],
       [3, 56],
-      [5, 64],
-      [8, 68],
-      [10, 64],
+      [5, 72],
+      [8, 92],
+      [10, 84],
       [12, 60],
     ]);
     return math.min(base, math.max(clusterMinSpacingPx, clusterSpanCapPx(z)));

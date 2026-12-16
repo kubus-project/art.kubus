@@ -42,7 +42,7 @@ class KubusDiscoveryCard extends StatelessWidget {
     this.badgeGap = KubusSpacing.sm,
     this.tasksTopGap = KubusSpacing.sm,
     this.expandButtonSize = 36,
-    this.surfaceRadius = KubusRadius.lg,
+    this.surfaceRadius = 0,
     this.toggleConfigs = const <KubusDiscoveryToggleConfig>[],
     this.footer,
     this.expansionDirection = KubusDiscoveryExpansionDirection.downward,
@@ -66,9 +66,7 @@ class KubusDiscoveryCard extends StatelessWidget {
   final double tasksTopGap;
   final double expandButtonSize;
 
-  /// Shared surface radius. The mobile map composition opts into
-  /// [KubusRadius.sm] so the collapsed bar matches the search field stacked
-  /// above it; desktop keeps the roomier [KubusRadius.lg].
+  /// The family map uses square corners by default.
   final double surfaceRadius;
 
   final List<KubusDiscoveryToggleConfig> toggleConfigs;

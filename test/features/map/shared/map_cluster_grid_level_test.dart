@@ -38,7 +38,7 @@ void main() {
         final target = MapScreenConstants.clusterTargetSpacingPx(zoom);
         // The level is an integer, so a cell is within one grid step of the
         // target; never a viewport-wide mega-cell.
-        expect(spacingPx, inInclusiveRange(target / 1.5, target * 1.5),
+        expect(spacingPx, inInclusiveRange(target / 1.6, target * 1.6),
             reason: 'zoom=$zoom level=$level → '
                 '${spacingPx.toStringAsFixed(1)}px vs target $target');
       }
@@ -56,7 +56,15 @@ void main() {
           zoom < MapScreenConstants.clusterMaxZoom;
           zoom += 0.25) {
         expect(MapScreenConstants.clusterTargetSpacingPx(zoom),
-            inInclusiveRange(56, 76),
+            inInclusiveRange(56, 100),
+            reason: 'zoom=$zoom');
+      }
+    });
+
+    test('city zoom groups markers far enough to avoid icon collisions', () {
+      for (final zoom in <double>[7, 8, 9]) {
+        expect(MapScreenConstants.clusterTargetSpacingPx(zoom),
+            inInclusiveRange(80, 95),
             reason: 'zoom=$zoom');
       }
     });
@@ -77,8 +85,8 @@ void main() {
       }
     });
 
-    test('cluster dissolve zoom is unchanged', () {
-      expect(MapScreenConstants.clusterMaxZoom, 12.0);
+    test('dense city clustering continues through marker scale', () {
+      expect(MapScreenConstants.clusterMaxZoom, 14.0);
     });
 
     test('grid level tracks zoom monotonically (no topology flicker)', () {

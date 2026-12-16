@@ -3,6 +3,8 @@ import 'dart:io' as io;
 import '../../support/qa_font_loader.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/features/map/shared/marker_overlay_card_metrics.dart';
+import 'package:art_kubus/features/map/shared/map_overlay_sizing.dart';
+import 'package:art_kubus/features/map/shared/map_screen_shared_helpers.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
@@ -11,6 +13,7 @@ import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/media_failure_registry.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:art_kubus/widgets/glass/glass_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +100,80 @@ void main() {
     StorageConfig.setHttpBackend('http://127.0.0.1:${_imageServer.port}');
   });
 
+  test('lifted institution cards reserve programme and credits on one row', () {
+    for (final width in [318.0, 333.0, 348.0]) {
+      final inner = width - 2 * MarkerOverlayCardMetrics.boardInset;
+      const actions = [60.0, 52.0, 48.0, 48.0, 48.0];
+      final count = MarkerOverlayCardMetrics.visibleBoardActions(
+          width: inner, actionWidths: actions, programme: true, credits: true);
+      expect(count, width == 318 ? 3 : 4);
+      expect(actions.take(count).reduce((a, b) => a + b) + 2 * 48,
+          lessThanOrEqualTo(inner));
+    }
+    expect(
+        MarkerOverlayCardMetrics.visibleBoardActions(
+            width: 330,
+            actionWidths: const [60, 52, 48, 48, 48],
+            programme: true,
+            credits: false),
+        5);
+  });
+
+  testWidgets('institution marker without media uses its stable portrait',
+      (tester) async {
+    final marker = ArtMarker(
+      id: 'marker-institution',
+      name: 'Kunsthalle Beispiel',
+      description:
+          'The museum is in the city centre and the main exhibition is open until the end of the month. See the collection on both floors.',
+      position: const LatLng(46, 14),
+      type: ArtMarkerType.institution,
+      createdAt: DateTime(2026),
+      createdBy: 'fixture',
+      metadata: const {
+        'subjectId': 'institution-42',
+        'subjectCategory': 'museum'
+      },
+    );
+    await tester.pumpWidget(_wrap(SizedBox(
+      width: 348,
+      child: KubusMarkerOverlayCard(
+        marker: marker,
+        displayTitle: marker.name,
+        actions: [
+          MarkerOverlayActionSpec(
+              id: 'marker_institution_save',
+              icon: Icons.bookmark,
+              label: 'Save',
+              tooltip: 'Save',
+              semanticsLabel: 'Save',
+              isActive: false,
+              activeColor: Colors.teal,
+              onTap: () {}),
+        ],
+        baseColor: Colors.teal,
+        canPresentExhibition: false,
+        onClose: () {},
+        onPrimaryAction: () {},
+        primaryActionIcon: Icons.info_outline,
+        primaryActionLabel: 'View details',
+        maxHeight: 420,
+      ),
+    )));
+    await tester.pumpAndSettle();
+    final portrait =
+        tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
+    expect(portrait.subjectId, 'institution-42');
+    expect(portrait.isInstitution, isTrue);
+    final scroll = find.descendant(
+      of: find.byKey(const Key('marker_overlay_card_surface')),
+      matching: find.byType(Scrollable),
+    );
+    expect(tester.state<ScrollableState>(scroll).position.maxScrollExtent, 0,
+        reason:
+            'Two description lines must fit above the institution actions.');
+  });
+
   tearDownAll(() async {
     StorageConfig.customHttpBackend = null;
     await _imageServer.close(force: true);
@@ -153,8 +230,8 @@ void main() {
     await tester.pumpAndSettle();
     final rect =
         tester.getRect(find.byKey(const Key('marker_overlay_card_surface')));
-    expect(rect.size, const Size(348, 288));
-    final order = [ids[4], ids[3], ids[1], ids[2], ids[0], ids[5]];
+    expect(rect.size, const Size(348, 293));
+    final order = [ids[4], ids[3], ids[1], ids[2], ids[0]];
     var x = rect.left;
     for (final id in order) {
       final target = find.byTooltip(id);
@@ -163,8 +240,12 @@ void main() {
       x = point.dx;
       await tester.tap(target);
     }
+    await tester.tap(find.byKey(const Key('marker_overlay_action_overflow')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ids[5]));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('12 nearby'));
-    expect(tapped, [...order, 'nearby']);
+    expect(tapped, [...order, ids[5], 'nearby']);
     expect(tester.takeException(), isNull);
   });
   testWidgets('approved map card aligns the cover, title and pager at 348px',
@@ -204,6 +285,396 @@ void main() {
     expect(box('marker_overlay_primary_action').shift(-card.topLeft),
         const Rect.fromLTWH(133, 227, 202, 48));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('long selected artwork title keeps the lifted portrait layout',
+      (tester) async {
+    const title = 'Zweite Türkenbelagerung 1683, das Zelt von Kara Mustata';
+    final artwork = _artwork().copyWith(
+      metadata: const <String, dynamic>{
+        'imageAuthor': 'Mural Photograph Archive',
+        'imageLicense': 'CC BY 4.0',
+      },
+    );
+    final marker = _marker().copyWith(
+      metadata: const <String, dynamic>{
+        'imageAuthor': 'Mural Photograph Archive',
+        'imageLicense': 'CC BY 4.0',
+        'sourceAttribution': 'Wien Kultur Open Data',
+      },
+    );
+    await tester.pumpWidget(_wrap(SizedBox(
+      width: 348,
+      child: KubusMarkerOverlayCard(
+        marker: marker,
+        artwork: artwork,
+        baseColor: Colors.teal,
+        displayTitle: title,
+        linkedSubjectTypeLabel: 'Artwork',
+        distanceText: '330 m',
+        canPresentExhibition: false,
+        description:
+            'A historical mural at the entrance. The painting records the siege and the tent of Kara Mustata.',
+        placeText: 'Vienna Â· 152 nearby',
+        nearbyCount: 152,
+        onNearby: () {},
+        actions: [
+          for (final (id, icon) in <(String, IconData)>[
+            ('like', Icons.favorite_outline),
+            ('reply', Icons.chat_bubble_outline),
+            ('save', Icons.bookmark_outline),
+            ('share', Icons.share_outlined),
+            ('directions', Icons.directions_walk),
+          ])
+            MarkerOverlayActionSpec(
+              id: id,
+              icon: icon,
+              label: '2',
+              tooltip: id,
+              semanticsLabel: id,
+              isActive: false,
+              activeColor: Colors.teal,
+              onTap: () {},
+            ),
+        ],
+        onClose: () {},
+        onPrimaryAction: () {},
+        primaryActionIcon: Icons.arrow_forward,
+        primaryActionLabel: 'View details',
+        maxWidth: 348,
+        maxHeight: 382,
+      ),
+    )));
+    await tester.pumpAndSettle();
+
+    final card = tester.getRect(
+      find.byKey(const Key('marker_overlay_card_surface')),
+    );
+    expect(card.height, lessThanOrEqualTo(382));
+    final media = tester.getRect(
+      find.byKey(const Key('marker_overlay_media')),
+    );
+    expect(media.top, lessThan(card.top),
+        reason: 'a long title must not demote its cover into the body flow');
+    expect(
+      tester
+          .getRect(find.byKey(const Key('marker_overlay_title_group')))
+          .bottom,
+      lessThanOrEqualTo(
+          tester.getRect(find.byKey(const Key('marker_overlay_preview'))).top),
+      reason: 'bounded title/byline/place never paints into the preview',
+    );
+    expect(find.text(title), findsOneWidget);
+    expect(find.textContaining('Artist', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Vienna'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('marker_overlay_action_overflow')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Photo credits'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Mural Photograph Archive / CC BY 4.0'),
+        findsOneWidget);
+    expect(find.textContaining('Wien Kultur Open Data'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('152 nearby'), findsOneWidget);
+    for (final action in ['like', 'reply', 'save', 'share', 'directions']) {
+      expect(find.byTooltip(action), findsOneWidget);
+    }
+    expect(find.text('View details'), findsOneWidget);
+    final scroll = find.descendant(
+      of: find.byKey(const Key('marker_overlay_card_surface')),
+      matching: find.byType(Scrollable),
+    );
+    expect(scroll, findsOneWidget);
+    expect(tester.state<ScrollableState>(scroll).position.maxScrollExtent, 0,
+        reason: 'the ordinary selected card keeps all preview content in view');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('runtime 7-action card stays portrait and fits 348 by 382',
+      (tester) async {
+    final marker = _marker().copyWith(
+      type: ArtMarkerType.streetArt,
+      name: 'Hermes',
+      artworkId: 'art-1',
+      metadata: const <String, dynamic>{
+        'imageAuthor': 'Vienna Photo Archive',
+        'imageLicense': 'CC BY 4.0',
+        'sourceAttribution': 'Wien Kultur Open Data',
+        'locationName': 'Vienna Austria',
+      },
+    );
+    final artwork = _artwork().copyWith(
+      title: 'Hermes',
+      artist: 'Ernst Herter',
+      category: 'Street Art',
+      description: 'A bronze statue in Vienna Austria.',
+      metadata: const <String, dynamic>{
+        'imageAuthor': 'Vienna Photo Archive',
+        'imageLicense': 'CC BY 4.0',
+      },
+    );
+    final dimensions = MapOverlaySizing.resolveMarkerOverlayCardLayout(
+      constraints: const BoxConstraints(maxWidth: 1218, maxHeight: 762),
+      media: const MediaQueryData(size: Size(1218, 762)),
+      isDesktop: true,
+    );
+    expect(dimensions.width, 348);
+    expect(
+        markerOverlayBadgeCount(
+          marker: marker,
+          artwork: artwork,
+          distanceText: '330 m',
+        ),
+        2);
+    const heightCap = 382.0;
+    final estimatedHeight = KubusMarkerOverlayHelpers.estimateCardHeight(
+      marker: marker,
+      artwork: artwork,
+      event: null,
+      exhibition: null,
+      maxCardHeight: heightCap,
+      cardWidth: dimensions.width,
+      distanceText: '330 m',
+      hasSecondaryActions: true,
+    );
+    expect(estimatedHeight, lessThanOrEqualTo(heightCap));
+
+    final tapped = <String>[];
+    final actions = <(String, IconData)>[
+      ('marker_like', Icons.favorite_outline),
+      ('marker_comments', Icons.chat_bubble_outline),
+      ('marker_save', Icons.bookmark_outline),
+      ('marker_share', Icons.share_outlined),
+      ('marker_directions', Icons.directions_walk),
+      ('marker_institution', Icons.account_balance_outlined),
+    ]
+        .map((entry) => MarkerOverlayActionSpec(
+              id: entry.$1,
+              icon: entry.$2,
+              label: entry.$1 == 'marker_like' || entry.$1 == 'marker_comments'
+                  ? '12'
+                  : entry.$1,
+              tooltip: entry.$1,
+              semanticsLabel: entry.$1.replaceFirst('marker_', ''),
+              isActive: false,
+              activeColor: Colors.teal,
+              onTap: () => tapped.add(entry.$1),
+            ))
+        .toList();
+    await tester.pumpWidget(_wrap(SizedBox(
+      width: dimensions.width,
+      child: Builder(
+        builder: (context) => KubusMarkerOverlayHelpers.buildOverlayCard(
+          context: context,
+          marker: marker,
+          artwork: artwork,
+          event: null,
+          exhibition: null,
+          baseColor: Colors.teal,
+          canPresentExhibition: false,
+          distanceText: '330 m',
+          onClose: () {},
+          onOpenDetails: () => tapped.add('info'),
+          onNearby: () => tapped.add('nearby'),
+          nearbyCount: 152,
+          actions: actions,
+          stackCount: 1,
+          stackIndex: 0,
+          maxCardHeight: heightCap,
+        ),
+      ),
+    )));
+    await tester.pumpAndSettle();
+
+    final card = tester.getRect(
+      find.byKey(const Key('marker_overlay_card_surface')),
+    );
+    expect(card.width, 348);
+    expect(card.height, lessThanOrEqualTo(heightCap));
+    expect(
+      tester.getRect(find.byKey(const Key('marker_overlay_media'))).top,
+      lessThan(card.top),
+    );
+    expect(find.textContaining('Ernst Herter', findRichText: true),
+        findsOneWidget);
+    expect(find.textContaining('Vienna Austria'), findsWidgets);
+    expect(find.text('152 nearby'), findsOneWidget);
+    expect(find.text('12'), findsNWidgets(2));
+    expect(find.text('View details'), findsOneWidget);
+    expect(find.byKey(const Key('marker_overlay_action_overflow')),
+        findsOneWidget);
+    final scroll = find.descendant(
+      of: find.byKey(const Key('marker_overlay_card_surface')),
+      matching: find.byType(Scrollable),
+    );
+    expect(tester.state<ScrollableState>(scroll).position.maxScrollExtent, 0);
+
+    await tester.tap(find.byKey(const Key('marker_overlay_action_overflow')));
+    await tester.pumpAndSettle();
+    for (final action in ['marker_institution', 'More info']) {
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      expect(tapped,
+          contains(action == 'More info' ? 'info' : 'marker_institution'));
+      if (action == 'marker_institution') {
+        await tester
+            .tap(find.byKey(const Key('marker_overlay_action_overflow')));
+        await tester.pumpAndSettle();
+      }
+    }
+    await tester.tap(find.byKey(const Key('marker_overlay_action_overflow')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Photo credits'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Vienna Photo Archive / CC BY 4.0'),
+        findsOneWidget);
+    expect(find.textContaining('Wien Kultur Open Data'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('credits remain reachable on a no-action lifted card',
+      (tester) async {
+    final marker = _marker().copyWith(
+      metadata: const <String, dynamic>{
+        'imageAuthor': 'Photo Archive',
+        'imageLicense': 'CC BY 4.0',
+        'sourceAttribution': 'City Archive',
+      },
+    );
+    final artwork = _artwork().copyWith(metadata: const <String, dynamic>{
+      'imageAuthor': 'Photo Archive',
+      'imageLicense': 'CC BY 4.0',
+    });
+    await tester.pumpWidget(_wrap(SizedBox(
+      width: 348,
+      child: KubusMarkerOverlayCard(
+        marker: marker,
+        artwork: artwork,
+        baseColor: Colors.teal,
+        displayTitle: 'Hermes',
+        canPresentExhibition: false,
+        description: 'A bronze statue.',
+        onClose: () {},
+        onPrimaryAction: () {},
+        primaryActionIcon: Icons.info_outline,
+        primaryActionLabel: 'View details',
+        maxWidth: 348,
+        maxHeight: 382,
+      ),
+    )));
+    await tester.pumpAndSettle();
+
+    final menu = find.byKey(const Key('marker_overlay_action_overflow'));
+    if (menu.evaluate().isNotEmpty) {
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Photo credits'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.textContaining('Photo Archive / CC BY 4.0'), findsOneWidget);
+    expect(find.textContaining('City Archive'), findsOneWidget);
+  });
+
+  testWidgets('portrait board remains usable at 318 and 333 phone widths',
+      (tester) async {
+    final marker = _marker().copyWith(name: 'Hermes', artworkId: 'art-1');
+    final artwork = _artwork().copyWith(
+      title: 'Hermes',
+      artist: 'Ernst Herter',
+      category: 'Street Art',
+    );
+    final actions = <MarkerOverlayActionSpec>[
+      for (final (id, icon) in <(String, IconData)>[
+        ('marker_like', Icons.favorite_outline),
+        ('marker_comments', Icons.chat_bubble_outline),
+        ('marker_save', Icons.bookmark_outline),
+        ('marker_share', Icons.share_outlined),
+        ('marker_directions', Icons.directions_walk),
+        ('marker_institution', Icons.account_balance_outlined),
+      ])
+        MarkerOverlayActionSpec(
+          id: id,
+          icon: icon,
+          label: id == 'marker_like' || id == 'marker_comments' ? '12' : id,
+          tooltip: id == 'marker_directions' ? 'Get directions' : id,
+          semanticsLabel: id == 'marker_directions'
+              ? 'Navigate to Zweite Türkenbelagerung 1683, das Zelt von Kara Mustata'
+              : id,
+          isActive: false,
+          activeColor: Colors.teal,
+          onTap: () {},
+        ),
+    ];
+
+    for (final (viewportWidth, expectedCardWidth) in [
+      (360.0, 318.0),
+      (375.0, 333.0)
+    ]) {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(viewportWidth, 780);
+      final layout = MapOverlaySizing.resolveMarkerOverlayCardLayout(
+        constraints: BoxConstraints(maxWidth: viewportWidth, maxHeight: 780),
+        media: MediaQueryData(size: Size(viewportWidth, 780)),
+        isDesktop: false,
+      );
+      expect(layout.width, expectedCardWidth);
+      await tester.pumpWidget(_wrap(SizedBox(
+        width: layout.width,
+        child: Builder(
+          builder: (context) => KubusMarkerOverlayHelpers.buildOverlayCard(
+            context: context,
+            marker: marker,
+            artwork: artwork,
+            event: null,
+            exhibition: null,
+            baseColor: Colors.teal,
+            canPresentExhibition: false,
+            distanceText: '330 m',
+            onClose: () {},
+            onOpenDetails: () {},
+            nearbyCount: 152,
+            onNearby: () {},
+            actions: actions,
+            stackCount: 1,
+            stackIndex: 0,
+            maxCardHeight: 500,
+          ),
+        ),
+      )));
+      await tester.pumpAndSettle();
+      final card = tester.getRect(
+        find.byKey(const Key('marker_overlay_card_surface')),
+      );
+      expect(card.width, expectedCardWidth);
+      expect(
+        tester.getRect(find.byKey(const Key('marker_overlay_media'))).top,
+        lessThan(card.top),
+      );
+      expect(find.byKey(const Key('marker_overlay_action_overflow')),
+          findsOneWidget);
+      await tester.tap(find.byKey(const Key('marker_overlay_action_overflow')));
+      await tester.pumpAndSettle();
+      expect(find.text('Get directions'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(
+            'Navigate to Zweite Türkenbelagerung 1683, das Zelt von Kara Mustata'),
+        findsOneWidget,
+      );
+      final menuLabel = tester.getRect(find.text('Get directions'));
+      expect(menuLabel.right, lessThanOrEqualTo(viewportWidth));
+      await tester.tap(find.text('Get directions'));
+      await tester.pumpAndSettle();
+      expect(find.text('View details'), findsOneWidget);
+      final scroll = find.descendant(
+        of: find.byKey(const Key('marker_overlay_card_surface')),
+        matching: find.byType(Scrollable),
+      );
+      expect(tester.state<ScrollableState>(scroll).position.maxScrollExtent, 0);
+      expect(tester.takeException(), isNull);
+    }
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
   });
 
   testWidgets(
@@ -494,11 +965,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const Key('marker_overlay_action_overflow')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Photo credits'));
+    await tester.pumpAndSettle();
     expect(
       find.textContaining('Artwork Photo Creator / CC BY-SA 4.0'),
       findsOneWidget,
     );
     expect(find.textContaining('Marker Photo Creator'), findsNothing);
+    await tester.tap(find.text('Close'));
   });
 
   testWidgets('marker card uses marker attribution when artwork has no cover',
@@ -546,11 +1022,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const Key('marker_overlay_action_overflow')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Photo credits'));
+    await tester.pumpAndSettle();
     expect(
       find.textContaining('Marker Photo Creator / CC BY 4.0'),
       findsOneWidget,
     );
     expect(find.textContaining('Unused Artwork Photo Creator'), findsNothing);
+    await tester.tap(find.text('Close'));
   });
 
   testWidgets(
@@ -800,7 +1281,7 @@ void main() {
       await tester.pumpWidget(
         _wrap(
           SizedBox(
-            width: 340,
+            width: 300,
             child: KubusMarkerOverlayCard(
               marker: marker,
               baseColor: Colors.teal,
@@ -814,7 +1295,7 @@ void main() {
               onPrimaryAction: () {},
               primaryActionIcon: Icons.arrow_forward,
               primaryActionLabel: 'View details',
-              maxWidth: 340,
+              maxWidth: 300,
               maxHeight: 420,
             ),
           ),
@@ -1072,7 +1553,7 @@ void main() {
       ),
     );
 
-    expect(find.text('1.2 km'), findsOneWidget);
+    expect(find.textContaining('1.2 km'), findsOneWidget);
   });
 
   testWidgets(

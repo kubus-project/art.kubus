@@ -3,6 +3,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/home/home_search.dart';
 import 'package:flutter/material.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _SearchApi implements BackendApiService {
@@ -65,6 +66,11 @@ void main() {
                         close: () {})))));
         await tester.pumpAndSettle();
         final field = find.byType(TextField);
+        final decoration = tester.widget<TextField>(field).decoration!;
+        expect(decoration.border, InputBorder.none);
+        expect(decoration.enabledBorder, InputBorder.none);
+        expect(decoration.focusedBorder, InputBorder.none);
+        expect(decoration.errorBorder, InputBorder.none);
         final l = AppLocalizations.of(tester.element(field))!;
         Future<void> wait() async {
           await tester.pump(const Duration(milliseconds: 300));
@@ -85,6 +91,10 @@ void main() {
         await wait();
         expect(api.requests, 2);
         expect(find.text('No target'), findsNothing);
+        final portrait =
+            tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
+        expect(portrait.subjectId, 'place-1');
+        expect(portrait.isInstitution, isTrue);
         await tester.tap(find.text('Cukrarna'));
         expect(selected, 'place-1');
         await tester.tap(find.byType(HomeSquare).last);

@@ -11,6 +11,7 @@ import '../../models/artwork.dart';
 import '../../models/promotion.dart';
 import '../../community/community_interactions.dart';
 import '../../utils/artwork_media_resolver.dart';
+import '../../utils/avatar_media.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/home_activity_cards.dart';
 import '../../utils/home/home_quick_action_executor.dart';
@@ -337,10 +338,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
   void _openFullActivity() {
     final shellScope = DesktopShellScope.of(context);
     if (shellScope != null) {
-      shellScope.pushSubScreen(
-        title: AppLocalizations.of(context)!.homeActivityTitle,
-        child: const ActivityScreen(embedded: true),
-      );
+      shellScope.pushScreen(const ActivityScreen());
     } else {
       Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const ActivityScreen()),
@@ -451,7 +449,14 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
     return HomeEntry(
         identity.label, () => openProfileIdentity(context, identity),
         id: identity.userId ?? identity.walletSeed,
-        photo: HomePhoto(identity.avatarUrl),
+        photo: HomeIdentityPortrait(
+          subjectId: identity.userId ?? identity.walletSeed,
+          displayName: identity.label,
+          avatarUrl: identity.avatarUrl,
+          isArtist: identity.isArtist,
+          isInstitution: identity.isInstitution,
+          isVerified: identity.isVerified,
+        ),
         detail: count == null ? null : l.homeBoardWorks(count));
   }
 
@@ -626,7 +631,9 @@ List<Map<String, dynamic>> selectDesktopTopArtists(
 @visibleForTesting
 ProfileIdentityData desktopArtistIdentity(Map<String, dynamic> profile,
     {required String fallbackLabel}) {
-  final id = (profile['id'] ?? '').toString().trim();
+  final id = (profile['userId'] ?? profile['user_id'] ?? profile['id'] ?? '')
+      .toString()
+      .trim();
   final displayName = (profile['displayName'] ?? '').toString().trim();
   final username =
       CreatorDisplayFormat.normalizeUsername(profile['username']?.toString());
@@ -639,7 +646,7 @@ ProfileIdentityData desktopArtistIdentity(Map<String, dynamic> profile,
     walletSeed: '',
     username: username,
     handle: username?.isNotEmpty == true ? '@$username' : null,
-    avatarUrl: avatar.isEmpty ? null : avatar,
+    avatarUrl: avatar.isEmpty || AvatarMedia.generated(profile) ? null : avatar,
     isArtist: true,
     isVerified: profile['isVerified'] == true,
   );

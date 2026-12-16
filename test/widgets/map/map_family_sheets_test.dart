@@ -8,6 +8,7 @@ import 'package:art_kubus/widgets/map/navigation/map_route_sheet.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_header.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_types.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../support/qa_font_loader.dart';
@@ -132,6 +133,7 @@ void main() {
           const place = KubusSearchResult(
               label: 'Cukrarna',
               detail: 'Poljanski nasip 40',
+              id: 'institution-cukrarna',
               kind: KubusSearchResultKind.institution);
           KubusSearchResult? selected;
           await mount(MapSearchSheet(
@@ -142,6 +144,11 @@ void main() {
           expect(tester.getTopLeft(find.text(place.label)).dy,
               lessThan(tester.getTopLeft(find.text(art.label)).dy));
           expect(find.text('0 m'), findsNothing);
+          expect(
+              tester
+                  .widget<DefaultPortrait>(find.byType(DefaultPortrait))
+                  .subjectId,
+              'institution-cukrarna');
           await tap(find.text(art.label));
           expect(selected, same(art));
           var retries = 0;

@@ -13,6 +13,7 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/map_marker_icon_ids.dart';
+import 'package:art_kubus/widgets/map/marker_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -34,13 +35,18 @@ const _layerIds = MapLayersIds(
 
 const _controllerIds = KubusMapControllerIds(layers: _layerIds);
 
-ArtMarker _marker({Map<String, dynamic>? metadata, String id = 'marker-1'}) =>
+ArtMarker _marker({
+  Map<String, dynamic>? metadata,
+  String id = 'marker-1',
+  String? category,
+}) =>
     ArtMarker(
       id: id,
       name: id,
       description: 'Test marker',
       position: const LatLng(46.056946, 14.505751),
       type: ArtMarkerType.artwork,
+      category: category ?? '',
       artworkId: 'artwork-$id',
       metadata: metadata,
       createdAt: DateTime.utc(2026, 10, 13),
@@ -50,8 +56,9 @@ ArtMarker _marker({Map<String, dynamic>? metadata, String id = 'marker-1'}) =>
 List<KubusRenderedMarker> _rendered({
   Map<String, dynamic>? metadata,
   String id = 'marker-1',
+  String? category,
 }) {
-  final marker = _marker(metadata: metadata, id: id);
+  final marker = _marker(metadata: metadata, id: id, category: category);
   return <KubusRenderedMarker>[
     KubusRenderedMarker(
       marker: marker,
@@ -180,7 +187,7 @@ class _FakeHost implements KubusMapMarkerSyncHost {
   @override
   MapMarkerOverview? get markerOverview => overview;
   @override
-  double get clusterMaxZoom => 12;
+  double get clusterMaxZoom => 14;
   @override
   bool get sortClustersBySizeDesc => true;
   @override
@@ -196,6 +203,7 @@ class _FakeHost implements KubusMapMarkerSyncHost {
   void onMarkerSourceWrite() => sourceWrites += 1;
   @override
   void requestMarkerResync() => resyncRequests += 1;
+
   @override
   Future<void> afterMarkerSync(ThemeProvider provider) async {
     afterSyncs += 1;
@@ -261,24 +269,38 @@ class _BlockingFeatureEngine extends KubusMapMarkerSyncEngine {
 }
 
 void _addCanonicalIcons(Set<String> images) {
+  final modelKeys = <String>{
+    MarkerModel.forMarker(_marker()).key,
+    MarkerModel.forMarker(_marker(
+      category: 'painting',
+      metadata: const <String, dynamic>{
+        'markerVariant': 'artwork-painting-1',
+      },
+    )).key,
+  };
   for (final isDark in <bool>[false, true]) {
-    images.add(MapMarkerIconIds.cluster(
-        categorySignature: 'artwork', label: '3', isDark: isDark));
     images
-      ..add(
-        MapMarkerIconIds.markerBase(
-          typeName: 'artwork',
-          tierName: 'subtle',
-          isDark: isDark,
-        ),
-      )
-      ..add(
-        MapMarkerIconIds.markerSelected(
-          typeName: 'artwork',
-          tierName: 'subtle',
-          isDark: isDark,
-        ),
-      );
+      ..add(MapMarkerIconIds.cluster(
+          categorySignature: 'artwork', label: '3', isDark: isDark))
+      ..add(MapMarkerIconIds.cluster(
+          categorySignature: 'world_artwork', label: '3', isDark: isDark));
+    for (final modelKey in modelKeys) {
+      images
+        ..add(
+          MapMarkerIconIds.markerBase(
+            typeName: modelKey,
+            tierName: 'subtle',
+            isDark: isDark,
+          ),
+        )
+        ..add(
+          MapMarkerIconIds.markerSelected(
+            typeName: modelKey,
+            tierName: 'subtle',
+            isDark: isDark,
+          ),
+        );
+    }
   }
 }
 
@@ -322,21 +344,32 @@ void main() {
         'imageUrl': 'https://images.example.test/approach.png',
       }));
     final host = _FakeHost(mapController: controller, mapState: state)
-      ..zoom = 12;
+      ..zoom = 13.5;
     final theme = ThemeProvider();
     await tester
         .pumpWidget(_testApp(theme, (context) => host.context = context));
     final image = await tester.runAsync(_coverImage);
     var fetchCalls = 0;
+    final fetchFinished = Completer<void>();
     final loader = KubusMarkerCoverLoader(fetch: (url, width) async {
       fetchCalls++;
+      fetchFinished.complete();
       return image;
     });
-    final engine = KubusMapMarkerSyncEngine(host, coverLoader: loader);
+    final engine = (await tester.runAsync(
+      () async => KubusMapMarkerSyncEngine(host, coverLoader: loader),
+    ))!;
     addTearDown(engine.dispose);
-    await engine.syncMarkers(themeProvider: theme);
-    await tester
-        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    final sync =
+        tester.runAsync(() => engine.syncMarkers(themeProvider: theme));
+    await sync;
+    await tester.runAsync(() => fetchFinished.future.timeout(
+          const Duration(seconds: 10),
+        ));
+    expect(MarkerModel.forMarker(state.rendered.single.marker).hasPhotoPlane,
+        isTrue);
+    // The real host responds to this request by syncing the source again.
+    host.requestMarkerResync();
     expect(fetchCalls, 1, reason: 'the moving approach must not skip prefetch');
     expect(controller.addedImageIds.where(MapMarkerIconIds.isCover), isEmpty,
         reason: 'prefetch only decodes; it must not rasterise cover icons');
@@ -458,8 +491,14 @@ void main() {
           _addCanonicalIcons(images);
           host.sourceWrites = 0;
           host.afterSyncs = 0;
+          final controller = _FakeMapController();
+          host._mapController = controller;
           final engine = _BlockingFeatureEngine(host);
-          final sync = engine.syncMarkers(themeProvider: theme);
+          late Future<void> sync;
+          await tester.runAsync(() async {
+            sync = engine.syncMarkers(themeProvider: theme);
+            await Future<void>.delayed(Duration.zero);
+          });
           await tester.runAsync(
             () => engine.featureEntered.future
                 .timeout(const Duration(seconds: 10)),
@@ -496,7 +535,10 @@ void main() {
   ) async {
     final images = <String>{};
     _addCanonicalIcons(images);
-    final controller = _FakeMapController(holdImage: MapMarkerIconIds.isCover);
+    // The native PNG readback completes on the real event loop. Keep both
+    // ends of the paused addImage call in that same zone.
+    final controller = (await tester.runAsync(
+        () async => _FakeMapController(holdImage: MapMarkerIconIds.isCover)))!;
     final manager = _FakeLayersManager();
     final state = _FakeMapState(
       registeredMapImages: images,
@@ -505,28 +547,36 @@ void main() {
       ..rendered.clear()
       ..rendered.addAll(
         _rendered(
+          category: 'painting',
           metadata: const <String, dynamic>{
             'imageUrl': 'https://images.example.test/cover.png',
+            'markerVariant': 'artwork-painting-1',
           },
         ),
       );
     final host = _FakeHost(mapController: controller, mapState: state);
+    host.zoom = 15;
     await tester.pumpWidget(_testApp(ThemeProvider(), (context) {
       host.context = context;
     }));
     final image = await tester.runAsync(_coverImage);
     var fetchCalls = 0;
+    final fetchFinished = Completer<void>();
     final loader = KubusMarkerCoverLoader(
       fetch: (url, width) async {
         fetchCalls += 1;
+        fetchFinished.complete();
         return image;
       },
     );
-    final engine = KubusMapMarkerSyncEngine(host, coverLoader: loader);
-    await engine.syncMarkers(themeProvider: ThemeProvider());
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
-    );
+    final engine = (await tester.runAsync(
+      () async => KubusMapMarkerSyncEngine(host, coverLoader: loader),
+    ))!;
+    await tester
+        .runAsync(() => engine.syncMarkers(themeProvider: ThemeProvider()));
+    await tester.runAsync(() => fetchFinished.future.timeout(
+          const Duration(seconds: 10),
+        ));
     expect(fetchCalls, 1,
         reason: 'the visible close marker must request its cover');
     final coverId = await tester.runAsync(
@@ -536,8 +586,11 @@ void main() {
     state.epoch += 1;
     host._mapController = _FakeMapController();
     images.clear();
-    controller.releaseImage.complete();
-    await tester.runAsync(() => controller.imageReturned.future);
+    await tester.runAsync(() async {
+      controller.releaseImage.complete();
+      await controller.imageReturned.future
+          .timeout(const Duration(seconds: 10));
+    });
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump(const Duration(milliseconds: 30));
 

@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../../../features/map/nearby/nearby_art_controller.dart';
+import '../../../features/map/filters/map_filter_state.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
 import '../../../models/public_venue_projection.dart';
@@ -42,6 +43,8 @@ class KubusNearbyArtPanel extends StatefulWidget {
     this.scrollController,
     this.onInteractingChanged,
     this.programmeVenues = const <PublicVenueProjection>[],
+    this.filterState,
+    this.searchQuery = '',
   });
 
   final NearbyArtController controller;
@@ -61,6 +64,8 @@ class KubusNearbyArtPanel extends StatefulWidget {
   final ScrollController? scrollController;
   final ValueChanged<bool>? onInteractingChanged;
   final List<PublicVenueProjection> programmeVenues;
+  final KubusMapFilterState? filterState;
+  final String searchQuery;
 
   @override
   State<KubusNearbyArtPanel> createState() => _KubusNearbyArtPanelState();
@@ -116,6 +121,8 @@ class _KubusNearbyArtPanelState extends State<KubusNearbyArtPanel> {
       onSortChanged: (value) => setState(() => _sort = value),
       onToggleGrid: () => setState(() => _useGrid = !_useGrid),
       programmeVenues: widget.programmeVenues,
+      filterState: widget.filterState ?? KubusMapFilterState.defaults(),
+      searchQuery: widget.searchQuery,
     );
 
     return MapOverlayBlocker(
