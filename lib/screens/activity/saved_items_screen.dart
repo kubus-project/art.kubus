@@ -28,6 +28,7 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/empty_state_card.dart';
 import '../../widgets/institution/institution_logo_mark.dart';
+import '../../widgets/avatar_widget.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -837,6 +838,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     );
 
     return _InstitutionSavedTile(
+      institutionId: record.id,
       l10n: l10n,
       title: title,
       subtitle: subtitle,
@@ -1772,7 +1774,10 @@ class _SnapshotSavedTile extends StatelessWidget {
 }
 
 class _InstitutionSavedTile extends StatelessWidget {
+  final String institutionId;
+
   const _InstitutionSavedTile({
+    required this.institutionId,
     required this.l10n,
     required this.title,
     required this.subtitle,
@@ -1804,18 +1809,22 @@ class _InstitutionSavedTile extends StatelessWidget {
       onRemove: onRemove,
       leadingBuilder: (size) {
         final image = imageUrl;
-        if (image == null || image.isEmpty) {
-          return _MediaThumbnail(
-            accent: accent,
-            imageUrl: null,
-            icon: Icons.apartment_outlined,
-            size: size,
-          );
-        }
+        final portrait = AvatarWidget(
+          wallet: '',
+          subjectId: institutionId,
+          isInstitution: true,
+          radius: size / 2,
+          cornerRadiusFactor: 0,
+          fetchMissingAvatar: false,
+          enableProfileNavigation: false,
+          showStatusIndicator: false,
+        );
+        if (image == null || image.isEmpty) return portrait;
         return InstitutionLogoMark(
           imageUrl: image,
           size: size,
           semanticLabel: title,
+          fallback: portrait,
         );
       },
     );

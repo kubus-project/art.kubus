@@ -81,6 +81,23 @@ void main() {
   });
 
   testWidgets(
+      'an institution uses its stable identity portrait when no cover exists',
+      (tester) async {
+    await tester.pumpWidget(_wrap(const KubusSearchResult(
+      label: 'Kunsthalle Beispiel',
+      kind: KubusSearchResultKind.institution,
+      id: 'institution-42',
+    )));
+    await tester.pumpAndSettle();
+
+    final portrait =
+        tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
+    expect(portrait.subjectId, 'institution-42');
+    expect(portrait.isInstitution, isTrue);
+    expect(find.byType(Image), findsNothing);
+  });
+
+  testWidgets(
     'an IPFS artwork row starts on the first gateway and steps to the next',
     (tester) async {
       await tester.pumpWidget(
