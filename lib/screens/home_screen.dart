@@ -51,6 +51,7 @@ import '../utils/kubus_family_tokens.dart';
 import '../widgets/common/kubus_icon.dart';
 import '../widgets/home/home_activity.dart';
 import '../widgets/home/home_parts.dart';
+import '../widgets/common/programme_cover_fallback.dart';
 import '../widgets/home/home_flow.dart';
 import '../widgets/home/home_stories.dart';
 import 'home_metrics.dart';
@@ -281,7 +282,14 @@ class _HomeScreenState extends State<HomeScreen> {
                             identity.isInstitution,
                     isVerified: identity.isVerified,
                   )
-                : HomePhoto(item.imageUrl),
+                : HomePhoto(item.imageUrl,
+                    recordId: item.id,
+                    programme: switch (item.entityType) {
+                      PromotionEntityType.event => ProgrammeCoverKind.event,
+                      PromotionEntityType.exhibition =>
+                        ProgrammeCoverKind.exhibition,
+                      _ => null,
+                    }),
             detail: item.promotion.isPromoted
                 ? [l.markerBadgePromoted, author?.label ?? item.subtitle]
                     .whereType<String>()

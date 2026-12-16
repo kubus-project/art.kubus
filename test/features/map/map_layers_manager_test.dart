@@ -185,6 +185,18 @@ void main() {
       await manager.ensureInitialized(styleEpoch: 1);
       expect(controller.calls.length, equals(firstCallCount));
 
+      await manager.setMode(MapRenderMode.threeD);
+      expect(
+        controller.calls,
+        contains('setLayerVisibility:${ids.cubeLayerId}:false'),
+        reason: 'pitched markers no longer sit on dark pedestal blocks',
+      );
+      expect(
+        controller.calls,
+        contains('setLayerVisibility:${ids.cubeIconLayerId}:true'),
+        reason: 'grounded marker icons remain visible and interactive',
+      );
+
       // New epoch should allow a new init attempt.
       manager.onNewStyle(styleEpoch: 2);
       expect(manager.hasLayer(ids.markerLayerId), isFalse);

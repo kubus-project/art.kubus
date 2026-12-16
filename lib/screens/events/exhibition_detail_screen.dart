@@ -1529,11 +1529,13 @@ class _ExhibitionDetailsCard extends StatelessWidget {
     // desktop places that media beside the identity/context block.
     final coverBlock = coverUrl != null
         ? _ExhibitionCoverFrame(
+            id: exhibition.id,
             url: coverUrl,
             title: exhibition.title,
             portrait: publicDesktopLayout,
           )
         : _ExhibitionCoverFallback(
+            id: exhibition.id,
             title: exhibition.title,
             portrait: publicDesktopLayout,
           );
@@ -1827,11 +1829,13 @@ class _ExhibitionDetailsCard extends StatelessWidget {
 
 class _ExhibitionCoverFrame extends StatelessWidget {
   const _ExhibitionCoverFrame({
+    required this.id,
     required this.url,
     required this.title,
     required this.portrait,
   });
 
+  final String id;
   final String url;
   final String title;
   final bool portrait;
@@ -1851,10 +1855,12 @@ class _ExhibitionCoverFrame extends StatelessWidget {
             fit: BoxFit.cover,
             placeholderBuilder: (_) => ProgrammeCoverFallback(
               kind: ProgrammeCoverKind.exhibition,
+              recordId: id,
               wide: portrait,
             ),
             errorBuilder: (_, __, ___) => ProgrammeCoverFallback(
               kind: ProgrammeCoverKind.exhibition,
+              recordId: id,
               wide: portrait,
             ),
           ),
@@ -1865,8 +1871,10 @@ class _ExhibitionCoverFrame extends StatelessWidget {
 }
 
 class _ExhibitionCoverFallback extends StatelessWidget {
-  const _ExhibitionCoverFallback({required this.title, required this.portrait});
+  const _ExhibitionCoverFallback(
+      {required this.id, required this.title, required this.portrait});
 
+  final String id;
   final String title;
   final bool portrait;
 
@@ -1881,6 +1889,7 @@ class _ExhibitionCoverFallback extends StatelessWidget {
             aspectRatio: portrait ? 0.73 : 16 / 9,
             child: ProgrammeCoverFallback(
               kind: ProgrammeCoverKind.exhibition,
+              recordId: id,
               wide: portrait,
             ),
           ),

@@ -92,12 +92,13 @@ void main() {
     expect(AppColorUtils.markerSubjectIcon('exhibition'), CustomIcons.wallArt);
   });
 
-  test('street and public art icon resolvers use fragrance', () {
+  test('only explicit street art gets the street-art icon', () {
     expect(AppColorUtils.streetArtIcon, CustomIcons.fragrance);
     expect(
         AppColorUtils.markerSubjectIcon('street_art'), CustomIcons.fragrance);
-    expect(
-        AppColorUtils.markerSubjectIcon('public_art'), CustomIcons.fragrance);
+    final generic = AppColorUtils.markerSubjectIcon('public_art');
+    expect(generic, AppColorUtils.markerSubjectIcon('artwork'));
+    expect(generic, isNot(AppColorUtils.streetArtIcon));
   });
 
   test('street-art creation adds an artwork only when none is linked', () {

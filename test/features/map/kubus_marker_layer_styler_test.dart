@@ -4,6 +4,7 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:art_kubus/features/map/map_layers_manager.dart';
+import 'package:art_kubus/widgets/art_marker_cube.dart';
 import 'package:art_kubus/widgets/map_marker_style_config.dart';
 
 class _AccuracyStyleController implements ml.MapLibreMapController {
@@ -39,6 +40,24 @@ class _CoverStyleController implements ml.MapLibreMapController {
 }
 
 void main() {
+  test('marker badge body terminates at the geographic ground point', () {
+    expect(ArtMarkerCubeIconRenderer.badgePngHeight,
+        ArtMarkerCubeIconRenderer.badgePngWidth);
+    expect(ArtMarkerCubeIconRenderer.badgeBottomGap, 0);
+    expect(
+      ArtMarkerCubeIconRenderer.badgeBodyCenterY,
+      ArtMarkerCubeIconRenderer.badgePngHeight -
+          ArtMarkerCubeIconRenderer.badgeBodySize / 2,
+    );
+    expect(MapMarkerStyleConfig.isometricBadgeOffset(10), <Object>[0.0, 0.0]);
+    expect(
+      ArtMarkerCubeIconRenderer.badgeImageHeight(flagged: true),
+      ArtMarkerCubeIconRenderer.badgePngHeight +
+          ArtMarkerCubeIconRenderer.flagHeadroom,
+      reason: 'programme flags extend above the face without lifting it',
+    );
+  });
+
   test(
       'ambient ticks send only changed paint and replay layout after style reset',
       () async {
@@ -74,18 +93,15 @@ void main() {
     update(4);
     await Future<void>.delayed(Duration.zero);
     final paintPatches = controller.updates.skip(before).toList();
-    expect(paintPatches, hasLength(3));
-    for (final patch in paintPatches) {
-      expect(patch.keys, ['icon-translate']);
-      expect(patch['icon-translate'], <Object>[0.0, 4.0]);
-    }
+    expect(paintPatches, isEmpty,
+        reason: 'marker frames cannot move or flash the selected artwork');
     final settled = controller.updates.length;
-    update(4);
+    update(0);
     await Future<void>.delayed(Duration.zero);
     expect(controller.updates.length, settled,
         reason: 'unchanged frames write nothing');
     epoch = 2;
-    update(4);
+    update(0);
     await Future<void>.delayed(Duration.zero);
     expect(controller.updates.last, contains('icon-image'),
         reason: 'a new style needs its complete layout again');
@@ -116,14 +132,13 @@ void main() {
       expect(cover.iconSize, canonical.iconSize);
       expect(cover.iconOffset, canonical.iconOffset);
       expect(cover.iconTranslate, canonical.iconTranslate);
-      expect(cover.iconTranslate, <Object>[0.0, 2.0]);
+      expect(cover.iconTranslate, <Object>[0.0, 0.0]);
       expect(cover.iconTranslateAnchor, 'viewport');
-      expect(cover.iconOffset,
-          cubeVisible ? <Object>[0.0, -42.0] : <Object>[0.0, 0.0],
-          reason: 'ambient bob must never invalidate symbol layout');
+      expect(cover.iconOffset, <Object>[0.0, 0.0],
+          reason: 'marker artwork stays grounded in both render modes');
       expect(cover.iconAnchor, canonical.iconAnchor);
       expect(cover.iconRotationAlignment, canonical.iconRotationAlignment);
-      expect(cover.iconImage.toString(), contains('coverIconSelected'));
+      expect(cover.iconImage.toString(), contains('coverIcon'));
       expect((cover.iconOpacity as List).first, 'interpolate');
       expect(cover.iconOpacity.toString(), contains('coverReveal'));
       expect(cover.iconOpacity.toString(), contains('entryOpacity'));
@@ -176,7 +191,7 @@ void main() {
       expect(expr, equals(const <Object>['get', 'icon']));
     });
 
-    test('interactiveIconImageExpression switches for selected id', () {
+    test('selection preserves the same marker artwork', () {
       const state = KubusMarkerLayerStyleState(
         pressedMarkerId: null,
         hoveredMarkerId: null,
@@ -186,19 +201,7 @@ void main() {
       );
 
       final expr = KubusMarkerLayerStyler.interactiveIconImageExpression(state);
-      expect(
-        expr,
-        equals(<Object>[
-          'case',
-          <Object>[
-            '==',
-            <Object>['id'],
-            'm1'
-          ],
-          const <Object>['get', 'iconSelected'],
-          const <Object>['get', 'icon'],
-        ]),
-      );
+      expect(expr, equals(const <Object>['get', 'icon']));
     });
 
     test('interactiveIconSizeExpression matches base expression when idle', () {
@@ -226,7 +229,7 @@ void main() {
       );
     });
 
-    test('interactiveIconSizeExpression encodes interaction multiplier', () {
+    test('selection and pointer feedback keep marker size stable', () {
       const state = KubusMarkerLayerStyleState(
         pressedMarkerId: 'p',
         hoveredMarkerId: 'h',
@@ -237,52 +240,15 @@ void main() {
       );
 
       final expr = KubusMarkerLayerStyler.interactiveIconSizeExpression(state);
-      expect(expr, isA<List<Object>>());
-
-      final list = expr as List<Object>;
-      expect(list.first, equals('interpolate'));
-
-      // Stop value at minZoom is of the form: ['*', <double>, <multiplier>]
-      final stopValue = list[4];
-      expect(stopValue, isA<List<Object>>());
-
-      final stopList = stopValue as List<Object>;
-      expect(stopList[0], equals('*'));
-      expect(stopList[2], isA<List<Object>>());
-
-      final multiplier = stopList[2] as List<Object>;
       expect(
-        multiplier,
-        equals(<Object>[
-          '*',
-          <Object>[
-            'case',
-            <Object>[
-              '==',
-              <Object>['id'],
-              'p'
-            ],
-            MapMarkerStyleConfig.pressedScaleFactor,
-            <Object>[
-              '==',
-              <Object>['id'],
-              's'
-            ],
-            1.0 / MapMarkerStyleConfig.stableBaseScale,
-            <Object>[
-              '==',
-              <Object>['id'],
-              'h'
-            ],
-            MapMarkerStyleConfig.hoverScaleFactor,
-            1.0,
-          ],
-          <Object>[
+        expr,
+        equals(MapMarkerStyleConfig.iconSizeExpression(
+          multiplier: <Object>[
             'coalesce',
             <Object>['get', 'entryScale'],
             1.0,
           ],
-        ]),
+        )),
       );
     });
   });

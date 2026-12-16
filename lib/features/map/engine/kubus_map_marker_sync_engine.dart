@@ -941,21 +941,10 @@ class KubusMapMarkerSyncEngine {
         selected: false,
         flagKey: marker.programmeFlags.key,
       );
-      final selected = MapMarkerIconIds.markerCover(
-        markerId: '${id}_${MarkerModel.forMarker(byId[id]!).key}',
-        coverHash: hash,
-        isDark: isDark,
-        selected: true,
-        flagKey: marker.programmeFlags.key,
-      );
-      final isSelected = id == selectedId;
-      final hasBase = host.registeredMapImages.contains(base);
-      final hasSelected = host.registeredMapImages.contains(selected);
-      if (hasBase && (!isSelected || hasSelected)) {
-        plan[id] = KubusMarkerCoverIcons(
-          base: base,
-          selected: hasSelected ? selected : null,
-        );
+      // Selection changes priority and draw order only. Requiring a second
+      // texture here briefly replaced the photo with the generic model.
+      if (host.registeredMapImages.contains(base)) {
+        plan[id] = KubusMarkerCoverIcons(base: base);
         continue;
       }
       // A spent image pool cannot take another cover: planning it again would
@@ -971,7 +960,6 @@ class KubusMapMarkerSyncEngine {
         roles: roles,
         themeProvider: themeProvider,
         styleEpoch: styleEpoch,
-        needSelectedVariant: isSelected,
         controller: controller,
         shouldAbort: shouldAbort,
       );
@@ -1035,12 +1023,10 @@ class KubusMapMarkerSyncEngine {
     required KubusColorRoles roles,
     required ThemeProvider themeProvider,
     required int styleEpoch,
-    required bool needSelectedVariant,
     required ml.MapLibreMapController controller,
     required bool Function() shouldAbort,
   }) {
-    final key = '$styleEpoch|${marker.id}|${url.hashCode}|$isDark|'
-        '$needSelectedVariant';
+    final key = '$styleEpoch|${marker.id}|${url.hashCode}|$isDark';
     if (!_pendingCoverKeys.add(key)) return;
     final pixelRatio = host.markerPixelRatio();
     final targetWidth = _coverFetchWidthPx;
@@ -1067,12 +1053,12 @@ class KubusMapMarkerSyncEngine {
 
         // Whether an image was actually added: a resync is only worth its cost
         // when the source can now show something new.
-        Future<bool> register(bool selected) async {
+        Future<bool> register() async {
           final id = MapMarkerIconIds.markerCover(
             markerId: '${marker.id}_${model.key}',
             coverHash: hash,
             isDark: isDark,
-            selected: selected,
+            selected: false,
             flagKey: marker.programmeFlags.key,
           );
           if (host.registeredMapImages.contains(id)) return false;
@@ -1083,7 +1069,7 @@ class KubusMapMarkerSyncEngine {
           }
           final renderWatch = Stopwatch()..start();
           final bytes = await ArtMarkerCubeIconRenderer.renderModelPng(
-            modelKey: model.image(selected: selected, cover: true),
+            modelKey: model.image(selected: false, cover: true),
             marker: marker,
             cover: image!,
             scheme: scheme,
@@ -1112,11 +1098,7 @@ class KubusMapMarkerSyncEngine {
         // arriving during a pan or zoom instead of all at once when it stops.
         // A skipped cover is re-planned at the next sync or camera idle.
         final rendered = await _coverGate.runSerial<bool>(
-          () async {
-            final base = await register(false);
-            final glow = needSelectedVariant && await register(true);
-            return base || glow;
-          },
+          register,
           // Demand is checked again here, not only after decoding: the job may
           // have waited behind other rasterisations while the camera moved on,
           // and an abandoned cover must not spend the append-only image pool.

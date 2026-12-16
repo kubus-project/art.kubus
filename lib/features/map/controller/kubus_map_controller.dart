@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../config/config.dart';
+import '../map_view_mode_prefs.dart';
 import '../../../models/art_marker.dart';
 import '../../../utils/debouncer.dart';
 import '../../../utils/map_tap_gating.dart';
@@ -316,11 +317,11 @@ class KubusMapController {
   math.Point<double>? get lastFeatureTapPoint => _lastFeatureTapPoint;
 
   // Camera state.
-  KubusMapCameraState _camera = const KubusMapCameraState(
-    center: LatLng(46.056946, 14.505751),
+  KubusMapCameraState _camera = KubusMapCameraState(
+    center: const LatLng(46.056946, 14.505751),
     zoom: 16.0,
-    bearing: 0.0,
-    pitch: 0.0,
+    bearing: MapViewModePrefs.initialBearing,
+    pitch: MapViewModePrefs.initialPitch,
   );
 
   bool _programmaticCameraMove = false;
@@ -376,10 +377,9 @@ class KubusMapController {
   int _lastHoverUpdateMs = 0;
   math.Point<double>? _lastHoverPoint;
   Timer? _hoverUpdateTimer;
-  String? _pressedMarkerId;
-  Timer? _pressedClearTimer;
 
-  final ValueNotifier<double> bearingDegrees = ValueNotifier<double>(0.0);
+  final ValueNotifier<double> bearingDegrees =
+      ValueNotifier<double>(MapViewModePrefs.initialBearing);
 
   /// Screen-space anchor for the selected marker. Used by both mobile and desktop overlays.
   final ValueNotifier<Offset?> selectedMarkerAnchor =
@@ -563,7 +563,7 @@ class KubusMapController {
   }
 
   String? get hoveredMarkerId => _hoveredMarkerId;
-  String? get pressedMarkerId => _pressedMarkerId;
+  String? get pressedMarkerId => null;
 
   Map<String, Object?> get debugResourceSnapshot {
     final layersStats = _layersManager?.stats;
@@ -575,7 +575,6 @@ class KubusMapController {
       'managedSourceCount': managedSourceIds.length,
       'registeredImageCount': registeredMapImages.length,
       'activeTimers': <String, bool>{
-        'pressedClear': _pressedClearTimer?.isActive ?? false,
         'viewportInitRetry': _viewportInitRetryTimer?.isActive ?? false,
         'entryAnimationTicker': _entryAnimationTicker?.isActive ?? false,
         'entryAnimationSync': _entryAnimationSyncTimer?.isActive ?? false,
@@ -841,10 +840,6 @@ class KubusMapController {
     managedLayerIds.clear();
     managedSourceIds.clear();
 
-    // Clear in-flight pressed timer.
-    _pressedClearTimer?.cancel();
-    _pressedClearTimer = null;
-    _pressedMarkerId = null;
     _hoverUpdateTimer?.cancel();
     _hoverUpdateTimer = null;
     _pendingHoverMarkerId = null;
@@ -1430,8 +1425,6 @@ class KubusMapController {
 
     selectedMarkerAnchor.value = null;
 
-    _startPressedMarkerFeedback(effective.id);
-
     onSelectionChanged?.call(selectionState);
     onRequestMarkerLayerStyleUpdate?.call();
 
@@ -1449,10 +1442,6 @@ class KubusMapController {
     _selectedMarkerStackIndex = 0;
 
     selectedMarkerAnchor.value = null;
-
-    _pressedClearTimer?.cancel();
-    _pressedClearTimer = null;
-    _pressedMarkerId = null;
 
     onSelectionChanged?.call(selectionState);
     onRequestMarkerLayerStyleUpdate?.call();
@@ -1493,20 +1482,6 @@ class KubusMapController {
     _maybeAutoExpandSelectedSameLocation();
   }
 
-  void _startPressedMarkerFeedback(String markerId) {
-    _pressedClearTimer?.cancel();
-    _pressedClearTimer = null;
-
-    _pressedMarkerId = markerId;
-    onRequestMarkerLayerStyleUpdate?.call();
-
-    _pressedClearTimer = Timer(const Duration(milliseconds: 120), () {
-      if (_pressedMarkerId != markerId) return;
-      _pressedMarkerId = null;
-      onRequestMarkerLayerStyleUpdate?.call();
-    });
-  }
-
   void queueOverlayAnchorRefresh({bool force = false}) {
     if (_selectedMarkerData == null) return;
     if (!_styleInitialized) return;
@@ -1526,6 +1501,8 @@ class KubusMapController {
   Future<void> _refreshActiveMarkerAnchor() async {
     final controller = _mapController;
     final marker = _selectedMarkerData;
+    final token = _markerSelectionToken;
+    final epoch = _styleEpoch;
     if (controller == null || marker == null) return;
     if (!_styleInitialized) return;
 
@@ -1535,6 +1512,13 @@ class KubusMapController {
       final screen = await controller.toScreenLocation(
         ml.LatLng(renderedPosition.latitude, renderedPosition.longitude),
       );
+      // Another selection or a style reload can overtake a native projection.
+      if (token != _markerSelectionToken ||
+          epoch != _styleEpoch ||
+          marker.id != _selectedMarkerId ||
+          controller != _mapController) {
+        return;
+      }
       final next = Offset(screen.x.toDouble(), screen.y.toDouble());
       if (selectedMarkerAnchor.value == next) return;
       selectedMarkerAnchor.value = next;
@@ -2506,9 +2490,11 @@ class KubusMapController {
 
     final shouldEnable =
         enabled && AppConfig.isFeatureEnabled('mapIsometricView');
-    final targetPitch = shouldEnable ? 54.736 : 0.0;
+    final targetPitch = shouldEnable ? MapViewModePrefs.initialPitch : 0.0;
     final targetBearing = shouldEnable
-        ? (_camera.bearing.abs() < 1.0 ? 18.0 : _camera.bearing)
+        ? (_camera.bearing.abs() < 1.0
+            ? MapViewModePrefs.initialBearing
+            : _camera.bearing)
         : 0.0;
 
     double targetZoom = _camera.zoom;

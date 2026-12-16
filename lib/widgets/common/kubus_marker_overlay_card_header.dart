@@ -41,7 +41,7 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
         ? MarkerOverlayCardMetrics.titleLinesFor(displayTitle,
             isCompactWidth: false)
         : 2;
-    final category = artwork?.category.trim();
+    final category = _workCategory(marker, artwork, l10n);
     final kind = coverOverhang &&
             category != null &&
             category.isNotEmpty &&

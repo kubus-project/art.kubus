@@ -36,6 +36,20 @@ void main() {
       expect(result.connectorEnd, const Offset(239, 445));
     });
 
+    test('a tall phone card shortens the line instead of hiding its marker',
+        () {
+      final result = resolve(
+        preference: MapMarkerOverlayAnchorPreference.phone,
+        viewport: const Size(390, 844),
+        anchor: const Offset(195, 392),
+        cardHeight: 340,
+      );
+      expect(result.side, MapMarkerOverlayAnchorSide.below);
+      expect(result.card.bottom, 832);
+      expect(result.connectorStart, const Offset(195, 404));
+      expect(result.connectorEnd, const Offset(195, 492));
+    });
+
     test('desktop card follows the marker beside the approved anchor', () {
       final result = resolve(
         preference: MapMarkerOverlayAnchorPreference.desktop,
@@ -44,8 +58,8 @@ void main() {
       );
       expect(result.side, MapMarkerOverlayAnchorSide.right);
       expect(result.card, const Rect.fromLTWH(930, 311, 348, 288));
-      expect(result.connectorStart, const Offset(832, 349));
-      expect(result.connectorEnd, const Offset(909, 349));
+      expect(result.connectorStart, const Offset(832, 367));
+      expect(result.connectorEnd, const Offset(909, 367));
     });
 
     test('viewport edges keep the card visible and separate from the marker',

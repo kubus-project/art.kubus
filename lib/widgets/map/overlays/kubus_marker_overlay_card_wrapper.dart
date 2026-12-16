@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -245,7 +246,7 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
     return ValueListenableBuilder<Offset?>(
       valueListenable: effectiveAnchorListenable,
       builder: (context, liveAnchor, _) {
-        return LayoutBuilder(
+        final content = LayoutBuilder(
           builder: (context, constraints) {
             final media = MediaQuery.of(context);
             final rawWidth = widthResolver(constraints, media);
@@ -494,6 +495,11 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
             );
           },
         );
+        if (liveAnchor == null &&
+            placementStrategy == KubusMarkerOverlayPlacementStrategy.anchored) {
+          return _ProjectionFallback(child: content);
+        }
+        return content;
       },
     );
   }
@@ -582,6 +588,40 @@ class _MarkerOverlayConnector extends CustomPainter {
       start != oldDelegate.start ||
       end != oldDelegate.end ||
       color != oldDelegate.color;
+}
+
+/// A selection clears the previous anchor before MapLibre projects the new
+/// point. Mount the real card as soon as the point arrives. Reserve fallback
+/// placement for a stalled map, including the phone's lower-third fallback.
+class _ProjectionFallback extends StatefulWidget {
+  const _ProjectionFallback({required this.child});
+  final Widget child;
+
+  @override
+  State<_ProjectionFallback> createState() => _ProjectionFallbackState();
+}
+
+class _ProjectionFallbackState extends State<_ProjectionFallback> {
+  late final Timer _timeout;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timeout = Timer(const Duration(milliseconds: 320), () {
+      setState(() => _ready = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timeout.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _ready ? widget.child : const SizedBox.shrink();
 }
 
 class _KubusMarkerOverlayAnimatedPositioned extends StatefulWidget {
