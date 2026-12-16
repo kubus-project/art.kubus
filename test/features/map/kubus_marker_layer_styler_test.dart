@@ -58,6 +58,17 @@ void main() {
     );
   });
 
+  test('marker icon size scales continuously with zoom', () {
+    final expression = MapMarkerStyleConfig.iconSizeExpression();
+    expect(expression, contains(7.0));
+    expect(expression, contains(11.0));
+    expect(expression, contains(19.0));
+    expect(expression, contains(0.58));
+    expect(expression, contains(0.72));
+    expect(expression, contains(0.94));
+    expect(expression[2], <Object>['zoom']);
+  });
+
   test(
       'ambient ticks send only changed paint and replay layout after style reset',
       () async {

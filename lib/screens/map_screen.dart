@@ -106,6 +106,7 @@ import '../features/map/navigation/walking_navigation_models.dart';
 import '../features/map/navigation/walking_navigation_map_coordinator.dart';
 import '../features/map/map_layers_manager.dart';
 import '../features/map/map_overlay_stack.dart';
+import '../widgets/map/marker_selection_detail.dart';
 import '../features/map/controller/kubus_map_controller.dart';
 import '../features/map/controller/kubus_map_marker_creation_coordinator.dart';
 import '../features/map/controller/map_marker_linked_subject_coordinator.dart';
@@ -314,9 +315,6 @@ class _MapScreenState extends State<MapScreen>
   final Set<String> _notifiedMarkers =
       {}; // Track which markers we've notified about
   final PageController _markerStackPageController = PageController();
-  Offset? _markerTapRippleOffset;
-  DateTime? _markerTapRippleAt;
-  Color? _markerTapRippleColor;
   late final ValueNotifier<Offset?> _selectedMarkerAnchorNotifier;
   final Debouncer _radiusChangeDebouncer = Debouncer();
   late final MapTargetCoordinator _mapTargetCoordinator;
@@ -772,6 +770,7 @@ class _MapScreenState extends State<MapScreen>
     );
 
     _kubusMapController = KubusMapController(
+      viewPixelRatio: () => View.of(context).devicePixelRatio,
       ids: const KubusMapControllerIds(
         layers: MapScreenConstants.mobileLayerIds,
       ),
@@ -859,7 +858,7 @@ class _MapScreenState extends State<MapScreen>
           _linkedSubjectCoordinator.selectionChanged(marker);
           if (tokenChanged) {
             _renderCoordinator.requestStyleUpdate(force: true);
-            unawaited(_playMarkerSelectionFeedback(marker));
+            unawaited(_playMarkerSelectionFeedback());
             _syncMarkerStackPager(state.selectionToken);
             if (!marker.isExhibitionMarker) {
               _ensureLinkedArtworkLoaded(marker);
@@ -3420,43 +3419,11 @@ class _MapScreenState extends State<MapScreen>
     _handleMarkerStackPageChanged(prev);
   }
 
-  Future<void> _playMarkerSelectionFeedback(ArtMarker marker) async {
+  Future<void> _playMarkerSelectionFeedback() async {
     if (AppConfig.enableHapticFeedback && !kIsWeb) {
       try {
-        HapticFeedback.selectionClick();
+        await HapticFeedback.selectionClick();
       } catch (_) {}
-    }
-
-    final controller = _mapController;
-    if (controller == null) return;
-    if (!_styleInitialized) return;
-
-    final baseColor = _resolveArtMarkerColor(
-      marker,
-      context.read<ThemeProvider>(),
-    );
-
-    final double dpr = MediaQuery.of(context).devicePixelRatio;
-    final Size viewport = _mapViewportSize() ?? MediaQuery.sizeOf(context);
-
-    try {
-      final point = await controller.toScreenLocation(
-        ml.LatLng(marker.position.latitude, marker.position.longitude),
-      );
-      if (!mounted) return;
-      final raw = Offset(point.x.toDouble(), point.y.toDouble());
-      final normalized = _normalizeMapScreenOffset(
-        raw,
-        viewport: viewport,
-        devicePixelRatio: dpr,
-      );
-      setState(() {
-        _markerTapRippleOffset = normalized;
-        _markerTapRippleAt = DateTime.now();
-        _markerTapRippleColor = baseColor;
-      });
-    } catch (_) {
-      // Best-effort: ripple feedback depends on projection availability.
     }
   }
 
@@ -4164,28 +4131,6 @@ class _MapScreenState extends State<MapScreen>
     final chromeOrigin = chromeRenderObject.localToGlobal(Offset.zero);
     final mapOrigin = mapRenderObject.localToGlobal(Offset.zero);
     return (chromeOrigin - mapOrigin) & chromeRenderObject.size;
-  }
-
-  Offset _normalizeMapScreenOffset(
-    Offset raw, {
-    required Size viewport,
-    required double devicePixelRatio,
-  }) {
-    if (kIsWeb) return raw;
-    if (devicePixelRatio <= 1.01) return raw;
-
-    final bool looksLikePhysicalPixels = raw.dx > viewport.width * 1.2 ||
-        raw.dy > viewport.height * 1.2 ||
-        raw.dx < -viewport.width * 0.2 ||
-        raw.dy < -viewport.height * 0.2;
-    if (!looksLikePhysicalPixels) return raw;
-
-    final scaled = Offset(raw.dx / devicePixelRatio, raw.dy / devicePixelRatio);
-    final bool scaledLooksReasonable = scaled.dx <= viewport.width * 1.2 &&
-        scaled.dy <= viewport.height * 1.2 &&
-        scaled.dx >= -viewport.width * 0.2 &&
-        scaled.dy >= -viewport.height * 0.2;
-    return scaledLooksReasonable ? scaled : raw;
   }
 
   Future<WalkingLocationAccessStatus?> _promptForLocationThenCenter({
@@ -5388,7 +5333,15 @@ class _MapScreenState extends State<MapScreen>
       anchorListenable: _selectedMarkerAnchorNotifier,
       contentKey: animationKey,
       onDismiss: _dismissSelectedMarker,
-      underlay: _buildMarkerTapRipple(),
+      underlay: marker != null && mapMotion.markerSelect.allowsSpatialTransform
+          ? MarkerSelectionDetail(
+              marker: _markerSyncEngine.modelRecord(marker),
+              pitched: () => _renderCoordinator.cubeLayerVisible,
+              anchor: _selectedMarkerAnchorNotifier,
+              color: _resolveArtMarkerColor(marker, themeProvider),
+              zoom: () => _lastZoom,
+            )
+          : null,
       // Do not block map gestures with a full-screen backdrop; it feels like
       // the map "freezes" on marker tap. The card itself uses MapOverlayBlocker.
       blockMapGestures: false,
@@ -5519,62 +5472,6 @@ class _MapScreenState extends State<MapScreen>
       cardBuilder: (context, layout) {
         return _buildAnchoredMarkerOverlay(themeProvider, selection, layout);
       },
-    );
-  }
-
-  Widget _buildMarkerTapRipple() {
-    final offset = _markerTapRippleOffset;
-    final at = _markerTapRippleAt;
-    final color = _markerTapRippleColor;
-    if (offset == null || at == null || color == null) {
-      return const SizedBox.shrink();
-    }
-    final selectionMotion = KubusMapMotion.fromMediaQuery(
-      animationTheme: context.animationTheme,
-      mediaQuery: MediaQuery.of(context),
-    ).markerSelect;
-    if (!selectionMotion.allowsSpatialTransform) {
-      return const SizedBox.shrink();
-    }
-
-    const maxRadius = 46.0;
-    return Positioned(
-      left: offset.dx - maxRadius,
-      top: offset.dy - maxRadius,
-      child: IgnorePointer(
-        child: TweenAnimationBuilder<double>(
-          key: ValueKey<int>(at.millisecondsSinceEpoch),
-          tween: Tween<double>(begin: 0.0, end: 1.0),
-          duration: selectionMotion.duration,
-          curve: selectionMotion.curve,
-          builder: (context, t, _) {
-            // Ensure minimum size to prevent 0x0 SizedBox layout issues on web
-            final radius = math.max(1.0, maxRadius * t);
-            final alpha = (1.0 - t) * 0.26;
-            return SizedBox(
-              width: radius * 2,
-              height: radius * 2,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: color.withValues(alpha: alpha * 0.18),
-                  border: Border.all(
-                    color: color.withValues(alpha: alpha * 0.65),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: color.withValues(alpha: alpha),
-                      blurRadius: 30 * t + 8,
-                      spreadRadius: 4 * t,
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ),
     );
   }
 

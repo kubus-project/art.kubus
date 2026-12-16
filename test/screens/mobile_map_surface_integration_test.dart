@@ -95,11 +95,13 @@ void main() {
         contains('KubusMarkerOverlayPlacementStrategy.anchored'),
       );
       final overlayStart = source.indexOf('Widget _buildMarkerOverlay(');
-      final rippleStart = source.indexOf(
-        'Widget _buildMarkerTapRipple()',
+      final cardStart = source.indexOf(
+        'Widget _buildAnchoredMarkerOverlay(',
         overlayStart,
       );
-      final overlaySource = source.substring(overlayStart, rippleStart);
+      final overlaySource = source.substring(overlayStart, cardStart);
+      expect(overlaySource, contains('MarkerSelectionDetail('));
+      expect(overlaySource, isNot(contains('toScreenLocation(')));
       expect(overlaySource, isNot(contains('bottomDocked')));
       expect(overlaySource, isNot(contains('compactMobile')));
       expect(overlaySource, contains('_selectedMarkerAnchorNotifier'));
