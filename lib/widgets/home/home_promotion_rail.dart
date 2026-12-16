@@ -170,21 +170,24 @@ class _HomePromotionRailCard extends StatelessWidget {
         // uses, so it overrides the kind's default.
         fallbackGlyph: placeholderIcon,
         imageUrl: resolveHomeRailIdentityCover(item),
-        // A venue has its own identity, separate from a linked account.
-        leading: KubusIdentityAvatar(
-          subjectId: isPerson ? data.userId : item.id,
-          wallet: isPerson ? data.walletSeed : '',
-          displayName: data.label,
-          avatarUrl: data.avatarUrl,
-          isArtist: data.isArtist,
-          isInstitution: data.isInstitution,
-          isVerified: data.isVerified,
-          radius: profileAvatarRadius,
-          fetchMissingAvatar: isPerson,
-          resolveCachedRoles: isPerson,
-          enableProfileNavigation: false,
-          showStatusIndicator: false,
-        ),
+        leading: isPerson
+            ? KubusIdentityAvatar(
+                subjectId: data.userId,
+                wallet: data.walletSeed,
+                displayName: data.label,
+                avatarUrl: data.avatarUrl,
+                isArtist: data.isArtist,
+                isInstitution: data.isInstitution,
+                isVerified: data.isVerified,
+                radius: profileAvatarRadius,
+                enableProfileNavigation: false,
+                showStatusIndicator: false,
+              )
+            : KubusIdentityAvatar.forInstitution(
+                data,
+                institutionId: item.id,
+                radius: profileAvatarRadius,
+              ),
         badge: item.promotion.isPromoted ? const _PromotedMark() : null,
         onTap: onTap,
         width: width,

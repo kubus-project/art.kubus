@@ -205,6 +205,30 @@ class KubusIdentityAvatar extends StatefulWidget {
     this.speakInitials = true,
   });
 
+  /// A venue owns its portrait even when its row links to a manager profile.
+  /// Keep the venue ID out of the account cache, avatar fetches and presence.
+  factory KubusIdentityAvatar.forInstitution(
+    ProfileIdentityData identity, {
+    required String institutionId,
+    required double radius,
+    double cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
+  }) =>
+      KubusIdentityAvatar(
+        subjectId: institutionId,
+        wallet: '',
+        displayName: identity.label,
+        avatarUrl: identity.avatarUrl,
+        isArtist: identity.isArtist,
+        isInstitution: true,
+        isVerified: identity.isVerified,
+        radius: radius,
+        cornerRadiusFactor: cornerRadiusFactor,
+        fetchMissingAvatar: false,
+        resolveCachedRoles: false,
+        enableProfileNavigation: false,
+        showStatusIndicator: false,
+      );
+
   /// The avatar of an account described by [identity]: identifiers, label,
   /// profile-fetch policy and stated roles are derived the one canonical way.
   factory KubusIdentityAvatar.fromIdentity(
