@@ -20225,7 +20225,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialSourceProviderDisclosure =>
-      'I understand that a selected kubus Node provider can read the source files while processing them.';
+      'The requesting kubus Node can read your original files. The GPU provider can decrypt only the prepared, masked set and can access its results.';
 
   @override
   String get spatialSourceProcessingPaused =>
@@ -20356,11 +20356,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewIntro =>
-      'Open each photo with covered areas and decide what happens to each area.';
+      'Open each photo with covered areas and choose to keep it or leave it out.';
 
   @override
   String get spatialMaskReviewNotice =>
-      'A face stays covered unless the person shown gives permission to uncover it.';
+      'Covered areas stay covered during processing.';
 
   @override
   String get spatialMaskReviewNoticeAccept =>
@@ -20395,16 +20395,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String spatialMaskReviewSummaryNotAFace(int count) {
-    return 'Shown, not a face: $count';
-  }
-
-  @override
-  String spatialMaskReviewSummaryPermission(int count) {
-    return 'Shown with permission: $count';
-  }
-
-  @override
   String get spatialMaskReviewTileLeftOut => 'Left out';
 
   @override
@@ -20423,16 +20413,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewTileNone => 'No covered areas';
-
-  @override
-  String get spatialMaskReviewViewBlurred => 'Covered';
-
-  @override
-  String get spatialMaskReviewViewOriginal => 'Original';
-
-  @override
-  String get spatialMaskReviewOriginalLowResolution =>
-      'The original is shown at low resolution on purpose.';
 
   @override
   String get spatialMaskReviewLeaveOut => 'Leave this photo out';
@@ -20465,21 +20445,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialMaskReviewChoiceBlurFlagged => 'Cover this area';
 
   @override
-  String get spatialMaskReviewChoiceNotAFace =>
-      'Not a face: part of the artwork';
-
-  @override
-  String get spatialMaskReviewChoicePermission => 'This person gave permission';
-
-  @override
-  String get spatialMaskReviewAttest =>
-      'I confirm that the person whose face it is gave permission.';
-
-  @override
-  String get spatialMaskReviewNote => 'Note (optional)';
-
-  @override
-  String get spatialMaskReviewChooseOne => 'Choose what happens to this area.';
+  String get spatialMaskReviewChooseOne => 'Cover this area to continue.';
 
   @override
   String get spatialMaskReviewLoadFailed =>
@@ -20491,7 +20457,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewNoticeChanged =>
-      'This review uses a notice that this version of the app does not show. Update the app to decide.';
+      'This review uses a notice this app cannot follow. Update the app to decide.';
 
   @override
   String get spatialMaskReviewSubmitFailed =>
@@ -20534,7 +20500,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialSourceRetention =>
-      'After a failed or expired attempt, unmasked source photos may remain on the kubus requester for up to seven days. You can delete them sooner when it is idle.';
+      'After a failed or expired attempt, unmasked source photos may remain on the requesting kubus Node for up to seven days. You can delete them sooner when it is idle.';
 
   @override
   String get spatialReviewTitle => 'Preview and submit';
@@ -20596,6 +20562,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get spatialReviewConfirm =>
       'I confirm the artwork, marker, capture date and credit. I have permission to capture and reproduce the work, create the model, and make it available worldwide for display, download and IPFS distribution after approval.';
+
+  @override
+  String get spatialReviewProcessingConsentTitle =>
+      'I separately approve managed processing for this reconstruction.';
+
+  @override
+  String get spatialReviewProcessingConsent =>
+      'This covers the underlying work, source media and spatial representation. The requesting kubus Node can access original files. The GPU provider can decrypt only the prepared, masked set and can access its results.';
+
+  @override
+  String get spatialReviewPublicConsequences =>
+      'After approval, the model can be displayed publicly, downloaded and distributed through IPFS worldwide. Copies outside kubus may remain available after withdrawal.';
 
   @override
   String get spatialReviewSubmit => 'Submit for review';

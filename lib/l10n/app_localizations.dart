@@ -34890,7 +34890,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialSourceProviderDisclosure.
   ///
   /// In en, this message translates to:
-  /// **'I understand that a selected kubus Node provider can read the source files while processing them.'**
+  /// **'The requesting kubus Node can read your original files. The GPU provider can decrypt only the prepared, masked set and can access its results.'**
   String get spatialSourceProviderDisclosure;
 
   /// No description provided for @spatialSourceProcessingPaused.
@@ -35106,13 +35106,13 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewIntro.
   ///
   /// In en, this message translates to:
-  /// **'Open each photo with covered areas and decide what happens to each area.'**
+  /// **'Open each photo with covered areas and choose to keep it or leave it out.'**
   String get spatialMaskReviewIntro;
 
   /// No description provided for @spatialMaskReviewNotice.
   ///
   /// In en, this message translates to:
-  /// **'A face stays covered unless the person shown gives permission to uncover it.'**
+  /// **'Covered areas stay covered during processing.'**
   String get spatialMaskReviewNotice;
 
   /// No description provided for @spatialMaskReviewNoticeAccept.
@@ -35163,18 +35163,6 @@ abstract class AppLocalizations {
   /// **'Areas that stay covered: {count}'**
   String spatialMaskReviewSummaryBlurred(int count);
 
-  /// No description provided for @spatialMaskReviewSummaryNotAFace.
-  ///
-  /// In en, this message translates to:
-  /// **'Shown, not a face: {count}'**
-  String spatialMaskReviewSummaryNotAFace(int count);
-
-  /// No description provided for @spatialMaskReviewSummaryPermission.
-  ///
-  /// In en, this message translates to:
-  /// **'Shown with permission: {count}'**
-  String spatialMaskReviewSummaryPermission(int count);
-
   /// No description provided for @spatialMaskReviewTileLeftOut.
   ///
   /// In en, this message translates to:
@@ -35198,24 +35186,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No covered areas'**
   String get spatialMaskReviewTileNone;
-
-  /// No description provided for @spatialMaskReviewViewBlurred.
-  ///
-  /// In en, this message translates to:
-  /// **'Covered'**
-  String get spatialMaskReviewViewBlurred;
-
-  /// No description provided for @spatialMaskReviewViewOriginal.
-  ///
-  /// In en, this message translates to:
-  /// **'Original'**
-  String get spatialMaskReviewViewOriginal;
-
-  /// No description provided for @spatialMaskReviewOriginalLowResolution.
-  ///
-  /// In en, this message translates to:
-  /// **'The original is shown at low resolution on purpose.'**
-  String get spatialMaskReviewOriginalLowResolution;
 
   /// No description provided for @spatialMaskReviewLeaveOut.
   ///
@@ -35265,34 +35235,10 @@ abstract class AppLocalizations {
   /// **'Cover this area'**
   String get spatialMaskReviewChoiceBlurFlagged;
 
-  /// No description provided for @spatialMaskReviewChoiceNotAFace.
-  ///
-  /// In en, this message translates to:
-  /// **'Not a face: part of the artwork'**
-  String get spatialMaskReviewChoiceNotAFace;
-
-  /// No description provided for @spatialMaskReviewChoicePermission.
-  ///
-  /// In en, this message translates to:
-  /// **'This person gave permission'**
-  String get spatialMaskReviewChoicePermission;
-
-  /// No description provided for @spatialMaskReviewAttest.
-  ///
-  /// In en, this message translates to:
-  /// **'I confirm that the person whose face it is gave permission.'**
-  String get spatialMaskReviewAttest;
-
-  /// No description provided for @spatialMaskReviewNote.
-  ///
-  /// In en, this message translates to:
-  /// **'Note (optional)'**
-  String get spatialMaskReviewNote;
-
   /// No description provided for @spatialMaskReviewChooseOne.
   ///
   /// In en, this message translates to:
-  /// **'Choose what happens to this area.'**
+  /// **'Cover this area to continue.'**
   String get spatialMaskReviewChooseOne;
 
   /// No description provided for @spatialMaskReviewLoadFailed.
@@ -35310,7 +35256,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialMaskReviewNoticeChanged.
   ///
   /// In en, this message translates to:
-  /// **'This review uses a notice that this version of the app does not show. Update the app to decide.'**
+  /// **'This review uses a notice this app cannot follow. Update the app to decide.'**
   String get spatialMaskReviewNoticeChanged;
 
   /// No description provided for @spatialMaskReviewSubmitFailed.
@@ -35376,7 +35322,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialSourceRetention.
   ///
   /// In en, this message translates to:
-  /// **'After a failed or expired attempt, unmasked source photos may remain on the kubus requester for up to seven days. You can delete them sooner when it is idle.'**
+  /// **'After a failed or expired attempt, unmasked source photos may remain on the requesting kubus Node for up to seven days. You can delete them sooner when it is idle.'**
   String get spatialSourceRetention;
 
   /// No description provided for @spatialReviewTitle.
@@ -35492,6 +35438,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'I confirm the artwork, marker, capture date and credit. I have permission to capture and reproduce the work, create the model, and make it available worldwide for display, download and IPFS distribution after approval.'**
   String get spatialReviewConfirm;
+
+  /// No description provided for @spatialReviewProcessingConsentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'I separately approve managed processing for this reconstruction.'**
+  String get spatialReviewProcessingConsentTitle;
+
+  /// No description provided for @spatialReviewProcessingConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'This covers the underlying work, source media and spatial representation. The requesting kubus Node can access original files. The GPU provider can decrypt only the prepared, masked set and can access its results.'**
+  String get spatialReviewProcessingConsent;
+
+  /// No description provided for @spatialReviewPublicConsequences.
+  ///
+  /// In en, this message translates to:
+  /// **'After approval, the model can be displayed publicly, downloaded and distributed through IPFS worldwide. Copies outside kubus may remain available after withdrawal.'**
+  String get spatialReviewPublicConsequences;
 
   /// No description provided for @spatialReviewSubmit.
   ///

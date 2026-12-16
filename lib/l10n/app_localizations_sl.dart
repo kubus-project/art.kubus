@@ -20434,7 +20434,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialSourceProviderDisclosure =>
-      'Razumem, da lahko izbrani ponudnik kubus Node med obdelavo prebere izvorne datoteke.';
+      'Vozlišče kubus Node, ki je zahtevalo obdelavo, lahko bere izvirne datoteke. Ponudnik GPU lahko dešifrira samo pripravljen, zakrit nabor in dostopa do rezultatov.';
 
   @override
   String get spatialSourceProcessingPaused =>
@@ -20568,11 +20568,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewIntro =>
-      'Odpri vsako fotografijo z zakritimi območji in se odloči, kaj naj se zgodi z vsakim od njih.';
+      'Odpri fotografije z zakritimi območji in jih obdrži ali izpusti.';
 
   @override
   String get spatialMaskReviewNotice =>
-      'Obraz ostane zakrit, dokler oseba na posnetku ne dovoli, da ga odkrijemo.';
+      'Zakrita območja med obdelavo ostanejo zakrita.';
 
   @override
   String get spatialMaskReviewNoticeAccept =>
@@ -20607,16 +20607,6 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String spatialMaskReviewSummaryNotAFace(int count) {
-    return 'Prikazana območja, ki niso obraz: $count';
-  }
-
-  @override
-  String spatialMaskReviewSummaryPermission(int count) {
-    return 'Prikazana z dovoljenjem: $count';
-  }
-
-  @override
   String get spatialMaskReviewTileLeftOut => 'Izpuščeno';
 
   @override
@@ -20637,16 +20627,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewTileNone => 'Brez zakritih območij';
-
-  @override
-  String get spatialMaskReviewViewBlurred => 'Zakrito';
-
-  @override
-  String get spatialMaskReviewViewOriginal => 'Izvirnik';
-
-  @override
-  String get spatialMaskReviewOriginalLowResolution =>
-      'Izvirnik je namenoma prikazan v nizki ločljivosti.';
 
   @override
   String get spatialMaskReviewLeaveOut => 'Izpusti to fotografijo';
@@ -20679,21 +20659,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialMaskReviewChoiceBlurFlagged => 'Zakrij to območje';
 
   @override
-  String get spatialMaskReviewChoiceNotAFace => 'Ni obraz: del umetnine';
-
-  @override
-  String get spatialMaskReviewChoicePermission => 'Ta oseba je dala dovoljenje';
-
-  @override
-  String get spatialMaskReviewAttest =>
-      'Potrjujem, da je ta oseba dovolila, da je njen obraz viden.';
-
-  @override
-  String get spatialMaskReviewNote => 'Opomba (neobvezno)';
-
-  @override
-  String get spatialMaskReviewChooseOne =>
-      'Izberi, kaj se zgodi s tem območjem.';
+  String get spatialMaskReviewChooseOne => 'Za nadaljevanje zakrij to območje.';
 
   @override
   String get spatialMaskReviewLoadFailed =>
@@ -20705,7 +20671,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialMaskReviewNoticeChanged =>
-      'Ta pregled uporablja obvestilo, ki ga ta različica aplikacije ne prikazuje. Za odločanje posodobi aplikacijo.';
+      'Ta pregled uporablja obvestilo, ki ga ta različica aplikacije ne more upoštevati. Za odločanje posodobi aplikacijo.';
 
   @override
   String get spatialMaskReviewSubmitFailed =>
@@ -20749,7 +20715,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialSourceRetention =>
-      'Po neuspelem ali pretečenem poskusu lahko neprekrite izvorne fotografije ostanejo v sistemu kubus, ki je poskus zahteval, do sedem dni. Ko ne poteka obdelava, jih lahko izbrišeš tudi prej.';
+      'Po neuspelem ali pretečenem poskusu lahko neprekrite izvorne fotografije ostanejo na vozlišču kubus Node, ki je poskus zahtevalo, do sedem dni. Ko vozlišče miruje, jih lahko izbrišeš prej.';
 
   @override
   String get spatialReviewTitle => 'Predogled in oddaja';
@@ -20812,6 +20778,18 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get spatialReviewConfirm =>
       'Potrjujem umetnino, oznako, datum zajema in navedbo avtorstva. Imam dovoljenje za zajem in reproduciranje dela, izdelavo modela ter njegovo javno prikazovanje, prenos in distribucijo prek IPFS po vsem svetu po odobritvi.';
+
+  @override
+  String get spatialReviewProcessingConsentTitle =>
+      'Ločeno dovoljujem upravljano obdelavo te rekonstrukcije.';
+
+  @override
+  String get spatialReviewProcessingConsent =>
+      'To velja za izvorno delo, izvorne medije in prostorsko predstavitev. Vozlišče kubus Node, ki je zahtevalo obdelavo, lahko dostopa do izvirnih datotek. Ponudnik GPU lahko dešifrira samo pripravljen, zakrit nabor in dostopa do rezultatov.';
+
+  @override
+  String get spatialReviewPublicConsequences =>
+      'Po odobritvi je model lahko javno prikazan, prenesen in razširjan prek IPFS po vsem svetu. Kopije zunaj kubusa so lahko po umiku še vedno dostopne.';
 
   @override
   String get spatialReviewSubmit => 'Oddaj v pregled';
