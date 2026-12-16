@@ -212,7 +212,7 @@ class KubusMapMarkerSyncEngine {
           !host.kubusMapController.hasExpandedSameLocation;
       final renderedMarkers = host.kubusMapController.buildRenderedMarkers();
       final visibleMarkers = renderedMarkers
-          .map((m) => _modelRecord(m.marker))
+          .map((m) => modelRecord(m.marker))
           .toList(growable: false);
       final renderById = <String, KubusRenderedMarker>{
         for (final marker in renderedMarkers) marker.marker.id: marker,
@@ -766,7 +766,8 @@ class KubusMapMarkerSyncEngine {
   int get _coverDownloadWidthPx =>
       KubusMarkerLod.coverDownloadWidthPx(host.markerPixelRatio());
 
-  ArtMarker _modelRecord(ArtMarker marker) {
+  /// The overlay and the atlas must resolve the same linked artwork medium.
+  ArtMarker modelRecord(ArtMarker marker) {
     final id = marker.artworkId;
     if (id == null || id.isEmpty) return marker;
     final work = Provider.of<ArtworkProvider?>(host.hostContext, listen: false)
@@ -870,7 +871,7 @@ class KubusMapMarkerSyncEngine {
                 item.marker.id == selectedId) &&
             // A same-coordinate stack is one cluster feature, not a marker.
             ((countAt[item.sameCoordinateKey] ?? 1) == 1 || item.isSpiderfied))
-          _modelRecord(item.marker),
+          modelRecord(item.marker),
     ];
     final failed = <String>{};
     for (final marker in candidates) {

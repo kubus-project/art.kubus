@@ -108,6 +108,7 @@ import '../../features/map/shared/map_overlay_sizing.dart';
 import '../../widgets/map/map_result_rows.dart';
 import '../../features/map/map_layers_manager.dart';
 import '../../features/map/map_overlay_stack.dart';
+import '../../widgets/map/marker_selection_detail.dart';
 import '../../features/map/controller/kubus_map_controller.dart';
 import '../../features/map/controller/kubus_map_marker_creation_coordinator.dart';
 import '../../features/map/controller/map_marker_linked_subject_coordinator.dart';
@@ -709,6 +710,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     );
 
     _kubusMapController = KubusMapController(
+      viewPixelRatio: () => View.of(context).devicePixelRatio,
       ids: const KubusMapControllerIds(
         layers: MapScreenConstants.desktopLayerIds,
       ),
@@ -6052,6 +6054,17 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         child: KubusMapMarkerOverlayShell.build(
           isVisible: isVisible && marker != null,
           anchorListenable: _selectedMarkerAnchorNotifier,
+          underlay: isVisible &&
+                  marker != null &&
+                  mapMotion.markerSelect.allowsSpatialTransform
+              ? MarkerSelectionDetail(
+                  marker: _markerSyncEngine.modelRecord(marker),
+                  pitched: () => _renderCoordinator.cubeLayerVisible,
+                  anchor: _selectedMarkerAnchorNotifier,
+                  color: _resolveArtMarkerColor(marker, themeProvider),
+                  zoom: () => _cameraZoom,
+                )
+              : null,
           contentKey: animationKey,
           onDismiss: _kubusMapController.dismissSelection,
           cursor: SystemMouseCursors.basic,

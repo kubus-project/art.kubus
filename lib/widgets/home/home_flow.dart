@@ -362,6 +362,81 @@ class _HomeFlowState extends State<HomeFlow> {
           return id == 'labs' ? KubusSpace.s34 : KubusSpace.s55;
         }
 
+        const directoryIds = <String>{
+          'profile',
+          'institution',
+          'exhibition',
+          'event',
+          'artwork',
+        };
+        final content = <Widget>[
+          if (wide) HomeReading(widget.header) else widget.header,
+        ];
+        var index = 0;
+        while (index < sections.length) {
+          final section = sections[index];
+          content.add(SizedBox(height: sectionGap(index, section.id)));
+          if (wide && directoryIds.contains(section.id)) {
+            var end = index + 1;
+            while (end < sections.length &&
+                directoryIds.contains(sections[end].id)) {
+              end++;
+            }
+            final directory = sections.sublist(index, end);
+            final children = [
+              for (final item in directory)
+                KeyedSubtree(key: ValueKey(item.id), child: item.child),
+            ];
+            content.add(children.length == 1
+                ? HomeReading(children.single)
+                : HomeReading(HomeGrid(children,
+                    count: 2,
+                    minimum: 340,
+                    // Offset the second heading by one portrait row. A
+                    // single column returns to the ordinary reading order.
+                    columnStep: KubusSpace.s55,
+                    gap: KubusSpace.s21,
+                    rowGap: KubusSpace.s34)));
+            index = end;
+            continue;
+          }
+          content.add(KeyedSubtree(
+              key: ValueKey(section.id),
+              child: section.id == widget.slot
+                  ? HomeReading(Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                          HomeHeading(widget.shortcutsTitle),
+                          for (final action in shortcuts) action.child,
+                        ]))
+                  : section.child));
+          index++;
+        }
+        if (widget.refresh != null) {
+          content.add(HomeReading(Align(
+              alignment: Alignment.centerLeft,
+              child: HomeLink(l.commonRefresh, widget.refresh!))));
+        }
+        content
+          ..add(const SizedBox(height: KubusSpace.s34))
+          ..add(HomeReading(KubusPressable(
+              label: l.homeBoardArrange,
+              onPressed: () => arrange(sections, shortcuts),
+              child: CustomPaint(
+                  painter:
+                      _ArrangeOutline(KubusFamilyColors.of(context).secondary),
+                  child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 55),
+                      child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const KubusIcon(KubusGlyph.edit),
+                            const SizedBox(width: KubusSpace.s8),
+                            Flexible(
+                                child: Text(l.homeBoardArrange,
+                                    style: KubusFamilyType.of(context).control))
+                          ]))))));
+
         return ColoredBox(
             color: KubusFamilyColors.of(context).ground,
             child: MediaQuery(
@@ -374,50 +449,7 @@ class _HomeFlowState extends State<HomeFlow> {
                         bottom: wide
                             ? KubusSpace.s89
                             : KubusIslandMetrics.contentClearance(context)),
-                    children: [
-                      if (wide) HomeReading(widget.header) else widget.header,
-                      for (final (i, s) in sections.indexed) ...[
-                        SizedBox(height: sectionGap(i, s.id)),
-                        KeyedSubtree(
-                            key: ValueKey(s.id),
-                            child: s.id == widget.slot
-                                ? HomeReading(Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                        HomeHeading(widget.shortcutsTitle),
-                                        for (final action in shortcuts)
-                                          action.child,
-                                      ]))
-                                : s.child),
-                      ],
-                      if (widget.refresh != null)
-                        HomeReading(Align(
-                            alignment: Alignment.centerLeft,
-                            child: HomeLink(l.commonRefresh, widget.refresh!))),
-                      const SizedBox(height: KubusSpace.s34),
-                      HomeReading(KubusPressable(
-                          label: l.homeBoardArrange,
-                          onPressed: () => arrange(sections, shortcuts),
-                          child: CustomPaint(
-                              painter: _ArrangeOutline(
-                                  KubusFamilyColors.of(context).secondary),
-                              child: ConstrainedBox(
-                                  constraints:
-                                      const BoxConstraints(minHeight: 55),
-                                  child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        const KubusIcon(KubusGlyph.edit),
-                                        const SizedBox(width: KubusSpace.s8),
-                                        Flexible(
-                                            child: Text(l.homeBoardArrange,
-                                                style:
-                                                    KubusFamilyType.of(context)
-                                                        .control))
-                                      ]))))),
-                    ])));
+                    children: content)));
       });
 }
 
