@@ -5,6 +5,37 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final phone in [true, false]) {
+    testWidgets('no transient card before map projection, phone=$phone',
+        (tester) async {
+      final anchor = ValueNotifier<Offset?>(null);
+      addTearDown(anchor.dispose);
+      const key = ValueKey('projected-card');
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: KubusMarkerOverlayCardWrapper(
+          anchorListenable: anchor,
+          fallbackAnchorResolver: phone ? (_) => const Offset(310, 260) : null,
+          cardBuilder: (_, layout) => const SizedBox.expand(key: key),
+        )),
+      ));
+      expect(find.byKey(key), findsNothing);
+      await tester.pump(const Duration(milliseconds: 75));
+      expect(find.byKey(key), findsNothing);
+      anchor.value = const Offset(450, 260);
+      await tester.pump();
+      expect(find.byKey(key), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey<String>('kubus_marker_overlay_centered')),
+          findsNothing);
+      anchor.value = null;
+      await tester.pump();
+      expect(find.byKey(key), findsNothing);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(key), findsOneWidget,
+          reason: 'failed projection must still leave the record usable');
+    });
+  }
   for (final (mode, size, anchor, origin) in [
     (
       MapMarkerOverlayAnchorPreference.phone,
