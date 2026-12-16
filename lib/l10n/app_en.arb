@@ -8741,7 +8741,7 @@
   "spatialReviewPlacementInvalid": "Enter a valid placement matrix.",
   "spatialSourceTitle": "Create from photos or video",
   "spatialSourceFormats": "Upload JPEG or PNG photos, MP4 or MOV clips, or a mix. The total limit is 2 GiB.",
-  "spatialSourceProviderDisclosure": "I understand that a selected kubus Node provider can read the source files while processing them.",
+  "spatialSourceProviderDisclosure": "The requesting kubus Node can read your original files. The GPU provider can decrypt only the prepared, masked set and can access its results.",
   "spatialSourceProcessingPaused": "Remote reconstruction is paused. You can upload and verify your files now.",
   "spatialSourceTooLarge": "Select up to 256 files totalling 2 GiB.",
   "spatialSourceChoose": "Choose files or resume upload",
@@ -8787,8 +8787,8 @@
   "spatialMaskReviewTooLarge": "There are too many photos with covered areas to check in one go. Use fewer photos, then try again.",
   "spatialFaceMaskingFailed": "Covering the faces did not finish on this capture, so processing stopped. Your verified files are kept, so you can retry.",
   "spatialMaskReviewTitle": "Check covered areas",
-  "spatialMaskReviewIntro": "Open each photo with covered areas and decide what happens to each area.",
-  "spatialMaskReviewNotice": "A face stays covered unless the person shown gives permission to uncover it.",
+  "spatialMaskReviewIntro": "Open each photo with covered areas and choose to keep it or leave it out.",
+  "spatialMaskReviewNotice": "Covered areas stay covered during processing.",
   "spatialMaskReviewNoticeAccept": "I have read the notice, and my decisions follow it.",
   "spatialMaskReviewUnfinished": "To send, decide every area that needs a decision and tick the notice.",
   "spatialMaskReviewKeepOne": "Keep at least one photo or video frame in, so the decisions can be sent.",
@@ -8811,22 +8811,6 @@
       }
     }
   },
-  "spatialMaskReviewSummaryNotAFace": "Shown, not a face: {count}",
-  "@spatialMaskReviewSummaryNotAFace": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "spatialMaskReviewSummaryPermission": "Shown with permission: {count}",
-  "@spatialMaskReviewSummaryPermission": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "spatialMaskReviewTileLeftOut": "Left out",
   "spatialMaskReviewTileNeedsDecision": "Needs a decision",
   "spatialMaskReviewTileBlurred": "{count, plural, one {{count} covered area} other {{count} covered areas}}",
@@ -8838,9 +8822,6 @@
     }
   },
   "spatialMaskReviewTileNone": "No covered areas",
-  "spatialMaskReviewViewBlurred": "Covered",
-  "spatialMaskReviewViewOriginal": "Original",
-  "spatialMaskReviewOriginalLowResolution": "The original is shown at low resolution on purpose.",
   "spatialMaskReviewLeaveOut": "Leave this photo out",
   "spatialMaskReviewLeaveOutFrame": "Leave this video frame out",
   "spatialMaskReviewFrameAt": "Video frame at {seconds} s",
@@ -8873,14 +8854,10 @@
   },
   "spatialMaskReviewChoiceBlur": "Keep covered",
   "spatialMaskReviewChoiceBlurFlagged": "Cover this area",
-  "spatialMaskReviewChoiceNotAFace": "Not a face: part of the artwork",
-  "spatialMaskReviewChoicePermission": "This person gave permission",
-  "spatialMaskReviewAttest": "I confirm that the person whose face it is gave permission.",
-  "spatialMaskReviewNote": "Note (optional)",
-  "spatialMaskReviewChooseOne": "Choose what happens to this area.",
+  "spatialMaskReviewChooseOne": "Cover this area to continue.",
   "spatialMaskReviewLoadFailed": "The review could not be loaded. Try again.",
   "spatialMaskReviewClosed": "This review is no longer open for decisions.",
-  "spatialMaskReviewNoticeChanged": "This review uses a notice that this version of the app does not show. Update the app to decide.",
+  "spatialMaskReviewNoticeChanged": "This review uses a notice this app cannot follow. Update the app to decide.",
   "spatialMaskReviewSubmitFailed": "The decisions could not be sent. Try sending them again.",
   "spatialMaskReviewChoicesCleared": "Photos were prepared again, so your decisions were cleared. Check the covered areas again.",
   "spatialMaskReviewImageFailed": "This image could not be loaded.",
@@ -8905,7 +8882,7 @@
     }
   },
   "spatialSourceLocked": "Files are locked while a reconstruction runs.",
-  "spatialSourceRetention": "After a failed or expired attempt, unmasked source photos may remain on the kubus requester for up to seven days. You can delete them sooner when it is idle.",
+  "spatialSourceRetention": "After a failed or expired attempt, unmasked source photos may remain on the requesting kubus Node for up to seven days. You can delete them sooner when it is idle.",
   "spatialReviewTitle": "Preview and submit",
   "spatialReviewPreview": "Open private preview",
   "spatialReviewClosePreview": "Close preview",
@@ -8925,6 +8902,9 @@
   "spatialReviewDocument": "Private permission record reference",
   "spatialReviewRequiredField": "Enter this information",
   "spatialReviewConfirm": "I confirm the artwork, marker, capture date and credit. I have permission to capture and reproduce the work, create the model, and make it available worldwide for display, download and IPFS distribution after approval.",
+  "spatialReviewProcessingConsentTitle": "I separately approve managed processing for this reconstruction.",
+  "spatialReviewProcessingConsent": "This covers the underlying work, source media and spatial representation. The requesting kubus Node can access original files. The GPU provider can decrypt only the prepared, masked set and can access its results.",
+  "spatialReviewPublicConsequences": "After approval, the model can be displayed publicly, downloaded and distributed through IPFS worldwide. Copies outside kubus may remain available after withdrawal.",
   "spatialReviewSubmit": "Submit for review",
   "spatialReviewVariantFull": "Full quality ({size})",
   "@spatialReviewVariantFull": {

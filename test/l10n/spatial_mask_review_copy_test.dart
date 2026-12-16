@@ -12,14 +12,14 @@ void main() {
   test('the English notice uses the approved covered wording', () {
     expect(
       en.spatialMaskReviewNotice,
-      'A face stays covered unless the person shown gives permission to uncover it.',
+      'Covered areas stay covered during processing.',
     );
   });
 
   test('the Slovenian notice uses the approved covered wording', () {
     expect(
       sl.spatialMaskReviewNotice,
-      'Obraz ostane zakrit, dokler oseba na posnetku ne dovoli, da ga odkrijemo.',
+      'Zakrita območja med obdelavo ostanejo zakrita.',
     );
   });
 
@@ -27,14 +27,14 @@ void main() {
     expect(en.spatialMaskReviewOpen, 'Check covered areas');
     expect(en.spatialMaskReviewTitle, 'Check covered areas');
     expect(en.spatialMaskReviewIntro,
-        'Open each photo with covered areas and decide what happens to each area.');
+        'Open each photo with covered areas and choose to keep it or leave it out.');
     expect(en.spatialMaskReviewChoiceBlur, 'Keep covered');
     expect(en.spatialMaskReviewChoiceBlurFlagged, 'Cover this area');
 
     expect(sl.spatialMaskReviewOpen, 'Preveri zakrita območja');
     expect(sl.spatialMaskReviewTitle, 'Preveri zakrita območja');
     expect(sl.spatialMaskReviewIntro,
-        'Odpri vsako fotografijo z zakritimi območji in se odloči, kaj naj se zgodi z vsakim od njih.');
+        'Odpri fotografije z zakritimi območji in jih obdrži ali izpusti.');
     expect(sl.spatialMaskReviewChoiceBlur, 'Ohrani zakrito');
     expect(sl.spatialMaskReviewChoiceBlurFlagged, 'Zakrij to območje');
   });
@@ -93,8 +93,6 @@ void main() {
         'Območja, ki ostanejo zakrita: 2');
     expect(en.spatialMaskReviewTileNone, 'No covered areas');
     expect(sl.spatialMaskReviewTileNone, 'Brez zakritih območij');
-    expect(en.spatialMaskReviewViewBlurred, 'Covered');
-    expect(sl.spatialMaskReviewViewBlurred, 'Zakrito');
     expect(en.spatialMaskReviewNoRegions, 'No covered areas in this image.');
     expect(sl.spatialMaskReviewNoRegions, 'Na tej sliki ni zakritih območij.');
     expect(

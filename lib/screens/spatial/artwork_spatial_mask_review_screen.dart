@@ -25,9 +25,8 @@ typedef _PictureRefusal = ({String set, String name, String code});
 ///
 /// The requester's Node masked every face it found and kept the unmasked
 /// originals on its own disk. The artist sees the masked copies, outlines every
-/// area, and decides: keep an area blurred, show it because it is part of the
-/// artwork, or show it because the person whose face it is gave permission.
-/// Confirming sends the reduced decisions. Nothing here trains or publishes.
+/// area or leave the image out. Confirming sends only covered or excluded
+/// images. Nothing here trains or publishes.
 ///
 /// Images are fetched as bytes through the API client and held in memory only
 /// while they are on screen. Nothing is written to disk, and every image is
@@ -249,18 +248,17 @@ class _ArtworkSpatialMaskReviewScreenState
   /// the tile, which shows that the picture could not be loaded.
   Future<Uint8List> _loadImage(
     SpatialMaskReviewImage image, {
-    required bool original,
     required SpatialMaskDecisions decisions,
   }) async {
     if (!_readable) throw StateError('Mask review session changed');
-    final url = original ? image.originalUrl : image.thumbUrl;
+    final url = image.thumbUrl;
     if (url == null) throw StateError('Mask review picture has no address');
     final reviewSet = decisions.manifestSha256;
     try {
       final bytes = await _api.getSpatialMaskReviewImage(
         widget.reconstructionId,
         url: url,
-        kind: original ? 'original' : 'thumb',
+        kind: 'thumb',
         name: image.name,
         reviewSet: reviewSet,
       );
@@ -398,8 +396,7 @@ class _ArtworkSpatialMaskReviewScreenState
       builder: (_) => _MaskImageDetailScreen(
         image: image,
         decisions: decisions,
-        loadImage: (original) =>
-            _loadImage(image, original: original, decisions: decisions),
+        loadImage: () => _loadImage(image, decisions: decisions),
         onChanged: () {
           if (_readable) setState(() {});
         },
@@ -432,8 +429,6 @@ class _ArtworkSpatialMaskReviewScreenState
             const SizedBox(height: KubusSpacing.md),
             Text(l10n.spatialMaskReviewSummaryLeftOut(summary.leftOut)),
             Text(l10n.spatialMaskReviewSummaryBlurred(summary.blurred)),
-            Text(l10n.spatialMaskReviewSummaryNotAFace(summary.notAFace)),
-            Text(l10n.spatialMaskReviewSummaryPermission(summary.permission)),
           ],
         ),
         actions: [
@@ -611,8 +606,8 @@ class _ArtworkSpatialMaskReviewScreenState
                       key: ObjectKey(decisions),
                       images: _set!.images,
                       decisions: decisions,
-                      loadThumb: (image) => _loadImage(image,
-                          original: false, decisions: decisions),
+                      loadThumb: (image) =>
+                          _loadImage(image, decisions: decisions),
                       onOpen: _canDecide ? _openImage : null,
                     ),
                   ),
@@ -662,7 +657,7 @@ String _tileStatus(AppLocalizations l10n, SpatialMaskDecisions decisions,
   for (final region in image.regions) {
     final choice = decisions.choiceFor(image, region);
     if (choice == null) return l10n.spatialMaskReviewTileNeedsDecision;
-    if (choice.action == SpatialMaskAction.blur) blurred += 1;
+    if (choice.action == SpatialMaskAction.mask) blurred += 1;
   }
   return blurred == 0
       ? l10n.spatialMaskReviewTileNone
@@ -947,9 +942,8 @@ class _MaskImageDetailScreen extends StatefulWidget {
   final SpatialMaskReviewImage image;
   final SpatialMaskDecisions decisions;
 
-  /// Bytes for this image: the masked thumbnail, or the unmasked original
-  /// (`true`) for an image with areas.
-  final Future<Uint8List> Function(bool original) loadImage;
+  /// Bytes for this image's covered thumbnail.
+  final Future<Uint8List> Function() loadImage;
   final VoidCallback onChanged;
 
   /// Whether the review's session is still the one it opened for, with its live
@@ -966,7 +960,6 @@ class _MaskImageDetailScreen extends StatefulWidget {
 }
 
 class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
-  bool _showOriginal = false;
   final Map<int, GlobalKey> _areaKeys = {};
 
   SpatialMaskReviewImage get _image => widget.image;
@@ -1039,39 +1032,15 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (caption != null) Text(caption),
-                  if (image.hasRegions) ...[
-                    const SizedBox(height: KubusSpacing.sm),
-                    SegmentedButton<bool>(
-                      segments: [
-                        ButtonSegment<bool>(
-                          value: false,
-                          label: Text(l10n.spatialMaskReviewViewBlurred),
-                        ),
-                        ButtonSegment<bool>(
-                          value: true,
-                          label: Text(l10n.spatialMaskReviewViewOriginal),
-                        ),
-                      ],
-                      selected: {_showOriginal},
-                      onSelectionChanged: (selection) =>
-                          setState(() => _showOriginal = selection.first),
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                  ],
-                  // Both pictures are fitted inside this one frame, whose
-                  // proportions come from the manifest. An outline is a fraction
-                  // of the frame, so it lands on the same part of the picture in
-                  // either view. The original is at most 320 px on its long side,
-                  // so it is scaled up here: medium filtering keeps that smooth,
-                  // where nearest-neighbour would show blocks.
+                  // The covered thumbnail and its outlines share one frame.
                   AspectRatio(
                     aspectRatio: image.aspectRatio,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
                         _SecureImage(
-                          key: ValueKey('detail-${image.name}-$_showOriginal'),
-                          load: () => widget.loadImage(_showOriginal),
+                          key: ValueKey('detail-${image.name}'),
+                          load: widget.loadImage,
                           fit: BoxFit.contain,
                           filterQuality: FilterQuality.medium,
                           label: image.input,
@@ -1086,12 +1055,6 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
                       ],
                     ),
                   ),
-                  // The original is low resolution on purpose, so it can look
-                  // soft; one plain line says so, and only in that view.
-                  if (_showOriginal) ...[
-                    const SizedBox(height: KubusSpacing.sm),
-                    Text(l10n.spatialMaskReviewOriginalLowResolution),
-                  ],
                   const SizedBox(height: KubusSpacing.md),
                   if (!image.hasRegions) Text(l10n.spatialMaskReviewNoRegions),
                   // Every image can be left out, a clean photo or frame too:
@@ -1186,7 +1149,7 @@ class _AreaOverlay extends StatelessWidget {
   }
 }
 
-/// Outline colour: an undecided flagged area is the strongest, a shown area the
+/// Outline colour: an undecided flagged area is the strongest, a covered area the
 /// quietest. The status is also in the label and the card, never colour alone.
 Color _areaColor(SpatialMaskDecisions decisions, SpatialMaskReviewImage image,
     SpatialMaskRegion region, ColorScheme scheme) {
@@ -1194,7 +1157,7 @@ Color _areaColor(SpatialMaskDecisions decisions, SpatialMaskReviewImage image,
   if (decisions.isLeftOut(image.name)) return scheme.onSurfaceVariant;
   final choice = decisions.choiceFor(image, region);
   if (choice == null) return scheme.error;
-  return choice.shown ? scheme.onSurfaceVariant : scheme.primary;
+  return scheme.primary;
 }
 
 String _areaStatus(AppLocalizations l10n, SpatialMaskDecisions decisions,
@@ -1209,19 +1172,14 @@ String _areaStatus(AppLocalizations l10n, SpatialMaskDecisions decisions,
 String _choiceLabel(AppLocalizations l10n, SpatialMaskAction action,
     {required bool flagged}) {
   switch (action) {
-    case SpatialMaskAction.blur:
+    case SpatialMaskAction.mask:
       return flagged
           ? l10n.spatialMaskReviewChoiceBlurFlagged
           : l10n.spatialMaskReviewChoiceBlur;
-    case SpatialMaskAction.notAFace:
-      return l10n.spatialMaskReviewChoiceNotAFace;
-    case SpatialMaskAction.permission:
-      return l10n.spatialMaskReviewChoicePermission;
   }
 }
 
-/// The decision for one area: the three choices, the attestation and the note
-/// for a permission choice. A flagged area starts with no choice selected.
+/// A flagged area starts with no choice selected; the only decision keeps it covered.
 class _AreaCard extends StatelessWidget {
   const _AreaCard({
     required this.image,
@@ -1245,9 +1203,8 @@ class _AreaCard extends StatelessWidget {
   final bool editable;
   final VoidCallback onChanged;
 
-  void _choose(SpatialMaskAction action,
-      {bool attested = false, String note = ''}) {
-    decisions.choose(image, region, action, attested: attested, note: note);
+  void _choose(SpatialMaskAction action) {
+    decisions.choose(image, region, action);
     onChanged();
   }
 
@@ -1256,8 +1213,6 @@ class _AreaCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final choice = decisions.choiceFor(image, region);
-    final permission =
-        choice?.action == SpatialMaskAction.permission ? choice : null;
     final status = _areaStatus(l10n, decisions, image, region);
     final title = l10n.spatialMaskReviewAreaTitle(region.index + 1);
     return Padding(
@@ -1283,9 +1238,7 @@ class _AreaCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (final action in const [
-                  SpatialMaskAction.blur,
-                  SpatialMaskAction.notAFace,
-                  SpatialMaskAction.permission,
+                  SpatialMaskAction.mask,
                 ])
                   RadioListTile<SpatialMaskAction>(
                     contentPadding: EdgeInsets.zero,
@@ -1297,27 +1250,6 @@ class _AreaCard extends StatelessWidget {
               ],
             ),
           ),
-          if (enabled && permission != null) ...[
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: permission.attested,
-              onChanged: editable
-                  ? (value) => _choose(SpatialMaskAction.permission,
-                      attested: value == true, note: permission.note)
-                  : null,
-              title: Text(l10n.spatialMaskReviewAttest),
-            ),
-            TextFormField(
-              key: ValueKey('note-${image.name}-${region.index}'),
-              initialValue: permission.note,
-              readOnly: !editable,
-              maxLength: spatialMaskReviewNoteMaxLength,
-              decoration:
-                  InputDecoration(labelText: l10n.spatialMaskReviewNote),
-              onChanged: (value) => _choose(SpatialMaskAction.permission,
-                  attested: permission.attested, note: value),
-            ),
-          ],
         ],
       ),
     );
