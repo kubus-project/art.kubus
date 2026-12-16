@@ -3,9 +3,35 @@ import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
 import '../../../services/map_marker_service.dart';
 
+typedef WorkCategory = ({String? label, bool verifiedImport});
+
+String? localizedArtworkWorkCategory({
+  required AppLocalizations l10n,
+  required Artwork? artwork,
+  ArtMarker? marker,
+  Iterable<ArtMarker>? cachedMarkers,
+}) =>
+    resolveWorkCategory(
+      l10n: l10n,
+      artwork: artwork,
+      marker: marker,
+      cachedMarkers: cachedMarkers,
+    ).label;
+
+/// Generic importer tags used to determine the map symbol. Preserve source
+/// data and authored tags, but don't repeat obsolete categories under the work.
+List<String> artworkDetailTags(List<String> tags, WorkCategory category) {
+  if (!category.verifiedImport) return tags;
+  return tags
+      .where((tag) =>
+          !ArtMarker.isGenericPublicArt(tag) &&
+          tag.trim().toLowerCase() != 'street art')
+      .toList(growable: false);
+}
+
 /// The public detail projection can omit import evidence. Reuse an exact
 /// artwork ID from the current map session without guessing by title or place.
-String? localizedArtworkWorkCategory({
+WorkCategory resolveWorkCategory({
   required AppLocalizations l10n,
   required Artwork? artwork,
   ArtMarker? marker,
@@ -17,11 +43,12 @@ String? localizedArtworkWorkCategory({
       category != null &&
       category.isNotEmpty &&
       category != 'General') {
-    return category;
+    return (label: category, verifiedImport: false);
   }
   final metadata = artwork?.metadata;
   final id = (artwork?.id ?? marker?.artworkId)?.trim();
-  if (ArtMarker.hasPublicWorkReview(metadata)) return l10n.commonArtwork;
+  final unclassified = (label: l10n.commonArtwork, verifiedImport: false);
+  if (ArtMarker.hasPublicWorkReview(metadata)) return unclassified;
 
   final media = <String?>{
     ArtMarker.classifyPublicWorkMedium(
@@ -42,16 +69,17 @@ String? localizedArtworkWorkCategory({
         item.type != ArtMarkerType.streetArt) {
       continue;
     }
-    if (ArtMarker.hasPublicWorkReview(item.metadata)) return l10n.commonArtwork;
+    if (ArtMarker.hasPublicWorkReview(item.metadata)) return unclassified;
     media.add(item.publicWorkMedium);
   }
   media.remove(null);
   final fallback = media.remove('public_art') || generic;
-  if (media.length > 1) return l10n.commonArtwork;
-  return switch (media.firstOrNull) {
+  if (media.length > 1) return unclassified;
+  final label = switch (media.firstOrNull) {
     'sculpture' => l10n.eventCreatorCategorySculpture,
     'painting' => l10n.markerWorkPainting,
     'mural' => l10n.markerWorkMural,
     _ => fallback ? l10n.commonArtwork : category,
   };
+  return (label: label, verifiedImport: generic && media.length == 1);
 }
