@@ -518,7 +518,8 @@ class _HomeFlowState extends State<HomeFlow> {
                               _draftSections!,
                               _draftShortcuts!,
                               widget.shortcutsTitle,
-                              railInset: widget.desktopRailInset ?? 0,
+                              railInset:
+                                  widget.desktopRailInset ?? homeNoSpacing,
                               onCancel: _cancelDesktopArrange,
                               onDone: _saveDesktopArrange,
                             ))),
@@ -528,7 +529,7 @@ class _HomeFlowState extends State<HomeFlow> {
 
 class _Arrange extends StatefulWidget {
   const _Arrange(this.sections, this.shortcuts, this.title,
-      {this.onCancel, this.onDone, this.railInset = 0});
+      {this.onCancel, this.onDone, this.railInset = homeNoSpacing});
   final double railInset;
   final List<HomeSection> sections, shortcuts;
   final String title;

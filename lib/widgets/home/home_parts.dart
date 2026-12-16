@@ -510,8 +510,11 @@ class HomeNear extends StatelessWidget {
       return HomeMessage(
           AppLocalizations.of(context)!.mapDiscoveryPathIdleSubtitle);
     }
-    final count = KubusGrid.of(context).isDesktop ? 4 : 2;
-    final spacing = count == 4 ? KubusSpace.s21 : KubusSpace.s13;
+    final wide = KubusGrid.of(context).isDesktop;
+    final count = wide ? 4 : 2;
+    final spacing = wide ? KubusSpace.s21 : KubusSpace.s13;
+    // The four desktop columns climb, each phone pair descends.
+    int stairLevel(int index) => wide ? count - 1 - index : index % count;
     return HomeGrid(count: count, gap: spacing, minimum: 110, [
       for (final (i, item) in items.take(4).indexed)
         KubusPressable(
@@ -520,9 +523,8 @@ class HomeNear extends StatelessWidget {
             onPressed: item.press,
             child: Padding(
                 key: ValueKey<String>('near-stair:${item.id ?? item.title}'),
-                padding: EdgeInsets.only(
-                    top: _homeGalleryStairStep *
-                        (count == 4 ? count - 1 - i : i % count)),
+                padding:
+                    EdgeInsets.only(top: _homeGalleryStairStep * stairLevel(i)),
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
