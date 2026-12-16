@@ -1,0 +1,133 @@
+import 'dart:async';
+
+import 'package:latlong2/latlong.dart';
+
+import '../../models/art_marker.dart';
+import '../../models/artwork.dart';
+import '../../services/backend_api_service.dart';
+
+typedef NearbyPublicMarkers = Future<List<ArtMarker>> Function(LatLng center);
+
+/// The catalogue's first page is global. Fill a sparse Home section from
+/// nearby public marker IDs without replacing the active map's viewport.
+/// This owns no artwork data. Hydrated works stay in ArtworkProvider.
+class HomeNearbyDemand {
+  HomeNearbyDemand({NearbyPublicMarkers? read})
+      : _read = read ?? _publicMarkers;
+
+  static const radiusMeters = 1000.0;
+  static const _distance = Distance();
+  final NearbyPublicMarkers _read;
+  final _placements = <String, LatLng>{};
+
+  /// An exhibition may display a work far from its catalogue coordinates.
+  /// Keep one entry per accessible work, using the nearest public placement.
+  List<({Artwork work, double meters})> ranked(
+      LatLng origin, Iterable<Artwork> local, Artwork? Function(String) byId) {
+    final rows = <String, ({Artwork work, double meters})>{};
+    void add(Artwork work, LatLng point) {
+      if (!work.canUsePublicMedia) return;
+      final meters = _distance(origin, point);
+      if (meters <= radiusMeters &&
+          meters < (rows[work.id]?.meters ?? double.infinity)) {
+        rows[work.id] = (work: work, meters: meters);
+      }
+    }
+
+    for (final work in local) {
+      add(work, work.position);
+    }
+    for (final placement in _placements.entries) {
+      final work = byId(placement.key);
+      if (work != null) add(work, placement.value);
+    }
+    return rows.values.toList()..sort((a, b) => a.meters.compareTo(b.meters));
+  }
+
+  LatLng? _center;
+  DateTime? _requested;
+  int _epoch = 0;
+  Timer? _timer;
+  bool loading = false;
+  bool failed = false;
+
+  static Future<List<ArtMarker>> _publicMarkers(LatLng center) =>
+      BackendApiService().getNearbyArtMarkers(
+        latitude: center.latitude,
+        longitude: center.longitude,
+        radiusKm: radiusMeters / 1000,
+        limit: 80,
+      );
+
+  void ensure(
+      LatLng center,
+      Future<Set<String>> Function(Iterable<String>) hydrate,
+      void Function() settled) {
+    final last = _requested;
+    if (last != null &&
+        _center != null &&
+        _distance(_center!, center) < 100 &&
+        (loading ||
+            DateTime.now().difference(last) < const Duration(minutes: 3))) {
+      return;
+    }
+    clear();
+    final epoch = _epoch;
+    _center = center;
+    _requested = DateTime.now();
+    loading = true;
+    _timer = Timer(const Duration(milliseconds: 180), () async {
+      try {
+        final markers = await _read(center);
+        if (epoch != _epoch) return;
+        final nearest = <String, double>{};
+        final positions = <String, LatLng>{};
+        for (final m in markers) {
+          if (!m.isActive ||
+              !m.isPublic ||
+              (m.type != ArtMarkerType.artwork &&
+                  m.type != ArtMarkerType.streetArt)) {
+            continue;
+          }
+          final id = m.artworkId?.trim();
+          if (id == null || id.isEmpty) continue;
+          final distance = _distance(center, m.position);
+          if (distance <= radiusMeters &&
+              distance < (nearest[id] ?? double.infinity)) {
+            nearest[id] = distance;
+            positions[id] = m.position;
+          }
+        }
+        final ids = nearest.keys.toList()
+          ..sort((a, b) => nearest[a]!.compareTo(nearest[b]!));
+        if (ids.isNotEmpty) {
+          final requested = ids.take(8).toList();
+          for (final id in requested) {
+            _placements[id] = positions[id]!;
+          }
+          final missing = await hydrate(requested);
+          if (epoch == _epoch) failed = missing.length == requested.length;
+        }
+      } catch (_) {
+        if (epoch == _epoch) failed = true;
+      } finally {
+        if (epoch == _epoch) {
+          loading = false;
+          settled();
+        }
+      }
+    });
+  }
+
+  void clear() {
+    _placements.clear();
+    _epoch++;
+    _timer?.cancel();
+    _center = null;
+    _requested = null;
+    loading = false;
+    failed = false;
+  }
+
+  void dispose() => clear();
+}

@@ -23,6 +23,42 @@ class MapMarkerLoadResult {
 }
 
 class MapMarkerHelper {
+  /// Warm one extra strip around a settled, detailed view. The allowance
+  /// grows with the viewport, capped at one kilometre on its longer axis.
+  /// Skip dense queries that would probably truncate their outer edges.
+  static Future<void> warmAfterSettling({
+    required GeoBounds bounds,
+    required int zoomBucket,
+    required int markerCount,
+    required int limit,
+    required String? filtersKey,
+    required MapMarkerService service,
+    required bool Function() stillCurrent,
+    required void Function() onReady,
+  }) async {
+    if (zoomBucket < 13 || markerCount * 2 >= limit || bounds.crossesDateline) {
+      return;
+    }
+    const distance = Distance();
+    final latitude = (bounds.south + bounds.north) / 2;
+    final height = distance(
+        LatLng(bounds.south, bounds.west), LatLng(bounds.north, bounds.west));
+    final width =
+        distance(LatLng(latitude, bounds.west), LatLng(latitude, bounds.east));
+    final extent = height > width ? height : width;
+    if (extent <= 0 || !extent.isFinite || extent > 20000) return;
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    if (!stillCurrent()) return;
+    await service.prefetchAdjacentBounds(
+      bounds: bounds,
+      zoomBucket: zoomBucket,
+      filtersKey: filtersKey,
+      limit: limit,
+      paddingFraction: (1000 / extent).clamp(0, .45).toDouble(),
+    );
+    if (stillCurrent()) onReady();
+  }
+
   static const Duration defaultRefreshInterval = Duration(minutes: 5);
   static const double defaultRefreshDistanceMeters = 1200;
   static const Duration defaultEmptyFallbackInterval = Duration(seconds: 30);

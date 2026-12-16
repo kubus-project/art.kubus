@@ -123,6 +123,85 @@ void main() {
   });
 
   testWidgets(
+      'identity lists and wrapped portrait galleries use responsive canvas gaps',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final identities = [
+      HomeEntry(
+        'Artist',
+        () {},
+        id: 'artist-gap',
+        photo: const HomeIdentityPortrait(
+          subjectId: 'artist-gap',
+          displayName: 'Artist',
+          isArtist: true,
+        ),
+      ),
+      HomeEntry(
+        'Institution',
+        () {},
+        id: 'institution-gap',
+        photo: const HomeIdentityPortrait(
+          subjectId: 'institution-gap',
+          displayName: 'Institution',
+          isInstitution: true,
+        ),
+      ),
+    ];
+    await tester.pumpWidget(_app(
+      HomeGallery('Artists', identities, compact: true),
+      width: 390,
+    ));
+    final phoneArtist =
+        tester.getRect(find.byKey(const ValueKey<String>('entry:artist-gap')));
+    final phoneInstitution = tester
+        .getRect(find.byKey(const ValueKey<String>('entry:institution-gap')));
+    expect(phoneInstitution.top - phoneArtist.bottom, closeTo(13, .1));
+
+    await tester.pumpWidget(_app(
+      HomeGallery(
+        'Top artists',
+        [
+          for (var i = 0; i < 6; i++)
+            HomeEntry(
+              'Artist $i',
+              () {},
+              id: 'artist-$i',
+              photo: HomeIdentityPortrait(
+                subjectId: 'artist-$i',
+                displayName: 'Artist $i',
+                isArtist: true,
+              ),
+            ),
+        ],
+      ),
+      width: 390,
+    ));
+    await tester.tap(find.text('All'));
+    await tester.pump();
+    final phoneFirstCard =
+        tester.getRect(find.byKey(const ValueKey<String>('gallery:artist-0')));
+    final phoneSecondRow =
+        tester.getRect(find.byKey(const ValueKey<String>('gallery:artist-3')));
+    expect(phoneSecondRow.top - phoneFirstCard.bottom, closeTo(13, .1));
+
+    tester.view.physicalSize = const Size(1200, 900);
+    await tester.pumpWidget(_app(
+      HomeGallery('Artists', identities, compact: true),
+      width: 1200,
+    ));
+    final desktopArtist =
+        tester.getRect(find.byKey(const ValueKey<String>('entry:artist-gap')));
+    final desktopInstitution = tester
+        .getRect(find.byKey(const ValueKey<String>('entry:institution-gap')));
+    expect(desktopInstitution.top - desktopArtist.bottom, closeTo(21, .1));
+  });
+
+  testWidgets(
       'compact desktop identity rows keep authored covers beside portraits',
       (tester) async {
     await tester.pumpWidget(_app(

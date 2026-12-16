@@ -159,6 +159,38 @@ class DesktopShell extends StatefulWidget {
   State<DesktopShell> createState() => _DesktopShellState();
 }
 
+/// Unlike the map and AR camera, the Home board has no active platform view.
+/// Preserve just this tab, with no keyboard, animation or pointer activity
+/// while covered. A direct link into another page never mounts it.
+class DesktopHomeSlot extends StatefulWidget {
+  const DesktopHomeSlot({super.key, required this.home, required this.current});
+  final Widget home;
+  final Widget? current;
+  @override
+  State<DesktopHomeSlot> createState() => _DesktopHomeSlotState();
+}
+
+class _DesktopHomeSlotState extends State<DesktopHomeSlot> {
+  bool _visited = false;
+  @override
+  Widget build(BuildContext context) {
+    final visible = widget.current == null;
+    if (visible) _visited = true;
+    return Stack(fit: StackFit.expand, children: [
+      if (_visited)
+        Offstage(
+          key: const ValueKey('desktop-home-board'),
+          offstage: !visible,
+          child: ExcludeFocus(
+            excluding: !visible,
+            child: TickerMode(enabled: visible, child: widget.home),
+          ),
+        ),
+      if (widget.current case final current?) current,
+    ]);
+  }
+}
+
 class _DesktopShellState extends State<DesktopShell> {
   static const String _walletRoute = '/wallet';
   static const String _messagesRoute = '/messages';
@@ -771,6 +803,7 @@ class _DesktopShellState extends State<DesktopShell> {
                 mainScreen = _buildCurrentScreen(effectiveRoute);
               }
 
+              final showingHome = mainScreen is DesktopHomeScreen;
               return FocusTraversalGroup(
                   policy: OrderedTraversalPolicy(),
                   child: Stack(
@@ -832,8 +865,14 @@ class _DesktopShellState extends State<DesktopShell> {
                                                     child: mainScreen,
                                                   ),
                                                 )
-                                              : _clearOfIsland(
-                                                  context, mainScreen),
+                                              : DesktopHomeSlot(
+                                                  home: _clearOfIsland(context,
+                                                      const DesktopHomeScreen()),
+                                                  current: showingHome
+                                                      ? null
+                                                      : _clearOfIsland(
+                                                          context, mainScreen),
+                                                ),
                                         ),
 
                                         // Keep contextual panels available at medium widths.

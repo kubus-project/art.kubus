@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
+import '../../models/profile_identity_data.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/programme_cover_fallback.dart';
@@ -181,6 +182,23 @@ class HomeIdentityPortrait extends StatelessWidget {
   final bool isVerified;
   final double radius;
 
+  factory HomeIdentityPortrait.fromIdentity(
+    ProfileIdentityData identity, {
+    Key? key,
+    double radius = 27.5,
+  }) =>
+      HomeIdentityPortrait(
+        key: key,
+        subjectId: identity.navigationIdentifier,
+        wallet: identity.walletSeed,
+        displayName: identity.label,
+        avatarUrl: identity.avatarUrl,
+        isArtist: identity.isArtist,
+        isInstitution: identity.isInstitution,
+        isVerified: identity.isVerified,
+        radius: radius,
+      );
+
   HomeIdentityPortrait withRadius(double value) => HomeIdentityPortrait(
         subjectId: subjectId,
         wallet: wallet,
@@ -332,6 +350,7 @@ class _HomeGalleryState extends State<HomeGallery> {
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
     final wide = KubusGrid.of(context).isDesktop;
+    final galleryGap = wide ? KubusSpace.s21 : KubusSpace.s13;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       HomeHeading(widget.title,
           press: widget.items.length > 3
@@ -341,7 +360,9 @@ class _HomeGalleryState extends State<HomeGallery> {
       const SizedBox(height: KubusSpace.s8),
       if (widget.compact)
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (final item in widget.items.take(all ? widget.items.length : 3))
+          for (final (i, item)
+              in widget.items.take(all ? widget.items.length : 3).indexed) ...[
+            if (i > 0) SizedBox(height: galleryGap),
             HomeRow(
               HomeEntry(item.title, item.press,
                   id: item.id,
@@ -361,9 +382,10 @@ class _HomeGalleryState extends State<HomeGallery> {
                   glyph: item.glyph),
               height: 55,
             ),
+          ]
         ])
       else
-        HomeGrid(gap: wide ? KubusSpace.s21 : KubusSpace.s13, [
+        HomeGrid(gap: galleryGap, rowGap: galleryGap, [
           for (final item in widget.items.take(all ? widget.items.length : 3))
             KubusPressable(
                 key: ValueKey<String>('gallery:${item.id ?? item.title}'),

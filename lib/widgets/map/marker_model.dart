@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import '../../models/art_marker.dart';
 import '../../utils/family_picture_variant.dart';
 import 'marker_photo_planes.g.dart';
-import 'marker_vocabulary.g.dart';
+import '../../models/marker_vocabulary.g.dart';
 
 /// The same shape key is used by pre-registration, late markers and covers.
 class MarkerModel {
