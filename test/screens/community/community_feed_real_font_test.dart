@@ -45,6 +45,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/repeat_art_sources.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/qa_font_loader.dart';
 
@@ -538,7 +539,7 @@ void main() {
               textScale: desktop ? 1 : 1.8,
               groupFeed: !desktop,
               holdReload: gate,
-              discovery: desktop ? await _artDiscovery() : null,
+              discovery: desktop ? await _artDiscovery(reload: true) : null,
               posts: [
                 _posts().first
               ],
@@ -565,12 +566,18 @@ void main() {
             }
             AccountIdentity.setAccountKey('signed-in');
             await _land(tester);
+            if (desktop) {
+              // No rows from the previous viewer while the new read is held.
+              expect(find.text('Lovely.'), findsNothing);
+              gate.complete();
+              await _land(tester);
+            }
             expect(find.byType(CommunityPostCard), findsWidgets);
             if (desktop) expect(find.text('Lovely.'), findsOneWidget);
             await _write(output!, name, tester, errors);
             expect(errors, isEmpty);
           } finally {
-            gate.complete();
+            if (!gate.isCompleted) gate.complete();
             await _land(tester);
             await _close(tester);
           }
@@ -620,6 +627,11 @@ void main() {
               AccountIdentity.setAccountKey('signed-in');
               await _land(tester);
               expect(
+                  context.read<CommunityHubProvider>().groupsLoading, isTrue);
+              expect(find.text('Wall readers'), findsNothing);
+              gate.complete();
+              await _land(tester);
+              expect(
                   context.read<CommunityHubProvider>().groupsLoading, isFalse);
               expect(find.text('Wall readers'), findsOneWidget);
             } else {
@@ -645,8 +657,23 @@ void main() {
                     context
                         .read<CommunityCommentsProvider>()
                         .isLoading('shot-1'),
+                    isTrue);
+                expect(find.text('Lovely.'), findsNothing);
+                expect(find.text(draft), findsNothing);
+                gate.complete();
+                await _land(tester);
+                expect(
+                    context
+                        .read<CommunityCommentsProvider>()
+                        .isLoading('shot-1'),
                     isFalse);
                 expect(find.text('Lovely.'), findsOneWidget);
+                // The new viewer starts a separate reply after the reload.
+                expect(find.text(draft), findsNothing);
+                await tester.tap(find.text(l10n.commonReply).first);
+                await _land(tester);
+                await tester.enterText(find.byType(TextField), draft);
+                await _land(tester);
               }
               expect(find.text(draft), findsOneWidget);
               expect(find.text(l10n.communityReplyingToCommentLabel),
@@ -655,7 +682,7 @@ void main() {
             await _write(output!, name, tester, errors);
             expect(errors, isEmpty);
           } finally {
-            gate.complete();
+            if (!gate.isCompleted) gate.complete();
             await _land(tester);
             collab?.stopInvitePolling();
             await _close(tester);
@@ -1113,9 +1140,11 @@ List<Map<String, dynamic>> _groups() => <Map<String, dynamic>>[
 
 /// An Art section already loaded with two posts, one of them in a group.
 Future<CommunityArtDiscoveryProvider> _artDiscovery({
+  bool reload = false,
   bool empty = false,
 }) async {
-  final discovery = CommunityArtDiscoveryProvider();
+  final discovery =
+      reload ? RepeatArtSources() : CommunityArtDiscoveryProvider();
   final now = DateTime.now();
   await discovery.refresh(ArtDiscoverySources(
     artFeed: (lat, lng, radius, {int limit = 30}) async => const [],
@@ -1212,6 +1241,24 @@ Future<List<String>> _pumpFeed(
   var commentReads = 0;
   var groupReads = 0;
   BackendApiService().setHttpClient(MockClient((request) async {
+    if (request.method == 'GET' &&
+        request.url.path == '/api/community/interactions/state') {
+      // Signed-in comment reads resolve the viewer's likes separately.
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'posts': [],
+            'comments': [
+              for (final id in (request.url.queryParameters['commentIds'] ?? '')
+                  .split(','))
+                if (id.isNotEmpty) {'id': id, 'isLiked': false, 'likeCount': 0},
+            ],
+          }
+        }),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
     if (chat != null &&
         request.method == 'POST' &&
         request.url.path.endsWith('/comments')) {
