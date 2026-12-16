@@ -10543,6 +10543,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonComments => 'Comments';
 
   @override
+  String get postDetailRepliesTitle => 'Replies';
+
+  @override
   String get commonLikes => 'Likes';
 
   @override
