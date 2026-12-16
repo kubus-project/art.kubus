@@ -3,7 +3,7 @@ import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
 import '../../../services/map_marker_service.dart';
 
-typedef WorkCategory = ({String? label, bool verifiedImport});
+typedef WorkCategory = ({String? label, bool verifiedImport, String? medium});
 
 String? localizedArtworkWorkCategory({
   required AppLocalizations l10n,
@@ -25,7 +25,9 @@ List<String> artworkDetailTags(List<String> tags, WorkCategory category) {
   return tags
       .where((tag) =>
           !ArtMarker.isGenericPublicArt(tag) &&
-          tag.trim().toLowerCase() != 'street art')
+          tag.trim().toLowerCase() != 'street art' &&
+          !(category.medium == 'sculpture' &&
+              ArtMarker.isSculptureCategory(tag)))
       .toList(growable: false);
 }
 
@@ -39,15 +41,18 @@ WorkCategory resolveWorkCategory({
 }) {
   final category = artwork?.category.trim();
   final generic = ArtMarker.isGenericPublicArt(category);
+  final sculpture = ArtMarker.isSculptureCategory(category);
   if (!generic &&
+      !sculpture &&
       category != null &&
       category.isNotEmpty &&
       category != 'General') {
-    return (label: category, verifiedImport: false);
+    return (label: category, verifiedImport: false, medium: null);
   }
   final metadata = artwork?.metadata;
   final id = (artwork?.id ?? marker?.artworkId)?.trim();
-  final unclassified = (label: l10n.commonArtwork, verifiedImport: false);
+  final unclassified =
+      (label: l10n.commonArtwork, verifiedImport: false, medium: null);
   if (ArtMarker.hasPublicWorkReview(metadata)) return unclassified;
 
   final media = <String?>{
@@ -74,6 +79,13 @@ WorkCategory resolveWorkCategory({
   }
   media.remove(null);
   final fallback = media.remove('public_art') || generic;
+  if (sculpture && !media.contains('sculpture')) {
+    return (
+      label: l10n.eventCreatorCategorySculpture,
+      verifiedImport: false,
+      medium: 'sculpture'
+    );
+  }
   if (media.length > 1) return unclassified;
   final label = switch (media.firstOrNull) {
     'sculpture' => l10n.eventCreatorCategorySculpture,
@@ -81,5 +93,9 @@ WorkCategory resolveWorkCategory({
     'mural' => l10n.markerWorkMural,
     _ => fallback ? l10n.commonArtwork : category,
   };
-  return (label: label, verifiedImport: generic && media.length == 1);
+  return (
+    label: label,
+    verifiedImport: (generic || sculpture) && media.length == 1,
+    medium: media.firstOrNull
+  );
 }

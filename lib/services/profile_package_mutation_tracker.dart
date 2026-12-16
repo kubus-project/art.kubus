@@ -60,6 +60,11 @@ class ProfilePackageMutationEvent {
 class ProfilePackageMutationTracker {
   ProfilePackageMutationTracker._();
 
+  // Both confirmed account and wallet follow writes reach this tracker.
+  // Refresh listeners need the change, never the target's identity.
+  static final _followingRevision = ValueNotifier<int>(0);
+  static ValueListenable<int> get followingRevision => _followingRevision;
+
   static final List<ProfilePackageMutationEvent> _debugEvents =
       <ProfilePackageMutationEvent>[];
   static void Function(ProfilePackageMutationEvent event)? _debugSink;
@@ -108,6 +113,9 @@ class ProfilePackageMutationTracker {
   }) {
     final target = _wallet(targetWallet);
     final targetAccount = _wallet(targetAccountId);
+    if (isFollowing != null && (target != null || targetAccount != null)) {
+      _followingRevision.value++;
+    }
     User patchFollow(User current) => current.copyWith(
           isFollowing: isFollowing ?? current.isFollowing,
           followersCount: followersCount ?? current.followersCount,
