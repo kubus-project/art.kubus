@@ -87,6 +87,7 @@ import 'art/desktop_artwork_detail_screen.dart';
 import '../events/event_detail_screen.dart';
 import '../events/exhibition_detail_screen.dart';
 import '../../features/map/controller/map_view_preferences_controller.dart';
+import '../../features/map/map_view_mode_prefs.dart';
 import '../../features/map/shared/map_marker_collision_config.dart';
 import '../../features/map/shared/map_screen_constants.dart';
 import '../../features/map/shared/map_initial_viewport.dart';
@@ -313,7 +314,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   final PageController _markerStackPageController = PageController();
   int _lastMarkerOverlayNudgeSelectionToken = -1;
   KubusMapFilterState _filterState = KubusMapFilterState.defaults();
-  bool _isometricViewEnabled = false;
+  bool _isometricViewEnabled = MapViewModePrefs.enabled;
   bool _isClaimingSelectedExhibitionPoap = false;
 
   double get _effectiveSearchRadiusKm => _filterState.nearMeRadiusKm;
@@ -427,8 +428,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   bool _initialLocaleResolved = false;
   LatLng? _pendingTargetMarkerLoad;
   Completer<void>? _pendingTargetMarkerLoadCompleter;
-  double _lastBearing = 0.0;
-  double _lastPitch = 0.0;
+  double _lastBearing = MapViewModePrefs.initialBearing;
+  double _lastPitch = MapViewModePrefs.initialPitch;
   DateTime _lastCameraUpdateTime = DateTime.now();
   static const Duration _cameraUpdateThrottle =
       MapScreenConstants.cameraUpdateThrottle; // ~60fps
@@ -782,7 +783,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           _linkedSubjectCoordinator.selectionChanged(marker);
           // Run selection-only side effects once per selection token.
           if (tokenChanged) {
-            _renderCoordinator.startSelectionPopAnimation();
             _maybeRecordPresenceVisitForMarker(marker);
             final stackToPrefetch =
                 nextStack.isNotEmpty ? nextStack : <ArtMarker>[marker];
@@ -2768,10 +2768,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   Future<void> _moveCamera(LatLng target, double zoom) async {
     _cameraCenter = target;
     _cameraZoom = zoom;
-    final tilt =
-        _isometricViewEnabled && AppConfig.isFeatureEnabled('mapIsometricView')
-            ? 54.736
-            : 0.0;
+    final tilt = _desiredPitch();
     final cameraMotion = KubusMapMotion.fromMediaQuery(
       animationTheme: context.animationTheme,
       mediaQuery: MediaQuery.of(context),
@@ -2796,8 +2793,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
   double _desiredPitch() {
     if (!_isometricViewEnabled) return 0.0;
-    if (!AppConfig.isFeatureEnabled('mapIsometricView')) return 0.0;
-    return 54.736;
+    return MapViewModePrefs.initialPitch;
   }
 
   void _handleMarkerOverlayLayoutResolved(

@@ -82,11 +82,11 @@ class MapMarkerStyleConfig {
   // pixels. icon-offset is multiplied by icon-size, and badge size is stable, so
   // the bob stays constant across normal zooms.
   static const Duration badgeBobPeriod = Duration(milliseconds: 2600);
-  static const double badgeBobAmplitudePx = 2.5;
+  static const double badgeBobAmplitudePx = 0.0;
 
   /// icon-offset for the floating badge given the current bob offset in pixels.
   /// Negative Y lifts the badge further from the dot (screen up).
-  static List<Object> badgeBobOffset(double bobPx) => <Object>[0.0, bobPx];
+  static List<Object> badgeBobOffset(double bobPx) => <Object>[0.0, 0.0];
 
   static const double markerBodySizeAtZoom15 = 46.0;
   static const double markerPngCanvasSizeAtZoom15 = 56.0;
@@ -179,10 +179,9 @@ class MapMarkerStyleConfig {
   // same clustered GeoJSON source and stable zoom expression, so their visual
   // relationship does not drift as the camera zooms or pitches.
   static const double isometricPedestalScale = 0.92;
-  static const double isometricBadgeLiftPx = 42.0;
+  static const double isometricBadgeLiftPx = 0.0;
 
-  static List<Object> isometricBadgeOffset(double bobPx) =>
-      <Object>[0.0, -isometricBadgeLiftPx + bobPx];
+  static List<Object> isometricBadgeOffset(double bobPx) => <Object>[0.0, 0.0];
 
   static Color bestForegroundOn(Color background, Brightness brightness) {
     final white = const Color(0xFFFFFFFF);

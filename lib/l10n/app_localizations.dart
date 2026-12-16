@@ -722,6 +722,18 @@ abstract class AppLocalizations {
   /// **'Attendance record'**
   String get markerBadgeAttendanceRecord;
 
+  /// No description provided for @markerWorkPainting.
+  ///
+  /// In en, this message translates to:
+  /// **'Painting'**
+  String get markerWorkPainting;
+
+  /// No description provided for @markerWorkMural.
+  ///
+  /// In en, this message translates to:
+  /// **'Mural'**
+  String get markerWorkMural;
+
   /// No description provided for @markerDescriptionSemanticLabel.
   ///
   /// In en, this message translates to:

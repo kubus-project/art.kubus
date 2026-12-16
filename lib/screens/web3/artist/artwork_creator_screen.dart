@@ -13,6 +13,7 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 import 'package:provider/provider.dart';
 
 import '../../../config/config.dart';
+import '../../../features/map/map_view_mode_prefs.dart';
 import '../../../models/artwork.dart';
 import '../../../providers/app_refresh_provider.dart';
 import '../../../providers/artwork_drafts_provider.dart';
@@ -333,6 +334,10 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         ml.CameraPosition(
           target: ml.LatLng(target.latitude, target.longitude),
           zoom: 15,
+          tilt:
+              controller.cameraPosition?.tilt ?? MapViewModePrefs.initialPitch,
+          bearing: controller.cameraPosition?.bearing ??
+              MapViewModePrefs.initialBearing,
         ),
       ),
       duration: const Duration(milliseconds: 240),

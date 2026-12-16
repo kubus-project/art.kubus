@@ -99,6 +99,7 @@ import '../services/map_data_controller.dart';
 import '../services/map_style_service.dart';
 import '../config/config.dart';
 import '../features/map/controller/map_view_preferences_controller.dart';
+import '../features/map/map_view_mode_prefs.dart';
 import '../features/map/shared/map_screen_constants.dart';
 import '../features/map/shared/map_initial_viewport.dart';
 import '../features/map/navigation/walking_navigation_models.dart';
@@ -272,8 +273,8 @@ class _MapScreenState extends State<MapScreen>
   StreamSubscription<WalkingLocationFix>? _mobileLocationSubscription;
   StreamSubscription<WalkingLocationFix>? _webPositionSubscription;
   bool _cameraIsMoving = false;
-  double _lastBearing = 0.0;
-  double _lastPitch = 0.0;
+  double _lastBearing = MapViewModePrefs.initialBearing;
+  double _lastPitch = MapViewModePrefs.initialPitch;
   DateTime _lastCameraUpdateTime = DateTime.now();
   static const Duration _cameraUpdateThrottle =
       MapScreenConstants.cameraUpdateThrottle; // ~60fps
@@ -419,7 +420,7 @@ class _MapScreenState extends State<MapScreen>
   // Only block map gestures in the sheet area when the sheet is expanded.
   // The default collapsed extent should not disable map interactions.
   bool _isSheetBlocking = false;
-  bool _isometricViewEnabled = false;
+  bool _isometricViewEnabled = MapViewModePrefs.enabled;
 
   static const double _nearbySheetDefaultMin =
       KubusNearbyArtSheetExtentBounds.baselineMinExtent;
@@ -857,7 +858,6 @@ class _MapScreenState extends State<MapScreen>
         if (marker != null) {
           _linkedSubjectCoordinator.selectionChanged(marker);
           if (tokenChanged) {
-            _renderCoordinator.startSelectionPopAnimation();
             _renderCoordinator.requestStyleUpdate(force: true);
             unawaited(_playMarkerSelectionFeedback(marker));
             _syncMarkerStackPager(state.selectionToken);
@@ -3949,8 +3949,7 @@ class _MapScreenState extends State<MapScreen>
 
   double _desiredPitch() {
     if (!_isometricViewEnabled) return 0.0;
-    if (!AppConfig.isFeatureEnabled('mapIsometricView')) return 0.0;
-    return 54.736;
+    return MapViewModePrefs.initialPitch;
   }
 
   Future<void> _animateMapTo(
@@ -4722,9 +4721,9 @@ class _MapScreenState extends State<MapScreen>
     if (adjustZoomForScale) {
       _lastZoom = nextZoom;
     }
-    _lastPitch = enabled ? 54.736 : 0.0;
+    _lastPitch = enabled ? MapViewModePrefs.initialPitch : 0.0;
     if (enabled && _lastBearing.abs() < 1.0) {
-      _lastBearing = 18.0;
+      _lastBearing = MapViewModePrefs.initialBearing;
     } else if (!enabled) {
       _lastBearing = 0.0;
     }

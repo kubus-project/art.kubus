@@ -1,10 +1,9 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../models/user.dart';
 import '../../models/user_profile.dart';
+import '../../utils/family_picture_variant.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../common/kubus_atmosphere.dart';
@@ -76,17 +75,7 @@ class ProfileCover {
         _Role.personal => roles.active,
       };
 
-  /// FNV-1a over the exact UTF-8 bytes of the stable public id. Split the
-  /// prime into a shift and a small product to stay exact on the web.
-  static int variantFor(String? id) {
-    if (id == null || id.isEmpty) return 1;
-    var hash = 0x811c9dc5;
-    for (final byte in utf8.encode(id)) {
-      hash ^= byte;
-      hash = ((hash << 24) + hash * 0x193).toUnsigned(32);
-    }
-    return hash % 3 + 1;
-  }
+  static int variantFor(String? id) => familyPictureVariant(id);
 }
 
 /// Decorative fallback only. Never written to the profile or sent as media.
