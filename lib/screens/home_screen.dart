@@ -536,6 +536,14 @@ class _HomeScreenState extends State<HomeScreen> {
               Positioned.fill(
                   child: HomeFlow(
                       key: ValueKey(_identity),
+                      desktopRailInset: desktop == null
+                          ? null
+                          : KubusGrid.of(context).isDesktop
+                              ? KubusIslandScope.maybeOf(context)
+                                      ?.uprightInset ??
+                                  KubusIslandMetrics.uprightInset(
+                                      MediaQuery.sizeOf(context).width)
+                              : homeNoSpacing,
                       refresh: _refresh,
                       header: header,
                       sections: sections,

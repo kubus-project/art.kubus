@@ -4404,6 +4404,15 @@ class _MapScreenState extends State<MapScreen>
                               ),
                       ),
                     ),
+                    if (_mapViewMounted &&
+                        ui.contextSurface == MapContextSurface.none)
+                      Positioned.fill(
+                          child: RestingMarkerDetail(
+                        target: _markerSyncEngine.restingModel,
+                        project: _markerSyncEngine.projectStructure,
+                        scale: () => MapMarkerStyleConfig.symbolScale(_lastZoom,
+                            pitched: _renderCoordinator.cubeLayerVisible),
+                      )),
                     if (platformBackdropHostEnabled)
                       KubusMapPlatformBackdropHost(
                         controller: _mapBackdropHostController,
@@ -4679,6 +4688,7 @@ class _MapScreenState extends State<MapScreen>
 
   void _handleCameraMove(ml.CameraPosition position) {
     if (!mounted || _mapController == null) return;
+    _markerSyncEngine.pauseDetails();
     _kubusMapController.handleCameraMove(position);
     _cameraIsMoving = _kubusMapController.cameraIsMoving;
     if (!_kubusMapController.programmaticCameraMove) {
@@ -4749,6 +4759,7 @@ class _MapScreenState extends State<MapScreen>
       );
     }
     _kubusMapController.handleCameraIdle(fromProgrammaticMove: wasProgrammatic);
+    _markerSyncEngine.resumeDetails();
     _cameraIsMoving = _kubusMapController.cameraIsMoving;
 
     _queueMarkerRefresh(fromGesture: !wasProgrammatic);
