@@ -58,10 +58,18 @@ void main() {
       await tester.pump();
       expect(focus.hasFocus, isTrue);
       checkField();
-      search.textController.text = 'Hermes';
+      final editable =
+          tester.state<EditableTextState>(find.byType(EditableText));
+      tester.testTextInput.enterText('H');
+      await tester.pump();
+      expect(tester.state<EditableTextState>(find.byType(EditableText)),
+          same(editable));
+      expect(focus.hasFocus, isTrue);
+      tester.testTextInput.enterText('Hermes');
       await tester.pump();
       expect(find.text('Hermes'), findsOneWidget);
       checkField();
+      search.dismissOverlay();
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
