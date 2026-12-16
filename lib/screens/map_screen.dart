@@ -5058,6 +5058,7 @@ class _MapScreenState extends State<MapScreen>
         MapRecenterFeedback.hideLocating(context);
       }
     },
+    beforeCenter: _dismissMapContext,
   );
 
   Future<void> _syncUserLocation() async {
