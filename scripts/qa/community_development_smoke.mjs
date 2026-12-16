@@ -148,9 +148,9 @@ async function chooseVisiblePost(page, readFeed) {
     const posts = readFeed().map(({ id, content, author }) => ({
       id,
       caption: normalize(content).slice(0, 40),
-      author: normalize(author?.username || author?.displayName),
+      profileId: normalize(author?.userId) || normalize(author?.walletAddress) || normalize(author?.username),
       authorNames: [author?.username, author?.displayName].map(normalize).filter(Boolean),
-    })).filter(({ id, caption, author }) => id && caption.length >= 8 && author);
+    })).filter(({ id, caption, profileId, authorNames }) => id && caption.length >= 8 && profileId && authorNames.length);
     const matches = await page.locator('flt-semantics[role="button"]').evaluateAll((nodes, captions) => {
       return nodes.map((node) => {
         const label = (node.getAttribute('aria-label') || node.textContent || '').trim().replace(/\s+/gu, ' ');
@@ -172,14 +172,26 @@ function assertAppDocument(response) {
   assert(response?.ok() && new URL(response.url()).origin === origin, 'The app document did not load at the requested origin.');
 }
 
-async function authorTarget(page, author) {
-  const nodes = page.locator('flt-semantics[role="img"]');
-  const index = await nodes.evaluateAll((elements, name) => elements.findIndex((node) => {
-    const label = node.getAttribute('aria-label') || node.textContent || '';
-    return label.toLowerCase().split('\n').some((part) => part.trim().replace(/^@/, '') === name.toLowerCase());
-  }), author);
-  assert(index >= 0, 'The post author was absent from the detail semantics.');
-  return nodes.nth(index);
+async function postDetailAuthor(page, post) {
+  // The phone has inline Back, the desktop shell owns its title, and the
+  // author's whole row is a button. Identify the opened post in both layouts.
+  await page.getByRole('button', { name: 'Back', exact: true }).first().waitFor({ state: 'visible', timeout: 12_000 });
+  const target = await page.waitForFunction(({ names, caption }) => {
+    const label = (node) => (node.getAttribute('aria-label') || node.textContent || '').trim();
+    const buttons = 'flt-semantics[role="button"]';
+    const groups = 'flt-semantics[role="group"]';
+    for (const group of document.querySelectorAll(groups)) {
+      const rows = [...group.querySelectorAll(buttons)].filter((node) => node.closest(groups) === group);
+      const body = rows.findIndex((node) => label(node).replace(/\s+/gu, ' ').startsWith(caption));
+      if (body < 1) continue;
+      const profile = rows.slice(0, body).find((node) => label(node).split('\n').some(
+        (part) => names.includes(part.trim().replace(/^@/u, '').replace(/\s+/gu, ' ').toLowerCase()),
+      ));
+      if (profile) return profile;
+    }
+    return null;
+  }, { names: post.authorNames.map((name) => name.toLowerCase()), caption: post.caption }, { timeout: 12_000 });
+  return target.asElement();
 }
 
 async function verifyRevision(context) {
@@ -214,16 +226,18 @@ async function runCase(browser, result) {
     result.phase = 'post-detail';
     await page.mouse.click(point.x, point.y);
     await page.waitForURL((url) => url.origin === origin && url.pathname.endsWith(`/posts/${post.id}`), { timeout: 12_000 });
-    await page.getByText('Post', { exact: true }).first().waitFor({ state: 'attached', timeout: 12_000 });
+    const author = await postDetailAuthor(page, post);
     await assertHealthyFrame(page);
     result.completed.push(result.phase);
 
     result.phase = 'author-profile';
-    const author = await authorTarget(page, post.author);
     const box = await author.boundingBox();
     assert(box && box.y + box.height / 2 < result.viewport.height, 'The selected author target is outside the viewport.');
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await page.waitForURL((url) => url.origin === origin && /\/(?:profiles|profili)\/[^/]+$/u.test(url.pathname), { timeout: 15_000 });
+    await page.waitForURL((url) => {
+      const match = url.pathname.match(/\/(?:profiles|profili)\/([^/]+)$/u);
+      return url.origin === origin && match && decodeURIComponent(match[1]) === post.profileId;
+    }, { timeout: 15_000 });
     await page.getByText('Follow', { exact: true }).first().waitFor({ state: 'attached', timeout: 15_000 });
     await page.waitForFunction((names) => [...document.querySelectorAll('flt-semantics')].some((node) => {
       const label = node.getAttribute('aria-label') || node.textContent || '';

@@ -10634,6 +10634,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonComments => 'Komentarji';
 
   @override
+  String get postDetailRepliesTitle => 'Odgovori';
+
+  @override
   String get commonLikes => 'Všečki';
 
   @override

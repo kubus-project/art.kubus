@@ -18267,6 +18267,12 @@ abstract class AppLocalizations {
   /// **'Comments'**
   String get commonComments;
 
+  /// No description provided for @postDetailRepliesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Replies'**
+  String get postDetailRepliesTitle;
+
   /// No description provided for @commonLikes.
   ///
   /// In en, this message translates to:
