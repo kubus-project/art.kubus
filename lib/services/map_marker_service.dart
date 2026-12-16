@@ -360,38 +360,61 @@ class MapMarkerService {
   /// fill an absence inside the latest viewport with an older observation.
   List<ArtMarker> forViewportPaint(
     List<ArtMarker> active, {
+    ArtMarker? selected,
     required GeoBounds? bounds,
     required int? zoomBucket,
     required int? limit,
     required String? filtersKey,
   }) {
+    if (PublicFallbackService().isIpfsFallbackMode ||
+        _boundsCoverageCache.isEmpty ||
+        (bounds == null && selected == null)) {
+      return active;
+    }
+    final now = DateTime.now();
+    final entries = _boundsCoverageCache.values
+        .where((entry) => now.difference(entry.fetchedAt) <= _boundsCacheTtl)
+        .toList()
+      ..sort((a, b) => b.requestSequence.compareTo(a.requestSequence));
+    if (entries.isEmpty) return active;
+    final seen = active.map((marker) => marker.id).toSet();
+    final buffered = <ArtMarker>[];
+
+    // A pin tapped in the margin can be selected before the foreground
+    // request completes. Only that pin may cross filter signatures. Consult
+    // the latest complete read, never the controller's potentially stale copy.
+    if (selected != null &&
+        !seen.contains(selected.id) &&
+        !_deletedMarkerIds.contains(selected.id)) {
+      for (final entry in entries) {
+        if (!_boundsContains(entry.bounds, selected.position)) continue;
+        final pin = entry.markers.where((m) => m.id == selected.id).firstOrNull;
+        if (pin != null && pin.isPublic && pin.isActive) {
+          seen.add(pin.id);
+          buffered.add(pin);
+        }
+        break;
+      }
+    }
+
+    // Switching to Near me clears viewport bounds before the new request.
+    // Keep only the explicit selection, never bring the old area with it.
     if (bounds == null ||
         zoomBucket == null ||
         zoomBucket < 13 ||
         limit == null ||
-        bounds.crossesDateline ||
-        PublicFallbackService().isIpfsFallbackMode) {
-      return active;
+        bounds.crossesDateline) {
+      return buffered.isEmpty ? active : [...active, ...buffered];
     }
-
     final signature = _buildBoundsCoverageSignature(
       limit: limit,
       zoomBucket: zoomBucket,
       filtersKey: filtersKey,
     );
-    final now = DateTime.now();
-    final entries = _boundsCoverageCache.values
-        .where((entry) =>
-            entry.signature == signature &&
-            now.difference(entry.fetchedAt) <= _boundsCacheTtl)
-        .toList()
-      ..sort((a, b) => b.requestSequence.compareTo(a.requestSequence));
-    if (entries.isEmpty) return active;
     final margin = MapViewportUtils.expandBounds(bounds, .6);
-    final seen = active.map((marker) => marker.id).toSet();
-    final buffered = <ArtMarker>[];
     final covered = <GeoBounds>[bounds];
     for (final entry in entries) {
+      if (entry.signature != signature) continue;
       for (final marker in entry.markers) {
         if (!seen.add(marker.id) ||
             !marker.isPublic ||

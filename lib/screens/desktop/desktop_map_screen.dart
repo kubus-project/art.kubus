@@ -5290,10 +5290,13 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     };
     final bucket = _loadedViewportZoomBucket;
     final visible = filterVisibleMapMarkers(
-      markers: forPaint && _filterState.scope == KubusMapScope.currentViewport
+      markers: forPaint
           ? _mapMarkerService.forViewportPaint(
               _artMarkers,
-              bounds: _loadedViewportBounds,
+              selected: _kubusMapController.selectedMarkerData,
+              bounds: _filterState.scope == KubusMapScope.currentViewport
+                  ? _loadedViewportBounds
+                  : null,
               zoomBucket: bucket,
               limit: bucket == null
                   ? null
