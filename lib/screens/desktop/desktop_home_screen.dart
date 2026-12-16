@@ -35,6 +35,7 @@ import 'package:intl/intl.dart';
 import '../../models/profile_identity_data.dart';
 import '../../widgets/home/home_panels.dart';
 import '../../widgets/home/home_parts.dart';
+import '../../widgets/home/home_promotion_rail.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../home_updates_screen.dart';
 
@@ -457,6 +458,11 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
           isInstitution: identity.isInstitution,
           isVerified: identity.isVerified,
         ),
+        coverImageUrl: resolveHomeRailIdentityCover(HomeRailItem.fromJson({
+          ...row,
+          'entityType': 'profile',
+          'title': identity.label,
+        })),
         detail: count == null ? null : l.homeBoardWorks(count));
   }
 

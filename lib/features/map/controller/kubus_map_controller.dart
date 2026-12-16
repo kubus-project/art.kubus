@@ -216,6 +216,7 @@ class KubusMapController {
     this.supportsPendingMarker = false,
     this.dismissSelectionOnUserGesture = true,
     this.clusterTopologyZoomFor,
+    this.viewPixelRatio,
     Set<String>? managedLayerIdsOut,
     Set<String>? managedSourceIdsOut,
     Set<String>? registeredMapImagesOut,
@@ -247,6 +248,19 @@ class KubusMapController {
   /// zoom-out). Cluster taps must resolve their feature id at this zoom: the id
   /// carries the grid level it was rendered with. Null means the camera zoom.
   final double Function(double cameraZoom)? clusterTopologyZoomFor;
+  final double Function()? viewPixelRatio;
+
+  /// Android's native MapLibre projection reports physical pixels. Web and
+  /// iOS already use logical units. Apply this once for the card and detail.
+  static Offset overlayPoint(
+    Offset point, {
+    required double devicePixelRatio,
+    required TargetPlatform platform,
+    required bool web,
+  }) =>
+      !web && platform == TargetPlatform.android && devicePixelRatio > 0
+          ? point / devicePixelRatio
+          : point;
 
   final Distance _distance;
 
@@ -1519,7 +1533,11 @@ class KubusMapController {
           controller != _mapController) {
         return;
       }
-      final next = Offset(screen.x.toDouble(), screen.y.toDouble());
+      final next = overlayPoint(
+          Offset(screen.x.toDouble(), screen.y.toDouble()),
+          devicePixelRatio: viewPixelRatio?.call() ?? 1,
+          platform: defaultTargetPlatform,
+          web: kIsWeb);
       if (selectedMarkerAnchor.value == next) return;
       selectedMarkerAnchor.value = next;
     } catch (_) {

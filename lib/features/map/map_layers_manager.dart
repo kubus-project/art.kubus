@@ -476,7 +476,7 @@ class KubusMarkerLayerStyler {
     final iconSize = interactiveIconSizeExpression(state);
     final cubeIconSize = interactiveIconSizeExpression(
       state,
-      constantScale: 0.92,
+      constantScale: MapMarkerStyleConfig.pitchedSymbolScale,
     );
     // Clusters carry entryScale/entryOpacity like markers, so both share the
     // same entry/regroup animation; features without the property stay opaque.
@@ -1633,7 +1633,7 @@ class MapLayersManager {
       ml.SymbolLayerProperties(
         iconImage: _isometricPedestalImageId,
         iconSize: MapMarkerStyleConfig.iconSizeExpression(
-          constantScale: MapMarkerStyleConfig.isometricPedestalScale,
+          constantScale: MapMarkerStyleConfig.pitchedSymbolScale,
           multiplier: <Object>[
             'coalesce',
             <Object>['get', 'entryScale'],
@@ -1726,7 +1726,7 @@ class MapLayersManager {
       ml.SymbolLayerProperties(
         iconImage: const <Object>['get', 'icon'],
         iconSize: MapMarkerStyleConfig.iconSizeExpression(
-          constantScale: 0.92,
+          constantScale: MapMarkerStyleConfig.pitchedSymbolScale,
           multiplier: <Object>[
             'coalesce',
             <Object>['get', 'entryScale'],
