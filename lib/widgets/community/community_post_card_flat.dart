@@ -182,7 +182,7 @@ class _FlatPostCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                width: 320,
+                width: CommunityPostCard.detailTitleWidth,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -195,7 +195,7 @@ class _FlatPostCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 25),
+              const SizedBox(width: CommunityPostCard.detailGutter),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.only(top: 70),

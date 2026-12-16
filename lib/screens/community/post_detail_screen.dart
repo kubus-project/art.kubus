@@ -2082,16 +2082,18 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   child: _buildCommentComposer(l10n),
                 )
               : Padding(
-                  padding: EdgeInsetsDirectional.only(
-                    end: ((MediaQuery.sizeOf(context).width - 1130) / 2)
-                        .clamp(0, double.infinity),
-                  ),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
+                  child: Center(
                     heightFactor: 1,
-                    child: SizedBox(
-                      width: 785,
-                      child: _buildCommentComposer(l10n),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                          maxWidth: CommunityPostCard.detailMaxWidth),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                            start: CommunityPostCard.detailContentStart),
+                        child: _buildCommentComposer(l10n),
+                      ),
                     ),
                   ),
                 ),
@@ -2125,8 +2127,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                 child: Center(
                                   child: ConstrainedBox(
                                     constraints: BoxConstraints(
-                                      maxWidth:
-                                          phoneLayout ? double.infinity : 1130,
+                                      maxWidth: phoneLayout
+                                          ? double.infinity
+                                          : CommunityPostCard.detailMaxWidth,
                                     ),
                                     child: Column(
                                       crossAxisAlignment:
@@ -2198,7 +2201,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                         ),
                                         Padding(
                                           padding: EdgeInsets.only(
-                                            left: phoneLayout ? 0 : 345,
+                                            left: phoneLayout
+                                                ? 0
+                                                : CommunityPostCard
+                                                    .detailContentStart,
                                           ),
                                           child: Consumer<
                                               CommunityCommentsProvider>(
@@ -2313,7 +2319,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                         const SizedBox(height: 12),
                                         Padding(
                                           padding: EdgeInsets.only(
-                                            left: phoneLayout ? 0 : 345,
+                                            left: phoneLayout
+                                                ? 0
+                                                : CommunityPostCard
+                                                    .detailContentStart,
                                           ),
                                           child: Consumer<
                                               CommunityCommentsProvider>(
