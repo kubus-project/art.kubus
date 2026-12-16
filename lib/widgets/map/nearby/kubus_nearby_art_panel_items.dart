@@ -18,6 +18,20 @@ import '../../common/kubus_cached_image.dart';
 import '../../common/kubus_pressable.dart';
 import '../../../utils/keyboard_activation_tracker.dart';
 
+String _categoryLabel(BuildContext context, Artwork artwork) {
+  final l = AppLocalizations.of(context)!;
+  final category = artwork.category.trim().replaceAll('_', ' ');
+  return switch (category.toLowerCase()) {
+    'public art' => l.gallerySectionPublicArt,
+    'street art' => l.mapMarkerTypeStreetArt,
+    'sculpture' => l.eventCreatorCategorySculpture,
+    'installation' => l.eventCreatorCategoryInstallation,
+    'photography' => l.eventCreatorCategoryPhotography,
+    'general' || '' => l.commonArtwork,
+    _ => category,
+  };
+}
+
 class _SpatialArchiveBadge extends StatelessWidget {
   const _SpatialArchiveBadge({
     required this.accentColor,
@@ -120,16 +134,25 @@ Widget _nearbyListRow(
   required FocusNode focusNode,
 }) {
   final c = KubusFamilyColors.of(context);
+  final type = KubusFamilyType.of(context);
   return MapResultRow(
       title: artwork.title,
-      detail: '',
-      byline: ArtworkCreatorByline(
-          artwork: artwork,
-          includeByPrefix: false,
-          showUsername: true,
-          linkToProfile: false,
-          maxLines: 3,
-          style: KubusFamilyType.of(context).small),
+      detail: artwork.artist,
+      byline: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(_categoryLabel(context, artwork),
+              style: type.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ArtworkCreatorByline(
+              artwork: artwork,
+              includeByPrefix: false,
+              showUsername: true,
+              linkToProfile: false,
+              maxLines: 2,
+              style: type.small),
+        ],
+      ),
       cover: ArtworkMediaResolver.resolveCover(artwork: artwork),
       distance: distanceText.isEmpty ? null : distanceText,
       color: accentColor,
@@ -263,6 +286,13 @@ Widget _nearbyGridRow(
           ],
         ),
         const SizedBox(height: 10),
+        Text(
+          _categoryLabel(context, artwork),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: KubusFamilyType.of(context).small,
+        ),
+        const SizedBox(height: 2),
         Text(
           artwork.title,
           maxLines: 1,

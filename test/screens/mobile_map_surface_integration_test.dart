@@ -34,6 +34,14 @@ void main() {
 
   group('mobile map dominant-surface integration', () {
     test('projects filters and discovery directly from coordinator state', () {
+      // The former markerPreview exception let the strip hide the pin even
+      // while the card itself cleared the measured chrome rectangles.
+      expect(
+        source,
+        matches(RegExp(
+          r'final showDiscovery =\s*hasDiscovery &&\s*mapContextAllowsDiscoveryChrome\(activeSurface\);',
+        )),
+      );
       expect(source, isNot(contains('bool _filtersExpanded')));
       expect(source, isNot(contains('bool _isDiscoveryExpanded')));
       expect(

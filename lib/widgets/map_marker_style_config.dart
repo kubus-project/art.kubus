@@ -43,7 +43,10 @@ class MapMarkerStyleConfig {
   static const double stableFarZoom = 7.0;
   static const double stableNearZoom = 11.0;
   static const double stableFarScale = 0.82;
-  static const double stableBaseScale = 1.0;
+  // Marker exports use a 56x72 logical canvas with a 44px body. At scale .64
+  // the ordinary body is 28px; selected markers are raised back to 44px by
+  // the shared interaction expression.
+  static const double stableBaseScale = 0.64;
 
   // ---------------------------------------------------------------------------
   // Coordinate dot (precise geospatial point)

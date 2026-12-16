@@ -6,15 +6,16 @@ import '../../../models/art_marker.dart';
 
 /// Marker level of detail. One identity, three costs:
 ///
-/// * [far]  GPU dots for individual records and count stacks for groups.
-/// * [mid]  the canonical kubus marker (category shape, signal ring, promotion).
+/// * [far]  Shared family diamonds and count stacks for groups.
+/// * [mid]  Isometric models with promotion and programme flags.
 /// * [close] the canonical kubus marker with the artwork cover inside its
 ///   geometry, for every eligible individual marker in view.
 enum KubusMarkerLodTier { far, mid, close }
 
 abstract final class KubusMarkerLod {
-  /// Dots become canonical markers across `[farMaxZoom - blendHalfWidth,
-  /// farMaxZoom + blendHalfWidth]`: the dot stays, the marker fades in over it.
+  /// Family diamonds become full models across `[farMaxZoom - blendHalfWidth,
+  /// farMaxZoom + blendHalfWidth]`. The tiny far symbol remains visible below
+  /// this band. Entry opacity is shared across both tiers.
   static const double farMaxZoom = 6.0;
   static const double blendHalfWidth = 0.5;
 
@@ -25,12 +26,12 @@ abstract final class KubusMarkerLod {
   /// Nearby covers start downloading/decoding (never rasterising) from here,
   /// one step before they are displayed, so the first covers are warm when the
   /// visitor arrives at street-approach scale.
-  static const double coverPrefetchMinZoom = 11.5;
+  static const double coverPrefetchMinZoom = 13.5;
 
   /// Nearby covers may display from here (street approach). Clusters dissolve
-  /// at `MapScreenConstants.clusterMaxZoom` (12), so covers only ever replace
+  /// at `MapScreenConstants.clusterMaxZoom` (14), so covers only ever replace
   /// canonical individual markers.
-  static const double coverDisplayMinZoom = 12.5;
+  static const double coverDisplayMinZoom = 14.5;
 
   /// Start of the close tier (covers allowed).
   static const double closeMinZoom = coverDisplayMinZoom;
@@ -268,7 +269,10 @@ abstract final class KubusMarkerLod {
     String? selectedId,
   }) {
     final Object revealed = entryOpacity;
-    final stack = <Object>['case', isCluster, entryOpacity, 0.0];
+    // Both individual records and clusters have a real far representation:
+    // tiny family diamonds and quiet count squares respectively. Returning
+    // zero for individuals made isolated records disappear at overview zoom.
+    final stack = entryOpacity;
     final Object hidden = selectedId == null || selectedId.isEmpty
         ? stack
         : <Object>[

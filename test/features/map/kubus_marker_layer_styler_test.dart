@@ -231,7 +231,7 @@ void main() {
         pressedMarkerId: 'p',
         hoveredMarkerId: 'h',
         selectedMarkerId: 's',
-        // t=0 -> sin(0)=0 -> pop=1.0
+        // At rest a selected model returns to its native 44 px body.
         selectionPopAnimationValue: 0.0,
         cubeLayerVisible: false,
       );
@@ -268,7 +268,7 @@ void main() {
               <Object>['id'],
               's'
             ],
-            1.0,
+            1.0 / MapMarkerStyleConfig.stableBaseScale,
             <Object>[
               '==',
               <Object>['id'],
