@@ -11,6 +11,60 @@ import '../../support/qa_font_loader.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(QaFontLoader.ensureLoaded);
+  for (final desktop in [false, true]) {
+    testWidgets('map search has no inner outline, desktop=$desktop',
+        (tester) async {
+      final focus = FocusNode();
+      final search = KubusSearchController(
+          config: const KubusSearchConfig(scope: KubusSearchScope.map));
+      addTearDown(search.dispose);
+      addTearDown(focus.dispose);
+      const outline =
+          OutlineInputBorder(borderSide: BorderSide(color: Colors.white));
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(
+          brightness: desktop ? Brightness.light : Brightness.dark,
+          inputDecorationTheme: const InputDecorationTheme(
+              border: outline,
+              enabledBorder: outline,
+              focusedBorder: outline,
+              filled: true),
+        ),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+            body: SizedBox(
+          width: desktop ? 348 : 318,
+          child: MapSearchRow(
+              controller: search,
+              focus: focus,
+              desktop: desktop,
+              filters: 0,
+              toggle: () {}),
+        )),
+      ));
+      await tester.pumpAndSettle();
+      void checkField() {
+        final decoration = tester
+            .widget<InputDecorator>(find.byType(InputDecorator))
+            .decoration;
+        expect(decoration.enabledBorder, InputBorder.none);
+        expect(decoration.focusedBorder, InputBorder.none);
+        expect(decoration.filled, isFalse);
+      }
+
+      checkField();
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      expect(focus.hasFocus, isTrue);
+      checkField();
+      search.textController.text = 'Hermes';
+      await tester.pump();
+      expect(find.text('Hermes'), findsOneWidget);
+      checkField();
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
   for (final width in [320.0, 390.0]) {
     for (final scale in [1.0, 2.0]) {
       for (final locale in ['en', 'sl']) {
