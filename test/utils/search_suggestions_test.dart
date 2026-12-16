@@ -3,6 +3,42 @@ import 'package:art_kubus/utils/search_suggestions.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+      'search keeps account artwork separate from a managed venue and its logo',
+      () {
+    final rows = normalizeSearchSuggestionsPayload({
+      'results': [
+        {
+          'type': 'profile',
+          'id': 'profile-a',
+          'wallet': 'linked-wallet',
+          'user_id': 'account-a',
+          'displayName': 'Test Person',
+          'avatar_source': 'generated',
+          'avatar': '/api/avatar/linked-wallet',
+          'is_artist': true,
+          'is_verified': false
+        },
+        {
+          'type': 'institution',
+          'id': 'venue-b',
+          'wallet': 'linked-wallet',
+          'name': 'Test Venue',
+          'logoUrl': '/uploads/logo.svg',
+          'avatarUrl': '/uploads/manager.png'
+        },
+      ]
+    });
+    expect(rows.first['userId'], 'account-a');
+    expect(rows.first['wallet'], 'linked-wallet');
+    expect(rows.first['avatarSource'], 'generated');
+    expect(rows.first['isArtist'], isTrue);
+    expect(rows.first['isVerified'], isFalse);
+    expect(rows.last['id'], 'venue-b');
+    expect(rows.last['logoUrl'], '/uploads/logo.svg');
+    expect(rows.last['avatarUrl'], '/uploads/manager.png');
+  });
+
   test('normalizeSearchSuggestionsPayload preserves nested map metadata', () {
     final results = normalizeSearchSuggestionsPayload(
       <String, dynamic>{

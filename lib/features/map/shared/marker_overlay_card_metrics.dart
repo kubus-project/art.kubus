@@ -105,6 +105,7 @@ class MarkerOverlayCardContentSpec {
     required this.hasByline,
     required this.secondaryActionRows,
     required this.hasPager,
+    this.isInstitution = false,
     this.hasPlace = false,
     this.attributionLines = 0,
     this.titleLines = MarkerOverlayCardMetrics.headerTitleLines,
@@ -122,13 +123,18 @@ class MarkerOverlayCardContentSpec {
   /// [attributionRows]. Defaults to one line per row when not supplied.
   final int attributionLines;
 
-  /// Title lines the header renders (1 or 2).
+  /// Title lines the header renders within the available width.
   final int titleLines;
 
   final bool hasKicker;
   final bool hasLinkedTitle;
   final bool hasLinkedSubtitle;
   final bool hasByline;
+  final bool isInstitution;
+
+  // The institution action row sits 64 px above the primary action.
+  double get boardActionGap => MarkerOverlayCardMetrics.boardActionGap(
+      isInstitution: isInstitution, hasActions: secondaryActionRows > 0);
 
   /// A one-line "where" row under the byline.
   final bool hasPlace;
@@ -146,6 +152,9 @@ class MarkerOverlayCardMetrics {
   static const double boardWidth = 348;
   static const double boardMinimumWidth = 318;
   static const double boardHeight = 288;
+  static double boardActionGap(
+          {required bool isInstitution, required bool hasActions}) =>
+      isInstitution && hasActions ? 16 : 0;
   static const double boardInset = 13;
   static const double coverWidth = 104;
   static const double coverHeight = 134;
@@ -520,7 +529,8 @@ class MarkerOverlayCardMetrics {
         isCompactWidth: false,
         textScale: scale,
       );
-      final footer = touchTargetHeight * (1 + spec.secondaryActionRows);
+      final footer = touchTargetHeight * (1 + spec.secondaryActionRows) +
+          spec.boardActionGap;
       double heightFor(int descriptionLines) => math.max(
             boardHeight,
             previewTop +
@@ -720,6 +730,7 @@ class MarkerOverlayCardMetrics {
       // `_buildFooter` always collapses the secondary actions onto one row:
       // one or two keep their labels, three or more become icon-only.
       secondaryActionRows: hasSecondaryActions ? 1 : 0,
+      isInstitution: marker.type == ArtMarkerType.institution,
       hasPager: stackCount > 1,
     );
   }

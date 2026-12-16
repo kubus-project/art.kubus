@@ -226,6 +226,8 @@ class SearchService {
               'address': institution.address,
               'subjectType': 'institution',
               'subjectId': institution.id,
+              if (institution.avatarUrl != null)
+                'avatarUrl': institution.avatarUrl,
               if (institution.thumbnailRef != null)
                 'imageUrl': institution.thumbnailRef,
             },

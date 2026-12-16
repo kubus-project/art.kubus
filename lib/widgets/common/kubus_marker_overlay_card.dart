@@ -10,6 +10,7 @@ import '../../models/artwork.dart';
 import '../../utils/app_animations.dart';
 
 import '../../utils/artwork_media_resolver.dart';
+import '../../utils/avatar_media.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/keyboard_activation_tracker.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -19,6 +20,7 @@ import '../inline_loading.dart';
 import '../map/overlays/kubus_marker_overlay_card_wrapper.dart';
 import '../map/overlays/venue_programme_menu.dart';
 import 'kubus_cached_image.dart';
+import '../avatar_widget.dart';
 import '../../utils/kubus_family_tokens.dart';
 import 'kubus_icon.dart';
 import 'kubus_pressable.dart';
@@ -149,8 +151,8 @@ class KubusMarkerOverlayCard extends StatelessWidget {
       actions.any((s) => s.id == 'marker_institution_save');
 
   // On 003/040 the row centre is 64 px above the primary action.
-  double get _boardActionGap =>
-      _isInstitutionCard && actions.isNotEmpty ? 16 : 0;
+  double get _boardActionGap => MarkerOverlayCardMetrics.boardActionGap(
+      isInstitution: _isInstitutionCard, hasActions: actions.isNotEmpty);
 
   /// Stacked markers paging (optional).
   final int stackCount;
@@ -235,6 +237,7 @@ class KubusMarkerOverlayCard extends StatelessWidget {
       hasByline: artwork != null,
       hasPlace: (placeText ?? '').trim().isNotEmpty,
       secondaryActionRows: actions.isEmpty ? 0 : 1,
+      isInstitution: _isInstitutionCard,
       hasPager: stackCount > 1,
     );
   }
@@ -409,6 +412,10 @@ class KubusMarkerOverlayCard extends StatelessWidget {
             math.max(reservedCoverInset, MarkerOverlayCardMetrics.coverLift);
         final coverAction = _CardTapArea(onTap: resolvedCardTap, child: cover!);
         return SizedBox(
+          // The cover is positioned, so it does not contribute to the stack's
+          // natural width. Expand the board to the bounded overlay slot so the
+          // footer and pager use the full card width.
+          width: double.infinity,
           height: composition.contentHeight + inset,
           child: Stack(
             clipBehavior: Clip.none,

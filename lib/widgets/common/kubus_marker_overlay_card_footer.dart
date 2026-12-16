@@ -135,39 +135,43 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                           child: _OverlayActionButton(
                               spec: s, showLabel: showActionLabel(s)))),
                 if (showMoreMenu)
-                  SizedBox(
-                    width: 48,
-                    child: PopupMenuButton<Object>(
-                      key: const ValueKey<String>(
-                          'marker_overlay_action_overflow'),
-                      tooltip: l.commonMore,
-                      padding: EdgeInsets.zero,
-                      icon: const Icon(Icons.more_horiz, size: 24),
-                      onSelected: (entry) {
-                        if (entry is MarkerOverlayActionSpec) {
-                          entry.onTap?.call();
-                        } else if (entry == 'marker_attribution') {
-                          showDialog<void>(
-                            context: context,
-                            builder: (context) => AlertDialog(
-                              title: Text(l.institutionDetailCreditsTitle),
-                              content: SingleChildScrollView(
-                                child: MarkerAttributionSection
-                                    .fromMarkerAndArtwork(marker, artwork),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(context),
-                                  child: Text(l.commonClose),
+                  FocusTraversalOrder(
+                    order: NumericFocusOrder(2.0 + visibleActionLimit),
+                    child: SizedBox(
+                      width: 48,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: PopupMenuButton<Object>(
+                          key: const ValueKey<String>(
+                              'marker_overlay_action_overflow'),
+                          tooltip: l.commonMore,
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(Icons.more_horiz, size: 24),
+                          onSelected: (entry) {
+                            if (entry is MarkerOverlayActionSpec) {
+                              entry.onTap?.call();
+                            } else if (entry == 'marker_attribution') {
+                              showDialog<void>(
+                                context: context,
+                                builder: (context) => AlertDialog(
+                                  title: Text(l.institutionDetailCreditsTitle),
+                                  content: SingleChildScrollView(
+                                    child: MarkerAttributionSection
+                                        .fromMarkerAndArtwork(marker, artwork),
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(context),
+                                      child: Text(l.commonClose),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                          );
-                        }
-                      },
-                      itemBuilder: (context) => <PopupMenuEntry<Object>>[
-                        ...overflowActions
-                            .map((action) => PopupMenuItem<Object>(
+                              );
+                            }
+                          },
+                          itemBuilder: (context) => <PopupMenuEntry<Object>>[
+                            ...overflowActions.map((action) =>
+                                PopupMenuItem<Object>(
                                   value: action,
                                   child: Semantics(
                                     label: action.semanticsLabel ??
@@ -191,18 +195,21 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                                     ),
                                   ),
                                 )),
-                        if (creditValues.isNotEmpty)
-                          PopupMenuItem<Object>(
-                            value: 'marker_attribution',
-                            child: Row(
-                              children: [
-                                const Icon(Icons.copyright_outlined, size: 20),
-                                const SizedBox(width: 12),
-                                Text(l.institutionDetailPhotoCreditsAction),
-                              ],
-                            ),
-                          ),
-                      ],
+                            if (creditValues.isNotEmpty)
+                              PopupMenuItem<Object>(
+                                value: 'marker_attribution',
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.copyright_outlined,
+                                        size: 20),
+                                    const SizedBox(width: 12),
+                                    Text(l.institutionDetailPhotoCreditsAction),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 if (programme)

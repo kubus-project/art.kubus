@@ -39,6 +39,7 @@ import '../utils/artwork_navigation.dart';
 import '../utils/home_rail_creator_identity.dart';
 import '../utils/home_activity_cards.dart';
 import '../widgets/home/home_promotion_rail.dart';
+import '../models/profile_identity_data.dart';
 import '../widgets/home/home_search.dart';
 import '../widgets/search/kubus_search_result.dart';
 import '../widgets/support/support_section.dart';
@@ -234,7 +235,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 user: user, fallbackLabel: l.homeDefaultDisplayName),
         greeting: user == null ? '' : _getGreeting(l),
         role: role.isEmpty ? null : role,
-        photo: HomePhoto(user?.avatar),
+        photo: user == null
+            ? const HomePhoto(null)
+            : HomeIdentityPortrait(
+                subjectId: user.accountId ?? user.id,
+                displayName: user.displayName,
+                avatarUrl: user.avatar,
+                isArtist: user.isArtist,
+                isInstitution: user.isInstitution,
+              ),
         unread: context.watch<NotificationProvider>().unreadCount,
         account: () => _action('profile'),
         search: () => setState(() => searching = true),
@@ -246,16 +255,33 @@ class _HomeScreenState extends State<HomeScreen> {
     for (final rail in rails.homeRails) {
       for (final item in rail.items) {
         if (item.id.trim().isEmpty) continue;
-        final identity = homeRailItemIsIdentity(item.entityType);
-        final image = identity
-            ? resolveHomeRailIdentityCover(item) ?? item.imageUrl
-            : item.imageUrl;
+        final identity = homeRailItemIsIdentity(item.entityType)
+            ? ProfileIdentityData.fromHomeRailItem(item,
+                fallbackLabel: item.title)
+            : null;
         final author = resolveArtworkHomeRailCreator(item,
             fallbackLabel: l.desktopHomeCreatorFallbackName);
         (groups[item.entityType] ??= []).add(HomeEntry(
             item.title, () => _openRail(item),
             id: item.id,
-            photo: HomePhoto(image),
+            photo: identity != null
+                ? HomeIdentityPortrait(
+                    subjectId:
+                        item.entityType == PromotionEntityType.institution
+                            ? item.id
+                            : identity.userId,
+                    wallet: item.entityType == PromotionEntityType.institution
+                        ? ''
+                        : identity.walletSeed,
+                    displayName: identity.label,
+                    avatarUrl: identity.avatarUrl,
+                    isArtist: identity.isArtist,
+                    isInstitution:
+                        item.entityType == PromotionEntityType.institution ||
+                            identity.isInstitution,
+                    isVerified: identity.isVerified,
+                  )
+                : HomePhoto(item.imageUrl),
             detail: item.promotion.isPromoted
                 ? [l.markerBadgePromoted, author?.label ?? item.subtitle]
                     .whereType<String>()

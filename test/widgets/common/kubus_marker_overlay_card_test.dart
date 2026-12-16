@@ -13,6 +13,7 @@ import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/media_failure_registry.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:art_kubus/widgets/glass/glass_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -116,6 +117,61 @@ void main() {
             programme: true,
             credits: false),
         5);
+  });
+
+  testWidgets('institution marker without media uses its stable portrait',
+      (tester) async {
+    final marker = ArtMarker(
+      id: 'marker-institution',
+      name: 'Kunsthalle Beispiel',
+      description:
+          'The museum is in the city centre and the main exhibition is open until the end of the month. See the collection on both floors.',
+      position: const LatLng(46, 14),
+      type: ArtMarkerType.institution,
+      createdAt: DateTime(2026),
+      createdBy: 'fixture',
+      metadata: const {
+        'subjectId': 'institution-42',
+        'subjectCategory': 'museum'
+      },
+    );
+    await tester.pumpWidget(_wrap(SizedBox(
+      width: 348,
+      child: KubusMarkerOverlayCard(
+        marker: marker,
+        displayTitle: marker.name,
+        actions: [
+          MarkerOverlayActionSpec(
+              id: 'marker_institution_save',
+              icon: Icons.bookmark,
+              label: 'Save',
+              tooltip: 'Save',
+              semanticsLabel: 'Save',
+              isActive: false,
+              activeColor: Colors.teal,
+              onTap: () {}),
+        ],
+        baseColor: Colors.teal,
+        canPresentExhibition: false,
+        onClose: () {},
+        onPrimaryAction: () {},
+        primaryActionIcon: Icons.info_outline,
+        primaryActionLabel: 'View details',
+        maxHeight: 420,
+      ),
+    )));
+    await tester.pumpAndSettle();
+    final portrait =
+        tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
+    expect(portrait.subjectId, 'institution-42');
+    expect(portrait.isInstitution, isTrue);
+    final scroll = find.descendant(
+      of: find.byKey(const Key('marker_overlay_card_surface')),
+      matching: find.byType(Scrollable),
+    );
+    expect(tester.state<ScrollableState>(scroll).position.maxScrollExtent, 0,
+        reason:
+            'Two description lines must fit above the institution actions.');
   });
 
   tearDownAll(() async {
