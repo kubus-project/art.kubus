@@ -720,8 +720,11 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
 
     final person = _railEntry(
         identity.label, handle.isEmpty ? '' : '@$handle', openSuggestion,
-        leading: KubusIdentityAvatar.fromIdentity(identity,
-            cornerRadiusFactor: 0, showStatusIndicator: false, radius: 17));
+        leading: isInstitutionSuggestion
+            ? KubusIdentityAvatar.forInstitution(identity,
+                institutionId: institutionId, cornerRadiusFactor: 0, radius: 17)
+            : KubusIdentityAvatar.fromIdentity(identity,
+                cornerRadiusFactor: 0, showStatusIndicator: false, radius: 17));
     if (!canFollow) return person;
     final follow = TextButton(
         style: TextButton.styleFrom(

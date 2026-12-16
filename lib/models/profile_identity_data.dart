@@ -261,7 +261,11 @@ class ProfileIdentityData {
       username: identity.username,
       userId: userId,
       walletSeed: walletSeed.trim().isEmpty ? label : walletSeed.trim(),
-      avatarUrl: _pickAvatarUrl(raw),
+      // Community suggestions can still carry legacy venue logos in the
+      // original avatar fields. Apply the same rule as the Home rail.
+      avatarUrl: raw['entityType'] == PromotionEntityType.institution.apiValue
+          ? AvatarMedia.managerPicture(raw)
+          : _pickAvatarUrl(raw),
       isArtist: roles.isArtist,
       isInstitution: roles.isInstitution,
       isVerified: roles.isVerified,
