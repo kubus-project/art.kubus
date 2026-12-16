@@ -39,6 +39,7 @@ import '../../models/collectible.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_editorial_hold_message.dart';
 import '../../features/map/shared/map_screen_shared_helpers.dart';
+import '../../features/map/detail/work_category_label.dart';
 import '../../utils/artwork_location_actions.dart';
 import '../../utils/artwork_edit_navigation.dart';
 import '../../utils/wallet_action_guard.dart';
@@ -659,9 +660,13 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
   }
 
   Widget _buildArtInfo(Artwork artwork) {
-    final category = artwork.category.trim();
+    final category = localizedArtworkWorkCategory(
+      l10n: AppLocalizations.of(context)!,
+      artwork: artwork,
+    );
     final publicPlaceLabel = _publicEntryPlaceLabel(artwork.id);
-    final showKicker = category.isNotEmpty && category != 'General';
+    final showKicker =
+        category != null && category.isNotEmpty && category != 'General';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
