@@ -376,6 +376,17 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         MapRecenterFeedback.hideLocating(context);
       }
     },
+    beforeCenter: () {
+      if (!mounted) return;
+      if (_isNearbyPanelOpen ||
+          _mapUiStateCoordinator.value.contextSurface ==
+              MapContextSurface.nearby ||
+          _mapUiStateCoordinator.value.suspendedSurface ==
+              MapContextSurface.nearby) {
+        _closeNearbyArtPanel();
+      }
+      _kubusMapController.dismissSelection();
+    },
   );
   _RightSidebarContent? _rightSidebarContent;
   bool get _showFiltersPanel =>
@@ -5110,6 +5121,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     final artworkProvider = context.read<ArtworkProvider>();
     final filtered = _getFilteredArtworks(artworkProvider.artworks);
     if (filtered.isNotEmpty) {
+      _yieldFollowToDeliberateCamera();
       unawaited(
         _selectArtworkById(
           filtered.first.id,

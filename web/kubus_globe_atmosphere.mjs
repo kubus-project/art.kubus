@@ -1,6 +1,7 @@
 // Globe is a web-only renderer capability. Keep its decorative pass local to
 // that surface: no Flutter tree ticks, map source writes, or native globe fork.
 import { getSubsolarPoint, sunDirectionInView } from './kubus_globe_sun.mjs';
+import { attachPlaceLabels } from './kubus_place_labels.mjs';
 import { destinationPoint, solveGlobeCamera, fitGlobeCamera, limbAngleDeg, limbRadius,
   screenDistanceAt, nightRegionGeometry } from './kubus_globe_geometry.mjs';
 
@@ -154,11 +155,12 @@ export function attachGlobeAtmosphere(map) {
   style();
 }
 
-export function installGlobeAtmosphere(runtime) {
+export function installGlobeAtmosphere(runtime, labelPlatform) {
   const OriginalMap = runtime.Map;
   runtime.Map = class KubusAtmosphereMap extends OriginalMap {
     constructor(options) {
       super(options);
+      attachPlaceLabels(this, labelPlatform);
       let attached = false;
       this.on('style.load', () => {
         if (!attached && this.getProjection?.()?.type === 'globe') {
