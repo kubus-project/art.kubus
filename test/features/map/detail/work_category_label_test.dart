@@ -99,6 +99,25 @@ void main() {
         sl.eventCreatorCategorySculpture);
   });
 
+  test('known category keys localize without rewriting authored categories',
+      () {
+    for (final (raw, expected) in [
+      ('installation', sl.eventCreatorCategoryInstallation),
+      ('Street Art', sl.mapMarkerTypeStreetArt),
+      ('street_art', sl.mapMarkerTypeStreetArt),
+      ('Photography', sl.eventCreatorCategoryPhotography),
+      ('Painting', sl.markerWorkPainting),
+      ('Mural', sl.markerWorkMural),
+      ('Installation_photo', 'Installation_photo'),
+    ]) {
+      expect(
+          localizedArtworkWorkCategory(
+              l10n: sl, artwork: _artwork(category: raw)),
+          expected,
+          reason: raw);
+    }
+  });
+
   test('an artist supplied category remains authoritative', () {
     final work = _artwork(category: 'Bronze relief', metadata: _verifiedBust);
 

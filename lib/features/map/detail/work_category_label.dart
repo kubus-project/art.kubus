@@ -5,6 +5,21 @@ import '../../../services/map_marker_service.dart';
 
 typedef WorkCategory = ({String? label, bool verifiedImport, String? medium});
 
+/// Localize known category keys only. Unrecognized labels are authored text.
+String mapCategoryLabel(AppLocalizations l10n, String raw) {
+  final label = raw.trim();
+  return switch (label.toLowerCase().replaceAll('_', ' ')) {
+    'public art' => l10n.gallerySectionPublicArt,
+    'street art' || 'streetart' || 'street-art' => l10n.mapMarkerTypeStreetArt,
+    'sculpture' => l10n.eventCreatorCategorySculpture,
+    'installation' => l10n.eventCreatorCategoryInstallation,
+    'photography' => l10n.eventCreatorCategoryPhotography,
+    'painting' => l10n.markerWorkPainting,
+    'mural' => l10n.markerWorkMural,
+    _ => label,
+  };
+}
+
 String? localizedArtworkWorkCategory({
   required AppLocalizations l10n,
   required Artwork? artwork,
@@ -47,7 +62,11 @@ WorkCategory resolveWorkCategory({
       category != null &&
       category.isNotEmpty &&
       category != 'General') {
-    return (label: category, verifiedImport: false, medium: null);
+    return (
+      label: mapCategoryLabel(l10n, category),
+      verifiedImport: false,
+      medium: null
+    );
   }
   final metadata = artwork?.metadata;
   final id = (artwork?.id ?? marker?.artworkId)?.trim();

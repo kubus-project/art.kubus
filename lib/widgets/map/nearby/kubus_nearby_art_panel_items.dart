@@ -6,6 +6,7 @@ import '../../../utils/kubus_family_tokens.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../../features/map/detail/work_category_label.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../inline_loading.dart';
 
@@ -20,16 +21,10 @@ import '../../../utils/keyboard_activation_tracker.dart';
 
 String _categoryLabel(BuildContext context, Artwork artwork) {
   final l = AppLocalizations.of(context)!;
-  final category = artwork.category.trim().replaceAll('_', ' ');
-  return switch (category.toLowerCase()) {
-    'public art' => l.gallerySectionPublicArt,
-    'street art' => l.mapMarkerTypeStreetArt,
-    'sculpture' => l.eventCreatorCategorySculpture,
-    'installation' => l.eventCreatorCategoryInstallation,
-    'photography' => l.eventCreatorCategoryPhotography,
-    'general' || '' => l.commonArtwork,
-    _ => category,
-  };
+  final category = artwork.category.trim();
+  return category.isEmpty || category.toLowerCase() == 'general'
+      ? l.commonArtwork
+      : mapCategoryLabel(l, category);
 }
 
 class _SpatialArchiveBadge extends StatelessWidget {
