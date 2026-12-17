@@ -669,16 +669,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
   void _openLocationOnMap(CommunityLocation location) {
     final target = communityLocationToLatLng(location);
     if (target == null) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => MapScreen(
-          initialCenter: target,
-          initialZoom: 15,
-          autoFollow: false,
-        ),
-      ),
-    );
+    MapNavigation.open(context, center: target, zoom: 15);
   }
 
   void _openGroupFromPost(CommunityGroupReference group) {

@@ -9,9 +9,8 @@ import '../core/startup_trace.dart';
 import '../providers/main_tab_provider.dart';
 import '../providers/map_deep_link_provider.dart';
 import '../providers/public_entity_takeover_provider.dart';
-import '../screens/desktop/desktop_map_screen.dart';
+import 'map_navigation.dart';
 import '../screens/desktop/desktop_shell.dart';
-import '../screens/map_screen.dart';
 import '../screens/art/collection_detail_screen.dart';
 import '../screens/community/post_detail_screen.dart';
 import '../screens/events/event_detail_screen.dart';
@@ -71,7 +70,9 @@ class ShareDeepLinkNavigation {
     // If we were invoked from a context outside of the main shell (e.g. a
     // notification route or an auth/onboarding screen), first navigate to the
     // shell and then replay the deep link.
-    if (ensureShell && tabs == null) {
+    if (ensureShell &&
+        (tabs == null ||
+            (target.type == ShareEntityType.marker && mapIntents == null))) {
       final navigator = Navigator.of(context);
       final shellEntry = ShellRoutes.internalShellEntryForTarget(target);
       final canonicalPath = const ShareDeepLinkCodec()
@@ -139,21 +140,7 @@ class ShareDeepLinkNavigation {
 
         // Prefer opening markers inside the already-mounted MapScreen so the shell
         // (tabs) remains visible.
-        if (mapIntents != null) {
-          mapIntents.openMarker(markerId: target.id);
-          return;
-        }
-
-        // Fallback: if we can't access the map intent provider (early startup or
-        // isolated contexts), open a standalone MapScreen.
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => MapScreen(
-              autoFollow: false,
-              initialMarkerId: target.id,
-            ),
-          ),
-        );
+        mapIntents?.openMarker(markerId: target.id);
         return;
       case ShareEntityType.nft:
         await openArtwork(context, target.id,
@@ -263,16 +250,7 @@ class ShareDeepLinkNavigation {
         );
         return;
       case ShareEntityType.marker:
-        scope.navigateToRoute('/explore');
-        scope.pushScreen(
-          DesktopSubScreen(
-            title: titleFor('Explore', l10n?.commonExplore),
-            child: DesktopMapScreen(
-              autoFollow: false,
-              initialMarkerId: target.id,
-            ),
-          ),
-        );
+        MapNavigation.open(context, initialMarkerId: target.id);
         return;
       case ShareEntityType.nft:
         await openArtwork(context, target.id,

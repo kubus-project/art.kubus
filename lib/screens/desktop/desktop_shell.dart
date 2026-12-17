@@ -337,9 +337,9 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   /// Navigate to a specific route within the shell (clears screen stack)
-  void _navigateToRoute(String route) {
-    if (!AppConfig.allowsDestination(route)) return;
-    if (_pageRefusesDeparture()) return;
+  bool _navigateToRoute(String route) {
+    if (!AppConfig.allowsDestination(route)) return false;
+    if (_pageRefusesDeparture()) return false;
     if (route != _activeRoute || _screenStack.isNotEmpty) {
       PublicEntryNavigation.instance.recordShellRouteNavigation(
         ShellRouteNavigation.forward,
@@ -361,6 +361,7 @@ class _DesktopShellState extends State<DesktopShell> {
     });
     _syncTelemetry();
     _syncRefreshVisibility();
+    return true;
   }
 
   void _closeFunctionsPanel() {
@@ -769,6 +770,7 @@ class _DesktopShellState extends State<DesktopShell> {
             if (!_pageRefusesDeparture()) _popScreenFromStack();
           },
           navigateToRoute: _navigateToRoute,
+          activateMap: () => _navigateToRoute('/explore'),
           openNotifications: _openNotificationsInShell,
           openFunctionsPanel: _openFunctionsPanel,
           setFunctionsPanelContent: _setFunctionsPanelContent,

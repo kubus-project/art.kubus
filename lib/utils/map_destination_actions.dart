@@ -28,7 +28,6 @@ typedef ArtworkMapOpenCallback = void Function(
   String? initialSubjectId,
   String? initialSubjectType,
   String? initialTargetLabel,
-  bool preserveDesktopBackStack,
 });
 
 typedef ArtworkCanLaunchUri = Future<bool> Function(Uri uri);
