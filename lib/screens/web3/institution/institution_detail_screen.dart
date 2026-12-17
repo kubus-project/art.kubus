@@ -1164,14 +1164,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
                     : PublicEntityOutcome.failed,
               )
             : ListView(
-                // Room under the content so the floating claim button never
-                // covers the last card.
-                padding: EdgeInsets.fromLTRB(
-                  KubusSpacing.lg,
-                  KubusSpacing.lg,
-                  KubusSpacing.lg,
-                  KubusSpacing.lg + (showClaim ? 88 : 0),
-                ),
+                padding: const EdgeInsets.all(KubusSpacing.lg),
                 children: [
                   if (imported) ...[
                     KubusNoticeBanner(
@@ -1196,6 +1189,12 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
                         icon: Icons.schedule_outlined,
                         title: l10n.institutionClaimClosedTitle,
                         message: l10n.institutionClaimClosedMessage,
+                      ),
+                    ] else if (claimButton != null) ...[
+                      const SizedBox(height: KubusSpacing.sm),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: claimButton,
                       ),
                     ],
                     const SizedBox(height: KubusSpacing.lg),
@@ -1244,19 +1243,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
               )
             : listing;
 
-    if (widget.embedded) {
-      if (claimButton == null) return body;
-      return Stack(
-        children: [
-          Positioned.fill(child: body),
-          Positioned(
-            right: KubusSpacing.lg,
-            bottom: KubusSpacing.lg,
-            child: claimButton,
-          ),
-        ],
-      );
-    }
+    if (widget.embedded) return body;
 
     return Scaffold(
       appBar: AppBar(
@@ -1266,7 +1253,6 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
         ),
       ),
       body: body,
-      floatingActionButton: claimButton,
     );
   }
 }
