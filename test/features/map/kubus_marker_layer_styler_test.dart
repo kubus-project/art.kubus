@@ -65,7 +65,15 @@ void main() {
     expect(expression, contains(19.0));
     expect(expression, contains(0.58));
     expect(expression, contains(0.72));
-    expect(expression, contains(0.94));
+    expect(expression, contains(MapMarkerStyleConfig.stableCloseScale));
+    for (final pitched in [false, true]) {
+      double size(double zoom) =>
+          MapMarkerStyleConfig.symbolScale(zoom, pitched: pitched);
+      expect(size(19) / size(12), greaterThanOrEqualTo(2.0));
+      expect(size(18) / size(15), greaterThan(1.35));
+      expect(size(20), greaterThan(size(19)));
+      expect(size(24), lessThanOrEqualTo(2.0));
+    }
     expect(expression[2], <Object>['zoom']);
   });
 

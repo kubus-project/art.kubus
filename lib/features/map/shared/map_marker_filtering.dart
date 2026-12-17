@@ -91,7 +91,7 @@ bool mapMarkerMatchesFilters({
   if (!marker.hasValidPosition) return false;
 
   final state = context.state;
-  if (!state.visibleContentLayers.contains(marker.type)) return false;
+  if (!state.visibleContentLayers.contains(marker.displayType)) return false;
   if (!_markerMatchesQuery(marker, context.query.trim().toLowerCase())) {
     return false;
   }

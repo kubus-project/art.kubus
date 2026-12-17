@@ -56,6 +56,8 @@ import '../widgets/home/home_parts.dart';
 import '../widgets/common/programme_cover_fallback.dart';
 import '../widgets/home/home_flow.dart';
 import '../widgets/home/home_stories.dart';
+import '../widgets/home/home_nearby_demand.dart';
+import '../services/profile_package_mutation_tracker.dart';
 import 'home_metrics.dart';
 import '../widgets/home/home_panels.dart';
 import 'web3/dao/governance_hub.dart';
@@ -120,6 +122,21 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _identity;
   String? _locale;
   bool searching = false;
+  final _nearby = HomeNearbyDemand();
+
+  @override
+  void initState() {
+    super.initState();
+    ProfilePackageMutationTracker.followingRevision.addListener(_refreshFollow);
+  }
+
+  @override
+  void dispose() {
+    ProfilePackageMutationTracker.followingRevision
+        .removeListener(_refreshFollow);
+    _nearby.dispose();
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -131,6 +148,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final accountId = profile.currentUser?.accountId?.trim() ?? '';
     final identity = '$accountId:${profile.isSignedIn}:$wallet';
     if (identity != _identity) {
+      _nearby.clear();
       _identity = identity;
       _stories = HomeStories(
           signedIn: profile.isSignedIn, wallet: wallet, accountId: accountId);
@@ -164,9 +182,18 @@ class _HomeScreenState extends State<HomeScreen> {
     _lastHomeActivityWallet = wallet;
   }
 
+  void _refreshFollow() {
+    if (_stories?.signedIn != true) return;
+    setState(() {
+      _stories?.retryPeople();
+      _stories?.retryFollowedPosts();
+    });
+  }
+
   void _retryStoryPart(VoidCallback retry) => setState(retry);
 
   void _refresh() {
+    _nearby.clear();
     _refreshStories();
     _loadStats(force: true);
     context
@@ -232,11 +259,6 @@ class _HomeScreenState extends State<HomeScreen> {
   void _event(KubusEvent e) => _push(EventDetailScreen(eventId: e.id));
   Future<void> _openRail(HomeRailItem item) async {
     await (widget.desktop?.onRail ?? _openHomeRailItem)(item);
-    if (mounted &&
-        (item.entityType == PromotionEntityType.institution ||
-            item.entityType == PromotionEntityType.profile)) {
-      _refreshStories();
-    }
   }
 
   @override
@@ -397,25 +419,41 @@ class _HomeScreenState extends State<HomeScreen> {
       mapCamera: context.read<KubusMapSessionMemory?>()?.camera,
     );
     final origin = nearbyScope.origin;
+    // Both shell layouts mute inactive tabs. Watch that change so a newly
+    // remembered map area is read as soon as the visitor returns to Home.
+    final active = TickerMode.valuesOf(context).enabled;
+    final artworks = origin == null ? null : context.watch<ArtworkProvider>();
     final near = origin == null
         ? <HomeEntry>[]
-        : (context.watch<ArtworkProvider>().getArtworksNear(origin)
-              ..sort((a, b) => a
-                  .getDistanceFrom(origin)
-                  .compareTo(b.getDistanceFrom(origin))))
+        : _nearby
+            .ranked(origin, artworks!.getArtworksNear(origin),
+                artworks.getArtworkById)
             .take(4)
-            .map((a) => HomeEntry(
-                a.title, () => openArtwork(context, a.id, source: 'home_near'),
-                id: a.id,
-                detail: nearbyScope.detailLabel(
-                    l, a.getDistanceFrom(origin).round()),
-                photo:
-                    HomePhoto(ArtworkMediaResolver.resolveCover(artwork: a))))
+            .map((row) => HomeEntry(row.work.title,
+                () => openArtwork(context, row.work.id, source: 'home_near'),
+                id: row.work.id,
+                detail: nearbyScope.detailLabel(l, row.meters.round()),
+                photo: HomePhoto(
+                    ArtworkMediaResolver.resolveCover(artwork: row.work))))
             .toList();
+    if (active && origin != null && near.length < 4) {
+      _nearby.ensure(origin, artworks!.fetchArtworksByIds, () {
+        if (mounted) setState(() {});
+      });
+    }
     section(
         'near',
         l.homeBoardNear,
-        HomeChapter(l.homeBoardNear, HomeNear(near),
+        HomeChapter(
+            l.homeBoardNear,
+            near.isNotEmpty || origin == null
+                ? HomeNear(near)
+                : _nearby.failed
+                    ? HomeMessage(l.commonSomethingWentWrong,
+                        retry: () => setState(_nearby.clear))
+                    : HomeMessage(_nearby.loading
+                        ? l.commonLoading
+                        : l.desktopCommunityEmptyNearbyArtTitle),
             link: HomeLink(l.homeBoardOnMap, () => _action('map'),
                 icon: KubusGlyph.map)));
     section(
@@ -625,9 +663,6 @@ class _HomeScreenState extends State<HomeScreen> {
           data: result.data,
           title: result.label,
         );
-        if (mounted) {
-          _refreshStories();
-        }
         return;
       }
       if (result.position != null) {

@@ -180,7 +180,8 @@ void main() {
                 'status': 'published',
                 'scheduleStatus': 'scheduled',
                 'timeZone': 'Europe/Ljubljana',
-                'startsAt': DateTime.now().toIso8601String(),
+                // An offset-free runner clock can be yesterday in Ljubljana.
+                'startsAt': DateTime.now().toUtc().toIso8601String(),
               }
             ]
           }

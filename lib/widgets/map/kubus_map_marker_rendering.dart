@@ -54,7 +54,7 @@ List<KubusClusterCategory> kubusClusterCategoryBreakdown(
 ) {
   final counts = <ArtMarkerType, int>{};
   for (final marker in markers) {
-    counts.update(marker.type, (value) => value + 1, ifAbsent: () => 1);
+    counts.update(marker.displayType, (value) => value + 1, ifAbsent: () => 1);
   }
   final entries = counts.entries.toList()
     ..sort((a, b) {
@@ -111,8 +111,10 @@ String kubusClusterCategorySignature(
   final baseColor = badges.isNotEmpty
       ? badges.first.color
       : AppColorUtils.markerSubjectColor(
-          markerType: markers.first.type.name,
-          metadata: markers.first.metadata,
+          markerType: markers.first.displayType.name,
+          metadata: markers.first.type == markers.first.displayType
+              ? markers.first.metadata
+              : null,
           scheme: scheme,
           roles: roles,
         );
