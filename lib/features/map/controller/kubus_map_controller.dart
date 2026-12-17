@@ -700,11 +700,27 @@ class KubusMapController {
     scheduleMicrotask(() => selectMarker(marker));
   }
 
-  void setMarkers(List<ArtMarker> markers) {
+  bool hasPaintedMarker(String id) => _findMarkerById(id) != null;
+
+  /// Offscreen neighbours are already loaded when a pan starts. Keep
+  /// the active selection and leave the visible frame alone on a cache hit.
+  bool updatePaintMargin(List<ArtMarker> markers) {
+    if (markers.length == _markers.length &&
+        markers.every((m) => _paintIds.contains(m.id))) {
+      return false;
+    }
+    setMarkers(markers, preloaded: true);
+    return true;
+  }
+
+  Set<String> _paintIds = const {};
+
+  void setMarkers(List<ArtMarker> markers, {bool preloaded = false}) {
     final incomingIds = markers.map((marker) => marker.id).toSet();
+    _paintIds = incomingIds;
     _markerEntranceTracker.observeIncoming(
       incomingIds,
-      viewportInitialized: _viewportStateInitialized,
+      viewportInitialized: !preloaded && _viewportStateInitialized,
     );
     _markers = markers;
     _resolvePendingSelection();
@@ -1386,7 +1402,8 @@ class KubusMapController {
         ? null
         : resolveKubusClusterActivationPlan(
             markers: _markers
-                .where((marker) => _markerTypeVisibility[marker.type] ?? true)
+                .where((marker) =>
+                    _markerTypeVisibility[marker.displayType] ?? true)
                 .toList(growable: false),
             clusterFeatureId: featureId,
             clusterIdPrefix: tapConfig.clusterIdPrefix,
@@ -1553,7 +1570,8 @@ class KubusMapController {
 
     final visibleMarkers = _markers
         .where((m) =>
-            m.hasValidPosition && (_markerTypeVisibility[m.type] ?? true))
+            m.hasValidPosition &&
+            (_markerTypeVisibility[m.displayType] ?? true))
         .toList(growable: false);
 
     // Prefer the same coordinate-key grouping used by marker rendering and
@@ -1615,7 +1633,7 @@ class KubusMapController {
     final visibleMarkers = _markers
         .where((m) =>
             m.hasValidPosition &&
-            ((_markerTypeVisibility[m.type] ?? true) ||
+            ((_markerTypeVisibility[m.displayType] ?? true) ||
                 m.id == _selectedMarkerId))
         .toList(growable: false);
 
@@ -1720,7 +1738,7 @@ class KubusMapController {
       final visibleMarkers = _markers.where(
         (m) =>
             m.hasValidPosition &&
-            (_markerTypeVisibility[m.type] ?? true) &&
+            (_markerTypeVisibility[m.displayType] ?? true) &&
             _isMarkerWithinBounds(m.position, bounds),
       );
       final grouped = groupMarkersByCoordinateKey(visibleMarkers);
@@ -1967,7 +1985,8 @@ class KubusMapController {
   List<ArtMarker> _markersForCoordinateKey(String coordinateKey) {
     final visible = _markers
         .where((m) =>
-            m.hasValidPosition && (_markerTypeVisibility[m.type] ?? true))
+            m.hasValidPosition &&
+            (_markerTypeVisibility[m.displayType] ?? true))
         .toList(growable: false);
     final grouped = groupMarkersByCoordinateKey(visible);
     final markers = grouped[coordinateKey] ?? const <ArtMarker>[];
@@ -1996,7 +2015,8 @@ class KubusMapController {
 
     final initialVisible = _markers
         .where((m) =>
-            m.hasValidPosition && (_markerTypeVisibility[m.type] ?? true))
+            m.hasValidPosition &&
+            (_markerTypeVisibility[m.displayType] ?? true))
         .map((m) => m.id)
         .toSet();
 
@@ -2024,13 +2044,14 @@ class KubusMapController {
       final visibleMarkers = _markers.where(
         (m) =>
             m.hasValidPosition &&
-            (_markerTypeVisibility[m.type] ?? true) &&
+            (_markerTypeVisibility[m.displayType] ?? true) &&
             _isMarkerWithinBounds(m.position, bounds),
       );
       final nextVisible = visibleMarkers.map((m) => m.id).toSet();
       final eligibleMarkerIds = _markers
           .where((m) =>
-              m.hasValidPosition && (_markerTypeVisibility[m.type] ?? true))
+              m.hasValidPosition &&
+              (_markerTypeVisibility[m.displayType] ?? true))
           .map((m) => m.id)
           .toSet();
 
@@ -2076,11 +2097,7 @@ class KubusMapController {
       }
       final visibleSetChanged = entered.isNotEmpty || exited.isNotEmpty;
       _visibleMarkerIds = nextVisible;
-      // A marker that re-enters the viewport (not a first-time entrance) has no
-      // animation to trigger a source write, yet its rendered entry opacity
-      // depends on being in the visible set. Without this it stayed invisible
-      // until some unrelated sync, e.g. after zooming from a world view to a
-      // street.
+      // Refresh cover priority and spatial grouping independently of opacity.
       if (visibleSetChanged && trueEntrances.isEmpty) {
         _requestMarkerDataSync();
       }
@@ -2090,7 +2107,8 @@ class KubusMapController {
       if (!_viewportStateInitialized) {
         final fallbackVisible = _markers
             .where((m) =>
-                m.hasValidPosition && (_markerTypeVisibility[m.type] ?? true))
+                m.hasValidPosition &&
+                (_markerTypeVisibility[m.displayType] ?? true))
             .map((m) => m.id)
             .toSet();
         _viewportStateInitialized = true;
@@ -2243,13 +2261,13 @@ class KubusMapController {
     final state = _entryAnimationByMarkerId[markerId];
     if (state == null) {
       if (!_viewportStateInitialized) return hidden;
-      if (_spiderfiedPositionByMarkerId.containsKey(markerId)) {
-        return const _MarkerEntryValues(scale: 1.0, opacity: 1.0, serial: 0);
+      // MapLibre clips the viewport. Keep already loaded symbols painted
+      // beyond its edges instead of waiting for a source write on pan-back.
+      if (!_spiderfiedPositionByMarkerId.containsKey(markerId) &&
+          _markerEntranceTracker.awaitsFirstReveal(markerId)) {
+        return hidden;
       }
-      if (_visibleMarkerIds.contains(markerId)) {
-        return const _MarkerEntryValues(scale: 1.0, opacity: 1.0, serial: 0);
-      }
-      return hidden;
+      return const _MarkerEntryValues(scale: 1.0, opacity: 1.0, serial: 0);
     }
 
     final durationMs = state.durationMs;
@@ -2423,7 +2441,7 @@ class KubusMapController {
     double bestDistance = maxDistance;
 
     final visibleMarkers = _markers.where(
-      (m) => _markerTypeVisibility[m.type] ?? true,
+      (m) => _markerTypeVisibility[m.displayType] ?? true,
     );
 
     for (final marker in visibleMarkers) {

@@ -16,7 +16,7 @@ class MapArtworkFiltering {
     final ids = <String>{};
     for (final marker in markers) {
       if (!marker.hasValidPosition) continue;
-      if (!visibleContentLayers.contains(marker.type)) continue;
+      if (!visibleContentLayers.contains(marker.displayType)) continue;
       final artworkId = marker.artworkId?.trim();
       if (artworkId == null || artworkId.isEmpty) continue;
       ids.add(artworkId);

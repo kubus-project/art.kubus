@@ -337,6 +337,8 @@ class ProfileIdentityData {
     final explicitUserId = pick(const [
       'userId',
       'user_id',
+      'accountId',
+      'account_id',
       'authorId',
       'author_id',
     ]);

@@ -1,0 +1,149 @@
+import 'dart:async';
+
+import 'package:art_kubus/models/art_marker.dart';
+import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/services/profile_package_mutation_tracker.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell.dart';
+import 'package:art_kubus/widgets/home/home_nearby_demand.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+void main() {
+  test('only a confirmed follow state invalidates Home following', () {
+    final revision = ProfilePackageMutationTracker.followingRevision;
+    final initial = revision.value;
+    ProfilePackageMutationTracker.followStateChanged(
+        targetWallet: '', targetAccountId: 'fixture', followersCount: 3);
+    expect(revision.value, initial);
+    ProfilePackageMutationTracker.followStateChanged(
+        targetWallet: '', targetAccountId: 'fixture', isFollowing: false);
+    expect(revision.value, initial + 1);
+  });
+  testWidgets(
+      'a direct entry is lazy and Back restores the same Home scroll state',
+      (tester) async {
+    Widget board({required bool covered}) => MaterialApp(
+          home: Scaffold(
+              body: DesktopHomeSlot(
+            current: covered ? const Text('Profile') : null,
+            home: ListView.builder(
+                itemExtent: 100,
+                itemCount: 30,
+                itemBuilder: (_, i) => Text('Artist $i')),
+          )),
+        );
+    await tester.pumpWidget(board(covered: true));
+    expect(find.byType(ListView, skipOffstage: false), findsNothing);
+    await tester.pumpWidget(board(covered: false));
+    await tester.drag(find.byType(ListView), const Offset(0, -660));
+    await tester.pumpAndSettle();
+    final list = tester.state<ScrollableState>(find.byType(Scrollable));
+    final offset = list.position.pixels;
+    expect(offset, greaterThan(0));
+    await tester.pumpWidget(board(covered: true));
+    expect(find.byType(ListView), findsNothing);
+    expect(list.mounted, isTrue);
+    expect(TickerMode.valuesOf(list.context).enabled, isFalse);
+    await tester.pumpWidget(board(covered: false));
+    expect(tester.state<ScrollableState>(find.byType(Scrollable)), same(list));
+    expect(list.position.pixels, offset);
+    expect(TickerMode.valuesOf(list.context).enabled, isTrue);
+  });
+
+  const center = LatLng(48.2082, 16.3738);
+  ArtMarker marker(String id, double delta,
+          {bool active = true, bool public = true}) =>
+      ArtMarker(
+        id: 'marker-$id',
+        artworkId: id,
+        name: 'Test work',
+        description: '',
+        type: ArtMarkerType.artwork,
+        createdAt: DateTime.utc(2026),
+        createdBy: 'fixture',
+        isPublic: public,
+        isActive: active,
+        position: LatLng(center.latitude + delta, center.longitude),
+      );
+  testWidgets('a nearby placement works even without catalogue coordinates',
+      (tester) async {
+    final demand = HomeNearbyDemand(
+        read: (_) async => [
+              marker('a', .003),
+              marker('a', .001),
+              marker('b', .002),
+            ]);
+    addTearDown(demand.dispose);
+    Artwork work(String id) => Artwork(
+        id: id,
+        title: id,
+        artist: 'fixture',
+        description: '',
+        position: const LatLng(0, 0),
+        createdAt: DateTime.utc(2026),
+        rewards: 0,
+        isPublic: id != 'b');
+    demand.ensure(center, (ids) async => <String>{}, () {});
+    await tester.pump(const Duration(milliseconds: 220));
+    final rows = demand.ranked(center, [work('a')], work);
+    expect(rows.single.work.id, 'a');
+    expect(rows.single.meters, inInclusiveRange(105, 115));
+    expect(demand.ranked(const LatLng(46, 15), [], work), isEmpty);
+    demand.clear();
+    expect(demand.ranked(center, [], work), isEmpty);
+  });
+  testWidgets(
+      'sparse Home requests one nearby batch in order, excluding hidden and far pins',
+      (tester) async {
+    var count = 0;
+    final demand = HomeNearbyDemand(read: (_) async {
+      count++;
+      return [
+        marker('draft', 0, active: false),
+        marker('members', 0, public: false),
+        marker('far', 1),
+        marker('second', .002),
+        marker('first', .001),
+        marker('second', .003),
+      ];
+    });
+    addTearDown(demand.dispose);
+    final batches = <List<String>>[];
+    void request(LatLng where) => demand.ensure(where, (ids) async {
+          batches.add(ids.toList());
+          return <String>{};
+        }, () {});
+    request(center);
+    request(center);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(demand.loading, isFalse);
+    expect(demand.failed, isFalse);
+    request(const LatLng(48.2083, 16.3738));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(count, 1);
+    expect(batches, [
+      ['first', 'second']
+    ]);
+  });
+  testWidgets(
+      'leaving the account invalidates an outstanding location response',
+      (tester) async {
+    final result = Completer<List<ArtMarker>>();
+    final demand = HomeNearbyDemand(read: (_) => result.future);
+    var observed = false;
+    demand.ensure(center, (ids) async {
+      observed = true;
+      return <String>{};
+    }, () {
+      observed = true;
+    });
+    await tester.pump(const Duration(milliseconds: 250));
+    demand.clear();
+    result.complete([marker('previous', 0)]);
+    await tester.pump();
+    expect(observed, isFalse);
+    expect(demand.loading, isFalse);
+    demand.dispose();
+  });
+}

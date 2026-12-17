@@ -148,7 +148,7 @@ Map<String, dynamic> _composeMarkerFeature({
       'kind': 'marker',
       'icon': iconId,
       'iconSelected': selectedIconId,
-      'markerType': marker.type.name,
+      'markerType': marker.displayType.name,
       'color': colorHex,
       'entryScale': entryScale.clamp(
         MapMarkerCollisionConfig.entryStartScale,

@@ -498,7 +498,14 @@ class _HomeFlowState extends State<HomeFlow> {
                           bottom: wide
                               ? KubusSpace.s89
                               : KubusIslandMetrics.contentClearance(context)),
-                      children: content),
+                      children: [
+                        for (final section in content)
+                          _HomeSectionLifetime(
+                              key: section.key == null
+                                  ? null
+                                  : ValueKey(section.key),
+                              child: section),
+                      ]),
                   if (_arranging &&
                       _draftSections != null &&
                       _draftShortcuts != null)
@@ -525,6 +532,27 @@ class _HomeFlowState extends State<HomeFlow> {
                             ))),
                 ])));
       });
+}
+
+// ListView still builds the board lazily. Returning to a visited chapter
+// should not reset its already resolved futures, paging or selected day.
+class _HomeSectionLifetime extends StatefulWidget {
+  const _HomeSectionLifetime({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<_HomeSectionLifetime> createState() => _HomeSectionLifetimeState();
+}
+
+class _HomeSectionLifetimeState extends State<_HomeSectionLifetime>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
 }
 
 class _Arrange extends StatefulWidget {
