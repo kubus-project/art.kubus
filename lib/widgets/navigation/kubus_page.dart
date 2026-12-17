@@ -40,7 +40,18 @@ class KubusPage extends StatefulWidget {
     this.side = const [],
     this.controller,
     this.onRefresh,
+    this.cover,
+    this.embedded = false,
+    this.appBar,
   });
+
+  /// A detail page can lead with media instead of a square word. The title
+  /// labels that media and the slivers carry the object's full display name.
+  final Widget? cover;
+
+  /// An enclosing panel supplies its own navigation and back affordance.
+  final bool embedded;
+  final PreferredSizeWidget? appBar;
 
   /// The plain word. The square title adds the stop.
   final String title;
@@ -84,17 +95,22 @@ class KubusPage extends StatefulWidget {
     // A panel beside the page, or a small desktop window, can leave less than
     // twelve columns. The page then starts after the island.
     final wide = KubusGrid.forWidth(constraints.maxWidth).isDesktop;
-    final left = wide ? 0.0 : uprightInset;
+    final left = wide && cover == null ? 0.0 : uprightInset;
     final grid = KubusGrid.forWidth(constraints.maxWidth - left);
-    final phoneIsland =
-        media.size.width < KubusIslandMetrics.uprightFrom && uprightInset == 0;
+    final phoneIsland = !embedded &&
+        media.size.width < KubusIslandMetrics.uprightFrom &&
+        uprightInset == 0;
     final keyboard = KeyboardInsetResolver.isKeyboardVisible(context);
 
     void back() =>
         (onBack ?? () => unawaited(Navigator.of(context).maybePop()))();
     // The shell draws Back for a page inside it.
-    final ownBack = !isTab && uprightInset == 0;
-    final backBeside = ownBack && grid.isDesktop;
+    final ownBack = !isTab &&
+        !embedded &&
+        appBar == null &&
+        uprightInset == 0 &&
+        (cover == null || onBack != null || Navigator.canPop(context));
+    final backBeside = ownBack && grid.isDesktop && cover == null;
 
     Widget page = _scroll(
       context,
@@ -146,6 +162,7 @@ class KubusPage extends StatefulWidget {
         size: Size(constraints.maxWidth - left, media.size.height),
       ),
       child: Scaffold(
+        appBar: appBar,
         backgroundColor: KubusFamilyColors.of(context).ground,
         extendBody: true,
         body: Padding(padding: EdgeInsets.only(left: left), child: page),
@@ -165,6 +182,49 @@ class KubusPage extends StatefulWidget {
     required double bottom,
     required Widget? back,
   }) {
+    if (cover case final media?) {
+      final wide = grid.width >= KubusIslandMetrics.uprightFrom;
+      final hero = SliverToBoxAdapter(
+        key: sideKey,
+        child: Stack(children: [
+          Semantics(label: title, image: true, child: media),
+          if (back != null)
+            PositionedDirectional(
+              start: grid.gap,
+              top: grid.gap,
+              child: ColoredBox(
+                  color: KubusFamilyColors.of(context).ground, child: back),
+            ),
+          if (actions != null)
+            PositionedDirectional(
+              end: grid.gap,
+              top: grid.gap,
+              child: ColoredBox(
+                  color: KubusFamilyColors.of(context).ground, child: actions!),
+            ),
+        ]),
+      );
+      final details = SliverPadding(
+        padding: EdgeInsetsDirectional.fromSTEB(wide ? grid.gap : grid.gutter,
+            wide ? KubusSpace.s34 : KubusSpace.s21, grid.gutter, 0),
+        sliver: SliverMainAxisGroup(key: contentKey, slivers: slivers),
+      );
+      return SafeArea(
+        bottom: false,
+        child: CustomScrollView(
+          controller: controller,
+          slivers: [
+            if (wide)
+              SliverCrossAxisGroup(slivers: [
+                SliverCrossAxisExpanded(flex: 1, sliver: hero),
+                SliverCrossAxisExpanded(flex: 2, sliver: details),
+              ])
+            else ...[hero, details],
+            SliverToBoxAdapter(child: SizedBox(height: bottom)),
+          ],
+        ),
+      );
+    }
     final rising = !isTab;
     final heading = KubusSquareTitle(
       title: title,
