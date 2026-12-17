@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/artwork.dart';
+import '../../utils/artwork_media_resolver.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 
@@ -12,23 +13,56 @@ import '../../utils/kubus_color_roles.dart';
 /// Source identifiers and record contributors are omitted until the artwork
 /// presentation contract exposes those semantics explicitly.
 class ArtworkProvenanceSection extends StatelessWidget {
-  const ArtworkProvenanceSection({required this.artwork, super.key});
+  const ArtworkProvenanceSection(
+      {required this.artwork, this.galleryUrl, super.key});
 
   final Artwork artwork;
+  final String? galleryUrl;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
-    final creator = _clean(artwork.imageAuthor);
-    final license = _clean(artwork.imageLicense);
-    final credit = _clean(artwork.imageAttribution);
-    final source = _clean(artwork.imageSourceUrl);
+    if (!artwork.canUsePublicMedia || artwork.mediaPreview != null) {
+      return const SizedBox.shrink();
+    }
+    final cover = galleryUrl == null;
+    final key = ArtworkMediaResolver.photoKey(
+      galleryUrl ?? ArtworkMediaResolver.detailCover(artwork),
+    );
+    // A promoted gallery photo is not the record's original cover.
+    final primary = cover &&
+        key != null &&
+        key ==
+            ArtworkMediaResolver.photoKey(
+              ArtworkMediaResolver.resolveCover(artwork: artwork),
+            );
+    final photo = artwork.galleryMeta
+        .where((entry) =>
+            key != null &&
+            ArtworkMediaResolver.photoKey(_clean(entry['url'])) == key)
+        .firstOrNull;
+    String? field(String name, String legacy, String? fallback) =>
+        _clean(photo?[name]) ??
+        _clean(photo?[legacy]) ??
+        (primary ? _clean(fallback) : null);
+    final creator = field('author', 'imageAuthor', artwork.imageAuthor);
+    final license = field('license', 'imageLicense', artwork.imageLicense);
+    final credit =
+        field('creditText', 'imageAttribution', artwork.imageAttribution);
+    final source =
+        field('sourceUrl', 'imageSourceUrl', artwork.imageSourceUrl) ??
+            _clean(photo?['sourceRevisionUrl']);
+    final note = cover ? _clean(artwork.metadata?['attributionNote']) : null;
     if (creator == null &&
         license == null &&
         credit == null &&
         source == null) {
-      return const SizedBox.shrink();
+      return note == null
+          ? const SizedBox.shrink()
+          : Text(note,
+              style: KubusTypography.content(
+                  color: roles.foreground, fontSize: 14));
     }
 
     final rows = <(String, String)>[
@@ -45,6 +79,10 @@ class ArtworkProvenanceSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (note != null)
+          Text(note,
+              style: KubusTypography.content(
+                  color: roles.foreground, fontSize: 14)),
         const SizedBox(height: KubusSpacing.lg),
         Text(
           l10n.subjectActionsProvenanceHeading,
@@ -62,7 +100,9 @@ class ArtworkProvenanceSection extends StatelessWidget {
                   width: 116,
                   child: Text(
                     label,
-                    style: KubusTextStyles.metadataRegister.copyWith(
+                    style: KubusTypography.content(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
                       color: roles.foregroundMuted,
                     ),
                   ),
@@ -78,9 +118,9 @@ class ArtworkProvenanceSection extends StatelessWidget {
     );
   }
 
-  String? _clean(String? value) {
-    final clean = value?.trim();
-    return clean == null || clean.isEmpty ? null : clean;
+  String? _clean(Object? value) {
+    if (value is! String || value.trim().isEmpty) return null;
+    return value.trim();
   }
 }
 

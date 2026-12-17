@@ -430,9 +430,7 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
                           aspectRatio: 0.77,
                           child: _buildPreviewCoverImage(
                             artwork,
-                            ArtworkMediaResolver.resolveCover(
-                              artwork: artwork,
-                            ),
+                            ArtworkMediaResolver.detailCover(artwork),
                             semanticLabel: artwork.title.trim().isEmpty
                                 ? 'Artwork image'
                                 : '${artwork.title} image',
@@ -619,13 +617,13 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
   }
 
   bool _hasGalleryMedia(Artwork artwork) => artwork.canUsePublicMedia
-      ? artwork.galleryUrls.isNotEmpty
+      ? ArtworkMediaResolver.detailGallery(artwork).isNotEmpty
       : artwork.mediaPreview?.gallery.isNotEmpty == true;
 
   Widget _buildPreviewCoverImage(
     Artwork artwork,
     String? imageUrl, {
-    String? semanticLabel,
+    required String semanticLabel,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final resolved = (imageUrl ?? '').trim();
@@ -640,13 +638,30 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
       ),
     );
 
-    final fallback = resolved.isEmpty
+    void openCover() => ArtworkGalleryView.openLightbox(
+          context,
+          urls: [resolved],
+          semanticLabel: semanticLabel,
+        );
+    final fallback = resolved.isEmpty ||
+            !artwork.canUsePublicMedia ||
+            artwork.mediaPreview != null
         ? placeholder
-        : KubusCachedImage(
-            imageUrl: resolved,
-            fit: BoxFit.cover,
-            semanticLabel: semanticLabel,
-            errorBuilder: (_, __, ___) => placeholder,
+        : Semantics(
+            button: true,
+            image: true,
+            label: 'Open $semanticLabel',
+            onTap: openCover,
+            excludeSemantics: true,
+            child: InkWell(
+              onTap: openCover,
+              child: KubusCachedImage(
+                imageUrl: resolved,
+                fit: BoxFit.cover,
+                semanticLabel: semanticLabel,
+                errorBuilder: (_, __, ___) => placeholder,
+              ),
+            ),
           );
     return ArtworkPrivatePreviewImage(
       artworkId: artwork.id,
@@ -863,9 +878,6 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
   Widget _buildGallerySection(Artwork artwork) {
     final hasPrivatePreview = artwork.mediaPreview != null;
     final canUsePublicMedia = artwork.canUsePublicMedia && !hasPrivatePreview;
-    if (canUsePublicMedia && artwork.galleryUrls.isEmpty) {
-      return const SizedBox.shrink();
-    }
     if (!canUsePublicMedia && !hasPrivatePreview) {
       return const SizedBox.shrink();
     }
@@ -887,21 +899,13 @@ class _ArtDetailScreenState extends State<ArtDetailScreen> {
       );
     }
 
-    final coverUrl = ArtworkMediaResolver.resolveCover(artwork: artwork);
-    final urls = <String>[
-      if (coverUrl != null && coverUrl.trim().isNotEmpty) coverUrl.trim(),
-      ...artwork.galleryUrls.map((u) => u.trim()).where((u) => u.isNotEmpty),
-    ];
-
-    final seen = <String>{};
-    final unique = <String>[];
-    for (final url in urls) {
-      if (seen.add(url)) unique.add(url);
-    }
+    final unique = ArtworkMediaResolver.detailGallery(artwork);
+    if (unique.isEmpty) return const SizedBox.shrink();
 
     final title = artwork.title.trim();
     return ArtworkGalleryView(
       imageUrls: unique,
+      creditArtwork: artwork,
       semanticLabel: title.isEmpty ? null : '$title image',
     );
   }
