@@ -138,7 +138,14 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                 final privateWithoutAccess = !summary.isPublic &&
                     !summary.isMember &&
                     !_isGroupOwner(summary);
-                if (privateWithoutAccess) return _buildPrivateGate();
+                if (privateWithoutAccess) {
+                  // Keep private details fail-closed while still letting the
+                  // provider revalidate the directory after an account or
+                  // wallet session reset. Do not request private posts until
+                  // that directory response proves membership.
+                  hub.showDirectory();
+                  return _buildPrivateGate(hub);
+                }
                 final posts = hub
                     .visibleGroupPosts(summary.id,
                         interactions:
@@ -187,8 +194,14 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   // The account may have changed since this route was opened. Mirror the
   // directory's unavailable state without repeating the previous group's
   // name, membership facts or actions.
-  Widget _buildPrivateGate() {
+  Widget _buildPrivateGate(CommunityHubProvider hub) {
     final l10n = AppLocalizations.of(context)!;
+    final directoryError = hub.groupsError;
+    final directoryLoading = hub.groupsLoading;
+    final directoryInitialized = hub.groupsInitialized;
+    final waitingForDirectory =
+        directoryLoading || (!directoryInitialized && directoryError == null);
+    final filtered = hub.currentGroupSearchQuery.trim().isNotEmpty;
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(KubusSpace.s21),
@@ -203,8 +216,46 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
               ),
             ),
           const SizedBox(height: KubusSpace.s34),
-          Text(l10n.commonNotAvailable,
-              style: KubusFamilyType.of(context).rowTitle),
+          if (directoryError != null) ...[
+            const SizedBox(height: KubusSpace.s21),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.communityGroupsLoadFailed,
+                    style: KubusFamilyType.of(context).small,
+                  ),
+                ),
+                TextButton(
+                  onPressed: hub.retryGroups,
+                  child: Text(l10n.commonRetry),
+                ),
+              ],
+            ),
+          ] else if (waitingForDirectory) ...[
+            const SizedBox(height: KubusSpace.s21),
+            InlineLoading.square(
+              size: 32,
+              tileSize: 5,
+              color: KubusFamilyColors.of(context).active,
+            ),
+          ] else if (filtered || hub.hasMoreGroups) ...[
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => hub.loadGroups(
+                  search: '',
+                  refresh: filtered,
+                  loadMore: !filtered,
+                ),
+                child: Text(filtered
+                    ? l10n.communityClearSearchTooltip
+                    : l10n.savedItemsLoadMoreButton),
+              ),
+            ),
+          ] else
+            Text(l10n.commonNotAvailable,
+                style: KubusFamilyType.of(context).rowTitle),
         ],
       ),
     );
