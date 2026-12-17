@@ -371,6 +371,8 @@ class _AvatarWidgetState extends State<AvatarWidget>
                 width: size,
                 height: size,
                 fit: BoxFit.cover,
+                frameBuilder: (_, child, frame, __) =>
+                    frame == null ? _portrait(size) : child,
                 errorBuilder: (context, error, stack) => _portrait(size),
               ),
             ),
