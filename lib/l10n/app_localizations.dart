@@ -153,7 +153,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeNearLoading.
   ///
   /// In en, this message translates to:
-  /// **'Looking for art within 1 km…'**
+  /// **'Looking for art within 5 km…'**
   String get homeNearLoading;
 
   /// No description provided for @homeNearChooseArea.
@@ -171,7 +171,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeNearEmpty.
   ///
   /// In en, this message translates to:
-  /// **'No public artworks found within 1 km.'**
+  /// **'No public artworks found within 5 km. The map also shows venues and events.'**
   String get homeNearEmpty;
 
   /// No description provided for @homeFollowGuest.

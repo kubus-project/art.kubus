@@ -117,30 +117,39 @@ class DesktopShellFrame extends StatelessWidget {
   final bool fullWidth;
 
   @override
-  Widget build(BuildContext context) => Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints:
-              BoxConstraints(maxWidth: fullWidth ? double.infinity : maxWidth),
-          child: LayoutBuilder(builder: (context, box) {
-            return MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(size: box.biggest, padding: messengerPadding),
-              child: Stack(fit: StackFit.expand, children: [
-                child,
-                if (island != null)
-                  Positioned(
-                    left: KubusIslandMetrics.uprightX(box.maxWidth),
-                    top: 0,
-                    bottom: 0,
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final width =
+            fullWidth || box.maxWidth < maxWidth ? box.maxWidth : maxWidth;
+        final gutter = (box.maxWidth - width) / 2;
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+              size: Size(width, box.maxHeight), padding: messengerPadding),
+          child: Stack(fit: StackFit.expand, children: [
+            Align(
+              alignment: Alignment.topCenter,
+              child:
+                  SizedBox(width: width, height: box.maxHeight, child: child),
+            ),
+            if (island != null)
+              TweenAnimationBuilder<double>(
+                duration: media.disableAnimations
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                tween: Tween(end: gutter + KubusIslandMetrics.uprightX(width)),
+                builder: (_, x, rail) => Align(
+                  alignment: Alignment.centerLeft,
+                  child: Transform.translate(offset: Offset(x, 0), child: rail),
+                ),
+                child: SizedBox(
                     width: KubusIslandMetrics.thickness,
-                    child: island!,
-                  ),
-              ]),
-            );
-          }),
-        ),
-      );
+                    height: box.maxHeight,
+                    child: island),
+              ),
+          ]),
+        );
+      });
 }
 
 /// Main desktop shell: the upright island over the page, and the contextual

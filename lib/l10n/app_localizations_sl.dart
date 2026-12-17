@@ -32,7 +32,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get homeNearLocating => 'Določam tvojo lokacijo …';
 
   @override
-  String get homeNearLoading => 'Iščem umetnine v krogu 1 km …';
+  String get homeNearLoading => 'Iščem umetnine v krogu 5 km …';
 
   @override
   String get homeNearChooseArea =>
@@ -42,7 +42,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get homeNearFailed => 'Umetnin v bližini ni bilo mogoče naložiti.';
 
   @override
-  String get homeNearEmpty => 'V krogu 1 km ni javno dostopnih umetnin.';
+  String get homeNearEmpty => 'V krogu 5 km ni javno dostopnih umetnin. Na zemljevidu so tudi prizorišča in dogodki.';
 
   @override
   String get homeFollowGuest =>

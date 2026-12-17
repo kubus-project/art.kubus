@@ -26,6 +26,7 @@ import 'package:art_kubus/services/contextual_auth_gate.dart';
 import '../utils/creator_shell_navigation.dart';
 import 'home_updates_screen.dart';
 import 'events/event_detail_screen.dart';
+import 'desktop/desktop_shell_scope.dart';
 import 'events/exhibition_detail_screen.dart';
 import '../config/config.dart';
 import '../utils/map_navigation.dart';
@@ -122,8 +123,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _identity;
   String? _locale;
   bool searching = false;
-  final _nearby = HomeNearbyDemand();
-  final _location = HomeNearbyLocation();
+  int _nearRefresh = 0;
 
   @override
   void initState() {
@@ -135,8 +135,6 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     ProfilePackageMutationTracker.followingRevision
         .removeListener(_refreshFollow);
-    _nearby.dispose();
-    _location.clear();
     super.dispose();
   }
 
@@ -150,8 +148,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final accountId = profile.currentUser?.accountId?.trim() ?? '';
     final identity = '$accountId:${profile.isSignedIn}:$wallet';
     if (identity != _identity) {
-      _nearby.clear();
-      _location.clear();
       _identity = identity;
       _stories = HomeStories(
           signedIn: profile.isSignedIn, wallet: wallet, accountId: accountId);
@@ -197,8 +193,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _retryStoryPart(VoidCallback retry) => setState(retry);
 
   void _refresh() {
-    _nearby.clear();
-    _location.clear();
+    _nearRefresh++;
     _refreshStories();
     _loadStats(force: true);
     context
@@ -259,9 +254,33 @@ class _HomeScreenState extends State<HomeScreen> {
       source: widget.desktop == null
           ? HomeQuickActionSurface.mobileHome
           : HomeQuickActionSurface.desktopHome);
-  void _push(Widget screen) =>
-      Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
-  void _event(KubusEvent e) => _push(EventDetailScreen(eventId: e.id));
+  void _push(Widget screen, {String? title}) {
+    final shell = DesktopShellScope.of(context);
+    if (shell != null) {
+      if (title != null) {
+        shell.pushSubScreen(title: title, child: screen);
+      } else {
+        final route = switch (screen) {
+          ArtistStudio() => '/artist-studio',
+          InstitutionHub() => '/institution',
+          KubusNodeScreen() => '/kubus-node',
+          GovernanceHub() => '/governance',
+          Marketplace() => '/marketplace',
+          _ => null,
+        };
+        if (route != null) {
+          shell.navigateToRoute(route);
+        } else {
+          shell.pushScreen(screen);
+        }
+      }
+      return;
+    }
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+  }
+
+  void _event(KubusEvent e) =>
+      _push(EventDetailScreen(eventId: e.id), title: e.title);
   Future<void> _openRail(HomeRailItem item) async {
     await (widget.desktop?.onRail ?? _openHomeRailItem)(item);
   }
@@ -417,75 +436,13 @@ class _HomeScreenState extends State<HomeScreen> {
           _event,
           more: () => _action('map'),
         ));
-    final active = TickerMode.valuesOf(context).enabled;
-    if (!active && _location.attempted) _location.clear();
-    final currentPosition =
-        context.watch<WalkingNavigationProvider?>()?.currentPosition ??
-            _location.position;
-    final nearbyScope = resolveHomeNearbyScope(
-      currentPosition: currentPosition,
-      mapCamera: context.read<KubusMapSessionMemory?>()?.camera,
-    );
-    final origin = nearbyScope.origin;
-    // Both shell layouts mute inactive tabs. Watch that change so a newly
-    // remembered map area is read as soon as the visitor returns to Home.
-    void settled() {
-      if (mounted) setState(() {});
-    }
-
-    if (active && origin == null) unawaited(_location.resolve(settled));
-    final artworks = origin == null ? null : context.watch<ArtworkProvider>();
-    final near = origin == null
-        ? <HomeEntry>[]
-        : _nearby
-            .ranked(origin, artworks!.getArtworksNear(origin),
-                artworks.getArtworkById)
-            .take(4)
-            .map((row) => HomeEntry(row.work.title,
-                () => openArtwork(context, row.work.id, source: 'home_near'),
-                id: row.work.id,
-                detail: nearbyScope.detailLabel(l, row.meters.round()),
-                photo: HomePhoto(
-                    ArtworkMediaResolver.resolveCover(artwork: row.work),
-                    unavailableLabel: l.communityMediaImageUnavailable)))
-            .toList();
-    if (active && origin != null && near.length < 4) {
-      _nearby.ensure(origin, artworks!.fetchArtworksByIds, settled);
-    }
     section(
         'near',
         l.homeBoardNear,
-        HomeChapter(
-            l.homeBoardNear,
-            near.isNotEmpty
-                ? HomeNear(near)
-                : origin == null
-                    ? _location.loading
-                        ? HomeMessage(l.homeNearLocating)
-                        : HomeMessage(l.homeNearChooseArea,
-                            action: HomeLink(
-                                l.communityArtDiscoveryUseMyLocation,
-                                () => setState(() {
-                                      unawaited(_location.resolve(settled,
-                                          prompt: true));
-                                    }),
-                                ink: true))
-                    : _nearby.failed
-                        ? HomeMessage(l.homeNearFailed,
-                            retry: () => setState(_nearby.clear))
-                        : _nearby.loading
-                            ? HomeMessage(l.homeNearLoading)
-                            : HomeMessage(l.homeNearEmpty,
-                                action: HomeLink(
-                                    l.homeBoardOnMap, () => _action('map'),
-                                    ink: true)),
-            link: origin != null &&
-                    near.isEmpty &&
-                    !_nearby.loading &&
-                    !_nearby.failed
-                ? null
-                : HomeLink(l.homeBoardOnMap, () => _action('map'),
-                    icon: KubusGlyph.map)));
+        _HomeNearChapter(
+          key: ValueKey((_identity, _nearRefresh)),
+          onMap: () => _action('map'),
+        ));
     section(
         'follow',
         l.homeBoardFollow,
@@ -711,11 +668,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final id = result.id?.trim() ?? '';
     if (id.isNotEmpty && result.kind == KubusSearchResultKind.event) {
-      _push(EventDetailScreen(eventId: id));
+      _push(EventDetailScreen(eventId: id), title: result.label);
       return;
     }
     if (id.isNotEmpty && result.kind == KubusSearchResultKind.exhibition) {
-      _push(ExhibitionDetailScreen(exhibitionId: id));
+      _push(ExhibitionDetailScreen(exhibitionId: id), title: result.label);
       return;
     }
     final destination = HomeSearchDestination.fromResult(result);
@@ -810,5 +767,102 @@ class _HomeScreenState extends State<HomeScreen> {
       sourceScreen: 'home_screen',
       requirements: ProtectedActionRequirements.wallet,
     );
+  }
+}
+
+/// Keep permission, position and hydration updates local to this chapter.
+/// The parent keys it by account and manual refresh.
+class _HomeNearChapter extends StatefulWidget {
+  const _HomeNearChapter({super.key, required this.onMap});
+  final VoidCallback onMap;
+
+  @override
+  State<_HomeNearChapter> createState() => _HomeNearChapterState();
+}
+
+class _HomeNearChapterState extends State<_HomeNearChapter> {
+  final _nearby = HomeNearbyDemand();
+  final _location = HomeNearbyLocation();
+
+  @override
+  void dispose() {
+    _nearby.dispose();
+    _location.clear();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final active = TickerMode.valuesOf(context).enabled;
+    if (!active && _location.attempted) _location.clear();
+    final currentPosition = context.select<WalkingNavigationProvider?, LatLng?>(
+            (p) => p?.currentPosition) ??
+        _location.position;
+    final nearbyScope = resolveHomeNearbyScope(
+      currentPosition: currentPosition,
+      mapCamera: context.read<KubusMapSessionMemory?>()?.camera,
+    );
+    final origin = nearbyScope.origin;
+    // Both shell layouts mute inactive tabs. Watch that change so a newly
+    // remembered map area is read as soon as the visitor returns to Home.
+    void settled() {
+      if (mounted) setState(() {});
+    }
+
+    if (active && currentPosition == null) {
+      unawaited(_location.resolve(settled));
+    }
+    final artworks = origin == null ? null : context.watch<ArtworkProvider>();
+    final near = origin == null
+        ? <HomeEntry>[]
+        : _nearby
+            .ranked(
+                origin,
+                artworks!.getArtworksNear(origin,
+                    radiusMeters: HomeNearbyDemand.radiusMeters),
+                artworks.getArtworkById)
+            .take(4)
+            .map((row) => HomeEntry(row.work.title,
+                () => openArtwork(context, row.work.id, source: 'home_near'),
+                id: row.work.id,
+                detail: nearbyScope.detailLabel(l, row.meters.round()),
+                photo: HomePhoto(
+                    ArtworkMediaResolver.resolveCover(artwork: row.work),
+                    unavailableLabel: l.communityMediaImageUnavailable)))
+            .toList();
+    if (active && origin != null && !_location.loading) {
+      _nearby.ensure(origin, artworks!.fetchArtworksByIds, settled);
+    }
+    return HomeChapter(
+        l.homeBoardNear,
+        _nearby.failed
+            ? HomeMessage(l.homeNearFailed,
+                retry: () => setState(_nearby.clear))
+            : near.isNotEmpty
+                ? HomeNear(near)
+                : origin == null
+                    ? _location.loading
+                        ? HomeMessage(l.homeNearLocating)
+                        : HomeMessage(l.homeNearChooseArea,
+                            action: HomeLink(
+                                l.communityArtDiscoveryUseMyLocation,
+                                () => setState(() {
+                                      unawaited(_location.resolve(settled,
+                                          prompt: true));
+                                    }),
+                                ink: true))
+                    : _location.loading || _nearby.loading
+                        ? HomeMessage(l.homeNearLoading)
+                        : HomeMessage(l.homeNearEmpty,
+                            action: HomeLink(l.homeBoardOnMap, widget.onMap,
+                                ink: true)),
+        link: origin != null &&
+                near.isEmpty &&
+                !_location.loading &&
+                !_nearby.loading &&
+                !_nearby.failed
+            ? null
+            : HomeLink(l.homeBoardOnMap, widget.onMap, icon: KubusGlyph.map));
   }
 }

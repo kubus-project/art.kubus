@@ -32,7 +32,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeNearLocating => 'Finding your location…';
 
   @override
-  String get homeNearLoading => 'Looking for art within 1 km…';
+  String get homeNearLoading => 'Looking for art within 5 km…';
 
   @override
   String get homeNearChooseArea =>
@@ -42,7 +42,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeNearFailed => 'Nearby art couldn’t load.';
 
   @override
-  String get homeNearEmpty => 'No public artworks found within 1 km.';
+  String get homeNearEmpty => 'No public artworks found within 5 km. The map also shows venues and events.';
 
   @override
   String get homeFollowGuest =>
