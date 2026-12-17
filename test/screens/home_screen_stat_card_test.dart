@@ -84,7 +84,7 @@ class _Stories extends HomeStories {
 }
 
 class _WalletlessStories extends HomeStories {
-  _WalletlessStories() : super(signedIn: true, wallet: '');
+  _WalletlessStories({super.signedIn = true}) : super(wallet: '');
 
   @override
   Future<HomeEventsPage> get events => Future.value((
@@ -117,6 +117,34 @@ class _WalletlessStories extends HomeStories {
 }
 
 void main() {
+  for (final signedIn in [false, true]) {
+    testWidgets('Follow gives an actionable empty state signedIn=$signedIn',
+        (tester) async {
+      var opens = 0;
+      await tester.pumpWidget(surface(HomeFollow(
+        _WalletlessStories(signedIn: signedIn),
+        () => opens++,
+        () {},
+        () {},
+        () {},
+        () {},
+        (_) {},
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('No posts yet', findRichText: true), findsNothing);
+      expect(
+          find.text(
+              signedIn
+                  ? 'No new posts or events from the people and venues you follow.'
+                  : 'Sign in to see posts and events from people and venues you follow.',
+              findRichText: true),
+          findsOneWidget);
+      await tester.ensureVisible(find.text('Explore the community'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Explore the community'));
+      expect(opens, 1);
+    });
+  }
   testWidgets('walletless follow notice wraps at 320px and 2x in Home views',
       (tester) async {
     tester.view.physicalSize = const Size(640, 1400);

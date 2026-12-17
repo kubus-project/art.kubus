@@ -112,8 +112,19 @@ class GeolocatorWalkingLocationService implements WalkingLocationApi {
     });
   }
 
+  /// Home can use the browser's recent map position after a fresh permission
+  /// check. Asking for a new GPS sample can stall when the map just stopped
+  /// its location stream. Navigation and explicit requests stay live-only.
+  Future<WalkingLocationAccessResult> nearbyPosition() {
+    if (!_isWeb || _passiveRequest != null) {
+      return acquireLiveFix(requestPermission: false);
+    }
+    return _acquireLiveFix(requestPermission: false, recentWebFix: true);
+  }
+
   Future<WalkingLocationAccessResult> _acquireLiveFix({
     required bool requestPermission,
+    bool recentWebFix = false,
   }) async {
     try {
       if (!await (_serviceEnabled ?? Geolocator.isLocationServiceEnabled)()) {
@@ -165,7 +176,9 @@ class GeolocatorWalkingLocationService implements WalkingLocationApi {
         );
       }
 
-      final fix = await (_liveFixLoader ?? _loadGeolocatorFix)().timeout(
+      final fix = await (_liveFixLoader?.call() ??
+              _loadGeolocatorFix(recentWebFix: recentWebFix))
+          .timeout(
         fixTimeout,
       );
       return WalkingLocationAccessResult(
@@ -221,11 +234,19 @@ class GeolocatorWalkingLocationService implements WalkingLocationApi {
   Future<bool> openLocationSettings() =>
       (_locationSettingsOpener ?? Geolocator.openLocationSettings)();
 
-  static Future<WalkingLocationFix> _loadGeolocatorFix() async => _toFix(
+  static Future<WalkingLocationFix> _loadGeolocatorFix({
+    required bool recentWebFix,
+  }) async =>
+      _toFix(
         await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.bestForNavigation,
-          ),
+          locationSettings: recentWebFix
+              ? WebSettings(
+                  accuracy: LocationAccuracy.bestForNavigation,
+                  maximumAge: const Duration(minutes: 1),
+                )
+              : const LocationSettings(
+                  accuracy: LocationAccuracy.bestForNavigation,
+                ),
         ),
       );
 

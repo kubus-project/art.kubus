@@ -29,6 +29,33 @@ class AppLocalizationsSl extends AppLocalizations {
   String get homeBoardNear => 'Blizu';
 
   @override
+  String get homeNearLocating => 'Določam tvojo lokacijo …';
+
+  @override
+  String get homeNearLoading => 'Iščem umetnine v krogu 1 km …';
+
+  @override
+  String get homeNearChooseArea =>
+      'Za prikaz umetnin v bližini uporabi svojo lokacijo ali približaj zemljevid.';
+
+  @override
+  String get homeNearFailed => 'Umetnin v bližini ni bilo mogoče naložiti.';
+
+  @override
+  String get homeNearEmpty => 'V krogu 1 km ni javno dostopnih umetnin.';
+
+  @override
+  String get homeFollowGuest =>
+      'Prijavi se za ogled objav in dogodkov oseb in prizorišč, ki jim slediš.';
+
+  @override
+  String get homeFollowEmpty =>
+      'Osebe in prizorišča, ki jim slediš, nimajo novih objav ali dogodkov.';
+
+  @override
+  String get homeExploreCommunity => 'Razišči skupnost';
+
+  @override
   String get homeBoardFollow => 'Sledim';
 
   @override
