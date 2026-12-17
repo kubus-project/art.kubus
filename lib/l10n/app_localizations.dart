@@ -168,10 +168,34 @@ abstract class AppLocalizations {
   /// **'New from what you follow'**
   String get homeBoardFollowing;
 
+  /// No description provided for @institutionFollowVenue.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow venue'**
+  String get institutionFollowVenue;
+
+  /// No description provided for @institutionUnfollowVenue.
+  ///
+  /// In en, this message translates to:
+  /// **'Unfollow venue'**
+  String get institutionUnfollowVenue;
+
+  /// No description provided for @homeFollowedVenueEventsError.
+  ///
+  /// In en, this message translates to:
+  /// **'Followed venue events are unavailable.'**
+  String get homeFollowedVenueEventsError;
+
+  /// No description provided for @homeFollowedVenueEventsPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Only part of your followed programme is shown.'**
+  String get homeFollowedVenueEventsPartial;
+
   /// No description provided for @homeFollowsPartialNotice.
   ///
   /// In en, this message translates to:
-  /// **'If people or institutions you follow haven\'t posted yet, they won\'t appear here.'**
+  /// **'People you follow may be missing here until they post.'**
   String get homeFollowsPartialNotice;
 
   /// No description provided for @homeBoardArrange.
@@ -1580,6 +1604,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Follow this artist'**
   String get activationGateFollowTitle;
+
+  /// No description provided for @activationGateFollowVenueTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'See this venue’s events in Following'**
+  String get activationGateFollowVenueTitle;
 
   /// No description provided for @activationGateCommentTitle.
   ///

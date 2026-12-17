@@ -65,7 +65,7 @@ class _Stories extends HomeStories {
       ));
 
   @override
-  Future<HomePage<KubusEvent>> get events => Future.value((
+  Future<HomeEventsPage> get events => Future.value((
         rows: <KubusEvent>[
           for (final name in ['gallery', 'other'])
             KubusEvent(
@@ -76,11 +76,25 @@ class _Stories extends HomeStories {
                 host: UserSummaryDto(id: name, displayName: name))
         ],
         hasMore: false,
+        venueEventIds: <String>{},
+        venueHasMore: false,
+        publicReadFailed: false,
+        venueReadFailed: false,
       ));
 }
 
 class _WalletlessStories extends HomeStories {
   _WalletlessStories() : super(signedIn: true, wallet: '');
+
+  @override
+  Future<HomeEventsPage> get events => Future.value((
+        rows: <KubusEvent>[],
+        hasMore: false,
+        venueEventIds: <String>{},
+        venueHasMore: false,
+        publicReadFailed: false,
+        venueReadFailed: false,
+      ));
 
   @override
   void retryEvents() {}
@@ -108,8 +122,7 @@ void main() {
     tester.view.physicalSize = const Size(640, 1400);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
-    const notice =
-        "If people or institutions you follow haven't posted yet, they won't appear here.";
+    const notice = 'People you follow may be missing here until they post.';
     final stories = _WalletlessStories();
 
     await tester.pumpWidget(surface(
