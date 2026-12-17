@@ -114,10 +114,32 @@ void main() {
           ('Santiago civil day', DateTime.utc(2027, 9, 5))
         ]) {
           expect(find.text(title), findsWidgets);
-          final label = saved
-              ? DateFormat.yMMMd(language).format(date)
-              : MaterialLocalizations.of(context).formatMediumDate(date);
-          expect(find.text(label), findsWidgets);
+          if (saved) {
+            expect(find.text(DateFormat.yMMMd(language).format(date)),
+                findsWidgets);
+          } else {
+            final row = find
+                .ancestor(of: find.text(title), matching: find.byType(InkWell))
+                .first;
+            Finder within(Finder match) =>
+                find.descendant(of: row, matching: match);
+            final material = MaterialLocalizations.of(context);
+            expect(
+                within(find.bySemanticsLabel(material.formatMediumDate(date))),
+                findsOneWidget);
+            expect(
+                within(find.bySemanticsLabel(material
+                    .formatMediumDate(date.subtract(const Duration(days: 1))))),
+                findsNothing);
+            expect(within(find.text(DateFormat.E(language).format(date))),
+                findsOneWidget);
+            expect(within(find.text(DateFormat.d(language).format(date))),
+                findsOneWidget);
+            expect(
+                within(find
+                    .textContaining(DateFormat.yMMM(language).format(date))),
+                findsOneWidget);
+          }
         }
       });
     }
