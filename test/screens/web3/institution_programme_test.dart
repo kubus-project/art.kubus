@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/providers/events_provider.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -74,6 +76,38 @@ void main() {
     expect(row.sourceAttribution?.label, 'Museum');
     await provider.updateEvent('e1', {'status': 'draft'});
     expect(provider.institutionProgramme('venue')!.events, isEmpty);
+  });
+
+  testWidgets(
+      'desktop shell owns programme event detail and preserves its presentation',
+      (tester) async {
+    Widget? pushed;
+    await tester.pumpWidget(ChangeNotifierProvider(
+      create: (_) => EventsProvider(api: _EditingApi()),
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: DesktopShellScope(
+          pushScreen: (screen) => pushed = screen,
+          popScreen: () {},
+          navigateToRoute: (_) {},
+          openNotifications: () {},
+          openFunctionsPanel: (_, {Widget? content}) {},
+          setFunctionsPanelContent: (_) {},
+          closeFunctionsPanel: () {},
+          canPop: true,
+          child: const Scaffold(
+              body: InstitutionProgramme(institutionId: 'venue')),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('First programme'));
+    expect(pushed, isA<DesktopSubScreen>());
+    final detail = (pushed as DesktopSubScreen).child as EventDetailScreen;
+    expect(detail.programmePresentation, isTrue);
+    expect(detail.eventId, 'e1');
+    expect(detail.initialEvent?.title, 'First programme');
   });
 
   testWidgets('loads the next public page and retains the first',
