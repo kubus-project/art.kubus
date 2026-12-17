@@ -998,6 +998,10 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   bool _maybeConsumePendingDeepLink(BuildContext shellContext) {
+    // A browser traversal seeds the new route before pushAndRemoveUntil
+    // disposes this shell. Only the current route may claim that shared link.
+    final route = ModalRoute.of(shellContext);
+    if (route?.isCurrent == false) return false;
     final pending = shellContext.read<DeepLinkProvider?>()?.pending;
     if (pending == null) return _openingPublicEntrySignature != null;
 
@@ -1029,8 +1033,10 @@ class _DesktopShellState extends State<DesktopShell> {
       if (!mounted) return;
       var dispatchedCanonical = false;
       try {
-        if (!shellContext.mounted) return;
-        final target = shellContext.read<DeepLinkProvider?>()?.consumePending();
+        if (!shellContext.mounted || route?.isCurrent == false) return;
+        final links = shellContext.read<DeepLinkProvider?>();
+        if (!identical(links?.pending, pending)) return;
+        final target = links?.consumePending();
         if (target == null) return;
 
         final seededTarget =

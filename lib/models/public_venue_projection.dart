@@ -87,6 +87,18 @@ class PublicVenueProjection {
     }
     final items = <PublicVenueItemProjection>[];
     for (final item in roster) {
+      // Publication and venue linkage are enforced by the public endpoint.
+      // Never display a row which explicitly contradicts those guarantees.
+      if (item is Map &&
+          _text(item['type'])?.toLowerCase() == 'exhibition' &&
+          (item['isPublic'] == false ||
+              (item.containsKey('visibility') &&
+                  item['visibility'] != 'public') ||
+              (item.containsKey('status') && item['status'] != 'published') ||
+              (item.containsKey('venueInstitutionId') &&
+                  item['venueInstitutionId'] != institutionId))) {
+        continue;
+      }
       final parsed = PublicVenueItemProjection.fromJson(item);
       if (parsed == null) return null;
       items.add(parsed);
@@ -112,6 +124,7 @@ class PublicVenueItemProjection {
     this.endsAt,
     this.startsOn,
     this.endsOn,
+    this.timeZone,
     this.scheduleStatus,
   });
 
@@ -128,6 +141,7 @@ class PublicVenueItemProjection {
   /// Exhibitions carry these instead of instants.
   final DateTime? startsOn;
   final DateTime? endsOn;
+  final String? timeZone;
 
   /// Publisher schedule state such as `scheduled` or `cancelled`.
   final String? scheduleStatus;
@@ -154,6 +168,7 @@ class PublicVenueItemProjection {
       endsAt: _instant(raw['endsAt']),
       startsOn: _civilDate(raw['startsOn']),
       endsOn: _civilDate(raw['endsOn']),
+      timeZone: _text(raw['timeZone']),
       scheduleStatus: _text(raw['scheduleStatus'])?.toLowerCase(),
     );
   }
