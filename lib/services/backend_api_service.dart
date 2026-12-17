@@ -66,6 +66,7 @@ import '../models/spatial_source_intake.dart';
 import '../models/spatial_mask_review.dart';
 
 part 'backend_api_service_auth_helpers.dart';
+part 'backend_api_service_institution_follow.dart';
 part 'backend_api_service_auth_account_helpers.dart';
 part 'backend_api_service_auth_transport.dart';
 part 'backend_api_service_domain_transports.dart';
