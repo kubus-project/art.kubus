@@ -118,6 +118,47 @@ void main() {
         second);
   });
 
+  test('a complete detailed viewport serves zoom and warm-up across buckets',
+      () async {
+    final requests = <Uri>[];
+    BackendApiService().setHttpClient(MockClient((request) async {
+      requests.add(request.url);
+      return http.Response(
+        jsonEncode({'success': true, 'data': markerMaps}),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }));
+    final service = MapMarkerService.createForTest();
+    const center = LatLng(46.05, 14.45);
+    const broad = GeoBounds(south: 45.9, west: 14.1, north: 46.4, east: 15);
+    const narrow = GeoBounds(south: 46, west: 14.3, north: 46.1, east: 14.6);
+    await service.loadMarkersInBounds(
+        center: center, bounds: broad, zoomBucket: 15, limit: 1700);
+    for (final (bucket, limit) in [(17, 2200), (19, 2600), (15, 1700)]) {
+      final visible = await service.loadMarkersInBounds(
+          center: center, bounds: narrow, zoomBucket: bucket, limit: limit);
+      expect(visible.map((m) => m.id), ['cache-marker-a']);
+      await service.prefetchAdjacentBounds(
+          bounds: narrow, zoomBucket: bucket, limit: limit);
+    }
+    expect(requests, hasLength(1));
+    await service.loadMarkersInBounds(
+        center: center,
+        bounds: narrow,
+        zoomBucket: 17,
+        limit: 2200,
+        filtersKey: 'other');
+    expect(requests, hasLength(2));
+    await service.loadMarkersInBounds(
+        center: center,
+        bounds: narrow,
+        zoomBucket: 19,
+        limit: 2600,
+        forceRefresh: true);
+    expect(requests, hasLength(3));
+  });
+
   test('a selected margin pin survives a new search until withdrawn', () async {
     var rows = markerMaps;
     BackendApiService().setHttpClient(MockClient((request) async =>

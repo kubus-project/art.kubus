@@ -222,6 +222,15 @@ class MapMarkerService {
     int? zoomBucket,
     String? filtersKey,
   }) {
+    // The detail endpoint receives a rectangle and a limit, never a zoom.
+    // Only complete responses enter this cache. Standard detail viewports
+    // can therefore reuse a containing area even when the camera crosses a
+    // zoom boundary. Keep overview, custom limits and filters separate.
+    if (zoomBucket != null &&
+        zoomBucket >= 13 &&
+        limit == MapViewportUtils.markerLimitForZoomBucket(zoomBucket)) {
+      return 'detail-coverage|f=${_filtersKeyOrEmpty(filtersKey)}';
+    }
     return [
       'b-coverage',
       'zb=${zoomBucket ?? '-'}',
@@ -443,6 +452,7 @@ class MapMarkerService {
   _BoundsCoverageEntry? _freshCoverageEntry({
     required GeoBounds bounds,
     required String signature,
+    required int limit,
   }) {
     final now = DateTime.now();
     _BoundsCoverageEntry? best;
@@ -455,6 +465,15 @@ class MapMarkerService {
         continue;
       }
       if (!_boundsContainsBounds(entry.bounds, bounds)) continue;
+      // A dense result from a higher zoom may exceed this view's budget.
+      if (entry.markers.length >= limit &&
+          entry.markers
+                  .where((m) => _boundsContains(bounds, m.position))
+                  .take(limit)
+                  .length >=
+              limit) {
+        continue;
+      }
       if (best == null || entry.requestSequence > best.requestSequence) {
         best = entry;
         bestKey = key;
@@ -722,6 +741,7 @@ class MapMarkerService {
       final coverage = _freshCoverageEntry(
         bounds: bounds,
         signature: coverageSignature,
+        limit: effectiveLimit,
       );
       if (coverage != null) {
         final visible = _markersInBounds(coverage.markers, bounds);
@@ -779,8 +799,8 @@ class MapMarkerService {
   /// active query state. Screens may call this after the first visible read;
   /// it is intentionally explicit so boot performs no additional request.
   ///
-  /// The ring is capped by [MapViewportUtils.expandBounds] and shares the same
-  /// zoom/filter/limit identity as the visible request. A later pan inside it
+  /// The ring is capped by [MapViewportUtils.expandBounds] and shares the
+  /// visible request's coverage policy. A later pan inside it
   /// is served from the coverage cache and returns only that viewport's
   /// markers.
   Future<void> prefetchAdjacentBounds({
@@ -808,7 +828,9 @@ class MapMarkerService {
     );
     final requestMutationGeneration = _mutationGeneration;
     final requestSequence = ++_boundsRequestSequence;
-    if (_freshCoverageEntry(bounds: expanded, signature: signature) != null) {
+    if (_freshCoverageEntry(
+            bounds: expanded, signature: signature, limit: effectiveLimit) !=
+        null) {
       return;
     }
     final key = buildBoundsQueryKey(

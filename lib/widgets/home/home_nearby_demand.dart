@@ -5,6 +5,51 @@ import 'package:latlong2/latlong.dart';
 import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
 import '../../services/backend_api_service.dart';
+import '../../services/walking_location_service.dart';
+
+/// One fix per Home visit, independent of turn-by-turn navigation. Never
+/// persist a location or request permission as a side effect of opening Home.
+class HomeNearbyLocation {
+  HomeNearbyLocation({Future<LatLng?> Function(bool)? read})
+      : _read = read ?? _devicePosition;
+
+  final Future<LatLng?> Function(bool) _read;
+  LatLng? position;
+  bool loading = false;
+  bool attempted = false;
+  int _epoch = 0;
+
+  static Future<LatLng?> _devicePosition(bool prompt) async {
+    final service = GeolocatorWalkingLocationService.shared;
+    final result = await (prompt
+        ? service.acquireLiveFix(requestPermission: true)
+        : service.nearbyPosition());
+    return result.isAvailable ? result.fix!.position : null;
+  }
+
+  Future<void> resolve(void Function() settled, {bool prompt = false}) async {
+    if (loading || (attempted && !prompt)) return;
+    final epoch = _epoch;
+    loading = attempted = true;
+    try {
+      final fix = await _read(prompt);
+      if (epoch == _epoch) position = fix;
+    } catch (_) {
+      if (epoch == _epoch) position = null;
+    } finally {
+      if (epoch == _epoch) {
+        loading = false;
+        settled();
+      }
+    }
+  }
+
+  void clear() {
+    _epoch++;
+    position = null;
+    loading = attempted = false;
+  }
+}
 
 typedef NearbyPublicMarkers = Future<List<ArtMarker>> Function(LatLng center);
 

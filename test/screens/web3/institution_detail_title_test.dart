@@ -1,7 +1,8 @@
 import 'dart:convert';
 
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
-import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
+import 'package:art_kubus/providers/map_deep_link_provider.dart';
+import 'package:provider/provider.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -224,6 +225,8 @@ void main() {
       (tester) async {
     Widget? destination;
     String? route;
+    final requests = MapDeepLinkProvider();
+    addTearDown(requests.dispose);
     await _pump(
       tester,
       size: const Size(1440, 900),
@@ -236,7 +239,10 @@ void main() {
         setFunctionsPanelContent: (_) {},
         closeFunctionsPanel: () {},
         canPop: true,
-        child: const InstitutionDetailScreen(institutionId: 'inst-1'),
+        child: ChangeNotifierProvider.value(
+          value: requests,
+          child: const InstitutionDetailScreen(institutionId: 'inst-1'),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -244,14 +250,13 @@ void main() {
         .ensureVisible(find.byKey(const ValueKey('institution-open-on-map')));
     await tester.tap(find.byKey(const ValueKey('institution-open-on-map')));
     expect(route, '/explore');
-    expect(destination, isA<DesktopSubScreen>());
-    final subScreen = destination! as DesktopSubScreen;
-    expect(subScreen.child, isA<DesktopMapScreen>());
-    final map = subScreen.child as DesktopMapScreen;
-    expect(map.initialSubjectId, 'inst-1');
-    expect(map.initialSubjectType, 'institution');
-    expect(map.initialCenter?.latitude, 46.0511);
-    expect(map.initialCenter?.longitude, 14.5051);
+    expect(destination, isNull);
+    final target = requests.takeShellRequest()!.target;
+    expect(target.subjectId, 'inst-1');
+    expect(target.subjectType, 'institution');
+    expect(target.preferredPosition?.latitude, 46.0511);
+    expect(target.preferredPosition?.longitude, 14.5051);
+    expect(requests.takeShellRequest(), isNull);
   });
 
   testWidgets('an institution without coordinates has no map action',

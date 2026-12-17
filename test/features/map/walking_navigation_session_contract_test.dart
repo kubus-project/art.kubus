@@ -33,8 +33,7 @@ void main() {
     final mobileStack = mobile.indexOf('child: Stack(');
     final desktopStack = desktop.indexOf('child: Stack(');
     expect(
-      mobile.indexOf(
-          'if (widget.walkingNavigationIntent != null)', mobileStack),
+      mobile.indexOf('if (_walkingIntent != null)', mobileStack),
       greaterThan(
           mobile.indexOf('_buildMarkerOverlay(themeProvider', mobileStack)),
     );
@@ -59,7 +58,7 @@ void main() {
         .replaceAll(RegExp(r'\s+'), ' ');
     expect(
       desktop,
-      contains('if (widget.walkingNavigationIntent != null) '
+      contains('if (_walkingIntent != null) '
           '_buildWalkingNavigationOverlay(frame, show: route),'),
     );
     expect(desktop, isNot(contains('if (route) _buildWalkingNavigation')));
@@ -92,7 +91,7 @@ void main() {
     expect(coordinator, contains('acquire(requestPermission: true)'));
 
     final initialRefreshStart = compactDesktop.indexOf(
-      'final bool shouldAnimateToUser',
+      'if (_walkingIntent == null) { unawaited(_refreshUserLocation(',
     );
     final initialRefreshEnd = compactDesktop.indexOf(
       '_prefetchMarkerSubjects()',
@@ -102,7 +101,9 @@ void main() {
     expect(initialRefreshEnd, greaterThan(initialRefreshStart));
     expect(
       compactDesktop.substring(initialRefreshStart, initialRefreshEnd),
-      contains('requestPermission: widget.walkingNavigationIntent != null'),
+      isNot(contains('requestPermission: true')),
     );
+    expect(compactDesktop,
+        contains('_refreshUserLocation(requestPermission: true)'));
   });
 }

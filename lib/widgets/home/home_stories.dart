@@ -325,6 +325,11 @@ class HomeFollow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
+    final explore = HomeLink(l.homeExploreCommunity, more, ink: true);
+    if (!data.signedIn) {
+      return HomeChapter(
+          l.homeBoardFollow, HomeMessage(l.homeFollowGuest, action: explore));
+    }
     return FutureBuilder(
         future: data.people,
         builder: (_, peopleSnapshot) => FutureBuilder(
@@ -364,14 +369,27 @@ class HomeFollow extends StatelessWidget {
                             UserProfileNavigation.open(context, userId: id)));
                     if (people.length == 3) break;
                   }
+                  final empty = events.isEmpty &&
+                      posts.isEmpty &&
+                      peopleSnapshot.hasData &&
+                      postsSnapshot.hasData &&
+                      eventsSnapshot.hasData &&
+                      eventsSnapshot.data?.publicReadFailed != true &&
+                      eventsSnapshot.data?.venueHasMore != true &&
+                      eventsSnapshot.data?.venueReadFailed != true &&
+                      peopleSnapshot.data?.hasMore != true &&
+                      !data.followedPostsMayHaveMore;
                   return HomeChapter(
                       l.homeBoardFollow,
                       Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(l.homeBoardFollowing,
-                                style: KubusFamilyType.of(context).smallStrong),
-                            const SizedBox(height: KubusSpace.s13),
+                            if (!empty) ...[
+                              Text(l.homeBoardFollowing,
+                                  style:
+                                      KubusFamilyType.of(context).smallStrong),
+                              const SizedBox(height: KubusSpace.s13),
+                            ],
                             if (eventsSnapshot.data?.venueHasMore == true)
                               HomeMessage(l.homeFollowedVenueEventsPartial),
                             if (eventsSnapshot.data?.venueReadFailed == true)
@@ -389,20 +407,20 @@ class HomeFollow extends StatelessWidget {
                                 eventsSnapshot.data?.publicReadFailed == true)
                               HomeMessage(l.commonSomethingWentWrong,
                                   retry: retryEvents),
-                            if (events.isEmpty &&
+                            if (empty)
+                              HomeMessage(l.homeFollowEmpty, action: explore)
+                            else if (events.isEmpty &&
                                 posts.isEmpty &&
-                                rows.isEmpty &&
+                                (!peopleSnapshot.hasData ||
+                                    !postsSnapshot.hasData ||
+                                    !eventsSnapshot.hasData) &&
                                 !peopleSnapshot.hasError &&
                                 !postsSnapshot.hasError &&
                                 !eventsSnapshot.hasError &&
                                 eventsSnapshot.data?.publicReadFailed != true &&
                                 eventsSnapshot.data?.venueHasMore != true &&
                                 eventsSnapshot.data?.venueReadFailed != true)
-                              HomeMessage(peopleSnapshot.hasData &&
-                                      postsSnapshot.hasData &&
-                                      eventsSnapshot.hasData
-                                  ? l.userProfileNoPostsTitle
-                                  : l.commonLoading)
+                              HomeMessage(l.commonLoading)
                             else ...[
                               if (peopleSnapshot.data?.hasMore == true ||
                                   data.followedPostsMayHaveMore)
@@ -448,8 +466,10 @@ class HomeFollow extends StatelessWidget {
                           ]),
                       stair: people,
                       columns: 6,
-                      link: HomeLink(l.homeBoardFind, more,
-                          icon: KubusGlyph.add));
+                      link: empty
+                          ? null
+                          : HomeLink(l.homeBoardFind, more,
+                              icon: KubusGlyph.add));
                 })));
   }
 }

@@ -42,7 +42,6 @@ class PublicVenueMapAction extends StatelessWidget {
               initialSubjectId: item.id,
               initialSubjectType: item.type,
               initialTargetLabel: item.title,
-              preserveDesktopBackStack: true,
             ),
             icon: const Icon(Icons.map_outlined, size: 18),
             label: Text(label),
