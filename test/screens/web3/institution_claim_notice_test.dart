@@ -6,6 +6,7 @@ import 'package:art_kubus/models/institution_claim.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -215,11 +216,52 @@ void main() {
   });
 
   group('notice and claim button', () {
+    testWidgets('venue drawing clears the flat portrait and identity',
+        (tester) async {
+      for (final size in const [Size(320, 844), Size(1440, 900)]) {
+        for (final brightness in Brightness.values) {
+          expect(
+              await _pump(tester, _Backend(_payload()),
+                  size: size, brightness: brightness, embedded: true),
+              isEmpty);
+          final cover = tester.getRect(
+              find.byKey(const ValueKey('profile-identity-hero-cover')));
+          final portrait = tester
+              .getRect(find.byKey(const ValueKey('institution-profile-image')));
+          final name = find.text('Umetnostna galerija Maribor');
+          expect(cover.width, closeTo(cover.height * 2, 0.1));
+          if (size.width == 320) {
+            expect(portrait.top, greaterThan(cover.bottom));
+          } else {
+            expect(cover.width, greaterThan(550));
+            expect(cover.left, greaterThan(tester.getRect(name).right));
+            expect(cover.top, portrait.top);
+            expect(tester.getRect(find.byKey(_claimButton)).right,
+                lessThan(cover.left));
+          }
+          expect(tester.getTopLeft(name).dx, greaterThan(portrait.right));
+          expect(
+              find.ancestor(of: name, matching: find.byType(LiquidGlassPanel)),
+              findsNothing);
+          final mount = tester.widget<DecoratedBox>(
+              find.byKey(const ValueKey('profile-hero-avatar-mount')));
+          expect((mount.decoration as BoxDecoration).boxShadow, isNull);
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      }
+    });
+
     testWidgets('imported unclaimed profile shows the notice and the button',
         (tester) async {
       final errors = await _pump(tester, _Backend(_payload()));
       expect(errors, isEmpty);
       expect(find.text(_noticeTitle), findsOneWidget);
+      expect(
+          tester
+              .getTopLeft(
+                  find.byKey(const ValueKey('institution-profile-image')))
+              .dy,
+          lessThan(tester.getTopLeft(find.text(_noticeTitle)).dy));
       expect(
           find.textContaining('compiled from public sources'), findsOneWidget);
       expect(find.textContaining('OpenStreetMap, Wikidata'), findsOneWidget);

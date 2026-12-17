@@ -6,6 +6,7 @@ import 'package:art_kubus/models/institution.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/profile/profile_cover_field.dart';
 import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
@@ -263,7 +264,30 @@ void main() {
     },
   );
 
-  testWidgets('profile image is a 88 dp avatar that overlaps the cover edge', (
+  testWidgets('wide venue cover scales with the column and anchors its credit',
+      (tester) async {
+    final errors = await _pump(
+      tester,
+      size: const Size(1440, 900),
+      institution: _payload(
+        coverImageUrl: 'https://example.test/cover.jpg',
+        coverAttribution: {'credit': 'Synthetic photographer'},
+      ),
+    );
+    expect(errors, isEmpty);
+    final cover = tester.getRect(find.byKey(_coverKey));
+    expect(
+        cover.left, greaterThan(tester.getRect(find.byKey(_avatarKey)).right));
+    expect(cover.width, greaterThan(550));
+    expect(cover.height, closeTo(cover.width / 1.55, 0.1));
+    final button = tester
+        .getRect(find.byKey(const ValueKey('institution-cover-credit-button')));
+    expect(cover.bottom - button.bottom, KubusSpacing.sm);
+    expect(cover.right - button.right, KubusSpacing.sm);
+    expect(find.text('Cover photo: Synthetic photographer'), findsOneWidget);
+  });
+
+  testWidgets('84 dp venue portrait sits below the full authored cover', (
     tester,
   ) async {
     final errors = await _pump(
@@ -278,15 +302,13 @@ void main() {
     final cover = tester.getRect(find.byKey(_coverKey));
     // The hero's avatar is the 42 dp radius mark, bare: no frame or padding.
     expect(avatar.size, const Size(84, 84));
-    // The shared hero lifts the identity row by plateOverlap into the cover,
-    // so the avatar's top sits that far below the cover top and overlaps the
-    // cover's lower edge.
-    expect(
-      avatar.top - cover.top,
-      ProfileIdentityHero.coverHeightWithImage -
-          ProfileIdentityHero.plateOverlap,
+    expect(cover.height, ProfileIdentityHero.coverHeightWithImage);
+    expect(avatar.top - cover.bottom, KubusSpacing.md);
+    final photo = tester.widget<KubusCachedImage>(
+      find.descendant(
+          of: find.byKey(_coverKey), matching: find.byType(KubusCachedImage)),
     );
-    expect(avatar.top, lessThan(cover.bottom));
+    expect(photo.fit, BoxFit.contain);
     final venue = tester.widget<AvatarWidget>(find.byKey(_avatarKey));
     expect(venue.avatarUrl, isNull);
     expect(venue.isInstitution, isTrue);

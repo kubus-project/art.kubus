@@ -21,8 +21,10 @@ const _second = 'a6efce55-ed20-494a-a40f-67cbe051c8c9';
 const _name = 'Galerie Lisa Kandlhofer';
 
 http.Response _json(Object body, [int status = 200]) =>
-    http.Response(jsonEncode(body), status,
-        headers: {'content-type': 'application/json'});
+    http.Response(jsonEncode(body), status, headers: {
+      'content-type': 'application/json',
+      'cache-control': 'private, no-store'
+    });
 
 Map<String, Object> _show(String id, String title) => {
       'id': id,
@@ -56,6 +58,8 @@ Future<void> _pump(
   Future<http.Response> Function(String) programme, {
   String locale = 'en',
   Widget? child,
+  http.Response? venueEvents,
+  http.Response? gallery,
 }) async {
   _requests.clear();
   BackendApiService().setHttpClient(MockClient((request) async {
@@ -75,7 +79,7 @@ Future<void> _pump(
               'type': 'gallery',
               'kind': 'gallery',
               'address': 'Vienna',
-              'description': 'Gallery',
+              'description': 'Venue description',
               'contactEmail': '',
               'website': '',
               'stats': {
@@ -92,6 +96,28 @@ Future<void> _pump(
             },
         ]
       });
+    }
+    if (path == '/api/institutions/$_venue/gallery') {
+      return gallery ??
+          _json({
+            'success': true,
+            'data': {
+              'source': 'postgresql',
+              'automatic': true,
+              'layout': {
+                'schemaVersion': 1,
+                'mode': 'wall',
+                'artworkOrder': [],
+                'artworkSizes': {},
+                'sectionOrder': ['visit', 'artworks'],
+                'hiddenSections': [],
+              },
+              'items': [],
+            },
+          });
+    }
+    if (path == '/api/institutions/$_venue/events' && venueEvents != null) {
+      return venueEvents;
     }
     if (path.endsWith('/events')) {
       return _json({
@@ -141,7 +167,12 @@ void main() {
         _requests.any((r) => r.url.path == '/api/institutions/$_venue/events'),
         isTrue);
     expect(find.text('Exhibitions'), findsOneWidget);
-    expect(find.text('No upcoming events'), findsOneWidget);
+    expect(find.text('No upcoming events'), findsNothing);
+    expect(find.text('Upcoming events'), findsNothing);
+    expect(find.text('No artworks to display.'), findsNothing);
+    expect(find.text('Gallery unavailable.'), findsNothing);
+    expect(find.text('Gallery'), findsOneWidget,
+        reason: 'Only the venue kind remains');
     expect(find.text('First room'), findsOneWidget);
     expect(find.text('Second room'), findsOneWidget);
     final venue =
@@ -207,9 +238,45 @@ void main() {
               'success': true,
               'data': {'venues': []}
             }));
-    expect(find.text('No upcoming events'), findsOneWidget);
+    expect(
+        _requests
+            .where((r) => r.url.path == '/api/institutions/$_venue/events'),
+        hasLength(1));
+    expect(find.text('No upcoming events'), findsNothing);
     expect(find.text('Exhibitions'), findsNothing);
     expect(find.text('Retry'), findsNothing);
+  });
+
+  testWidgets('both venue programmes precede the description', (tester) async {
+    await _pump(
+        tester, (id) async => _programme(id, [_show(_first, 'Show title')]),
+        venueEvents: _json({
+          'success': true,
+          'events': [
+            {
+              'id': 'e1',
+              'status': 'published',
+              'title': 'Artist talk',
+              'startsAt': '2099-12-10T12:00:00Z'
+            }
+          ],
+          'pagination': {'hasMore': false}
+        }));
+    final description = tester.getTopLeft(find.text('Venue description')).dy;
+    expect(tester.getBottomLeft(find.text('Show title')).dy,
+        lessThan(description));
+    expect(tester.getBottomLeft(find.text('Artist talk')).dy,
+        lessThan(description));
+  });
+
+  testWidgets('failed programme reads remain visible with retry',
+      (tester) async {
+    await _pump(tester, (id) async => _programme(id, []),
+        gallery: _json({'success': false}, 503),
+        venueEvents: _json({'success': false}, 503));
+    expect(find.text('Upcoming events'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Gallery unavailable.'), findsOneWidget);
   });
 
   testWidgets('a failed read retries only shows and rejects a different venue',
