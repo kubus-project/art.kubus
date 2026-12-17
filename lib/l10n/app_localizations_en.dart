@@ -41,8 +41,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeBoardFollowing => 'New from what you follow';
 
   @override
+  String get institutionFollowVenue => 'Follow venue';
+
+  @override
+  String get institutionUnfollowVenue => 'Unfollow venue';
+
+  @override
+  String get homeFollowedVenueEventsError =>
+      'Followed venue events are unavailable.';
+
+  @override
+  String get homeFollowedVenueEventsPartial =>
+      'Only part of your followed programme is shown.';
+
+  @override
   String get homeFollowsPartialNotice =>
-      'If people or institutions you follow haven\'t posted yet, they won\'t appear here.';
+      'People you follow may be missing here until they post.';
 
   @override
   String get homeBoardArrange => 'Arrange home';

@@ -29,6 +29,7 @@ import '../../../utils/user_profile_navigation.dart';
 import '../../../widgets/avatar_widget.dart';
 import '../../../widgets/institution/institution_logo_mark.dart';
 import '../../../widgets/institution/institution_save_button.dart';
+import '../../../widgets/institution/institution_follow_button.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/detail/profile_relationship_actions.dart';
 import '../../../widgets/detail/public_link_blocks.dart';
@@ -852,6 +853,15 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
           ),
           sourceScreen: 'institution_detail',
         ),
+        if (AppConfig.enableFollowing &&
+            AppConfig.enableInstitutions &&
+            AppConfig.enableEvents &&
+            institution.id == widget.institutionId.trim() &&
+            InstitutionNavigation.looksLikeInstitutionRecordId(institution.id))
+          InstitutionFollowButton(
+            institutionId: institution.id,
+            returnRoute: institutionRoute,
+          ),
       ],
     );
     final hasStats = stats.artworkViews > 0 || stats.totalVisitors > 0;
