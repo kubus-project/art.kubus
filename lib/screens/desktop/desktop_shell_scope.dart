@@ -101,6 +101,7 @@ class DesktopShellScope extends InheritedWidget {
   final bool Function(Widget screen)? isCurrentScreen;
   final VoidCallback popScreen;
   final void Function(String route) navigateToRoute;
+  final bool Function()? activateMap;
   final ValueChanged<KubusPlace>? openPlace;
   final VoidCallback openNotifications;
   final void Function(DesktopFunctionsPanel panel, {Widget? content})
@@ -117,6 +118,7 @@ class DesktopShellScope extends InheritedWidget {
     this.isCurrentScreen,
     required this.popScreen,
     required this.navigateToRoute,
+    this.activateMap,
     this.openPlace,
     required this.openNotifications,
     required this.openFunctionsPanel,

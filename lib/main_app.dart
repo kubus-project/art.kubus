@@ -30,7 +30,6 @@ import 'screens/desktop/desktop_shell.dart';
 import 'utils/design_tokens.dart';
 import 'utils/keyboard_inset_resolver.dart';
 import 'widgets/common/kubus_family_brand.dart';
-import 'widgets/glass_components.dart';
 import 'widgets/kubus_button.dart';
 import 'utils/kubus_color_roles.dart';
 import 'widgets/navigation/kubus_family_header.dart';
@@ -238,19 +237,19 @@ class _MainAppState extends State<MainApp> {
             ),
     );
 
-    // On web, MapLibre is rendered via a platform view (MapLibre GL JS).
-    // When using the CanvasKit renderer, any full-screen Flutter-painted
-    // background can end up covering the DOM-based map surface.
-    //
-    // Keep the kubus gradient everywhere else, but let the map tab "punch
-    // through" so the web map remains visible.
+    // Keep the IndexedStack at the same depth across tabs. Inserting a
+    // background wrapper only on Home disposed the whole stack, including
+    // MapLibre. Only the paint changes for the web platform view.
     final shell = UserPersonaOnboardingGate(
       child: MobileShellExitScope(
         child: KubusFamilyPull(
           map: currentIndex == 0,
-          child: mapNeedsPlatformViewBackgroundPassthrough
-              ? scaffold
-              : KubusProductBackground(child: scaffold),
+          child: ColoredBox(
+            color: mapNeedsPlatformViewBackgroundPassthrough
+                ? Colors.transparent
+                : KubusColorRoles.of(context).ground,
+            child: scaffold,
+          ),
         ),
       ),
     );

@@ -82,6 +82,50 @@ void main() {
   });
 
   const center = LatLng(48.2082, 16.3738);
+  testWidgets('Near uses an existing grant once without prompting or walking',
+      (tester) async {
+    final prompts = <bool>[];
+    final location = HomeNearbyLocation(read: (prompt) async {
+      prompts.add(prompt);
+      return center;
+    });
+    var updates = 0;
+    for (var i = 0; i < 3; i++) {
+      location.resolve(() => updates++);
+    }
+    expect(location.loading, isTrue);
+    await tester.pump();
+    expect(location.position, center);
+    expect(prompts, [false]);
+    expect(updates, 1);
+    location.resolve(() => updates++);
+    await tester.pump();
+    expect(prompts, [false]);
+  });
+
+  testWidgets('Near only prompts on tap and ignores stale permission results',
+      (tester) async {
+    final prompts = <bool>[];
+    final delayed = Completer<LatLng?>();
+    final location = HomeNearbyLocation(read: (prompt) async {
+      prompts.add(prompt);
+      if (prompt) return delayed.future;
+      return null;
+    });
+    var updates = 0;
+    location.resolve(() => updates++);
+    await tester.pump();
+    expect(location.loading, isFalse);
+    expect(location.position, isNull);
+    location.resolve(() => updates++);
+    location.resolve(() => updates++, prompt: true);
+    expect(prompts, [false, true]);
+    location.clear();
+    delayed.complete(center);
+    await tester.pump();
+    expect(updates, 1);
+    expect(location.position, isNull);
+  });
   ArtMarker marker(String id, double delta,
           {bool active = true, bool public = true}) =>
       ArtMarker(

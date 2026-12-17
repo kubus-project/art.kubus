@@ -257,6 +257,7 @@ class KubusMarkerLayerStyleState {
     this.reduceMotion = false,
     this.locationAccentColor,
     this.markerBadgeBobOffsetPx = 0.0,
+    this.rasterPixelRatio = 1.0,
   });
 
   final String? pressedMarkerId;
@@ -275,6 +276,7 @@ class KubusMarkerLayerStyleState {
 
   /// Current vertical bob offset (screen px) of the floating marker badge.
   final double markerBadgeBobOffsetPx;
+  final double rasterPixelRatio;
 }
 
 /// Centralizes marker/cube icon layer styling updates.
@@ -407,6 +409,7 @@ class KubusMarkerLayerStyler {
   static Object interactiveIconSizeExpression(
     KubusMarkerLayerStyleState state, {
     double constantScale = 1.0,
+    bool cover = false,
   }) {
     final entryScale = <Object>[
       'coalesce',
@@ -416,6 +419,9 @@ class KubusMarkerLayerStyler {
 
     return MapMarkerStyleConfig.iconSizeExpression(
       constantScale: constantScale,
+      rasterPixelRatio: cover
+          ? MapMarkerStyleConfig.coverRasterPixelRatio(state.rasterPixelRatio)
+          : state.rasterPixelRatio,
       multiplier: entryScale,
     );
   }
@@ -608,7 +614,11 @@ class KubusMarkerLayerStyler {
           coverLayerId,
           ml.SymbolLayerProperties(
             iconImage: interactiveIconImageExpression(state, cover: true),
-            iconSize: cubeIconVisible ? cubeIconSize : iconSize,
+            iconSize: interactiveIconSizeExpression(state,
+                cover: true,
+                constantScale: cubeIconVisible
+                    ? MapMarkerStyleConfig.pitchedSymbolScale
+                    : 1),
             iconOpacity: KubusMarkerLod.markerOpacityExpression(
               entryOpacity: const <Object>[
                 '*',
@@ -894,12 +904,18 @@ class MapLayersManager {
     Set<String>? managedLayerIdsOut,
     Set<String>? managedSourceIdsOut,
     Set<String>? registeredMapImagesOut,
+    this.symbolRasterPixelRatio = 1,
   })  : _controller = controller,
         _ids = ids,
         _debugTracing = debugTracing,
         _managedLayerIdsOut = managedLayerIdsOut,
         _managedSourceIdsOut = managedSourceIdsOut,
         _registeredMapImagesOut = registeredMapImagesOut;
+
+  /// MapLibre's Flutter bridge registers custom images at pixelRatio 1.
+  /// Raster icons use device-density pixels, so symbol size compensates to
+  /// preserve the established logical footprint.
+  final double symbolRasterPixelRatio;
 
   final MapLayersController _controller;
   final MapLayersIds _ids;
@@ -1700,6 +1716,7 @@ class MapLayersManager {
       ml.SymbolLayerProperties(
         iconImage: const <Object>['get', 'icon'],
         iconSize: MapMarkerStyleConfig.iconSizeExpression(
+          rasterPixelRatio: symbolRasterPixelRatio,
           multiplier: <Object>[
             'coalesce',
             <Object>['get', 'entryScale'],
@@ -1727,6 +1744,7 @@ class MapLayersManager {
         iconImage: const <Object>['get', 'icon'],
         iconSize: MapMarkerStyleConfig.iconSizeExpression(
           constantScale: MapMarkerStyleConfig.pitchedSymbolScale,
+          rasterPixelRatio: symbolRasterPixelRatio,
           multiplier: <Object>[
             'coalesce',
             <Object>['get', 'entryScale'],
@@ -1758,6 +1776,8 @@ class MapLayersManager {
           '',
         ],
         iconSize: MapMarkerStyleConfig.iconSizeExpression(
+          rasterPixelRatio: MapMarkerStyleConfig.coverRasterPixelRatio(
+              symbolRasterPixelRatio),
           multiplier: const <Object>[
             'coalesce',
             <Object>['get', 'entryScale'],
