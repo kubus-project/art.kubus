@@ -387,7 +387,17 @@ void main() {
     required Type screenType,
     required Size size,
   }) async {
-    await tester.pumpWidget(_wrapWithProviders(child: mapScreen, size: size));
+    final visible = ValueNotifier(true);
+    addTearDown(visible.dispose);
+    await tester.pumpWidget(_wrapWithProviders(
+      child: ValueListenableBuilder<bool>(
+        valueListenable: visible,
+        child: mapScreen,
+        builder: (_, active, child) =>
+            TickerMode(enabled: active, child: child!),
+      ),
+      size: size,
+    ));
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 50));
     final dynamic state = tester.state(find.byType(screenType));
@@ -427,6 +437,15 @@ void main() {
     expect(state.debugProgrammeVenuesForTest, hasLength(1));
     expect(state.debugProgrammeVenuesRebuildsForTest, greaterThan(before),
         reason: 'the panel is up: it shows the read');
+    if (screenType == DesktopMapScreen) {
+      final route = ModalRoute.of(tester.element(find.byType(screenType)))!;
+      expect(route.popDisposition, RoutePopDisposition.doNotPop,
+          reason: 'the visible map handles Back for its active panel');
+      visible.value = false;
+      await tester.pump();
+      expect(route.popDisposition, isNot(RoutePopDisposition.doNotPop),
+          reason: 'the hidden map must yield Back to the foreground page');
+    }
     FlutterError.onError = onError;
     await tester.pumpWidget(const SizedBox.shrink());
   }

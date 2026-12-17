@@ -134,6 +134,29 @@ void main() {
         delegate.currentConfiguration.toHistoryState()['desktopShell'], isTrue);
   });
 
+  testWidgets('returning from a venue to its marker keeps the mounted map',
+      (tester) async {
+    final marker = Uri.parse('/en/map/m1');
+    final venue = Uri.parse('/en/institutions/i1');
+    final history = BrowserHistoryMirror()..restore(venue, below: marker);
+    final restored = <String>[];
+    var steps = 0;
+    final delegate = _restoringDelegate(
+        BrowserEntryRoute.fromUri(venue, historyState: {'desktopShell': true}),
+        restored,
+        history: history,
+        stepBrowserBack: () => steps++);
+    await _pumpDelegate(tester, delegate);
+    delegate.reportVisibleBack(marker, desktopShell: true);
+    expect(steps, 1);
+    expect(delegate.currentConfiguration.markerId, 'm1');
+    expect(delegate.currentConfiguration.desktopShell, isFalse);
+    await delegate.setNewRoutePath(
+        BrowserEntryRoute.fromUri(marker, historyState: {'historyIndex': 0}));
+    expect(restored, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('expected browser Back restores when stored presentation differs',
       (tester) async {
     final artwork = Uri.parse('/en/artworks/a1');
