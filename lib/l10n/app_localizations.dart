@@ -1605,6 +1605,12 @@ abstract class AppLocalizations {
   /// **'Follow this artist'**
   String get activationGateFollowTitle;
 
+  /// No description provided for @activationGateFollowVenueTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'See this venue’s events in Following'**
+  String get activationGateFollowVenueTitle;
+
   /// No description provided for @activationGateCommentTitle.
   ///
   /// In en, this message translates to:

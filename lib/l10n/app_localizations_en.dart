@@ -984,6 +984,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get activationGateFollowTitle => 'Follow this artist';
 
   @override
+  String get activationGateFollowVenueTitle =>
+      'See this venue’s events in Following';
+
+  @override
   String get activationGateCommentTitle => 'Join this discussion';
 
   @override
