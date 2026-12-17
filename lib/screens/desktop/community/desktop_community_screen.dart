@@ -94,7 +94,7 @@ import '../../community/group_feed_screen.dart';
 import '../../community/conversation_screen.dart';
 import '../../community/post_detail_screen.dart';
 import '../../download_app_screen.dart';
-import '../../map_screen.dart';
+import '../../../utils/map_navigation.dart';
 import '../../web3/achievements/achievements_page.dart';
 import '../../../widgets/community/contextual_contribution_card.dart';
 
