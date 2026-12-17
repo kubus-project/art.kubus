@@ -13,6 +13,26 @@ enum MapMarkerInteractionState {
 
 @immutable
 class MapMarkerStyleConfig {
+  /// Source pixel density for the 56 px family sprite. The web bridge registers
+  /// PNG bytes with pixelRatio 1, so render at twice device density (bounded)
+  /// and compensate in the symbol-size expression. Native bridges already
+  /// apply platform image density semantics.
+  static double markerIconRasterPixelRatio(
+    double devicePixelRatio, {
+    required bool web,
+  }) {
+    final dpr = devicePixelRatio.isFinite && devicePixelRatio > 0
+        ? devicePixelRatio
+        : 1.0;
+    if (!web) return 1.0;
+    return (dpr * 2).clamp(2.0, 4.0);
+  }
+
+  /// Unlike shared icons, covers are unique per record and cannot be removed
+  /// from the style. Keep 320 RGBA images within 20 MiB (126 × 126 each).
+  static double coverRasterPixelRatio(double symbolRatio) =>
+      symbolRatio.clamp(1.0, 2.25);
+
   const MapMarkerStyleConfig({
     required this.subjectColor,
     required this.brightness,
@@ -137,10 +157,14 @@ class MapMarkerStyleConfig {
   /// MapLibre GL JS requires.
   static List<Object> iconSizeExpression({
     double constantScale = 1.0,
+    double rasterPixelRatio = 1.0,
     Object? multiplier,
   }) {
+    final ratio = rasterPixelRatio.isFinite && rasterPixelRatio > 0
+        ? rasterPixelRatio
+        : 1.0;
     Object scaled(double base) {
-      final value = base * constantScale;
+      final value = base * constantScale / ratio;
       if (multiplier == null) return value;
       return <Object>['*', value, multiplier];
     }

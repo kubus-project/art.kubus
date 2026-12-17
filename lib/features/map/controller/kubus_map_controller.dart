@@ -11,6 +11,7 @@ import '../map_view_mode_prefs.dart';
 import '../../../models/art_marker.dart';
 import '../../../utils/debouncer.dart';
 import '../../../utils/map_tap_gating.dart';
+import '../../../widgets/map_marker_style_config.dart';
 import 'camera_arrival_tracker.dart';
 import '../shared/map_marker_collision_config.dart';
 import '../shared/map_marker_overlay_acknowledgement.dart';
@@ -249,6 +250,14 @@ class KubusMapController {
   /// carries the grid level it was rendered with. Null means the camera zoom.
   final double Function(double cameraZoom)? clusterTopologyZoomFor;
   final double Function()? viewPixelRatio;
+
+  // MapLibre keeps registered images for the controller lifetime. Freeze the
+  // density so moving a window to another display cannot resize existing pins.
+  late final double symbolRasterPixelRatio =
+      MapMarkerStyleConfig.markerIconRasterPixelRatio(
+    viewPixelRatio?.call() ?? 1,
+    web: kIsWeb,
+  );
 
   /// Android's native MapLibre projection reports physical pixels. Web and
   /// iOS already use logical units. Apply this once for the card and detail.
@@ -824,6 +833,7 @@ class KubusMapController {
       managedLayerIdsOut: managedLayerIds,
       managedSourceIdsOut: managedSourceIds,
       registeredMapImagesOut: registeredMapImages,
+      symbolRasterPixelRatio: symbolRasterPixelRatio,
     );
 
     _bindFeatureTapController(controller);

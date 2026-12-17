@@ -57,7 +57,7 @@ Future<void> signInForPlace(BuildContext context, KubusPlace place) async {
 Future<void> openPlaceOnPhone(BuildContext context, KubusPlace place) async {
   if (!AppConfig.allowsDestination(place.route ?? place.name)) return;
   final tab = KubusPlace.main.indexOf(place);
-  if (tab >= 0) return _openTab(context, tab);
+  if (tab >= 0) return openShellTab(context, tab);
 
   if (place.needsAccount && !context.read<ProfileProvider>().isSignedIn) {
     return signInForPlace(context, place);
@@ -104,7 +104,8 @@ Future<void> openPlaceOnPhone(BuildContext context, KubusPlace place) async {
 
 /// Goes back to the tabs and shows [index]. A page that asks before it is left
 /// is asked first, and stays when the answer is no.
-Future<void> _openTab(BuildContext context, int index) async {
+Future<void> openShellTab(BuildContext context, int index,
+    {VoidCallback? onActivated}) async {
   final tabs = context.read<MainTabProvider>();
   final shell = MobileShellRegistry.instance.context;
   final shellRoute = shell == null ? null : ModalRoute.of(shell);
@@ -125,6 +126,7 @@ Future<void> _openTab(BuildContext context, int index) async {
       if (top?.isActive ?? true) return;
     }
     if (!navigator.mounted) return;
+    onActivated?.call();
     await navigator.pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => ShellEntryScreen(
@@ -146,8 +148,9 @@ Future<void> _openTab(BuildContext context, int index) async {
       top = route;
       return true;
     });
-    if (!await navigator.maybePop()) break;
+    if (!await navigator.maybePop()) return;
     if (top?.isActive ?? true) return;
   }
   tabs.setIndex(index);
+  onActivated?.call();
 }

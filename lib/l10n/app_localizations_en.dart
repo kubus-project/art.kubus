@@ -29,6 +29,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeBoardNear => 'Near';
 
   @override
+  String get homeNearLocating => 'Finding your location…';
+
+  @override
+  String get homeNearLoading => 'Looking for art within 1 km…';
+
+  @override
+  String get homeNearChooseArea =>
+      'Use your location or zoom in on the map to see art nearby.';
+
+  @override
+  String get homeNearFailed => 'Nearby art couldn’t load.';
+
+  @override
+  String get homeNearEmpty => 'No public artworks found within 1 km.';
+
+  @override
+  String get homeFollowGuest =>
+      'Sign in to see posts and events from people and venues you follow.';
+
+  @override
+  String get homeFollowEmpty =>
+      'No new posts or events from the people and venues you follow.';
+
+  @override
+  String get homeExploreCommunity => 'Explore the community';
+
+  @override
   String get homeBoardFollow => 'Follow';
 
   @override
