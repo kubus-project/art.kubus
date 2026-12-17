@@ -19,6 +19,7 @@ import '../../../utils/map_marker_icon_ids.dart';
 import '../../../utils/map_performance_debug.dart';
 import '../../../utils/maplibre_style_utils.dart';
 import '../../../widgets/art_marker_cube.dart';
+import '../../../widgets/map_marker_style_config.dart';
 import '../../../widgets/map/marker_model.dart';
 import '../../../widgets/map/marker_selection_detail.dart';
 import '../shared/map_screen_shared_helpers.dart';
@@ -106,6 +107,10 @@ class KubusMapMarkerSyncEngine {
   final int Function() _nowMs;
 
   final KubusMapMarkerSyncHost host;
+
+  double get _iconPixelRatio => kIsWeb
+      ? host.kubusMapController.symbolRasterPixelRatio
+      : host.markerPixelRatio();
   final restingModel = ValueNotifier<RestingModel?>(null);
   RestingModel? _lastStructure;
 
@@ -587,7 +592,7 @@ class KubusMapMarkerSyncEngine {
           categories: badges,
           scheme: scheme,
           isDark: isDark,
-          pixelRatio: host.markerPixelRatio(),
+          pixelRatio: _iconPixelRatio,
         );
         if (shouldAbort() || !isCurrentSource()) return;
         await controller.addImage(iconId, bytes);
@@ -741,7 +746,7 @@ class KubusMapMarkerSyncEngine {
       sortClustersBySizeDesc: host.sortClustersBySizeDesc,
       scheme: scheme,
       roles: roles,
-      pixelRatio: host.markerPixelRatio(),
+      pixelRatio: _iconPixelRatio,
       resolveMarkerIcon: KubusMapMarkerHelpers.resolveArtMarkerIcon,
       resolveMarkerBaseColor: (marker) =>
           host.resolveArtMarkerBaseColor(marker, themeProvider),
@@ -775,7 +780,7 @@ class KubusMapMarkerSyncEngine {
       isDark: isDark,
       scheme: scheme,
       roles: roles,
-      pixelRatio: host.markerPixelRatio(),
+      pixelRatio: _iconPixelRatio,
       shouldAbort: abort,
       resolveMarkerIcon: KubusMapMarkerHelpers.resolveArtMarkerIcon,
       resolveMarkerBaseColor: (m) =>
@@ -823,7 +828,7 @@ class KubusMapMarkerSyncEngine {
       isDark: isDark,
       scheme: scheme,
       roles: roles,
-      pixelRatio: host.markerPixelRatio(),
+      pixelRatio: _iconPixelRatio,
       shouldAbort: abort,
       resolveMarkerIcon: KubusMapMarkerHelpers.resolveArtMarkerIcon,
       entryScale: entry.scale,
@@ -873,7 +878,7 @@ class KubusMapMarkerSyncEngine {
       final bytes = await ArtMarkerCubeIconRenderer.renderModelPng(
           modelKey: '${type.name}-far',
           isDark: dark,
-          pixelRatio: host.markerPixelRatio());
+          pixelRatio: _iconPixelRatio);
       if (shouldAbort()) return id;
       await controller.addImage(id, bytes);
       if (!shouldAbort()) host.registeredMapImages.add(id);
@@ -1115,7 +1120,9 @@ class KubusMapMarkerSyncEngine {
   }) {
     final key = '$styleEpoch|${marker.id}|${url.hashCode}|$isDark';
     if (!_pendingCoverKeys.add(key)) return;
-    final pixelRatio = host.markerPixelRatio();
+    final pixelRatio = kIsWeb
+        ? MapMarkerStyleConfig.coverRasterPixelRatio(_iconPixelRatio)
+        : host.markerPixelRatio();
     final targetWidth = _coverFetchWidthPx;
     unawaited(() async {
       ui.Image? image;

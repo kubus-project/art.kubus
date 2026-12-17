@@ -1,7 +1,13 @@
 // Runs in the plain VM suite: both map screens mount without a platform map
 // view, so the screen wiring (programme tracker -> decorator -> visible
 // markers) has a test that CI and a developer machine can both run.
+import 'dart:async';
+import 'package:art_kubus/features/map/controller/map_target_coordinator.dart';
 import 'package:art_kubus/features/map/filters/map_filter_state.dart';
+import 'package:art_kubus/features/map/navigation/walking_navigation_models.dart';
+import 'package:art_kubus/providers/walking_navigation_provider.dart';
+import 'package:art_kubus/services/walking_location_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:art_kubus/features/map/nearby/public_programme_viewport_loader.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
@@ -28,6 +34,25 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:provider/provider.dart';
+
+class _DelayedLocation extends Fake implements WalkingLocationApi {
+  final pending = Completer<WalkingLocationAccessResult>();
+  int prompts = 0;
+  @override
+  Future<WalkingLocationAccessResult> acquireLiveFix({
+    required bool requestPermission,
+  }) async {
+    if (!requestPermission) {
+      return const WalkingLocationAccessResult(
+          WalkingLocationAccessStatus.permissionNotRequested);
+    }
+    prompts++;
+    return pending.future;
+  }
+
+  @override
+  Stream<WalkingLocationFix> liveFixes() => const Stream.empty();
+}
 
 Widget _wrapWithProviders({
   required Widget child,
@@ -854,6 +879,61 @@ void main() {
     });
     await tester.pumpWidget(const SizedBox.shrink());
   }
+
+  testWidgets('a late walking fix cannot reach a newer phone map destination',
+      (tester) async {
+    const size = Size(420, 820);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final location = _DelayedLocation();
+    final navigation = WalkingNavigationProvider();
+    addTearDown(navigation.dispose);
+    await tester.pumpWidget(_wrapWithProviders(
+      size: size,
+      child: ChangeNotifierProvider.value(
+        value: navigation,
+        child: MapScreen(
+          initialCenter: const ll.LatLng(46.0569, 14.5058),
+          autoFollow: false,
+          walkingLocationApi: location,
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 100));
+    final context = tester.element(find.byType(MapScreen));
+    final requests = context.read<MapDeepLinkProvider>();
+    requests.showOnMap(MapShellRequest(const MapTargetIntent(),
+        walking: WalkingNavigationIntent(
+          destinationId: 'first',
+          destinationLabel: 'Museum',
+          destination: const ll.LatLng(48.2, 16.35),
+        )));
+    await tester.pump();
+    await tester.pump();
+    expect(location.prompts, 1);
+    expect(navigation.isVisible, isTrue);
+    requests.showOnMap(const MapShellRequest(
+      MapTargetIntent(preferredPosition: ll.LatLng(48.21, 16.36)),
+    ));
+    await tester.pump();
+    await tester.pump();
+    expect(navigation.isVisible, isFalse);
+    location.pending.complete(WalkingLocationAccessResult(
+      WalkingLocationAccessStatus.available,
+      fix: WalkingLocationFix(
+        position: const ll.LatLng(48.22, 16.38),
+        accuracyMeters: 12,
+        timestamp: DateTime.now(),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 200));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getDouble('last_known_lat'), isNull);
+    expect(navigation.isVisible, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   const mobileScreen = MapScreen(
     initialCenter: ll.LatLng(46.0569, 14.5058),

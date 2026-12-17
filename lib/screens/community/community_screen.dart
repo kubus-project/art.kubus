@@ -57,7 +57,7 @@ import '../../services/share/share_types.dart' as share_types;
 import '../../community/community_timeline.dart';
 import '../../community/community_feed_owner_selection.dart';
 import '../../providers/community_session.dart';
-import '../map_screen.dart';
+import '../../utils/map_navigation.dart';
 import 'post_detail_screen.dart';
 import 'group_feed_screen.dart';
 import '../web3/achievements/achievements_page.dart';

@@ -48,7 +48,6 @@ class ArtworkLocationActions {
       initialMarkerId: markerHint.isEmpty ? null : markerHint,
       initialArtworkId: artwork.id,
       initialTargetLabel: artwork.title,
-      preserveDesktopBackStack: true,
     );
   }
 }

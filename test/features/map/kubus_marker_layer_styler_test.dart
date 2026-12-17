@@ -77,6 +77,53 @@ void main() {
     expect(expression[2], <Object>['zoom']);
   });
 
+  test('density rasterization preserves marker logical size', () {
+    expect(MapMarkerStyleConfig.markerIconRasterPixelRatio(1, web: true), 2);
+    expect(MapMarkerStyleConfig.markerIconRasterPixelRatio(2, web: true), 4);
+    expect(MapMarkerStyleConfig.markerIconRasterPixelRatio(3, web: true), 4);
+    expect(MapMarkerStyleConfig.markerIconRasterPixelRatio(2, web: false), 1);
+    final one = MapMarkerStyleConfig.iconSizeExpression();
+    final two = MapMarkerStyleConfig.iconSizeExpression(
+      rasterPixelRatio: 2,
+    );
+    for (var i = 4; i < one.length; i += 2) {
+      expect(two[i], closeTo((one[i] as num) / 2, 1e-12));
+      expect((two[i] as num) * 2, closeTo(one[i] as num, 1e-12));
+    }
+    expect(
+      MapMarkerStyleConfig.iconSizeExpression(rasterPixelRatio: double.nan),
+      one,
+    );
+  });
+
+  test('high density icons leave the separately rendered cover at full size',
+      () {
+    const state = KubusMarkerLayerStyleState(
+        pressedMarkerId: null,
+        hoveredMarkerId: null,
+        selectedMarkerId: 'selected',
+        selectionPopAnimationValue: 0,
+        cubeLayerVisible: true,
+        rasterPixelRatio: 4);
+    for (final scale in [1.0, MapMarkerStyleConfig.pitchedSymbolScale]) {
+      final cover = KubusMarkerLayerStyler.interactiveIconSizeExpression(state,
+          constantScale: scale, cover: true);
+      final icon = KubusMarkerLayerStyler.interactiveIconSizeExpression(state,
+          constantScale: scale);
+      expect(icon, isNot(cover));
+      expect(
+          cover,
+          MapMarkerStyleConfig.iconSizeExpression(
+              constantScale: scale,
+              rasterPixelRatio: 2.25,
+              multiplier: const [
+                'coalesce',
+                ['get', 'entryScale'],
+                1.0
+              ]));
+    }
+  });
+
   test(
       'ambient ticks send only changed paint and replay layout after style reset',
       () async {

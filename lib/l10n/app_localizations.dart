@@ -144,6 +144,54 @@ abstract class AppLocalizations {
   /// **'Near'**
   String get homeBoardNear;
 
+  /// No description provided for @homeNearLocating.
+  ///
+  /// In en, this message translates to:
+  /// **'Finding your location…'**
+  String get homeNearLocating;
+
+  /// No description provided for @homeNearLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking for art within 1 km…'**
+  String get homeNearLoading;
+
+  /// No description provided for @homeNearChooseArea.
+  ///
+  /// In en, this message translates to:
+  /// **'Use your location or zoom in on the map to see art nearby.'**
+  String get homeNearChooseArea;
+
+  /// No description provided for @homeNearFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Nearby art couldn’t load.'**
+  String get homeNearFailed;
+
+  /// No description provided for @homeNearEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No public artworks found within 1 km.'**
+  String get homeNearEmpty;
+
+  /// No description provided for @homeFollowGuest.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to see posts and events from people and venues you follow.'**
+  String get homeFollowGuest;
+
+  /// No description provided for @homeFollowEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No new posts or events from the people and venues you follow.'**
+  String get homeFollowEmpty;
+
+  /// No description provided for @homeExploreCommunity.
+  ///
+  /// In en, this message translates to:
+  /// **'Explore the community'**
+  String get homeExploreCommunity;
+
   /// No description provided for @homeBoardFollow.
   ///
   /// In en, this message translates to:

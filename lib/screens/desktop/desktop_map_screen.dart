@@ -93,6 +93,7 @@ import '../../features/map/shared/map_screen_constants.dart';
 import '../../features/map/shared/map_initial_viewport.dart';
 import '../../features/map/shared/map_recenter_controller.dart';
 import '../../features/map/shared/map_recenter_feedback.dart';
+import '../../features/map/navigation/map_shell_request.dart';
 import '../../features/map/navigation/walking_navigation_models.dart';
 import '../../features/map/navigation/walking_navigation_map_coordinator.dart';
 import '../../features/map/shared/map_artwork_filtering.dart';
@@ -259,7 +260,11 @@ class DesktopMapScreen extends StatefulWidget implements KubusIslandAware {
 }
 
 class _DesktopMapScreenState extends State<DesktopMapScreen>
-    with WidgetsBindingObserver, TickerProviderStateMixin, RouteAware
+    with
+        WidgetsBindingObserver,
+        TickerProviderStateMixin,
+        RouteAware,
+        MapShellReceiver<DesktopMapScreen>
     implements KubusMapMarkerSyncHost {
   final MapPerfTracker _perf = MapPerfTracker('DesktopMapScreen');
 
@@ -447,6 +452,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       MapScreenConstants.cameraUpdateThrottle; // ~60fps
   bool _styleInitialized = false;
   bool _styleInitializationInProgress = false;
+  WalkingNavigationIntent? _walkingIntent;
   WalkingNavigationProvider? _walkingNavigationProvider;
   WalkingNavigationSessionLease? _walkingNavigationLease;
   WalkingNavigationMapCoordinator? _walkingNavigationMapCoordinator;
@@ -593,6 +599,86 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           type: _filterState.visibleContentLayers.contains(type),
       };
 
+  void _dismissMapContext() {
+    _mapUiStateCoordinator.dismissToMap();
+    _kubusMapController.dismissSelection();
+    _safeSetState(() {
+      _selectedArtwork = null;
+      _selectedExhibition = null;
+      _selectedEvent = null;
+      _selectedMarkerInfo = null;
+      _pendingMarkerLocation = null;
+      _rightSidebarContent = null;
+      _nearbySidebarAnchor = null;
+    });
+  }
+
+  @override
+  void receiveMapRequest(MapShellRequest request) {
+    final walking = request.walking;
+    if (walking != null &&
+        !AppConfig.isFeatureEnabled('mapWalkingNavigation')) {
+      return;
+    }
+    _mapTargetCoordinator.cancel();
+    _yieldFollowToDeliberateCamera();
+    _initialLocaleViewportApplied = true;
+    _mapSearchFocusNode.unfocus();
+    _pendingInitialNearbyPanelOpen = false;
+    _mapSearchController.dismissOverlay();
+    DesktopShellScope.of(context)?.closeFunctionsPanel();
+    _dismissMapContext();
+    if (_walkingIntent != null) _releaseWalking();
+    final target = request.target;
+    setState(() {
+      _walkingIntent = walking;
+      _autoFollow = request.autoFollow;
+      if (walking != null) _isometricViewEnabled = true;
+    });
+    _kubusMapController.setAutoFollow(_autoFollow);
+    if (walking == null && target.hasIdentity) {
+      unawaited(_mapTargetCoordinator.submit(target));
+      return;
+    }
+    final center = walking?.destination ?? target.preferredPosition;
+    if (center != null) {
+      unawaited(_moveCamera(center, target.minZoom));
+    }
+    if (walking != null) {
+      _walkingSessionStartScheduled = true;
+      _beginWalking(walking);
+    }
+  }
+
+  void _beginWalking(WalkingNavigationIntent intent) {
+    final provider = context.read<WalkingNavigationProvider>();
+    _walkingNavigationProvider = provider;
+    _walkingNavigationLease ??= provider.start(intent);
+    final lease = _walkingNavigationLease;
+    if (lease == null) {
+      _walkingNavigationProvider = null;
+      setState(() => _walkingIntent = null);
+      return;
+    }
+    unawaited(_refreshUserLocation(requestPermission: true));
+  }
+
+  void _releaseWalking() {
+    final navigation = _walkingNavigationProvider;
+    unawaited(_walkingLocationCoordinator.stop());
+    if (navigation != null && navigation.stopOwned(_walkingNavigationLease)) {
+      // Removing the binding also removes its scheduled idle update. Clear
+      // the line now while this controller still owns the map.
+      _walkingNavigationMapCoordinator?.resumeFollow();
+      unawaited(_walkingNavigationMapCoordinator?.sync(navigation));
+    }
+    _walkingNavigationLease = null;
+    _walkingNavigationProvider = null;
+    _walkingIntent = null;
+    _isometricViewEnabled =
+        _mapViewPreferencesController.value.isometricViewEnabled;
+  }
+
   @override
   void didUpdateWidget(covariant DesktopMapScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -629,6 +715,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   @override
   void initState() {
     super.initState();
+    _walkingIntent = widget.walkingNavigationIntent;
     _programmeFlagsTracker = ProgrammeFlagsTracker(
       includeEvents: () => AppConfig.isFeatureEnabled('events'),
       includeExhibitions: () => AppConfig.isFeatureEnabled('exhibitions'),
@@ -838,17 +925,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             MapContextSurface.createMarker) {
           return;
         }
-        _mapUiStateCoordinator.dismissToMap();
-        _kubusMapController.dismissSelection();
-        _safeSetState(() {
-          _selectedArtwork = null;
-          _selectedExhibition = null;
-          _selectedEvent = null;
-          _selectedMarkerInfo = null;
-          _pendingMarkerLocation = null;
-          _rightSidebarContent = null;
-          _nearbySidebarAnchor = null;
-        });
+        _dismissMapContext();
       },
       onRequestMarkerLayerStyleUpdate: () {
         _renderCoordinator.requestStyleUpdate(force: true);
@@ -1015,7 +1092,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _perf.logEvent('initState');
 
     _autoFollow = widget.autoFollow;
-    if (widget.walkingNavigationIntent != null &&
+    if (_walkingIntent != null &&
         AppConfig.isFeatureEnabled('mapWalkingNavigation')) {
       _isometricViewEnabled = true;
     }
@@ -1049,12 +1126,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
       // Only animate camera to user location when we're not deep-linking to a target.
       // When initialCenter is provided (e.g. "Open on Map"), keep the camera focused on that target.
-      final bool shouldAnimateToUser =
-          widget.initialCenter == null && widget.autoFollow;
-      _refreshUserLocation(
-        animate: shouldAnimateToUser,
-        requestPermission: widget.walkingNavigationIntent != null,
-      );
+      if (_walkingIntent == null) {
+        unawaited(_refreshUserLocation(
+          animate: widget.initialCenter == null && _autoFollow,
+        ));
+      }
       _prefetchMarkerSubjects();
 
       // Desktop UX: show the nearby list in the functions sidebar (right panel)
@@ -1069,20 +1145,19 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _resolveInitialLocaleViewport();
-    if (widget.walkingNavigationIntent != null) {
-      _walkingNavigationProvider ??= context.read<WalkingNavigationProvider>();
-      if (!_walkingSessionStartScheduled) {
-        _walkingSessionStartScheduled = true;
-        // `start` notifies listeners; running it during the build phase makes
-        // the provider scope rebuild mid-build.
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          final provider = _walkingNavigationProvider;
-          final intent = widget.walkingNavigationIntent;
-          if (provider == null || intent == null) return;
-          _walkingNavigationLease ??= provider.start(intent);
-        });
-      }
+    final initial = _walkingIntent;
+    if (initial != null && !_walkingSessionStartScheduled) {
+      _walkingSessionStartScheduled = true;
+      // Starting a lease notifies listeners. A shell request can replace this
+      // initial destination before the first frame finishes.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            !identical(initial, _walkingIntent) ||
+            _walkingNavigationLease != null) {
+          return;
+        }
+        _beginWalking(initial);
+      });
     }
     final media = MediaQuery.of(context);
     _kubusMapController.setReduceMotion(
@@ -1133,7 +1208,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           hasExplicitCenterOrZoom:
               widget.initialCenter != null || widget.initialZoom != null,
           hasDirectTarget: _hasInitialDirectTarget,
-          hasWalkingIntent: widget.walkingNavigationIntent != null,
+          hasWalkingIntent: _walkingIntent != null,
         )) {
       _cameraCenter = saved.center;
       _cameraZoom = saved.zoom;
@@ -1484,9 +1559,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       return;
     }
     setState(() {
-      _isometricViewEnabled = widget.walkingNavigationIntent != null
-          ? true
-          : next.isometricViewEnabled;
+      _isometricViewEnabled =
+          _walkingIntent != null ? true : next.isometricViewEnabled;
     });
   }
 
@@ -1494,9 +1568,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     final prefs = await _mapViewPreferencesController.load();
     if (!mounted) return;
     setState(() {
-      _isometricViewEnabled = widget.walkingNavigationIntent != null
-          ? true
-          : prefs.isometricViewEnabled;
+      _isometricViewEnabled =
+          _walkingIntent != null ? true : prefs.isometricViewEnabled;
     });
   }
 
@@ -2174,7 +2247,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           hasExplicitTarget: widget.initialCenter != null ||
               widget.initialZoom != null ||
               _hasInitialDirectTarget,
-          hasWalkingIntent: widget.walkingNavigationIntent != null,
+          hasWalkingIntent: _walkingIntent != null,
           autoFollowHasLiveLocation: _autoFollow && _userLocation != null,
         )) {
       _initialLocaleViewportApplied = true;
@@ -2502,7 +2575,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           await _applyThemeToMapStyle(themeProvider: themeProvider);
           await _applyIsometricCamera(enabled: _isometricViewEnabled);
           await _syncUserLocation();
-          if (widget.walkingNavigationIntent != null && mounted) {
+          if (_walkingIntent != null && mounted) {
             await _walkingCoordinator.sync(
               context.read<WalkingNavigationProvider>(),
             );
@@ -2657,15 +2730,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   }
 
   void _endWalkingNavigation(WalkingNavigationProvider navigation) {
-    if (!navigation.stopOwned(_walkingNavigationLease)) return;
-    unawaited(_walkingLocationCoordinator.stop());
-    setState(() {
-      _autoFollow = false;
-      _isometricViewEnabled = false;
-    });
-    _kubusMapController.setAutoFollow(false);
+    if (!identical(navigation, _walkingNavigationProvider)) return;
+    _releaseWalking();
+    _yieldFollowToDeliberateCamera();
     _kubusMapController.dismissSelection();
-    unawaited(_applyIsometricCamera(enabled: false));
+    setState(() {});
+    unawaited(_applyIsometricCamera(enabled: _isometricViewEnabled));
   }
 
   Future<void> _requestWalkingLocation(
@@ -2923,7 +2993,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _userLocationAnimator.dispose();
     _compassSubscription?.cancel();
     _headingExpiryTimer?.cancel();
-    if (widget.walkingNavigationIntent != null) {
+    if (_walkingIntent != null) {
       _walkingNavigationProvider?.stopOwned(_walkingNavigationLease);
     }
     _markerSyncEngine.dispose();
@@ -3043,7 +3113,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         // canvas. Their visibility is projected only from the coordinator.
         final search =
             uiState.contextSurface == MapContextSurface.searchResults;
-        final route = widget.walkingNavigationIntent != null &&
+        final route = _walkingIntent != null &&
             !search &&
             !_showFiltersPanel &&
             !_hasLeftDetailPanel &&
@@ -3186,7 +3256,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                       },
                     ),
 
-                    if (widget.walkingNavigationIntent != null)
+                    if (_walkingIntent != null)
                       _buildWalkingNavigationOverlay(frame, show: route),
                     if (!_isCreateMarkerPanelOpen &&
                         !showMarkerPreview &&
@@ -3382,7 +3452,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     bool requestPermission = false,
   }) async {
     final revision = _recenter.revision;
+    final lease = _walkingNavigationLease;
     final result = await _acquireUserFix(requestPermission: requestPermission);
+    if (!identical(lease, _walkingNavigationLease)) return;
     final fix = result.fix;
     if (!mounted || !result.isAvailable || fix == null) return;
     if (revision != _recenter.revision || _recenter.hasPendingRequest) return;
@@ -3397,12 +3469,14 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     required bool requestPermission,
   }) async {
     final navigation = _walkingNavigationProvider;
+    final lease = _walkingNavigationLease;
     if (requestPermission && navigation?.isVisible == true) {
       navigation!.beginLocationRequest(lease: _walkingNavigationLease);
     }
     final result = await _walkingLocationApi.acquireLiveFix(
       requestPermission: requestPermission,
     );
+    if (!mounted || !identical(lease, _walkingNavigationLease)) return result;
     final fix = result.fix;
     if (!result.isAvailable || fix == null) {
       if (navigation?.isVisible == true) {
@@ -3470,8 +3544,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   }
 
   void _startWalkingPositionStream() {
-    if (_walkingLocationCoordinator.isRunning ||
-        widget.walkingNavigationIntent == null) {
+    if (_walkingLocationCoordinator.isRunning || _walkingIntent == null) {
       return;
     }
     _walkingLocationCoordinator.start(
