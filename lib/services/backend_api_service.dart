@@ -10482,11 +10482,18 @@ class BackendApiService
 
   /// Reads the public map projection for an exact institution record.
   /// The response is accepted only when the returned venue repeats that ID.
+  /// With [throwOnFailure], only a successful empty roster returns null.
   Future<PublicVenueProjection?> getPublicVenueProjection(
-    String institutionId,
-  ) async {
+    String institutionId, {
+    bool throwOnFailure = false,
+  }) async {
+    PublicVenueProjection? unavailable() {
+      if (throwOnFailure) throw StateError('Public venue unavailable');
+      return null;
+    }
+
     final id = institutionId.trim();
-    if (id.isEmpty) return null;
+    if (id.isEmpty) return unavailable();
     final uri = Uri.parse('$baseUrl/api/public-map/venues').replace(
       queryParameters: <String, String>{'institutionId': id},
     );
@@ -10495,11 +10502,12 @@ class BackendApiService
       includeAuth: false,
       headers: _getHeaders(includeAuth: false),
     );
-    if (response.statusCode != 200) return null;
+    if (response.statusCode != 200) return unavailable();
     final decoded = jsonDecode(response.body);
-    if (decoded is! Map) return null;
+    if (decoded is! Map || decoded['success'] == false) return unavailable();
     final data = decoded['data'];
-    if (data is! Map || data['venues'] is! List) return null;
+    if (data is! Map || data['venues'] is! List) return unavailable();
+    if ((data['venues'] as List).isEmpty) return null;
     final venues = (data['venues'] as List)
         .whereType<Map>()
         .map((venue) => PublicVenueProjection.fromJson(
@@ -10508,7 +10516,7 @@ class BackendApiService
             ))
         .whereType<PublicVenueProjection>()
         .toList(growable: false);
-    return venues.length == 1 ? venues.single : null;
+    return venues.length == 1 ? venues.single : unavailable();
   }
 
   /// Public programme venues read per request (the route's maximum).

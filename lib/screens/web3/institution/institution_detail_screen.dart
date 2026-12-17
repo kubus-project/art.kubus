@@ -39,6 +39,7 @@ import '../../../widgets/glass_components.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../../widgets/public_entity_takeover_ready.dart';
 import 'institution_claim_sheet.dart';
+import 'institution_exhibitions.dart';
 import 'institution_programme.dart';
 import '../../../providers/activation_prompt_provider.dart';
 
@@ -1209,6 +1210,12 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
                       ),
                     'artworks': const GalleryPanel(fallback: SizedBox.shrink()),
                   })) ...[section, const SizedBox(height: KubusSpacing.lg)],
+                  if (AppConfig.isFeatureEnabled('exhibitions') &&
+                      institution.id == widget.institutionId.trim() &&
+                      InstitutionNavigation.looksLikeInstitutionRecordId(
+                        institution.id,
+                      ))
+                    InstitutionExhibitions(institutionId: institution.id),
                   if (AppConfig.enableEvents &&
                       InstitutionNavigation.looksLikeInstitutionRecordId(
                         widget.institutionId,
