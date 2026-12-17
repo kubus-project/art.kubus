@@ -244,7 +244,7 @@ void main() {
 
       Finder postButton() => find
           .widgetWithText(
-              ElevatedButton,
+              surface == 'group' ? TextButton : ElevatedButton,
               surface == 'mobile'
                   ? _l10n.communityComposerSubmitPostButton
                   : _l10n.commonPost)
