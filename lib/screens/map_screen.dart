@@ -3800,6 +3800,12 @@ class _MapScreenState extends State<MapScreen>
   /// shared boolean, so a still-starting stream is never raced against an
   /// immediate `locationUnavailable` transition, and a precise permission or
   /// service failure is never downgraded to a generic one.
+  // The main map survives End and destination changes. A delayed permission
+  // or GPS response belongs to the lease that requested it, even if the
+  // provider instance is reused for the next destination.
+  bool _ownsLocationRequest(WalkingNavigationSessionLease? lease) =>
+      mounted && identical(lease, _walkingNavigationLease);
+
   Future<WalkingLocationAccessResult?> _getLocation({
     bool fromTimer = false,
     bool promptForPermission = true,
@@ -3813,26 +3819,27 @@ class _MapScreenState extends State<MapScreen>
     bool cameraAllowed() =>
         moveCamera && (promptForPermission || _recenter.allowsPassiveCamera);
     final navigation = _walkingNavigationProvider;
+    final lease = _walkingNavigationLease;
     if (promptForPermission && navigation?.isVisible == true) {
       _hasLiveLocationFix = false;
-      navigation!.beginLocationRequest(lease: _walkingNavigationLease);
+      navigation!.beginLocationRequest(lease: lease);
     }
     final result = await _walkingLocationApi.acquireLiveFix(
       requestPermission: promptForPermission,
     );
-    // The screen (and therefore the session) went away mid-request.
-    if (!mounted) return null;
+    if (!_ownsLocationRequest(lease)) return null;
 
     final fix = result.fix;
     if (!result.isAvailable || fix == null) {
       if (promptForPermission && navigation?.isVisible == true) {
         navigation!.reportLocationAccess(
           result.status,
-          lease: _walkingNavigationLease,
+          lease: lease,
         );
       }
       if (!promptForPermission) {
         final prefs = await SharedPreferences.getInstance();
+        if (!_ownsLocationRequest(lease)) return null;
         final fallback = _loadFallbackPosition(prefs);
         if (fallback != null && mounted) {
           _updateCurrentPosition(
@@ -3856,11 +3863,12 @@ class _MapScreenState extends State<MapScreen>
     }
 
     final prefs = await SharedPreferences.getInstance();
+    if (!_ownsLocationRequest(lease)) return null;
     try {
       await prefs.setDouble('last_known_lat', fix.position.latitude);
       await prefs.setDouble('last_known_lng', fix.position.longitude);
     } catch (_) {}
-    if (!mounted) return null;
+    if (!_ownsLocationRequest(lease)) return null;
     _updateCurrentPosition(
       fix.position,
       shouldCenter: !fromTimer,
@@ -4230,6 +4238,7 @@ class _MapScreenState extends State<MapScreen>
     final l10n = AppLocalizations.of(context)!;
 
     final bool previousAutoFollow = _autoFollow;
+    final lease = _walkingNavigationLease;
 
     if (!_autoFollow) {
       setState(() {
@@ -4239,7 +4248,7 @@ class _MapScreenState extends State<MapScreen>
     }
 
     final status = (await _getLocation(promptForPermission: true))?.status;
-    if (!mounted) return null;
+    if (!_ownsLocationRequest(lease)) return null;
 
     final isWalkingRequest = reason.startsWith('walking_navigation');
     if (_currentPosition == null ||
@@ -5314,24 +5323,28 @@ class _MapScreenState extends State<MapScreen>
   Future<void> _requestWalkingLocation(
     WalkingNavigationProvider navigation,
   ) async {
-    await navigation.retry(lease: _walkingNavigationLease);
-    if (!mounted) return;
+    final lease = _walkingNavigationLease;
+    if (lease == null) return;
+    await navigation.retry(lease: lease);
+    if (!_ownsLocationRequest(lease)) return;
     await _promptForLocationThenCenter(reason: 'walking_navigation_allow');
   }
 
   Future<void> _openWalkingAppSettings(
     WalkingNavigationProvider navigation,
   ) async {
+    final lease = _walkingNavigationLease;
     await _walkingLocationApi.openAppSettings();
-    if (!mounted) return;
+    if (lease == null || !_ownsLocationRequest(lease)) return;
     await _requestWalkingLocation(navigation);
   }
 
   Future<void> _openWalkingLocationSettings(
     WalkingNavigationProvider navigation,
   ) async {
+    final lease = _walkingNavigationLease;
     await _walkingLocationApi.openLocationSettings();
-    if (!mounted) return;
+    if (lease == null || !_ownsLocationRequest(lease)) return;
     await _requestWalkingLocation(navigation);
   }
 
@@ -5370,18 +5383,18 @@ class _MapScreenState extends State<MapScreen>
   Future<void> _retryWalkingNavigation(
     WalkingNavigationProvider navigation,
   ) async {
-    if (!navigation.needsLiveLocation) {
-      await navigation.retry(lease: _walkingNavigationLease);
-      return;
-    }
-    await navigation.retry(lease: _walkingNavigationLease);
+    final lease = _walkingNavigationLease;
+    if (lease == null) return;
+    final needsLocation = navigation.needsLiveLocation;
+    await navigation.retry(lease: lease);
+    if (!needsLocation || !_ownsLocationRequest(lease)) return;
     final status = await _promptForLocationThenCenter(
       reason: 'walking_navigation_retry',
     );
-    if (!mounted) return;
+    if (!_ownsLocationRequest(lease)) return;
     if (status == WalkingLocationAccessStatus.available &&
         _hasLiveLocationFix) {
-      await navigation.retry(lease: _walkingNavigationLease);
+      await navigation.retry(lease: lease);
     } else {
       _reportWalkingLocationStartupOutcome(status);
     }
