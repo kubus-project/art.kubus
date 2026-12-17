@@ -116,9 +116,10 @@ class MapDataController {
   /// target coordinator can report a transient failure instead of "not found".
   /// Resolves to null only when the marker does not exist.
   Future<ArtMarker?> getArtMarkerForDirectTarget(String markerId) =>
-      _loadArtMarkerById(markerId);
+      _loadArtMarkerById(markerId, refresh: true);
 
-  Future<ArtMarker?> _loadArtMarkerById(String markerId) {
+  Future<ArtMarker?> _loadArtMarkerById(String markerId,
+      {bool refresh = false}) {
     final id = markerId.trim();
     if (id.isEmpty) return Future<ArtMarker?>.value(null);
 
@@ -128,6 +129,7 @@ class MapDataController {
       return Future<ArtMarker?>.value(null);
     }
 
+    if (refresh) _markerByIdCache.remove(id);
     final cached = _markerByIdCache[id];
     if (cached != null &&
         DateTime.now().difference(cached.fetchedAt) <= _markerByIdTtl) {
@@ -156,6 +158,13 @@ class MapDataController {
 
     _inFlightMarkerById[id] = future;
     return future;
+  }
+
+  /// Never resolve a deliberate artwork visit from an earlier location or
+  /// publication state. Concurrent requests still share the same live read.
+  Future<List<ArtMarker>> getArtMarkersForDirectTarget(String artworkId) {
+    _markersByArtworkCache.remove(artworkId.trim());
+    return getArtMarkersByArtwork(artworkId);
   }
 
   Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId) {
