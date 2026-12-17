@@ -64,7 +64,7 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
         !ArtMarker.isGenericPublicArt(subjectCategory)) {
       badges.add(
         _OverlayMetaBadge(
-          label: subjectCategory,
+          label: mapCategoryLabel(l10n, subjectCategory),
           accent: scheme.onSurfaceVariant,
         ),
       );
