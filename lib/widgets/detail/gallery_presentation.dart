@@ -172,7 +172,11 @@ class _GalleryInherited extends InheritedNotifier<GalleryController> {
 }
 
 class GalleryPanel extends StatelessWidget {
-  const GalleryPanel({super.key, required this.fallback});
+  const GalleryPanel(
+      {super.key, required this.fallback, this.hideWhenEmpty = false});
+
+  /// Omit a confirmed empty public section while retaining curator access.
+  final bool hideWhenEmpty;
 
   final Widget fallback;
 
@@ -193,10 +197,19 @@ class GalleryPanel extends StatelessWidget {
         error.code == null) {
       return fallback;
     }
+    if (hideWhenEmpty &&
+        published != null &&
+        published.artworkIds.isEmpty &&
+        editor == null &&
+        !controller.busy &&
+        error == null) {
+      return fallback;
+    }
     final l10n = AppLocalizations.of(context)!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (hideWhenEmpty) const SizedBox(height: KubusSpacing.lg),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
