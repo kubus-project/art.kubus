@@ -18939,6 +18939,42 @@ abstract class AppLocalizations {
   /// **'Write a review'**
   String get communityFabPostReview;
 
+  /// No description provided for @communityGroupIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a group for people who make or follow art together.'**
+  String get communityGroupIntro;
+
+  /// No description provided for @communityGroupNext.
+  ///
+  /// In en, this message translates to:
+  /// **'What happens next'**
+  String get communityGroupNext;
+
+  /// No description provided for @communityGroupOwnership.
+  ///
+  /// In en, this message translates to:
+  /// **'You own the group'**
+  String get communityGroupOwnership;
+
+  /// No description provided for @communityGroupOwnerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'You can write the first post.'**
+  String get communityGroupOwnerHint;
+
+  /// No description provided for @communityGroupPublicHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Public groups'**
+  String get communityGroupPublicHeading;
+
+  /// No description provided for @communityGroupPrivateHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Private groups'**
+  String get communityGroupPrivateHeading;
+
   /// No description provided for @communityCreateGroupTitle.
   ///
   /// In en, this message translates to:
@@ -18984,7 +19020,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityCreateGroupPrivateHint.
   ///
   /// In en, this message translates to:
-  /// **'Members join by invitation.'**
+  /// **'Only the owner and members can see the group and its posts.'**
   String get communityCreateGroupPrivateHint;
 
   /// No description provided for @communityCreateGroupButton.

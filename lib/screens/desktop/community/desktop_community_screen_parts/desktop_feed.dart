@@ -275,7 +275,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
       if (_createOpen) ...[
         if (tab == 'groups') ...[
           _feedLink(l.desktopCommunityCreateOptionCreateGroup,
-              () => _requestCreateGroup(theme)),
+              () => _requestCreateGroup()),
           _feedLink(
               l.desktopCommunityCreateOptionGroupPost,
               () => _requestComposer(
@@ -646,7 +646,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
       if (signedIn && joined.isNotEmpty)
         section([
           _railHeading(l.desktopCommunityYourGroups, l.desktopCommunityNewGroup,
-              () => _requestCreateGroup(theme)),
+              () => _requestCreateGroup()),
           for (final (index, g) in joined.take(3).indexed)
             Padding(
                 padding: EdgeInsets.only(top: index == 0 ? 0 : KubusSpace.s13),

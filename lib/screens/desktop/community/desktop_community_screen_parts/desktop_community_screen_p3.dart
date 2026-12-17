@@ -825,8 +825,10 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     if (shellScope != null) {
       shellScope.pushScreen(
         DesktopSubScreen(
-          title: summary.name,
-          child: GroupFeedScreen(group: summary, embedded: true),
+          title: summary.isPublic
+              ? summary.name
+              : AppLocalizations.of(context)!.commonGroup,
+          child: GroupFeedScreen.inShell(context, summary),
         ),
       );
       return;

@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:ui' show Tristate;
 
 import 'package:art_kubus/community/art_discovery.dart';
+import 'package:art_kubus/widgets/community/community_group_form.dart';
+
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/models/artwork.dart';
@@ -68,6 +70,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/repeat_art_sources.dart';
 import '../../support/account_session_fixture.dart';
 import '../../support/drawn_text.dart';
 import '../../support/product_surface_harness.dart';
@@ -2502,7 +2505,7 @@ void main() {
       await _letFeedLoad(tester);
       expect(find.text('row 2'), findsOneWidget);
       await _closeFeed(tester);
-      expect((discovery as _RepeatArtSources).reads, 3);
+      expect((discovery as RepeatArtSources).reads, 3);
     });
 
     testWidgets(
@@ -2677,7 +2680,13 @@ void main() {
     });
 
     for (final desktop in [false, true]) {
-      for (final scenario in ['dismissed', 'switched', 'confirmed']) {
+      for (final scenario in [
+        'dismissed',
+        'switched',
+        'confirmed',
+        if (!desktop) 'under dialog',
+        if (desktop) ...['return during', 'return after', 'covered reset'],
+      ]) {
         testWidgets(
             '$scenario create form cannot pop the next route desktop=$desktop',
             (tester) async {
@@ -2699,6 +2708,8 @@ void main() {
             final context = tester.element(find
                 .byType(desktop ? DesktopCommunityScreen : CommunityScreen));
             final l10n = AppLocalizations.of(context)!;
+            final rootNavigator = Navigator.of(context, rootNavigator: true);
+            final groupHub = context.read<CommunityHubProvider>();
             await tester.tap(find
                 .text(desktop
                     ? l10n.desktopCommunityTabGroups
@@ -2716,27 +2727,94 @@ void main() {
             }
             await _settleTabs(tester);
             await _letFeedLoad(tester);
-            final name = find.byWidgetPredicate((w) =>
-                w is TextField &&
-                w.decoration?.labelText ==
-                    (desktop
-                        ? l10n.desktopCommunityCreateGroupNameLabel
-                        : l10n.communityCreateGroupNameLabel));
+            expect(find.byType(CommunityGroupForm), findsOneWidget);
+            final name = find.byKey(const ValueKey('community_group_name'));
+            if (desktop) {
+              expect(context.mounted, isFalse,
+                  reason: 'the editor replaced the shell content');
+              expect(find.text(l10n.communityGroupNext), findsOneWidget);
+            }
+            final cover =
+                scenario.startsWith('return') || scenario == 'covered reset';
+            final private = scenario == 'confirmed' || cover;
+            if (private) {
+              await tester.tap(find.descendant(
+                  of: find.byType(CommunityGroupForm),
+                  matching: find.byType(Checkbox)));
+              await tester.pump();
+              expect(find.text(l10n.communityCreateGroupPrivateHint),
+                  findsWidgets);
+            }
             await tester.enterText(name, 'New river');
             await tester.pump();
-            final create = find
-                .text(desktop
-                    ? l10n.commonCreate
-                    : l10n.communityCreateGroupButton)
-                .last;
+            final create = find.text(l10n.communityCreateGroupButton).last;
+            await tester.ensureVisible(create);
+            await tester.pump();
             await tester.tap(create);
             await tester.tap(create);
             await _letFeedLoad(tester);
             expect(backend.writes.where((s) => s == 'POST /api/groups'),
                 hasLength(1));
-            if (scenario == 'confirmed') {
+            expect(backend.createdPublic, !private);
+            if (scenario == 'under dialog') {
+              await tester.binding.handlePopRoute();
+              await _settleTabs(tester);
+              expect(name, findsOneWidget);
+              unawaited(showDialog<void>(
+                context: tester.element(name),
+                builder: (_) =>
+                    const AlertDialog(content: Text('Covering dialog')),
+              ));
+              await _settleTabs(tester);
+              gate.complete();
+              await _letFeedLoad(tester);
+              await _settleTabs(tester);
+              expect(find.text('Covering dialog'), findsOneWidget);
+              expect(groupHub.groups.any((g) => g.name == 'New river'), isTrue);
+              expect(find.byType(GroupFeedScreen), findsNothing);
+              Navigator.of(tester.element(find.text('Covering dialog'))).pop();
+              await _settleTabs(tester);
+              await _letFeedLoad(tester);
+              await _settleTabs(tester);
+              expect(find.byType(GroupFeedScreen), findsOneWidget);
+              expect(find.byType(CommunityGroupForm), findsNothing);
+              expect(backend.writes.where((s) => s == 'POST /api/groups'),
+                  hasLength(1));
+              return;
+            }
+            if (cover) {
+              final shell = DesktopShellScope.of(tester.element(name))!;
+              shell.pushScreen(const Scaffold(body: Text('Covering page')));
+              await _settleTabs(tester);
+              expect(name, findsNothing);
+              if (scenario == 'covered reset') {
+                AccountIdentity.setAccountKey('second');
+                AccountIdentity.notifyListenersChanged();
+              }
+              if (scenario != 'return during') {
+                gate.complete();
+                await _letFeedLoad(tester);
+              }
+              expect(find.text('Covering page'), findsOneWidget);
+              shell.popScreen();
+              await _settleTabs(tester);
+              if (scenario == 'return during') {
+                final restored = tester.widget<CommunityGroupForm>(
+                    find.byType(CommunityGroupForm));
+                expect(restored.name.text, 'New river');
+                expect(restored.isPublic, isFalse);
+                expect(restored.creating, isTrue);
+                gate.complete();
+              }
+              await _letFeedLoad(tester);
+              await _settleTabs(tester);
+              expect(find.byType(GroupFeedScreen),
+                  scenario == 'covered reset' ? findsNothing : findsOneWidget);
+              expect(backend.writes.where((s) => s == 'POST /api/groups'),
+                  hasLength(1));
+            } else if (scenario == 'confirmed') {
               final directory = backend.holdGroups = Completer<void>();
-              final hub = context.read<CommunityHubProvider>();
+              final hub = groupHub;
               unawaited(hub.loadGroups(loadMore: false, search: 'river'));
               await _letFeedLoad(tester);
               gate.complete();
@@ -2754,7 +2832,7 @@ void main() {
             await _settleTabs(tester);
             expect(name, findsNothing);
             unawaited(showDialog<void>(
-                context: context,
+                context: rootNavigator.overlay!.context,
                 builder: (_) =>
                     const AlertDialog(content: Text('Next route'))));
             await _settleTabs(tester);
@@ -4606,9 +4684,14 @@ void main() {
       expect(entry('Thread 4'), findsNothing);
       await tester.tap(entry(l.desktopCommunityNewGroup));
       await _settleTabs(tester);
-      expect(find.text(l.desktopCommunityCreateGroupNameLabel), findsOneWidget);
-      await tester.tap(find.text(l.commonCancel));
+      expect(find.byType(CommunityGroupForm), findsOneWidget);
+      expect(find.text(l.communityCreateGroupNameLabel), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('community_group_name')), findsOneWidget);
+      await tester.tap(find.byTooltip(l.commonClose).last);
       await _settleTabs(tester);
+      expect(find.byType(CommunityGroupForm), findsNothing);
+      expect(rail, findsOneWidget);
       expect(errors, isEmpty);
       await _closeFeed(tester);
       chat.dispose();
@@ -5168,6 +5251,7 @@ class _FakeBackend {
   Completer<void>? holdGroups;
   bool waitingGroups = false;
   Completer<void>? creation;
+  bool? createdPublic;
   int groupPostReads = 0;
   Completer<void>? holdGroupPosts;
   int stateReads = 0;
@@ -5188,10 +5272,16 @@ class _FakeBackend {
             headers: {'content-type': 'application/json'});
       }
       if (request.url.path == '/api/groups' && creation != null) {
+        createdPublic = jsonDecode(request.body)['isPublic'] as bool?;
         await creation!.future;
         return http.Response(
             jsonEncode({
-              'data': {'id': 'g', 'name': 'New river', 'isPublic': true}
+              'data': {
+                'id': 'g',
+                'name': 'New river',
+                'isPublic': createdPublic,
+                'isOwner': true
+              }
             }),
             201,
             headers: {'content-type': 'application/json'});
@@ -5635,23 +5725,11 @@ double _contrast(Color text, Color ground) {
 
 // The second read needs the same public Art sources as the first, independent
 // of the device location and caches left by other widget tests.
-class _RepeatArtSources extends CommunityArtDiscoveryProvider {
-  ArtDiscoverySources? _sources;
-  int reads = 0;
-  @override
-  Future<void> refresh(ArtDiscoverySources sources,
-      {bool promptForLocation = false}) {
-    reads++;
-    return super
-        .refresh(_sources ??= sources, promptForLocation: promptForLocation);
-  }
-}
-
 /// An Art section already loaded with [posts].
 Future<CommunityArtDiscoveryProvider> _discoveryOf(List<CommunityPost> posts,
     {bool repeatSources = false}) async {
   final discovery =
-      repeatSources ? _RepeatArtSources() : CommunityArtDiscoveryProvider();
+      repeatSources ? RepeatArtSources() : CommunityArtDiscoveryProvider();
   await discovery.refresh(ArtDiscoverySources(
     artFeed: (lat, lng, radius, {int limit = 30}) async => const [],
     publicPosts: ({int limit = 30}) async => posts,

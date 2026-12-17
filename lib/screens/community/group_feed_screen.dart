@@ -22,7 +22,9 @@ import '../../providers/app_refresh_provider.dart';
 import '../../providers/app_mode_provider.dart';
 import '../../providers/community_subject_provider.dart';
 import '../../providers/profile_provider.dart';
+import '../../providers/notification_provider.dart';
 import '../../providers/community_hub_provider.dart';
+import '../../providers/community_session.dart';
 import '../../providers/community_interactions_provider.dart';
 import '../../providers/themeprovider.dart';
 import '../../services/backend_api_service.dart';
@@ -39,8 +41,11 @@ import '../../utils/search_suggestions.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../../widgets/app_loading.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/keyboard_inset_padding.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_square_title.dart';
 import '../../widgets/community/community_post_card.dart';
 import '../../widgets/community/community_post_options_sheet.dart';
 import '../../widgets/community/community_subject_picker.dart';
@@ -48,6 +53,9 @@ import '../../widgets/empty_state_card.dart';
 import '../../widgets/inline_loading.dart';
 import 'post_detail_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import '../../widgets/navigation/kubus_island_mount.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_place.dart';
 
 class GroupFeedScreen extends StatefulWidget {
   const GroupFeedScreen({
@@ -55,7 +63,16 @@ class GroupFeedScreen extends StatefulWidget {
     required this.group,
     this.embedded = false,
     @visibleForTesting this.composerMediaController,
-  });
+  }) : _entry = null;
+
+  // A shell entry outlives its State when another screen covers the feed.
+  // Never reuse membership flags from a previous account on remount.
+  GroupFeedScreen.inShell(BuildContext context, this.group, {super.key})
+      : embedded = true,
+        composerMediaController = null,
+        _entry = CommunitySessionFence(context.read<CommunityHubProvider>());
+
+  final CommunitySessionFence? _entry;
 
   final CommunityGroupSummary group;
   final bool embedded;
@@ -79,7 +96,9 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   @override
   void initState() {
     super.initState();
-    _group = widget.group;
+    _group = widget._entry?.isCurrent == false
+        ? widget.group.copyWith(isMember: false, isOwner: false)
+        : widget.group;
     _composerMedia = widget.composerMediaController ??
         CommunityComposerMediaController(
           maxItems: communityComposerMaxMediaItems(),
@@ -103,144 +122,561 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Embedded content still has to honour the shell's actual content
+        // width. A narrow shell/resize uses the compact single-column board.
+        final desktop = constraints.maxWidth.isFinite &&
+            constraints.maxWidth >= KubusGrid.desktopFrom;
+        return Scaffold(
+          backgroundColor: KubusFamilyColors.of(context).ground,
+          extendBody: true,
+          body: CommunityMediaViewport(
+            child: Consumer<CommunityHubProvider>(
+              builder: (context, hub, _) {
+                final summary = _resolveGroup(hub);
+                final privateWithoutAccess = !summary.isPublic &&
+                    !summary.isMember &&
+                    !_isGroupOwner(summary);
+                if (privateWithoutAccess) {
+                  // Keep private details fail-closed while still letting the
+                  // provider revalidate the directory after an account or
+                  // wallet session reset. Do not request private posts until
+                  // that directory response proves membership.
+                  hub.showDirectory();
+                  return _buildPrivateGate(hub);
+                }
+                final posts = hub
+                    .visibleGroupPosts(summary.id,
+                        interactions:
+                            context.read<CommunityInteractionsProvider>())
+                    .where((post) => !CommunityTimeline.isBlocked(post))
+                    .toList(growable: false);
+                final loading = hub.groupPostsLoading(summary.id);
+                final error = hub.groupPostsError(summary.id);
+                if (posts.isEmpty && loading) return const AppLoading();
+
+                final content = desktop
+                    ? _buildDesktopBoard(summary, posts, loading, error, hub,
+                        KubusGrid.forWidth(constraints.maxWidth))
+                    : _buildPhoneBoard(summary, posts, loading, error, hub);
+                return RefreshIndicator(
+                  onRefresh: () => hub.loadGroupPosts(
+                    summary.id,
+                    refresh: true,
+                    loadMore: false,
+                  ),
+                  child: content,
+                );
+              },
+            ),
+          ),
+          bottomNavigationBar:
+              desktop || widget.embedded ? null : _buildPhoneNavigation(),
+        );
+      },
+    );
+  }
+
+  Widget? _buildPhoneNavigation() {
+    // Product routes provide notifications for unread state. Minimal widget
+    // harnesses intentionally omit it; the page remains usable without the
+    // optional island rather than throwing during construction.
+    try {
+      final notifications = context.watch<NotificationProvider?>();
+      if (notifications == null) return null;
+    } catch (_) {
+      return null;
+    }
+    return KubusPhoneIsland(current: KubusPlace.community);
+  }
+
+  // The account may have changed since this route was opened. Mirror the
+  // directory's unavailable state without repeating the previous group's
+  // name, membership facts or actions.
+  Widget _buildPrivateGate(CommunityHubProvider hub) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: widget.embedded
-          ? null
-          : AppBar(
-              title: Text(_group.name),
-              actions: [
-                Consumer<CommunityHubProvider>(
-                  builder: (context, hub, _) {
-                    final latest = _resolveGroup(hub);
-                    final isOwner = _isGroupOwner(latest);
-                    final isMember = latest.isMember;
-                    final label = isOwner
-                        ? l10n.commonOwner
-                        : isMember
-                            ? l10n.commonJoined
-                            : l10n.commonJoin;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: KubusSpacing.md,
-                        vertical: KubusSpacing.sm,
-                      ),
-                      child: ElevatedButton(
-                        onPressed: isOwner || (!latest.isPublic && !isMember)
-                            ? null
-                            : (_membershipInFlight
-                                ? null
-                                : () => _toggleMembership(hub, latest)),
-                        child: SizedBox(
-                          height: 24,
-                          child: Center(
-                            child: Text(
-                              label,
-                              style: KubusTypography.inter(fontSize: 13),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+    final directoryError = hub.groupsError;
+    final directoryLoading = hub.groupsLoading;
+    final directoryInitialized = hub.groupsInitialized;
+    final waitingForDirectory =
+        directoryLoading || (!directoryInitialized && directoryError == null);
+    final filtered = hub.currentGroupSearchQuery.trim().isNotEmpty;
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(KubusSpace.s21),
+        children: [
+          if (!widget.embedded)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _groupFeedIconButton(
+                glyph: KubusGlyph.back,
+                label: l10n.commonBack,
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            ),
+          const SizedBox(height: KubusSpace.s34),
+          if (directoryError != null) ...[
+            const SizedBox(height: KubusSpace.s21),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.communityGroupsLoadFailed,
+                    style: KubusFamilyType.of(context).small,
+                  ),
+                ),
+                TextButton(
+                  onPressed: hub.retryGroups,
+                  child: Text(l10n.commonRetry),
                 ),
               ],
             ),
-      body: CommunityMediaViewport(child: Consumer<CommunityHubProvider>(
-        builder: (context, hub, _) {
-          final summary = _resolveGroup(hub);
-          if (!summary.isPublic && !summary.isMember && !summary.isOwner) {
-            hub.showDirectory();
-            return const SizedBox.shrink();
-          }
-          final posts = hub
-              .visibleGroupPosts(summary.id,
-                  interactions: context.read<CommunityInteractionsProvider>())
-              .where((post) => !CommunityTimeline.isBlocked(post));
-          final loading = hub.groupPostsLoading(summary.id);
-          final error = hub.groupPostsError(summary.id);
-
-          if (posts.isEmpty && loading) {
-            return const AppLoading();
-          }
-
-          return RefreshIndicator(
-            onRefresh: () => hub.loadGroupPosts(
-              summary.id,
-              refresh: true,
-              loadMore: false,
+          ] else if (waitingForDirectory) ...[
+            const SizedBox(height: KubusSpace.s21),
+            InlineLoading.square(
+              size: 32,
+              tileSize: 5,
+              color: KubusFamilyColors.of(context).active,
             ),
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(KubusSpacing.lg),
-              children: [
-                _buildGroupHeader(summary),
-                const SizedBox(height: KubusSpacing.md),
-                _buildComposer(summary, hub),
-                const SizedBox(height: KubusSpacing.md),
-                if (error != null)
-                  Container(
-                    padding: const EdgeInsets.all(KubusSpacing.md),
-                    margin: const EdgeInsets.only(bottom: KubusSpacing.md),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.errorContainer,
-                      borderRadius: BorderRadius.circular(KubusRadius.lg),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.warning,
-                            color:
-                                Theme.of(context).colorScheme.onErrorContainer),
-                        const SizedBox(width: KubusSpacing.md),
-                        Expanded(
-                          child: Text(
-                            l10n.userProfilePostsLoadFailedDescription,
-                            style: KubusTypography.inter(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onErrorContainer,
-                            ),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => hub.loadGroupPosts(
-                            summary.id,
-                            refresh: posts.isEmpty,
-                            loadMore: false,
-                          ),
-                          child: Text(l10n.commonRetry),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (posts.isEmpty && !loading && error == null)
-                  EmptyStateCard(
-                    icon: Icons.forum_outlined,
-                    title: l10n.communityGroupFeedEmptyTitle,
-                    description: l10n.communityGroupFeedEmptyDescription,
-                  ),
-                ...posts.map(_buildGroupPostCard),
-                if (loading && posts.isNotEmpty)
-                  Padding(
-                    padding:
-                        const EdgeInsets.symmetric(vertical: KubusSpacing.xl),
-                    child: Center(
-                      child: InlineLoading(
-                        expand: false,
-                        shape: BoxShape.circle,
-                        tileSize: 4,
-                        progress: null,
-                        color: Theme.of(context).colorScheme.secondary,
-                      ),
-                    ),
-                  ),
-              ],
+          ] else if (filtered || hub.hasMoreGroups) ...[
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => hub.loadGroups(
+                  search: '',
+                  refresh: filtered,
+                  loadMore: !filtered,
+                ),
+                child: Text(filtered
+                    ? l10n.communityClearSearchTooltip
+                    : l10n.savedItemsLoadMoreButton),
+              ),
             ),
-          );
-        },
-      )),
+          ] else
+            Text(l10n.commonNotAvailable,
+                style: KubusFamilyType.of(context).rowTitle),
+        ],
+      ),
     );
   }
+
+  Widget _buildPhoneBoard(
+    CommunityGroupSummary summary,
+    List<CommunityPost> posts,
+    bool loading,
+    Object? error,
+    CommunityHubProvider hub,
+  ) {
+    final l10n = AppLocalizations.of(context)!;
+    final isMember = summary.isMember || _isGroupOwner(summary);
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.only(
+        top: MediaQuery.paddingOf(context).top + KubusSpace.s8,
+        bottom: KubusIslandMetrics.contentClearance(context),
+      ),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
+          child: _buildScreenActions(l10n),
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        _buildPhoneGroupHeader(summary, hub),
+        if (isMember) ...[
+          const SizedBox(height: KubusSpace.s21),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+            child: _buildComposer(summary, hub),
+          ),
+        ],
+        const SizedBox(height: KubusSpace.s21),
+        if (error != null) _buildErrorNotice(error, summary, posts, hub),
+        if (posts.isEmpty && !loading && error == null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+            child: _emptyGroup(l10n, isMember),
+          ),
+        for (final post in posts)
+          Padding(
+            padding: const EdgeInsets.only(left: 1, right: 1),
+            child: SizedBox(
+              width: MediaQuery.sizeOf(context).width - 2,
+              child: _buildGroupPostCard(post, phone: true),
+            ),
+          ),
+        if (loading && posts.isNotEmpty) _buildLoadingNotice(),
+      ],
+    );
+  }
+
+  Widget _buildDesktopBoard(
+    CommunityGroupSummary summary,
+    List<CommunityPost> posts,
+    bool loading,
+    Object? error,
+    CommunityHubProvider hub,
+    KubusGrid grid,
+  ) {
+    final l10n = AppLocalizations.of(context)!;
+    final isMember = summary.isMember || _isGroupOwner(summary);
+    final leftWidth = grid.readingX - grid.gutter - grid.gap;
+    // Keep portrait posts readable at small desktop widths. The About
+    // column folds under the group title when the post would be too narrow.
+    final separateAbout = grid.span(5) >= 480;
+    final mainWidth =
+        grid.span(separateAbout ? 5 : 8) + CommunityPostCard.flatActionReach;
+    final rightWidth = grid.span(3);
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(
+        top: KubusSpace.s34,
+        bottom: KubusSpace.s55,
+      ),
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: grid.gutter),
+          child: _buildScreenActions(l10n),
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: grid.gutter),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: leftWidth,
+                child: Padding(
+                  padding: EdgeInsets.only(left: grid.titleX - grid.gutter),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildDesktopGroupRail(summary, hub),
+                      if (!separateAbout) ...[
+                        const SizedBox(height: KubusSpace.s34),
+                        _buildGroupAbout(summary),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 1),
+              SizedBox(
+                width: mainWidth,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (isMember) _buildComposer(summary, hub),
+                    if (error != null)
+                      _buildErrorNotice(error, summary, posts, hub),
+                    if (posts.isEmpty && !loading && error == null)
+                      _emptyGroup(l10n, isMember),
+                    for (final post in posts) _buildGroupPostCard(post),
+                    if (loading && posts.isNotEmpty) _buildLoadingNotice(),
+                  ],
+                ),
+              ),
+              if (separateAbout) ...[
+                const SizedBox(width: KubusSpace.s21),
+                SizedBox(
+                  width: rightWidth,
+                  child: _buildGroupAbout(summary),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _emptyGroup(AppLocalizations l10n, bool isMember) {
+    final type = KubusFamilyType.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: KubusSpace.s34),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(l10n.communityGroupFeedEmptyTitle, style: type.rowTitle),
+        if (isMember) ...[
+          const SizedBox(height: KubusSpace.s8),
+          Text(l10n.communityGroupFeedEmptyDescription, style: type.small),
+        ],
+      ]),
+    );
+  }
+
+  Widget _buildScreenActions(AppLocalizations l10n) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        if (!widget.embedded)
+          _groupFeedIconButton(
+            glyph: KubusGlyph.back,
+            label: l10n.commonBack,
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+        if (!widget.embedded) const Spacer(),
+        _groupFeedIconButton(
+          glyph: KubusGlyph.more,
+          label: l10n.commonMore,
+          onPressed: () => _showGroupActions(),
+        ),
+      ],
+    );
+  }
+
+  Widget _groupFeedIconButton({
+    required KubusGlyph glyph,
+    required String label,
+    required VoidCallback? onPressed,
+  }) =>
+      IconButton(
+        tooltip: label,
+        onPressed: onPressed,
+        style: const ButtonStyle(
+          shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
+        ),
+        icon: KubusIcon(glyph, color: KubusFamilyColors.of(context).ink),
+      );
+
+  Future<void> _showGroupActions() async {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    final hub = context.read<CommunityHubProvider>();
+    final session = CommunitySessionFence(hub);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: KubusFamilyColors.of(context).ground,
+      builder: (sheetContext) => SafeArea(
+        child: ListenableBuilder(
+          listenable: hub,
+          builder: (_, __) {
+            if (!mounted || !session.isCurrent) {
+              return Text(l10n.commonNotAvailable);
+            }
+            final group = _resolveGroup(hub);
+            if (!group.isPublic && !group.isMember && !_isGroupOwner(group)) {
+              return Text(l10n.commonNotAvailable);
+            }
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(KubusSpace.s21),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: _groupFeedIconButton(
+                      glyph: KubusGlyph.close,
+                      label: l10n.commonClose,
+                      onPressed: () => Navigator.pop(sheetContext),
+                    ),
+                  ),
+                  _buildGroupAbout(group),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPhoneGroupHeader(
+      CommunityGroupSummary summary, CommunityHubProvider hub) {
+    final l10n = AppLocalizations.of(context)!;
+    final isOwner = _isGroupOwner(summary);
+    final isMember = summary.isMember || isOwner;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+          child: KubusSquareTitle(
+            title: l10n.commonGroup,
+            slant: KubusSlant.rising,
+            gutter: 0,
+            contentGap: 0,
+            beside: _buildGroupFacts(summary),
+          ),
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _buildJoinButton(summary, hub, isOwner, isMember),
+              ),
+              if (!isMember) ...[
+                const SizedBox(width: KubusSpace.s21),
+                Expanded(
+                    child: Text(l10n.groupFeedJoinToPostLabel,
+                        style: KubusFamilyType.of(context).small)),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+          child: Text(
+            summary.description?.trim().isNotEmpty == true
+                ? summary.description!.trim()
+                : l10n.communityGroupNoDescription,
+            style: KubusFamilyType.of(context).small,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDesktopGroupRail(
+      CommunityGroupSummary summary, CommunityHubProvider hub) {
+    final l10n = AppLocalizations.of(context)!;
+    final isOwner = _isGroupOwner(summary);
+    final isMember = summary.isMember || isOwner;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        KubusSquareTitle(
+          title: l10n.commonGroup,
+          slant: KubusSlant.rising,
+          contentGap: 0,
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        Text(summary.name, style: KubusFamilyType.of(context).subheading),
+        Text(
+          '${summary.isPublic ? l10n.commonPublic : l10n.commonPrivate} · ${summary.memberCount} ${l10n.commonMembers}',
+          style: KubusFamilyType.of(context).small,
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        _buildJoinButton(summary, hub, isOwner, isMember),
+        if (!isMember) ...[
+          const SizedBox(height: KubusSpace.s13),
+          Text(l10n.groupFeedJoinToPostLabel,
+              style: KubusFamilyType.of(context).small),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildGroupFacts(CommunityGroupSummary summary) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(summary.name, style: KubusFamilyType.of(context).rowTitle),
+          Text(
+            '${summary.isPublic ? AppLocalizations.of(context)!.commonPublic : AppLocalizations.of(context)!.commonPrivate} · ${summary.memberCount} ${AppLocalizations.of(context)!.commonMembers}',
+            style: KubusFamilyType.of(context).small,
+          ),
+        ],
+      );
+
+  Widget _buildJoinButton(CommunityGroupSummary summary,
+      CommunityHubProvider hub, bool isOwner, bool isMember) {
+    final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    if (!summary.isPublic && !isMember && !isOwner) {
+      return SizedBox(
+        height: 48,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            l10n.communityCreateGroupPrivateHint,
+            style: KubusFamilyType.of(context).small,
+          ),
+        ),
+      );
+    }
+    if (isOwner) {
+      return Row(children: [
+        const KubusIcon(KubusGlyph.check, size: 18),
+        const SizedBox(width: KubusSpace.s8),
+        Flexible(
+            child: Text(l10n.commonOwner,
+                style: KubusFamilyType.of(context).control)),
+      ]);
+    }
+    final label = isMember ? l10n.commonJoined : l10n.commonJoin;
+    return SizedBox(
+      height: 48,
+      child: TextButton.icon(
+        onPressed: _membershipInFlight
+            ? null
+            : () => _handleMembershipTap(hub, summary),
+        style: TextButton.styleFrom(
+          backgroundColor: colors.ink,
+          foregroundColor: colors.ground,
+          shape: const RoundedRectangleBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
+          alignment: Alignment.center,
+        ),
+        icon: isMember
+            ? KubusIcon(KubusGlyph.check, color: colors.ground, size: 18)
+            : KubusIcon(KubusGlyph.add, color: colors.ground, size: 18),
+        label: Text(label,
+            style: KubusFamilyType.of(context)
+                .control
+                .copyWith(color: colors.ground)),
+      ),
+    );
+  }
+
+  Widget _buildGroupAbout(CommunityGroupSummary summary) {
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.settingsAboutSectionTitle,
+            style: KubusFamilyType.of(context).heading),
+        const SizedBox(height: KubusSpace.s8),
+        Text(
+          summary.description?.trim().isNotEmpty == true
+              ? summary.description!.trim()
+              : l10n.communityGroupNoDescription,
+          style: KubusFamilyType.of(context).small,
+        ),
+        const SizedBox(height: KubusSpace.s34),
+        Text(l10n.commonMembers, style: KubusFamilyType.of(context).subheading),
+        const SizedBox(height: KubusSpace.s8),
+        Text(l10n.commonMembersCount(summary.memberCount),
+            style: KubusFamilyType.of(context).small),
+      ],
+    );
+  }
+
+  Widget _buildErrorNotice(Object error, CommunityGroupSummary summary,
+      List<CommunityPost> posts, CommunityHubProvider hub) {
+    final l10n = AppLocalizations.of(context)!;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(l10n.userProfilePostsLoadFailedDescription,
+                style: KubusFamilyType.of(context).small),
+          ),
+          TextButton(
+            onPressed: () => hub.loadGroupPosts(
+              summary.id,
+              refresh: posts.isEmpty,
+              loadMore: false,
+            ),
+            child: Text(l10n.commonRetry),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoadingNotice() => Padding(
+        padding: const EdgeInsets.symmetric(vertical: KubusSpace.s34),
+        child: InlineLoading.square(
+          size: 40,
+          tileSize: 6,
+          color: KubusFamilyColors.of(context).active,
+        ),
+      );
 
   CommunityGroupSummary _resolveGroup(CommunityHubProvider hub) {
     final match = hub.groups.firstWhere(
@@ -306,28 +742,28 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
             const SizedBox(width: KubusSpacing.md),
             Expanded(
               child: Text(
-                l10n.groupFeedJoinToPostLabel,
+                summary.isPublic
+                    ? l10n.groupFeedJoinToPostLabel
+                    : l10n.communityCreateGroupPrivateHint,
                 style: KubusTypography.inter(
                     color: scheme.onSurface.withValues(alpha: 0.8)),
               ),
             ),
-            TextButton(
-              onPressed: _membershipInFlight
-                  ? null
-                  : () => _toggleMembership(hub, summary),
-              child: Text(l10n.commonJoin),
-            ),
+            if (summary.isPublic)
+              TextButton(
+                onPressed: _membershipInFlight
+                    ? null
+                    : () => _handleMembershipTap(hub, summary),
+                child: Text(l10n.commonJoin),
+              ),
           ],
         ),
       );
     }
 
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(KubusRadius.lg),
-      ),
+    final colors = KubusFamilyColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s13),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -337,11 +773,10 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
             maxLines: 5,
             decoration: InputDecoration(
               hintText: l10n.communityComposerTextHint,
-              filled: true,
-              fillColor: scheme.surface,
+              filled: false,
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-                borderSide: BorderSide.none,
+                borderRadius: BorderRadius.zero,
+                borderSide: BorderSide(color: colors.ink),
               ),
             ),
           ),
@@ -365,15 +800,19 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
               IconButton(
                 tooltip: l10n.commonImage,
                 onPressed: _posting ? null : _pickComposerPhotos,
-                icon: const Icon(Icons.image_outlined),
+                icon: const KubusIcon(KubusGlyph.camera),
               ),
               IconButton(
                 tooltip: l10n.communityComposerMediaAddVideo,
                 onPressed: _posting ? null : _pickComposerVideo,
-                icon: const Icon(Icons.videocam_outlined),
+                icon: const KubusIcon(KubusGlyph.video),
               ),
               const Spacer(),
-              ElevatedButton(
+              TextButton(
+                style: TextButton.styleFrom(
+                    backgroundColor: colors.ink,
+                    foregroundColor: colors.ground,
+                    shape: const RoundedRectangleBorder()),
                 onPressed:
                     _posting ? null : () => _submitGroupPost(summary, hub),
                 child: _posting
@@ -520,7 +959,9 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(communityGroupPostMembershipRequired(e)
-              ? l10n.groupFeedJoinToPostLabel
+              ? (summary.isPublic
+                  ? l10n.groupFeedJoinToPostLabel
+                  : l10n.communityCreateGroupPrivateHint)
               : communityComposerFailureMessage(
                   l10n,
                   e,
@@ -540,7 +981,10 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
 
   Future<void> _toggleMembership(
       CommunityHubProvider hub, CommunityGroupSummary group) async {
-    if (_membershipInFlight) return;
+    if (_membershipInFlight ||
+        (!group.isPublic && !group.isMember && !_isGroupOwner(group))) {
+      return;
+    }
     final session = hub.session;
     setState(() => _membershipInFlight = true);
     try {
@@ -569,57 +1013,22 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     }
   }
 
-  Widget _buildGroupHeader(CommunityGroupSummary summary) {
-    final scheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context)!;
-    return Container(
-      padding: const EdgeInsets.all(KubusChromeMetrics.cardPadding),
-      decoration: BoxDecoration(
-        color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            summary.name,
-            style: KubusTypography.inter(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            summary.description?.isNotEmpty == true
-                ? summary.description!
-                : l10n.communityGroupNoDescription,
-            style: KubusTypography.inter(
-              fontSize: 13,
-              color: scheme.onSurface.withValues(alpha: 0.7),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              Chip(
-                avatar: const Icon(Icons.people_alt, size: 16),
-                label: Text(l10n.commonMembersCount(summary.memberCount)),
-              ),
-              Chip(
-                avatar: Icon(
-                  summary.isPublic ? Icons.public : Icons.lock,
-                  size: 16,
-                ),
-                label: Text(
-                    summary.isPublic ? l10n.commonPublic : l10n.commonPrivate),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+  Future<void> _handleMembershipTap(
+      CommunityHubProvider hub, CommunityGroupSummary group) async {
+    if (_membershipInFlight) return;
+    if (!group.isMember && !_isGroupOwner(group)) {
+      final l10n = AppLocalizations.of(context)!;
+      final authenticated =
+          await const ContextualAuthGate().ensureAuthenticated(
+        context,
+        requirements: ProtectedActionRequirements.accountOnly,
+        actionLabel: l10n.commonJoin,
+        returnRoute: '/community',
+        sourceScreen: 'group_feed',
+      );
+      if (!mounted || !authenticated) return;
+    }
+    await _toggleMembership(hub, group);
   }
 
   Widget _buildComposerSubjectSelector(
@@ -701,14 +1110,8 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         curve: animationTheme.defaultCurve,
         padding: const EdgeInsets.all(KubusSpacing.md),
         decoration: BoxDecoration(
-          color: hasSubject
-              ? scheme.primaryContainer.withValues(alpha: 0.25)
-              : scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(KubusRadius.lg),
           border: Border.all(
-            color: hasSubject
-                ? scheme.primary.withValues(alpha: 0.35)
-                : scheme.outline.withValues(alpha: 0.3),
+            color: hasSubject ? scheme.primary : scheme.outline,
           ),
         ),
         child: Row(
@@ -795,11 +1198,13 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     }
   }
 
-  Widget _buildGroupPostCard(CommunityPost post) {
+  Widget _buildGroupPostCard(CommunityPost post, {bool phone = false}) {
     final themeProvider = Provider.of<ThemeProvider>(context, listen: false);
     return CommunityPostCard(
       post: post,
       groupFeed: true,
+      flatFeed: phone,
+      desktopFeed: !phone,
       accentColor: themeProvider.accentColor,
       onOpenPostDetail: _openPostDetail,
       onOpenProfileIdentity: (identity) =>

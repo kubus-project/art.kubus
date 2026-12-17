@@ -415,8 +415,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                         ),
                       ),
                       const SizedBox(width: KubusSpace.s13),
-                      _feedLink(l10n.commonCreate,
-                          () => _requestCreateGroup(themeProvider)),
+                      _feedLink(l10n.commonCreate, () => _requestCreateGroup()),
                     ],
                   ),
                 );
@@ -462,7 +461,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   /// Guests meet the contextual account surface before the group form; when
   /// they continue into sign-in the request is remembered and reopened by
   /// `CommunityComposeIntentResumer`.
-  Future<void> _requestCreateGroup(ThemeProvider themeProvider) async {
+  Future<void> _requestCreateGroup() async {
     final hub = context.read<CommunityHubProvider>();
     final fence = CommunitySessionFence(hub);
     final allowed = await const ContextualAuthGate().ensureAuthenticated(
@@ -475,7 +474,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
           hub.rememberComposeIntentForAuth(CommunityComposeIntent.createGroup),
     );
     if (!allowed || !mounted || !fence.isCurrent) return;
-    await _showCreateGroupDialog(themeProvider);
+    CommunityGroupCreation.open(context);
   }
 
   /// Reopens the creation surface a guest requested before signing in
@@ -483,9 +482,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   void _resumeComposeIntent(CommunityComposeIntent intent) {
     switch (intent) {
       case CommunityComposeIntent.createGroup:
-        unawaited(_requestCreateGroup(
-          Provider.of<ThemeProvider>(context, listen: false),
-        ));
+        unawaited(_requestCreateGroup());
         break;
       case CommunityComposeIntent.post:
         // The inline composer keeps any draft still held by this screen.
@@ -506,65 +503,6 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         _handleSidebarTabChange(true);
         break;
     }
-  }
-
-  Future<void> _showCreateGroupDialog(ThemeProvider themeProvider) async {
-    final l10n = AppLocalizations.of(context)!;
-    final form = CommunityGroupCreation(context.read<CommunityHubProvider>());
-    await showKubusDialog(
-      context: context,
-      builder: (context) {
-        form.attach(context);
-        return StatefulBuilder(
-            builder: (context, update) => KubusAlertDialog(
-                  backgroundColor: Theme.of(context).colorScheme.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(KubusRadius.lg),
-                  ),
-                  title: Text(
-                    l10n.desktopCommunityCreateOptionCreateGroup,
-                    style: KubusTextStyles.sectionTitle,
-                  ),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextField(
-                        controller: form.name,
-                        decoration: InputDecoration(
-                          labelText: l10n.desktopCommunityCreateGroupNameLabel,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: form.description,
-                        decoration: InputDecoration(
-                          labelText:
-                              l10n.desktopCommunityCreateGroupDescriptionLabel,
-                        ),
-                        maxLines: 2,
-                      ),
-                    ],
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: Text(AppLocalizations.of(context)!.commonCancel),
-                    ),
-                    ElevatedButton(
-                      onPressed: form.creating
-                          ? null
-                          : () => form.submit(context, update),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: themeProvider.accentColor,
-                        foregroundColor:
-                            Theme.of(context).colorScheme.onPrimary,
-                      ),
-                      child: Text(AppLocalizations.of(context)!.commonCreate),
-                    ),
-                  ],
-                ));
-      },
-    );
   }
 
   /// Join or leave from the card. A failed change leaves the list as it was and
@@ -628,8 +566,10 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     if (shellScope != null) {
       shellScope.pushScreen(
         DesktopSubScreen(
-          title: group.name,
-          child: GroupFeedScreen(group: group, embedded: true),
+          title: group.isPublic
+              ? group.name
+              : AppLocalizations.of(context)!.commonGroup,
+          child: GroupFeedScreen.inShell(context, group),
         ),
       );
     } else {
