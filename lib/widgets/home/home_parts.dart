@@ -151,9 +151,7 @@ class HomePhoto extends StatelessWidget {
     return Image.network(src,
         fit: BoxFit.cover,
         excludeFromSemantics: true,
-        frameBuilder: programme == null
-            ? null
-            : (_, child, frame, __) => frame == null ? blank : child,
+        frameBuilder: (_, child, frame, __) => frame == null ? blank : child,
         errorBuilder: (_, __, ___) => blank);
   }
 }

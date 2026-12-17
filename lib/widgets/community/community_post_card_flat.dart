@@ -115,13 +115,15 @@ class _FlatPostCard extends StatelessWidget {
           builder: (context, constraints) => CommunityPostMediaCarousel(
             key: ValueKey<String>('media-${post.id}'),
             mediaUrls: mediaUrls,
-            stageAspectRatio: desktop
-                ? 554 / 380
-                : event != null
-                    ? 16 / 9
-                    : constraints.maxWidth <= _portraitStageMaxWidth
-                        ? 4 / 5
-                        : 1,
+            stageAspectRatio: card.groupFeed
+                ? (desktop ? 4 / 5 : kCommunityMediaStageAspect)
+                : desktop
+                    ? 554 / 380
+                    : event != null
+                        ? 16 / 9
+                        : constraints.maxWidth <= _portraitStageMaxWidth
+                            ? 4 / 5
+                            : 1,
             squareCorners: true,
             onOpenMedia: () => card.onOpenPostDetail(post),
           ),
@@ -236,7 +238,9 @@ class _FlatPostCard extends StatelessWidget {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: detailRail ? double.infinity : maxWidth,
+          maxWidth: detailRail || (card.groupFeed && desktop)
+              ? double.infinity
+              : maxWidth,
         ),
         child: Padding(
           padding: EdgeInsets.only(

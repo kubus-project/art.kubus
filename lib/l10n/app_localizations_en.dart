@@ -10953,6 +10953,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityFabPostReview => 'Write a review';
 
   @override
+  String get communityGroupIntro =>
+      'Start a group for people who make or follow art together.';
+
+  @override
+  String get communityGroupNext => 'What happens next';
+
+  @override
+  String get communityGroupOwnership => 'You own the group';
+
+  @override
+  String get communityGroupOwnerHint => 'You can write the first post.';
+
+  @override
+  String get communityGroupPublicHeading => 'Public groups';
+
+  @override
+  String get communityGroupPrivateHeading => 'Private groups';
+
+  @override
   String get communityCreateGroupTitle => 'Create Group';
 
   @override
@@ -10974,7 +10993,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityCreateGroupPublicHint => 'Anyone can join and see posts.';
 
   @override
-  String get communityCreateGroupPrivateHint => 'Members join by invitation.';
+  String get communityCreateGroupPrivateHint =>
+      'Only the owner and members can see the group and its posts.';
 
   @override
   String get communityCreateGroupButton => 'Create group';

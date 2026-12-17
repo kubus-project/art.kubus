@@ -96,6 +96,9 @@ bool isCanonicalPublicEntityEntry(
 /// ```
 class DesktopShellScope extends InheritedWidget {
   final void Function(Widget screen) pushScreen;
+
+  /// A completed request may dismiss only the page that started it.
+  final bool Function(Widget screen)? isCurrentScreen;
   final VoidCallback popScreen;
   final void Function(String route) navigateToRoute;
   final ValueChanged<KubusPlace>? openPlace;
@@ -111,6 +114,7 @@ class DesktopShellScope extends InheritedWidget {
   const DesktopShellScope({
     super.key,
     required this.pushScreen,
+    this.isCurrentScreen,
     required this.popScreen,
     required this.navigateToRoute,
     this.openPlace,

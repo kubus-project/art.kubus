@@ -85,7 +85,7 @@ import '../../../widgets/navigation/kubus_island.dart';
 import '../../../widgets/community/community_feed_header.dart';
 import 'package:intl/intl.dart';
 import '../../../widgets/community/community_group_card.dart';
-import '../../../widgets/community/community_group_creation.dart';
+import '../../community/community_group_creation.dart';
 import '../../../widgets/community/community_group_picker_content.dart';
 import '../../../widgets/community/community_group_sections.dart';
 import '../../../widgets/community/community_likes_sheet.dart';
