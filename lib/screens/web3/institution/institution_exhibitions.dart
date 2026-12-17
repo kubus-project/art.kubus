@@ -90,7 +90,9 @@ class _InstitutionExhibitionsState extends State<InstitutionExhibitions> {
 
 bool _isListed(PublicVenueItemProjection item, DateTime now) {
   if (item.type != 'exhibition' ||
-      !kProgrammeCountableStatuses.contains(item.scheduleStatus)) return false;
+      !kProgrammeCountableStatuses.contains(item.scheduleStatus)) {
+    return false;
+  }
   final start = item.startsOn ?? item.startsAt;
   if (start == null) return false;
   final end = item.endsOn ?? item.endsAt ?? start;
