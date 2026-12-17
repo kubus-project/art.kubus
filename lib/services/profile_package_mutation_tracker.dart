@@ -65,6 +65,9 @@ class ProfilePackageMutationTracker {
   static final _followingRevision = ValueNotifier<int>(0);
   static ValueListenable<int> get followingRevision => _followingRevision;
 
+  /// A venue subscription refreshes Home without patching account counts.
+  static void venueFollowChanged() => _followingRevision.value++;
+
   static final List<ProfilePackageMutationEvent> _debugEvents =
       <ProfilePackageMutationEvent>[];
   static void Function(ProfilePackageMutationEvent event)? _debugSink;

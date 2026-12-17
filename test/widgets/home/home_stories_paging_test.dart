@@ -115,14 +115,18 @@ void main() {
                   }),
         });
       }
-      if (request.url.path == '/api/community/posts') {
-        if (request.url.queryParameters['followingOnly'] == 'true') {
-          followingFeedRequests.add(request);
-          if (request.headers['authorization'] != 'Bearer $walletToken') {
-            walletlessFeedRequests.add(request);
-          }
-          return jsonResponse({'success': true, 'data': []});
+      if (request.url.path == '/api/community/posts/following') {
+        followingFeedRequests.add(request);
+        if (request.headers['authorization'] != 'Bearer $walletToken') {
+          walletlessFeedRequests.add(request);
         }
+        return jsonResponse({
+          'success': true,
+          'data': [],
+          'pagination': {'nextCursor': null}
+        });
+      }
+      if (request.url.path == '/api/community/posts') {
         return jsonResponse({'success': true, 'data': []});
       }
       return jsonResponse({'success': true, 'data': []});
@@ -156,11 +160,140 @@ void main() {
         'Bearer $walletlessToken');
     expect(
       walletlessFeedRequests.single.url.queryParameters,
-      containsPair('followingOnly', 'true'),
+      containsPair('limit', '100'),
     );
     expect(walletlessStories.accountId, 'walletless-account');
   });
 
+  test('a venue without posts contributes paged events to a walletless account',
+      () async {
+    AccountSessionFixture.start(accountId: 'viewer');
+    final cursors = <String?>[];
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/institutions/following/events') {
+        expect(
+            request.headers['authorization'], 'Bearer ${api.getAuthToken()}');
+        final cursor = request.url.queryParameters['cursor'];
+        cursors.add(cursor);
+        return jsonResponse({
+          'success': true,
+          'events': [
+            {
+              ...event(cursor == null ? 1 : 2),
+              'followedInstitutionIds': ['venue']
+            },
+          ],
+          'pagination': {'nextCursor': cursor == null ? 'more' : null}
+        });
+      }
+      if (request.url.path == '/api/events') {
+        return jsonResponse({
+          'success': true,
+          'data': {
+            'events': [event(1), event(3)]
+          }
+        });
+      }
+      return jsonResponse({
+        'success': true,
+        'data': [],
+        'pagination': {'nextCursor': null}
+      });
+    }));
+    final stories = HomeStories(
+        signedIn: true,
+        wallet: '',
+        accountId: 'viewer',
+        backendApiService: api);
+    final page = await stories.events;
+    expect(cursors, [null, 'more']);
+    expect(page.venueEventIds, unorderedEquals(['event-1', 'event-2']));
+    expect(page.venueReadFailed, isFalse);
+    expect(page.rows.map((e) => e.id),
+        unorderedEquals(['event-1', 'event-2', 'event-3']));
+    expect(await stories.followedPosts, isEmpty);
+  });
+
+  test('private feed outage retains public events and supports retry',
+      () async {
+    AccountSessionFixture.start(accountId: 'viewer');
+    var attempts = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/institutions/following/events') {
+        attempts++;
+        return jsonResponse({
+          'success': false,
+          if (attempts == 2) 'feature': 'enableInstitutionEvents'
+        }, 503);
+      }
+      if (request.url.path == '/api/events') {
+        return jsonResponse({
+          'success': true,
+          'data': {
+            'events': [event(7)]
+          }
+        });
+      }
+      return jsonResponse({
+        'success': true,
+        'data': [],
+        'pagination': {'nextCursor': null}
+      });
+    }));
+    final stories = HomeStories(
+        signedIn: true,
+        wallet: '',
+        accountId: 'viewer',
+        backendApiService: api);
+    final failed = await stories.events;
+    expect(failed.venueReadFailed, isTrue);
+    expect(failed.rows.single.id, 'event-7');
+    stories.retryEvents();
+    final disabled = await stories.events;
+    expect(disabled.venueReadFailed, isFalse);
+    expect(disabled.venueEventIds, isEmpty);
+    expect(disabled.rows.single.id, 'event-7');
+  });
+
+  test('public failure keeps a bounded private page and exposes its cap',
+      () async {
+    AccountSessionFixture.start(accountId: 'viewer');
+    var pages = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/events') {
+        return jsonResponse({'success': false}, 404);
+      }
+      if (request.url.path == '/api/institutions/following/events') {
+        pages++;
+        return jsonResponse({
+          'success': true,
+          'events': [
+            {
+              ...event(pages),
+              'followedInstitutionIds': ['venue']
+            }
+          ],
+          'pagination': {'nextCursor': 'next-$pages'}
+        });
+      }
+      return jsonResponse({
+        'success': true,
+        'data': [],
+        'pagination': {'nextCursor': null}
+      });
+    }));
+    final stories = HomeStories(
+        signedIn: true,
+        wallet: '',
+        accountId: 'viewer',
+        backendApiService: api);
+    final page = await stories.events;
+    expect(pages, homeStoriesMaximumPages);
+    expect(page.publicReadFailed, isTrue);
+    expect(page.venueHasMore, isTrue);
+    expect(page.hasMore, isTrue);
+    expect(page.venueEventIds, hasLength(pages));
+  });
   testWidgets('a failed Home programme read shows a part retry',
       (tester) async {
     var eventReads = 0;

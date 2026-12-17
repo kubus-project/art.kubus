@@ -41,8 +41,22 @@ class AppLocalizationsSl extends AppLocalizations {
   String get homeBoardFollowing => 'Novosti računov, ki jim slediš';
 
   @override
+  String get institutionFollowVenue => 'Sledi prizorišču';
+
+  @override
+  String get institutionUnfollowVenue => 'Nehaj slediti prizorišču';
+
+  @override
+  String get homeFollowedVenueEventsError =>
+      'Dogodki prizorišč, ki jim slediš, trenutno niso na voljo.';
+
+  @override
+  String get homeFollowedVenueEventsPartial =>
+      'Prikazan je le del programa prizorišč, ki jim slediš.';
+
+  @override
   String get homeFollowsPartialNotice =>
-      'Tu ne vidiš ljudi in institucij, ki jim slediš, če še niso ničesar objavili.';
+      'Osebe, ki jim slediš, se tu morda ne prikažejo, dokler česa ne objavijo.';
 
   @override
   String get homeBoardArrange => 'Uredi domačo stran';
@@ -976,6 +990,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get activationGateFollowTitle => 'Spremljaj tega umetnika';
+
+  @override
+  String get activationGateFollowVenueTitle =>
+      'Spremljaj dogodke tega prizorišča';
 
   @override
   String get activationGateCommentTitle => 'Pridruži se pogovoru';

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../community/community_interactions.dart';
+import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/event.dart';
 import '../../models/profile_identity_data.dart';
@@ -27,6 +28,15 @@ const homeStoriesMaximumPages = 50;
 
 typedef HomePage<T> = ({List<T> rows, bool hasMore});
 
+typedef HomeEventsPage = ({
+  List<KubusEvent> rows,
+  bool hasMore,
+  Set<String> venueEventIds,
+  bool publicReadFailed,
+  bool venueHasMore,
+  bool venueReadFailed
+});
+
 /// Public events and the signed-in feed use separate, paged reads. A missing
 /// follow response must not make unrelated activity appear to come from a follow.
 class HomeStories {
@@ -45,10 +55,10 @@ class HomeStories {
   final String wallet;
   final String accountId;
   final BackendApiService _api;
-  Future<HomePage<KubusEvent>> _events = Future.value((
-    rows: <KubusEvent>[],
-    hasMore: false,
-  ));
+  late Future<HomeEventsPage> _events;
+  late final String _account = signedIn && AppConfig.enableFollowing
+      ? (accountId.trim().isNotEmpty ? accountId.trim() : _api.authAccountKey)
+      : '';
   Future<HomePage<Map<String, dynamic>>> _people = Future.value((
     rows: <Map<String, dynamic>>[],
     hasMore: false,
@@ -57,7 +67,7 @@ class HomeStories {
   Future<List<CommunityPost>> _posts = Future.value(<CommunityPost>[]);
   bool followedPostsMayHaveMore = false;
 
-  Future<HomePage<KubusEvent>> get events => _events;
+  Future<HomeEventsPage> get events => _events;
   Future<HomePage<Map<String, dynamic>>> get people => _people;
   Future<List<CommunityPost>> get followedPosts => _followedPosts;
   Future<List<CommunityPost>> get posts => _posts;
@@ -94,7 +104,57 @@ class HomeStories {
     _observeEarlyFailure(future);
   }
 
-  Future<HomePage<KubusEvent>> _loadEvents() async {
+  Future<HomeEventsPage> _loadEvents() async {
+    final public = _loadPublicEvents();
+    _observeEarlyFailure(public);
+    HomePage<KubusEvent>? venues;
+    var venueReadFailed = false;
+    if (_account.isNotEmpty &&
+        AppConfig.enableInstitutions &&
+        AppConfig.enableEvents) {
+      try {
+        venues = await _api.followedVenueEvents(_account,
+            maxPages: homeStoriesMaximumPages);
+      } catch (_) {
+        venueReadFailed = true;
+      }
+    }
+    HomePage<KubusEvent>? general;
+    try {
+      general = await public;
+    } catch (_) {
+      if (venues == null || venues.rows.isEmpty) rethrow;
+    }
+    final followed = <String, KubusEvent>{
+      if (venues != null &&
+          _api.isSessionOfAccount(_account) &&
+          !_api.hasPendingAccountSwitch)
+        for (final event in venues.rows.where(homeScheduled)) event.id: event,
+    };
+    final merged = {
+      if (general != null)
+        for (final event in general.rows) event.id: event,
+      ...followed
+    };
+    final rows = merged.values.toList();
+    if (followed.isNotEmpty) {
+      rows.sort((a, b) {
+        final order = homeScheduleDate(a, a.startSchedule!)
+            .compareTo(homeScheduleDate(b, b.startSchedule!));
+        return order == 0 ? a.id.compareTo(b.id) : order;
+      });
+    }
+    return (
+      rows: rows,
+      hasMore: (general?.hasMore ?? false) || (venues?.hasMore ?? false),
+      publicReadFailed: general == null,
+      venueHasMore: venues?.hasMore ?? false,
+      venueEventIds: followed.keys.toSet(),
+      venueReadFailed: venueReadFailed
+    );
+  }
+
+  Future<HomePage<KubusEvent>> _loadPublicEvents() async {
     final events = <KubusEvent>[];
     var offset = 0;
     for (var page = 0; page < homeStoriesMaximumPages; page++) {
@@ -132,21 +192,22 @@ class HomeStories {
   }
 
   Future<List<CommunityPost>> _loadPosts({bool followingOnly = false}) async {
-    if (followingOnly &&
-        (!signedIn || (wallet.isEmpty && accountId.trim().isEmpty))) {
-      return <CommunityPost>[];
+    if (followingOnly) {
+      if (_account.isEmpty) return <CommunityPost>[];
+      final page = await _api.followedHomePosts(_account,
+          maxPages: homeStoriesMaximumPages);
+      followedPostsMayHaveMore = page.hasMore;
+      return page.rows;
     }
     final result = <CommunityPost>[];
     for (var page = 1; page <= homeStoriesMaximumPages; page++) {
       final rows = await _api.getCommunityPosts(
         page: page,
         limit: homeStoriesPageSize,
-        followingOnly: followingOnly ? true : null,
       );
       result.addAll(rows);
       if (rows.length < homeStoriesPageSize) return result;
     }
-    if (followingOnly) followedPostsMayHaveMore = true;
     return result;
   }
 }
@@ -164,12 +225,8 @@ bool homeFollowsEvent(KubusEvent event, List<Map<String, dynamic>> rows) {
   return rows.any((row) {
     final wallet = _field(row, ['walletAddress', 'wallet_address', 'wallet']);
     final account = _field(row, ['userId', 'user_id', 'id']);
-    final institution = _field(row, ['institutionId', 'institution_id']);
     return wallet.isNotEmpty && wallet == host?.walletAddress ||
-        account.isNotEmpty && account == host?.id ||
-        institution.isNotEmpty &&
-            event.hasVerifiedVenue &&
-            event.venue?.id == institution;
+        account.isNotEmpty && account == host?.id;
   });
 }
 
@@ -233,10 +290,17 @@ class HomeProgrammeChapter extends StatelessWidget {
                           ? l.commonSomethingWentWrong
                           : l.commonLoading,
                       retry: snapshot.hasError ? retry : null)
-                  : HomeProgramme(events, open,
-                      more: more,
-                      hasMore: snapshot.data?.hasMore ?? false,
-                      save: (event) => _EventSave(event)),
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                          if (snapshot.data!.publicReadFailed)
+                            HomeMessage(l.commonSomethingWentWrong,
+                                retry: retry),
+                          HomeProgramme(events, open,
+                              more: more,
+                              hasMore: snapshot.data?.hasMore ?? false,
+                              save: (event) => _EventSave(event)),
+                        ]),
               falls: true,
               stair: stair,
               link: cities.length == 1
@@ -275,7 +339,10 @@ class HomeFollow extends StatelessWidget {
                     rows = homeWalletlessFollowRows(posts);
                   }
                   final events = eventsSnapshot.data?.rows
-                          .where((e) => homeFollowsEvent(e, rows))
+                          .where((e) =>
+                              eventsSnapshot.data!.venueEventIds
+                                  .contains(e.id) ||
+                              homeFollowsEvent(e, rows))
                           .toList() ??
                       [];
                   final people = <KubusCubeItem>[];
@@ -305,27 +372,37 @@ class HomeFollow extends StatelessWidget {
                             Text(l.homeBoardFollowing,
                                 style: KubusFamilyType.of(context).smallStrong),
                             const SizedBox(height: KubusSpace.s13),
+                            if (eventsSnapshot.data?.venueHasMore == true)
+                              HomeMessage(l.homeFollowedVenueEventsPartial),
+                            if (eventsSnapshot.data?.venueReadFailed == true)
+                              HomeMessage(l.homeFollowedVenueEventsError,
+                                  retry: retryEvents),
                             if (data.signedIn && data.wallet.isEmpty)
                               HomeMessage(l.homeFollowsPartialNotice),
                             if (peopleSnapshot.hasError)
                               HomeMessage(l.commonSomethingWentWrong,
-                                  retry: retryPeople)
-                            else if (!peopleSnapshot.hasData)
-                              HomeMessage(l.commonLoading)
-                            else if (postsSnapshot.hasError)
+                                  retry: retryPeople),
+                            if (postsSnapshot.hasError)
                               HomeMessage(l.commonSomethingWentWrong,
-                                  retry: retryPosts)
-                            else if (!postsSnapshot.hasData)
-                              HomeMessage(l.commonLoading)
-                            else if (eventsSnapshot.hasError)
+                                  retry: retryPosts),
+                            if (eventsSnapshot.hasError ||
+                                eventsSnapshot.data?.publicReadFailed == true)
                               HomeMessage(l.commonSomethingWentWrong,
-                                  retry: retryEvents)
-                            else if (!eventsSnapshot.hasData)
-                              HomeMessage(l.commonLoading)
-                            else if (events.isEmpty &&
+                                  retry: retryEvents),
+                            if (events.isEmpty &&
                                 posts.isEmpty &&
-                                rows.isEmpty)
-                              HomeMessage(l.userProfileNoPostsTitle)
+                                rows.isEmpty &&
+                                !peopleSnapshot.hasError &&
+                                !postsSnapshot.hasError &&
+                                !eventsSnapshot.hasError &&
+                                eventsSnapshot.data?.publicReadFailed != true &&
+                                eventsSnapshot.data?.venueHasMore != true &&
+                                eventsSnapshot.data?.venueReadFailed != true)
+                              HomeMessage(peopleSnapshot.hasData &&
+                                      postsSnapshot.hasData &&
+                                      eventsSnapshot.hasData
+                                  ? l.userProfileNoPostsTitle
+                                  : l.commonLoading)
                             else ...[
                               if (peopleSnapshot.data?.hasMore == true ||
                                   data.followedPostsMayHaveMore)
@@ -405,7 +482,10 @@ class HomeFeed extends StatelessWidget {
                         hosts = homeWalletlessFollowRows(followedPosts);
                       }
                       final events = eventSnapshot.data?.rows
-                              .where((e) => homeFollowsEvent(e, hosts))
+                              .where((e) =>
+                                  eventSnapshot.data!.venueEventIds
+                                      .contains(e.id) ||
+                                  homeFollowsEvent(e, hosts))
                               .toList() ??
                           <KubusEvent>[];
                       final seen = <String>{};
@@ -415,14 +495,23 @@ class HomeFeed extends StatelessWidget {
                       ]
                           .where((p) => p.id.isNotEmpty && seen.add(p.id))
                           .toList();
-                      final hasError = all.hasError ||
-                          peopleSnapshot.hasError ||
-                          following.hasError ||
-                          eventSnapshot.hasError;
+                      final hasError =
+                          eventSnapshot.data?.publicReadFailed == true ||
+                              eventSnapshot.data?.venueHasMore == true ||
+                              eventSnapshot.data?.venueReadFailed == true ||
+                              all.hasError ||
+                              peopleSnapshot.hasError ||
+                              following.hasError ||
+                              eventSnapshot.hasError;
                       return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           spacing: KubusSpace.s34,
                           children: [
+                            if (eventSnapshot.data?.venueHasMore == true)
+                              HomeMessage(l.homeFollowedVenueEventsPartial),
+                            if (eventSnapshot.data?.venueReadFailed == true)
+                              HomeMessage(l.homeFollowedVenueEventsError,
+                                  retry: retryEvents),
                             if (data.signedIn && data.wallet.isEmpty)
                               HomeMessage(l.homeFollowsPartialNotice),
                             if (all.hasError)
@@ -434,7 +523,8 @@ class HomeFeed extends StatelessWidget {
                             if (following.hasError)
                               HomeMessage(l.commonSomethingWentWrong,
                                   retry: retryFollowedPosts),
-                            if (eventSnapshot.hasError)
+                            if (eventSnapshot.hasError ||
+                                eventSnapshot.data?.publicReadFailed == true)
                               HomeMessage(l.commonSomethingWentWrong,
                                   retry: retryEvents),
                             if (!hasError &&

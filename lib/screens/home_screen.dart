@@ -187,6 +187,7 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _stories?.retryPeople();
       _stories?.retryFollowedPosts();
+      _stories?.retryEvents();
     });
   }
 
