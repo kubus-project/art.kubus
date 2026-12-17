@@ -5147,7 +5147,17 @@ class BackendApiService
   /// Get map markers linked through the authoritative artwork relation.
   /// GET /api/art-markers/by-artwork/:artworkId
   @override
-  Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId) async {
+  Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId) =>
+      _readArtworkMarkers(artworkId, requireLive: false);
+
+  /// Only a live answer can confirm an empty relation for direct map entry.
+  Future<List<ArtMarker>> getArtMarkersByArtworkOrThrow(String artworkId) =>
+      _readArtworkMarkers(artworkId, requireLive: true);
+
+  Future<List<ArtMarker>> _readArtworkMarkers(
+    String artworkId, {
+    required bool requireLive,
+  }) async {
     final id = artworkId.trim();
     if (id.isEmpty) return const <ArtMarker>[];
 
@@ -5166,6 +5176,7 @@ class BackendApiService
 
     try {
       return await _performPublicRead<List<ArtMarker>>(
+        allowSnapshot: !requireLive,
         liveRead: (candidateBaseUrl) async {
           final data = await _fetchJsonFromBaseUrl(
             candidateBaseUrl,
@@ -5179,6 +5190,9 @@ class BackendApiService
           );
           final dynamic payload =
               data['data'] ?? data['markers'] ?? data['artMarkers'];
+          if (requireLive && payload is! List) {
+            throw const FormatException('Missing artwork marker list');
+          }
           final markerList = payload is List ? payload : const <dynamic>[];
           return markerList
               .whereType<Map>()
@@ -5191,6 +5205,7 @@ class BackendApiService
         snapshotRead: readSnapshot,
       );
     } catch (e) {
+      if (requireLive) rethrow;
       // This endpoint is additive. During a rolling deployment an older API
       // can legitimately not expose it yet, while the public marker snapshot
       // still contains the authoritative artwork relation.

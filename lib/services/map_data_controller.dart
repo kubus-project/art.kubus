@@ -116,9 +116,10 @@ class MapDataController {
   /// target coordinator can report a transient failure instead of "not found".
   /// Resolves to null only when the marker does not exist.
   Future<ArtMarker?> getArtMarkerForDirectTarget(String markerId) =>
-      _loadArtMarkerById(markerId);
+      _loadArtMarkerById(markerId, refresh: true);
 
-  Future<ArtMarker?> _loadArtMarkerById(String markerId) {
+  Future<ArtMarker?> _loadArtMarkerById(String markerId,
+      {bool refresh = false}) {
     final id = markerId.trim();
     if (id.isEmpty) return Future<ArtMarker?>.value(null);
 
@@ -128,6 +129,7 @@ class MapDataController {
       return Future<ArtMarker?>.value(null);
     }
 
+    if (refresh) _markerByIdCache.remove(id);
     final cached = _markerByIdCache[id];
     if (cached != null &&
         DateTime.now().difference(cached.fetchedAt) <= _markerByIdTtl) {
@@ -158,13 +160,36 @@ class MapDataController {
     return future;
   }
 
+  /// Never resolve a deliberate artwork visit from an earlier location or
+  /// publication state. Concurrent requests share the live read, but only
+  /// the best-effort caller converts a failed lookup to an empty list.
+  Future<List<ArtMarker>> getArtMarkersForDirectTarget(String artworkId) {
+    _markersByArtworkCache.remove(artworkId.trim());
+    return _loadMarkersByArtwork(artworkId);
+  }
+
   Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId) {
+    return _loadMarkersByArtwork(artworkId)
+        .catchError((Object e, StackTrace st) {
+      if (kDebugMode) {
+        AppConfig.debugPrint(
+          'MapDataController: getArtMarkersByArtwork($artworkId) failed: $e',
+        );
+        AppConfig.debugPrint(
+          'MapDataController: getArtMarkersByArtwork stack: $st',
+        );
+      }
+      return const <ArtMarker>[];
+    });
+  }
+
+  Future<List<ArtMarker>> _loadMarkersByArtwork(String artworkId) {
     final id = artworkId.trim();
     if (id.isEmpty) return Future<List<ArtMarker>>.value(const <ArtMarker>[]);
 
     _debugMarkersByArtworkCalls += 1;
     if (PublicFallbackService().isIpfsFallbackMode) {
-      return Future<List<ArtMarker>>.value(const <ArtMarker>[]);
+      return Future.error(StateError('Live artwork markers unavailable'));
     }
 
     final cached = _markersByArtworkCache[id];
@@ -180,9 +205,10 @@ class MapDataController {
       return inFlight;
     }
 
-    final future = _backendApiService.getArtMarkersByArtwork(id).then((items) {
+    final future =
+        _backendApiService.getArtMarkersByArtworkOrThrow(id).then((items) {
       if (PublicFallbackService().isIpfsFallbackMode) {
-        return const <ArtMarker>[];
+        throw StateError('Live artwork markers unavailable');
       }
       final markers = List<ArtMarker>.unmodifiable(items);
       _markersByArtworkCache[id] = _MarkersByArtworkCacheEntry(
@@ -190,16 +216,6 @@ class MapDataController {
         fetchedAt: DateTime.now(),
       );
       return markers;
-    }).catchError((Object e, StackTrace st) {
-      if (kDebugMode) {
-        AppConfig.debugPrint(
-          'MapDataController: getArtMarkersByArtwork($id) failed: $e',
-        );
-        AppConfig.debugPrint(
-          'MapDataController: getArtMarkersByArtwork stack: $st',
-        );
-      }
-      return const <ArtMarker>[];
     }).whenComplete(() {
       _inFlightMarkersByArtwork.remove(id);
     });

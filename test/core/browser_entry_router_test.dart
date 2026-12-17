@@ -1,11 +1,64 @@
 import 'package:art_kubus/core/browser_entry_router.dart';
 import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/core/url_coherence_observer.dart';
+import 'package:art_kubus/features/map/session/kubus_map_session_memory.dart';
+import 'package:art_kubus/models/art_marker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
 
 void main() {
   const parser = BrowserEntryRouteInformationParser();
+
+  for (final (art, shell, pin) in [
+    ('/sl/umetnine/work', '/main', '/sl/zemljevid/pin'),
+    ('/en/artworks/work', '/map', '/en/map/pin'),
+  ]) {
+    testWidgets('browser Back to $shell cannot reopen a remembered pin',
+        (tester) async {
+      final restored = <String>[];
+      final delegate = _restoringDelegate(
+        BrowserEntryRoute.fromUri(Uri.parse(art)),
+        restored,
+      );
+      final memory = KubusMapSessionMemory();
+      addTearDown(memory.dispose);
+      await _pumpDelegate(tester, delegate, memory: memory);
+      delegate.reportVisibleUri(Uri.parse(shell));
+      delegate.reportVisibleUri(Uri.parse(pin));
+      const center = LatLng(46.05, 14.5);
+      memory
+        ..rememberCamera(center, 16)
+        ..rememberQuery('garden')
+        ..rememberSelection(ArtMarker(
+          id: 'pin',
+          artworkId: 'work',
+          name: 'Garden',
+          description: '',
+          position: center,
+          type: ArtMarkerType.artwork,
+          createdAt: DateTime.utc(2026),
+          createdBy: 'test',
+        ));
+
+      Future<void> traverse(String url) async {
+        await delegate
+            .setNewRoutePath(BrowserEntryRoute.fromUri(Uri.parse(url)));
+        await tester.pump(const Duration(milliseconds: 801));
+      }
+
+      await traverse(shell);
+      expect(memory.selectedMarker, isNull);
+      expect(memory.camera?.center, center);
+      expect(memory.query, 'garden');
+      await traverse(art);
+      await traverse(shell);
+      await traverse(pin);
+      expect(restored, [shell, art, shell, pin]);
+      expect(delegate.currentConfiguration.markerId, 'pin');
+    });
+  }
 
   test('browser history keeps the entity from the resolved app address', () {
     for (final (url, kind, id) in [
@@ -1143,18 +1196,22 @@ BrowserEntryRouterDelegate _restoringDelegate(
 
 Future<void> _pumpDelegate(
   WidgetTester tester,
-  BrowserEntryRouterDelegate delegate,
-) async {
+  BrowserEntryRouterDelegate delegate, {
+  KubusMapSessionMemory? memory,
+}) async {
   const parser = BrowserEntryRouteInformationParser();
   final provider = PlatformRouteInformationProvider(
     initialRouteInformation: delegate.currentConfiguration.toRouteInformation(),
   );
   addTearDown(provider.dispose);
-  await tester.pumpWidget(MaterialApp.router(
+  final app = MaterialApp.router(
     routeInformationProvider: provider,
     routeInformationParser: parser,
     routerDelegate: delegate,
-  ));
+  );
+  await tester.pumpWidget(memory == null
+      ? app
+      : Provider<KubusMapSessionMemory>.value(value: memory, child: app));
   await tester.pumpAndSettle();
 }
 

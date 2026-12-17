@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../config/config.dart';
+import '../features/map/session/kubus_map_session_memory.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
 import 'shell_routes.dart';
@@ -581,6 +583,16 @@ class BrowserEntryRouterDelegate extends RouterDelegate<BrowserEntryRoute>
   void _runRestore(BrowserEntryRoute configuration, NavigatorState navigator) {
     _restoringRoute = true;
     try {
+      // Both shells open the map. A history entry without a pin must win
+      // over layout-swap memory, otherwise the rebuilt map reselects the
+      // marker and immediately pushes the URL the visitor just left.
+      final path = configuration.visibleUri.path;
+      if (configuration.markerId == null &&
+          (path == ShellRoutes.main || path == ShellRoutes.map)) {
+        navigator.context
+            .read<KubusMapSessionMemory?>()
+            ?.rememberSelection(null);
+      }
       restoreRoute(configuration, navigator);
     } finally {
       _restoringRoute = false;

@@ -37,6 +37,7 @@ class _Harness {
     this.markersFromTarget = const <ArtMarker>[],
     this.throwDuringFetch = false,
     this.fetchError,
+    this.relationError,
     this.throwDuringMove = false,
   }) {
     coordinator = MapTargetCoordinator(
@@ -50,6 +51,7 @@ class _Harness {
       },
       fetchMarkersByArtwork: (id) async {
         events.add('fetch-artwork:$id');
+        if (relationError != null) throw relationError!;
         return markersByArtwork;
       },
       loadMarkersAround: (position) async {
@@ -101,6 +103,7 @@ class _Harness {
   final List<ArtMarker> markersFromTarget;
   final bool throwDuringFetch;
   final Object? fetchError;
+  final Object? relationError;
   final bool throwDuringMove;
   final List<ArtMarker> markers = <ArtMarker>[];
   final List<String> events = <String>[];
@@ -320,6 +323,137 @@ void main() {
         lessThan(harness.events.indexOf('move')));
     expect(harness.movedZoom, greaterThanOrEqualTo(17));
     harness.coordinator.acknowledgeOverlay('m1');
+    expect(await future, MapTargetResult.overlayOpened);
+  });
+
+  for (final warmId in ['sibling', 'pin']) {
+    test('a warm $warmId cannot override a moved exact artwork pin', () async {
+      final moved = _marker(
+        id: 'pin',
+        artworkId: 'work',
+        position: const LatLng(46.1, 14.6),
+      );
+      final harness = _Harness(markerById: moved)
+        ..markers.add(_marker(id: warmId, artworkId: 'work'));
+      harness.coordinator
+        ..setMapControllerReady(true)
+        ..setStyleReady(true);
+      final future = harness.coordinator.submit(
+        const MapTargetIntent(exactMarkerId: 'pin', artworkId: 'work'),
+      );
+      await harness.settle();
+      expect(harness.selectedMarker?.id, 'pin');
+      expect(harness.movedPosition, moved.position);
+      expect(harness.events, isNot(contains('fetch-artwork:work')));
+      harness.coordinator.acknowledgeOverlay('pin');
+      expect(await future, MapTargetResult.overlayOpened);
+    });
+  }
+
+  for (final hint in ['withdrawn', null]) {
+    test('withdrawn artwork pin stays absent with hint $hint', () async {
+      final stale = _marker(id: 'withdrawn', artworkId: 'work');
+      final harness = _Harness(markersFromTarget: [stale])..markers.add(stale);
+      harness.coordinator
+        ..setMapControllerReady(true)
+        ..setStyleReady(true);
+      final future = harness.coordinator.submit(
+        MapTargetIntent(
+          exactMarkerId: hint,
+          artworkId: 'work',
+          preferredPosition: stale.position,
+        ),
+      );
+      await harness.settle();
+      expect(harness.selectedMarker, isNull);
+      expect(harness.events, contains('fetch-artwork:work'));
+      expect(await future, MapTargetResult.coordinatesOnly);
+    });
+  }
+
+  test('a withdrawn hint cannot be restored by a stale relation', () async {
+    final stale = _marker(id: 'withdrawn', artworkId: 'work');
+    final linked = _marker(id: 'new', artworkId: 'work');
+    final harness = _Harness(markersByArtwork: [
+      stale,
+      _marker(id: 'a', artworkId: 'work').copyWith(isPublic: false),
+      _marker(id: 'b', artworkId: 'work').copyWith(isActive: false),
+      linked,
+    ]);
+    harness.coordinator
+      ..setMapControllerReady(true)
+      ..setStyleReady(true);
+    final future = harness.coordinator.submit(
+      const MapTargetIntent(exactMarkerId: 'withdrawn', artworkId: 'work'),
+    );
+    await harness.settle();
+    expect(harness.markers, [linked]);
+    expect(harness.selectedMarker?.id, 'new');
+    harness.coordinator.acknowledgeOverlay('new');
+    expect(await future, MapTargetResult.overlayOpened);
+  });
+
+  for (final status in [429, 503]) {
+    test('a warm unhinted artwork visit reports a $status relation outage',
+        () async {
+      final harness = _Harness(
+        relationError: BackendApiRequestException(
+          statusCode: status,
+          path: '/api/art-markers/by-artwork/work',
+        ),
+      )..markers.add(_marker(id: 'stale', artworkId: 'work'));
+      harness.coordinator
+        ..setMapControllerReady(true)
+        ..setStyleReady(true);
+      final result = await harness.coordinator.submit(
+        MapTargetIntent(
+          artworkId: 'work',
+          preferredPosition: status == 429 ? const LatLng(46, 14) : null,
+        ),
+      );
+      expect(result, MapTargetResult.transientFailure);
+      expect(harness.selectedMarker, isNull);
+      expect(harness.events, isNot(contains('move')));
+      expect(harness.events, contains('fallback:transientFailure'));
+    });
+  }
+
+  test('a verified artwork marker opens without waiting for a second lookup',
+      () async {
+    final marker = _marker(id: 'map-pin', artworkId: 'work');
+    final harness = _Harness(markerById: marker);
+    harness.coordinator.setMapControllerReady(true);
+    harness.coordinator.setStyleReady(true);
+
+    final future = harness.coordinator.submit(
+      const MapTargetIntent(exactMarkerId: 'map-pin', artworkId: 'work'),
+    );
+    await harness.settle();
+
+    expect(harness.events, isNot(contains('fetch-artwork:work')));
+    expect(harness.selectedMarker?.id, 'map-pin');
+    expect(harness.movedPosition, marker.position);
+    harness.coordinator.acknowledgeOverlay('map-pin');
+    expect(await future, MapTargetResult.overlayOpened);
+  });
+
+  test('a stale marker hint still requires the artwork relation', () async {
+    final linked = _marker(id: 'linked', artworkId: 'work');
+    final harness = _Harness(
+      markerById: _marker(id: 'stale', artworkId: 'other'),
+      markersByArtwork: [linked],
+    );
+    harness.coordinator.setMapControllerReady(true);
+    harness.coordinator.setStyleReady(true);
+
+    final future = harness.coordinator.submit(
+      const MapTargetIntent(exactMarkerId: 'stale', artworkId: 'work'),
+    );
+    await harness.settle();
+
+    expect(harness.events, contains('fetch-artwork:work'));
+    expect(harness.selectedMarker?.id, 'linked');
+    harness.coordinator.acknowledgeOverlay('linked');
     expect(await future, MapTargetResult.overlayOpened);
   });
 

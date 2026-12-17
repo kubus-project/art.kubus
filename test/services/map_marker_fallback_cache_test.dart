@@ -170,6 +170,66 @@ void main() {
     },
   );
 
+  test('direct marker entry rechecks a moved pin despite a warm cache',
+      () async {
+    var lat = 46.0;
+    BackendApiService().setHttpClient(MockClient((request) async {
+      expect(request.headers.containsKey('authorization'), isFalse);
+      return http.Response(
+        jsonEncode({'data': markerJson()..['latitude'] = lat}),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }));
+    final controller = MapDataController();
+    expect(
+        (await controller.getArtMarkerById(markerId))?.position.latitude, lat);
+    lat = 46.1;
+    final moved = await controller.getArtMarkerForDirectTarget(markerId);
+    expect(moved?.position.latitude, lat);
+  });
+
+  for (final status in [429, 503]) {
+    test('direct relation preserves $status while ordinary reads stay safe',
+        () async {
+      var fail = true;
+      BackendApiService().setHttpClient(MockClient((request) async =>
+          fail ? http.Response('{}', status) : markerListResponse()));
+      final controller = MapDataController();
+      final id = '$artworkId-$status';
+      final ordinary = controller.getArtMarkersByArtwork(id);
+      await expectLater(
+          controller.getArtMarkersForDirectTarget(id), throwsA(anything));
+      expect(await ordinary, isEmpty);
+      if (status == 429) return; // Respect the path's rate-limit window.
+      fail = false;
+      expect(await controller.getArtMarkersByArtwork(id), hasLength(1));
+    });
+  }
+
+  test('fallback mode cannot confirm an empty direct relation', () async {
+    enterIpfsFallback();
+    await expectLater(
+        MapDataController().getArtMarkersForDirectTarget(artworkId),
+        throwsA(anything));
+  });
+
+  test('direct artwork entry rechecks a withdrawn relation', () async {
+    var listed = true;
+    BackendApiService().setHttpClient(MockClient((request) async {
+      expect(request.headers.containsKey('authorization'), isFalse);
+      return listed
+          ? markerListResponse()
+          : http.Response('{"data":[]}', 200,
+              headers: const {'content-type': 'application/json'});
+    }));
+    final controller = MapDataController();
+    expect(await controller.getArtMarkersByArtwork(artworkId), hasLength(1));
+    listed = false;
+    expect(await controller.getArtMarkersForDirectTarget(artworkId), isEmpty);
+    expect(await controller.getArtMarkersByArtwork(artworkId), isEmpty);
+  });
+
   test('socket and local marker upserts are withheld in IPFS fallback',
       () async {
     BackendApiService().setHttpClient(

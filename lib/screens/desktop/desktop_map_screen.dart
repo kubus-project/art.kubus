@@ -861,7 +861,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _mapTargetCoordinator = MapTargetCoordinator(
       loadedMarkers: () => _artMarkers,
       fetchMarkerById: MapDataController().getArtMarkerForDirectTarget,
-      fetchMarkersByArtwork: MapDataController().getArtMarkersByArtwork,
+      fetchMarkersByArtwork: MapDataController().getArtMarkersForDirectTarget,
       loadMarkersAround: _loadMarkersAroundTarget,
       mergeMarkers: _mergeDirectTargetMarkers,
       moveCamera: (position, zoom) {
