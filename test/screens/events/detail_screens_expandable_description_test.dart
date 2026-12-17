@@ -26,6 +26,7 @@ import 'package:art_kubus/widgets/detail/expandable_detail_text.dart';
 import 'package:art_kubus/widgets/detail/detail_shell_primitives.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -108,7 +109,12 @@ class _ShowsProvider extends ExhibitionsProvider {
 }
 
 class _PublicExhibitionProvider extends ExhibitionsProvider {
-  _PublicExhibitionProvider(this.exhibition);
+  _PublicExhibitionProvider(this.exhibition, {this.events = const []});
+
+  final List<KubusEvent> events;
+
+  @override
+  List<KubusEvent> programEventsFor(String exhibitionId) => events;
 
   final Exhibition exhibition;
 
@@ -625,9 +631,9 @@ void main() {
     expect(find.text(title), findsOneWidget);
     expect(find.text(location), findsOneWidget);
     expect(find.text(description), findsOneWidget);
-    expect(find.text('Social'), findsOneWidget);
-    expect(find.text('Save'), findsOneWidget);
-    expect(find.text('Share'), findsOneWidget);
+    expect(find.bySemanticsLabel('Social'), findsOneWidget);
+    expect(find.byTooltip('Save'), findsOneWidget);
+    expect(find.byTooltip('Share'), findsOneWidget);
     expect(media, findsOneWidget);
     expect(tester.getTopLeft(media).dy,
         lessThan(tester.getTopLeft(find.text(title)).dy));
@@ -637,7 +643,72 @@ void main() {
         greaterThanOrEqualTo(32));
   });
 
-  testWidgets('desktop canonical exhibition keeps media beside identity',
+  for (final wide in [false, true]) {
+    testWidgets(
+        'exhibition wraps title and preserves programme rights wide=$wide',
+        (tester) async {
+      await tester.binding.setSurfaceSize(Size(wide ? 1440 : 320, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final exhibition = Exhibition(
+        id: 'exhibition-layout',
+        title: 'Razstava o vodi, gibanju in spominu na življenje ob reki',
+        myRole: wide ? 'curator' : 'viewer',
+      );
+      final provider = _PublicExhibitionProvider(exhibition, events: [
+        KubusEvent(
+            id: 'opening',
+            title: 'Opening',
+            startsAt: DateTime.utc(2027, 1, 5, 14)),
+        KubusEvent(id: 'talk', title: 'Talk'),
+      ]);
+      addTearDown(provider.dispose);
+      await tester.pumpWidget(_wrap(
+        locale: Locale(wide ? 'en' : 'sl'),
+        extraProviders: [
+          ChangeNotifierProvider<ExhibitionsProvider>.value(value: provider)
+        ],
+        child: Builder(
+            builder: (context) => Theme(
+                  data: wide ? Theme.of(context) : ThemeData.dark(),
+                  child: MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                        textScaler: TextScaler.linear(wide ? 1 : 1.3)),
+                    child: ExhibitionDetailScreen(
+                        exhibitionId: exhibition.id,
+                        initialExhibition: exhibition),
+                  ),
+                )),
+      ));
+      await _settleNetwork(tester);
+      final title = find.text(exhibition.title);
+      expect(title, findsOneWidget);
+      expect(tester.widget<Text>(title).maxLines, isNull);
+      final l10n = AppLocalizations.of(tester.element(title))!;
+      final cover = tester.getSize(
+          find.byKey(const ValueKey<String>('public-exhibition-cover')));
+      expect(cover.aspectRatio, closeTo(4 / 5, .01));
+      expect(find.text(l10n.venueProgrammeEventsCount(2)), findsOneWidget);
+      final sections =
+          tester.widgetList<KubusSquareTitle>(find.byType(KubusSquareTitle));
+      expect(sections.map((s) => s.title),
+          [l10n.exhibitionDetailProgramTitle, l10n.exhibitionCreatorWorksStep]);
+      final first = tester.getTopLeft(find.text('Opening'));
+      final next = tester.getTopLeft(find.text('Talk'));
+      if (wide) {
+        expect(first.dx, lessThan(next.dx));
+      } else {
+        expect(first.dy, lessThan(next.dy));
+      }
+      expect(find.text(l10n.exhibitionDetailProgramCreateEvent),
+          wide ? findsOneWidget : findsNothing);
+      expect(find.byTooltip(l10n.exhibitionDetailProgramRemoveEvent),
+          wide ? findsNWidgets(2) : findsNothing);
+      expect(find.text(l10n.commonPublish), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('desktop canonical exhibition leads with media left of identity',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(1440, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -673,8 +744,7 @@ void main() {
     final media = find.byKey(const ValueKey<String>('public-exhibition-cover'));
     final title = find.text('Shared Currents');
     expect(media, findsOneWidget);
-    expect(
-        tester.getTopLeft(media).dx, greaterThan(tester.getTopLeft(title).dx));
+    expect(tester.getTopRight(media).dx, lessThan(tester.getTopLeft(title).dx));
     expect(tester.getTopLeft(media).dy,
         lessThanOrEqualTo(tester.getTopLeft(title).dy));
   });
