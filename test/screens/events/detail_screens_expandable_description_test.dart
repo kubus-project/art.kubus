@@ -11,6 +11,7 @@ import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/exhibitions_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -27,6 +28,12 @@ import 'package:art_kubus/widgets/detail/detail_shell_primitives.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/navigation/kubus_page.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -207,6 +214,7 @@ Widget _wrap({
       ChangeNotifierProvider(create: (_) => ExhibitionsProvider()),
       ChangeNotifierProvider(create: (_) => EventsProvider()),
       ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      ChangeNotifierProvider(create: (_) => NotificationProvider()),
       ChangeNotifierProvider(create: (_) => SavedItemsProvider()),
       ChangeNotifierProvider(create: (_) => WalletProvider(deferInit: true)),
       ChangeNotifierProvider(create: (_) => ArtworkProvider()),
@@ -574,17 +582,106 @@ void main() {
 
     expect(find.byType(ExpandableDetailText), findsOneWidget);
 
-    await tester.scrollUntilVisible(
-      find.text(l10n.detailShowMore),
-      500,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text(l10n.detailShowMore));
-    await tester.tap(find.text(l10n.detailShowMore), warnIfMissed: false);
+    final more = find.text(l10n.detailShowMore);
+    await Scrollable.ensureVisible(tester.element(more), alignment: 0.5);
+    await tester.pumpAndSettle();
+    expect(more.hitTestable(), findsOneWidget);
+    await tester.tap(more);
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text(l10n.detailShowLess), findsOneWidget);
     await _settleNetwork(tester);
+  });
+
+  final backGlyph = find.byWidgetPredicate(
+    (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.back,
+  );
+
+  testWidgets('pushed exhibition phone page owns one island and returns once',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final exhibition = Exhibition(id: 'phone-page', title: 'Tihi tokovi');
+    final provider = _PublicExhibitionProvider(exhibition);
+    addTearDown(provider.dispose);
+    await tester.pumpWidget(_wrap(
+      locale: const Locale('sl'),
+      extraProviders: [
+        ChangeNotifierProvider<ExhibitionsProvider>.value(value: provider)
+      ],
+      child: Builder(
+          builder: (context) => Scaffold(
+                  body: TextButton(
+                onPressed: () =>
+                    Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => ExhibitionDetailScreen(
+                      exhibitionId: exhibition.id,
+                      initialExhibition: exhibition),
+                )),
+                child: const Text('Razstave'),
+              ))),
+    ));
+    await tester.tap(find.text('Razstave'));
+    await _settleNetwork(tester);
+    expect(find.byType(KubusPage), findsOneWidget);
+    expect(find.byType(KubusPhoneIsland), findsOneWidget);
+    expect(find.byType(KubusIsland), findsOneWidget);
+    expect(backGlyph, findsOneWidget);
+    expect(find.byType(BackButton), findsNothing);
+    expect(find.text(exhibition.title), findsOneWidget);
+    await tester.tap(backGlyph);
+    await tester.pumpAndSettle();
+    expect(find.text('Razstave'), findsOneWidget);
+    expect(find.byType(ExhibitionDetailScreen), findsNothing);
+  });
+
+  testWidgets('wide exhibition page delegates Back to the upright shell',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final exhibition = Exhibition(id: 'shell-page', title: 'Shared currents');
+    final provider = _PublicExhibitionProvider(exhibition);
+    addTearDown(provider.dispose);
+    var pops = 0;
+    await tester.pumpWidget(_wrap(
+      extraProviders: [
+        ChangeNotifierProvider<ExhibitionsProvider>.value(value: provider)
+      ],
+      child: Stack(children: [
+        KubusIslandScope(
+          uprightInset: KubusIslandMetrics.uprightInset(1440),
+          openPlaces: () {},
+          child: ExhibitionDetailScreen(
+              exhibitionId: exhibition.id,
+              initialExhibition: exhibition,
+              embedded: true),
+        ),
+        Positioned(
+            left: KubusIslandMetrics.uprightX(1440),
+            width: KubusIslandMetrics.thickness,
+            top: 0,
+            bottom: 0,
+            child: KubusUprightIslands(
+              selected: const {KubusPlace.home},
+              onPressed: (_) {},
+              onOpen: () {},
+              onBack: () => pops++,
+            )),
+      ]),
+    ));
+    await _settleNetwork(tester);
+    expect(find.byType(KubusPage), findsOneWidget);
+    expect(tester.widget(find.byType(ExhibitionDetailScreen)),
+        isA<KubusIslandAware>());
+    expect(find.byType(KubusPhoneIsland), findsNothing);
+    expect(backGlyph, findsOneWidget);
+    expect(find.byType(BackButton), findsNothing);
+    final media = find.byKey(const ValueKey<String>('public-exhibition-cover'));
+    expect(tester.getTopRight(media).dx,
+        lessThan(tester.getTopLeft(find.text(exhibition.title)).dx));
+    await tester.tap(backGlyph);
+    await tester.pump();
+    expect(pops, 1);
   });
 
   testWidgets(
@@ -628,6 +725,10 @@ void main() {
     await _settleNetwork(tester);
 
     final media = find.byKey(const ValueKey<String>('public-exhibition-cover'));
+    expect(find.byType(KubusPage), findsOneWidget);
+    expect(find.byType(KubusPhoneIsland), findsNothing);
+    expect(backGlyph, findsNothing);
+    expect(find.byType(BackButton), findsNothing);
     expect(find.text(title), findsOneWidget);
     expect(find.text(location), findsOneWidget);
     expect(find.text(description), findsOneWidget);

@@ -45,6 +45,9 @@ import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/programme_cover_fallback.dart';
 import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/collaboration_panel.dart';
 import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/detail/public_venue_map_action.dart';
@@ -63,7 +66,8 @@ import 'event_detail_screen.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../providers/activation_prompt_provider.dart';
 
-class ExhibitionDetailScreen extends StatefulWidget {
+class ExhibitionDetailScreen extends StatefulWidget
+    implements KubusIslandAware {
   final String exhibitionId;
   final Exhibition? initialExhibition;
   final String? attendanceMarkerId;
@@ -976,235 +980,195 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     final canManage = ex.canManage;
     final actions = _exhibitionActions(ex);
     final standalone = !widget.embedded && !isDesktopCanonicalPublicEntry;
-    final content = Scaffold(
-        backgroundColor: colors.ground,
-        appBar: standalone && isCanonicalPublicEntry
-            ? AppBar(
-                backgroundColor: colors.ground,
-                title: KubusFamilyBrandText('art.kubus',
-                    style: KubusTextStyles.screenTitle),
-              )
-            : null,
-        body: IconButtonTheme(
-          data: IconButtonThemeData(
-              style: IconButton.styleFrom(
-            minimumSize: const Size.square(48),
-            foregroundColor: colors.ink,
-            shape: const RoundedRectangleBorder(),
-            visualDensity: VisualDensity.standard,
-          )),
-          child: SafeArea(
-            child: LayoutBuilder(builder: (context, constraints) {
-              final isWide = constraints.maxWidth >= 900;
-              final grid = KubusGrid.forWidth(constraints.maxWidth);
-              final hasValidCoordinates = ex.lat != null &&
-                  ex.lng != null &&
-                  ex.lat!.isFinite &&
-                  ex.lng!.isFinite &&
-                  ex.lat! >= -90 &&
-                  ex.lat! <= 90 &&
-                  ex.lng! >= -180 &&
-                  ex.lng! <= 180;
-              final saved = savedItems.isExhibitionSaved(ex.id);
-              final toolbar = Semantics(
-                container: true,
-                explicitChildNodes: true,
-                label: l10n.subjectActionsSocialHeading,
-                child: Wrap(children: [
-                  Semantics(
-                      toggled: saved,
-                      child: IconButton(
-                        tooltip:
-                            saved ? l10n.commonSavedToast : l10n.commonSave,
-                        onPressed: () => unawaited(_toggleExhibitionSaved(ex)),
-                        icon: KubusIcon(KubusGlyph.save,
-                            color: saved ? colors.active : colors.ink),
-                      )),
-                  IconButton(
-                      tooltip: l10n.commonShare,
-                      onPressed: () => _share(ex),
-                      icon: const KubusIcon(KubusGlyph.share)),
-                  if (isCanonicalPublicEntry && hasValidCoordinates)
-                    IconButton(
-                      tooltip: l10n.commonOpenOnMap,
-                      icon: const KubusIcon(KubusGlyph.map),
-                      onPressed: () => MapNavigation.open(context,
-                          center: LatLng(ex.lat!, ex.lng!),
-                          zoom: 16,
-                          autoFollow: false),
-                    ),
-                  IconButton(
-                      tooltip: l10n.exhibitionDetailInvitesTooltip,
-                      onPressed: _openInvites,
-                      icon: const KubusIcon(KubusGlyph.mail)),
-                  IconButton(
-                      tooltip: l10n.exhibitionDetailRefreshTooltip,
-                      onPressed: _load,
-                      icon: const KubusIcon(KubusGlyph.refresh)),
-                ]),
-              );
-              final more = IconButton(
-                tooltip: l10n.commonActions,
-                icon: const KubusIcon(KubusGlyph.more),
-                onPressed: () => showSubjectOptionsSheet(
-                    context: context,
-                    title: ex.title,
-                    subtitle: l10n.commonActions,
-                    actions: actions),
-              );
-              final details = _ExhibitionDetails(
-                exhibition: ex,
-                venueProjection: _venueProjectionForExhibition(ex),
-                poap: poap,
-                isSignedIn: isSignedIn,
-                isClaimingPoap: _isClaimingPoap,
-                isPoapLoading: provider.isPoapLoading,
-                canManage: canManage,
-                onClaimPoap:
-                    poap?.claimed == true ? null : _claimExhibitionPoap,
-                showAttendanceHint:
-                    (widget.attendanceMarkerId ?? '').trim().isNotEmpty,
-                toolbar: toolbar,
-                more: isWide ? more : null,
-                attendance: _buildAttendanceConfirmSection(),
-              );
-              final artworksCard = GalleryPanel(
-                exhibitionDetail: true,
-                fallback: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    KubusSquareTitle(
-                      title: l10n.exhibitionCreatorWorksStep,
-                      headingLevel: 2,
-                      slant: isWide ? KubusSlant.falling : KubusSlant.rising,
-                      beside: Text(ex.artworkIds.length.toString(),
-                          style: KubusFamilyType.of(context).smallStrong),
-                    ),
-                    _LinkedArtworksList(exhibition: ex),
-                    if (canManage)
-                      Padding(
-                        padding: const EdgeInsets.only(top: KubusSpace.s13),
-                        child: Text(l10n.exhibitionDetailArtworksManageHint,
-                            style: KubusFamilyType.of(context).small),
-                      ),
-                  ],
+    final appBar = standalone && isCanonicalPublicEntry
+        ? AppBar(
+            backgroundColor: colors.ground,
+            title: KubusFamilyBrandText('art.kubus',
+                style: KubusTextStyles.screenTitle),
+          )
+        : null;
+    final content = IconButtonTheme(
+      data: IconButtonThemeData(
+          style: IconButton.styleFrom(
+        minimumSize: const Size.square(48),
+        foregroundColor: colors.ink,
+        shape: const RoundedRectangleBorder(),
+        visualDensity: VisualDensity.standard,
+      )),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final inset = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
+        final isWide =
+            constraints.maxWidth - inset >= KubusIslandMetrics.uprightFrom;
+        final hasValidCoordinates = ex.lat != null &&
+            ex.lng != null &&
+            ex.lat!.isFinite &&
+            ex.lng!.isFinite &&
+            ex.lat! >= -90 &&
+            ex.lat! <= 90 &&
+            ex.lng! >= -180 &&
+            ex.lng! <= 180;
+        final saved = savedItems.isExhibitionSaved(ex.id);
+        final toolbar = Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: l10n.subjectActionsSocialHeading,
+          child: Wrap(children: [
+            Semantics(
+                toggled: saved,
+                child: IconButton(
+                  tooltip: saved ? l10n.commonSavedToast : l10n.commonSave,
+                  onPressed: () => unawaited(_toggleExhibitionSaved(ex)),
+                  icon: KubusIcon(KubusGlyph.save,
+                      color: saved ? colors.active : colors.ink),
+                )),
+            IconButton(
+                tooltip: l10n.commonShare,
+                onPressed: () => _share(ex),
+                icon: const KubusIcon(KubusGlyph.share)),
+            if (isCanonicalPublicEntry && hasValidCoordinates)
+              IconButton(
+                tooltip: l10n.commonOpenOnMap,
+                icon: const KubusIcon(KubusGlyph.map),
+                onPressed: () => MapNavigation.open(context,
+                    center: LatLng(ex.lat!, ex.lng!),
+                    zoom: 16,
+                    autoFollow: false),
+              ),
+            IconButton(
+                tooltip: l10n.exhibitionDetailInvitesTooltip,
+                onPressed: _openInvites,
+                icon: const KubusIcon(KubusGlyph.mail)),
+            IconButton(
+                tooltip: l10n.exhibitionDetailRefreshTooltip,
+                onPressed: _load,
+                icon: const KubusIcon(KubusGlyph.refresh)),
+          ]),
+        );
+        final more = IconButton(
+          tooltip: l10n.commonActions,
+          icon: const KubusIcon(KubusGlyph.more),
+          onPressed: () => showSubjectOptionsSheet(
+              context: context,
+              title: ex.title,
+              subtitle: l10n.commonActions,
+              actions: actions),
+        );
+        final details = _ExhibitionDetails(
+          exhibition: ex,
+          venueProjection: _venueProjectionForExhibition(ex),
+          poap: poap,
+          isSignedIn: isSignedIn,
+          isClaimingPoap: _isClaimingPoap,
+          isPoapLoading: provider.isPoapLoading,
+          canManage: canManage,
+          onClaimPoap: poap?.claimed == true ? null : _claimExhibitionPoap,
+          showAttendanceHint:
+              (widget.attendanceMarkerId ?? '').trim().isNotEmpty,
+          toolbar: toolbar,
+          more: isWide ? more : null,
+          attendance: _buildAttendanceConfirmSection(),
+        );
+        final artworksCard = GalleryPanel(
+          exhibitionDetail: true,
+          fallback: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              KubusSquareTitle(
+                title: l10n.exhibitionCreatorWorksStep,
+                headingLevel: 2,
+                slant: isWide ? KubusSlant.falling : KubusSlant.rising,
+                beside: Text(ex.artworkIds.length.toString(),
+                    style: KubusFamilyType.of(context).smallStrong),
+              ),
+              _LinkedArtworksList(exhibition: ex),
+              if (canManage)
+                Padding(
+                  padding: const EdgeInsets.only(top: KubusSpace.s13),
+                  child: Text(l10n.exhibitionDetailArtworksManageHint,
+                      style: KubusFamilyType.of(context).small),
                 ),
-              );
-
-              final programCard = _ProgramSection(
-                exhibition: ex,
-                canManage: canManage,
-                onOpenEvent: _openEvent,
-                onLinkEvent: () => _showLinkEventsDialog(ex),
-                onCreateEvent: () => _createProgramEvent(ex),
-                onUnlinkEvent: (event) => _unlinkProgramEvent(ex, event),
-              );
-
-              final galleryPanels = orderedGallerySections(context, {
-                'program': programCard,
-                'artworks': artworksCard,
-              });
-
-              final collab = CollaborationPanel(
-                entityType: 'exhibitions',
-                entityId: widget.exhibitionId,
-                myRole: ex.myRole,
-              );
-
-              final cover = Stack(
-                children: [
-                  _ExhibitionCoverFrame(
-                    exhibition: ex,
-                    availableHeight: constraints.maxHeight,
-                  ),
-                  if (standalone &&
-                      !isCanonicalPublicEntry &&
-                      Navigator.canPop(context))
-                    PositionedDirectional(
-                        start: grid.gap,
-                        top: grid.gap,
-                        child: ColoredBox(
-                            color: colors.ground,
-                            child: IconButton(
-                              tooltip: MaterialLocalizations.of(context)
-                                  .backButtonTooltip,
-                              icon: const KubusIcon(KubusGlyph.back),
-                              onPressed: () => Navigator.maybePop(context),
-                            ))),
-                  if (!isWide)
-                    PositionedDirectional(
-                        end: grid.gap,
-                        top: grid.gap,
-                        child: ColoredBox(color: colors.ground, child: more)),
-                ],
-              );
-              final body = Padding(
-                padding: EdgeInsets.fromLTRB(
-                    isWide ? grid.gap : grid.gutter,
-                    isWide ? KubusSpace.s34 : KubusSpace.s21,
-                    grid.gutter,
-                    KubusSpace.s89),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      details,
-                      for (final panel in galleryPanels) ...[
-                        const SizedBox(height: KubusSpace.s55),
-                        panel,
-                      ],
-                      if (canManage ||
-                          actions.any((action) => action.id == 'promote')) ...[
-                        const SizedBox(height: KubusSpace.s55),
-                        Wrap(
-                            spacing: KubusSpace.s13,
-                            runSpacing: KubusSpace.s13,
-                            children: [
-                              for (final action in actions)
-                                if (action.id != 'share' &&
-                                    !action.isDestructive)
-                                  _ManageAction(
-                                      label: action.id == 'link_artworks'
-                                          ? l10n.exhibitionCreatorWorksHint
-                                          : action.label,
-                                      onPressed: action.onSelected,
-                                      glyph: switch (action.id) {
-                                        'edit' => KubusGlyph.edit,
-                                        'change_cover' => KubusGlyph.camera,
-                                        'link_artworks' => KubusGlyph.artwork,
-                                        'unpublish' => KubusGlyph.eyeoff,
-                                        'publish' => KubusGlyph.check,
-                                        'promote' => KubusGlyph.chart,
-                                        _ => null,
-                                      }),
-                            ]),
-                      ],
-                      const SizedBox(height: KubusSpace.s34),
-                      collab,
-                    ]),
-              );
-              return Stack(children: [
-                SingleChildScrollView(
-                  child: isWide
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                              Expanded(child: cover),
-                              Expanded(flex: 2, child: body),
-                            ])
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [cover, body]),
-                ),
-                if (provider.isDetailLoading)
-                  Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: InlineLoading(height: 4, color: colors.active)),
-              ]);
-            }),
+            ],
           ),
-        ));
+        );
+
+        final programCard = _ProgramSection(
+          exhibition: ex,
+          canManage: canManage,
+          onOpenEvent: _openEvent,
+          onLinkEvent: () => _showLinkEventsDialog(ex),
+          onCreateEvent: () => _createProgramEvent(ex),
+          onUnlinkEvent: (event) => _unlinkProgramEvent(ex, event),
+        );
+
+        final galleryPanels = orderedGallerySections(context, {
+          'program': programCard,
+          'artworks': artworksCard,
+        });
+
+        final collab = CollaborationPanel(
+          entityType: 'exhibitions',
+          entityId: widget.exhibitionId,
+          myRole: ex.myRole,
+        );
+
+        final body =
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          details,
+          for (final panel in galleryPanels) ...[
+            const SizedBox(height: KubusSpace.s55),
+            panel,
+          ],
+          if (canManage || actions.any((action) => action.id == 'promote')) ...[
+            const SizedBox(height: KubusSpace.s55),
+            Wrap(
+                spacing: KubusSpace.s13,
+                runSpacing: KubusSpace.s13,
+                children: [
+                  for (final action in actions)
+                    if (action.id != 'share' && !action.isDestructive)
+                      _ManageAction(
+                          label: action.id == 'link_artworks'
+                              ? l10n.exhibitionCreatorWorksHint
+                              : action.label,
+                          onPressed: action.onSelected,
+                          glyph: switch (action.id) {
+                            'edit' => KubusGlyph.edit,
+                            'change_cover' => KubusGlyph.camera,
+                            'link_artworks' => KubusGlyph.artwork,
+                            'unpublish' => KubusGlyph.eyeoff,
+                            'publish' => KubusGlyph.check,
+                            'promote' => KubusGlyph.chart,
+                            _ => null,
+                          }),
+                ]),
+          ],
+          const SizedBox(height: KubusSpace.s34),
+          collab,
+        ]);
+        return Stack(children: [
+          KubusPage(
+            title: ex.title,
+            place: KubusPlace.map,
+            embedded: !standalone,
+            appBar: appBar,
+            actions: isWide ? null : more,
+            cover: _ExhibitionCoverFrame(
+              exhibition: ex,
+              availableHeight: constraints.maxHeight -
+                  (appBar?.preferredSize.height ?? 0) -
+                  MediaQuery.paddingOf(context).vertical,
+            ),
+            slivers: [SliverToBoxAdapter(child: body)],
+          ),
+          if (provider.isDetailLoading)
+            Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: InlineLoading(height: 4, color: colors.active)),
+        ]);
+      }),
+    );
     return PublicEntityTakeoverReady(
       type: ShareEntityType.exhibition,
       entityId: exactExhibition?.id ?? widget.exhibitionId,
@@ -1648,10 +1612,8 @@ class _ExhibitionCoverFrame extends StatelessWidget {
             kind: ProgrammeCoverKind.exhibition, recordId: exhibition.id),
       );
     });
-    return Semantics(
+    return KeyedSubtree(
       key: const ValueKey<String>('public-exhibition-cover'),
-      image: true,
-      label: exhibition.title,
       child: url == null
           ? fallback
           : ConstrainedBox(
