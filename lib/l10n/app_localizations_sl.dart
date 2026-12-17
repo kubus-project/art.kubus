@@ -992,6 +992,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get activationGateFollowTitle => 'Spremljaj tega umetnika';
 
   @override
+  String get activationGateFollowVenueTitle =>
+      'Spremljaj dogodke tega prizorišča';
+
+  @override
   String get activationGateCommentTitle => 'Pridruži se pogovoru';
 
   @override

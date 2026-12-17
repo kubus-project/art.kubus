@@ -1,7 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/pending_action_intent.dart';
+import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/screens/home_screen.dart';
+import 'package:art_kubus/services/pending_action_service.dart';
+import 'package:art_kubus/utils/activation_copy.dart';
+import 'package:provider/provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/profile_package_mutation_tracker.dart';
@@ -41,6 +47,44 @@ void main() {
     api.setHttpClient(createPlatformHttpClient());
   });
   for (final sl in [true, false]) {
+    testWidgets(
+        'guest sees a venue headline without a replayable follow in ${sl ? "SL" : "EN"}',
+        (tester) async {
+      AccountSessionFixture.end();
+      final pending = PendingActionProvider();
+      addTearDown(pending.dispose);
+      final prior = FlutterError.onError;
+      final errors = await pumpProductSurface(
+        tester,
+        locale: Locale(sl ? 'sl' : 'en'),
+        size: sl ? const Size(320, 800) : const Size(1440, 900),
+        extraProviders: [ChangeNotifierProvider.value(value: pending)],
+        child: const Scaffold(
+            body: InstitutionFollowButton(
+                institutionId: venue, returnRoute: '/en/institutions/$venue')),
+      );
+      FlutterError.onError = prior;
+      expect(errors, isEmpty);
+      final l = AppLocalizations.of(
+          tester.element(find.byType(InstitutionFollowButton)))!;
+      await tester.tap(find.text(l.institutionFollowVenue));
+      await tester.pumpAndSettle();
+      expect(
+          find.text(sl
+              ? 'Spremljaj dogodke tega prizorišča'
+              : 'See this venue’s events in Following'),
+          findsOneWidget);
+      expect(
+          ActivationCopy.gateTitle(l,
+              actionType: PendingActionType.follow,
+              targetType: PendingActionTargetType.user,
+              fallbackActionLabel: 'follow'),
+          l.activationGateFollowTitle);
+      expect(pending.pending, isNull);
+      expect(await const PendingActionService().read(), isNull);
+      await tester.tap(find.text(l.activationGateNotNow));
+      await tester.pumpAndSettle();
+    });
     testWidgets(
         'venue follow uses only the record and refreshes Home in ${sl ? "SL" : "EN"}',
         (tester) async {

@@ -31,6 +31,8 @@ class InstitutionFollowButton extends StatelessWidget {
           // against this venue. Return here for the signed-in choice.
           await const ContextualAuthGate().ensureAuthenticated(context,
               actionLabel: l10n.institutionFollowVenue.toLowerCase(),
+              actionType: PendingActionType.follow,
+              targetType: PendingActionTargetType.institution,
               returnRoute: returnRoute,
               sourceScreen: 'institution_detail');
         },
