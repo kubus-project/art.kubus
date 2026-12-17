@@ -386,10 +386,7 @@ class _DesktopArtworkDetailScreenState
               : 'artwork',
           id: widget.publicEntryId,
         );
-        final coverUrl = ArtworkMediaResolver.resolveCover(
-          artwork: artwork,
-          metadata: artwork.metadata,
-        );
+        final coverUrl = ArtworkMediaResolver.detailCover(artwork);
 
         return PublicEntityTakeoverReady(
           type: widget.publicEntityType,
@@ -527,7 +524,7 @@ class _DesktopArtworkDetailScreenState
                         },
                       ),
                     ),
-                  _buildGallerySection(artwork, coverUrl),
+                  _buildGallerySection(artwork),
                   Padding(
                     padding: const EdgeInsets.only(top: DetailSpacing.cardGap),
                     child: ArtworkSpatialArchiveSection(
@@ -618,10 +615,7 @@ class _DesktopArtworkDetailScreenState
         ),
       );
     }
-    final primaryCover = <String>[
-      if (coverUrl != null && coverUrl.trim().isNotEmpty) coverUrl.trim(),
-      ...artwork.galleryUrls.map((u) => u.trim()).where((u) => u.isNotEmpty),
-    ].firstWhere((url) => url.isNotEmpty, orElse: () => '');
+    final primaryCover = coverUrl ?? '';
 
     if (primaryCover.isEmpty) {
       return ClipRRect(
@@ -653,7 +647,7 @@ class _DesktopArtworkDetailScreenState
     );
   }
 
-  Widget _buildGallerySection(Artwork artwork, String? coverUrl) {
+  Widget _buildGallerySection(Artwork artwork) {
     final l10n = AppLocalizations.of(context)!;
     if (!artwork.canUsePublicMedia || artwork.mediaPreview != null) {
       final descriptor = artwork.mediaPreview;
@@ -696,11 +690,7 @@ class _DesktopArtworkDetailScreenState
         ),
       );
     }
-    final normalizedCover = (coverUrl ?? '').trim();
-    final urls = artwork.galleryUrls
-        .map((u) => u.trim())
-        .where((u) => u.isNotEmpty && u != normalizedCover)
-        .toList(growable: false);
+    final urls = ArtworkMediaResolver.detailGallery(artwork);
 
     if (urls.isEmpty) return const SizedBox.shrink();
 
@@ -719,6 +709,7 @@ class _DesktopArtworkDetailScreenState
                     (constraints.maxWidth / 1.9).clamp(180.0, 260.0).toDouble();
                 return ArtworkGalleryView(
                   imageUrls: urls,
+                  creditArtwork: artwork,
                   height: galleryHeight,
                   semanticLabel: _artworkImageSemanticLabel(artwork),
                 );
