@@ -1,5 +1,8 @@
 import 'package:art_kubus/models/public_venue_projection.dart';
-import 'package:art_kubus/screens/map_screen.dart';
+import 'package:art_kubus/core/mobile_shell_registry.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
+import 'package:art_kubus/providers/map_deep_link_provider.dart';
+import 'package:provider/provider.dart';
 import 'package:art_kubus/widgets/detail/public_venue_map_action.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,36 +56,50 @@ void main() {
       'map action appears only for exact venue and target; routes via marker ID',
       (tester) async {
     final observer = _RouteObserver();
+    final tabs = MainTabProvider()..setIndex(3);
+    final requests = MapDeepLinkProvider();
+    addTearDown(tabs.dispose);
+    addTearDown(requests.dispose);
     final projection = PublicVenueProjection.fromJson(
       _payload(),
       expectedInstitutionId: _institutionId,
     )!;
-    await tester.pumpWidget(MaterialApp(
-      navigatorObservers: [observer],
-      home: Scaffold(
-        body: PublicVenueMapAction(
-          institutionId: _institutionId,
-          itemId: _recordId,
-          itemType: 'exhibition',
-          label: 'View on map',
-          projection: Future.value(projection),
-        ),
-      ),
-    ));
+    await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: tabs),
+          ChangeNotifierProvider.value(value: requests),
+        ],
+        child: MaterialApp(
+          navigatorObservers: [observer],
+          home: Scaffold(
+            body: PublicVenueMapAction(
+              institutionId: _institutionId,
+              itemId: _recordId,
+              itemType: 'exhibition',
+              label: 'View on map',
+              projection: Future.value(projection),
+            ),
+          ),
+        )));
     await tester.pumpAndSettle();
     final action = find.byKey(const ValueKey('public-venue-map-exhibition'));
     expect(action, findsOneWidget);
     final context = tester.element(find.byType(Scaffold));
+    MobileShellRegistry.instance.register(context);
+    addTearDown(() => MobileShellRegistry.instance.unregister(context));
+    observer.pushed = null;
     await tester.tap(action);
-    final route = observer.pushed! as MaterialPageRoute<dynamic>;
-    final destination = route.builder(context);
-    expect(destination, isA<MapScreen>());
-    final map = destination as MapScreen;
-    expect(map.initialMarkerId, _markerId);
-    expect(map.initialSubjectId, _recordId);
-    expect(map.initialSubjectType, 'exhibition');
-    expect(map.initialTargetLabel, 'Synthetic programme');
-    Navigator.of(context).removeRoute(route);
+    await tester.pumpAndSettle();
+    expect(tabs.index, 0);
+    expect(observer.pushed, isNull);
+    final target = requests.takeShellRequest()!.target;
+    expect(target.exactMarkerId, _markerId);
+    expect(target.subjectId, _recordId);
+    expect(target.subjectType, 'exhibition');
+    expect(target.preferredLabel, 'Synthetic programme');
+    expect(target.preferredPosition?.latitude, 46.05);
+    expect(target.preferredPosition?.longitude, 14.5);
+    expect(requests.takeShellRequest(), isNull);
   });
 
   testWidgets('map action is hidden for a different record', (tester) async {
