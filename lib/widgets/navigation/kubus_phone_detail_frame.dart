@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/main_tab_provider.dart';
+import '../../providers/notification_provider.dart';
+import '../../providers/profile_provider.dart';
+import '../../providers/collab_provider.dart';
 import '../../screens/desktop/desktop_shell.dart';
 import '../../utils/keyboard_inset_resolver.dart';
 import 'kubus_island_mount.dart';
@@ -28,8 +31,14 @@ class KubusPhoneDetailFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final isPhone = !DesktopBreakpoints.isDesktop(context);
     final keyboardVisible = KeyboardInsetResolver.isKeyboardVisible(context);
+    final hasIslandProviders = context.read<ProfileProvider?>() != null &&
+        context.read<NotificationProvider?>() != null &&
+        context.read<CollabProvider?>() != null;
     // Detached previews do not own a tab shell to return to.
-    if (!showIsland || !isPhone || context.read<MainTabProvider?>() == null) {
+    if (!showIsland ||
+        !isPhone ||
+        context.read<MainTabProvider?>() == null ||
+        !hasIslandProviders) {
       return child;
     }
 
