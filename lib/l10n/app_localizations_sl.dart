@@ -42,7 +42,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get homeNearFailed => 'Umetnin v bližini ni bilo mogoče naložiti.';
 
   @override
-  String get homeNearEmpty => 'V krogu 5 km ni javno dostopnih umetnin. Na zemljevidu so tudi prizorišča in dogodki.';
+  String get homeNearEmpty =>
+      'V krogu 5 km ni javno dostopnih umetnin. Na zemljevidu so tudi prizorišča in dogodki.';
 
   @override
   String get homeFollowGuest =>

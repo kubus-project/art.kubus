@@ -257,7 +257,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
       expect(demand.failed, p != center);
     }
-    demand.ranked(center, [], (id) => fail('stale placement $id'));
+    final local = Artwork(
+        id: 'local',
+        title: 'Local',
+        artist: 'fixture',
+        description: '',
+        position: center,
+        createdAt: DateTime.utc(2026),
+        rewards: 0,
+        isPublic: true);
+    final rows =
+        demand.ranked(center, [local], (id) => fail('stale placement $id'));
+    expect(rows.single.work, local);
+    expect(demand.ranked(center, [], (_) => null), isEmpty);
   });
 
   testWidgets(

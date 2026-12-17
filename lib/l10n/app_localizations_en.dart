@@ -42,7 +42,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeNearFailed => 'Nearby art couldn’t load.';
 
   @override
-  String get homeNearEmpty => 'No public artworks found within 5 km. The map also shows venues and events.';
+  String get homeNearEmpty =>
+      'No public artworks found within 5 km. The map also shows venues and events.';
 
   @override
   String get homeFollowGuest =>

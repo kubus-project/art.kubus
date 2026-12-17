@@ -836,11 +836,11 @@ class _HomeNearChapterState extends State<_HomeNearChapter> {
     }
     return HomeChapter(
         l.homeBoardNear,
-        _nearby.failed
-            ? HomeMessage(l.homeNearFailed,
-                retry: () => setState(_nearby.clear))
-            : near.isNotEmpty
-                ? HomeNear(near)
+        near.isNotEmpty
+            ? HomeNear(near)
+            : _nearby.failed && origin != null
+                ? HomeMessage(l.homeNearFailed,
+                    retry: () => setState(_nearby.clear))
                 : origin == null
                     ? _location.loading
                         ? HomeMessage(l.homeNearLocating)
