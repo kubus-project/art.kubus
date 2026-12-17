@@ -63,8 +63,10 @@ String _buildWordSequence(int count) {
   return words.join(' ');
 }
 
-Widget _wrap(Widget child, {ThemeMode themeMode = ThemeMode.light}) {
+Widget _wrap(Widget child,
+    {ThemeMode themeMode = ThemeMode.light, Locale? locale}) {
   return MaterialApp(
+    locale: locale,
     theme: ThemeData.light(useMaterial3: true).copyWith(
       splashFactory: NoSplash.splashFactory,
     ),
@@ -117,6 +119,47 @@ void main() {
             programme: true,
             credits: false),
         5);
+  });
+
+  testWidgets(
+      'Slovenian artwork card localizes both category labels and keeps the source prose',
+      (tester) async {
+    const description = 'Holzhaus mit Laub.';
+    final artwork = _artwork().copyWith(category: 'installation');
+    final marker = _marker().copyWith(
+      artworkId: artwork.id,
+      description: description,
+      metadata: const {'subjectCategory': 'Street Art'},
+    );
+    await tester.pumpWidget(_wrap(
+      SizedBox(
+        width: 340,
+        child: KubusMarkerOverlayCard(
+          marker: marker,
+          artwork: artwork,
+          displayTitle: artwork.title,
+          baseColor: Colors.teal,
+          canPresentExhibition: false,
+          onClose: () {},
+          onPrimaryAction: () {},
+          primaryActionIcon: Icons.info_outline,
+          primaryActionLabel: 'Poglej podrobnosti',
+          maxHeight: 420,
+        ),
+      ),
+      locale: const Locale('sl'),
+    ));
+    await tester.pumpAndSettle();
+    expect(
+        find.descendant(
+          of: find.byKey(const Key('marker_overlay_title_group')),
+          matching: find.text('Instalacija'),
+        ),
+        findsOneWidget);
+    expect(find.text('Ulična umetnost'), findsOneWidget);
+    expect(find.text(description), findsOneWidget);
+    expect(find.text('installation'), findsNothing);
+    expect(find.text('Street Art'), findsNothing);
   });
 
   testWidgets('institution marker without media uses its stable portrait',

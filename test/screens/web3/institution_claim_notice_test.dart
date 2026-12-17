@@ -264,6 +264,36 @@ void main() {
       expect(find.text('Prevzemi ta profil'), findsOneWidget);
     });
 
+    testWidgets('claim control scrolls with the notice above the address',
+        (tester) async {
+      for (final embedded in [false, true]) {
+        final errors = await _pump(
+          tester,
+          _Backend(_payload()),
+          embedded: embedded,
+        );
+        expect(errors, isEmpty);
+        final button = find.byKey(_claimButton);
+        final address = find.textContaining('Strossmayerjeva');
+        expect(button.hitTestable(), findsOneWidget);
+        expect(
+          find.ancestor(of: button, matching: find.byType(ListView)),
+          findsOneWidget,
+        );
+        expect(tester.getTopLeft(button).dy,
+            greaterThan(tester.getBottomLeft(find.text(_noticeTitle)).dy));
+        expect(tester.getBottomLeft(button).dy,
+            lessThan(tester.getTopLeft(address).dy));
+        await tester.ensureVisible(address);
+        await tester.pumpAndSettle();
+        expect(address.hitTestable(), findsOneWidget);
+        await tester.drag(find.byType(ListView), const Offset(0, 800));
+        await tester.pumpAndSettle();
+        expect(button.hitTestable(), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
     testWidgets('fits phone and desktop, light and dark, embedded or not',
         (tester) async {
       for (final size in const [Size(390, 844), Size(1440, 900)]) {
