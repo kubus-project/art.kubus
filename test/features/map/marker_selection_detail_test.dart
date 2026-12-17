@@ -71,7 +71,9 @@ void main() {
     }
     expect(MapMarkerStyleConfig.symbolScale(3), stops[4]);
     expect(MapMarkerStyleConfig.symbolScale(9), closeTo(.65, .001));
-    expect(MapMarkerStyleConfig.symbolScale(15), closeTo(1.02, .001));
+    expect(MapMarkerStyleConfig.symbolScale(14), closeTo(.88, .001));
+    expect(MapMarkerStyleConfig.symbolScale(15), closeTo(1.14, .001));
+    expect(MapMarkerStyleConfig.symbolScale(18), closeTo(1.84, .001));
     expect(MapMarkerStyleConfig.symbolScale(22), stops.last);
     expect(
         MapMarkerStyleConfig.symbolScale(19, pitched: true),

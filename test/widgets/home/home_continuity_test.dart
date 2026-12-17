@@ -10,6 +10,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 void main() {
+  testWidgets('the rail slides independently of the page and stays tappable',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1920, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var taps = 0;
+    const rail = ValueKey('test-rail');
+    const page = ValueKey('test-page');
+    Widget frame(bool map, {bool reduced = false}) => Directionality(
+          textDirection: TextDirection.ltr,
+          child: MediaQuery(
+            data: MediaQueryData(disableAnimations: reduced),
+            child: DesktopShellFrame(
+              fullWidth: map,
+              island: GestureDetector(
+                  key: rail,
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => taps++),
+              child: const SizedBox.expand(key: page),
+            ),
+          ),
+        );
+    double x() => tester.getTopLeft(find.byKey(rail)).dx;
+    await tester.pumpWidget(frame(false));
+    expect(x(), 280);
+    await tester.pumpWidget(frame(true));
+    expect(tester.getSize(find.byKey(page)).width, 1920);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(x(), allOf(greaterThan(40), lessThan(280)));
+    await tester.tap(find.byKey(rail));
+    expect(taps, 1);
+    await tester.pumpAndSettle();
+    expect(x(), 40);
+    await tester.pumpWidget(frame(false, reduced: true));
+    await tester.pump();
+    expect(x(), 280);
+    expect(tester.getSize(find.byKey(page)).width, 1440);
+  });
+
   test('only a confirmed follow state invalidates Home following', () {
     final revision = ProfilePackageMutationTracker.followingRevision;
     final initial = revision.value;
@@ -170,6 +208,58 @@ void main() {
       ['first', 'second']
     ]);
   });
+  testWidgets(
+      'refresh retains nearby placements in range until a new batch arrives',
+      (tester) async {
+    final next = Completer<List<ArtMarker>>();
+    final demand = HomeNearbyDemand(
+        read: (p) async => p == center
+            ? [marker('a', .021), marker('far', .06)]
+            : next.future);
+    addTearDown(demand.dispose);
+    final ids = <String>[];
+    void load(LatLng p) => demand.ensure(p, (batch) async {
+          ids.addAll(batch);
+          return <String>{};
+        }, () {});
+    load(center);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(ids, ['a']);
+    const moved = LatLng(48.21, 16.3738);
+    final seen = <String>[];
+    void rank() {
+      demand.ranked(moved, [], (id) {
+        seen.add(id);
+        return null;
+      });
+    }
+
+    load(moved);
+    await tester.pump(const Duration(milliseconds: 250));
+    rank();
+    expect(seen, ['a']);
+    next.complete([marker('b', .02)]);
+    await tester.pump();
+    rank();
+    expect(seen, ['a', 'b']);
+  });
+
+  testWidgets(
+      'failed refresh discards marker placements and reports the failure',
+      (tester) async {
+    final demand = HomeNearbyDemand(read: (p) async {
+      if (p == center) return [marker('a', .003)];
+      throw StateError('unavailable');
+    });
+    addTearDown(demand.dispose);
+    for (final p in [center, const LatLng(48.21, 16.3738)]) {
+      demand.ensure(p, (_) async => <String>{}, () {});
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(demand.failed, p != center);
+    }
+    demand.ranked(center, [], (id) => fail('stale placement $id'));
+  });
+
   testWidgets(
       'leaving the account invalidates an outstanding location response',
       (tester) async {
