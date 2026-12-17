@@ -123,6 +123,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _locale;
   bool searching = false;
   final _nearby = HomeNearbyDemand();
+  final _location = HomeNearbyLocation();
 
   @override
   void initState() {
@@ -135,6 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ProfilePackageMutationTracker.followingRevision
         .removeListener(_refreshFollow);
     _nearby.dispose();
+    _location.clear();
     super.dispose();
   }
 
@@ -149,6 +151,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final identity = '$accountId:${profile.isSignedIn}:$wallet';
     if (identity != _identity) {
       _nearby.clear();
+      _location.clear();
       _identity = identity;
       _stories = HomeStories(
           signedIn: profile.isSignedIn, wallet: wallet, accountId: accountId);
@@ -195,6 +198,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _refresh() {
     _nearby.clear();
+    _location.clear();
     _refreshStories();
     _loadStats(force: true);
     context
@@ -413,8 +417,11 @@ class _HomeScreenState extends State<HomeScreen> {
           _event,
           more: () => _action('map'),
         ));
+    final active = TickerMode.valuesOf(context).enabled;
+    if (!active && _location.attempted) _location.clear();
     final currentPosition =
-        context.watch<WalkingNavigationProvider?>()?.currentPosition;
+        context.watch<WalkingNavigationProvider?>()?.currentPosition ??
+            _location.position;
     final nearbyScope = resolveHomeNearbyScope(
       currentPosition: currentPosition,
       mapCamera: context.read<KubusMapSessionMemory?>()?.camera,
@@ -422,7 +429,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final origin = nearbyScope.origin;
     // Both shell layouts mute inactive tabs. Watch that change so a newly
     // remembered map area is read as soon as the visitor returns to Home.
-    final active = TickerMode.valuesOf(context).enabled;
+    void settled() {
+      if (mounted) setState(() {});
+    }
+
+    if (active && origin == null) unawaited(_location.resolve(settled));
     final artworks = origin == null ? null : context.watch<ArtworkProvider>();
     final near = origin == null
         ? <HomeEntry>[]
@@ -435,28 +446,46 @@ class _HomeScreenState extends State<HomeScreen> {
                 id: row.work.id,
                 detail: nearbyScope.detailLabel(l, row.meters.round()),
                 photo: HomePhoto(
-                    ArtworkMediaResolver.resolveCover(artwork: row.work))))
+                    ArtworkMediaResolver.resolveCover(artwork: row.work),
+                    unavailableLabel: l.communityMediaImageUnavailable)))
             .toList();
     if (active && origin != null && near.length < 4) {
-      _nearby.ensure(origin, artworks!.fetchArtworksByIds, () {
-        if (mounted) setState(() {});
-      });
+      _nearby.ensure(origin, artworks!.fetchArtworksByIds, settled);
     }
     section(
         'near',
         l.homeBoardNear,
         HomeChapter(
             l.homeBoardNear,
-            near.isNotEmpty || origin == null
+            near.isNotEmpty
                 ? HomeNear(near)
-                : _nearby.failed
-                    ? HomeMessage(l.commonSomethingWentWrong,
-                        retry: () => setState(_nearby.clear))
-                    : HomeMessage(_nearby.loading
-                        ? l.commonLoading
-                        : l.desktopCommunityEmptyNearbyArtTitle),
-            link: HomeLink(l.homeBoardOnMap, () => _action('map'),
-                icon: KubusGlyph.map)));
+                : origin == null
+                    ? _location.loading
+                        ? HomeMessage(l.homeNearLocating)
+                        : HomeMessage(l.homeNearChooseArea,
+                            action: HomeLink(
+                                l.communityArtDiscoveryUseMyLocation,
+                                () => setState(() {
+                                      unawaited(_location.resolve(settled,
+                                          prompt: true));
+                                    }),
+                                ink: true))
+                    : _nearby.failed
+                        ? HomeMessage(l.homeNearFailed,
+                            retry: () => setState(_nearby.clear))
+                        : _nearby.loading
+                            ? HomeMessage(l.homeNearLoading)
+                            : HomeMessage(l.homeNearEmpty,
+                                action: HomeLink(
+                                    l.homeBoardOnMap, () => _action('map'),
+                                    ink: true)),
+            link: origin != null &&
+                    near.isEmpty &&
+                    !_nearby.loading &&
+                    !_nearby.failed
+                ? null
+                : HomeLink(l.homeBoardOnMap, () => _action('map'),
+                    icon: KubusGlyph.map)));
     section(
         'follow',
         l.homeBoardFollow,

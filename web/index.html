@@ -13,6 +13,9 @@
     the `--base-href` argument provided to `flutter build`.
   -->
   <base href="$FLUTTER_BASE_HREF">
+  <!-- Start the app download while the Flutter loader initializes. Execution
+       still belongs to the loader. Public entity HTML has its own takeover. -->
+  <link rel="preload" href="main.dart.js" as="script">
   <link rel="stylesheet" href="family/tokens-member-colours.css">
   <script type="module" src="family/app-cursor.js"></script>
 

@@ -95,15 +95,17 @@ class HomeLink extends StatelessWidget {
 }
 
 class HomeMessage extends StatelessWidget {
-  const HomeMessage(this.text, {super.key, this.retry});
+  const HomeMessage(this.text, {super.key, this.retry, this.action});
   final String text;
   final VoidCallback? retry;
+  final HomeLink? action;
   @override
   Widget build(BuildContext context) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: KubusSpace.s13,
           children: [
             KubusFamilyBrandText(text, style: KubusFamilyType.of(context).body),
+            if (action != null) action!,
             if (retry != null)
               HomeLink(AppLocalizations.of(context)!.commonRetry, retry!,
                   ink: true),
@@ -137,8 +139,10 @@ class HomeHeading extends StatelessWidget {
 }
 
 class HomePhoto extends StatelessWidget {
-  const HomePhoto(this.url, {super.key, this.programme, this.recordId});
+  const HomePhoto(this.url,
+      {super.key, this.programme, this.recordId, this.unavailableLabel});
   final String? url;
+  final String? unavailableLabel;
   final ProgrammeCoverKind? programme;
   final String? recordId;
   @override
@@ -152,7 +156,15 @@ class HomePhoto extends StatelessWidget {
         fit: BoxFit.cover,
         excludeFromSemantics: true,
         frameBuilder: (_, child, frame, __) => frame == null ? blank : child,
-        errorBuilder: (_, __, ___) => blank);
+        errorBuilder: (context, _, __) => unavailableLabel == null
+            ? blank
+            : Center(
+                child: Text(
+                  unavailableLabel!,
+                  textAlign: TextAlign.center,
+                  style: KubusFamilyType.of(context).small,
+                ),
+              ));
   }
 }
 
