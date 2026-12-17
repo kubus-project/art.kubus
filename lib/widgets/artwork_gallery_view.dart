@@ -6,9 +6,11 @@ import '../utils/design_tokens.dart';
 import '../models/artwork.dart';
 import 'artwork_private_preview_image.dart';
 import 'disk_cached_artwork_image.dart';
+import 'detail/artwork_provenance_section.dart';
 
 class ArtworkGalleryView extends StatefulWidget {
   final List<String> imageUrls;
+  final Artwork? creditArtwork;
   final double height;
   final String? semanticLabel;
   final Artwork? privateArtwork;
@@ -17,6 +19,7 @@ class ArtworkGalleryView extends StatefulWidget {
   const ArtworkGalleryView({
     super.key,
     required this.imageUrls,
+    this.creditArtwork,
     this.height = 260,
     this.semanticLabel,
     this.privateArtwork,
@@ -25,6 +28,28 @@ class ArtworkGalleryView extends StatefulWidget {
 
   @override
   State<ArtworkGalleryView> createState() => _ArtworkGalleryViewState();
+
+  static void openLightbox(
+    BuildContext context, {
+    required List<String> urls,
+    required String semanticLabel,
+    int initialIndex = 0,
+    Artwork? privateArtwork,
+    List<String>? privateSlots,
+  }) {
+    if (urls.isEmpty) return;
+    showDialog<void>(
+      context: context,
+      barrierColor: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.92),
+      builder: (context) => _ArtworkLightboxDialog(
+        urls: urls,
+        initialIndex: initialIndex,
+        semanticLabel: semanticLabel,
+        privateArtwork: privateArtwork,
+        privateSlots: privateSlots,
+      ),
+    );
+  }
 }
 
 class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
@@ -104,20 +129,13 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
   }
 
   void _openLightbox(int initialIndex) {
-    final urls = widget.imageUrls;
-    if (urls.isEmpty) return;
-
-    final scheme = Theme.of(context).colorScheme;
-    showDialog<void>(
-      context: context,
-      barrierColor: scheme.scrim.withValues(alpha: 0.92),
-      builder: (context) => _ArtworkLightboxDialog(
-        urls: urls,
-        initialIndex: initialIndex,
-        semanticLabel: _semanticSubject,
-        privateArtwork: widget.privateArtwork,
-        privateSlots: widget.privateSlots,
-      ),
+    ArtworkGalleryView.openLightbox(
+      context,
+      urls: widget.imageUrls,
+      initialIndex: initialIndex,
+      semanticLabel: _semanticSubject,
+      privateArtwork: widget.privateArtwork,
+      privateSlots: widget.privateSlots,
     );
   }
 
@@ -201,6 +219,15 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
     final width = MediaQuery.of(context).size.width;
     final isWide = width >= 900;
     final height = widget.height;
+    final credit = widget.creditArtwork;
+    final mainUrl = urls[_index.clamp(0, urls.length - 1)];
+    final attribution = credit == null
+        ? null
+        : ArtworkProvenanceSection(
+            key: ValueKey(mainUrl),
+            artwork: credit,
+            galleryUrl: mainUrl,
+          );
 
     if (!isWide && urls.length > 1) {
       return Column(
@@ -250,12 +277,12 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
               ),
             ),
           ),
+          if (attribution != null) attribution,
         ],
       );
     }
 
     // Desktop / wide layout: main image + thumbnail strip.
-    final mainUrl = urls[_index.clamp(0, urls.length - 1)];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -325,6 +352,7 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
             ),
           ),
         ],
+        if (attribution != null) attribution,
       ],
     );
   }
