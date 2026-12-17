@@ -102,6 +102,23 @@ class ShellRoutes {
     return target.type == ShareEntityType.marker ? map : main;
   }
 
+  /// The app can show a public artwork or institution detail over the mobile
+  /// shell. Keep its otherwise-default map tab unmounted until that entry is
+  /// dismissed; map and marker entries still need it immediately.
+  static bool shouldDeferInitialMapForEntityEntry(
+    ShareDeepLinkTarget? target,
+  ) =>
+      target?.type == ShareEntityType.artwork ||
+      target?.type == ShareEntityType.institution;
+
+  /// Resume the default map after an entity detail returns only when tab 0 is
+  /// still selected. Other deep-link flows can have moved the shell to Home.
+  static bool shouldMountMapAfterEntityEntryReturn({
+    required bool wasDeferred,
+    required int currentTab,
+  }) =>
+      wasDeferred && currentTab == 0;
+
   /// Resolve which shell route the app should land on after initialization.
   static String resolvePreferredShellRoute(String? preferred) {
     final normalized = (preferred ?? '').trim();

@@ -12,11 +12,9 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../../providers/app_mode_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/account_verification_provider.dart';
-import '../../../services/backend_api_service.dart';
 import '../../../models/user.dart';
 import '../../../models/user_profile.dart';
 import '../../../services/event_bus.dart';
-import '../../../providers/themeprovider.dart';
 import '../../../utils/app_animations.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/profile_edit_error_messages.dart';
@@ -32,6 +30,7 @@ import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/forms/kubus_form.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/profile/profile_edit_form_body.dart';
+import 'package:art_kubus/widgets/profile/profile_edit_avatar_preview.dart';
 import '../../../utils/kubus_color_roles.dart';
 
 /// Desktop profile edit screen - form layout with card sections
@@ -282,7 +281,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
 
   @override
   Widget build(BuildContext context) {
-    final themeProvider = Provider.of<ThemeProvider>(context);
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
     final appModeProvider = context.watch<AppModeProvider?>();
@@ -391,16 +389,15 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
                                     child: Stack(
                                       fit: StackFit.expand,
                                       children: [
-                                        hasAvatar
-                                            ? _buildAvatarWidget(
-                                                _avatarUrl ?? '',
-                                                themeProvider,
-                                              )
-                                            : Icon(
-                                                Icons.person_outline,
-                                                size: 44,
-                                                color: roles.foregroundSubtle,
-                                              ),
+                                        ProfileEditAvatarPreview(
+                                          profile:
+                                              _profileProvider?.currentUser,
+                                          isInstitution: _isInstitution,
+                                          isArtist: _isArtist,
+                                          diameter: avatarDiameter,
+                                          url: _avatarUrl,
+                                          localBytes: _localAvatarBytes,
+                                        ),
                                         if (_isUploadingAvatar)
                                           ColoredBox(
                                             color: roles.ground
@@ -495,85 +492,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
   }
 
   // Helper methods for avatar and cover image
-  Widget _buildAvatarWidget(String url, ThemeProvider themeProvider) {
-    if (_localAvatarBytes != null) {
-      return Image.memory(
-        _localAvatarBytes!,
-        fit: BoxFit.cover,
-        width: 140,
-        height: 140,
-        errorBuilder: (context, error, stackTrace) {
-          return Icon(
-            Icons.person,
-            size: 70,
-            color: themeProvider.accentColor,
-          );
-        },
-      );
-    }
-
-    String displayUrl = url;
-    try {
-      final lower = url.toLowerCase();
-      if (lower.contains('dicebear')) {
-        String seed = '';
-        String style = 'identicon';
-        try {
-          final u = Uri.parse(url);
-          if (u.queryParameters.containsKey('seed')) {
-            seed = u.queryParameters['seed']!;
-            final segs = u.pathSegments;
-            if (segs.isNotEmpty) {
-              style = segs.lastWhere((s) => s.isNotEmpty,
-                  orElse: () => 'identicon');
-            }
-          } else {
-            final last = u.pathSegments.isNotEmpty ? u.pathSegments.last : '';
-            seed = last.replaceAll('.svg', '');
-            if (u.pathSegments.length >= 2) {
-              style = u.pathSegments[u.pathSegments.length - 2];
-            }
-          }
-        } catch (_) {
-          final p = url.split('/').last;
-          seed = p.split('?').first.replaceAll('.svg', '');
-        }
-        final base = BackendApiService().baseUrl.replaceAll(RegExp(r'/$'), '');
-        displayUrl =
-            '$base/api/avatar/${Uri.encodeComponent(seed)}?style=$style&format=png&raw=true';
-      } else {
-        displayUrl = MediaUrlResolver.svgAsPngReference(url);
-      }
-    } catch (_) {
-      displayUrl = url;
-    }
-    // Fail closed: an unresolvable avatar shows the placeholder icon, never the
-    // raw string.
-    final safeUrl = MediaUrlResolver.resolve(displayUrl);
-    if (safeUrl == null) {
-      return Icon(
-        Icons.person,
-        size: 70,
-        color: themeProvider.accentColor,
-      );
-    }
-    displayUrl = safeUrl;
-
-    return Image.network(
-      displayUrl,
-      fit: BoxFit.cover,
-      width: 140,
-      height: 140,
-      errorBuilder: (context, error, stackTrace) {
-        return Icon(
-          Icons.person,
-          size: 70,
-          color: themeProvider.accentColor,
-        );
-      },
-    );
-  }
-
   Future<void> _pickAvatar() async {
     final l10n = AppLocalizations.of(context)!;
     try {

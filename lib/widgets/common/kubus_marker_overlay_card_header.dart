@@ -41,7 +41,7 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
         ? MarkerOverlayCardMetrics.titleLinesFor(displayTitle,
             isCompactWidth: false)
         : 2;
-    final category = artwork?.category.trim();
+    final category = _workCategory(marker, artwork, l10n);
     final kind = coverOverhang &&
             category != null &&
             category.isNotEmpty &&
@@ -62,9 +62,10 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
       displayTitle,
       maxLines: coverOverhang ? titleLines : null,
       overflow: coverOverhang ? TextOverflow.ellipsis : null,
-      style: KubusFamilyType.of(context)
-          .rowTitle
-          .copyWith(fontSize: 24, height: 29 / 24),
+      style: KubusFamilyType.of(context).rowTitle.copyWith(
+            fontSize: coverOverhang ? 19 : 24,
+            height: 29 / 24,
+          ),
     );
 
     return Row(
@@ -129,12 +130,16 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
                 if (showLinkedTitle)
                   Text(
                     normalizedLinkedTitle,
+                    maxLines: coverOverhang ? 1 : null,
+                    overflow: coverOverhang ? TextOverflow.ellipsis : null,
                     style: KubusFamilyType.of(context).rowTitle,
                   ),
                 if (showLinkedSubtitle) ...[
                   if (showLinkedTitle) const SizedBox(height: 2),
                   Text(
                     normalizedLinkedSubtitle,
+                    maxLines: coverOverhang ? 1 : null,
+                    overflow: coverOverhang ? TextOverflow.ellipsis : null,
                     style: KubusFamilyType.of(context)
                         .body
                         .copyWith(height: 21 / 17),
@@ -146,7 +151,7 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
                 ArtworkCreatorByline(
                   includeByPrefix: false,
                   artwork: artwork,
-                  maxLines: 2,
+                  maxLines: coverOverhang ? 1 : 2,
                   style: KubusFamilyType.of(context)
                       .body
                       .copyWith(height: 21 / 17),
@@ -155,6 +160,8 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
               if (normalizedPlace != null && normalizedPlace.isNotEmpty) ...[
                 Text(normalizedPlace,
                     key: const ValueKey<String>('marker_overlay_place'),
+                    maxLines: coverOverhang ? 1 : null,
+                    overflow: coverOverhang ? TextOverflow.ellipsis : null,
                     style: KubusFamilyType.of(context)
                         .body
                         .copyWith(height: 21 / 17)),

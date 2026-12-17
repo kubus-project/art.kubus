@@ -50,9 +50,40 @@ extension _KubusMarkerOverlayCardMediaParts on KubusMarkerOverlayCard {
                     ),
                   ),
                 ),
-                errorBuilder: (_, __, ___) => ColoredBox(color: placeholder),
+                errorBuilder: (_, __, ___) =>
+                    _emptyMedia(placeholder, resolvedHeight),
               )
-            : ColoredBox(color: placeholder),
+            : _emptyMedia(placeholder, resolvedHeight),
+      ),
+    );
+  }
+
+  Widget _emptyMedia(
+    Color placeholder,
+    double height,
+  ) {
+    final institutionId = marker.subjectId?.trim();
+    if (marker.type != ArtMarkerType.institution ||
+        institutionId == null ||
+        institutionId.isEmpty) {
+      return ColoredBox(color: placeholder);
+    }
+    return ColoredBox(
+      color: placeholder,
+      child: Center(
+        child: AvatarWidget(
+          wallet: '',
+          subjectId: institutionId,
+          isInstitution: true,
+          avatarUrl: AvatarMedia.managerPicture(marker.metadata ?? const {}),
+          displayName: displayTitle,
+          radius: (height * 0.32).clamp(28.0, 64.0),
+          allowFabricatedFallback: true,
+          fetchMissingAvatar: false,
+          enableProfileNavigation: false,
+          showStatusIndicator: false,
+          speakInitials: false,
+        ),
       ),
     );
   }

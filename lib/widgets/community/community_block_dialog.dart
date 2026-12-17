@@ -1,0 +1,64 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../l10n/app_localizations.dart';
+import '../../providers/community_interactions_provider.dart';
+import '../../providers/community_session.dart';
+import '../../services/block_list_service.dart';
+import '../../utils/design_tokens.dart';
+import '../glass_components.dart';
+import '../kubus_snackbar.dart';
+
+/// The profile confirmation, shared with the post menu. The target is a wallet
+/// or an account UUID, never a profile row id or a display name.
+Future<bool> confirmCommunityBlock(
+  BuildContext context, {
+  required String name,
+  required String targetId,
+}) async {
+  final l10n = AppLocalizations.of(context)!;
+  final owner = context.read<CommunityInteractionsProvider?>();
+  final fence = owner == null ? null : CommunitySessionFence(owner);
+  final messenger = ScaffoldMessenger.of(context);
+  final confirmed = await showKubusDialog<bool>(
+    context: context,
+    builder: (dialogContext) => KubusAlertDialog(
+      size: KubusDialogSize.compact,
+      title: Text(l10n.userProfileBlockDialogTitle(name),
+          style: KubusTextStyles.sectionTitle),
+      content: Text(l10n.userProfileBlockDialogDescription,
+          style: KubusTextStyles.sectionSubtitle),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: Text(l10n.commonCancel),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: Text(l10n.userProfileBlockButtonLabel),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted || fence?.isCurrent == false) {
+    return false;
+  }
+  if (targetId.trim().isEmpty) {
+    messenger.showKubusSnackBar(
+        SnackBar(content: Text(l10n.userProfileUnableToBlockToast)));
+    return false;
+  }
+  try {
+    await BlockListService().blockWallet(targetId);
+  } catch (_) {
+    if (context.mounted && fence?.isCurrent != false) {
+      messenger.showKubusSnackBar(
+          SnackBar(content: Text(l10n.userProfileBlockFailedToast)));
+    }
+    return false;
+  }
+  if (!context.mounted || fence?.isCurrent == false) return false;
+  messenger.showKubusSnackBar(
+      SnackBar(content: Text(l10n.userProfileBlockedToast(name))));
+  return true;
+}

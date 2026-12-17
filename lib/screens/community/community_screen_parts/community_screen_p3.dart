@@ -75,7 +75,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
         !mounted) {
       return;
     }
-    _showCreateGroupSheet();
+    CommunityGroupCreation.open(context);
   }
 
   Future<void> _handleReviewFabPressed() async {

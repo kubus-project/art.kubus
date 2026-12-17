@@ -1,4 +1,5 @@
 import 'package:art_kubus/models/promotion.dart';
+import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
@@ -145,6 +146,12 @@ void main() {
     for (final kind in PromotionEntityType.values) {
       expect(find.text('Example ${kind.name}'), findsOneWidget);
     }
+    expect(
+        tester
+            .widgetList<ProgrammeCoverFallback>(
+                find.byType(ProgrammeCoverFallback))
+            .map((cover) => cover.kind),
+        unorderedEquals(ProgrammeCoverKind.values));
     expect(tester.takeException(), isNull);
   });
   for (final width in [320.0, 390.0, 820.0]) {

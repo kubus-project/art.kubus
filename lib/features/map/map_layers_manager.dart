@@ -414,62 +414,9 @@ class KubusMarkerLayerStyler {
       1.0,
     ];
 
-    final pressedId = state.pressedMarkerId;
-    final hoveredId = state.hoveredMarkerId;
-    final selectedId = state.selectedMarkerId;
-    final any = pressedId != null || hoveredId != null || selectedId != null;
-    if (!any) {
-      return MapMarkerStyleConfig.iconSizeExpression(
-        constantScale: constantScale,
-        multiplier: entryScale,
-      );
-    }
-
-    final double pop = selectedId == null
-        ? 1.0
-        : (1.0 +
-            (MapMarkerStyleConfig.selectedPopScaleFactor - 1.0) *
-                math.sin(state.selectionPopAnimationValue * math.pi));
-
-    // On MapLibre GL JS, `['zoom']` must be the input to a top-level
-    // "step"/"interpolate". Encode interaction multipliers inside the stop
-    // outputs so we never wrap the zoom expression.
-    final multiplier = <Object>['case'];
-    if (pressedId != null) {
-      multiplier.addAll(<Object>[
-        <Object>[
-          '==',
-          <Object>['id'],
-          pressedId,
-        ],
-        MapMarkerStyleConfig.pressedScaleFactor,
-      ]);
-    }
-    if (selectedId != null) {
-      multiplier.addAll(<Object>[
-        <Object>[
-          '==',
-          <Object>['id'],
-          selectedId,
-        ],
-        pop,
-      ]);
-    }
-    if (hoveredId != null) {
-      multiplier.addAll(<Object>[
-        <Object>[
-          '==',
-          <Object>['id'],
-          hoveredId,
-        ],
-        MapMarkerStyleConfig.hoverScaleFactor,
-      ]);
-    }
-    multiplier.add(1.0);
-
     return MapMarkerStyleConfig.iconSizeExpression(
       constantScale: constantScale,
-      multiplier: <Object>['*', multiplier, entryScale],
+      multiplier: entryScale,
     );
   }
 
@@ -478,7 +425,6 @@ class KubusMarkerLayerStyler {
     bool cover = false,
   }) {
     final base = cover ? 'coverIcon' : 'icon';
-    final selected = cover ? 'coverIconSelected' : 'iconSelected';
     final Object baseImage = cover
         ? <Object>[
             'coalesce',
@@ -486,26 +432,7 @@ class KubusMarkerLayerStyler {
             '',
           ]
         : <Object>['get', base];
-    final selectedId = state.selectedMarkerId;
-    if (selectedId == null || selectedId.isEmpty) {
-      return baseImage;
-    }
-    return <Object>[
-      'case',
-      <Object>[
-        '==',
-        <Object>['id'],
-        selectedId,
-      ],
-      cover
-          ? <Object>[
-              'coalesce',
-              <Object>['get', selected],
-              baseImage,
-            ]
-          : <Object>['get', selected],
-      baseImage,
-    ];
+    return baseImage;
   }
 
   Future<void> _applyMarkerLayerStyle({
@@ -549,19 +476,17 @@ class KubusMarkerLayerStyler {
     final iconSize = interactiveIconSizeExpression(state);
     final cubeIconSize = interactiveIconSizeExpression(
       state,
-      constantScale: 0.92,
+      constantScale: MapMarkerStyleConfig.pitchedSymbolScale,
     );
     // Clusters carry entryScale/entryOpacity like markers, so both share the
     // same entry/regroup animation; features without the property stay opaque.
-    // On top of that the canonical badge fades in across the far->mid band and
-    // stays fully visible for the selected marker at every zoom.
+    // The marker keeps the same opacity curve while selection changes.
     final iconOpacity = KubusMarkerLod.markerOpacityExpression(
       entryOpacity: const <Object>[
         'coalesce',
         <Object>['get', 'entryOpacity'],
         1.0,
       ],
-      selectedId: state.selectedMarkerId,
     );
 
     final markerVisible = !state.cubeLayerVisible;
@@ -594,10 +519,8 @@ class KubusMarkerLayerStyler {
             iconOpacity: iconOpacity,
             iconAllowOverlap: true,
             iconIgnorePlacement: true,
-            // The badge floats above the dot: it is anchored at the icon's
-            // bottom (the float gap is baked into the PNG) and kept upright in
-            // screen space so it stays readable while the map is pitched or
-            // rotated. A subtle vertical bob replaces the old cube spin.
+            // The badge body meets the geographic point and stays upright in
+            // screen space while the map is pitched or rotated.
             iconAnchor: 'bottom',
             iconPitchAlignment: 'viewport',
             iconRotationAlignment: 'viewport',
@@ -605,9 +528,7 @@ class KubusMarkerLayerStyler {
             // frame re-builds symbol buckets and can invalidate feature queries
             // while a camera/source update is in flight.
             iconOffset: MapMarkerStyleConfig.badgeBobOffset(0),
-            iconTranslate: MapMarkerStyleConfig.badgeBobOffset(
-              state.markerBadgeBobOffsetPx,
-            ),
+            iconTranslate: MapMarkerStyleConfig.badgeBobOffset(0),
             iconTranslateAnchor: 'viewport',
             symbolSortKey: symbolSortKey,
             visibility: markerVisible ? 'visible' : 'none',
@@ -625,11 +546,7 @@ class KubusMarkerLayerStyler {
               state.markerPulsePhase,
             ),
             circleColor: const <Object>['get', 'color'],
-            circleOpacity: markerVisible
-                ? MapMarkerStyleConfig.pulseOpacityForPhase(
-                    state.markerPulsePhase,
-                  )
-                : 0.0,
+            circleOpacity: 0.0,
             circleBlur: 0.35,
             circleStrokeWidth: 0.0,
             circlePitchAlignment: 'map',
@@ -676,10 +593,8 @@ class KubusMarkerLayerStyler {
             iconAnchor: 'bottom',
             iconPitchAlignment: 'viewport',
             iconRotationAlignment: 'viewport',
-            iconOffset: MapMarkerStyleConfig.isometricBadgeOffset(0),
-            iconTranslate: MapMarkerStyleConfig.badgeBobOffset(
-              state.markerBadgeBobOffsetPx,
-            ),
+            iconOffset: MapMarkerStyleConfig.badgeBobOffset(0),
+            iconTranslate: MapMarkerStyleConfig.badgeBobOffset(0),
             iconTranslateAnchor: 'viewport',
             visibility: cubeIconVisible ? 'visible' : 'none',
           ),
@@ -708,7 +623,6 @@ class KubusMarkerLayerStyler {
                   0.0,
                 ],
               ],
-              selectedId: state.selectedMarkerId,
             ),
             iconAllowOverlap: true,
             iconIgnorePlacement: true,
@@ -718,9 +632,7 @@ class KubusMarkerLayerStyler {
             iconOffset: cubeIconVisible
                 ? MapMarkerStyleConfig.isometricBadgeOffset(0)
                 : MapMarkerStyleConfig.badgeBobOffset(0),
-            iconTranslate: MapMarkerStyleConfig.badgeBobOffset(
-              state.markerBadgeBobOffsetPx,
-            ),
+            iconTranslate: MapMarkerStyleConfig.badgeBobOffset(0),
             iconTranslateAnchor: 'viewport',
             symbolSortKey: symbolSortKey,
           ),
@@ -1437,7 +1349,9 @@ class MapLayersManager {
 
     // Deterministic and safe visibility switching.
     final show3d = mode == MapRenderMode.threeD;
-    await safeSetLayerVisibility(_ids.cubeLayerId, show3d);
+    // Keep the 3-D symbol renderer for pitched views, but never show the
+    // decorative pedestal/extrusion beneath the geographic point.
+    await safeSetLayerVisibility(_ids.cubeLayerId, false);
     await safeSetLayerVisibility(_ids.cubeIconLayerId, show3d);
     await safeSetLayerVisibility(_ids.markerLayerId, !show3d);
   }
@@ -1452,7 +1366,7 @@ class MapLayersManager {
       await safeSetLayerVisibility(_ids.markerLayerId, markers2d);
     }
     if (markers3d != null) {
-      await safeSetLayerVisibility(_ids.cubeLayerId, markers3d);
+      await safeSetLayerVisibility(_ids.cubeLayerId, false);
       await safeSetLayerVisibility(_ids.cubeIconLayerId, markers3d);
     }
     if (userLocation != null) {
@@ -1719,7 +1633,7 @@ class MapLayersManager {
       ml.SymbolLayerProperties(
         iconImage: _isometricPedestalImageId,
         iconSize: MapMarkerStyleConfig.iconSizeExpression(
-          constantScale: MapMarkerStyleConfig.isometricPedestalScale,
+          constantScale: MapMarkerStyleConfig.pitchedSymbolScale,
           multiplier: <Object>[
             'coalesce',
             <Object>['get', 'entryScale'],
@@ -1765,23 +1679,14 @@ class MapLayersManager {
         circleRadius: KubusMarkerLod.dotRadiusExpression(
             dotRadius: MapMarkerStyleConfig.dotRadiusPx),
         circleColor: const <Object>['get', 'color'],
-        circleOpacity: <Object>[
-          'case',
-          KubusMarkerLod.isCluster,
-          0.0,
-          <Object>[
-            'coalesce',
-            <Object>['get', 'entryOpacity'],
-            1.0,
-          ]
-        ],
-        circleStrokeOpacity: const <Object>[
-          'case',
-          KubusMarkerLod.isCluster,
-          0.0,
-          1.0
-        ],
-        circleStrokeWidth: MapMarkerStyleConfig.dotStrokeWidthPx,
+        // Marker geometry already carries its own ground contact. A second
+        // contrasting coordinate pin beneath every floating model reads as a
+        // white anchor dot and visually doubles the marker at dense zooms.
+        // Keep this stable layer id for source/layer lifecycle compatibility,
+        // but do not paint a second marker face.
+        circleOpacity: 0.0,
+        circleStrokeOpacity: 0.0,
+        circleStrokeWidth: 0.0,
         circleStrokeColor: MapLibreStyleUtils.hexRgb(theme.locationStroke),
         circlePitchAlignment: 'map',
       ),
@@ -1821,7 +1726,7 @@ class MapLayersManager {
       ml.SymbolLayerProperties(
         iconImage: const <Object>['get', 'icon'],
         iconSize: MapMarkerStyleConfig.iconSizeExpression(
-          constantScale: 0.92,
+          constantScale: MapMarkerStyleConfig.pitchedSymbolScale,
           multiplier: <Object>[
             'coalesce',
             <Object>['get', 'entryScale'],

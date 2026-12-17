@@ -2,6 +2,19 @@ import 'package:art_kubus/features/map/shared/map_marker_entrance_tracker.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+      'a previously loaded marker stays ready while offscreen and between reads',
+      () {
+    final tracker = KubusMarkerEntranceTracker();
+    tracker.observeIncoming(['one'], viewportInitialized: true);
+    expect(tracker.awaitsFirstReveal('one'), isTrue);
+    tracker.consumeTrueEntrances(enteredIds: {'one'}, eligibleIds: {'one'});
+    tracker.observeIncoming(['two'], viewportInitialized: true);
+    expect(tracker.awaitsFirstReveal('one'), isFalse);
+    tracker.observeIncoming(['one', 'two'], viewportInitialized: true);
+    expect(tracker.awaitsFirstReveal('one'), isFalse);
+    expect(tracker.awaitsFirstReveal('two'), isTrue);
+  });
   test('viewport exit and re-entry of a known marker is not a true entrance',
       () {
     final tracker = KubusMarkerEntranceTracker();

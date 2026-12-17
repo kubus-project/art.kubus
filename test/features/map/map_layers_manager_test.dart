@@ -14,6 +14,8 @@ class _FakeMapLayersController implements MapLayersController {
   final Map<String, Map<String, dynamic>> updatedSourceData =
       <String, Map<String, dynamic>>{};
   final Map<String, dynamic> lineFilters = <String, dynamic>{};
+  final Map<String, ml.CircleLayerProperties> circleLayers =
+      <String, ml.CircleLayerProperties>{};
 
   void _record(String call) => calls.add(call);
 
@@ -72,6 +74,7 @@ class _FakeMapLayersController implements MapLayersController {
     ml.CircleLayerProperties properties,
   ) async {
     _record('addCircleLayer:$sourceId:$layerId');
+    circleLayers[layerId] = properties;
   }
 
   @override
@@ -168,6 +171,11 @@ void main() {
       expect(manager.hasLayer(ids.markerLayerId), isTrue);
       expect(manager.hasLayer(ids.cubeLayerId), isTrue);
       expect(
+        controller.circleLayers[ids.markerDotLayerId]?.circleOpacity,
+        0.0,
+        reason: 'marker geometry must not be doubled by an anchor dot',
+      );
+      expect(
         controller.calls,
         contains(
           'addSymbolLayer:${ids.markerSourceId}:${ids.cubeLayerId}',
@@ -176,6 +184,18 @@ void main() {
 
       await manager.ensureInitialized(styleEpoch: 1);
       expect(controller.calls.length, equals(firstCallCount));
+
+      await manager.setMode(MapRenderMode.threeD);
+      expect(
+        controller.calls,
+        contains('setLayerVisibility:${ids.cubeLayerId}:false'),
+        reason: 'pitched markers no longer sit on dark pedestal blocks',
+      );
+      expect(
+        controller.calls,
+        contains('setLayerVisibility:${ids.cubeIconLayerId}:true'),
+        reason: 'grounded marker icons remain visible and interactive',
+      );
 
       // New epoch should allow a new init attempt.
       manager.onNewStyle(styleEpoch: 2);

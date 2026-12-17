@@ -12,6 +12,7 @@ import '../../utils/map_marker_icon_ids.dart';
 import '../../utils/maplibre_style_utils.dart';
 import '../art_marker_cube.dart';
 import 'kubus_map_marker_rendering.dart';
+import 'marker_model.dart';
 
 /// Shared feature builders for marker and cluster GeoJSON.
 ///
@@ -37,10 +38,10 @@ Future<Map<String, dynamic>> kubusMarkerFeatureFor({
 }) async {
   if (shouldAbort()) return const <String, dynamic>{};
 
-  final typeName = marker.type.name;
+  final model = MarkerModel.forMarker(marker);
+  final typeName = model.key;
   final tier = marker.signalTier;
   final flags = marker.programmeFlags;
-  final shape = ArtMapMarkerShape.forType(marker.type);
   final baseColor = resolveMarkerBaseColor(marker);
   final colorHex = MapLibreStyleUtils.hexRgb(baseColor);
   final iconId = MapMarkerIconIds.markerBase(
@@ -58,27 +59,22 @@ Future<Map<String, dynamic>> kubusMarkerFeatureFor({
     flagKey: flags.key,
   );
 
-  if (!registeredMapImages.contains(iconId)) {
-    final bytes = await ArtMarkerCubeIconRenderer.renderMarkerPng(
-      baseColor: baseColor,
-      icon: resolveMarkerIcon(marker.type),
-      tier: tier,
-      shape: shape,
+  for (final id in [iconId, selectedIconId]) {
+    if (registeredMapImages.contains(id)) continue;
+    final bytes = await ArtMarkerCubeIconRenderer.renderModelPng(
+      modelKey: model.image(selected: id == selectedIconId),
+      marker: marker,
       scheme: scheme,
       roles: roles,
       isDark: isDark,
-      forceGlow: false,
-      showPromotionStar: marker.isPromoted,
       pixelRatio: pixelRatio,
-      exhibitionFlag: flags.hasExhibition,
-      eventFlag: flags.hasEvent,
     );
 
     if (shouldAbort()) return const <String, dynamic>{};
     try {
-      await controller.addImage(iconId, bytes);
+      await controller.addImage(id, bytes);
       if (shouldAbort()) return const <String, dynamic>{};
-      registeredMapImages.add(iconId);
+      registeredMapImages.add(id);
     } catch (e) {
       if (kDebugMode) {
         debugPrint('kubusMarkerFeatureFor: addImage failed ($iconId): $e');
@@ -101,12 +97,11 @@ Future<Map<String, dynamic>> kubusMarkerFeatureFor({
   );
 }
 
-/// Marker feature for the far level of detail: a data-coloured dot only.
+/// Marker feature for the far level of detail, one diamond per family.
 ///
 /// Carries exactly the properties of [kubusMarkerFeatureFor] (so selection,
 /// taps, spiderfy and the cluster topology transition behave identically) but
-/// needs no marker artwork: [blankIconId] is an already-registered transparent
-/// image, so nothing is rendered, registered or downloaded for it.
+/// uses a shared, pre-registered image instead of per-record artwork.
 Map<String, dynamic> kubusFarMarkerFeature({
   required ArtMarker marker,
   required String colorHex,
@@ -153,7 +148,7 @@ Map<String, dynamic> _composeMarkerFeature({
       'kind': 'marker',
       'icon': iconId,
       'iconSelected': selectedIconId,
-      'markerType': marker.type.name,
+      'markerType': marker.displayType.name,
       'color': colorHex,
       'entryScale': entryScale.clamp(
         MapMarkerCollisionConfig.entryStartScale,

@@ -10,6 +10,7 @@ import '../common/kubus_offset_block.dart';
 import '../common/kubus_square_title.dart';
 import '../map_overlay_blocker.dart';
 import '../search/kubus_search_result.dart';
+import '../search/kubus_search_result_portrait.dart';
 import 'map_request_failure.dart';
 
 class MapResultRow extends StatelessWidget {
@@ -25,6 +26,7 @@ class MapResultRow extends StatelessWidget {
       this.distance,
       this.extra,
       this.person = false,
+      this.identityResult,
       this.compact = false});
   final String title, detail;
   final String? cover, distance;
@@ -33,6 +35,7 @@ class MapResultRow extends StatelessWidget {
   final FocusNode? focus;
   final Color? color;
   final bool person, compact;
+  final KubusSearchResult? identityResult;
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
@@ -56,7 +59,14 @@ class MapResultRow extends StatelessWidget {
               SizedBox.square(
                   dimension: size,
                   child: Stack(fit: StackFit.expand, children: [
-                    if (url == null)
+                    if (identityResult != null &&
+                        (identityResult!.kind ==
+                                KubusSearchResultKind.profile ||
+                            identityResult!.kind ==
+                                KubusSearchResultKind.institution))
+                      KubusSearchResultPortrait(
+                          result: identityResult!, size: size, flat: true)
+                    else if (url == null)
                       thumb
                     else
                       KubusCachedImage(
@@ -132,6 +142,10 @@ class MapSearchSheet extends StatelessWidget {
               ? r.detail!
               : r.subtitleText(l),
           person: group(r) == 2,
+          identityResult: (r.kind == KubusSearchResultKind.profile ||
+                  r.kind == KubusSearchResultKind.institution)
+              ? r
+              : null,
           compact: desktop,
           cover: r.previewImageUrl ?? r.avatarUrl,
           color: switch (r.kind) {

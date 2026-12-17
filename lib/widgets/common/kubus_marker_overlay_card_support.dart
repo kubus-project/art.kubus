@@ -1,5 +1,14 @@
 part of 'kubus_marker_overlay_card.dart';
 
+String? _workCategory(
+    ArtMarker marker, Artwork? artwork, AppLocalizations l10n) {
+  return localizedArtworkWorkCategory(
+    l10n: l10n,
+    artwork: artwork,
+    marker: marker,
+  );
+}
+
 class _CardTapArea extends StatelessWidget {
   const _CardTapArea({required this.child, required this.onTap});
 
@@ -288,7 +297,61 @@ class _OverlayPager extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: KubusFamilyType.of(context).smallStrong,
       );
-      return Row(
+      return Material(
+        type: MaterialType.transparency,
+        child: Row(
+          children: [
+            _buildArrow(
+              context,
+              icon: Icons.chevron_left,
+              tooltip: materialL10n.previousPageTooltip,
+              onTap: onPrevious,
+              color: effectiveArrowColor,
+              width: 40,
+            ),
+            SizedBox(
+              width: 43,
+              child: onSelectIndex == null
+                  ? Semantics(label: label, child: Center(child: position))
+                  : PopupMenuButton<int>(
+                      tooltip: label,
+                      shape: const RoundedRectangleBorder(),
+                      padding: EdgeInsets.zero,
+                      onSelected: onSelectIndex,
+                      itemBuilder: (context) => [
+                        for (var i = 0; i < count; i++)
+                          PopupMenuItem(
+                            value: i,
+                            child: Text(materialL10n.tabLabel(
+                              tabIndex: i + 1,
+                              tabCount: count,
+                            )),
+                          ),
+                      ],
+                      child: SizedBox(
+                        width: 43,
+                        height: MarkerOverlayCardMetrics.touchTargetHeight,
+                        child: Center(child: position),
+                      ),
+                    ),
+            ),
+            _buildArrow(
+              context,
+              icon: Icons.chevron_right,
+              tooltip: materialL10n.nextPageTooltip,
+              onTap: onNext,
+              color: effectiveArrowColor,
+              width: 40,
+            ),
+          ],
+        ),
+      );
+    }
+    return Material(
+      type: MaterialType.transparency,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
           _buildArrow(
             context,
@@ -296,99 +359,53 @@ class _OverlayPager extends StatelessWidget {
             tooltip: materialL10n.previousPageTooltip,
             onTap: onPrevious,
             color: effectiveArrowColor,
-            width: 40,
           ),
-          Expanded(
-            child: onSelectIndex == null
-                ? Semantics(label: label, child: Center(child: position))
-                : PopupMenuButton<int>(
-                    tooltip: label,
-                    shape: const RoundedRectangleBorder(),
-                    padding: EdgeInsets.zero,
-                    onSelected: onSelectIndex,
-                    itemBuilder: (context) => [
-                      for (var i = 0; i < count; i++)
-                        PopupMenuItem(
-                          value: i,
-                          child: Text(materialL10n.tabLabel(
-                            tabIndex: i + 1,
-                            tabCount: count,
-                          )),
+          ...List.generate(count, (dotIndex) {
+            final isActive = index == dotIndex;
+            final dot = AnimatedContainer(
+              duration: animationTheme.short,
+              curve: animationTheme.defaultCurve,
+              width: isActive ? 11 : 5,
+              height: 5,
+              decoration: BoxDecoration(
+                color: isActive
+                    ? accent.withValues(alpha: 0.92)
+                    : inactiveColor.withValues(alpha: 0.8),
+              ),
+            );
+
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xxs),
+              child: onSelectIndex == null
+                  ? dot
+                  : Semantics(
+                      label: AppLocalizations.of(context)!
+                          .commonStepOfTotal(dotIndex + 1, count),
+                      button: true,
+                      selected: isActive,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: InkWell(
+                          onTap: () => onSelectIndex!(dotIndex),
+                          child: SizedBox(
+                            width: 18,
+                            height: MarkerOverlayCardMetrics.touchTargetHeight,
+                            child: Center(child: dot),
+                          ),
                         ),
-                    ],
-                    child: SizedBox(
-                      height: MarkerOverlayCardMetrics.touchTargetHeight,
-                      child: Center(child: position),
+                      ),
                     ),
-                  ),
-          ),
+            );
+          }),
           _buildArrow(
             context,
             icon: Icons.chevron_right,
             tooltip: materialL10n.nextPageTooltip,
             onTap: onNext,
             color: effectiveArrowColor,
-            width: 40,
           ),
         ],
-      );
-    }
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildArrow(
-          context,
-          icon: Icons.chevron_left,
-          tooltip: materialL10n.previousPageTooltip,
-          onTap: onPrevious,
-          color: effectiveArrowColor,
-        ),
-        ...List.generate(count, (dotIndex) {
-          final isActive = index == dotIndex;
-          final dot = AnimatedContainer(
-            duration: animationTheme.short,
-            curve: animationTheme.defaultCurve,
-            width: isActive ? 11 : 5,
-            height: 5,
-            decoration: BoxDecoration(
-              color: isActive
-                  ? accent.withValues(alpha: 0.92)
-                  : inactiveColor.withValues(alpha: 0.8),
-            ),
-          );
-
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xxs),
-            child: onSelectIndex == null
-                ? dot
-                : Semantics(
-                    label: AppLocalizations.of(context)!
-                        .commonStepOfTotal(dotIndex + 1, count),
-                    button: true,
-                    selected: isActive,
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: InkWell(
-                        onTap: () => onSelectIndex!(dotIndex),
-                        child: SizedBox(
-                          width: 18,
-                          height: MarkerOverlayCardMetrics.touchTargetHeight,
-                          child: Center(child: dot),
-                        ),
-                      ),
-                    ),
-                  ),
-          );
-        }),
-        _buildArrow(
-          context,
-          icon: Icons.chevron_right,
-          tooltip: materialL10n.nextPageTooltip,
-          onTap: onNext,
-          color: effectiveArrowColor,
-        ),
-      ],
+      ),
     );
   }
 }

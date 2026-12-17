@@ -89,6 +89,23 @@ void main() {
   var candidateDigestNow = candidateDigest;
   // When set, a read names no candidate digest at all.
   var omitCandidateDigest = false;
+  List<dynamic> missingGrantPermissions = <dynamic>[];
+  Map<String, Object> requiredScopes = <String, Object>{
+    'capture': true,
+    'reproduction': true,
+    'third_party_processing': true,
+    'create_3d': true,
+    'public_display': true,
+    'public_distribution': true,
+    'decentralized_replication': true,
+    'download_export': true,
+    'commercial_reuse': false,
+  };
+  Object? grantValidFrom;
+  Object? grantValidUntil;
+  String grantStatus = 'active';
+  bool openEndedGrant = false;
+  String? priorCapturedAt;
   Map<String, dynamic>? currentDraft;
   Map<String, dynamic>? staleDraftRead;
   var metadataReads = 0;
@@ -116,9 +133,13 @@ void main() {
         'chunkSizeBytes': 4194304,
       };
 
-  SpatialUploadDraft candidate({bool withLightweight = true}) =>
+  SpatialUploadDraft candidate({
+    bool withLightweight = true,
+    String origin = 'reconstruction',
+  }) =>
       SpatialUploadDraft.fromJson({
         ...draftJson(draftId, fullBytes),
+        'origin': origin,
         if (withLightweight)
           'lightweight': draftJson('$draftId-light', lightBytes),
       });
@@ -134,7 +155,11 @@ void main() {
           'revision': 1,
           'state': 'information_required',
           'markerId': 'marker-1',
-          'capturedAt': '2026-05-01T00:00:00.000Z',
+          'capturedAt': priorCapturedAt ??
+              DateTime.now()
+                  .toUtc()
+                  .subtract(const Duration(days: 1))
+                  .toIso8601String(),
           'capturedBy': 'The artist',
           'transform': null,
         },
@@ -144,12 +169,23 @@ void main() {
         'attributions': <Object>[],
         'artworkTitle': 'Mural',
         'ownerAccountId': 'review-owner',
-        'requiredScopes': <String, Object>{'capture': true},
+        'requiredScopes': requiredScopes,
+        'missingGrantPermissions': missingGrantPermissions,
         'candidateDigest': omitCandidateDigest ? null : candidateDigestNow,
         'grant': {
-          'validFrom': '2026-01-01T00:00:00.000Z',
-          'validUntil': '2027-01-01T00:00:00.000Z',
-          'status': 'active',
+          'validFrom': grantValidFrom ??
+              DateTime.now()
+                  .toUtc()
+                  .subtract(const Duration(days: 365))
+                  .toIso8601String(),
+          'validUntil': openEndedGrant
+              ? null
+              : grantValidUntil ??
+                  DateTime.now()
+                      .toUtc()
+                      .add(const Duration(days: 365))
+                      .toIso8601String(),
+          'status': grantStatus,
         },
       };
 
@@ -194,6 +230,23 @@ void main() {
     failReadsAfterPost = false;
     candidateDigestNow = candidateDigest;
     omitCandidateDigest = false;
+    missingGrantPermissions = <dynamic>[];
+    requiredScopes = <String, Object>{
+      'capture': true,
+      'reproduction': true,
+      'third_party_processing': true,
+      'create_3d': true,
+      'public_display': true,
+      'public_distribution': true,
+      'decentralized_replication': true,
+      'download_export': true,
+      'commercial_reuse': false,
+    };
+    grantValidFrom = null;
+    grantValidUntil = null;
+    grantStatus = 'active';
+    openEndedGrant = false;
+    priorCapturedAt = null;
     detailReads = 0;
     currentDraft = null;
     staleDraftRead = null;
@@ -374,8 +427,12 @@ void main() {
   Future<void> tapText(WidgetTester tester, String text) =>
       tapFinder(tester, find.text(text));
 
-  /// Fills the two required fields and ticks the confirmation.
-  Future<void> completeForm(WidgetTester tester) async {
+  /// Fills the required fields and confirms managed processing when needed.
+  Future<void> completeForm(
+    WidgetTester tester, {
+    bool confirmRights = true,
+    bool confirmProcessing = true,
+  }) async {
     final summary =
         find.widgetWithText(TextFormField, 'Private rights summary');
     await tester.ensureVisible(summary);
@@ -385,7 +442,17 @@ void main() {
     await tester.ensureVisible(document);
     await tester.enterText(document, 'REC-1');
     await settle(tester);
-    await tapFinder(tester, find.byType(CheckboxListTile));
+    if (confirmRights) {
+      await tapFinder(tester, find.byType(CheckboxListTile).first);
+    }
+    final processingConsent = find.text(
+        'I separately approve managed processing for this reconstruction.');
+    if (confirmRights &&
+        confirmProcessing &&
+        processingConsent.evaluate().isNotEmpty) {
+      await tapText(tester,
+          'I separately approve managed processing for this reconstruction.');
+    }
   }
 
   Finder submitButton() =>
@@ -430,6 +497,240 @@ void main() {
 
   Future<void> unmount(WidgetTester tester) =>
       tester.pumpWidget(const SizedBox.shrink());
+
+  testWidgets(
+      'reconstruction processing needs separate candidate-bound consent and sends all three claims',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    await mount(tester, candidate());
+    await tapText(tester, 'Open private preview');
+    await tapText(tester, 'Lightweight preview (16 B)');
+    await completeForm(tester, confirmRights: false, confirmProcessing: false);
+
+    expect(submitEnabled(tester), isFalse);
+    expect(
+        find.textContaining(
+            'The GPU provider can decrypt only the prepared, masked set'),
+        findsOneWidget);
+
+    await tapFinder(tester, find.byType(CheckboxListTile).first);
+    expect(submitEnabled(tester), isFalse,
+        reason: 'public download consent does not grant managed processing');
+    await tapText(tester,
+        'I separately approve managed processing for this reconstruction.');
+    expect(submitEnabled(tester), isTrue);
+    await tapFinder(tester, submitButton());
+
+    final body = posts.single;
+    expect(body['scopes']['third_party_processing'], isTrue);
+    expect((body['claims'] as List), hasLength(3));
+    expect((body['claims'] as List).map((claim) => claim['layer']).toList(),
+        ['underlying_work', 'source_media', 'spatial_representation']);
+    for (final claim in body['claims'] as List) {
+      expect(claim['scopes']['third_party_processing'], isTrue);
+    }
+    expect(body['candidateDigest'], candidateDigest);
+    await unmount(tester);
+  });
+
+  testWidgets('prepared upload never infers managed processing permission',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    openEndedGrant = true;
+    requiredScopes = <String, Object>{
+      'capture': true,
+      'reproduction': true,
+      'third_party_processing': false,
+      'create_3d': true,
+      'public_display': true,
+      'public_distribution': true,
+      'decentralized_replication': true,
+      'download_export': true,
+      'commercial_reuse': false,
+    };
+    await mount(tester, candidate(origin: 'upload'));
+    expect(
+        find.text(
+            'I separately approve managed processing for this reconstruction.'),
+        findsNothing);
+    await tapText(tester, 'Open private preview');
+    await tapText(tester, 'Lightweight preview (16 B)');
+    await completeForm(tester);
+
+    expect(submitEnabled(tester), isTrue);
+    await tapFinder(tester, submitButton());
+    final body = posts.single;
+    expect(body['scopes']['third_party_processing'], isFalse);
+    expect(body['validUntil'], isNull);
+    for (final claim in body['claims'] as List) {
+      expect(claim['scopes']['third_party_processing'], isFalse);
+    }
+    await unmount(tester);
+  });
+
+  testWidgets('invalid grant dates fail closed without throwing',
+      (tester) async {
+    grantValidFrom = 123;
+    await mount(tester, candidate());
+
+    expect(
+        find.text('An active permission record is required before submission.'),
+        findsOneWidget);
+    expect(find.text('Private rights summary'), findsNothing);
+    await unmount(tester);
+
+    grantValidFrom = DateTime.now()
+        .toUtc()
+        .subtract(const Duration(days: 30))
+        .toIso8601String();
+    grantValidUntil = 'not-a-date';
+    await mount(tester, candidate());
+    expect(
+        find.text('An active permission record is required before submission.'),
+        findsOneWidget);
+    expect(find.text('Private rights summary'), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('capture date must fall within the grant interval',
+      (tester) async {
+    grantValidFrom = DateTime.now()
+        .toUtc()
+        .subtract(const Duration(days: 30))
+        .toIso8601String();
+    priorCapturedAt = DateTime.now()
+        .toUtc()
+        .subtract(const Duration(days: 60))
+        .toIso8601String();
+    candidateDigestNow = sha(fullBytes);
+    await mount(tester, candidate(withLightweight: false));
+    await completeForm(tester);
+
+    expect(submitEnabled(tester), isFalse);
+    await unmount(tester);
+  });
+
+  testWidgets('capture time on the first grant day is preserved',
+      (tester) async {
+    final today = DateTime.now();
+    final captureDay = DateTime(today.year, today.month, today.day)
+        .subtract(const Duration(days: 1));
+    priorCapturedAt =
+        DateTime(captureDay.year, captureDay.month, captureDay.day, 10, 30)
+            .toUtc()
+            .toIso8601String();
+    grantValidFrom =
+        DateTime(captureDay.year, captureDay.month, captureDay.day, 12)
+            .toUtc()
+            .toIso8601String();
+    grantValidUntil =
+        DateTime(captureDay.year, captureDay.month, captureDay.day + 2)
+            .toUtc()
+            .toIso8601String();
+    candidateDigestNow = sha(fullBytes);
+    await mount(tester, candidate(withLightweight: false));
+    await completeForm(tester);
+
+    expect(submitEnabled(tester), isFalse,
+        reason: 'the recorded 10:30 capture precedes the noon grant start');
+    await tapFinder(tester, find.byIcon(Icons.calendar_today_outlined));
+    await tapText(tester, 'OK');
+    await tapFinder(tester, find.byIcon(Icons.keyboard_outlined));
+    final timeFields = find.descendant(
+        of: find.byType(TimePickerDialog), matching: find.byType(TextField));
+    await tester.enterText(timeFields.at(0), '1');
+    await tester.enterText(timeFields.at(1), '30');
+    await tapText(tester, 'PM');
+    await tapText(tester, 'OK');
+
+    expect(find.textContaining('1:30 PM'), findsOneWidget);
+    expect(submitEnabled(tester), isTrue,
+        reason: 'the selected 13:30 capture is within the grant');
+    await tapFinder(tester, submitButton());
+    expect(
+        posts.single['capturedAt'],
+        DateTime(captureDay.year, captureDay.month, captureDay.day, 13, 30)
+            .toUtc()
+            .toIso8601String());
+    await unmount(tester);
+  });
+
+  testWidgets('cancelling time selection keeps the existing capture value',
+      (tester) async {
+    final today = DateTime.now();
+    final captureDay = DateTime(today.year, today.month, today.day)
+        .subtract(const Duration(days: 1));
+    priorCapturedAt =
+        DateTime(captureDay.year, captureDay.month, captureDay.day, 10, 30)
+            .toUtc()
+            .toIso8601String();
+    candidateDigestNow = sha(fullBytes);
+    await mount(tester, candidate(withLightweight: false));
+    final originalDateText =
+        MaterialLocalizations.of(tester.element(find.byType(Scaffold)))
+            .formatMediumDate(captureDay);
+    expect(find.textContaining(originalDateText), findsOneWidget);
+
+    await tapFinder(tester, find.byIcon(Icons.calendar_today_outlined));
+    final todayCell = find.descendant(
+        of: find.byType(DatePickerDialog), matching: find.text('${today.day}'));
+    await tapFinder(tester, todayCell.last);
+    await tapText(tester, 'OK');
+    await tapText(tester, 'Cancel');
+
+    expect(find.textContaining(originalDateText), findsOneWidget);
+    expect(find.textContaining('10:30 AM'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('a grant with missing rights cannot open submission form',
+      (tester) async {
+    missingGrantPermissions = <dynamic>['ipfs'];
+    await mount(tester, candidate());
+
+    expect(
+        find.text('An active permission record is required before submission.'),
+        findsOneWidget);
+    expect(find.text('Private rights summary'), findsNothing);
+    expect(
+        find.widgetWithText(FilledButton, 'Submit for review'), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('a revoked grant cannot open submission form', (tester) async {
+    grantStatus = 'withdrawn';
+    await mount(tester, candidate());
+
+    expect(
+        find.text('An active permission record is required before submission.'),
+        findsOneWidget);
+    expect(find.text('Private rights summary'), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('a narrow public scope cannot open submission form',
+      (tester) async {
+    requiredScopes = <String, Object>{
+      'capture': true,
+      'reproduction': true,
+      'third_party_processing': true,
+      'create_3d': true,
+      'public_display': true,
+      'public_distribution': true,
+      'decentralized_replication': true,
+      'download_export': false,
+      'commercial_reuse': false,
+    };
+    await mount(tester, candidate());
+
+    expect(
+        find.text('An active permission record is required before submission.'),
+        findsOneWidget);
+    expect(find.text('Private rights summary'), findsNothing);
+    await unmount(tester);
+  });
 
   testWidgets(
       'submit stays disabled until both variants are opened, and says why',
@@ -1022,7 +1323,8 @@ void main() {
     expect(find.text('loaded 96'), findsOneWidget);
     expect(submitEnabled(tester), isFalse,
         reason: 'confirmation belongs to the previous candidate');
-    await tapFinder(tester, find.byType(CheckboxListTile));
+    await tapFinder(tester, find.byType(CheckboxListTile).first);
+    await tapFinder(tester, find.byType(CheckboxListTile).last);
     expect(submitEnabled(tester), isTrue);
     await tapFinder(tester, submitButton());
     expect(posts, hasLength(2));
@@ -1104,7 +1406,8 @@ void main() {
     expect(submitEnabled(tester), isFalse,
         reason:
             'both previews are open, but the new candidate is not confirmed');
-    await tapFinder(tester, find.byType(CheckboxListTile));
+    await tapFinder(tester, find.byType(CheckboxListTile).first);
+    await tapFinder(tester, find.byType(CheckboxListTile).last);
     expect(submitEnabled(tester), isTrue);
     await tapFinder(tester, submitButton());
     expect(posts, hasLength(2));

@@ -1,4 +1,5 @@
 import '../config/config.dart';
+import '../utils/avatar_media.dart';
 import 'promotion.dart';
 
 class UserProfile {
@@ -134,7 +135,10 @@ class UserProfile {
       displayName:
           (json['displayName'] ?? json['display_name'] ?? '').toString(),
       bio: (json['bio'] ?? '').toString(),
-      avatar: (json['avatar'] ?? json['avatar_url'] ?? '').toString(),
+      avatar: AvatarMedia.generated(json)
+          ? ''
+          : (json['avatar'] ?? json['avatar_url'] ?? json['avatarUrl'] ?? '')
+              .toString(),
       coverImage: coverRaw?.toString(),
       social: socialMap,
       isArtist: json['isArtist'] ?? json['is_artist'] ?? false,

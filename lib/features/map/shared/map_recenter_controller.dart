@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
@@ -22,6 +23,14 @@ abstract final class MapRecenterPolicy {
   /// at once, without waiting for a live fix. Accuracy must also be finite and
   /// positive, the same rule that gates the accuracy field on the map.
   static const double maxKnownFixAccuracyMeters = 2000;
+
+  /// Ignore movement that is within the uncertainty of the two fixes. The
+  /// floor prevents small GPS jitter from nudging the camera after it lands.
+  static const double minCorrectionDisplacementMeters = 50;
+
+  /// Don't replace a good recent fix with a substantially less precise one.
+  /// A poor cached fix can still be improved by a much more accurate live fix.
+  static const double maxLiveAccuracyDegradationFactor = 2;
 
   /// Tolerance for a fix stamped slightly ahead of the device clock.
   static const Duration maxClockSkew = Duration(seconds: 5);
@@ -67,6 +76,47 @@ abstract final class MapRecenterPolicy {
       timestampMs: timestampMs,
       now: now,
     );
+  }
+
+  /// Ignore jitter within the two accuracy circles. A much more precise fix
+  /// can still refine the initial centre inside a coarse location circle.
+  static bool shouldCorrectCachedCenter({
+    required LatLng cachedPosition,
+    required double cachedAccuracyMeters,
+    required LatLng livePosition,
+    required double liveAccuracyMeters,
+    required int cachedTimestampMs,
+    required int liveTimestampMs,
+  }) {
+    if (!cachedAccuracyMeters.isFinite ||
+        cachedAccuracyMeters <= 0 ||
+        !liveAccuracyMeters.isFinite ||
+        liveAccuracyMeters <= 0) {
+      return false;
+    }
+    if (liveTimestampMs <= cachedTimestampMs ||
+        liveAccuracyMeters >
+            math.max(
+                150, cachedAccuracyMeters * maxLiveAccuracyDegradationFactor)) {
+      return false;
+    }
+    final displacement = const Distance().as(
+      LengthUnit.Meter,
+      cachedPosition,
+      livePosition,
+    );
+    final clearDisplacement = math.max(
+      minCorrectionDisplacementMeters,
+      cachedAccuracyMeters + liveAccuracyMeters,
+    );
+    final precisionImprovement = cachedAccuracyMeters >=
+        liveAccuracyMeters * maxLiveAccuracyDegradationFactor;
+    final improvementDisplacement =
+        math.max(minCorrectionDisplacementMeters, liveAccuracyMeters * 3);
+    return displacement >
+        (precisionImprovement
+            ? math.min(clearDisplacement, improvementDisplacement)
+            : clearDisplacement);
   }
 
   static bool _isRecentValidFix({
@@ -120,8 +170,9 @@ enum MapRecenterSettlement {
 /// an explicit tap is never dropped because one is in flight.
 ///
 /// A recent accurate known fix moves the camera at once; a live refresh then
-/// runs without prompting and without moving the camera. Without a usable fix
-/// the request waits for an explicit live fix, then centres once.
+/// runs without prompting and only corrects the camera when it materially
+/// displaces that fix. Without a usable fix the request waits for an explicit
+/// live fix, then centres once.
 ///
 /// Passive camera commands ask [allowsPassiveCamera] first. They yield while a
 /// request is pending and during the ownership window of a deliberate move, so
@@ -135,6 +186,7 @@ class MapRecenterController {
     required this.cameraDuration,
     required this.reportUnavailable,
     required this.onLocatingChanged,
+    this.beforeCenter,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -156,6 +208,9 @@ class MapRecenterController {
 
   /// Reports when an explicit live request is pending for the newest intent.
   final void Function(bool locating) onLocatingChanged;
+
+  /// Lets the owning shell clear any surface that would cover the destination.
+  final void Function()? beforeCenter;
 
   final DateTime Function() _clock;
 
@@ -210,10 +265,17 @@ class MapRecenterController {
     )) {
       _pendingRevision = null;
       _notifyLocating();
+      beforeCenter?.call();
       _centerNow(knownPosition!);
-      // The refresh only corrects the displayed fix. It neither moves the
-      // camera nor reports failure, because the known fix already served.
-      unawaited(_refreshInBackground());
+      // Serve the held fix immediately, then correct it if the fresh result is
+      // materially different. The revision prevents a late result from
+      // overriding a newer tap, navigation, or manual gesture.
+      unawaited(_refreshInBackground(
+        cachedPosition: knownPosition,
+        cachedAccuracyMeters: knownAccuracyMeters!,
+        cachedTimestampMs: knownTimestampMs!,
+        ticket: ticket,
+      ));
       return MapRecenterSettlement.centeredOnKnownFix;
     }
 
@@ -229,6 +291,7 @@ class MapRecenterController {
 
     final fix = result.fix;
     if (result.isAvailable && fix != null) {
+      beforeCenter?.call();
       _centerNow(fix.position);
       return MapRecenterSettlement.centeredOnLiveFix;
     }
@@ -245,6 +308,7 @@ class MapRecenterController {
           timestampMs: knownTimestampMs,
           now: _clock(),
         )) {
+      beforeCenter?.call();
       _centerNow(knownPosition!);
       return MapRecenterSettlement.centeredOnKnownFix;
     }
@@ -289,9 +353,28 @@ class MapRecenterController {
     }
   }
 
-  Future<void> _refreshInBackground() async {
+  Future<void> _refreshInBackground({
+    required LatLng cachedPosition,
+    required double cachedAccuracyMeters,
+    required int cachedTimestampMs,
+    required int ticket,
+  }) async {
     try {
-      await acquire(requestPermission: false);
+      final result = await acquire(requestPermission: false);
+      if (_disposed || ticket != _revision || _pendingRevision != null) return;
+      final fix = result.fix;
+      if (result.isAvailable &&
+          fix != null &&
+          MapRecenterPolicy.shouldCorrectCachedCenter(
+            cachedPosition: cachedPosition,
+            cachedAccuracyMeters: cachedAccuracyMeters,
+            livePosition: fix.position,
+            liveAccuracyMeters: fix.accuracyMeters,
+            cachedTimestampMs: cachedTimestampMs,
+            liveTimestampMs: fix.timestamp.millisecondsSinceEpoch,
+          )) {
+        _centerNow(fix.position);
+      }
     } catch (_) {
       // Passive refresh failures are silent; the known fix already served.
     }

@@ -10,6 +10,11 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../services/share/share_deep_link_parser.dart';
 import '../../services/share/share_types.dart';
 
+/// A shell page that draws its own approved visual and semantic screen title.
+abstract interface class DesktopSubScreenOwnTitle {
+  bool ownsDesktopTitle(double availableWidth);
+}
+
 /// Returns true only for the exact stable-ID canonical entity route that
 /// seeded the public Flutter takeover. Ordinary in-app shares do not qualify.
 bool matchesCanonicalPublicEntry({
@@ -91,6 +96,9 @@ bool isCanonicalPublicEntityEntry(
 /// ```
 class DesktopShellScope extends InheritedWidget {
   final void Function(Widget screen) pushScreen;
+
+  /// A completed request may dismiss only the page that started it.
+  final bool Function(Widget screen)? isCurrentScreen;
   final VoidCallback popScreen;
   final void Function(String route) navigateToRoute;
   final ValueChanged<KubusPlace>? openPlace;
@@ -106,6 +114,7 @@ class DesktopShellScope extends InheritedWidget {
   const DesktopShellScope({
     super.key,
     required this.pushScreen,
+    this.isCurrentScreen,
     required this.popScreen,
     required this.navigateToRoute,
     this.openPlace,
@@ -205,8 +214,12 @@ class DesktopSubScreen extends StatelessWidget {
     final isCanonicalPublicEntry = shellScope?.isCanonicalPublicEntry ?? false;
     final roles = KubusColorRoles.of(context);
 
-    Widget buildHeader() => KubusScreenHeaderBar(
-          title: isCanonicalPublicEntry ? 'art.kubus' : title,
+    Widget buildHeader({bool childOwnsTitle = false}) => KubusScreenHeaderBar(
+          title: isCanonicalPublicEntry
+              ? 'art.kubus'
+              : childOwnsTitle
+                  ? ''
+                  : title,
           brandTitle: isCanonicalPublicEntry,
           compact: true,
           minHeight: KubusHeaderMetrics.actionHitArea,
@@ -237,25 +250,34 @@ class DesktopSubScreen extends StatelessWidget {
           ),
         );
 
-    return Column(
-      children: [
-        // Header with back button
-        SizedBox(
-          height: KubusHeaderMetrics.actionHitArea +
-              (KubusHeaderMetrics.appBarVerticalPadding * 2),
-          child: ColoredBox(
-            color: roles.ground,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: KubusHeaderMetrics.appBarHorizontalPadding,
+    Widget buildPage({bool childOwnsTitle = false}) => Column(
+          children: [
+            // Header with back button
+            SizedBox(
+              height: KubusHeaderMetrics.actionHitArea +
+                  (KubusHeaderMetrics.appBarVerticalPadding * 2),
+              child: ColoredBox(
+                color: roles.ground,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KubusHeaderMetrics.appBarHorizontalPadding,
+                  ),
+                  child: buildHeader(childOwnsTitle: childOwnsTitle),
+                ),
               ),
-              child: buildHeader(),
             ),
-          ),
-        ),
-        // Content
-        Expanded(child: child),
-      ],
+            // Content
+            Expanded(child: child),
+          ],
+        );
+
+    final page = child;
+    if (page is! DesktopSubScreenOwnTitle) return buildPage();
+    return LayoutBuilder(
+      builder: (context, constraints) => buildPage(
+        childOwnsTitle: (page as DesktopSubScreenOwnTitle)
+            .ownsDesktopTitle(constraints.maxWidth),
+      ),
     );
   }
 }

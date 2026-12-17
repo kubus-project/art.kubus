@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/app_animations.dart';
 import '../../../utils/design_tokens.dart';
-import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/kubus_map_tokens.dart';
+import '../../common/kubus_offset_block.dart';
 import '../../inline_progress.dart';
 import '../kubus_map_chrome.dart';
 
@@ -66,7 +66,7 @@ class KubusDiscoveryPathCard extends StatelessWidget {
     this.mouseCursor = SystemMouseCursors.basic,
     this.badgeGap = KubusSpacing.sm,
     this.tasksTopGap = KubusSpacing.sm,
-    this.surfaceRadius = KubusRadius.lg,
+    this.surfaceRadius = 0,
     this.expansionDirection = KubusDiscoveryExpansionDirection.downward,
     this.compactWhenCollapsed = false,
     this.compactProgressLabel,
@@ -76,17 +76,6 @@ class KubusDiscoveryPathCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-
-    final roles = KubusColorRoles.of(context);
-    final badgeGradient = LinearGradient(
-      colors: [
-        roles.statTeal,
-        roles.statAmber,
-        roles.statCoral,
-      ],
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-    );
 
     final radius = BorderRadius.circular(surfaceRadius);
     final animation = context.animationTheme;
@@ -99,17 +88,13 @@ class KubusDiscoveryPathCard extends StatelessWidget {
 
     final fullHeader = Row(
       children: [
-        ShaderMask(
-          shaderCallback: (rect) => badgeGradient.createShader(rect),
-          blendMode: BlendMode.srcIn,
-          child: InlineProgress(
-            progress: overallProgress,
-            rows: 3,
-            cols: 5,
-            color: scheme.onSurface,
-            backgroundColor:
-                scheme.surfaceContainerHighest.withValues(alpha: 0.35),
-          ),
+        InlineProgress(
+          progress: overallProgress,
+          rows: 3,
+          cols: 5,
+          color: scheme.onSurface,
+          backgroundColor:
+              scheme.surfaceContainerHighest.withValues(alpha: 0.35),
         ),
         SizedBox(width: badgeGap),
         Expanded(
@@ -137,19 +122,15 @@ class KubusDiscoveryPathCard extends StatelessWidget {
         compactProgressLabel ?? '${(overallProgress * 100).round()}%';
     final compactHeader = Row(
       children: [
-        ShaderMask(
-          shaderCallback: (rect) => badgeGradient.createShader(rect),
-          blendMode: BlendMode.srcIn,
-          child: InlineProgress(
-            progress: overallProgress,
-            rows: 2,
-            cols: 4,
-            tileSize: 5,
-            gap: 2,
-            color: scheme.onSurface,
-            backgroundColor:
-                scheme.surfaceContainerHighest.withValues(alpha: 0.35),
-          ),
+        InlineProgress(
+          progress: overallProgress,
+          rows: 2,
+          cols: 4,
+          tileSize: 5,
+          gap: 2,
+          color: scheme.onSurface,
+          backgroundColor:
+              scheme.surfaceContainerHighest.withValues(alpha: 0.35),
         ),
         SizedBox(width: badgeGap),
         Expanded(
@@ -207,7 +188,10 @@ class KubusDiscoveryPathCard extends StatelessWidget {
         duration: mapMotion.duration,
         curve: mapMotion.curve,
         constraints: constraints,
-        child: buildKubusMapChromeSurface(
+        child: KubusOffsetBlock(
+            child: buildKubusMapChromeSurface(
+          fill: scheme.surface,
+          showRule: false,
           context: context,
           borderRadius: radius,
           padding: glassPadding,
@@ -219,7 +203,7 @@ class KubusDiscoveryPathCard extends StatelessWidget {
                   isUpward ? [expandedArea, header] : [header, expandedArea],
             ),
           ),
-        ),
+        )),
       ),
     );
 

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../community/community_interactions.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/event.dart';
+import '../../models/profile_identity_data.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/share/share_deep_link_parser.dart';
 import '../../services/share/share_types.dart';
@@ -11,6 +12,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../utils/share_deep_link_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../common/kubus_cube.dart';
+import '../common/programme_cover_fallback.dart';
 import '../common/kubus_pressable.dart';
 import 'home_flow.dart';
 import 'home_parts.dart';
@@ -192,6 +194,17 @@ List<Map<String, dynamic>> homeWalletlessFollowRows(
   return rows.values.toList(growable: false);
 }
 
+/// Normalizes the compact identity returned by the Home following endpoint
+/// through the same account/wallet rules used by full profile payloads.
+ProfileIdentityData homeFollowIdentity(
+  Map<String, dynamic> row, {
+  required String fallbackLabel,
+}) =>
+    ProfileIdentityData.fromIdentityPayload(
+      {'author': row},
+      fallbackLabel: fallbackLabel,
+    );
+
 class HomeProgrammeChapter extends StatelessWidget {
   const HomeProgrammeChapter(this.data, this.stair, this.retry, this.open,
       {super.key, this.more});
@@ -267,33 +280,21 @@ class HomeFollow extends StatelessWidget {
                       [];
                   final people = <KubusCubeItem>[];
                   for (final row in rows) {
-                    final id = _field(row, [
-                      'userId',
-                      'user_id',
-                      'walletAddress',
-                      'wallet_address',
-                      'id'
-                    ]);
                     final name = _field(row,
                         ['displayName', 'display_name', 'username', 'name']);
+                    final identity = homeFollowIdentity(
+                      row,
+                      fallbackLabel: name,
+                    );
+                    final id = identity.navigationIdentifier ??
+                        identity.walletSeed.trim();
                     if (id.isEmpty || name.isEmpty) continue;
-                    if (row['isInstitution'] == true ||
-                        row['is_institution'] == true) {
-                      people.add(KubusCubeItem.place(
-                          label: name,
-                          id: id,
-                          glyph: KubusGlyph.institution,
-                          onPressed: () =>
-                              UserProfileNavigation.open(context, userId: id)));
-                    } else {
-                      people.add(KubusCubeItem.person(
-                          label: name,
-                          id: id,
-                          photo: HomePhoto(_field(
-                              row, ['avatarUrl', 'avatar_url', 'avatar'])),
-                          onPressed: () =>
-                              UserProfileNavigation.open(context, userId: id)));
-                    }
+                    people.add(KubusCubeItem.person(
+                        label: name,
+                        id: id,
+                        photo: HomeIdentityPortrait.fromIdentity(identity),
+                        onPressed: () =>
+                            UserProfileNavigation.open(context, userId: id)));
                     if (people.length == 3) break;
                   }
                   return HomeChapter(
@@ -338,7 +339,10 @@ class HomeFollow extends StatelessWidget {
                                         bottom: KubusSpace.s21),
                                     child: HomeRow(HomeEntry(
                                         event.title, () => open(event),
-                                        photo: HomePhoto(event.coverUrl),
+                                        photo: HomePhoto(event.coverUrl,
+                                            recordId: event.id,
+                                            programme:
+                                                ProgrammeCoverKind.event),
                                         detail: event.startSchedule == null
                                             ? event.locationName
                                             : DateFormat.MMMd(l.localeName)
@@ -470,10 +474,12 @@ class HomeFeed extends StatelessWidget {
                                           CrossAxisAlignment.start,
                                       spacing: KubusSpace.s8,
                                       children: [
-                                        if (event.coverUrl?.isNotEmpty == true)
-                                          AspectRatio(
-                                              aspectRatio: 1,
-                                              child: HomePhoto(event.coverUrl)),
+                                        AspectRatio(
+                                            aspectRatio: 1,
+                                            child: HomePhoto(event.coverUrl,
+                                                recordId: event.id,
+                                                programme:
+                                                    ProgrammeCoverKind.event)),
                                         Text(event.title, style: type.rowTitle),
                                         Text(
                                             [

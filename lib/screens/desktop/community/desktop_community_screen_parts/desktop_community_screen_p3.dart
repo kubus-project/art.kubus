@@ -8,7 +8,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     final commentsExpanded = _expandedCommentPostIds.contains(post.id);
     return CommunityPostCard(
       post: post,
-      accentColor: themeProvider.accentColor,
+      accentColor: KubusFamilyColors.of(context).active,
       onOpenPostDetail: _openPostDetail,
       onOpenProfileIdentity: (identity) =>
           openProfileIdentity(context, identity),
@@ -35,15 +35,11 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
         titleOverride: preview.title,
       ),
       commentsExpanded: commentsExpanded,
-      mediaBeforeCaption: true,
+      desktopFeed: true,
       inlineComments: commentsExpanded ? _buildInlineComments(post) : null,
-      // The screen names its own sections, so the note does not depend on
-      // where the screen is hosted (the card's desktop-shell default uses the
-      // same words).
-      pinnedSurfaceName: (surfaceId) => desktopCommunityPinnedSurfaceName(
-        AppLocalizations.of(context)!,
-        surfaceId,
-      ),
+      pinnedSurfaceName: (id) => _tabs.contains(id) && id != 'groups'
+          ? _tabLabel(AppLocalizations.of(context)!, id)
+          : null,
     );
   }
 
@@ -829,8 +825,10 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     if (shellScope != null) {
       shellScope.pushScreen(
         DesktopSubScreen(
-          title: summary.name,
-          child: GroupFeedScreen(group: summary, embedded: true),
+          title: summary.isPublic
+              ? summary.name
+              : AppLocalizations.of(context)!.commonGroup,
+          child: GroupFeedScreen.inShell(context, summary),
         ),
       );
       return;
@@ -1046,7 +1044,8 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     if (!mounted) return;
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
-    final future = BackendApiService().getPostReposts(postId: post.id);
+    // Subscribe when the sheet mounts so even an immediate failure is handled.
+    Future<List<Map<String, dynamic>>>? repostsRequest;
 
     showModalBottomSheet(
       context: context,
@@ -1091,7 +1090,8 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
             const Divider(),
             Expanded(
               child: FutureBuilder<List<Map<String, dynamic>>>(
-                future: future,
+                future: repostsRequest ??=
+                    BackendApiService().getPostReposts(postId: post.id),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
                     return const Center(
@@ -1207,173 +1207,6 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
         _activeConversationId = null;
       }
     });
-  }
-
-  Widget _buildRightSidebar(ThemeProvider themeProvider) {
-    final l10n = AppLocalizations.of(context)!;
-    const sidebarTabHorizontalPadding = KubusSpacing.md;
-    const sidebarTabVerticalPadding = KubusSpacing.sm + KubusSpacing.xs;
-    final currentTab = _tabs[_tabController.index];
-    final showTrending = currentTab == 'discover' || currentTab == 'art';
-    final showWhoToFollow =
-        currentTab == 'discover' || currentTab == 'following';
-    final showActiveCommunities = true;
-    return Column(
-      children: [
-        // Sidebar tabs
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: sidebarTabHorizontalPadding,
-            vertical: sidebarTabVerticalPadding,
-          ),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: Theme.of(context)
-                    .colorScheme
-                    .outline
-                    .withValues(alpha: 0.1),
-              ),
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: _buildSidebarTab(
-                  l10n.commonFeed,
-                  Icons.dynamic_feed,
-                  !_showMessagesPanel,
-                  () => _handleSidebarTabChange(false),
-                  themeProvider,
-                ),
-              ),
-              const SizedBox(width: KubusSpacing.sm),
-              Expanded(
-                child: _buildSidebarTab(
-                  l10n.messagesTitle,
-                  Icons.mail_outline,
-                  _showMessagesPanel,
-                  () => _handleSidebarTabChange(true),
-                  themeProvider,
-                ),
-              ),
-            ],
-          ),
-        ),
-        // Content
-        Expanded(
-          child: _showMessagesPanel
-              ? _buildMessagesPanel(themeProvider)
-              : ListView(
-                  padding: const EdgeInsets.all(KubusSpacing.lg),
-                  children: [
-                    _buildCreatePostPrompt(themeProvider),
-                    if (showTrending) ...[
-                      const SizedBox(height: KubusSpacing.lg),
-                      _buildTrendingSection(themeProvider),
-                    ],
-                    if (showWhoToFollow) ...[
-                      const SizedBox(height: KubusSpacing.lg),
-                      _buildWhoToFollowSection(themeProvider),
-                    ],
-                    if (showActiveCommunities) ...[
-                      const SizedBox(height: KubusSpacing.lg),
-                      _buildActiveCommunitiesSection(themeProvider),
-                    ],
-                  ],
-                ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSidebarTab(
-    String label,
-    IconData icon,
-    bool isSelected,
-    VoidCallback onTap,
-    ThemeProvider themeProvider,
-  ) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        splashColor: themeProvider.accentColor.withValues(alpha: 0.1),
-        highlightColor: themeProvider.accentColor.withValues(alpha: 0.05),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-          decoration: BoxDecoration(
-            gradient: isSelected
-                ? LinearGradient(
-                    colors: [
-                      themeProvider.accentColor.withValues(alpha: 0.15),
-                      themeProvider.accentColor.withValues(alpha: 0.08),
-                    ],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                  )
-                : null,
-            borderRadius: BorderRadius.circular(KubusRadius.md),
-            border: Border.all(
-              color: isSelected
-                  ? themeProvider.accentColor.withValues(alpha: 0.4)
-                  : scheme.outline.withValues(alpha: 0.2),
-              width: isSelected ? 1.5 : 1,
-            ),
-            boxShadow: isSelected
-                ? [
-                    BoxShadow(
-                      color: themeProvider.accentColor.withValues(alpha: 0.15),
-                      blurRadius: KubusSpacing.sm + KubusSpacing.xs,
-                      offset: const Offset(0, 2),
-                      spreadRadius: 0,
-                    ),
-                  ]
-                : [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.03),
-                      blurRadius: KubusSpacing.sm,
-                      offset: const Offset(0, 1),
-                      spreadRadius: 0,
-                    ),
-                  ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 18,
-                color: isSelected
-                    ? scheme.onSurface
-                    : Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.5),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: KubusTextStyles.navMetaLabel.copyWith(
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected
-                      ? scheme.onSurface
-                      : Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.7),
-                  letterSpacing: -0.2,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   void _handleMessageSearchChanged() {

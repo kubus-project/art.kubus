@@ -99,12 +99,14 @@ import '../services/map_data_controller.dart';
 import '../services/map_style_service.dart';
 import '../config/config.dart';
 import '../features/map/controller/map_view_preferences_controller.dart';
+import '../features/map/map_view_mode_prefs.dart';
 import '../features/map/shared/map_screen_constants.dart';
 import '../features/map/shared/map_initial_viewport.dart';
 import '../features/map/navigation/walking_navigation_models.dart';
 import '../features/map/navigation/walking_navigation_map_coordinator.dart';
 import '../features/map/map_layers_manager.dart';
 import '../features/map/map_overlay_stack.dart';
+import '../widgets/map/marker_selection_detail.dart';
 import '../features/map/controller/kubus_map_controller.dart';
 import '../features/map/controller/kubus_map_marker_creation_coordinator.dart';
 import '../features/map/controller/map_marker_linked_subject_coordinator.dart';
@@ -114,6 +116,7 @@ import '../features/map/session/kubus_map_session_memory.dart';
 import '../features/map/shared/map_marker_lod.dart';
 import '../features/map/shared/map_marker_regroup_gate.dart';
 import '../features/map/nearby/nearby_art_controller.dart';
+import '../features/map/nearby/nearby_results.dart';
 import '../features/map/nearby/public_programme_flag_tracker.dart';
 import '../features/map/nearby/public_programme_flags.dart';
 import '../features/map/nearby/public_programme_viewport_loader.dart';
@@ -271,8 +274,8 @@ class _MapScreenState extends State<MapScreen>
   StreamSubscription<WalkingLocationFix>? _mobileLocationSubscription;
   StreamSubscription<WalkingLocationFix>? _webPositionSubscription;
   bool _cameraIsMoving = false;
-  double _lastBearing = 0.0;
-  double _lastPitch = 0.0;
+  double _lastBearing = MapViewModePrefs.initialBearing;
+  double _lastPitch = MapViewModePrefs.initialPitch;
   DateTime _lastCameraUpdateTime = DateTime.now();
   static const Duration _cameraUpdateThrottle =
       MapScreenConstants.cameraUpdateThrottle; // ~60fps
@@ -312,9 +315,6 @@ class _MapScreenState extends State<MapScreen>
   final Set<String> _notifiedMarkers =
       {}; // Track which markers we've notified about
   final PageController _markerStackPageController = PageController();
-  Offset? _markerTapRippleOffset;
-  DateTime? _markerTapRippleAt;
-  Color? _markerTapRippleColor;
   late final ValueNotifier<Offset?> _selectedMarkerAnchorNotifier;
   final Debouncer _radiusChangeDebouncer = Debouncer();
   late final MapTargetCoordinator _mapTargetCoordinator;
@@ -418,7 +418,7 @@ class _MapScreenState extends State<MapScreen>
   // Only block map gestures in the sheet area when the sheet is expanded.
   // The default collapsed extent should not disable map interactions.
   bool _isSheetBlocking = false;
-  bool _isometricViewEnabled = false;
+  bool _isometricViewEnabled = MapViewModePrefs.enabled;
 
   static const double _nearbySheetDefaultMin =
       KubusNearbyArtSheetExtentBounds.baselineMinExtent;
@@ -770,6 +770,7 @@ class _MapScreenState extends State<MapScreen>
     );
 
     _kubusMapController = KubusMapController(
+      viewPixelRatio: () => View.of(context).devicePixelRatio,
       ids: const KubusMapControllerIds(
         layers: MapScreenConstants.mobileLayerIds,
       ),
@@ -856,9 +857,8 @@ class _MapScreenState extends State<MapScreen>
         if (marker != null) {
           _linkedSubjectCoordinator.selectionChanged(marker);
           if (tokenChanged) {
-            _renderCoordinator.startSelectionPopAnimation();
             _renderCoordinator.requestStyleUpdate(force: true);
-            unawaited(_playMarkerSelectionFeedback(marker));
+            unawaited(_playMarkerSelectionFeedback());
             _syncMarkerStackPager(state.selectionToken);
             if (!marker.isExhibitionMarker) {
               _ensureLinkedArtworkLoaded(marker);
@@ -2849,6 +2849,12 @@ class _MapScreenState extends State<MapScreen>
               next: result.markers,
             );
 
+      final previousBounds = _loadedViewportBounds;
+      final previousBucket = _loadedViewportZoomBucket;
+      _loadedViewportBounds = useBoundsQuery ? queryBounds : null;
+      _loadedViewportZoomBucket = useBoundsQuery ? bucket : null;
+      final marginChanged = previousBucket != _loadedViewportZoomBucket ||
+          previousBounds != _loadedViewportBounds;
       final markersChanged = !_markersEquivalent(_artMarkers, merged);
       // The overview dots stay on screen until these detailed markers are in.
       // They replace dots that were already visible, so they ease in softly
@@ -2884,7 +2890,7 @@ class _MapScreenState extends State<MapScreen>
 
       final releasedHandoff =
           overviewHandoff && _overviewController.releaseHandoff();
-      if (markersChanged || selectionNeedsRefresh) {
+      if (markersChanged || selectionNeedsRefresh || marginChanged) {
         setState(() {
           _artMarkers = merged;
         });
@@ -2898,11 +2904,26 @@ class _MapScreenState extends State<MapScreen>
       _lastMarkerFetchCenter = result.center;
       _lastMarkerFetchTime = result.fetchedAt;
       if (useBoundsQuery && queryBounds != null && bucket != null) {
-        _loadedViewportBounds = queryBounds;
-        _loadedViewportZoomBucket = bucket;
-      } else {
-        _loadedViewportBounds = null;
-        _loadedViewportZoomBucket = null;
+        if (!failed && viewportLimit != null) {
+          final signature = _markerQueryFiltersKey();
+          unawaited(MapMarkerHelper.warmAfterSettling(
+            bounds: queryBounds,
+            zoomBucket: bucket,
+            markerCount: result.markers.length,
+            limit: viewportLimit,
+            filtersKey: signature,
+            onReady: _syncPaintMargin,
+            service: _mapMarkerService,
+            stillCurrent: () =>
+                mounted &&
+                requestId == _markerRequestId &&
+                _pollingEnabled &&
+                !_kubusMapController.cameraIsMoving &&
+                _filterState == requestedFilters &&
+                signature == _markerQueryFiltersKey() &&
+                MapViewportUtils.zoomBucket(_lastZoom) == bucket,
+          ));
+        }
       }
     } catch (e) {
       failed = true;
@@ -2942,6 +2963,7 @@ class _MapScreenState extends State<MapScreen>
       final existingIndex = _artMarkers.indexWhere((m) => m.id == marker.id);
       final scope = _resolveMarkerScope(marker);
       if (scope == _MarkerSocketScope.outOfScope && existingIndex < 0) {
+        if (_kubusMapController.hasPaintedMarker(marker.id)) _syncPaintMargin();
         return;
       }
       if (existingIndex >= 0 &&
@@ -3007,6 +3029,7 @@ class _MapScreenState extends State<MapScreen>
   void _handleMarkerDeleted(String markerId) {
     try {
       if (_artMarkers.indexWhere((m) => m.id == markerId) < 0) {
+        if (_kubusMapController.hasPaintedMarker(markerId)) _syncPaintMargin();
         return;
       }
       setState(() {
@@ -3419,43 +3442,11 @@ class _MapScreenState extends State<MapScreen>
     _handleMarkerStackPageChanged(prev);
   }
 
-  Future<void> _playMarkerSelectionFeedback(ArtMarker marker) async {
+  Future<void> _playMarkerSelectionFeedback() async {
     if (AppConfig.enableHapticFeedback && !kIsWeb) {
       try {
-        HapticFeedback.selectionClick();
+        await HapticFeedback.selectionClick();
       } catch (_) {}
-    }
-
-    final controller = _mapController;
-    if (controller == null) return;
-    if (!_styleInitialized) return;
-
-    final baseColor = _resolveArtMarkerColor(
-      marker,
-      context.read<ThemeProvider>(),
-    );
-
-    final double dpr = MediaQuery.of(context).devicePixelRatio;
-    final Size viewport = _mapViewportSize() ?? MediaQuery.sizeOf(context);
-
-    try {
-      final point = await controller.toScreenLocation(
-        ml.LatLng(marker.position.latitude, marker.position.longitude),
-      );
-      if (!mounted) return;
-      final raw = Offset(point.x.toDouble(), point.y.toDouble());
-      final normalized = _normalizeMapScreenOffset(
-        raw,
-        viewport: viewport,
-        devicePixelRatio: dpr,
-      );
-      setState(() {
-        _markerTapRippleOffset = normalized;
-        _markerTapRippleAt = DateTime.now();
-        _markerTapRippleColor = baseColor;
-      });
-    } catch (_) {
-      // Best-effort: ripple feedback depends on projection availability.
     }
   }
 
@@ -3521,8 +3512,8 @@ class _MapScreenState extends State<MapScreen>
     final roles = KubusColorRoles.of(context);
     // Delegate to centralized marker color utility for consistency with desktop
     return AppColorUtils.markerSubjectColor(
-      markerType: marker.type.name,
-      metadata: marker.metadata,
+      markerType: marker.displayType.name,
+      metadata: marker.displayType == marker.type ? marker.metadata : null,
       scheme: scheme,
       roles: roles,
     );
@@ -3948,8 +3939,7 @@ class _MapScreenState extends State<MapScreen>
 
   double _desiredPitch() {
     if (!_isometricViewEnabled) return 0.0;
-    if (!AppConfig.isFeatureEnabled('mapIsometricView')) return 0.0;
-    return 54.736;
+    return MapViewModePrefs.initialPitch;
   }
 
   Future<void> _animateMapTo(
@@ -4133,9 +4123,13 @@ class _MapScreenState extends State<MapScreen>
     final discoveryRect = _rectInMapViewport(_discoveryCardKey);
     final controlsRect = _rectInMapViewport(_primaryControlsKey);
     final nearbyRect = _rectInMapViewport(_nearbyPeekKey);
+    final flags =
+        _kubusMapController.selectionState.selectedMarker?.programmeFlags;
     final next = MapMarkerChromeOcclusionPlan.resolve(
       revision: _kubusMapController.markerOverlayLayoutRevision,
       cardRect: cardRect,
+      markerAnchor: _selectedMarkerAnchorNotifier.value,
+      flagged: flags != null && (flags.hasEvent || flags.hasExhibition),
       searchRect: searchRect,
       discoveryRect: discoveryRect,
       controlsRect: controlsRect,
@@ -4160,28 +4154,6 @@ class _MapScreenState extends State<MapScreen>
     final chromeOrigin = chromeRenderObject.localToGlobal(Offset.zero);
     final mapOrigin = mapRenderObject.localToGlobal(Offset.zero);
     return (chromeOrigin - mapOrigin) & chromeRenderObject.size;
-  }
-
-  Offset _normalizeMapScreenOffset(
-    Offset raw, {
-    required Size viewport,
-    required double devicePixelRatio,
-  }) {
-    if (kIsWeb) return raw;
-    if (devicePixelRatio <= 1.01) return raw;
-
-    final bool looksLikePhysicalPixels = raw.dx > viewport.width * 1.2 ||
-        raw.dy > viewport.height * 1.2 ||
-        raw.dx < -viewport.width * 0.2 ||
-        raw.dy < -viewport.height * 0.2;
-    if (!looksLikePhysicalPixels) return raw;
-
-    final scaled = Offset(raw.dx / devicePixelRatio, raw.dy / devicePixelRatio);
-    final bool scaledLooksReasonable = scaled.dx <= viewport.width * 1.2 &&
-        scaled.dy <= viewport.height * 1.2 &&
-        scaled.dx >= -viewport.width * 0.2 &&
-        scaled.dy >= -viewport.height * 0.2;
-    return scaledLooksReasonable ? scaled : raw;
   }
 
   Future<WalkingLocationAccessStatus?> _promptForLocationThenCenter({
@@ -4455,6 +4427,15 @@ class _MapScreenState extends State<MapScreen>
                               ),
                       ),
                     ),
+                    if (_mapViewMounted &&
+                        ui.contextSurface == MapContextSurface.none)
+                      Positioned.fill(
+                          child: RestingMarkerDetail(
+                        target: _markerSyncEngine.restingModel,
+                        project: _markerSyncEngine.projectStructure,
+                        scale: () => MapMarkerStyleConfig.symbolScale(_lastZoom,
+                            pitched: _renderCoordinator.cubeLayerVisible),
+                      )),
                     if (platformBackdropHostEnabled)
                       KubusMapPlatformBackdropHost(
                         controller: _mapBackdropHostController,
@@ -4717,9 +4698,9 @@ class _MapScreenState extends State<MapScreen>
     if (adjustZoomForScale) {
       _lastZoom = nextZoom;
     }
-    _lastPitch = enabled ? 54.736 : 0.0;
+    _lastPitch = enabled ? MapViewModePrefs.initialPitch : 0.0;
     if (enabled && _lastBearing.abs() < 1.0) {
-      _lastBearing = 18.0;
+      _lastBearing = MapViewModePrefs.initialBearing;
     } else if (!enabled) {
       _lastBearing = 0.0;
     }
@@ -4730,6 +4711,7 @@ class _MapScreenState extends State<MapScreen>
 
   void _handleCameraMove(ml.CameraPosition position) {
     if (!mounted || _mapController == null) return;
+    _markerSyncEngine.pauseDetails();
     _kubusMapController.handleCameraMove(position);
     _cameraIsMoving = _kubusMapController.cameraIsMoving;
     if (!_kubusMapController.programmaticCameraMove) {
@@ -4800,6 +4782,7 @@ class _MapScreenState extends State<MapScreen>
       );
     }
     _kubusMapController.handleCameraIdle(fromProgrammaticMove: wasProgrammatic);
+    _markerSyncEngine.resumeDetails();
     _cameraIsMoving = _kubusMapController.cameraIsMoving;
 
     _queueMarkerRefresh(fromGesture: !wasProgrammatic);
@@ -5098,6 +5081,7 @@ class _MapScreenState extends State<MapScreen>
         MapRecenterFeedback.hideLocating(context);
       }
     },
+    beforeCenter: _dismissMapContext,
   );
 
   Future<void> _syncUserLocation() async {
@@ -5384,7 +5368,15 @@ class _MapScreenState extends State<MapScreen>
       anchorListenable: _selectedMarkerAnchorNotifier,
       contentKey: animationKey,
       onDismiss: _dismissSelectedMarker,
-      underlay: _buildMarkerTapRipple(),
+      underlay: marker != null && mapMotion.markerSelect.allowsSpatialTransform
+          ? MarkerSelectionDetail(
+              marker: _markerSyncEngine.modelRecord(marker),
+              pitched: () => _renderCoordinator.cubeLayerVisible,
+              anchor: _selectedMarkerAnchorNotifier,
+              color: _resolveArtMarkerColor(marker, themeProvider),
+              zoom: () => _lastZoom,
+            )
+          : null,
       // Do not block map gestures with a full-screen backdrop; it feels like
       // the map "freezes" on marker tap. The card itself uses MapOverlayBlocker.
       blockMapGestures: false,
@@ -5518,62 +5510,6 @@ class _MapScreenState extends State<MapScreen>
     );
   }
 
-  Widget _buildMarkerTapRipple() {
-    final offset = _markerTapRippleOffset;
-    final at = _markerTapRippleAt;
-    final color = _markerTapRippleColor;
-    if (offset == null || at == null || color == null) {
-      return const SizedBox.shrink();
-    }
-    final selectionMotion = KubusMapMotion.fromMediaQuery(
-      animationTheme: context.animationTheme,
-      mediaQuery: MediaQuery.of(context),
-    ).markerSelect;
-    if (!selectionMotion.allowsSpatialTransform) {
-      return const SizedBox.shrink();
-    }
-
-    const maxRadius = 46.0;
-    return Positioned(
-      left: offset.dx - maxRadius,
-      top: offset.dy - maxRadius,
-      child: IgnorePointer(
-        child: TweenAnimationBuilder<double>(
-          key: ValueKey<int>(at.millisecondsSinceEpoch),
-          tween: Tween<double>(begin: 0.0, end: 1.0),
-          duration: selectionMotion.duration,
-          curve: selectionMotion.curve,
-          builder: (context, t, _) {
-            // Ensure minimum size to prevent 0x0 SizedBox layout issues on web
-            final radius = math.max(1.0, maxRadius * t);
-            final alpha = (1.0 - t) * 0.26;
-            return SizedBox(
-              width: radius * 2,
-              height: radius * 2,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: color.withValues(alpha: alpha * 0.18),
-                  border: Border.all(
-                    color: color.withValues(alpha: alpha * 0.65),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: color.withValues(alpha: alpha),
-                      blurRadius: 30 * t + 8,
-                      spreadRadius: 4 * t,
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
   Widget _buildAnchoredMarkerOverlay(
     ThemeProvider themeProvider,
     MapMarkerSelectionState selection,
@@ -5671,9 +5607,15 @@ class _MapScreenState extends State<MapScreen>
         distanceText: pageDistanceText,
         onClose: _dismissSelectedMarker,
         onOpenDetails: openDetails,
-        nearbyCount: _filterArtworks(context.read<ArtworkProvider>().artworks,
-                basePosition: _currentPosition)
-            .length,
+        nearbyCount: nearbyResults(
+          artworks: _filterArtworks(context.read<ArtworkProvider>().artworks,
+              basePosition: _currentPosition),
+          markers: _artMarkers,
+          programmeVenues: _programmeVenues,
+          filterState: _filterState,
+          searchQuery: _mapSearchController.state.query,
+          basePosition: _currentPosition ?? _cameraCenter,
+        ).count,
         onNearby: () {
           _mapUiStateCoordinator.clearSuspendedSurface();
           _nearbySheetExtentBeforeMarker = 0.542;
@@ -5833,9 +5775,9 @@ class _MapScreenState extends State<MapScreen>
         taskProvider?.getActiveTaskProgress().length ?? 0;
     final hasDiscovery = discoveryTaskCount > 0;
     final activeSurface = _mapUiStateCoordinator.value.contextSurface;
-    final showDiscovery = hasDiscovery &&
-        (mapContextAllowsDiscoveryChrome(activeSurface) ||
-            activeSurface == MapContextSurface.markerPreview);
+    // Keep both the selected model and its tether clear of the task strip.
+    final showDiscovery =
+        hasDiscovery && mapContextAllowsDiscoveryChrome(activeSurface);
 
     final top =
         MediaQuery.paddingOf(context).top + (isMapWorld(_lastZoom) ? 21 : 24);
@@ -6518,7 +6460,6 @@ class _MapScreenState extends State<MapScreen>
       badgeGap: KubusSpacing.sm + KubusSpacing.xxs,
       tasksTopGap: KubusSpacing.sm + KubusSpacing.xxs,
       compactWhenCollapsed: true,
-      surfaceRadius: KubusMapMetrics.headerSurfaceRadius,
     );
   }
 
@@ -6702,6 +6643,8 @@ class _MapScreenState extends State<MapScreen>
                   artworks: artworks,
                   markers: _artMarkers,
                   programmeVenues: _programmeVenues,
+                  filterState: _filterState,
+                  searchQuery: _mapSearchController.state.query,
                   basePosition: base,
                   isLoading: isLoading,
                   viewportScope:
@@ -6748,11 +6691,19 @@ class _MapScreenState extends State<MapScreen>
   /// The controller drives both the rendered marker icons and clustering, so
   /// filtering here is what actually changes the visible map (and therefore the
   /// clusters built from the filtered set).
-  void _applyVisibleMarkers() {
-    _kubusMapController.setMarkers(_computeVisibleMarkers());
+  void _syncPaintMargin() {
+    if (!mounted || !_pollingEnabled) return;
+    if (_kubusMapController
+        .updatePaintMargin(_computeVisibleMarkers(forPaint: true))) {
+      unawaited(_syncMapMarkers(themeProvider: context.read<ThemeProvider>()));
+    }
   }
 
-  List<ArtMarker> _computeVisibleMarkers() {
+  void _applyVisibleMarkers() {
+    _kubusMapController.setMarkers(_computeVisibleMarkers(forPaint: true));
+  }
+
+  List<ArtMarker> _computeVisibleMarkers({bool forPaint = false}) {
     if (PublicFallbackService().isIpfsFallbackMode) {
       return const <ArtMarker>[];
     }
@@ -6772,8 +6723,22 @@ class _MapScreenState extends State<MapScreen>
       for (final marker in _artMarkers)
         if (marker.id.startsWith(kSearchTemporaryMarkerPrefix)) marker.id,
     };
+    final bucket = _loadedViewportZoomBucket;
     final visible = filterVisibleMapMarkers(
-      markers: _artMarkers,
+      markers: forPaint
+          ? _mapMarkerService.forViewportPaint(
+              _artMarkers,
+              selected: _kubusMapController.selectedMarkerData,
+              bounds: _filterState.scope == KubusMapScope.currentViewport
+                  ? _loadedViewportBounds
+                  : null,
+              zoomBucket: bucket,
+              limit: bucket == null
+                  ? null
+                  : MapViewportUtils.markerLimitForZoomBucket(bucket),
+              filtersKey: _markerQueryFiltersKey(),
+            )
+          : _artMarkers,
       context: KubusMapFilterContext(
         state: _filterState,
         query: _mapSearchController.state.query,

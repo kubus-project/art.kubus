@@ -50,6 +50,92 @@ void main() {
       .evaluate()
       .map((e) => e.widget as KubusIdentityAvatar);
 
+  testWidgets('venue suggestions do not look up an institution as a user',
+      (tester) async {
+    const venue = '11111111-1234-4123-8123-111111111111';
+    const linkedVenue = '22222222-1234-4123-8123-222222222222';
+    const linkedUser = '33333333-1234-4123-8123-333333333333';
+    const artist = '44444444-1234-4123-8123-444444444444';
+    final suggestions = Completer<Future<void>>();
+    final requests = <String>[];
+    final client = MockClient((request) async {
+      requests.add(request.url.path);
+      if (request.url.path == '/api/public/home-rails') {
+        return http.Response(
+            jsonEncode({
+              'rails': [
+                {
+                  'entityType': 'institution',
+                  'items': [
+                    {
+                      'entityType': 'institution',
+                      'id': venue,
+                      'avatarUrl': '/uploads/test-gallery-logo.png',
+                      'logoUrl': '/uploads/test-gallery-logo.png',
+                      'title': 'Test Gallery'
+                    },
+                    {
+                      'entityType': 'institution',
+                      'id': linkedVenue,
+                      'title': 'Test Museum',
+                      'avatarUrl': '/uploads/test-manager-upload.png',
+                      'profileId': linkedUser
+                    },
+                  ],
+                },
+                {
+                  'entityType': 'profile',
+                  'items': [
+                    {
+                      'entityType': 'profile',
+                      'id': artist,
+                      'title': 'Test Artist'
+                    },
+                  ],
+                },
+              ],
+            }),
+            200);
+      }
+      return http.Response('{"data":[]}', 404);
+    });
+    final api = BackendApiService()..setHttpClient(client);
+    addTearDown(() {
+      api.setHttpClient(http.Client());
+      client.close();
+    });
+    final previous = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: DesktopCommunityScreen(onSuggestionsLoadForTesting: (request) {
+        if (!suggestions.isCompleted) suggestions.complete(request);
+      }),
+      size: const Size(1440, 1000),
+      settle: Duration.zero,
+    );
+    FlutterError.onError = previous;
+    final loaded = await suggestions.future;
+    await tester.runAsync(() => loaded);
+    await tester.pumpAndSettle();
+    expect(find.text('Test Gallery'), findsOneWidget);
+    expect(find.text('Test Museum'), findsOneWidget);
+    expect(requests, isNot(contains('/api/profiles/$venue')));
+    expect(requests, isNot(contains('/api/profiles/$linkedUser')));
+    expect(requests, contains('/api/profiles/$artist'));
+    for (final id in [venue, linkedVenue]) {
+      final portrait = avatars().singleWhere((a) => a.subjectId == id);
+      expect(portrait.isInstitution, isTrue);
+      expect(portrait.avatarUrl,
+          id == venue ? isNull : equals('/uploads/test-manager-upload.png'));
+      expect(portrait.wallet, isEmpty);
+      expect(portrait.fetchMissingAvatar, isFalse);
+      expect(portrait.resolveCachedRoles, isFalse);
+      expect(portrait.enableProfileNavigation, isFalse);
+    }
+    expect(avatars().singleWhere((a) => a.wallet == artist).fetchMissingAvatar,
+        isTrue);
+  });
+
   testWidgets('with a live session the composer prompt shows the account',
       (tester) async {
     final prior = FlutterError.onError;

@@ -855,6 +855,11 @@ class _EventDetailsCard extends StatelessWidget {
 
     // Public event entry leads with the event's own cover at compact widths;
     // wide desktop keeps the cover composed beside the identity/context column.
+    final drawing = ProgrammeCoverFallback(
+      kind: ProgrammeCoverKind.event,
+      recordId: event.id,
+      wide: publicDesktopLayout,
+    );
     final coverBlock = (coverUrl != null && coverUrl.isNotEmpty)
         ? ClipRRect(
             key: const ValueKey<String>('public-event-cover'),
@@ -864,24 +869,8 @@ class _EventDetailsCard extends StatelessWidget {
               child: KubusCachedImage(
                 imageUrl: coverUrl,
                 fit: BoxFit.cover,
-                placeholderBuilder: (_) => Container(
-                  color: publicDesktopLayout
-                      ? roles.surfaceRaised
-                      : scheme.surfaceContainerHighest,
-                ),
-                errorBuilder: (_, __, ___) => Container(
-                  color: publicDesktopLayout
-                      ? roles.surfaceRaised
-                      : scheme.surfaceContainerHighest,
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.image_outlined,
-                    size: 46,
-                    color: publicDesktopLayout
-                        ? roles.foregroundSubtle
-                        : scheme.onSurface.withValues(alpha: 0.38),
-                  ),
-                ),
+                placeholderBuilder: (_) => drawing,
+                errorBuilder: (_, __, ___) => drawing,
               ),
             ),
           )
@@ -889,10 +878,7 @@ class _EventDetailsCard extends StatelessWidget {
             key: const ValueKey<String>('public-event-cover'),
             child: AspectRatio(
               aspectRatio: publicDesktopLayout ? 0.6 : 0.93,
-              child: ProgrammeCoverFallback(
-                kind: ProgrammeCoverKind.event,
-                wide: publicDesktopLayout,
-              ),
+              child: drawing,
             ),
           );
 

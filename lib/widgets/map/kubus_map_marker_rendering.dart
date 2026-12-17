@@ -10,6 +10,7 @@ import '../../utils/grid_utils.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/map_marker_icon_ids.dart';
 import '../art_marker_cube.dart';
+import 'marker_model.dart';
 
 /// A grouped set of markers for pseudo-clustering.
 ///
@@ -53,7 +54,7 @@ List<KubusClusterCategory> kubusClusterCategoryBreakdown(
 ) {
   final counts = <ArtMarkerType, int>{};
   for (final marker in markers) {
-    counts.update(marker.type, (value) => value + 1, ifAbsent: () => 1);
+    counts.update(marker.displayType, (value) => value + 1, ifAbsent: () => 1);
   }
   final entries = counts.entries.toList()
     ..sort((a, b) {
@@ -110,8 +111,10 @@ String kubusClusterCategorySignature(
   final baseColor = badges.isNotEmpty
       ? badges.first.color
       : AppColorUtils.markerSubjectColor(
-          markerType: markers.first.type.name,
-          metadata: markers.first.metadata,
+          markerType: markers.first.displayType.name,
+          metadata: markers.first.type == markers.first.displayType
+              ? markers.first.metadata
+              : null,
           scheme: scheme,
           roles: roles,
         );
@@ -272,7 +275,7 @@ Future<void> kubusPreregisterMarkerIcons({
     for (final cluster in clusters) {
       if (cluster.markers.length == 1) {
         final marker = cluster.markers.first;
-        final typeName = marker.type.name;
+        final typeName = MarkerModel.forMarker(marker).key;
         final tier = marker.signalTier;
         final baseIconId = MapMarkerIconIds.markerBase(
           typeName: typeName,
@@ -343,7 +346,7 @@ Future<void> kubusPreregisterMarkerIcons({
     for (final group in groups) {
       if (group.length == 1) {
         final marker = group.first;
-        final typeName = marker.type.name;
+        final typeName = MarkerModel.forMarker(marker).key;
         final tier = marker.signalTier;
         final baseIconId = MapMarkerIconIds.markerBase(
           typeName: typeName,
@@ -452,20 +455,14 @@ Future<void> kubusPreregisterMarkerIcons({
             );
           } else if (task.marker != null) {
             final marker = task.marker!;
-            final baseColor = resolveMarkerBaseColor(marker);
-            bytes = await ArtMarkerCubeIconRenderer.renderMarkerPng(
-              baseColor: baseColor,
-              icon: resolveMarkerIcon(marker.type),
-              tier: marker.signalTier,
-              shape: ArtMapMarkerShape.forType(marker.type),
+            bytes = await ArtMarkerCubeIconRenderer.renderModelPng(
+              modelKey:
+                  MarkerModel.forMarker(marker).image(selected: task.selected),
+              marker: marker,
               scheme: scheme,
               roles: roles,
               isDark: isDark,
-              forceGlow: task.selected,
-              showPromotionStar: marker.isPromoted,
               pixelRatio: pixelRatio,
-              exhibitionFlag: marker.programmeFlags.hasExhibition,
-              eventFlag: marker.programmeFlags.hasEvent,
             );
           } else {
             return;
