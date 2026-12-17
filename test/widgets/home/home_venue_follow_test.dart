@@ -8,6 +8,11 @@ import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/services/pending_action_service.dart';
 import 'package:art_kubus/utils/activation_copy.dart';
 import 'package:provider/provider.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
+import 'package:art_kubus/services/auth_session_coordinator.dart';
+import 'package:art_kubus/services/browser_session/browser_session_api.dart';
+import 'package:art_kubus/services/browser_session/browser_session_controller.dart';
+import 'package:art_kubus/services/browser_session/browser_session_lock.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/profile_package_mutation_tracker.dart';
@@ -221,4 +226,248 @@ void main() {
     await expectLater(
         api.followedVenueEvents(account, maxPages: 3), throwsFormatException);
   });
+  group('account-bound venue refresh', () {
+    setUp(() {
+      api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+      api.bindAuthCoordinator(_Coordinator());
+    });
+    tearDown(() {
+      api.debugSetBrowserSessionForTesting(null);
+      api.resetCredentialStoreForTesting();
+      api.bindAuthCoordinator(_Coordinator());
+    });
+    test(
+        'same-account refresh before dispatch sends one PUT with the new token',
+        () async {
+      final browser = _Browser();
+      final fresh = browser.tokens.first;
+      api.debugSetBrowserSessionForTesting(
+          BrowserSessionController(
+              api: browser, lock: InProcessBrowserSessionLock()),
+          isWeb: () => true);
+      api.setAuthTokenForTesting(_Browser.token(0, expired: true));
+      final sent = <String?>[];
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path != '/api/institutions/$venue/follow') {
+          return http.Response('{}', 404);
+        }
+        sent.add(request.headers['authorization']);
+        return status(true);
+      }));
+      expect(
+          await api.institutionFollowStatus(account, venue, setFollowing: true),
+          isTrue);
+      expect(sent, ['Bearer $fresh']);
+    });
+    test(
+        'a rejected GET restores its browser session and resumes the same cursor',
+        () async {
+      api.setAuthTokenForTesting(null);
+      final browser = _Browser();
+      api.debugSetBrowserSessionForTesting(
+          BrowserSessionController(
+              api: browser, lock: InProcessBrowserSessionLock()),
+          isWeb: () => true);
+      expect(await api.restoreExistingSession(), isTrue);
+      final requests = <(String?, String?)>[];
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path != '/api/institutions/following/events') {
+          return http.Response('{}', 404);
+        }
+        final cursor = request.url.queryParameters['cursor'];
+        requests.add((cursor, request.headers['authorization']));
+        if (requests.length == 2) {
+          return http.Response('{"success":false}', 401);
+        }
+        return http.Response(
+            jsonEncode({
+              'success': true,
+              'events': [],
+              'pagination': {'nextCursor': cursor == null ? 'second' : null}
+            }),
+            200);
+      }));
+      await api.followedVenueEvents(account, maxPages: 2);
+      expect(requests, [
+        (null, 'Bearer ${browser.tokens.first}'),
+        ('second', 'Bearer ${browser.tokens.first}'),
+        ('second', 'Bearer ${browser.tokens.last}')
+      ]);
+    });
+    test('same-account token rotation between pages keeps the post cursor',
+        () async {
+      final fresh = AccountSessionFixture.jwt(
+          accountId: account, email: 'new@example.test');
+      final cursors = <String?>[];
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path != '/api/community/posts/following') {
+          return http.Response('{}', 404);
+        }
+        cursors.add(request.url.queryParameters['cursor']);
+        if (cursors.length == 1) {
+          await api.setAuthToken(fresh);
+        } else {
+          expect(request.headers['authorization'], 'Bearer $fresh');
+        }
+        return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [],
+              'pagination': {
+                'nextCursor': cursors.length == 1 ? 'second' : null
+              }
+            }),
+            200);
+      }));
+      await api.followedHomePosts(account, maxPages: 2);
+      expect(cursors, [null, 'second']);
+    });
+    test('coordinator retries a rejected DELETE only for the same account',
+        () async {
+      final fresh = AccountSessionFixture.jwt(
+          accountId: account, email: 'new@example.test');
+      api.bindAuthCoordinator(
+          _Coordinator(after: () => api.setAuthToken(fresh)));
+      final sent = <String?>[];
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path != '/api/institutions/$venue/follow') {
+          return http.Response('{}', 404);
+        }
+        sent.add(request.headers['authorization']);
+        return sent.length == 1
+            ? http.Response('{"success":false}', 401)
+            : status(false);
+      }));
+      expect(
+          await api.institutionFollowStatus(account, venue,
+              setFollowing: false),
+          isFalse);
+      expect(sent, hasLength(2));
+      expect(sent.last, 'Bearer $fresh');
+    });
+    for (final change in ['logout', 'switch', 'A-B-A', 'pending']) {
+      test('a $change while resolving auth cancels a queued write', () async {
+        var sends = 0;
+        api.setHttpClient(MockClient((_) async {
+          sends++;
+          return status(true);
+        }));
+        Future<int>? pending;
+        api.bindAuthCoordinator(_Coordinator(before: () async {
+          if (change == 'logout') {
+            await api.clearAuth();
+            return;
+          }
+          pending =
+              api.setAuthToken(AccountSessionFixture.jwt(accountId: 'another'));
+          if (change != 'pending') await pending;
+          if (change == 'A-B-A') {
+            await api
+                .setAuthToken(AccountSessionFixture.jwt(accountId: account));
+          }
+        }));
+        await expectLater(
+            api.institutionFollowStatus(account, venue, setFollowing: true),
+            throwsA(anything));
+        await pending;
+        expect(sends, 0);
+      });
+    }
+    test('returning to the same account cannot resume an old venue cursor',
+        () async {
+      final sent = Completer<void>();
+      final reply = Completer<http.Response>();
+      final cursors = <String?>[];
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path != '/api/institutions/following/events') {
+          return http.Response('{}', 404);
+        }
+        cursors.add(request.url.queryParameters['cursor']);
+        if (cursors.length == 1) {
+          sent.complete();
+          return reply.future;
+        }
+        return http.Response(
+            '{"success":true,"events":[],"pagination":{"nextCursor":null}}',
+            200);
+      }));
+      final rejected = expectLater(
+          api.followedVenueEvents(account, maxPages: 2), throwsA(anything));
+      await sent.future;
+      await api.setAuthToken(AccountSessionFixture.jwt(accountId: 'another'));
+      await api.setAuthToken(AccountSessionFixture.jwt(accountId: account));
+      reply.complete(http.Response(
+          '{"success":true,"events":[],"pagination":{"nextCursor":"stale"}}',
+          200));
+      await rejected;
+      expect(cursors, [null]);
+      await api.followedVenueEvents(account, maxPages: 2);
+      expect(cursors, [null, null]);
+    });
+    test('an uncertain write is never replayed', () async {
+      var sends = 0;
+      api.setHttpClient(MockClient((_) async {
+        sends++;
+        throw http.ClientException('connection dropped');
+      }));
+      await expectLater(
+          api.institutionFollowStatus(account, venue, setFollowing: true),
+          throwsA(isA<http.ClientException>()));
+      expect(sends, 1);
+    });
+  });
+}
+
+class _Coordinator implements AuthSessionCoordinator {
+  _Coordinator({this.before, this.after});
+  final Future<void> Function()? before, after;
+  @override
+  bool get isResolving => before != null;
+  @override
+  Future<AuthReauthResult?> waitForResolution() async {
+    await before?.call();
+    return const AuthReauthResult(AuthReauthOutcome.success);
+  }
+
+  @override
+  Future<AuthReauthResult> handleAuthFailure(AuthFailureContext context) async {
+    await after?.call();
+    return AuthReauthResult(
+        after == null ? AuthReauthOutcome.failed : AuthReauthOutcome.success);
+  }
+
+  @override
+  void reset() {}
+}
+
+class _Browser implements BrowserSessionApi {
+  static String token(int nonce, {bool expired = false}) {
+    final claims = jsonEncode({
+      'id': account,
+      'sub': account,
+      'bsid': 'test-family',
+      'nonce': nonce,
+      'exp': DateTime.now().millisecondsSinceEpoch ~/ 1000 +
+          (expired ? -3600 : 3600),
+    });
+    final body = base64Url.encode(utf8.encode(claims)).replaceAll('=', '');
+    return 'header.$body.signature';
+  }
+
+  final tokens = [token(1), token(2)];
+  int calls = 0;
+  @override
+  Future<BrowserSessionResult> restore() async => BrowserSessionResult.success({
+        'success': true,
+        'data': {
+          'token': tokens[calls++],
+          'user': {'id': account}
+        }
+      });
+  @override
+  Future<BrowserSessionResult> issue({required String loginToken}) async =>
+      throw UnsupportedError('issue');
+  @override
+  Future<BrowserSessionResult> logout() async =>
+      throw UnsupportedError('logout');
 }
