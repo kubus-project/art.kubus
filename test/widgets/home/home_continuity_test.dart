@@ -51,6 +51,36 @@ void main() {
     expect(TickerMode.valuesOf(list.context).enabled, isTrue);
   });
 
+  testWidgets('the web map is lazy, inactive under a page and reused on return',
+      (tester) async {
+    Widget show(String page) => MaterialApp(
+          home: Material(
+              child: DesktopHomeSlot(
+            home: const Text('Home'),
+            showingMap: page == 'Map',
+            current: switch (page) {
+              'Home' => null,
+              'Map' => const TextField(key: Key('map-probe')),
+              _ => Text(page),
+            },
+          )),
+        );
+    final probe = find.byKey(const Key('map-probe'), skipOffstage: false);
+    await tester.pumpWidget(show('Profile'));
+    expect(probe, findsNothing);
+    await tester.pumpWidget(show('Map'));
+    final state = tester.state(probe);
+    for (final page in ['Home', 'Venue']) {
+      await tester.pumpWidget(show(page));
+      expect(find.text(page), findsOneWidget);
+      expect(TickerMode.valuesOf(state.context).enabled, isFalse);
+      expect(find.byKey(const Key('map-probe')), findsNothing);
+      await tester.pumpWidget(show('Map'));
+      expect(tester.state(probe), same(state));
+      expect(TickerMode.valuesOf(state.context).enabled, isTrue);
+    }
+  });
+
   const center = LatLng(48.2082, 16.3738);
   ArtMarker marker(String id, double delta,
           {bool active = true, bool public = true}) =>

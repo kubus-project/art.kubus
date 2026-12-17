@@ -608,6 +608,7 @@ void main() {
         matching: find.byType(TextButton),
       );
       await tester.ensureVisible(licenceButton);
+      await tester.pump();
       await tester.tap(licenceButton);
       await tester.pump();
 
@@ -623,6 +624,7 @@ void main() {
         matching: find.byType(TextButton),
       );
       await tester.ensureVisible(exportButton);
+      await tester.pump();
       await tester.tap(exportButton);
       await tester.pump();
       final apiBase = Uri.parse(AppConfig.baseApiUrl);
