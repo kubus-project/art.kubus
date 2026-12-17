@@ -144,7 +144,10 @@ List<Map<String, dynamic>> normalizeSearchSuggestionsPayload(dynamic raw) {
         );
         label = formatted.primary;
         subtitle = formatted.secondary;
-        id = wallet ?? (m['id']?.toString() ?? m['username']?.toString());
+        // A manager's wallet is not the venue's identity or destination.
+        id = type == 'institution'
+            ? (m['institutionId'] ?? m['institution_id'] ?? m['id'])?.toString()
+            : wallet ?? (m['id']?.toString() ?? m['username']?.toString());
       } else {
         label = (m['displayName'] ??
                 m['display_name'] ??
@@ -476,6 +479,22 @@ List<Map<String, dynamic>> normalizeSearchSuggestionsPayload(dynamic raw) {
         'type': type,
         if (rawDisplayName != null) 'displayName': rawDisplayName,
         if (rawUsername != null) 'username': rawUsername,
+        if (isPersonResult || type == 'institution') ...{
+          if (m['avatarSource'] ?? m['avatar_source'] case final String source)
+            'avatarSource': source,
+          if (m['logoUrl'] ?? m['logo_url'] case final String logo)
+            'logoUrl': logo,
+          if (m['userId'] ?? m['user_id'] case final String account)
+            'userId': account,
+          if (m['profileId'] ?? m['profile_id'] case final String profile)
+            'profileId': profile,
+          if (m['isArtist'] ?? m['is_artist'] case final bool artist)
+            'isArtist': artist,
+          if (m['isInstitution'] ?? m['is_institution'] case final bool place)
+            'isInstitution': place,
+          if (m['isVerified'] ?? m['is_verified'] case final bool verified)
+            'isVerified': verified,
+        },
         // A profile's id is its wallet. Another kind's id is a record id, so
         // it is not emitted as a wallet (an institution row opened that id as
         // a profile).

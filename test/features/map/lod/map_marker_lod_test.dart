@@ -31,8 +31,8 @@ void main() {
         expect(KubusMarkerLod.tierForZoom(5.99), KubusMarkerLodTier.far);
         expect(KubusMarkerLod.tierForZoom(6.0), KubusMarkerLodTier.mid);
         expect(KubusMarkerLod.tierForZoom(10), KubusMarkerLodTier.mid);
-        expect(KubusMarkerLod.tierForZoom(12.49), KubusMarkerLodTier.mid);
-        expect(KubusMarkerLod.tierForZoom(12.5), KubusMarkerLodTier.close);
+        expect(KubusMarkerLod.tierForZoom(14.49), KubusMarkerLodTier.mid);
+        expect(KubusMarkerLod.tierForZoom(14.5), KubusMarkerLodTier.close);
         expect(KubusMarkerLod.tierForZoom(22), KubusMarkerLodTier.close);
       },
     );
@@ -54,18 +54,18 @@ void main() {
     });
 
     test('nearby covers display from street approach, not street scale', () {
-      expect(KubusMarkerLod.allowsCovers(12.49), isFalse);
-      expect(KubusMarkerLod.allowsCovers(12.5), isTrue);
+      expect(KubusMarkerLod.allowsCovers(14.49), isFalse);
+      expect(KubusMarkerLod.allowsCovers(14.5), isTrue);
       expect(
         KubusMarkerLod.coverDisplayMinZoom,
         lessThan(15.0),
-        reason: '0.8.0 waited for zoom 15; covers were visibly too late',
+        reason: 'selected covers remain available earlier than nearby covers',
       );
     });
 
     test('prefetch starts one step before display, never after it', () {
-      expect(KubusMarkerLod.allowsCoverPrefetch(11.49), isFalse);
-      expect(KubusMarkerLod.allowsCoverPrefetch(11.5), isTrue);
+      expect(KubusMarkerLod.allowsCoverPrefetch(13.49), isFalse);
+      expect(KubusMarkerLod.allowsCoverPrefetch(13.5), isTrue);
       expect(
         KubusMarkerLod.coverPrefetchMinZoom,
         lessThan(KubusMarkerLod.coverDisplayMinZoom),
@@ -87,7 +87,8 @@ void main() {
       expect(KubusMarkerLod.plansCoversAt(10.5, hasSelection: true), isTrue,
           reason: 'a selection made while the camera moved needs its cover');
       expect(KubusMarkerLod.plansCoversAt(9.5, hasSelection: true), isFalse);
-      expect(KubusMarkerLod.plansCoversAt(12.0), isTrue);
+      expect(KubusMarkerLod.plansCoversAt(12.0), isFalse);
+      expect(KubusMarkerLod.plansCoversAt(13.5), isTrue);
     });
 
     test('cover stages rise monotonically with zoom', () {
@@ -99,10 +100,10 @@ void main() {
         previous = stage;
       }
       expect(KubusMarkerLod.coverStageForZoom(10.0), 1);
-      expect(KubusMarkerLod.coverStageForZoom(11.5), 2);
-      expect(KubusMarkerLod.coverStageForZoom(12.5), 3);
+      expect(KubusMarkerLod.coverStageForZoom(11.5), 1);
+      expect(KubusMarkerLod.coverStageForZoom(14.5), 3);
       // Display is one stage: every eligible marker, no staged budget.
-      expect(KubusMarkerLod.coverStageForZoom(13.5), 3);
+      expect(KubusMarkerLod.coverStageForZoom(13.5), 2);
       expect(KubusMarkerLod.coverStageForZoom(16), 3);
       expect(KubusMarkerLod.coverStageForZoom(double.nan), 0);
     });
@@ -164,7 +165,7 @@ void main() {
 
     test('at display zoom every eligible marker is planned, selected first',
         () {
-      for (final zoom in [12.5, 13.6, 15.0]) {
+      for (final zoom in [14.5, 15.0, 16.0]) {
         final ids = plan(zoom);
         expect(ids.first, 'sel');
         expect(ids.length, 41, reason: 'zoom=$zoom: no display budget');
@@ -347,10 +348,10 @@ void main() {
       expect(expr[0], 'interpolate');
       expect(expr[2], const <Object>['zoom']);
       expect(expr[3], KubusMarkerLod.blendStartZoom);
-      expect((expr[4] as List)[1], [
-        '==',
-        ['get', 'kind'],
-        'cluster'
+      expect(expr[4], const <Object>[
+        'coalesce',
+        <Object>['get', 'entryOpacity'],
+        1.0,
       ]);
       expect(expr[5], KubusMarkerLod.blendEndZoom);
     });
@@ -368,11 +369,7 @@ void main() {
         'abc',
       ]);
       expect(hidden[2], 1.0);
-      expect((hidden[3] as List)[1], [
-        '==',
-        ['get', 'kind'],
-        'cluster'
-      ]);
+      expect(hidden[3], 1.0);
     });
 
     test('stack hitboxes follow the bottom anchor at every zoom', () {

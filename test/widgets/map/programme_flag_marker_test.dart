@@ -113,8 +113,10 @@ void main() {
           tester,
           await render(tester, dark: dark, exhibition: true, event: true),
         );
-        expect(plain.height, 72);
-        expect(flagged.height, 72 + 24);
+        // The grounded sprite is square, with no pedestal below the body.
+        expect(plain.width, 56);
+        expect(plain.height, 56);
+        expect(flagged.height, plain.height + 24);
         expect(flagged.width, plain.width);
 
         // The body is the same drawing at the same distance from the bottom.
@@ -321,7 +323,7 @@ void main() {
           tester,
           await render(tester, dark: dark, exhibition: true, selected: true),
         );
-        expect(img.height, 72 + 24);
+        expect(img.height, 56 + 24);
         expect(firstX(img, gold, belowY: 32), isNotNull);
       });
     });

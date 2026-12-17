@@ -4,6 +4,9 @@ import 'package:latlong2/latlong.dart';
 import '../../../models/art_marker.dart';
 import '../filters/map_filter_state.dart';
 
+/// A world view is not a deliberate area choice for Home's nearby list.
+const double minimumMeaningfulMapZoom = 5;
+
 /// Where the visitor left the camera.
 @immutable
 class KubusMapSessionCamera {

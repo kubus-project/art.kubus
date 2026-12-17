@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
+import '../../utils/avatar_media.dart';
+import '../avatar_widget.dart';
 import '../common/kubus_cached_image.dart';
 import '../../utils/media_url_resolver.dart';
 
@@ -59,8 +61,21 @@ class CommunitySearchInstitutionTile extends StatelessWidget {
       _text(institution, const ['bannerUrl']),
       _text(institution, const ['logoUrl']),
     ]);
-    final fallbackIcon =
-        Icon(Icons.location_city, color: accentColor, size: 20);
+    final id =
+        _text(institution, const ['institutionId', 'institution_id', 'id']);
+    final fallback = id == null
+        ? Icon(Icons.location_city, color: accentColor, size: 20)
+        : AvatarWidget(
+            wallet: '',
+            subjectId: id,
+            avatarUrl: AvatarMedia.managerPicture(institution),
+            isInstitution: true,
+            radius: 20,
+            cornerRadiusFactor: 0,
+            fetchMissingAvatar: false,
+            enableProfileNavigation: false,
+            showStatusIndicator: false,
+          );
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
@@ -70,17 +85,17 @@ class CommunitySearchInstitutionTile extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: accentColor.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.zero,
         ),
         child: coverRef == null
-            ? Center(child: fallbackIcon)
+            ? Center(child: fallback)
             : KubusCachedImage(
                 imageUrl: coverRef,
                 width: 40,
                 height: 40,
                 fit: BoxFit.cover,
-                placeholderBuilder: (_) => Center(child: fallbackIcon),
-                errorBuilder: (_, __, ___) => Center(child: fallbackIcon),
+                placeholderBuilder: (_) => Center(child: fallback),
+                errorBuilder: (_, __, ___) => Center(child: fallback),
               ),
       ),
       title: Text(

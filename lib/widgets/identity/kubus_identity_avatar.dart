@@ -66,7 +66,14 @@ class KubusAvatarRoleBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!isVisible) return const SizedBox.shrink();
     final roles = KubusColorRoles.of(context);
-    final l10n = AppLocalizations.of(context)!;
+    // A standalone card can have a Material locale without the app delegate.
+    // Keep its role announcement in the host language where supported.
+    final l10n = AppLocalizations.of(context) ??
+        lookupAppLocalizations(
+          Localizations.localeOf(context).languageCode == 'sl'
+              ? const Locale('sl')
+              : const Locale('en'),
+        );
     final dual = isArtist && isInstitution;
     final height = heightFor(avatarRadius);
     final width = dual ? height * 1.4 : height;
@@ -175,6 +182,7 @@ class KubusIdentityAvatar extends StatefulWidget {
   const KubusIdentityAvatar({
     super.key,
     required this.wallet,
+    this.subjectId,
     this.walletAliases = const <String>[],
     this.avatarUrl,
     this.displayName,
@@ -197,7 +205,31 @@ class KubusIdentityAvatar extends StatefulWidget {
     this.speakInitials = true,
   });
 
-  /// The avatar of an account described by [identity]: wallet seed, initials,
+  /// A venue owns its portrait even when its row links to a manager profile.
+  /// Keep the venue ID out of the account cache, avatar fetches and presence.
+  factory KubusIdentityAvatar.forInstitution(
+    ProfileIdentityData identity, {
+    required String institutionId,
+    required double radius,
+    double cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
+  }) =>
+      KubusIdentityAvatar(
+        subjectId: institutionId,
+        wallet: '',
+        displayName: identity.label,
+        avatarUrl: identity.avatarUrl,
+        isArtist: identity.isArtist,
+        isInstitution: true,
+        isVerified: identity.isVerified,
+        radius: radius,
+        cornerRadiusFactor: cornerRadiusFactor,
+        fetchMissingAvatar: false,
+        resolveCachedRoles: false,
+        enableProfileNavigation: false,
+        showStatusIndicator: false,
+      );
+
+  /// The avatar of an account described by [identity]: identifiers, label,
   /// profile-fetch policy and stated roles are derived the one canonical way.
   factory KubusIdentityAvatar.fromIdentity(
     ProfileIdentityData identity, {
@@ -246,6 +278,7 @@ class KubusIdentityAvatar extends StatefulWidget {
       );
 
   final String wallet;
+  final String? subjectId;
 
   /// Other stable identifiers for this same profile, used for cache-update
   /// events when one API surface addresses the profile by account ID and
@@ -360,6 +393,8 @@ class _KubusIdentityAvatarState extends State<KubusIdentityAvatar> {
     final roles = _identityRoles();
     final avatar = AvatarWidget(
       wallet: widget.wallet,
+      subjectId: widget.subjectId,
+      isInstitution: roles.isInstitution,
       walletAliases: widget.walletAliases,
       avatarUrl: widget.avatarUrl,
       displayName: widget.displayName,

@@ -25,6 +25,7 @@ import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_map_tokens.dart';
 import '../../../utils/maplibre_style_utils.dart';
 import '../../../widgets/common/kubus_marker_overlay_card.dart';
+import '../../../widgets/map/marker_model.dart';
 import '../../../widgets/map_marker_style_config.dart';
 import '../../../widgets/map/cards/kubus_discovery_card.dart';
 import '../../../widgets/map/discovery/kubus_discovery_path_card.dart';
@@ -636,6 +637,10 @@ class KubusMapMarkerHelpers {
       if (existing == null) return false;
       if (existing.type != marker.type) return false;
       if (existing.artworkId != marker.artworkId) return false;
+      if (MarkerModel.forMarker(existing).key !=
+          MarkerModel.forMarker(marker).key) {
+        return false;
+      }
       if (existing.position.latitude != marker.position.latitude) return false;
       if (existing.position.longitude != marker.position.longitude) {
         return false;
@@ -804,7 +809,7 @@ class KubusMapDiscoveryCardHelpers {
     double expandButtonSize = 36,
     double badgeGap = KubusSpacing.sm,
     double tasksTopGap = KubusSpacing.sm,
-    double surfaceRadius = KubusRadius.lg,
+    double surfaceRadius = 0,
     KubusDiscoveryExpansionDirection expansionDirection =
         KubusDiscoveryExpansionDirection.downward,
     bool compactWhenCollapsed = false,

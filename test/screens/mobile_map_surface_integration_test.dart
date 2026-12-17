@@ -34,6 +34,14 @@ void main() {
 
   group('mobile map dominant-surface integration', () {
     test('projects filters and discovery directly from coordinator state', () {
+      // The former markerPreview exception let the strip hide the pin even
+      // while the card itself cleared the measured chrome rectangles.
+      expect(
+        source,
+        matches(RegExp(
+          r'final showDiscovery =\s*hasDiscovery &&\s*mapContextAllowsDiscoveryChrome\(activeSurface\);',
+        )),
+      );
       expect(source, isNot(contains('bool _filtersExpanded')));
       expect(source, isNot(contains('bool _isDiscoveryExpanded')));
       expect(
@@ -87,11 +95,13 @@ void main() {
         contains('KubusMarkerOverlayPlacementStrategy.anchored'),
       );
       final overlayStart = source.indexOf('Widget _buildMarkerOverlay(');
-      final rippleStart = source.indexOf(
-        'Widget _buildMarkerTapRipple()',
+      final cardStart = source.indexOf(
+        'Widget _buildAnchoredMarkerOverlay(',
         overlayStart,
       );
-      final overlaySource = source.substring(overlayStart, rippleStart);
+      final overlaySource = source.substring(overlayStart, cardStart);
+      expect(overlaySource, contains('MarkerSelectionDetail('));
+      expect(overlaySource, isNot(contains('toScreenLocation(')));
       expect(overlaySource, isNot(contains('bottomDocked')));
       expect(overlaySource, isNot(contains('compactMobile')));
       expect(overlaySource, contains('_selectedMarkerAnchorNotifier'));

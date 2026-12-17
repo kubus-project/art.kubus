@@ -12,6 +12,7 @@ import '../../utils/home_day_clock.dart';
 import '../common/kubus_icon.dart';
 import '../navigation/kubus_page.dart';
 import '../navigation/kubus_place.dart';
+import '../navigation/kubus_island.dart';
 import 'home_parts.dart';
 
 KubusGlyph activityGlyph(RecentActivity a) {
@@ -118,7 +119,7 @@ class _HomeActivityState extends State<HomeActivity> {
   }
 }
 
-class ActivityScreen extends StatefulWidget {
+class ActivityScreen extends StatefulWidget implements KubusIslandAware {
   const ActivityScreen({super.key, this.embedded = false});
   final bool embedded;
   @override

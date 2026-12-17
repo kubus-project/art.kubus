@@ -3,6 +3,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/community/community_comment_row.dart';
 import 'package:art_kubus/widgets/profile_identity_summary.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -171,10 +172,15 @@ void main() {
       });
     }
 
-    testWidgets('missing avatar still shows initials with the badge',
+    testWidgets('missing venue avatar shows the cube with its badge',
         (tester) async {
       await _pump(tester, _summary(_identity(institution: true)));
-      expect(find.text('AK'), findsOneWidget);
+      expect(
+          tester
+              .widget<DefaultPortrait>(find.byType(DefaultPortrait))
+              .isInstitution,
+          isTrue);
+      expect(find.text('AK'), findsNothing);
       expect(find.byKey(_badgeKey), findsOneWidget);
     });
 

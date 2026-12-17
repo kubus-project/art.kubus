@@ -3,8 +3,8 @@ part of 'kubus_marker_overlay_card.dart';
 extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
   double _actionWidth(MarkerOverlayActionSpec spec, bool showClaim, bool sl) {
     // The longer Slovenian claim still has to fit beside three 48 px icons.
-    if (spec.id == 'marker_like') return showClaim ? (sl ? 50 : 60) : 68;
-    if (spec.id == 'marker_comments') return showClaim ? (sl ? 48 : 52) : 68;
+    if (spec.id == 'marker_like') return showClaim ? (sl ? 50 : 60) : 60;
+    if (spec.id == 'marker_comments') return showClaim ? (sl ? 48 : 52) : 52;
     if (spec.id == 'marker_claim' && showClaim) return sl ? 88 : 74;
     return 48;
   }
@@ -38,12 +38,30 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
         }
 
         ordered.sort((a, b) => rank(a).compareTo(rank(b)));
+        final creditValues =
+            MarkerAttributionSection.rowValuesForMarkerAndArtwork(
+                marker, artwork);
         final showClaim = !programme &&
             constraints.maxWidth >= 330 &&
             MediaQuery.textScalerOf(context).scale(16) <= 16.8 &&
             ordered.any((s) => s.id == 'marker_claim');
         final type = KubusFamilyType.of(context);
         final sl = l.localeName.startsWith('sl');
+        final visibleActionLimit = coverOverhang
+            ? MarkerOverlayCardMetrics.visibleBoardActions(
+                width: constraints.maxWidth,
+                actionWidths: [
+                  for (final action in ordered)
+                    _actionWidth(action, showClaim, sl)
+                ],
+                programme: programme,
+                credits: creditValues.isNotEmpty,
+              )
+            : ordered.length;
+        final overflowActions = ordered.skip(visibleActionLimit);
+        final showMoreMenu =
+            overflowActions.isNotEmpty || creditValues.isNotEmpty;
+        final visibleActions = ordered.take(visibleActionLimit);
         final nearby = onNearby == null
             ? null
             : KubusPressable(
@@ -89,25 +107,111 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
             ),
           ),
         );
+        bool showActionLabel(MarkerOverlayActionSpec action) {
+          if (action.iconOnly) return false;
+          if (coverOverhang) {
+            return (action.id == 'marker_like' &&
+                    int.tryParse(action.label) != null) ||
+                action.id == 'marker_comments';
+          }
+          return action.showLabelWhenCompact ||
+              (action.id == 'marker_like' &&
+                  int.tryParse(action.label) != null) ||
+              action.id == 'marker_comments' ||
+              (action.id == 'marker_claim' && showClaim);
+        }
+
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (ordered.isNotEmpty || programme) ...[
+            if (ordered.isNotEmpty || programme || showMoreMenu) ...[
               Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-                for (final (i, s) in ordered.indexed)
+                for (final (i, s) in visibleActions.indexed)
                   SizedBox(
                       width: _actionWidth(s, showClaim, sl),
                       child: FocusTraversalOrder(
                           order: NumericFocusOrder(2.0 + i),
                           child: _OverlayActionButton(
-                              spec: s,
-                              showLabel: !s.iconOnly &&
-                                  (s.showLabelWhenCompact ||
-                                      (s.id == 'marker_like' &&
-                                          int.tryParse(s.label) != null) ||
-                                      s.id == 'marker_comments' ||
-                                      (s.id == 'marker_claim' && showClaim))))),
+                              spec: s, showLabel: showActionLabel(s)))),
+                if (showMoreMenu)
+                  FocusTraversalOrder(
+                    order: NumericFocusOrder(2.0 + visibleActionLimit),
+                    child: SizedBox(
+                      width: 48,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: PopupMenuButton<Object>(
+                          key: const ValueKey<String>(
+                              'marker_overlay_action_overflow'),
+                          tooltip: l.commonMore,
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(Icons.more_horiz, size: 24),
+                          onSelected: (entry) {
+                            if (entry is MarkerOverlayActionSpec) {
+                              entry.onTap?.call();
+                            } else if (entry == 'marker_attribution') {
+                              showDialog<void>(
+                                context: context,
+                                builder: (context) => AlertDialog(
+                                  title: Text(l.institutionDetailCreditsTitle),
+                                  content: SingleChildScrollView(
+                                    child: MarkerAttributionSection
+                                        .fromMarkerAndArtwork(marker, artwork),
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(context),
+                                      child: Text(l.commonClose),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
+                          },
+                          itemBuilder: (context) => <PopupMenuEntry<Object>>[
+                            ...overflowActions.map((action) =>
+                                PopupMenuItem<Object>(
+                                  value: action,
+                                  child: Semantics(
+                                    label: action.semanticsLabel ??
+                                        action.tooltip ??
+                                        action.label,
+                                    button: true,
+                                    child: ExcludeSemantics(
+                                      child: Row(
+                                        children: [
+                                          Icon(action.icon, size: 20),
+                                          const SizedBox(width: 12),
+                                          Flexible(
+                                            child: Text(
+                                              action.tooltip ?? action.label,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                )),
+                            if (creditValues.isNotEmpty)
+                              PopupMenuItem<Object>(
+                                value: 'marker_attribution',
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.copyright_outlined,
+                                        size: 20),
+                                    const SizedBox(width: 12),
+                                    Text(l.institutionDetailPhotoCreditsAction),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 if (programme)
                   VenueProgrammeMenu(
                       institutionId: marker.subjectId!, markerId: marker.id),

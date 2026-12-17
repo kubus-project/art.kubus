@@ -131,10 +131,17 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                     const SizedBox(width: inset),
                                     if (!clear || !tight) ...[
                                       KubusIcon(KubusGlyph.search,
-                                          size: icon, color: colors.secondary),
+                                          size: icon,
+                                          color: widget.focus.hasFocus
+                                              ? colors.active
+                                              : colors.secondary),
                                       const SizedBox(width: gap)
                                     ],
+                                    // The leading icon yields to Clear on narrow screens.
+                                    // Keep the focused editor and its keyboard connection.
                                     Expanded(
+                                        key:
+                                            const ValueKey('map_search_editor'),
                                         child: Semantics(
                                             container: true,
                                             label: l.mapSearchFieldLabel,
@@ -153,7 +160,24 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                                     widget.onSubmitted ??
                                                         (_) => controller
                                                             .onSubmitted(),
-                                                decoration: InputDecoration.collapsed(
+                                                // The row is the field. Override the app theme's
+                                                // state borders as well as its default outline.
+                                                decoration: InputDecoration(
+                                                    isCollapsed: true,
+                                                    contentPadding:
+                                                        EdgeInsets.zero,
+                                                    filled: false,
+                                                    border: InputBorder.none,
+                                                    enabledBorder:
+                                                        InputBorder.none,
+                                                    focusedBorder:
+                                                        InputBorder.none,
+                                                    disabledBorder:
+                                                        InputBorder.none,
+                                                    errorBorder:
+                                                        InputBorder.none,
+                                                    focusedErrorBorder:
+                                                        InputBorder.none,
                                                     hintText: compact
                                                         ? l.commonSearch
                                                         : l.mapSearchFieldHint,

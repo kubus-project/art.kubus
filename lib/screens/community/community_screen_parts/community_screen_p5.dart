@@ -550,6 +550,13 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     if (!mounted || !fence.isCurrent || action == null) return;
 
     switch (action) {
+      case CommunityPostOptionsAction.block:
+        _applyState(() {
+          _discover.removeBlocked();
+          _following.removeBlocked();
+          _bufferedIncomingPosts.removeWhere(CommunityTimeline.isBlocked);
+        });
+        break;
       case CommunityPostOptionsAction.report:
         Navigator.push(
           context,

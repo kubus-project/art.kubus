@@ -398,6 +398,7 @@ class RecentActivityProvider extends ChangeNotifier {
       try {
         final activity = _mapSingle(map);
         if (activity == null) continue;
+        if (_isEmptyPlaceholderRow(map, activity)) continue;
         if (seen.add(activity.id)) {
           mapped.add(activity);
         }
@@ -416,6 +417,70 @@ class RecentActivityProvider extends ChangeNotifier {
     }
     mapped.sort((a, b) => b.timestamp.compareTo(a.timestamp));
     return mapped;
+  }
+
+  bool _isEmptyPlaceholderRow(
+    Map<String, dynamic> raw,
+    RecentActivity activity,
+  ) {
+    if (activity.category != ActivityCategory.system) return false;
+    final data = <String, dynamic>{
+      ..._extractData(raw['payload']),
+      ..._extractData(raw['data']),
+    };
+    final type = _string(raw['type']) ??
+        _string(raw['interactionType']) ??
+        _string(raw['eventType']) ??
+        'system';
+    final payloadType = _string(data['type']) ?? type;
+    final notificationType = (payloadType == 'community_interaction'
+            ? _string(data['interactionType']) ?? payloadType
+            : payloadType)
+        .toLowerCase();
+    final typedCategory =
+        activityCategoryFromString(type) != ActivityCategory.system ||
+            activityCategoryFromString(_string(data['interactionType']) ??
+                    _string(data['eventType']) ??
+                    _string(data['category']) ??
+                    notificationType) !=
+                ActivityCategory.system;
+    if (typedCategory ||
+        notificationType == 'system' ||
+        _isCachedPushNotificationType(notificationType)) {
+      return false;
+    }
+    final title = _string(raw['title']);
+    final body = _string(raw['body']) ??
+        _string(raw['message']) ??
+        _string(raw['description']);
+    final authoredTitle = _string(data['userAuthoredTitle']);
+    final authoredBody = _explicitAnnouncementBody(data);
+    final en = AppLocalizationsEn();
+    final sl = AppLocalizationsSl();
+
+    bool isFallback(String? value, {required bool titleField}) {
+      if (value == null) return true;
+      final normalized = value.trim().toLowerCase();
+      final fallbacks = titleField
+          ? <String>{en.recentActivitySystemTitle, sl.recentActivitySystemTitle}
+          : <String>{
+              en.recentActivitySystemFallbackDescription,
+              sl.recentActivitySystemFallbackDescription,
+            };
+      if (fallbacks.map((text) => text.toLowerCase()).contains(normalized)) {
+        return true;
+      }
+      return _isMachineLabel(value, raw, data);
+    }
+
+    // Keep typed events and any row with human authored/server copy. Exclude
+    // only unknown rows whose available fields are empty, machine labels, or
+    // the localized generic fallback text. This runs before the feed limit,
+    // while _mapSingle remains stable for cached/read-state callers.
+    return isFallback(title, titleField: true) &&
+        isFallback(body, titleField: false) &&
+        isFallback(authoredTitle, titleField: true) &&
+        isFallback(authoredBody, titleField: false);
   }
 
   List<RecentActivity> _preserveLocalReadState(List<RecentActivity> next) {

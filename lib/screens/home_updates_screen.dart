@@ -41,6 +41,7 @@ class HomeUpdatesScreen extends StatefulWidget implements KubusIslandAware {
 class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
   bool marking = false;
   bool failed = false;
+  bool showPreferences = false;
   late final HomeDayClock _dayClock;
 
   @override
@@ -139,7 +140,12 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
     final layout = UpdatesLayout(
         back: back,
         preferences: signedIn && !offline ? const _Preferences() : null,
+        showPreferences: showPreferences,
         openPreferences: () {
+          if (KubusGrid.of(context).isDesktop) {
+            setState(() => showPreferences = !showPreferences);
+            return;
+          }
           final page = KubusPage(
               title: l.homeBoardNotify,
               place: KubusPlace.community,

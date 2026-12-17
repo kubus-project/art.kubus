@@ -620,17 +620,60 @@ void main() {
       );
       expect(byId['locale-matched-announcement']!.title, localizedTitle);
       expect(byId['locale-matched-announcement']!.description, localizedBody);
-      expect(byId['machine-labels']!.title, l10n.recentActivitySystemTitle);
-      expect(byId['machine-labels']!.description,
-          l10n.recentActivitySystemFallbackDescription);
+      expect(byId.containsKey('machine-labels'), isFalse);
       expect(byId['machine-title-only']!.title, l10n.recentActivitySystemTitle);
       expect(byId['machine-title-only']!.description,
           l10n.recentActivitySystemFallbackDescription);
-      expect(byId['empty-announcement']!.title, l10n.recentActivitySystemTitle);
-      expect(byId['empty-announcement']!.description,
-          l10n.recentActivitySystemFallbackDescription);
+      expect(byId.containsKey('empty-announcement'), isFalse);
     });
   }
+
+  test('unusable notice placeholders do not hide real activity', () async {
+    final l10n = AppLocalizationsEn();
+    await storeInAppNotifications([
+      for (var index = 0; index < 4; index++)
+        {
+          'id': 'placeholder-$index',
+          'type': 'future_notice',
+          if (index == 0) 'title': l10n.recentActivitySystemTitle,
+          if (index == 0) 'body': l10n.recentActivitySystemFallbackDescription,
+          if (index == 1) 'title': 'future_notice',
+          if (index == 1) 'body': 'institution',
+          if (index == 2) 'payload': <String, dynamic>{},
+          'timestamp': hoursAgo(index + 1),
+        },
+      {
+        'id': 'real-announcement',
+        'type': 'future_notice',
+        'locale': 'en',
+        'title': 'Gallery update',
+        'body': 'The gallery opens at six.',
+        'timestamp': hoursAgo(1),
+      },
+      {
+        'id': 'new-follower',
+        'type': 'follow',
+        'sender': {'displayName': 'Mira'},
+        'timestamp': hoursAgo(5),
+      },
+    ]);
+
+    final provider = signedInActivityProvider();
+    await provider.refresh(force: true);
+
+    expect(provider.activities.map((item) => item.id).toSet(),
+        {'new-follower', 'real-announcement'});
+    expect(
+        provider.activities
+            .firstWhere((item) => item.id == 'new-follower')
+            .title,
+        AppLocalizationsEn().notificationFollowerTitle);
+    expect(
+        provider.activities
+            .firstWhere((item) => item.id == 'real-announcement')
+            .title,
+        'Gallery update');
+  });
 
   for (final selectedLanguageCode in <String>['en', 'sl']) {
     test('save and archive fallback copy in $selectedLanguageCode', () async {

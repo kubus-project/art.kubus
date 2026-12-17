@@ -46,7 +46,7 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
       );
     }
 
-    final category = (artwork?.category ?? '').trim();
+    final category = _workCategory(marker, artwork, l10n) ?? '';
     if (!coverOverhang && category.isNotEmpty && category != 'General') {
       badges.add(
         _OverlayMetaBadge(
@@ -59,7 +59,9 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
     // Event/exhibition type badge. Reads through `ArtMarker.subjectCategory`, so
     // it also resolves nested and top-level payload shapes.
     final subjectCategory = (marker.subjectCategory ?? '').trim();
-    if (subjectCategory.isNotEmpty) {
+    if (subjectCategory.isNotEmpty &&
+        marker.publicWorkMedium == null &&
+        !ArtMarker.isGenericPublicArt(subjectCategory)) {
       badges.add(
         _OverlayMetaBadge(
           label: subjectCategory,

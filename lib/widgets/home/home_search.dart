@@ -4,10 +4,12 @@ import '../../services/backend_api_service.dart';
 import '../../services/search_service.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
+import '../common/programme_cover_fallback.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_pressable.dart';
 import '../navigation/kubus_island.dart';
 import '../search/kubus_search_config.dart';
+import '../search/kubus_search_result_portrait.dart';
 import '../search/kubus_search_controller.dart';
 import '../search/kubus_search_result.dart';
 import 'home_parts.dart';
@@ -132,6 +134,23 @@ class _HomeSearchState extends State<HomeSearch> {
 }
 
 class HomeSearchView extends StatelessWidget {
+  Widget _resultPhoto(KubusSearchResult item, bool desktop) {
+    final person = item.kind == KubusSearchResultKind.profile;
+    final size = desktop || person ? 55.0 : 77.0;
+    return SizedBox.square(
+        dimension: size,
+        child: person || item.kind == KubusSearchResultKind.institution
+            ? KubusSearchResultPortrait(result: item, size: size, flat: true)
+            : HomePhoto(item.previewImageUrl ?? item.avatarUrl,
+                recordId: item.id,
+                programme: switch (item.kind) {
+                  KubusSearchResultKind.event => ProgrammeCoverKind.event,
+                  KubusSearchResultKind.exhibition =>
+                    ProgrammeCoverKind.exhibition,
+                  _ => null,
+                }));
+  }
+
   const HomeSearchView(
       {super.key,
       required this.text,
@@ -209,7 +228,13 @@ class HomeSearchView extends StatelessWidget {
                                   isDense: true,
                                   contentPadding: const EdgeInsets.symmetric(
                                       vertical: KubusSpace.s13),
-                                  border: InputBorder.none))),
+                                  filled: false,
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  disabledBorder: InputBorder.none,
+                                  errorBorder: InputBorder.none,
+                                  focusedErrorBorder: InputBorder.none))),
                       if (text.text.isNotEmpty)
                         HomeSquare(
                             KubusGlyph.close,
@@ -248,16 +273,7 @@ class HomeSearchView extends StatelessWidget {
                                         .join(', '),
                                     onPressed: () => select(item),
                                     child: Row(children: [
-                                      SizedBox.square(
-                                          dimension: grid.isDesktop ||
-                                                  item.kind ==
-                                                      KubusSearchResultKind
-                                                          .profile
-                                              ? 55
-                                              : 77,
-                                          child: HomePhoto(
-                                              item.previewImageUrl ??
-                                                  item.avatarUrl)),
+                                      _resultPhoto(item, grid.isDesktop),
                                       const SizedBox(width: KubusSpace.s13),
                                       Expanded(
                                           child: Column(

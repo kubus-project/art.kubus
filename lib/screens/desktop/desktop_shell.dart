@@ -100,6 +100,49 @@ DesktopProfileHydration resolveDesktopProfileHydration({
 int desktopProfileIndex(List<Widget> stack) =>
     stack.indexWhere((page) => page is ProfileScreen);
 
+/// The island, page and panel share one grid. The open map owns the viewport.
+class DesktopShellFrame extends StatelessWidget {
+  const DesktopShellFrame({
+    super.key,
+    required this.child,
+    this.island,
+    this.messengerPadding,
+    this.fullWidth = false,
+  });
+
+  static const maxWidth = 1440.0;
+  final Widget child;
+  final Widget? island;
+  final EdgeInsets? messengerPadding;
+  final bool fullWidth;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints:
+              BoxConstraints(maxWidth: fullWidth ? double.infinity : maxWidth),
+          child: LayoutBuilder(builder: (context, box) {
+            return MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(size: box.biggest, padding: messengerPadding),
+              child: Stack(fit: StackFit.expand, children: [
+                child,
+                if (island != null)
+                  Positioned(
+                    left: KubusIslandMetrics.uprightX(box.maxWidth),
+                    top: 0,
+                    bottom: 0,
+                    width: KubusIslandMetrics.thickness,
+                    child: island!,
+                  ),
+              ]),
+            );
+          }),
+        ),
+      );
+}
+
 /// Main desktop shell: the upright island over the page, and the contextual
 /// panel on the right.
 class DesktopShell extends StatefulWidget {
@@ -114,6 +157,38 @@ class DesktopShell extends StatefulWidget {
 
   @override
   State<DesktopShell> createState() => _DesktopShellState();
+}
+
+/// Unlike the map and AR camera, the Home board has no active platform view.
+/// Preserve just this tab, with no keyboard, animation or pointer activity
+/// while covered. A direct link into another page never mounts it.
+class DesktopHomeSlot extends StatefulWidget {
+  const DesktopHomeSlot({super.key, required this.home, required this.current});
+  final Widget home;
+  final Widget? current;
+  @override
+  State<DesktopHomeSlot> createState() => _DesktopHomeSlotState();
+}
+
+class _DesktopHomeSlotState extends State<DesktopHomeSlot> {
+  bool _visited = false;
+  @override
+  Widget build(BuildContext context) {
+    final visible = widget.current == null;
+    if (visible) _visited = true;
+    return Stack(fit: StackFit.expand, children: [
+      if (_visited)
+        Offstage(
+          key: const ValueKey('desktop-home-board'),
+          offstage: !visible,
+          child: ExcludeFocus(
+            excluding: !visible,
+            child: TickerMode(enabled: visible, child: widget.home),
+          ),
+        ),
+      if (widget.current case final current?) current,
+    ]);
+  }
 }
 
 class _DesktopShellState extends State<DesktopShell> {
@@ -238,6 +313,11 @@ class _DesktopShellState extends State<DesktopShell> {
     });
     _syncTelemetry();
     _syncRefreshVisibility();
+  }
+
+  void _openNotificationsInShell() {
+    if (_screenStack.lastOrNull is HomeUpdatesScreen) return;
+    _pushScreenToStack(const HomeUpdatesScreen());
   }
 
   /// Pop a screen from the in-shell stack
@@ -374,7 +454,7 @@ class _DesktopShellState extends State<DesktopShell> {
           }
         }
       case KubusPlace.notifications:
-        openHomeUpdates(context);
+        _openNotificationsInShell();
       case KubusPlace.settings:
         if (top is! DesktopSettingsScreen) {
           _pushScreenToStack(
@@ -683,12 +763,13 @@ class _DesktopShellState extends State<DesktopShell> {
         controller: _tutorialOverlayController,
         child: DesktopShellScope(
           pushScreen: _pushScreenToStack,
+          isCurrentScreen: (page) => identical(_screenStack.lastOrNull, page),
           openPlace: _goToPlace,
           popScreen: () {
             if (!_pageRefusesDeparture()) _popScreenFromStack();
           },
           navigateToRoute: _navigateToRoute,
-          openNotifications: () => openHomeUpdates(context),
+          openNotifications: _openNotificationsInShell,
           openFunctionsPanel: _openFunctionsPanel,
           setFunctionsPanelContent: _setFunctionsPanelContent,
           closeFunctionsPanel: _closeFunctionsPanel,
@@ -723,6 +804,7 @@ class _DesktopShellState extends State<DesktopShell> {
                 mainScreen = _buildCurrentScreen(effectiveRoute);
               }
 
+              final showingHome = mainScreen is DesktopHomeScreen;
               return FocusTraversalGroup(
                   policy: OrderedTraversalPolicy(),
                   child: Stack(
@@ -737,148 +819,145 @@ class _DesktopShellState extends State<DesktopShell> {
                               : KubusColorRoles.of(context).ground,
                         ),
                       ),
-                      _ordered(
-                        2,
-                        MediaQuery(
-                            data: media.copyWith(padding: messengerPadding),
-                            child: Scaffold(
-                              backgroundColor: Colors.transparent,
-                              // Messenger surfaces use the rail safe area. Pages
-                              // already handle the inset, including full-bleed maps.
-                              body: Builder(
-                                  builder: (bodyContext) => MediaQuery(
-                                      data: MediaQuery.of(bodyContext).copyWith(
-                                        padding:
-                                            MediaQuery.paddingOf(bodyContext)
-                                                .copyWith(
-                                                    left: media.padding.left),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          // Main content area (dominant workspace)
-                                          Expanded(
-                                            child: isCanonicalPublicEntry
-                                                ? Center(
-                                                    child: ConstrainedBox(
-                                                      constraints:
-                                                          const BoxConstraints(
-                                                        maxWidth: 1216,
-                                                      ),
-                                                      child: mainScreen,
-                                                    ),
-                                                  )
-                                                : _clearOfIsland(
-                                                    context, mainScreen),
-                                          ),
-
-                                          // Contextual functions panels remain available on medium widths.
-                                          if (!isCompact &&
-                                              !isCanonicalPublicEntry)
-                                            AnimatedContainer(
-                                              duration: panelDuration,
-                                              curve: Curves.easeOutCubic,
-                                              width: _functionsPanel ==
-                                                      DesktopFunctionsPanel.none
-                                                  ? 0
-                                                  : (isLarge
-                                                      ? functionsPanelWidthLarge
-                                                      : (isExpanded
-                                                          ? functionsPanelWidthExpanded
-                                                          : functionsPanelWidthMedium)),
-                                              child: ClipRect(
-                                                child: IgnorePointer(
-                                                  ignoring: _functionsPanel ==
-                                                      DesktopFunctionsPanel
-                                                          .none,
-                                                  child: AnimatedOpacity(
-                                                    opacity: _functionsPanel ==
-                                                            DesktopFunctionsPanel
-                                                                .none
-                                                        ? 0
-                                                        : 1,
-                                                    duration: fadeDuration,
-                                                    child: Builder(
-                                                      builder: (context) {
-                                                        final panel =
-                                                            AnimatedSwitcher(
-                                                          duration:
-                                                              panelDuration,
-                                                          switchInCurve: Curves
-                                                              .easeOutCubic,
-                                                          switchOutCurve: Curves
-                                                              .easeInCubic,
-                                                          child: switch (
-                                                              _functionsPanel) {
-                                                            DesktopFunctionsPanel
-                                                                  .exploreNearby =>
-                                                              _functionsPanelContent ??
-                                                                  const SizedBox
-                                                                      .shrink(
-                                                                    key: ValueKey<
-                                                                        String>(
-                                                                      'functions_explore_nearby_empty',
-                                                                    ),
-                                                                  ),
-                                                            DesktopFunctionsPanel
-                                                                  .none =>
-                                                              const SizedBox
-                                                                  .shrink(
-                                                                key: ValueKey<
-                                                                    String>(
-                                                                  'functions_empty',
-                                                                ),
-                                                              ),
-                                                          },
-                                                        );
-
-                                                        if (!kIsWeb ||
-                                                            _functionsPanel ==
-                                                                DesktopFunctionsPanel
-                                                                    .none) {
-                                                          return RepaintBoundary(
-                                                              child: panel);
-                                                        }
-                                                        return RepaintBoundary(
-                                                          child:
-                                                              PointerInterceptor(
-                                                            child: panel,
-                                                          ),
-                                                        );
-                                                      },
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ))),
-                            )),
-                      ),
-                      if (!isCanonicalPublicEntry)
-                        Positioned(
-                          left: KubusIslandMetrics.uprightX(
-                            MediaQuery.sizeOf(context).width,
-                          ),
-                          top: 0,
-                          bottom: 0,
-                          width: KubusIslandMetrics.thickness,
-                          child: _ordered(
-                            1,
-                            KubusUprightIslands(
-                              selected: _selectedPlaces(),
-                              onPressed: _onPlacePressed,
-                              onOpen: () => unawaited(_openPlaces()),
-                              onBack:
-                                  _screenStack.lastOrNull is KubusIslandAware
+                      DesktopShellFrame(
+                        fullWidth: mainScreen is DesktopMapScreen,
+                        messengerPadding: messengerPadding,
+                        island: isCanonicalPublicEntry
+                            ? null
+                            : _ordered(
+                                1,
+                                KubusUprightIslands(
+                                  selected: _selectedPlaces(),
+                                  onPressed: _onPlacePressed,
+                                  onOpen: () => unawaited(_openPlaces()),
+                                  onBack: _screenStack.lastOrNull
+                                          is KubusIslandAware
                                       ? () {
                                           if (!_pageRefusesDeparture()) {
                                             _popScreenFromStack();
                                           }
                                         }
                                       : null,
-                            ),
+                                ),
+                              ),
+                        child: _ordered(
+                          2,
+                          Scaffold(
+                            backgroundColor: Colors.transparent,
+                            // Messenger surfaces use the rail safe area. Pages
+                            // already handle the inset, including full-bleed maps.
+                            body: Builder(
+                                builder: (bodyContext) => MediaQuery(
+                                    data: MediaQuery.of(bodyContext).copyWith(
+                                      padding: MediaQuery.paddingOf(bodyContext)
+                                          .copyWith(left: media.padding.left),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        // Main content area (dominant workspace)
+                                        Expanded(
+                                          child: isCanonicalPublicEntry
+                                              ? Center(
+                                                  child: ConstrainedBox(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                      maxWidth: 1216,
+                                                    ),
+                                                    child: mainScreen,
+                                                  ),
+                                                )
+                                              : DesktopHomeSlot(
+                                                  home: _clearOfIsland(context,
+                                                      const DesktopHomeScreen()),
+                                                  current: showingHome
+                                                      ? null
+                                                      : _clearOfIsland(
+                                                          context, mainScreen),
+                                                ),
+                                        ),
+
+                                        // Keep contextual panels available at medium widths.
+                                        if (!isCompact &&
+                                            !isCanonicalPublicEntry)
+                                          AnimatedContainer(
+                                            duration: panelDuration,
+                                            curve: Curves.easeOutCubic,
+                                            width: _functionsPanel ==
+                                                    DesktopFunctionsPanel.none
+                                                ? 0
+                                                : (isLarge
+                                                    ? functionsPanelWidthLarge
+                                                    : (isExpanded
+                                                        ? functionsPanelWidthExpanded
+                                                        : functionsPanelWidthMedium)),
+                                            child: ClipRect(
+                                              child: IgnorePointer(
+                                                ignoring: _functionsPanel ==
+                                                    DesktopFunctionsPanel.none,
+                                                child: AnimatedOpacity(
+                                                  opacity: _functionsPanel ==
+                                                          DesktopFunctionsPanel
+                                                              .none
+                                                      ? 0
+                                                      : 1,
+                                                  duration: fadeDuration,
+                                                  child: Builder(
+                                                    builder: (context) {
+                                                      final panel =
+                                                          AnimatedSwitcher(
+                                                        duration: panelDuration,
+                                                        switchInCurve:
+                                                            Curves.easeOutCubic,
+                                                        switchOutCurve:
+                                                            Curves.easeInCubic,
+                                                        child: switch (
+                                                            _functionsPanel) {
+                                                          DesktopFunctionsPanel
+                                                                .exploreNearby =>
+                                                            _functionsPanelContent ??
+                                                                const SizedBox
+                                                                    .shrink(
+                                                                  key: ValueKey<
+                                                                      String>(
+                                                                    'functions_explore_nearby_empty',
+                                                                  ),
+                                                                ),
+                                                          DesktopFunctionsPanel
+                                                                .none =>
+                                                            const SizedBox
+                                                                .shrink(
+                                                              key: ValueKey<
+                                                                  String>(
+                                                                'functions_empty',
+                                                              ),
+                                                            ),
+                                                        },
+                                                      );
+
+                                                      if (!kIsWeb ||
+                                                          _functionsPanel ==
+                                                              DesktopFunctionsPanel
+                                                                  .none) {
+                                                        return RepaintBoundary(
+                                                            child: panel);
+                                                      }
+                                                      return RepaintBoundary(
+                                                        child:
+                                                            PointerInterceptor(
+                                                          child: panel,
+                                                        ),
+                                                      );
+                                                    },
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ))),
                           ),
                         ),
+                      ),
                       Positioned.fill(
                         child: TutorialOverlayPresenter(
                           controller: _tutorialOverlayController,

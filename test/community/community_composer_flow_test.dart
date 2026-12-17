@@ -222,11 +222,9 @@ void main() {
           // The phone Feed's "+" replaced the floating button.
           await tester.tap(find.byTooltip(_l10n.communityFabNewPost));
         } else if (surface == 'dialog') {
-          await tester.tap(find.byType(FloatingActionButton).first);
+          await tester.tap(find.byTooltip(_l10n.communityFabNewPost));
         } else if (surface == 'inline') {
-          await tester.tap(find
-              .text(_l10n.desktopCommunityComposerWhatsHappeningHint)
-              .first);
+          await tester.tap(find.text(_l10n.communityFeedComposerEntry).first);
         }
         await _settle(tester);
         if (surface == 'mobile') {
@@ -246,7 +244,7 @@ void main() {
 
       Finder postButton() => find
           .widgetWithText(
-              ElevatedButton,
+              surface == 'group' ? TextButton : ElevatedButton,
               surface == 'mobile'
                   ? _l10n.communityComposerSubmitPostButton
                   : _l10n.commonPost)
@@ -564,9 +562,7 @@ void main() {
         expect(find.text(_l10n.communityComposerTitle), findsNothing,
             reason: 'the sheet closes itself after a successful post');
 
-        await tester.tap(surface == 'mobile'
-            ? find.byTooltip(_l10n.communityFabNewPost)
-            : find.byType(FloatingActionButton).first);
+        await tester.tap(find.byTooltip(_l10n.communityFabNewPost));
         await _settle(tester);
         if (surface == 'mobile') {
           expect(find.text(_l10n.communityComposerTitle), findsOneWidget);

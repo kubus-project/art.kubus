@@ -16,6 +16,13 @@ class CommunityTimeline {
   bool get loaded => lastFetched != null;
   bool get loading => _request != null && !loaded;
 
+  static bool isBlocked(CommunityPost post) => BlockListService()
+      .currentlyBlocks(wallet: post.authorWallet, accountId: post.authorUserId);
+
+  void removeBlocked() {
+    posts = posts.where((post) => !isBlocked(post)).toList();
+  }
+
   void reset() {
     posts = [];
     _request = null;
@@ -66,6 +73,8 @@ class CommunityTimeline {
           .toList();
       await owner.refreshPostStates(next, force: true);
       if (!current()) return;
+      // A block can be confirmed while interaction counts are loading.
+      next.removeWhere(isBlocked);
       prime(next);
       posts = next;
       lastFetched = DateTime.now();

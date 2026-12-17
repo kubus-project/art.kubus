@@ -87,6 +87,7 @@ import 'art/desktop_artwork_detail_screen.dart';
 import '../events/event_detail_screen.dart';
 import '../events/exhibition_detail_screen.dart';
 import '../../features/map/controller/map_view_preferences_controller.dart';
+import '../../features/map/map_view_mode_prefs.dart';
 import '../../features/map/shared/map_marker_collision_config.dart';
 import '../../features/map/shared/map_screen_constants.dart';
 import '../../features/map/shared/map_initial_viewport.dart';
@@ -107,6 +108,7 @@ import '../../features/map/shared/map_overlay_sizing.dart';
 import '../../widgets/map/map_result_rows.dart';
 import '../../features/map/map_layers_manager.dart';
 import '../../features/map/map_overlay_stack.dart';
+import '../../widgets/map/marker_selection_detail.dart';
 import '../../features/map/controller/kubus_map_controller.dart';
 import '../../features/map/controller/kubus_map_marker_creation_coordinator.dart';
 import '../../features/map/controller/map_marker_linked_subject_coordinator.dart';
@@ -154,6 +156,7 @@ import '../../widgets/search/kubus_search_controller.dart';
 import '../../widgets/search/kubus_search_result.dart';
 import '../../widgets/map/panels/kubus_detail_panel.dart';
 import '../../features/map/nearby/nearby_art_controller.dart';
+import '../../features/map/nearby/nearby_results.dart';
 import '../../features/map/nearby/public_programme_flag_tracker.dart';
 import '../../features/map/nearby/public_programme_flags.dart';
 import '../../features/map/nearby/public_programme_viewport_loader.dart';
@@ -312,7 +315,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   final PageController _markerStackPageController = PageController();
   int _lastMarkerOverlayNudgeSelectionToken = -1;
   KubusMapFilterState _filterState = KubusMapFilterState.defaults();
-  bool _isometricViewEnabled = false;
+  bool _isometricViewEnabled = MapViewModePrefs.enabled;
   bool _isClaimingSelectedExhibitionPoap = false;
 
   double get _effectiveSearchRadiusKm => _filterState.nearMeRadiusKm;
@@ -373,6 +376,17 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         MapRecenterFeedback.hideLocating(context);
       }
     },
+    beforeCenter: () {
+      if (!mounted) return;
+      if (_isNearbyPanelOpen ||
+          _mapUiStateCoordinator.value.contextSurface ==
+              MapContextSurface.nearby ||
+          _mapUiStateCoordinator.value.suspendedSurface ==
+              MapContextSurface.nearby) {
+        _closeNearbyArtPanel();
+      }
+      _kubusMapController.dismissSelection();
+    },
   );
   _RightSidebarContent? _rightSidebarContent;
   bool get _showFiltersPanel =>
@@ -426,8 +440,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   bool _initialLocaleResolved = false;
   LatLng? _pendingTargetMarkerLoad;
   Completer<void>? _pendingTargetMarkerLoadCompleter;
-  double _lastBearing = 0.0;
-  double _lastPitch = 0.0;
+  double _lastBearing = MapViewModePrefs.initialBearing;
+  double _lastPitch = MapViewModePrefs.initialPitch;
   DateTime _lastCameraUpdateTime = DateTime.now();
   static const Duration _cameraUpdateThrottle =
       MapScreenConstants.cameraUpdateThrottle; // ~60fps
@@ -707,6 +721,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     );
 
     _kubusMapController = KubusMapController(
+      viewPixelRatio: () => View.of(context).devicePixelRatio,
       ids: const KubusMapControllerIds(
         layers: MapScreenConstants.desktopLayerIds,
       ),
@@ -781,7 +796,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           _linkedSubjectCoordinator.selectionChanged(marker);
           // Run selection-only side effects once per selection token.
           if (tokenChanged) {
-            _renderCoordinator.startSelectionPopAnimation();
             _maybeRecordPresenceVisitForMarker(marker);
             final stackToPrefetch =
                 nextStack.isNotEmpty ? nextStack : <ArtMarker>[marker];
@@ -1725,6 +1739,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _kubusMapController.handleCameraIdle(
       fromProgrammaticMove: wasProgrammatic,
     );
+    _markerSyncEngine.resumeDetails();
     if (_kubusMapController.hasCameraFrame) {
       _sessionMemory?.rememberCamera(
         _kubusMapController.camera.center,
@@ -2767,10 +2782,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   Future<void> _moveCamera(LatLng target, double zoom) async {
     _cameraCenter = target;
     _cameraZoom = zoom;
-    final tilt =
-        _isometricViewEnabled && AppConfig.isFeatureEnabled('mapIsometricView')
-            ? 54.736
-            : 0.0;
+    final tilt = _desiredPitch();
     final cameraMotion = KubusMapMotion.fromMediaQuery(
       animationTheme: context.animationTheme,
       mediaQuery: MediaQuery.of(context),
@@ -2795,8 +2807,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
   double _desiredPitch() {
     if (!_isometricViewEnabled) return 0.0;
-    if (!AppConfig.isFeatureEnabled('mapIsometricView')) return 0.0;
-    return 54.736;
+    return MapViewModePrefs.initialPitch;
   }
 
   void _handleMarkerOverlayLayoutResolved(
@@ -3073,6 +3084,16 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                       child: _buildMapLayer(themeProvider),
                     ),
 
+                    if (uiState.contextSurface == MapContextSurface.none &&
+                        !route)
+                      Positioned.fill(
+                          child: RestingMarkerDetail(
+                        target: _markerSyncEngine.restingModel,
+                        project: _markerSyncEngine.projectStructure,
+                        scale: () => MapMarkerStyleConfig.symbolScale(
+                            _cameraZoom,
+                            pitched: _renderCoordinator.cubeLayerVisible),
+                      )),
                     if (platformBackdropHostEnabled)
                       KubusMapPlatformBackdropHost(
                         controller: _mapBackdropHostController,
@@ -3273,6 +3294,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           },
           onCameraMove: (position) {
             if (_mapController == null) return;
+            _markerSyncEngine.pauseDetails();
             _kubusMapController.handleCameraMove(position);
             if (!_kubusMapController.programmaticCameraMove) {
               _mapEngagement.cameraGesture(
@@ -4738,8 +4760,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       );
     }
     // Default: nearby art panel
-    final nearbyBasePosition =
-        _nearbySidebarAnchor ?? _userLocation ?? _effectiveCenter;
+    final nearbyBasePosition = _nearbyBasePosition;
     final filteredArtworks = _getFilteredArtworks(
       artworkProvider.artworks,
       basePositionOverride: nearbyBasePosition,
@@ -4759,6 +4780,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       ),
     );
   }
+
+  LatLng get _nearbyBasePosition =>
+      _nearbySidebarAnchor ?? _userLocation ?? _effectiveCenter;
 
   Widget _buildCreateMarkerSidebar() {
     final subjectData = _createMarkerSubjectData;
@@ -4842,10 +4866,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     LatLng? basePosition,
     required bool isLoading,
   }) {
-    final base = basePosition ??
-        _nearbySidebarAnchor ??
-        _userLocation ??
-        _effectiveCenter;
+    final base = basePosition ?? _nearbyBasePosition;
 
     return KubusNearbyArtPanel(
       key: const ValueKey<String>('kubus_nearby_art_panel_desktop'),
@@ -4854,6 +4875,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       artworks: artworks,
       markers: _artMarkers,
       programmeVenues: _programmeVenues,
+      filterState: _filterState,
+      searchQuery: _mapSearchController.state.query,
       basePosition: base,
       isLoading: isLoading,
       viewportScope: _filterState.scope == KubusMapScope.currentViewport,
@@ -5098,6 +5121,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     final artworkProvider = context.read<ArtworkProvider>();
     final filtered = _getFilteredArtworks(artworkProvider.artworks);
     if (filtered.isNotEmpty) {
+      _yieldFollowToDeliberateCamera();
       unawaited(
         _selectArtworkById(
           filtered.first.id,
@@ -5236,11 +5260,19 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   /// Applies the active quick filter / search / radius to the raw loaded marker
   /// set and pushes the resulting visible markers into the shared controller,
   /// which drives both rendered markers and clustering.
-  void _applyVisibleMarkers() {
-    _kubusMapController.setMarkers(_computeVisibleMarkers());
+  void _syncPaintMargin() {
+    if (!mounted || !_pollingEnabled) return;
+    if (_kubusMapController
+        .updatePaintMargin(_computeVisibleMarkers(forPaint: true))) {
+      unawaited(_syncMapMarkers(themeProvider: context.read<ThemeProvider>()));
+    }
   }
 
-  List<ArtMarker> _computeVisibleMarkers() {
+  void _applyVisibleMarkers() {
+    _kubusMapController.setMarkers(_computeVisibleMarkers(forPaint: true));
+  }
+
+  List<ArtMarker> _computeVisibleMarkers({bool forPaint = false}) {
     if (PublicFallbackService().isIpfsFallbackMode) {
       return const <ArtMarker>[];
     }
@@ -5256,8 +5288,22 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       if (selectedId != null) selectedId,
       if (_directTargetMarkerId != null) _directTargetMarkerId!,
     };
+    final bucket = _loadedViewportZoomBucket;
     final visible = filterVisibleMapMarkers(
-      markers: _artMarkers,
+      markers: forPaint
+          ? _mapMarkerService.forViewportPaint(
+              _artMarkers,
+              selected: _kubusMapController.selectedMarkerData,
+              bounds: _filterState.scope == KubusMapScope.currentViewport
+                  ? _loadedViewportBounds
+                  : null,
+              zoomBucket: bucket,
+              limit: bucket == null
+                  ? null
+                  : MapViewportUtils.markerLimitForZoomBucket(bucket),
+              filtersKey: _markerQueryFiltersKey(),
+            )
+          : _artMarkers,
       context: KubusMapFilterContext(
         state: _filterState,
         query: _mapSearchController.state.query,
@@ -5409,8 +5455,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     final roles = KubusColorRoles.of(context);
     // Delegate to centralized marker color utility for consistency with mobile
     return AppColorUtils.markerSubjectColor(
-      markerType: marker.type.name,
-      metadata: marker.metadata,
+      markerType: marker.displayType.name,
+      metadata: marker.displayType == marker.type ? marker.metadata : null,
       scheme: scheme,
       roles: roles,
     );
@@ -5623,6 +5669,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               next: result.markers,
             );
 
+      final previousBounds = _loadedViewportBounds;
+      final previousBucket = _loadedViewportZoomBucket;
+      _loadedViewportBounds = useBoundsQuery ? queryBounds : null;
+      _loadedViewportZoomBucket = useBoundsQuery ? bucket : null;
+      final marginChanged = previousBucket != _loadedViewportZoomBucket ||
+          previousBounds != _loadedViewportBounds;
       final markersChanged = !_markersEquivalent(_artMarkers, merged);
       // The overview dots stay on screen until these detailed markers are in.
       // They replace dots that were already visible, so they ease in softly
@@ -5649,18 +5701,33 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       // radius. (`_artMarkers` already equals `merged` at this point.)
       _applyVisibleMarkers();
 
-      if (markersChanged || releasedHandoff) {
+      if (markersChanged || releasedHandoff || marginChanged) {
         unawaited(_syncMapMarkers(themeProvider: themeProvider));
       }
       _restorePendingSelection();
       _lastMarkerFetchCenter = result.center;
       _lastMarkerFetchTime = result.fetchedAt;
       if (useBoundsQuery && queryBounds != null && bucket != null) {
-        _loadedViewportBounds = queryBounds;
-        _loadedViewportZoomBucket = bucket;
-      } else {
-        _loadedViewportBounds = null;
-        _loadedViewportZoomBucket = null;
+        if (!failed && viewportLimit != null) {
+          final signature = _markerQueryFiltersKey();
+          unawaited(MapMarkerHelper.warmAfterSettling(
+            bounds: queryBounds,
+            zoomBucket: bucket,
+            markerCount: result.markers.length,
+            limit: viewportLimit,
+            filtersKey: signature,
+            onReady: _syncPaintMargin,
+            service: _mapMarkerService,
+            stillCurrent: () =>
+                mounted &&
+                requestId == _markerRequestId &&
+                _pollingEnabled &&
+                !_kubusMapController.cameraIsMoving &&
+                _filterState == requestedFilters &&
+                signature == _markerQueryFiltersKey() &&
+                MapViewportUtils.zoomBucket(_cameraZoom) == bucket,
+          ));
+        }
       }
     } catch (e) {
       failed = true;
@@ -5830,6 +5897,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     final existingIndex = _artMarkers.indexWhere((m) => m.id == marker.id);
     final scope = _resolveMarkerScope(marker);
     if (scope == _MarkerSocketScope.outOfScope && existingIndex < 0) {
+      if (_kubusMapController.hasPaintedMarker(marker.id)) _syncPaintMargin();
       return;
     }
     if (existingIndex >= 0 &&
@@ -5886,6 +5954,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   void _handleMarkerDeleted(String markerId) {
     if (!mounted) return;
     if (_artMarkers.indexWhere((m) => m.id == markerId) < 0) {
+      if (_kubusMapController.hasPaintedMarker(markerId)) _syncPaintMargin();
       return;
     }
 
@@ -6002,9 +6071,16 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           _kubusMapController.dismissSelection();
           if (!_isNearbyPanelOpen) _openNearbyArtPanel();
         },
-        nearbyCount:
-            _getFilteredArtworks(context.read<ArtworkProvider>().artworks)
-                .length,
+        nearbyCount: nearbyResults(
+          artworks: _getFilteredArtworks(
+              context.read<ArtworkProvider>().artworks,
+              basePositionOverride: _nearbyBasePosition),
+          markers: _artMarkers,
+          programmeVenues: _programmeVenues,
+          filterState: _filterState,
+          searchQuery: _mapSearchController.state.query,
+          basePosition: _nearbyBasePosition,
+        ).count,
         actions: overlayActions,
         stackCount: stackCount,
         stackIndex: stackIndex,
@@ -6047,6 +6123,17 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         child: KubusMapMarkerOverlayShell.build(
           isVisible: isVisible && marker != null,
           anchorListenable: _selectedMarkerAnchorNotifier,
+          underlay: isVisible &&
+                  marker != null &&
+                  mapMotion.markerSelect.allowsSpatialTransform
+              ? MarkerSelectionDetail(
+                  marker: _markerSyncEngine.modelRecord(marker),
+                  pitched: () => _renderCoordinator.cubeLayerVisible,
+                  anchor: _selectedMarkerAnchorNotifier,
+                  color: _resolveArtMarkerColor(marker, themeProvider),
+                  zoom: () => _cameraZoom,
+                )
+              : null,
           contentKey: animationKey,
           onDismiss: _kubusMapController.dismissSelection,
           cursor: SystemMouseCursors.basic,

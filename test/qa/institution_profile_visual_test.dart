@@ -642,7 +642,7 @@ void main() {
             reason: label,
           );
           expect(
-            find.text('Profile photo: ${real.logoMedia['author']}'),
+            find.text('Logo: ${real.logoMedia['author']}'),
             findsOneWidget,
             reason: label,
           );

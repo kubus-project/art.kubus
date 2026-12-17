@@ -17,6 +17,7 @@ import '../../services/spatial_web_delivery.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/node_state_presentation.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../../widgets/spatial/spatial_viewer.dart';
 
@@ -75,6 +76,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   String? _markerId;
   DateTime? _captureDate;
   bool _confirmed = false;
+  String? _processingConsentDigest;
   bool _showPreview = false;
   bool _busy = false;
   bool _failed = false;
@@ -179,6 +181,111 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   /// the submit stays closed.
   String? get _submittedDigest =>
       _lightweight == null ? _candidateDigest : _openedDigest;
+
+  static const _scopeKeys = <String>{
+    'capture',
+    'reproduction',
+    'third_party_processing',
+    'create_3d',
+    'public_display',
+    'public_distribution',
+    'decentralized_replication',
+    'download_export',
+    'commercial_reuse',
+  };
+  static const _publicScopeKeys = <String>{
+    'capture',
+    'reproduction',
+    'create_3d',
+    'public_display',
+    'public_distribution',
+    'decentralized_replication',
+    'download_export',
+  };
+  static const _grantPermissions = <String>{
+    'capture',
+    'private',
+    'display',
+    'downloads',
+    'ipfs',
+    'splat',
+  };
+  static const _claimLayers = <String>[
+    'underlying_work',
+    'source_media',
+    'spatial_representation',
+  ];
+
+  bool get _knownOrigin =>
+      _draft.origin == 'reconstruction' || _draft.origin == 'upload';
+  bool get _requiresProcessingConsent => _draft.origin == 'reconstruction';
+  bool get _processingConsentConfirmed =>
+      !_requiresProcessingConsent ||
+      (_processingConsentDigest != null &&
+          _processingConsentDigest == _candidateDigest);
+
+  bool _isGrantReady(Map<String, dynamic>? details) {
+    if (details == null) return false;
+    final missing = details['missingGrantPermissions'];
+    if (missing is! List ||
+        missing.any((permission) =>
+            permission is! String || !_grantPermissions.contains(permission)) ||
+        missing.isNotEmpty) {
+      return false;
+    }
+    final grant = details['grant'];
+    if (grant is! Map || grant['status'] != 'active') return false;
+    final validFromValue = grant['validFrom'];
+    final validUntilValue = grant['validUntil'];
+    if (validFromValue is! String ||
+        (validUntilValue != null && validUntilValue is! String)) {
+      return false;
+    }
+    final validFrom = DateTime.tryParse(validFromValue);
+    final validUntil = validUntilValue == null
+        ? null
+        : DateTime.tryParse(validUntilValue as String);
+    final now = DateTime.now().toUtc();
+    if (validFrom == null ||
+        (validUntilValue != null && validUntil == null) ||
+        (validUntil != null && !validUntil.isAfter(validFrom)) ||
+        now.isBefore(validFrom.toUtc()) ||
+        (validUntil != null && !now.isBefore(validUntil.toUtc()))) {
+      return false;
+    }
+    final scopes = details['requiredScopes'];
+    final scopeKeys =
+        scopes is Map ? scopes.keys.whereType<String>().toSet() : <String>{};
+    if (scopes is! Map ||
+        scopeKeys.length != scopes.length ||
+        scopeKeys.length != _scopeKeys.length ||
+        !_scopeKeys.every(scopeKeys.contains) ||
+        scopes.values.any((value) => value is! bool) ||
+        _publicScopeKeys.any((key) => scopes[key] != true)) {
+      return false;
+    }
+    if (scopes['third_party_processing'] != _requiresProcessingConsent ||
+        scopes['commercial_reuse'] != false) {
+      return false;
+    }
+    return true;
+  }
+
+  bool _captureWithinGrant(
+    Map<String, dynamic>? details,
+    DateTime? capture,
+  ) {
+    if (capture == null || !_isGrantReady(details)) return false;
+    final grant = details!['grant'] as Map;
+    final validFrom = DateTime.parse(grant['validFrom'] as String).toUtc();
+    final validUntilValue = grant['validUntil'];
+    final validUntil = validUntilValue == null
+        ? null
+        : DateTime.parse(validUntilValue as String).toUtc();
+    final capturedAt = capture.toUtc();
+    return !capturedAt.isBefore(validFrom) &&
+        (validUntil == null || capturedAt.isBefore(validUntil));
+  }
 
   /// Counts a variant as opened, for the candidate [digest] names. Variants
   /// opened for another candidate do not count with these: the artist reviewed a
@@ -329,6 +436,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     _reloadDraft = true;
     _candidateChanged = true;
     _confirmed = false;
+    _processingConsentDigest = null;
     _details = null;
     _candidateDigest = null;
     _openedDigest = null;
@@ -404,6 +512,10 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     if (!_readable ||
         _busy ||
         !_confirmed ||
+        !_processingConsentConfirmed ||
+        !_knownOrigin ||
+        !_isGrantReady(details) ||
+        !_captureWithinGrant(details, capture) ||
         !_variantsOpened ||
         candidate == null ||
         details == null ||
@@ -412,10 +524,14 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
         !(_form.currentState?.validate() ?? false)) {
       return;
     }
-    final grant = details['grant'] as Map<String, dynamic>;
+    final grant = Map<String, dynamic>.from(details['grant'] as Map);
     final prior = details['submission'] as Map<String, dynamic>?;
     final transform = _newPlacement(_placement.text) ?? prior?['transform'];
-    final scopes = details['requiredScopes'] as Map<String, dynamic>;
+    final scopes = Map<String, dynamic>.from(details['requiredScopes'] as Map);
+    // Prepared uploads are already present in private storage. The server may
+    // report the reconstruction scope key, but that cannot create permission
+    // to send their inputs to a managed provider.
+    scopes['third_party_processing'] = _requiresProcessingConsent;
     final owner = details['ownerAccountId'] as String;
     final holders =
         (details['attributions'] as List).cast<Map<String, dynamic>>();
@@ -438,11 +554,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
         'validUntil': grant['validUntil'],
         'scopes': scopes,
         'claims': [
-          for (final layer in [
-            'underlying_work',
-            'source_media',
-            'spatial_representation'
-          ])
+          for (final layer in _claimLayers)
             {
               'layer': layer,
               'basis': 'rights_holder_permission',
@@ -686,7 +798,6 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     final l10n = AppLocalizations.of(context)!;
     final details = _details;
     final prior = details?['submission'] as Map<String, dynamic>?;
-    final grant = details?['grant'] as Map<String, dynamic>?;
     final markers =
         (details?['markers'] as List? ?? const []).cast<Map<String, dynamic>>();
     final state = prior?['state'];
@@ -764,9 +875,9 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                   ),
                 if (_showPreview && node != null && details != null)
                   ..._previewSection(l10n, node, prior),
-                if (editable && grant?['status'] != 'active')
+                if (editable && !_isGrantReady(details))
                   Text(l10n.spatialReviewGrantRequired),
-                if (editable && grant?['status'] == 'active')
+                if (editable && _isGrantReady(details))
                   Form(
                       key: _form,
                       child: Column(
@@ -804,15 +915,35 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                                           initialDate: _captureDate ?? now,
                                           firstDate: DateTime(1900),
                                           lastDate: now);
-                                      if (_readable && date != null) {
-                                        setState(() => _captureDate = date);
+                                      if (!context.mounted ||
+                                          !_readable ||
+                                          date == null) {
+                                        return;
                                       }
+                                      final time = await showTimePicker(
+                                        context: context,
+                                        initialTime: TimeOfDay.fromDateTime(
+                                            _captureDate ?? now),
+                                      );
+                                      if (!mounted ||
+                                          !_readable ||
+                                          time == null) {
+                                        return;
+                                      }
+                                      setState(() {
+                                        _captureDate = DateTime(
+                                          date.year,
+                                          date.month,
+                                          date.day,
+                                          time.hour,
+                                          time.minute,
+                                        );
+                                      });
                                     },
                               icon: const Icon(Icons.calendar_today_outlined),
                               label: Text(_captureDate == null
                                   ? l10n.spatialReviewDate
-                                  : MaterialLocalizations.of(context)
-                                      .formatMediumDate(_captureDate!)),
+                                  : '${MaterialLocalizations.of(context).formatMediumDate(_captureDate!)} · ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(_captureDate!))}'),
                             ),
                             // The fields below are read as the submission is
                             // built, so they are read-only while it is sent: an
@@ -880,6 +1011,25 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                                       NodeStatePresentation.formatBytes(
                                           companion.sizeBytes))),
                             ),
+                            if (_requiresProcessingConsent)
+                              CheckboxListTile(
+                                contentPadding: EdgeInsets.zero,
+                                value: _processingConsentConfirmed,
+                                onChanged: _busy || _candidateDigest == null
+                                    ? null
+                                    : (value) => setState(() {
+                                          _processingConsentDigest =
+                                              value == true
+                                                  ? _candidateDigest
+                                                  : null;
+                                        }),
+                                title: Text(
+                                    l10n.spatialReviewProcessingConsentTitle),
+                                subtitle: KubusFamilyBrandText(
+                                    l10n.spatialReviewProcessingConsent),
+                              ),
+                            KubusFamilyBrandText(
+                                l10n.spatialReviewPublicConsequences),
                             if (!_variantsOpened)
                               Padding(
                                 padding: const EdgeInsets.only(
@@ -889,6 +1039,11 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                             FilledButton(
                               onPressed: _busy ||
                                       !_confirmed ||
+                                      !_processingConsentConfirmed ||
+                                      !_knownOrigin ||
+                                      !_isGrantReady(details) ||
+                                      !_captureWithinGrant(
+                                          details, _captureDate) ||
                                       !_variantsOpened ||
                                       _submittedDigest == null ||
                                       _markerId == null ||

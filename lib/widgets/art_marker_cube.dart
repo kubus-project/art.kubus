@@ -13,6 +13,7 @@ import '../utils/kubus_color_roles.dart';
 import '../utils/map_marker_icon_ids.dart';
 import 'rotatable_cube_painter.dart';
 import 'map/map_cluster_stack.dart';
+import 'map/marker_model.dart';
 
 // Re-export rotatable cube components for convenience.
 export 'rotatable_cube_painter.dart'
@@ -335,14 +336,12 @@ class ArtMarkerCubeIconRenderer {
   // ---------------------------------------------------------------------------
   // Floating badge geometry
   // ---------------------------------------------------------------------------
-  // The badge PNG is taller than it is wide: the shaped body lives in the upper
-  // region and the bottom is intentionally empty. The symbol layer anchors this
-  // image at its bottom, so the badge appears to hover above its coordinate dot
-  // with a clean gap — no per-zoom geometry, no fake 3D cube.
+  // The full atlas cell includes its own antialias margin. Anchor its bottom
+  // to the coordinate with no extra air below the artwork.
   static const double badgePngWidth = 56.0;
-  static const double badgePngHeight = 72.0;
+  static const double badgePngHeight = badgePngWidth;
   static const double badgeBodySize = 44.0;
-  static const double badgeBottomGap = 18.0;
+  static const double badgeBottomGap = 0.0;
 
   /// Vertical center of the badge body inside the PNG canvas.
   static const double badgeBodyCenterY =
@@ -670,6 +669,47 @@ class ArtMarkerCubeIconRenderer {
   }
 
   /// Renders a marker as a flat top-down square (top face + shadow).
+  static Future<Uint8List> renderModelPng({
+    required String modelKey,
+    required bool isDark,
+    required double pixelRatio,
+    ColorScheme? scheme,
+    KubusColorRoles? roles,
+    ArtMarker? marker,
+    ui.Image? cover,
+  }) async {
+    final sheet = await MarkerModelSheet.load(isDark);
+    final programme = marker?.programmeFlags;
+    final flagged =
+        programme != null && (programme.hasExhibition || programme.hasEvent);
+    return _renderPng(
+      width: badgePngWidth,
+      height: badgeImageHeight(flagged: flagged),
+      pixelRatio: pixelRatio,
+      paint: (canvas, size) {
+        const center = Offset(badgePngWidth / 2, badgeBodyCenterY);
+        if (flagged) {
+          canvas.translate(0, flagHeadroom);
+          final flags = _programmeFlagColors(
+              scheme: scheme!,
+              roles: roles!,
+              exhibition: programme.hasExhibition,
+              event: programme.hasEvent);
+          paintProgrammeFlags(canvas,
+              bodyBounds: Rect.fromCenter(
+                  center: center, width: badgeBodySize, height: badgeBodySize),
+              exhibitionColor: flags.exhibition,
+              eventColor: flags.event,
+              isDark: isDark);
+        }
+        sheet.paint(canvas, modelKey, cover: cover);
+        if (marker?.isPromoted ?? false) {
+          _paintPromotionStar(canvas, center, badgeBodySize);
+        }
+      },
+    );
+  }
+
   static Future<Uint8List> renderMarkerPng({
     required Color baseColor,
     required IconData icon,
@@ -1286,6 +1326,7 @@ class ArtMarkerCubeIconRenderer {
   }
 
   static Future<Uint8List> renderClusterPng({
+    bool overview = false,
     required int count,
     required Color baseColor,
     required ColorScheme scheme,
@@ -1298,6 +1339,7 @@ class ArtMarkerCubeIconRenderer {
     final label = '$count';
     final categoryKey = <String>[
       MapMarkerIconIds.clusterRendererVersion,
+      overview ? 'world' : 'city',
       for (final c in categories)
         '${c.shape.index}:${c.color.toARGB32()}:${c.icon.codePoint}',
     ].join('|');
@@ -1320,6 +1362,14 @@ class ArtMarkerCubeIconRenderer {
         final colors = categories.isEmpty
             ? [baseColor]
             : [for (final category in categories.take(3)) category.color];
+        if (!overview) {
+          return _renderPng(
+              width: MapClusterStack.cityWidth(count),
+              height: 56,
+              pixelRatio: pixelRatio,
+              paint: (canvas, size) => MapClusterStack.paintCity(canvas, size,
+                  count: count, colors: colors, dark: isDark));
+        }
         return _renderPng(
             width: MapClusterStack.width(count),
             height: MapClusterStack.height(count),
