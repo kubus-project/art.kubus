@@ -189,6 +189,31 @@ void main() {
     expect(moved?.position.latitude, lat);
   });
 
+  for (final status in [429, 503]) {
+    test('direct relation preserves $status while ordinary reads stay safe',
+        () async {
+      var fail = true;
+      BackendApiService().setHttpClient(MockClient((request) async =>
+          fail ? http.Response('{}', status) : markerListResponse()));
+      final controller = MapDataController();
+      final id = '$artworkId-$status';
+      final ordinary = controller.getArtMarkersByArtwork(id);
+      await expectLater(
+          controller.getArtMarkersForDirectTarget(id), throwsA(anything));
+      expect(await ordinary, isEmpty);
+      if (status == 429) return; // Respect the path's rate-limit window.
+      fail = false;
+      expect(await controller.getArtMarkersByArtwork(id), hasLength(1));
+    });
+  }
+
+  test('fallback mode cannot confirm an empty direct relation', () async {
+    enterIpfsFallback();
+    await expectLater(
+        MapDataController().getArtMarkersForDirectTarget(artworkId),
+        throwsA(anything));
+  });
+
   test('direct artwork entry rechecks a withdrawn relation', () async {
     var listed = true;
     BackendApiService().setHttpClient(MockClient((request) async {

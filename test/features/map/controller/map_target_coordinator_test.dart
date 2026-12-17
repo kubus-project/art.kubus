@@ -37,6 +37,7 @@ class _Harness {
     this.markersFromTarget = const <ArtMarker>[],
     this.throwDuringFetch = false,
     this.fetchError,
+    this.relationError,
     this.throwDuringMove = false,
   }) {
     coordinator = MapTargetCoordinator(
@@ -50,6 +51,7 @@ class _Harness {
       },
       fetchMarkersByArtwork: (id) async {
         events.add('fetch-artwork:$id');
+        if (relationError != null) throw relationError!;
         return markersByArtwork;
       },
       loadMarkersAround: (position) async {
@@ -101,6 +103,7 @@ class _Harness {
   final List<ArtMarker> markersFromTarget;
   final bool throwDuringFetch;
   final Object? fetchError;
+  final Object? relationError;
   final bool throwDuringMove;
   final List<ArtMarker> markers = <ArtMarker>[];
   final List<String> events = <String>[];
@@ -389,6 +392,31 @@ void main() {
     harness.coordinator.acknowledgeOverlay('new');
     expect(await future, MapTargetResult.overlayOpened);
   });
+
+  for (final status in [429, 503]) {
+    test('a warm unhinted artwork visit reports a $status relation outage',
+        () async {
+      final harness = _Harness(
+        relationError: BackendApiRequestException(
+          statusCode: status,
+          path: '/api/art-markers/by-artwork/work',
+        ),
+      )..markers.add(_marker(id: 'stale', artworkId: 'work'));
+      harness.coordinator
+        ..setMapControllerReady(true)
+        ..setStyleReady(true);
+      final result = await harness.coordinator.submit(
+        MapTargetIntent(
+          artworkId: 'work',
+          preferredPosition: status == 429 ? const LatLng(46, 14) : null,
+        ),
+      );
+      expect(result, MapTargetResult.transientFailure);
+      expect(harness.selectedMarker, isNull);
+      expect(harness.events, isNot(contains('move')));
+      expect(harness.events, contains('fallback:transientFailure'));
+    });
+  }
 
   test('a verified artwork marker opens without waiting for a second lookup',
       () async {

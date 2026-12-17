@@ -345,7 +345,18 @@ class MapTargetCoordinator {
           // blocking its camera move on a second network request. A stale
           // hint, invalid position or different relation still needs lookup.
           if (artworkId.isNotEmpty && fetched.isEmpty) {
-            final related = await _fetchMarkersByArtwork(artworkId);
+            List<ArtMarker> related;
+            try {
+              related = await _fetchMarkersByArtwork(artworkId);
+            } catch (error) {
+              if (!_isCurrent(intent, generation)) return;
+              if (classifyPublicEntityLoadError<List<ArtMarker>>(error)
+                  is PublicEntityTransientFailure<List<ArtMarker>>) {
+                _finishTransientFailure(intent);
+                return;
+              }
+              related = const [];
+            }
             if (!_isCurrent(intent, generation)) return;
             fetched.addAll(related.where((marker) =>
                 marker.isPublic &&
