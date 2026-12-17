@@ -12987,6 +12987,13 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
       'imageSourceUrl',
       json['imageSourceUrl'] ?? json['image_source_url'],
     );
+    addMeta('attributionNote', json['attributionNote']);
+    addMeta('pageHeading', json['pageHeading']);
+    addMeta('canonicalId', json['canonicalId']);
+    final location = json['location'];
+    if (location is Map) {
+      addMeta('locationIsApproximate', location['isApproximate']);
+    }
 
     return metadata;
   }
@@ -13218,9 +13225,63 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
     return const <Map<String, dynamic>>[];
   }
 
-  final galleryMeta = parseGalleryMeta(
+  final legacyGalleryMeta = parseGalleryMeta(
     json['galleryMeta'] ?? json['gallery_meta'],
   );
+
+  // Match photos by the same URL the gallery displays. Dart's Uri normalizes
+  // host case, default ports and path segments without discarding the query.
+  String? imageKey(Object? raw) {
+    if (raw is! String || raw.trim().isEmpty) return null;
+    final resolved = MediaUrlResolver.resolveDisplayUrl(raw.trim());
+    if (resolved == null || resolved.isEmpty) return null;
+    final uri = Uri.tryParse(resolved);
+    if (uri == null ||
+        !uri.hasAuthority ||
+        uri.host.isEmpty ||
+        (uri.scheme != 'https' && uri.scheme != 'http')) {
+      return null;
+    }
+    return uri.normalizePath().toString();
+  }
+
+  // The first appearance fixes the position. Only nonempty fields supplied
+  // for this exact photo can supersede an earlier credit.
+  final photos = <String, Map<String, dynamic>>{};
+  for (final image in parseGalleryMeta(json['images'])) {
+    final url = imageKey(image['url']);
+    if (url == null) continue;
+    final entry = photos.putIfAbsent(url, () => {'url': url});
+    for (final field in image.entries) {
+      final value = field.value;
+      if (field.key == 'url' ||
+          value == null ||
+          (value is String && value.trim().isEmpty)) {
+        continue;
+      }
+      entry.putIfAbsent(field.key, () => value);
+    }
+  }
+  final galleryMeta = <Map<String, dynamic>>[];
+  if (photos.isEmpty) {
+    galleryMeta.addAll(legacyGalleryMeta);
+  } else {
+    final urls = {...photos.keys, ...galleryUrls};
+    galleryUrls
+      ..clear()
+      ..addAll(urls);
+    galleryMeta.addAll(photos.values);
+    for (final legacy in legacyGalleryMeta) {
+      final photo = photos[imageKey(legacy['url'])];
+      if (photo == null) {
+        galleryMeta.add(legacy);
+      } else {
+        for (final field in legacy.entries) {
+          photo.putIfAbsent(field.key, () => field.value);
+        }
+      }
+    }
+  }
 
   final poapJson = json['poap'] is Map<String, dynamic>
       ? (json['poap'] as Map<String, dynamic>)
