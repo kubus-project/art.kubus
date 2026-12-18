@@ -9,6 +9,10 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 class _ZoomMap extends Fake implements ml.MapLibreMapController {
   @override
+  ml.CameraPosition get cameraPosition =>
+      const ml.CameraPosition(target: ml.LatLng(53, 14), zoom: 4);
+
+  @override
   final onFeatureTapped = <ml.OnFeatureInteractionCallback>[];
   int jumps = 0, flights = 0;
   @override
@@ -80,6 +84,15 @@ void main() {
   });
 
   tearDown(() => controller.dispose());
+  test('opening frame preserves follow but the first real pan cancels it', () {
+    final map = _ZoomMap();
+    controller.attachMapController(map);
+    controller.handleCameraMove(map.cameraPosition);
+    expect(controller.autoFollow, isTrue);
+    controller.handleCameraMove(
+        const ml.CameraPosition(target: ml.LatLng(53, 13), zoom: 4));
+    expect(controller.autoFollow, isFalse);
+  });
   test('reduced world zoom jumps without replaying marker selection', () async {
     final map = _ZoomMap();
     controller.attachMapController(map);

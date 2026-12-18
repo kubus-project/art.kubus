@@ -441,6 +441,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   GeoBounds? _loadedViewportBounds;
   int? _loadedViewportZoomBucket;
   bool _initialLocaleViewportApplied = false;
+  bool _openingLocationPending = true;
   KubusMapSessionMemory? _sessionMemory;
   ArtMarker? _pendingRestoreMarker;
   bool _initialLocaleResolved = false;
@@ -1128,9 +1129,15 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       // Only animate camera to user location when we're not deep-linking to a target.
       // When initialCenter is provided (e.g. "Open on Map"), keep the camera focused on that target.
       if (_walkingIntent == null) {
-        unawaited(_refreshUserLocation(
-          animate: widget.initialCenter == null && _autoFollow,
-        ));
+        unawaited(_refreshUserLocation().whenComplete(() async {
+          _openingLocationPending = false;
+          if (mounted &&
+              _styleInitialized &&
+              _autoFollow &&
+              _userLocation == null) {
+            await _applyInitialLocaleViewportAndLoad();
+          }
+        }));
       }
       _prefetchMarkerSubjects();
 
@@ -1216,6 +1223,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         )) {
       _cameraCenter = saved.center;
       _cameraZoom = saved.zoom;
+      _kubusMapController.setAutoFollow(false);
+      _autoFollow = false;
       _initialLocaleViewportApplied = true;
       _filterState = memory.filters;
       _kubusMapController.setMarkerTypeVisibility(_markerLayerVisibility);
@@ -2246,7 +2255,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   }
 
   Future<void> _applyInitialLocaleViewportAndLoad() async {
-    if (!_initialLocaleViewportApplied &&
+    if (!_openingLocationPending &&
+        !_initialLocaleViewportApplied &&
         MapInitialViewport.shouldApplyLocaleFallback(
           hasExplicitTarget: widget.initialCenter != null ||
               widget.initialZoom != null ||
@@ -2578,7 +2588,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       onStyleReady: () async {
         if (_styleInitialized) {
           await _applyThemeToMapStyle(themeProvider: themeProvider);
-          await _applyIsometricCamera(enabled: _isometricViewEnabled);
+          if (_isometricViewEnabled != MapViewModePrefs.enabled) {
+            await _applyIsometricCamera(enabled: _isometricViewEnabled);
+          }
           await _syncUserLocation();
           if (_walkingIntent != null && mounted) {
             await _walkingCoordinator.sync(
@@ -3466,8 +3478,13 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     final fix = result.fix;
     if (!mounted || !result.isAvailable || fix == null) return;
     if (revision != _recenter.revision || _recenter.hasPendingRequest) return;
-    if (animate || _autoFollow) {
-      _moveCamera(fix.position, math.max(_effectiveZoom, 15));
+    final zoom = MapInitialViewport.followZoom(
+      following: _autoFollow,
+      deliberate: animate,
+      zoom: _effectiveZoom,
+    );
+    if (zoom != null) {
+      _moveCamera(fix.position, zoom);
     }
   }
 

@@ -70,7 +70,7 @@ class ArtworkAuthorLine extends StatelessWidget {
       // A profile association identifies the author; it does not replace the
       // artwork's recorded cultural credit with the account display name.
       final name = artwork.recordedArtist ?? author.displayName.trim();
-      final handle = ProfileHandle.normalize(author.username);
+      final handle = ProfileHandle.secondary(author.username, label: name);
       if (name.isNotEmpty || handle != null) {
         return _AuthorProfileLink(
           author: author,
