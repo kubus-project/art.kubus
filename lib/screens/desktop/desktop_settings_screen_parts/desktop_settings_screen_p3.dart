@@ -738,7 +738,7 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final storedSeconds =
-        SettingsService.autoLockSecondsForLabel(_autoLockTime);
+        SettingsService.tryAutoLockSecondsForLabel(_autoLockTime);
     final selectedStoredLabel = storedSeconds == null ? null : _autoLockTime;
     final options = <Map<String, dynamic>>[
       {

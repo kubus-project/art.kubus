@@ -24,8 +24,9 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
       personalizedAds: _personalizedAds,
       locationTracking: _locationTracking,
       autoLockTime: _autoLockTime,
-      autoLockSeconds: SettingsService.autoLockSecondsForLabel(_autoLockTime) ??
-          SettingsService.defaultAutoLockSeconds,
+      autoLockSeconds:
+          SettingsService.tryAutoLockSecondsForLabel(_autoLockTime) ??
+              SettingsService.defaultAutoLockSeconds,
       requirePin: _requirePin,
       biometricAuth: _biometricAuth,
       biometricsDeclined: _biometricsDeclined,

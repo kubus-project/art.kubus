@@ -3649,24 +3649,6 @@ class WalletProvider extends ChangeNotifier {
     );
   }
 
-  Future<String> signAndSendTransactionBase64(String transactionBase64) async {
-    if (!canTransact) {
-      throw StateError('A ready signer is required to submit transactions.');
-    }
-    if (hasLocalSigner) {
-      return _solanaWalletService.signAndSendTransactionBase64(
-        transactionBase64,
-      );
-    }
-    final signedTransaction =
-        await ExternalWalletSignerService.instance.signTransactionBase64(
-      transactionBase64,
-    );
-    return _solanaWalletService.submitSignedTransactionBase64(
-      signedTransaction,
-    );
-  }
-
   Future<WalletTransactionSubmissionResult> swapTokens({
     required String fromToken,
     required String toToken,

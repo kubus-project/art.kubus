@@ -2,6 +2,7 @@ import 'package:art_kubus/services/browser_solana_wallet_service.dart';
 import 'package:art_kubus/services/external_wallet_chain_state.dart';
 import 'package:art_kubus/services/external_wallet_modal_connector.dart';
 import 'package:art_kubus/services/external_wallet_signer_service.dart';
+import 'package:art_kubus/config/api_keys.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -9,10 +10,15 @@ const _mainnetChainId = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
 const _devnetChainId = 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1';
 
 class _ModalConnector implements ExternalWalletModalConnector {
-  _ModalConnector(this.chainId);
+  _ModalConnector({
+    required this.approvedChainIds,
+    this.selectedChainId,
+  });
 
-  final String chainId;
+  final List<String> approvedChainIds;
+  final String? selectedChainId;
   final List<String> requests = <String>[];
+  final List<String?> requestedChainIds = <String?>[];
 
   @override
   bool get isConnected => true;
@@ -40,18 +46,22 @@ class _ModalConnector implements ExternalWalletModalConnector {
   Future<bool> dispatchEnvelope(String uri) async => false;
 
   @override
-  String? solanaChainId() => chainId;
+  String? solanaChainId() =>
+      selectedChainId ??
+      (approvedChainIds.isEmpty ? null : approvedChainIds.first);
 
   @override
   ExternalWalletTransactionChainState transactionChainState() =>
-      externalWalletChainStateFromReportedChainId(chainId);
+      reownTransactionChainState(approvedChainIds);
 
   @override
   Future<dynamic> requestSolana({
     required String method,
     required Map<String, dynamic> params,
+    String? chainId,
   }) async {
     requests.add(method);
+    requestedChainIds.add(chainId);
     return method == 'solana_signTransaction'
         ? <String, String>{'transaction': 'signed'}
         : <String, String>{'signature': 'signature'};
@@ -94,15 +104,6 @@ class _BrowserConnector implements BrowserSolanaWalletService {
     requests.add('sign');
     return 'signed';
   }
-
-  @override
-  Future<String> signAndSendTransactionBase64({
-    required String transactionBase64,
-    required String chainId,
-  }) async {
-    requests.add('send');
-    return 'signature';
-  }
 }
 
 void main() {
@@ -113,33 +114,81 @@ void main() {
     signer.resetBrowserWalletService();
   });
 
-  test('Reown transaction signing and sending require the Devnet chain',
+  test('Reown transactions use Devnet only when the session approves it',
       () async {
-    final mainnet = _ModalConnector(_mainnetChainId);
+    expect(
+      reownTransactionChainState(<String>[_mainnetChainId, _devnetChainId]),
+      ExternalWalletTransactionChainState.devnet,
+      reason: 'Devnet is usable even if Mainnet sorts first or is selected',
+    );
+    expect(
+      reownTransactionChainState(<String>[_mainnetChainId]),
+      ExternalWalletTransactionChainState.otherChain,
+    );
+    expect(
+      reownTransactionChainState(null),
+      ExternalWalletTransactionChainState.otherChain,
+      reason: 'an unavailable or synthetic approval list fails closed',
+    );
+    expect(
+      reownApprovedDevnetTransactionChainId(<String>[_mainnetChainId]),
+      isNull,
+    );
+    expect(
+      reownApprovedDevnetTransactionChainId(
+        <String>[_mainnetChainId, _devnetChainId],
+      ),
+      ApiKeys.solanaDevnetChainId,
+    );
+
+    final mainnet = _ModalConnector(
+      approvedChainIds: <String>[_mainnetChainId],
+      selectedChainId: _mainnetChainId,
+    );
     signer.replaceModalConnectorForTesting(mainnet);
 
     expect(await signer.signMessageBase64('sign-in challenge'), 'signature');
     expect(mainnet.requests, ['solana_signMessage'],
         reason: 'mainnet message signing remains available for sign-in');
     mainnet.requests.clear();
+    mainnet.requestedChainIds.clear();
 
     await expectLater(
       signer.signTransactionBase64('unsigned'),
       throwsA(isA<ExternalWalletNetworkMismatchException>()),
     );
-    await expectLater(
-      signer.signAndSendTransactionBase64('unsigned'),
-      throwsA(isA<ExternalWalletNetworkMismatchException>()),
-    );
     expect(mainnet.requests, isEmpty,
         reason: 'mainnet requests are refused before reaching Reown');
 
-    final devnet = _ModalConnector(_devnetChainId);
+    final devnet = _ModalConnector(
+      approvedChainIds: <String>[_devnetChainId],
+      selectedChainId: _devnetChainId,
+    );
     signer.replaceModalConnectorForTesting(devnet);
     expect(await signer.signTransactionBase64('unsigned'), 'signed');
-    expect(await signer.signAndSendTransactionBase64('unsigned'), 'signature');
-    expect(devnet.requests,
-        ['solana_signTransaction', 'solana_signAndSendTransaction']);
+    expect(devnet.requests, ['solana_signTransaction']);
+    expect(devnet.requestedChainIds, [_devnetChainId]);
+
+    final bothApprovedWithoutSelection = _ModalConnector(
+      approvedChainIds: <String>[_mainnetChainId, _devnetChainId],
+    );
+    signer.replaceModalConnectorForTesting(bothApprovedWithoutSelection);
+    expect(
+      bothApprovedWithoutSelection.solanaChainId(),
+      _mainnetChainId,
+      reason: 'the session-chain fallback can sort Mainnet first',
+    );
+    expect(await signer.signTransactionBase64('unsigned'), 'signed');
+    expect(bothApprovedWithoutSelection.requestedChainIds, [_devnetChainId]);
+
+    final mainnetSelectedWithDevnetApproved = _ModalConnector(
+      approvedChainIds: <String>[_mainnetChainId, _devnetChainId],
+      selectedChainId: _mainnetChainId,
+    );
+    signer.replaceModalConnectorForTesting(mainnetSelectedWithDevnetApproved);
+    expect(await signer.signTransactionBase64('unsigned'), 'signed');
+    expect(
+        mainnetSelectedWithDevnetApproved.requestedChainIds, [_devnetChainId]);
   });
 
   test('legacy injected wallet can sign when its chain is not reportable',
@@ -155,8 +204,6 @@ void main() {
 
     expect(await signer.signTransactionBase64('unsigned'), 'signed');
     expect(phantom.requests, ['sign']);
-    expect(await signer.signAndSendTransactionBase64('unsigned'), 'signature');
-    expect(phantom.requests, ['sign', 'send']);
   });
 
   test('Wallet Standard accounts are checked against their reported chains',

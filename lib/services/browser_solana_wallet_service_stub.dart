@@ -27,14 +27,6 @@ class _BrowserSolanaWalletServiceStub implements BrowserSolanaWalletService {
   Future<void> disconnect() async {}
 
   @override
-  Future<String> signAndSendTransactionBase64({
-    required String transactionBase64,
-    required String chainId,
-  }) async {
-    throw StateError('Browser-injected Solana wallets are unavailable.');
-  }
-
-  @override
   Future<String> signMessageBase64(String messageBase64) async {
     throw StateError('Browser-injected Solana wallets are unavailable.');
   }

@@ -65,13 +65,15 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
           chains: ReownAppKitModalNetworks.getAllSupportedNetworks(
             namespace: _solanaNamespace,
           ).map((network) => network.chainId).toList(),
-          methods: NetworkUtils.defaultNetworkMethods[_solanaNamespace] ??
-              const <String>[
-                'solana_signMessage',
-                'solana_signTransaction',
-                'solana_signAllTransactions',
-                'solana_signAndSendTransaction',
-              ],
+          methods: (NetworkUtils.defaultNetworkMethods[_solanaNamespace] ??
+                  const <String>[
+                    'solana_signMessage',
+                    'solana_signTransaction',
+                    'solana_signAllTransactions',
+                    'solana_signAndSendTransaction',
+                  ])
+              .where((method) => method != 'solana_signAndSendTransaction')
+              .toList(),
           events: NetworkUtils.defaultNetworkEvents[_solanaNamespace] ??
               const <String>[],
         ),
@@ -163,22 +165,44 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
 
   @override
   ExternalWalletTransactionChainState transactionChainState() {
-    return externalWalletChainStateFromReportedChainId(solanaChainId());
+    return reownTransactionChainState(_approvedSolanaTransactionChainIds());
+  }
+
+  Iterable<String>? _approvedSolanaTransactionChainIds() {
+    final modal = _modal;
+    final session = modal?.session;
+    if (modal == null || session == null || session.sessionService.isMagic) {
+      // Reown 1.8.3 reports every supported chain for Magic because it cannot
+      // identify that session's actual approvals. Treat that synthetic list as
+      // unverified instead of granting transaction access to Devnet.
+      return null;
+    }
+    return modal.getApprovedChains(namespace: _solanaNamespace);
   }
 
   @override
   Future<dynamic> requestSolana({
     required String method,
     required Map<String, dynamic> params,
+    String? chainId,
   }) async {
     final modal = _modal;
     final session = modal?.session;
     if (modal == null || session == null) {
       throw StateError('External wallet signer is not connected.');
     }
+    final requestChainId = chainId ?? solanaChainId() ?? '';
+    if (chainId != null &&
+        reownApprovedDevnetTransactionChainId(
+              _approvedSolanaTransactionChainIds(),
+            ) !=
+            chainId) {
+      throw StateError(
+          'The Reown session has not approved the requested chain.');
+    }
     return modal.request(
       topic: session.topic,
-      chainId: solanaChainId() ?? '',
+      chainId: requestChainId,
       request: SessionRequestParams(
         method: method,
         params: params,

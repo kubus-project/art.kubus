@@ -131,18 +131,6 @@ class _BrowserSolanaWalletServiceWeb implements BrowserSolanaWalletService {
     );
   }
 
-  @override
-  Future<String> signAndSendTransactionBase64({
-    required String transactionBase64,
-    required String chainId,
-  }) async {
-    final wallet = _requireActiveWallet();
-    return wallet.signAndSendTransactionBase64(
-      transactionBase64: transactionBase64,
-      chainId: chainId,
-    );
-  }
-
   _BrowserWalletAdapter _requireActiveWallet() {
     final wallet = _activeWallet;
     if (wallet == null) {
@@ -298,11 +286,6 @@ abstract class _BrowserWalletAdapter {
     required String transactionBase64,
     required String chainId,
   });
-
-  Future<String> signAndSendTransactionBase64({
-    required String transactionBase64,
-    required String chainId,
-  });
 }
 
 class _InjectedPhantomWalletAdapter implements _BrowserWalletAdapter {
@@ -397,28 +380,6 @@ class _InjectedPhantomWalletAdapter implements _BrowserWalletAdapter {
     return base64Encode(_coerceBytes(serialized));
   }
 
-  @override
-  Future<String> signAndSendTransactionBase64({
-    required String transactionBase64,
-    required String chainId,
-  }) async {
-    final request = _buildPhantomTransactionRequest(
-      method: 'signAndSendTransaction',
-      transactionBase64: transactionBase64,
-    );
-    final result = await _awaitPromise(
-      _provider.callMethodVarArgs<JSAny?>(
-        'request'.toJS,
-        <JSAny?>[request],
-      ),
-    );
-    final signature = _readSignatureString(result);
-    if (signature == null || signature.isEmpty) {
-      throw StateError('Phantom did not return a transaction signature.');
-    }
-    return signature;
-  }
-
   JSObject _buildPhantomTransactionRequest({
     required String method,
     required String transactionBase64,
@@ -449,8 +410,6 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
   static const String _standardDisconnect = 'standard:disconnect';
   static const String _solanaSignMessage = 'solana:signMessage';
   static const String _solanaSignTransaction = 'solana:signTransaction';
-  static const String _solanaSignAndSendTransaction =
-      'solana:signAndSendTransaction';
 
   static _WalletStandardBrowserWalletAdapter? tryCreate(JSObject wallet) {
     final name = _readString(wallet, 'name');
@@ -609,36 +568,6 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
     final signedTransaction =
         _extractBytesProperty(outputs.first, 'signedTransaction');
     return base64Encode(signedTransaction);
-  }
-
-  @override
-  Future<String> signAndSendTransactionBase64({
-    required String transactionBase64,
-    required String chainId,
-  }) async {
-    final account = _requireConnectedAccount();
-    final feature = _getFeatureObject(_wallet, _solanaSignAndSendTransaction);
-    final transactionBytes = base64Decode(transactionBase64);
-    final result = await _awaitPromise(
-      feature.callMethodVarArgs<JSAny?>(
-        'signAndSendTransaction'.toJS,
-        <JSAny?>[
-          _createJsObject(<String, JSAny?>{
-            'account': account,
-            'transaction': transactionBytes.toJS,
-            'chain': chainId.toJS,
-          }),
-        ],
-      ),
-    );
-    final outputs = _coerceJsObjectList(result);
-    if (outputs.isEmpty) {
-      throw StateError(
-        '${definition.name} did not return a transaction signature.',
-      );
-    }
-    final signature = _extractBytesProperty(outputs.first, 'signature');
-    return bs58.base58.encode(signature);
   }
 
   JSObject _requireConnectedAccount() {
@@ -808,19 +737,4 @@ Uint8List _coerceBytes(JSAny? value) {
     );
   }
   throw StateError('Expected byte array from browser wallet.');
-}
-
-String? _readSignatureString(JSAny? value) {
-  if (value is JSString) {
-    return value.toDart;
-  }
-  if (value is JSObject) {
-    for (final key in const <String>['signature', 'hash', 'txid', 'result']) {
-      final nested = value.getProperty<JSAny?>(key.toJS);
-      if (nested is JSString && nested.toDart.isNotEmpty) {
-        return nested.toDart;
-      }
-    }
-  }
-  return null;
 }
