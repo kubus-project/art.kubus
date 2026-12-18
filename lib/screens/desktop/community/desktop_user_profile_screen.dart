@@ -1754,8 +1754,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               displayName: user?.name,
               embedded: shellScope != null,
             );
-            // In the shell, DesktopSubScreen owns the one title and Back
-            // (shell pop); the list renders without its own app bar.
+            // The profile name heads the list. Only Back belongs to the host.
             _openDesktopShellAwareScreen(
               shellScope == null
                   ? postsScreen

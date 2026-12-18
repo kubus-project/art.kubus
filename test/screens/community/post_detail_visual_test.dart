@@ -200,7 +200,7 @@ void main() {
             .desktopPostDetail,
         isFalse);
     expect(find.text('Post'), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
     expect(tester.getRect(find.byType(TextField).last).width, greaterThan(300));
   });
 

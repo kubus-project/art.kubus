@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 
 import 'package:flutter/material.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:provider/provider.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
@@ -57,7 +58,7 @@ import '../../widgets/navigation/kubus_island_mount.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_place.dart';
 
-class GroupFeedScreen extends StatefulWidget {
+class GroupFeedScreen extends StatefulWidget with DesktopPageHead {
   const GroupFeedScreen({
     super.key,
     required this.group,
@@ -84,6 +85,9 @@ class GroupFeedScreen extends StatefulWidget {
 }
 
 class _GroupFeedScreenState extends State<GroupFeedScreen> {
+  bool get _embedded =>
+      widget.embedded || DesktopPagePresentation.maybeOf(context) != null;
+
   late CommunityGroupSummary _group;
   VoidCallback? _stopReset;
   bool _membershipInFlight = false;
@@ -172,7 +176,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
             ),
           ),
           bottomNavigationBar:
-              desktop || widget.embedded ? null : _buildPhoneNavigation(),
+              desktop || _embedded ? null : _buildPhoneNavigation(),
         );
       },
     );
@@ -206,7 +210,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       child: ListView(
         padding: const EdgeInsets.all(KubusSpace.s21),
         children: [
-          if (!widget.embedded)
+          if (!_embedded)
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: _groupFeedIconButton(
@@ -408,13 +412,13 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        if (!widget.embedded)
+        if (!_embedded)
           _groupFeedIconButton(
             glyph: KubusGlyph.back,
             label: l10n.commonBack,
             onPressed: () => Navigator.of(context).maybePop(),
           ),
-        if (!widget.embedded) const Spacer(),
+        if (!_embedded) const Spacer(),
         _groupFeedIconButton(
           glyph: KubusGlyph.more,
           label: l10n.commonMore,

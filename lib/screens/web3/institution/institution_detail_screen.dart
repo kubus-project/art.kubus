@@ -53,7 +53,7 @@ const double _creditButtonSize = 44;
 /// Reading width for the text column. The cover stays full width.
 const double _readingWidth = 720;
 
-class InstitutionDetailScreen extends StatefulWidget {
+class InstitutionDetailScreen extends StatefulWidget with DesktopPageHead {
   const InstitutionDetailScreen({
     super.key,
     required this.institutionId,
@@ -1241,7 +1241,9 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
               )
             : listing;
 
-    if (widget.embedded) return body;
+    if (widget.embedded || DesktopPagePresentation.maybeOf(context) != null) {
+      return body;
+    }
 
     final isCanonicalPublicEntry =
         InstitutionNavigation.looksLikeInstitutionRecordId(
@@ -1257,10 +1259,12 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen> {
       showIsland: !isCanonicalPublicEntry,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            name.isEmpty ? l10n.institutionDetailFallbackTitle : name,
-            style: KubusTextStyles.mobileAppBarTitle,
-          ),
+          title: isCanonicalPublicEntry || name.isEmpty
+              ? Text(
+                  name.isEmpty ? l10n.institutionDetailFallbackTitle : name,
+                  style: KubusTextStyles.mobileAppBarTitle,
+                )
+              : null,
         ),
         body: body,
       ),

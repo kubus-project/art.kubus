@@ -70,11 +70,19 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// Desktop profile screen with clean card-based layout
 /// Features: Profile header, stats cards, achievements, posts feed
-class ProfileScreen extends StatefulWidget {
+class ProfileScreen extends StatefulWidget with DesktopPageHead {
   const ProfileScreen({super.key});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileBody extends StatelessWidget with DesktopPageHead {
+  const _ProfileBody({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 class _ProfileScreenState extends State<ProfileScreen>
@@ -210,7 +218,9 @@ class _ProfileScreenState extends State<ProfileScreen>
     final profileProvider = Provider.of<ProfileProvider>(context);
     final verification = Provider.of<AccountVerificationProvider>(context);
     final animationTheme = context.animationTheme;
-    final isEmbeddedSubScreen = DesktopShellScope.of(context)?.canPop ?? false;
+    final hosted = DesktopPagePresentation.maybeOf(context) != null;
+    final isEmbeddedSubScreen =
+        !hosted && (DesktopShellScope.of(context)?.canPop ?? false);
     final screenWidth = MediaQuery.of(context).size.width;
     final isLarge = screenWidth >= 1200;
 
@@ -251,7 +261,12 @@ class _ProfileScreenState extends State<ProfileScreen>
                                 : DetailSpacing.xl,
                           ),
                           if (!isEmbeddedSubScreen && !useDesktopBoard) ...[
-                            _buildHeader(),
+                            if (hosted)
+                              Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: _buildUtilityActions())
+                            else
+                              _buildHeader(),
                             const SizedBox(height: DetailSpacing.xl),
                           ],
                           _buildProfileCard(themeProvider, profileProvider,
@@ -311,14 +326,13 @@ class _ProfileScreenState extends State<ProfileScreen>
       )),
     );
 
-    // Pushed inside the desktop shell the profile owns the one header row:
-    // Back + title from the shared sub-screen bar, and its utilities as that
-    // bar's actions. Never a second action-only band under a shell title.
+    // The shell pushes the owner directly. Keep its utilities in the shared
+    // Back row and let the identity block carry the name.
     if (isEmbeddedSubScreen) {
       return DesktopSubScreen(
         title: AppLocalizations.of(context)!.navigationScreenProfile,
         actions: [_buildUtilityActions()],
-        child: body,
+        child: _ProfileBody(child: body),
       );
     }
     return body;

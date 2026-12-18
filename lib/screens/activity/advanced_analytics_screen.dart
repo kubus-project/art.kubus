@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 
 import '../../features/analytics/analytics_presets.dart';
 import '../../features/analytics/unified_analytics_screen.dart';
@@ -6,7 +7,7 @@ import '../../services/stats_api_service.dart';
 
 enum AnalyticsExperienceContext { home, profile, community }
 
-class AdvancedAnalyticsScreen extends StatelessWidget {
+class AdvancedAnalyticsScreen extends StatelessWidget with DesktopPageHead {
   final String statType;
   final String? walletAddress;
   final AnalyticsExperienceContext initialContext;
@@ -37,7 +38,7 @@ class AdvancedAnalyticsScreen extends StatelessWidget {
       entityId: walletAddress,
       initialMetricId: StatsApiService.metricFromUiStatType(statType),
       availablePresetKinds: available,
-      embedded: embedded,
+      embedded: embedded || DesktopPagePresentation.maybeOf(context) != null,
     );
   }
 

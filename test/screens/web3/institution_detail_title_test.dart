@@ -101,8 +101,7 @@ void main() {
     BackendApiService().setHttpClient(createPlatformHttpClient());
   });
 
-  testWidgets(
-      'standalone (phone): the name is the app bar title and the identity plate name',
+  testWidgets('standalone phone keeps the name only in the identity plate',
       (tester) async {
     final renderErrors = await _pump(
       tester,
@@ -112,13 +111,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(renderErrors, isEmpty);
 
-    // The shared ProfileIdentityHero carries the name beside the avatar by
-    // design, so the app bar and the identity plate each show it once.
-    expect(
-      find.text(_institutionName),
-      findsNWidgets(2),
-      reason: 'the AppBar title and the hero identity name',
-    );
+    expect(find.text(_institutionName), findsOneWidget);
+    expect(tester.widget<AppBar>(find.byType(AppBar)).title, isNull);
     expect(find.byType(AppBar), findsOneWidget);
   });
 
@@ -301,13 +295,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(renderErrors, isEmpty);
 
-    // The sub-screen header and the shared identity plate each carry the
-    // name; the body adds no second app bar.
-    expect(
-      find.text(_institutionName),
-      findsNWidgets(2),
-      reason: 'the sub-screen header and the hero identity name',
-    );
+    expect(find.text(_institutionName), findsOneWidget);
     expect(find.byType(AppBar), findsNothing);
   });
 

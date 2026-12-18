@@ -87,7 +87,7 @@ void main() {
       expect(find.byType(AppBar), findsNothing);
       expect(find.text('art.kubus'), findsNothing);
       expect(
-        find.byIcon(Icons.arrow_back),
+        find.byKey(const Key('page_back')),
         findsOneWidget,
         reason: 'one Back control, owned by the shell header',
       );
