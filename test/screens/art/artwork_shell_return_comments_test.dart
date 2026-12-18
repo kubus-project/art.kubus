@@ -335,7 +335,7 @@ void main() {
 
         Navigator.of(tester.element(find.byType(ArtDetailScreen))).pop();
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pumpAndSettle();
 
         expect(tabs.index, entry.key);
         expect(find.byType(KubusPhoneIsland), findsOneWidget);
@@ -393,7 +393,7 @@ void main() {
     tabs.setIndex(4);
     Navigator.of(tester.element(find.byType(ArtDetailScreen))).pop();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
 
     expect(tabs.index, 4);
     expect(
@@ -444,7 +444,10 @@ void main() {
     final l10n = AppLocalizations.of(
       tester.element(find.byType(ArtDetailScreen)),
     )!;
-    final commentsAction = find.text(l10n.commonComments).first;
+    final commentsAction = find.descendant(
+      of: find.byType(SubjectActionGroup),
+      matching: find.text(l10n.commonComments),
+    );
     await tester.scrollUntilVisible(
       commentsAction,
       420,
@@ -517,7 +520,10 @@ void main() {
     final l10n = AppLocalizations.of(
       tester.element(find.byType(ArtDetailScreen)),
     )!;
-    final commentsAction = find.text(l10n.commonComments).first;
+    final commentsAction = find.descendant(
+      of: find.byType(SubjectActionGroup),
+      matching: find.text(l10n.commonComments),
+    );
     await tester.scrollUntilVisible(
       commentsAction,
       420,
