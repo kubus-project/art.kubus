@@ -147,7 +147,9 @@ class MapLibreLayersController implements MapLayersController {
       minzoom: minzoom,
       maxzoom: maxzoom,
       filter: filter,
-      enableInteraction: false,
+      // Circle layers stay interactive, as before: on web a tap is delivered
+      // only for interactive layers, and the circle hit areas are the tap
+      // target when the symbol hit layer cannot be installed.
     );
   }
 
