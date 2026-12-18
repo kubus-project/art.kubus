@@ -90,8 +90,8 @@ class _GroupCreationState extends State<CommunityGroupCreation> {
     if (!widget.embedded) return;
     final shell = DesktopShellScope.of(context);
     if (shell == null) return;
-    shell.setBackHandler(widget, _consumeBackWhilePending);
-    _releaseBackHandler = () => shell.setBackHandler(widget, null);
+    shell.setCurrentScreenBackHandler(_consumeBackWhilePending);
+    _releaseBackHandler = () => shell.setCurrentScreenBackHandler(null);
   }
 
   bool _consumeBackWhilePending() => _draft.pending != null;

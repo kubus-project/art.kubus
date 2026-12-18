@@ -204,6 +204,12 @@ class _DesktopHomeSlotState extends State<DesktopHomeSlot> {
   }
 }
 
+class _DesktopShellEntry {
+  _DesktopShellEntry(this.screen);
+
+  final Widget screen;
+}
+
 class _DesktopShellState extends State<DesktopShell> {
   static const String _walletRoute = '/wallet';
   static const String _messagesRoute = '/messages';
@@ -216,8 +222,8 @@ class _DesktopShellState extends State<DesktopShell> {
 
   /// Stack of screens pushed via DesktopShellScope.pushScreen
   /// When empty, shows the route-based screen from _buildCurrentScreen
-  final List<Widget> _screenStack = [];
-  final Map<Widget, bool Function()> _backHandlers = {};
+  final List<_DesktopShellEntry> _screenStack = [];
+  final Map<Object, bool Function()> _backHandlers = {};
   // A route-local entry lets platform Back remove one shell page while the
   // desktop route itself remains active.
   final List<LocalHistoryEntry> _history = [];
@@ -238,22 +244,26 @@ class _DesktopShellState extends State<DesktopShell> {
     _backHandlers.clear();
   }
 
-  void _setBackHandler(Widget screen, bool Function()? handler) {
+  void _setBackHandler(Object identity, bool Function()? handler) {
     if (handler == null) {
-      _backHandlers.remove(screen);
+      _backHandlers.remove(identity);
     } else {
-      _backHandlers[screen] = handler;
+      _backHandlers[identity] = handler;
     }
   }
 
-  LocalHistoryEntry _newHistoryEntry(Widget screen) {
+  LocalHistoryEntry _newHistoryEntry(_DesktopShellEntry shellEntry) {
     late final LocalHistoryEntry entry;
     entry = LocalHistoryEntry(
       impliesAppBarDismissal: false,
       onRemove: () {
-        if (!mounted || !identical(_history.lastOrNull, entry)) return;
-        if (_backHandlers[screen]?.call() == true) {
-          _restoreHistoryEntry(entry, screen);
+        if (!mounted ||
+            !identical(_history.lastOrNull, entry) ||
+            !identical(_screenStack.lastOrNull, shellEntry)) {
+          return;
+        }
+        if (_backHandlers[shellEntry]?.call() == true) {
+          _restoreHistoryEntry(entry, shellEntry);
         } else {
           _popScreenFromStack();
         }
@@ -262,13 +272,16 @@ class _DesktopShellState extends State<DesktopShell> {
     return entry;
   }
 
-  void _restoreHistoryEntry(LocalHistoryEntry removedEntry, Widget screen) {
+  void _restoreHistoryEntry(
+    LocalHistoryEntry removedEntry,
+    _DesktopShellEntry shellEntry,
+  ) {
     if (!mounted ||
         !identical(_history.lastOrNull, removedEntry) ||
-        !identical(_screenStack.lastOrNull, screen)) {
+        !identical(_screenStack.lastOrNull, shellEntry)) {
       return;
     }
-    final entry = _newHistoryEntry(screen);
+    final entry = _newHistoryEntry(shellEntry);
     _history[_history.length - 1] = entry;
     ModalRoute.of(context)?.addLocalHistoryEntry(entry);
   }
@@ -346,11 +359,12 @@ class _DesktopShellState extends State<DesktopShell> {
           ? ShellRouteNavigation.canonicalForward
           : ShellRouteNavigation.forward,
     );
-    final entry = _newHistoryEntry(screen);
+    final shellEntry = _DesktopShellEntry(screen);
+    final entry = _newHistoryEntry(shellEntry);
     _history.add(entry);
     ModalRoute.of(context)?.addLocalHistoryEntry(entry);
     setState(() {
-      _screenStack.add(screen);
+      _screenStack.add(shellEntry);
       if (!_dispatchingInitialCanonicalEntry) {
         _canonicalPublicEntryTarget = null;
       }
@@ -360,17 +374,18 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _openNotificationsInShell() {
-    if (_screenStack.lastOrNull is HomeUpdatesScreen) return;
+    if (_screenStack.lastOrNull?.screen is HomeUpdatesScreen) return;
     _pushScreenToStack(const HomeUpdatesScreen());
   }
 
   /// Pop a screen from the in-shell stack
   void _popScreenFromStack() {
     if (_screenStack.isNotEmpty) {
+      final shellEntry = _screenStack.last;
       PublicEntryNavigation.instance.recordShellRouteNavigation(
         ShellRouteNavigation.back,
       );
-      _backHandlers.remove(_screenStack.last);
+      _backHandlers.remove(shellEntry);
       setState(() {
         _history.removeLast().remove();
         _screenStack.removeLast();
@@ -471,7 +486,7 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   bool _isShowingRootOf(KubusPlace place) => place == KubusPlace.profile
-      ? _screenStack.lastOrNull is ProfileScreen
+      ? _screenStack.lastOrNull?.screen is ProfileScreen
       : _screenStack.isEmpty && _activeRoute == place.route;
 
   Future<void> _openPlaces() async {
@@ -488,10 +503,12 @@ class _DesktopShellState extends State<DesktopShell> {
       unawaited(signInForPlace(context, place));
       return;
     }
-    final top = _screenStack.lastOrNull;
+    final top = _screenStack.lastOrNull?.screen;
     switch (place) {
       case KubusPlace.profile:
-        final index = desktopProfileIndex(_screenStack);
+        final index = desktopProfileIndex(
+          _screenStack.map((entry) => entry.screen).toList(growable: false),
+        );
         if (index < 0 || !isSignedIn) {
           _showProfile();
         } else {
@@ -553,7 +570,10 @@ class _DesktopShellState extends State<DesktopShell> {
 
   /// Exactly one of the five main places, and what is open over it or beside it.
   Set<KubusPlace> _selectedPlaces() {
-    final onProfile = desktopProfileIndex(_screenStack) >= 0;
+    final onProfile = desktopProfileIndex(
+          _screenStack.map((entry) => entry.screen).toList(growable: false),
+        ) >=
+        0;
     return {
       if (onProfile)
         KubusPlace.profile
@@ -562,7 +582,8 @@ class _DesktopShellState extends State<DesktopShell> {
         for (final place in KubusPlace.values)
           if (place.route == _activeRoute) place,
       },
-      if (_screenStack.lastOrNull is DesktopSettingsScreen) KubusPlace.settings,
+      if (_screenStack.lastOrNull?.screen is DesktopSettingsScreen)
+        KubusPlace.settings,
       if (_isInvitesScreenActive()) KubusPlace.invites,
       if (_isSavedScreenActive()) KubusPlace.saved,
     };
@@ -580,8 +601,9 @@ class _DesktopShellState extends State<DesktopShell> {
       final isCommunity =
           _activeRoute == '/community' || _activeRoute == '/messages';
       final isProfileSubscreen =
-          _screenStack.isNotEmpty && _screenStack.last is ProfileScreen;
-      final notificationsOpen = _screenStack.lastOrNull is HomeUpdatesScreen;
+          _screenStack.isNotEmpty && _screenStack.last.screen is ProfileScreen;
+      final notificationsOpen =
+          _screenStack.lastOrNull?.screen is HomeUpdatesScreen;
 
       final nextCommunityViewActive = isCommunity;
       final nextChatViewActive = isCommunity;
@@ -634,7 +656,7 @@ class _DesktopShellState extends State<DesktopShell> {
 
   bool _isInvitesScreenActive() {
     if (_screenStack.isEmpty) return false;
-    final top = _screenStack.last;
+    final top = _screenStack.last.screen;
     if (top is InvitesInboxScreen) return true;
     if (top is DesktopSubScreen && top.child is InvitesInboxScreen) {
       return true;
@@ -643,7 +665,7 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   bool _isSavedScreenActive() {
-    final top = _screenStack.lastOrNull;
+    final top = _screenStack.lastOrNull?.screen;
     return top is SavedItemsScreen ||
         (top is DesktopSubScreen && top.child is SavedItemsScreen);
   }
@@ -716,7 +738,7 @@ class _DesktopShellState extends State<DesktopShell> {
     final hasStack = _screenStack.isNotEmpty;
     final screenRoute = hasStack ? '$_activeRoute#sub' : _activeRoute;
     final screenName = hasStack
-        ? _screenStack.last.runtimeType.toString()
+        ? _screenStack.last.screen.runtimeType.toString()
         : _telemetryScreenNameForRoute(_activeRoute);
     TelemetryService().setActiveScreen(
       screenName: screenName,
@@ -810,8 +832,10 @@ class _DesktopShellState extends State<DesktopShell> {
         child: DesktopShellScope(
           pushScreen: _pushScreenToStack,
           onBackHandlerChanged: _setBackHandler,
+          currentScreenIdentity: _screenStack.lastOrNull,
           backHandlerCountForTesting: _backHandlers.length,
-          isCurrentScreen: (page) => identical(_screenStack.lastOrNull, page),
+          isCurrentScreen: (page) =>
+              identical(_screenStack.lastOrNull?.screen, page),
           openPlace: _goToPlace,
           popScreen: () {
             if (!_pageRefusesDeparture()) _popScreenFromStack();
@@ -835,8 +859,8 @@ class _DesktopShellState extends State<DesktopShell> {
                   _maybeConsumePendingDeepLink(shellContext);
               final Widget mainScreen;
               if (_screenStack.isNotEmpty) {
-                final top = _screenStack.last;
-                mainScreen = switch (top) {
+                final top = _screenStack.last.screen;
+                final hostedScreen = switch (top) {
                   SavedItemsScreen(embedded: true) =>
                     _savedPage(shellContext, top),
                   InvitesInboxScreen(embedded: true) => DesktopSubScreen(
@@ -845,6 +869,10 @@ class _DesktopShellState extends State<DesktopShell> {
                       child: top),
                   _ => top,
                 };
+                mainScreen = KeyedSubtree(
+                  key: ObjectKey(_screenStack.last),
+                  child: hostedScreen,
+                );
               } else if (openingPublicEntry) {
                 // The requested detail owns this entry. Mounting Home for
                 // the startup frame would start requests for a hidden page.
@@ -879,7 +907,7 @@ class _DesktopShellState extends State<DesktopShell> {
                                   selected: _selectedPlaces(),
                                   onPressed: _onPlacePressed,
                                   onOpen: () => unawaited(_openPlaces()),
-                                  onBack: _screenStack.lastOrNull
+                                  onBack: _screenStack.lastOrNull?.screen
                                           is KubusIslandAware
                                       ? () {
                                           if (!_pageRefusesDeparture()) {
