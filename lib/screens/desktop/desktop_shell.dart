@@ -810,6 +810,7 @@ class _DesktopShellState extends State<DesktopShell> {
         child: DesktopShellScope(
           pushScreen: _pushScreenToStack,
           onBackHandlerChanged: _setBackHandler,
+          backHandlerCountForTesting: _backHandlers.length,
           isCurrentScreen: (page) => identical(_screenStack.lastOrNull, page),
           openPlace: _goToPlace,
           popScreen: () {

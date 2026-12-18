@@ -32,6 +32,7 @@ class DesktopPagePresentation extends InheritedWidget {
     required this.isCanonicalPublicEntry,
     required this.onBack,
     required this.onBackHandlerChanged,
+    required this.backHandlerTarget,
     required _DesktopSubScreenState host,
     required super.child,
   }) : _host = host;
@@ -40,6 +41,9 @@ class DesktopPagePresentation extends InheritedWidget {
   final bool isCanonicalPublicEntry;
   final VoidCallback? onBack;
   final ValueChanged<bool Function()?> onBackHandlerChanged;
+
+  /// Exact shell entry owning the registered Back handler.
+  final Widget backHandlerTarget;
   final _DesktopSubScreenState _host;
 
   static DesktopPagePresentation? maybeOf(BuildContext context) =>
@@ -61,7 +65,8 @@ class DesktopPagePresentation extends InheritedWidget {
   bool updateShouldNotify(DesktopPagePresentation oldWidget) =>
       owner != oldWidget.owner ||
       isCanonicalPublicEntry != oldWidget.isCanonicalPublicEntry ||
-      onBack != oldWidget.onBack;
+      onBack != oldWidget.onBack ||
+      !identical(backHandlerTarget, oldWidget.backHandlerTarget);
 }
 
 /// Returns true only for the exact stable-ID canonical entity route that
@@ -152,6 +157,11 @@ class DesktopShellScope extends InheritedWidget {
 
   /// A completed request may dismiss only the page that started it.
   final bool Function(Widget screen)? isCurrentScreen;
+
+  /// Read-only contract visibility for shell history cleanup tests.
+  @visibleForTesting
+  final int backHandlerCountForTesting;
+
   final VoidCallback popScreen;
   final void Function(String route) navigateToRoute;
   final bool Function()? activateMap;
@@ -170,6 +180,7 @@ class DesktopShellScope extends InheritedWidget {
     required this.pushScreen,
     this.onBackHandlerChanged,
     this.isCurrentScreen,
+    this.backHandlerCountForTesting = 0,
     required this.popScreen,
     required this.navigateToRoute,
     this.activateMap,
@@ -291,11 +302,19 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
       );
 
   Widget _buildPage(BuildContext context, double width) {
+    final backHandlerTarget = widget;
     final shell = DesktopShellScope.of(context);
     final canonical = shell?.isCanonicalPublicEntry ?? false;
-    final page = widget.child;
-    final owner = !canonical && page is DesktopPageHead
-        ? page.desktopHeadOwner(width)
+    final pageContent = widget.child;
+    // Keep stacked same-type pages' state tied to their own shell entry.
+    final page = shell == null
+        ? pageContent
+        : KeyedSubtree(
+            key: ObjectKey(backHandlerTarget),
+            child: pageContent,
+          );
+    final owner = !canonical && pageContent is DesktopPageHead
+        ? pageContent.desktopHeadOwner(width)
         : DesktopHeadOwner.shell;
     final canPop = shell?.canPop ?? Navigator.canPop(context);
     final roles = KubusColorRoles.of(context);
@@ -323,8 +342,9 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
       end: trailing,
     );
     final strip = owner == DesktopHeadOwner.shell;
-    final overlay =
-        !strip && page is DesktopPageHead && page.desktopBackOverCover;
+    final overlay = !strip &&
+        pageContent is DesktopPageHead &&
+        pageContent.desktopBackOverCover;
     final controls = SizedBox(
       height: height,
       child: strip
@@ -356,7 +376,9 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
       owner: owner,
       isCanonicalPublicEntry: canonical,
       onBack: canPop ? _back : null,
-      onBackHandlerChanged: (handler) => shell?.setBackHandler(widget, handler),
+      backHandlerTarget: backHandlerTarget,
+      onBackHandlerChanged: (handler) =>
+          shell?.setBackHandler(backHandlerTarget, handler),
       host: this,
       child: overlay
           ? Stack(fit: StackFit.expand, children: [
