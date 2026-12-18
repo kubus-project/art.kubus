@@ -3393,6 +3393,12 @@ abstract class AppLocalizations {
   /// **'Email sign-in failed. Please try again.'**
   String get authEmailSignInFailed;
 
+  /// No description provided for @authTwoStepNeedsUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'This account uses two-step sign-in. Update the app to sign in.'**
+  String get authTwoStepNeedsUpdate;
+
   /// No description provided for @authWalletSignInFailed.
   ///
   /// In en, this message translates to:
@@ -5604,8 +5610,8 @@ abstract class AppLocalizations {
   /// No description provided for @settingsSecuritySummary.
   ///
   /// In en, this message translates to:
-  /// **'2FA: {twoFactorStatus}, Auto-lock: {autoLockTime}'**
-  String settingsSecuritySummary(Object twoFactorStatus, Object autoLockTime);
+  /// **'Auto-lock: {autoLockTime}'**
+  String settingsSecuritySummary(Object autoLockTime);
 
   /// No description provided for @settingsEditProfileTileTitle.
   ///
@@ -5628,32 +5634,8 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAccountSummary.
   ///
   /// In en, this message translates to:
-  /// **'Type: {accountType}, Notifications: {notificationsState}'**
-  String settingsAccountSummary(Object accountType, Object notificationsState);
-
-  /// No description provided for @settingsRoleSimulationTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Role simulation'**
-  String get settingsRoleSimulationTileTitle;
-
-  /// No description provided for @settingsRoleSummary.
-  ///
-  /// In en, this message translates to:
-  /// **'Artist: {artistStatus}, Institution: {institutionStatus}'**
-  String settingsRoleSummary(Object artistStatus, Object institutionStatus);
-
-  /// No description provided for @settingsRoleSimulationSheetTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Role simulation'**
-  String get settingsRoleSimulationSheetTitle;
-
-  /// No description provided for @settingsRoleSimulationSheetSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Toggle roles to preview profile layouts locally. Changes are local to this device.'**
-  String get settingsRoleSimulationSheetSubtitle;
+  /// **'Notifications: {notificationsState}'**
+  String settingsAccountSummary(Object notificationsState);
 
   /// No description provided for @settingsRoleArtistTitle.
   ///
@@ -5776,17 +5758,17 @@ abstract class AppLocalizations {
   /// **'Backup status is unavailable right now. Try again in a moment.'**
   String get walletBackupStatusUnavailableHint;
 
-  /// No description provided for @settingsNetworkTileTitle.
+  /// No description provided for @settingsNetworkDevnetTitle.
   ///
   /// In en, this message translates to:
   /// **'Network'**
-  String get settingsNetworkTileTitle;
+  String get settingsNetworkDevnetTitle;
 
-  /// No description provided for @settingsCurrentNetworkValue.
+  /// No description provided for @settingsNetworkDevnetSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Current: {network}'**
-  String settingsCurrentNetworkValue(Object network);
+  /// **'Devnet. kubus web3 runs on a test network only.'**
+  String get settingsNetworkDevnetSubtitle;
 
   /// No description provided for @settingsTransactionHistoryTileTitle.
   ///
@@ -6177,36 +6159,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Permanently delete your account'**
   String get settingsDeleteAccountTileSubtitle;
-
-  /// No description provided for @settingsSelectNetworkDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Select network'**
-  String get settingsSelectNetworkDialogTitle;
-
-  /// No description provided for @settingsNetworkMainnetDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Live Solana network'**
-  String get settingsNetworkMainnetDescription;
-
-  /// No description provided for @settingsNetworkDevnetDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Development network for testing'**
-  String get settingsNetworkDevnetDescription;
-
-  /// No description provided for @settingsNetworkTestnetDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Test network for development'**
-  String get settingsNetworkTestnetDescription;
-
-  /// No description provided for @settingsSwitchedToNetworkToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Switched to {network}'**
-  String settingsSwitchedToNetworkToast(Object network);
 
   /// No description provided for @settingsConnectWalletFirstToast.
   ///
@@ -7000,48 +6952,6 @@ abstract class AppLocalizations {
   /// **'Allow location-based features'**
   String get settingsPrivacyLocationTrackingSubtitle;
 
-  /// No description provided for @settingsPrivacyDataRetentionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Data retention'**
-  String get settingsPrivacyDataRetentionTitle;
-
-  /// No description provided for @settingsPrivacyDataRetentionSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'How long to keep your data'**
-  String get settingsPrivacyDataRetentionSubtitle;
-
-  /// No description provided for @settingsRetention3Months.
-  ///
-  /// In en, this message translates to:
-  /// **'3 months'**
-  String get settingsRetention3Months;
-
-  /// No description provided for @settingsRetention6Months.
-  ///
-  /// In en, this message translates to:
-  /// **'6 months'**
-  String get settingsRetention6Months;
-
-  /// No description provided for @settingsRetention1Year.
-  ///
-  /// In en, this message translates to:
-  /// **'1 year'**
-  String get settingsRetention1Year;
-
-  /// No description provided for @settingsRetention2Years.
-  ///
-  /// In en, this message translates to:
-  /// **'2 years'**
-  String get settingsRetention2Years;
-
-  /// No description provided for @settingsRetentionIndefinite.
-  ///
-  /// In en, this message translates to:
-  /// **'Indefinite'**
-  String get settingsRetentionIndefinite;
-
   /// No description provided for @settingsPrivacySettingsUpdatedToast.
   ///
   /// In en, this message translates to:
@@ -7066,30 +6976,6 @@ abstract class AppLocalizations {
   /// **'Update your account password'**
   String get settingsChangePasswordTileSubtitle;
 
-  /// No description provided for @settingsTwoFactorTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Two-factor authentication'**
-  String get settingsTwoFactorTitle;
-
-  /// No description provided for @settingsTwoFactorSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Add extra security to your account'**
-  String get settingsTwoFactorSubtitle;
-
-  /// No description provided for @settingsSessionTimeoutTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Session timeout'**
-  String get settingsSessionTimeoutTitle;
-
-  /// No description provided for @settingsSessionTimeoutSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatically sign out when idle'**
-  String get settingsSessionTimeoutSubtitle;
-
   /// No description provided for @settingsAutoLockTimeTitle.
   ///
   /// In en, this message translates to:
@@ -7101,24 +6987,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Lock app after inactivity'**
   String get settingsAutoLockTimeSubtitle;
-
-  /// No description provided for @settingsLoginNotificationsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Login notifications'**
-  String get settingsLoginNotificationsTitle;
-
-  /// No description provided for @settingsLoginNotificationsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Get notified of new sign-ins'**
-  String get settingsLoginNotificationsSubtitle;
-
-  /// No description provided for @settingsSecuritySettingsUpdatedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Security settings updated'**
-  String get settingsSecuritySettingsUpdatedToast;
 
   /// No description provided for @settingsAccountManagementDialogTitle.
   ///
@@ -7467,36 +7335,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'In-app notifications for promotion outcomes and upcoming campaign milestones.'**
   String get settingsInAppNotificationsPromotionSubtitle;
-
-  /// No description provided for @settingsAccountTypeTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Account type'**
-  String get settingsAccountTypeTitle;
-
-  /// No description provided for @settingsAccountTypeSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Your current membership level'**
-  String get settingsAccountTypeSubtitle;
-
-  /// No description provided for @settingsAccountTypeStandard.
-  ///
-  /// In en, this message translates to:
-  /// **'Standard'**
-  String get settingsAccountTypeStandard;
-
-  /// No description provided for @settingsAccountTypePremium.
-  ///
-  /// In en, this message translates to:
-  /// **'Premium'**
-  String get settingsAccountTypePremium;
-
-  /// No description provided for @settingsAccountTypeEnterprise.
-  ///
-  /// In en, this message translates to:
-  /// **'Enterprise'**
-  String get settingsAccountTypeEnterprise;
 
   /// No description provided for @settingsPublicProfileTitle.
   ///

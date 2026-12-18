@@ -12,6 +12,7 @@ import '../../services/auth_redirect_controller.dart';
 import '../../providers/deferred_onboarding_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/backend_api_service.dart';
+import '../../services/auth/two_factor_required.dart';
 import '../../services/google_auth_service.dart';
 import '../../services/post_auth_coordinator.dart';
 import '../../services/public_entity_takeover_bridge.dart';
@@ -404,6 +405,12 @@ class _SignInScreenState extends State<SignInScreen> {
         );
         return;
       }
+      if (isTwoFactorRequiredError(e)) {
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(content: Text(l10n.authTwoStepNeedsUpdate)),
+        );
+        return;
+      }
       if (e is BackendApiRequestException && e.statusCode == 403) {
         try {
           final decoded = jsonDecode((e.body ?? '').toString());
@@ -540,7 +547,14 @@ class _SignInScreenState extends State<SignInScreen> {
           method: 'google', errorClass: e.runtimeType.toString()));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.authGoogleSignInFailed)));
+        SnackBar(
+          content: Text(signInFailureMessage(
+            e,
+            fallbackMessage: l10n.authGoogleSignInFailed,
+            twoStepMessage: l10n.authTwoStepNeedsUpdate,
+          )),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isGoogleSubmitting = false);
     }
@@ -877,7 +891,13 @@ class _SignInScreenState extends State<SignInScreen> {
                   );
                   if (mounted) {
                     ScaffoldMessenger.of(context).showKubusSnackBar(
-                      SnackBar(content: Text(l10n.authGoogleSignInFailed)),
+                      SnackBar(
+                        content: Text(signInFailureMessage(
+                          error,
+                          fallbackMessage: l10n.authGoogleSignInFailed,
+                          twoStepMessage: l10n.authTwoStepNeedsUpdate,
+                        )),
+                      ),
                     );
                   }
                 } finally {
@@ -900,7 +920,13 @@ class _SignInScreenState extends State<SignInScreen> {
                 if (!mounted) return;
                 setState(() => _isGoogleSubmitting = false);
                 ScaffoldMessenger.of(context).showKubusSnackBar(
-                  SnackBar(content: Text(l10n.authGoogleSignInFailed)),
+                  SnackBar(
+                    content: Text(signInFailureMessage(
+                      error,
+                      fallbackMessage: l10n.authGoogleSignInFailed,
+                      twoStepMessage: l10n.authTwoStepNeedsUpdate,
+                    )),
+                  ),
                 );
               },
             )

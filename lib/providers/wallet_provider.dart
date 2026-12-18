@@ -328,7 +328,7 @@ class WalletProvider extends ChangeNotifier {
   Future<void> _init() async {
     _sessionPhase = WalletSessionPhase.restoring;
     _lastError = null;
-    await _applySavedNetworkPreference();
+    await _applyRequiredSolanaNetwork();
     await _loadCachedWallet();
     // If a cached wallet was not loaded, proceed to load data normally
     if (_currentWalletAddress == null) {
@@ -337,17 +337,15 @@ class WalletProvider extends ChangeNotifier {
     _sessionPhase = WalletSessionPhase.ready;
   }
 
-  Future<void> _applySavedNetworkPreference() async {
+  Future<void> _applyRequiredSolanaNetwork() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final savedNetwork = prefs.getString('networkSelection');
-      final targetNetwork = (savedNetwork == null || savedNetwork.isEmpty)
-          ? ApiKeys.defaultSolanaNetwork
-          : savedNetwork;
-      _solanaWalletService.switchNetwork(targetNetwork);
+      await prefs.setString('networkSelection', ApiKeys.defaultSolanaNetwork);
+      await prefs.remove(ApiKeys.retiredSolanaNetworkPreferenceKey);
+      _solanaWalletService.switchNetwork(ApiKeys.defaultSolanaNetwork);
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('WalletProvider: failed to apply saved network: $e');
+        debugPrint('WalletProvider: failed to apply the required network: $e');
       }
     }
   }

@@ -28,10 +28,8 @@ class ApiKeys {
     'KUBUS_SOLANA_TESTNET_RPC',
     defaultValue: 'https://api.testnet.solana.com',
   );
-  static const String defaultSolanaNetwork = String.fromEnvironment(
-    'KUBUS_DEFAULT_SOLANA_NETWORK',
-    defaultValue: 'devnet',
-  );
+  static const String defaultSolanaNetwork = 'devnet';
+  static const String retiredSolanaNetworkPreferenceKey = 'selected_network';
   static const String splTokenProgramId = String.fromEnvironment(
     'KUBUS_SPL_TOKEN_PROGRAM_ID',
     defaultValue: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',

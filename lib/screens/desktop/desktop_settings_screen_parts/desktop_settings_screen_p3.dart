@@ -197,15 +197,8 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
                       _toggleRequirePin(value);
                     },
                   ),
-                  const Divider(height: 32),
-                  _buildToggleSetting(
-                    l10n.settingsTwoFactorTitle,
-                    l10n.settingsTwoFactorSubtitle,
-                    _twoFactorAuth,
-                    onChanged: (value) =>
-                        _applyState(() => _twoFactorAuth = value),
-                  ),
-                  if (_hasPin) const Divider(height: 32),
+                  if (_hasPin && _biometricsSupported)
+                    const Divider(height: 32),
                   if (_hasPin && _biometricsSupported)
                     _buildToggleSetting(
                       l10n.settingsBiometricTileTitle,
@@ -217,12 +210,14 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
                         _toggleBiometric(value);
                       },
                     )
-                  else if (_hasPin && !_biometricsSupported)
+                  else if (_hasPin && !_biometricsSupported) ...[
+                    const Divider(height: 32),
                     _buildSettingsRow(
                       l10n.settingsBiometricTileTitle,
                       l10n.settingsBiometricUnavailableToast,
                       Icons.fingerprint,
                     ),
+                  ],
                   if (_biometricAuth && _hasPin && _biometricsSupported) ...[
                     const Divider(height: 32),
                     _buildToggleSetting(
@@ -234,23 +229,7 @@ extension _DesktopSettingsScreenStatePart3 on _DesktopSettingsScreenState {
                     ),
                   ],
                   const Divider(height: 32),
-                  _buildToggleSetting(
-                    l10n.settingsSessionTimeoutTitle,
-                    l10n.settingsSessionTimeoutSubtitle,
-                    _sessionTimeout,
-                    onChanged: (value) =>
-                        _applyState(() => _sessionTimeout = value),
-                  ),
-                  const Divider(height: 32),
                   _buildAutoLockDropdown(),
-                  const Divider(height: 32),
-                  _buildToggleSetting(
-                    l10n.settingsLoginNotificationsTitle,
-                    l10n.settingsLoginNotificationsSubtitle,
-                    _loginNotifications,
-                    onChanged: (value) =>
-                        _applyState(() => _loginNotifications = value),
-                  ),
                   const Divider(height: 32),
                   _buildToggleSetting(
                     l10n.settingsPrivacyModeTileTitle,

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../widgets/inline_loading.dart';
 import '../widgets/legal_document_link_action.dart';
 import 'moderation/my_reports_screen.dart';
-import 'package:flutter/foundation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import '../providers/themeprovider.dart';
@@ -17,7 +16,6 @@ import '../providers/wallet_provider.dart';
 import '../utils/wallet_presentation_state.dart';
 import '../providers/platform_provider.dart';
 import '../providers/profile_provider.dart';
-import '../providers/navigation_provider.dart';
 import '../providers/security_gate_provider.dart';
 import '../providers/email_preferences_provider.dart';
 import '../providers/saved_items_provider.dart';
@@ -30,8 +28,6 @@ import '../services/backend_api_service.dart';
 import '../services/push_notification_service.dart';
 import '../services/security/pin_management.dart';
 import '../services/settings_service.dart';
-import '../widgets/platform_aware_widgets.dart';
-import '../widgets/common/keyboard_inset_padding.dart';
 import '../widgets/glass_components.dart';
 import '../widgets/account_closure_flow.dart';
 import '../widgets/wallet_custody_status_panel.dart';
@@ -46,11 +42,11 @@ import 'web3/wallet/connectwallet_screen.dart';
 import 'community/profile_edit_screen.dart';
 import '../widgets/identity/kubus_identity_avatar.dart';
 import '../widgets/empty_state_card.dart';
+import '../widgets/debug/settings_developer_section.dart';
 import 'support_center_screen.dart';
 import 'web3/wallet/wallet_backup_protection_screen.dart';
 import '../utils/app_animations.dart';
 import '../../config/config.dart';
-import '../utils/map_performance_debug.dart';
 import '../providers/locale_provider.dart';
 import '../utils/wallet_backup_status.dart';
 import '../utils/wallet_action_guard.dart';
@@ -87,13 +83,9 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _dataCollection = true;
   bool _personalizedAds = true;
   bool _locationTracking = true;
-  String _dataRetention = '1 Year';
 
   // Security settings state
-  bool _twoFactorAuth = false;
-  bool _sessionTimeout = true;
   String _autoLockTime = '5 minutes';
-  bool _loginNotifications = true;
   bool _requirePin = false;
   bool _biometricAuth = false;
   bool _biometricsDeclined = false;
@@ -106,14 +98,12 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _emailNotifications = true;
   bool _pushNotifications = true;
   bool _marketingEmails = false;
-  String _accountType = 'Standard';
   bool _publicProfile = true;
 
   // App settings state
   bool _skipOnboardingForReturningUsers = true;
 
   // Wallet settings state
-  String _networkSelection = 'Mainnet';
   bool _autoBackup = true;
   WalletBackupStatusSnapshot _walletBackupStatus =
       const WalletBackupStatusSnapshot.pending();

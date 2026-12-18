@@ -853,6 +853,7 @@
   "authPasswordMismatchInline": "Gesli se ne ujemata.",
   "authAccountAlreadyExistsToast": "Račun s tem e-poštnim naslovom že obstaja. Prijavi se.",
   "authEmailSignInFailed": "Prijava z e-pošto ni uspela. Poskusi znova.",
+  "authTwoStepNeedsUpdate": "Ta račun uporablja prijavo v dveh korakih. Za prijavo posodobi aplikacijo.",
   "authWalletSignInFailed": "Prijava z denarnico ni uspela. Poskusi znova.",
   "authWalletOnlyAccountSignInHint": "Ta račun uporablja prijavo z denarnico. Za nadaljevanje poveži izvorno denarnico.",
   "authRegistrationFailed": "Registracija ni uspela. Poskusi znova.",
@@ -1262,33 +1263,21 @@
     }
   },
   "settingsSecuritySettingsTileTitle": "Varnostne nastavitve",
-  "settingsSecuritySummary": "2FA: {twoFactorStatus}, samodejno zaklepanje: {autoLockTime}",
+  "settingsSecuritySummary": "Samodejno zaklepanje: {autoLockTime}",
   "@settingsSecuritySummary": {
     "placeholders": {
-      "twoFactorStatus": {},
       "autoLockTime": {}
     }
   },
   "settingsEditProfileTileTitle": "Uredi profil",
   "settingsEditProfileTileSubtitle": "Posodobi uporabniško ime, opis in avatar",
   "settingsAccountManagementTileTitle": "Upravljanje računa",
-  "settingsAccountSummary": "Vrsta: {accountType}, obvestila: {notificationsState}",
+  "settingsAccountSummary": "Obvestila: {notificationsState}",
   "@settingsAccountSummary": {
     "placeholders": {
-      "accountType": {},
       "notificationsState": {}
     }
   },
-  "settingsRoleSimulationTileTitle": "Simulacija vlog",
-  "settingsRoleSummary": "Umetnik: {artistStatus}, institucija: {institutionStatus}",
-  "@settingsRoleSummary": {
-    "placeholders": {
-      "artistStatus": {},
-      "institutionStatus": {}
-    }
-  },
-  "settingsRoleSimulationSheetTitle": "Simulacija vlog",
-  "settingsRoleSimulationSheetSubtitle": "Preklapljaj vloge za predogled postavitev profila lokalno. Spremembe veljajo samo na tej napravi.",
   "settingsRoleArtistTitle": "Profil umetnika",
   "settingsRoleArtistSubtitle": "Pokaži razdelke umetnika (umetnine, zbirke)",
   "settingsRoleInstitutionTitle": "Profil institucije",
@@ -1316,13 +1305,8 @@
   "walletActionRecoveryNeededToast": "Pred nadaljevanjem na tej napravi poveži denarnico ali uvozi obnovitveno frazo.",
   "walletActionReadOnlyReconnectToast": "Pred nadaljevanjem se znova poveži s ponudnikom denarnice ali na tej napravi uvozi obnovitveno frazo.",
   "walletBackupStatusUnavailableHint": "Stanje varnostne kopije trenutno ni na voljo. Poskusi znova čez trenutek.",
-  "settingsNetworkTileTitle": "Omrežje",
-  "settingsCurrentNetworkValue": "Trenutno: {network}",
-  "@settingsCurrentNetworkValue": {
-    "placeholders": {
-      "network": {}
-    }
-  },
+  "settingsNetworkDevnetTitle": "Omrežje",
+  "settingsNetworkDevnetSubtitle": "Devnet. Web3 v kubusu teče samo na testnem omrežju.",
   "settingsTransactionHistoryTileTitle": "Zgodovina transakcij",
   "settingsTransactionHistoryTileSubtitle": "Ogled vseh transakcij",
   "settingsBackupSettingsTileTitle": "Zaščita varnostnih kopij",
@@ -1391,16 +1375,6 @@
   "settingsResetAppTileSubtitle": "Počisti vse podatke in nastavitve",
   "settingsDeleteAccountTileTitle": "Izbriši račun",
   "settingsDeleteAccountTileSubtitle": "Trajno izbriši svoj račun",
-  "settingsSelectNetworkDialogTitle": "Izberi omrežje",
-  "settingsNetworkMainnetDescription": "Živo omrežje Solana",
-  "settingsNetworkDevnetDescription": "Razvojno omrežje za testiranje",
-  "settingsNetworkTestnetDescription": "Testno omrežje za razvoj",
-  "settingsSwitchedToNetworkToast": "Preklopljeno na {network}",
-  "@settingsSwitchedToNetworkToast": {
-    "placeholders": {
-      "network": {}
-    }
-  },
   "settingsConnectWalletFirstToast": "Najprej poveži denarnico",
   "settingsBackupWalletDialogTitle": "Varnostno shrani obnovitveno frazo",
   "settingsBackupWalletDialogIntro": "Prikazana bo tvoja obnovitvena fraza. Kdor jo vidi, lahko prevzame nadzor nad to denarnico.",
@@ -1569,26 +1543,12 @@
   "settingsPrivacyPersonalizedAdsSubtitle": "Prikaži oglase glede na interese",
   "settingsPrivacyLocationTrackingTitle": "Sledenje lokaciji",
   "settingsPrivacyLocationTrackingSubtitle": "Dovoli funkcije na podlagi lokacije",
-  "settingsPrivacyDataRetentionTitle": "Hramba podatkov",
-  "settingsPrivacyDataRetentionSubtitle": "Kako dolgo hraniti tvoje podatke",
-  "settingsRetention3Months": "3 mesece",
-  "settingsRetention6Months": "6 mesecev",
-  "settingsRetention1Year": "1 leto",
-  "settingsRetention2Years": "2 leti",
-  "settingsRetentionIndefinite": "Nedoločno",
   "settingsPrivacySettingsUpdatedToast": "Nastavitve zasebnosti posodobljene",
   "settingsSecuritySettingsDialogTitle": "Varnostne nastavitve",
   "settingsChangePasswordTileTitle": "Spremeni geslo",
   "settingsChangePasswordTileSubtitle": "Posodobi geslo računa",
-  "settingsTwoFactorTitle": "Dvostopenjska avtentikacija",
-  "settingsTwoFactorSubtitle": "Dodaj dodatno zaščito računu",
-  "settingsSessionTimeoutTitle": "Časovna omejitev seje",
-  "settingsSessionTimeoutSubtitle": "Samodejna odjava ob neaktivnosti",
   "settingsAutoLockTimeTitle": "Čas samodejnega zaklepa",
   "settingsAutoLockTimeSubtitle": "Zakleni aplikacijo po neaktivnosti",
-  "settingsLoginNotificationsTitle": "Obvestila o prijavi",
-  "settingsLoginNotificationsSubtitle": "Obvestila ob novih prijavah",
-  "settingsSecuritySettingsUpdatedToast": "Varnostne nastavitve posodobljene",
   "settingsAccountManagementDialogTitle": "Upravljanje računa",
   "settingsEmailNotificationsTitle": "E-poštna obvestila",
   "settingsEmailNotificationsSubtitle": "Prejemaj posodobitve prek e-pošte",
@@ -1647,11 +1607,6 @@
   "settingsInAppNotificationsAccountSubtitle": "Obvestila v aplikaciji za varnost, dostop in posodobitve računa.",
   "settingsInAppNotificationsPromotionTitle": "Obvestila promocij",
   "settingsInAppNotificationsPromotionSubtitle": "Obvestila v aplikaciji za izide promocij in prihajajoče mejnike kampanj.",
-  "settingsAccountTypeTitle": "Vrsta računa",
-  "settingsAccountTypeSubtitle": "Tvoja trenutna raven članstva",
-  "settingsAccountTypeStandard": "Standard",
-  "settingsAccountTypePremium": "Premium",
-  "settingsAccountTypeEnterprise": "Enterprise",
   "settingsPublicProfileTitle": "Javni profil",
   "settingsPublicProfileSubtitle": "Dovoli drugim, da najdejo tvoj profil",
   "settingsDeactivateAccountTileTitle": "Deaktiviraj račun",

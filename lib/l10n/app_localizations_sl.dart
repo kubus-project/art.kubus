@@ -1980,6 +1980,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Prijava z e-pošto ni uspela. Poskusi znova.';
 
   @override
+  String get authTwoStepNeedsUpdate =>
+      'Ta račun uporablja prijavo v dveh korakih. Za prijavo posodobi aplikacijo.';
+
+  @override
   String get authWalletSignInFailed =>
       'Prijava z denarnico ni uspela. Poskusi znova.';
 
@@ -3264,8 +3268,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsSecuritySettingsTileTitle => 'Varnostne nastavitve';
 
   @override
-  String settingsSecuritySummary(Object twoFactorStatus, Object autoLockTime) {
-    return '2FA: $twoFactorStatus, samodejno zaklepanje: $autoLockTime';
+  String settingsSecuritySummary(Object autoLockTime) {
+    return 'Samodejno zaklepanje: $autoLockTime';
   }
 
   @override
@@ -3279,24 +3283,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsAccountManagementTileTitle => 'Upravljanje računa';
 
   @override
-  String settingsAccountSummary(Object accountType, Object notificationsState) {
-    return 'Vrsta: $accountType, obvestila: $notificationsState';
+  String settingsAccountSummary(Object notificationsState) {
+    return 'Obvestila: $notificationsState';
   }
-
-  @override
-  String get settingsRoleSimulationTileTitle => 'Simulacija vlog';
-
-  @override
-  String settingsRoleSummary(Object artistStatus, Object institutionStatus) {
-    return 'Umetnik: $artistStatus, institucija: $institutionStatus';
-  }
-
-  @override
-  String get settingsRoleSimulationSheetTitle => 'Simulacija vlog';
-
-  @override
-  String get settingsRoleSimulationSheetSubtitle =>
-      'Preklapljaj vloge za predogled postavitev profila lokalno. Spremembe veljajo samo na tej napravi.';
 
   @override
   String get settingsRoleArtistTitle => 'Profil umetnika';
@@ -3371,12 +3360,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'Stanje varnostne kopije trenutno ni na voljo. Poskusi znova čez trenutek.';
 
   @override
-  String get settingsNetworkTileTitle => 'Omrežje';
+  String get settingsNetworkDevnetTitle => 'Omrežje';
 
   @override
-  String settingsCurrentNetworkValue(Object network) {
-    return 'Trenutno: $network';
-  }
+  String get settingsNetworkDevnetSubtitle =>
+      'Devnet. Web3 v kubusu teče samo na testnem omrežju.';
 
   @override
   String get settingsTransactionHistoryTileTitle => 'Zgodovina transakcij';
@@ -3598,24 +3586,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsDeleteAccountTileSubtitle => 'Trajno izbriši svoj račun';
-
-  @override
-  String get settingsSelectNetworkDialogTitle => 'Izberi omrežje';
-
-  @override
-  String get settingsNetworkMainnetDescription => 'Živo omrežje Solana';
-
-  @override
-  String get settingsNetworkDevnetDescription =>
-      'Razvojno omrežje za testiranje';
-
-  @override
-  String get settingsNetworkTestnetDescription => 'Testno omrežje za razvoj';
-
-  @override
-  String settingsSwitchedToNetworkToast(Object network) {
-    return 'Preklopljeno na $network';
-  }
 
   @override
   String get settingsConnectWalletFirstToast => 'Najprej poveži denarnico';
@@ -4076,28 +4046,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Dovoli funkcije na podlagi lokacije';
 
   @override
-  String get settingsPrivacyDataRetentionTitle => 'Hramba podatkov';
-
-  @override
-  String get settingsPrivacyDataRetentionSubtitle =>
-      'Kako dolgo hraniti tvoje podatke';
-
-  @override
-  String get settingsRetention3Months => '3 mesece';
-
-  @override
-  String get settingsRetention6Months => '6 mesecev';
-
-  @override
-  String get settingsRetention1Year => '1 leto';
-
-  @override
-  String get settingsRetention2Years => '2 leti';
-
-  @override
-  String get settingsRetentionIndefinite => 'Nedoločno';
-
-  @override
   String get settingsPrivacySettingsUpdatedToast =>
       'Nastavitve zasebnosti posodobljene';
 
@@ -4111,35 +4059,11 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsChangePasswordTileSubtitle => 'Posodobi geslo računa';
 
   @override
-  String get settingsTwoFactorTitle => 'Dvostopenjska avtentikacija';
-
-  @override
-  String get settingsTwoFactorSubtitle => 'Dodaj dodatno zaščito računu';
-
-  @override
-  String get settingsSessionTimeoutTitle => 'Časovna omejitev seje';
-
-  @override
-  String get settingsSessionTimeoutSubtitle =>
-      'Samodejna odjava ob neaktivnosti';
-
-  @override
   String get settingsAutoLockTimeTitle => 'Čas samodejnega zaklepa';
 
   @override
   String get settingsAutoLockTimeSubtitle =>
       'Zakleni aplikacijo po neaktivnosti';
-
-  @override
-  String get settingsLoginNotificationsTitle => 'Obvestila o prijavi';
-
-  @override
-  String get settingsLoginNotificationsSubtitle =>
-      'Obvestila ob novih prijavah';
-
-  @override
-  String get settingsSecuritySettingsUpdatedToast =>
-      'Varnostne nastavitve posodobljene';
 
   @override
   String get settingsAccountManagementDialogTitle => 'Upravljanje računa';
@@ -4353,21 +4277,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get settingsInAppNotificationsPromotionSubtitle =>
       'Obvestila v aplikaciji za izide promocij in prihajajoče mejnike kampanj.';
-
-  @override
-  String get settingsAccountTypeTitle => 'Vrsta računa';
-
-  @override
-  String get settingsAccountTypeSubtitle => 'Tvoja trenutna raven članstva';
-
-  @override
-  String get settingsAccountTypeStandard => 'Standard';
-
-  @override
-  String get settingsAccountTypePremium => 'Premium';
-
-  @override
-  String get settingsAccountTypeEnterprise => 'Enterprise';
 
   @override
   String get settingsPublicProfileTitle => 'Javni profil';
