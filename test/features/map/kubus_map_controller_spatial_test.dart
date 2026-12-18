@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:art_kubus/features/map/controller/kubus_map_controller.dart';
 import 'package:art_kubus/features/map/map_layers_manager.dart';
+import 'package:art_kubus/features/map/shared/map_marker_collision_config.dart';
+import 'package:art_kubus/features/map/shared/map_marker_lod.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -134,7 +136,7 @@ void main() {
     expect(controller.selectedMarkerId, 'hit');
   });
 
-  test('native fallback excludes taps below the bottom anchored z18 hitbox',
+  test('native fallback unions the z18 hitbox with its previous radius',
       () async {
     final map = _ZoomMap(zoom: 18);
     controller.attachMapController(map);
@@ -142,6 +144,13 @@ void main() {
 
     await controller.handleMapClick(
       const math.Point<double>(100, 110),
+      isWeb: false,
+    );
+    expect(controller.selectedMarkerId, 'hit');
+
+    controller.dismissSelection();
+    await controller.handleMapClick(
+      const math.Point<double>(100, 130),
       isWeb: false,
     );
 
@@ -154,12 +163,69 @@ void main() {
     controller.setMarkers(<ArtMarker>[marker('hit', 46.05)]);
 
     await controller.handleMapClick(
-      const math.Point<double>(100, 80),
+      const math.Point<double>(100, 111),
       isWeb: false,
     );
 
     expect(controller.selectedMarkerId, 'hit');
   });
+
+  test('native fallback resolves equal-distance ties by visible draw order',
+      () async {
+    final map = _ZoomMap(zoom: 18);
+    controller.attachMapController(map);
+    final a = marker('a', 46.05);
+    final b = marker('b', 46.06);
+    controller.setMarkers(<ArtMarker>[a, b]);
+    controller.selectMarker(a);
+
+    await controller.handleMapClick(
+      const math.Point<double>(100, 99),
+      isWeb: false,
+    );
+    expect(controller.selectedMarkerId, 'a');
+
+    controller.dismissSelection();
+    await controller.handleMapClick(
+      const math.Point<double>(100, 99),
+      isWeb: false,
+    );
+    expect(controller.selectedMarkerId, 'b');
+  });
+
+  test('native fallback uses continuous size and integer anchor at z17.9', () {
+    const point = math.Point<double>(100, 100);
+    const zoom = 17.9;
+    final anchor = KubusMarkerLod.hitboxAnchorForZoom(zoom);
+    expect(anchor, KubusMarkerHitboxAnchor.bottom);
+    expect(anchor, KubusMarkerLod.hitboxAnchorForZoom(17));
+
+    final fractionalRect = MapMarkerCollisionConfig.hitboxRectForProjectedPoint(
+      point,
+      zoom,
+      anchor,
+      web: false,
+    );
+    expect(fractionalRect.height, closeTo(81.4464, 0.0001));
+    expect(fractionalRect.top, closeTo(point.y - 81.4464, 0.0001));
+  });
+
+  test('native fallback anchor follows integer layout zoom at the blend step',
+      () {
+    expect(
+      KubusMarkerLod.hitboxAnchorForZoom(5.5),
+      KubusMarkerHitboxAnchor.center,
+    );
+    expect(
+      KubusMarkerLod.hitboxAnchorForZoom(5.99),
+      KubusMarkerHitboxAnchor.center,
+    );
+    expect(
+      KubusMarkerLod.hitboxAnchorForZoom(6.0),
+      KubusMarkerHitboxAnchor.bottom,
+    );
+  });
+
   test('a marker refresh that still contains the selection keeps it', () {
     controller.setMarkers(<ArtMarker>[marker('a', 46.05), marker('b', 46.06)]);
     controller.selectMarker(marker('a', 46.05));

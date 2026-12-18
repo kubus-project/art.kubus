@@ -120,6 +120,14 @@ abstract final class MapMarkerCollisionConfig {
     84
   ];
 
+  /// Radius used by the pre-rectangle web fallback. Keep it as an additional
+  /// accepted area so replacing the rectangle does not drop existing taps.
+  static double webFallbackPickRadiusForZoom(double zoom) => _interpolateStops(
+        zoom,
+        const <double>[3, 12, 15, 24],
+        const <double>[14, 17, 20, 28],
+      );
+
   /// Hit size is at least the existing per-platform target and grows with the
   /// exact shared marker stops. Clusters keep their current target geometry.
   static double hitboxSizeForZoom(
@@ -155,6 +163,12 @@ abstract final class MapMarkerCollisionConfig {
     KubusMarkerHitboxAnchor anchor, {
     required bool web,
   }) {
+    // MapLibre symbol sizes interpolate continuously at the real zoom between
+    // covering tile-zoom stops; see evaluateSizeForZoom in symbol_size.ts
+    // (v5.24.0):
+    // https://github.com/maplibre/maplibre-gl-js/blob/v5.24.0/src/symbol/symbol_size.ts
+    // The icon-anchor step still uses integer layout zoom (style spec):
+    // https://maplibre.org/maplibre-style-spec/expressions/.
     final size = hitboxSizeForZoom(zoom, web: web);
     final top = anchor == KubusMarkerHitboxAnchor.bottom
         ? point.y - size

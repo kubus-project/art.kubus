@@ -2470,6 +2470,10 @@ class KubusMapController {
 
     ArtMarker? best;
     double bestDistance = double.infinity;
+    bool bestIsSelected = false;
+    final fallbackRadius = kIsWeb
+        ? MapMarkerCollisionConfig.webFallbackPickRadiusForZoom(_camera.zoom)
+        : 22.0 * (_camera.zoom / 15.0).clamp(0.7, 1.4);
     final anchor = KubusMarkerLod.hitboxAnchorForZoom(_camera.zoom);
     final tapPoint = Offset(point.x, point.y);
 
@@ -2494,13 +2498,18 @@ class KubusMapController {
           anchor,
           web: kIsWeb,
         );
-        if (!hitbox.contains(tapPoint)) continue;
         final dx = screen.x.toDouble() - point.x;
         final dy = screen.y.toDouble() - point.y;
         final distance = math.sqrt(dx * dx + dy * dy);
-        if (distance <= bestDistance) {
+        if (!hitbox.contains(tapPoint) && distance > fallbackRadius) continue;
+
+        final isSelected = marker.id == _selectedMarkerId;
+        final winsEqualDistance = distance == bestDistance &&
+            (isSelected && !bestIsSelected || isSelected == bestIsSelected);
+        if (distance < bestDistance || winsEqualDistance) {
           bestDistance = distance;
           best = marker;
+          bestIsSelected = isSelected;
         }
       } catch (_) {
         // Ignore.
