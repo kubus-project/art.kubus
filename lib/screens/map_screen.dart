@@ -3825,12 +3825,26 @@ class _MapScreenState extends State<MapScreen>
       mounted && identical(lease, _walkingNavigationLease);
 
   Future<void> _clearLegacyLocationPreferences() async {
+    // This runs on every phone-map start. If storage or either removal fails,
+    // the map continues and the next start retries both legacy keys.
+    late final SharedPreferences prefs;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('last_known_lat');
-      await prefs.remove('last_known_lng');
+      prefs = await SharedPreferences.getInstance();
     } catch (_) {
-      // Old installations may not have either key. Cleanup is best effort.
+      AppConfig.debugPrint(
+        'MapScreen: failed to load preferences for legacy location cleanup',
+      );
+      return;
+    }
+
+    for (final key in const <String>['last_known_lat', 'last_known_lng']) {
+      try {
+        await prefs.remove(key);
+      } catch (_) {
+        AppConfig.debugPrint(
+          'MapScreen: failed to remove a legacy location preference',
+        );
+      }
     }
   }
 

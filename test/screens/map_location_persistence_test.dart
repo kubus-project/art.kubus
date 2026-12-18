@@ -27,6 +27,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 const _liveFixPosition = LatLng(46.0569, 14.5058);
 const _stalePosition = LatLng(48.2082, 16.3738);
@@ -48,6 +50,80 @@ class _FixedLocation extends Fake implements WalkingLocationApi {
   @override
   Stream<WalkingLocationFix> liveFixes() =>
       const Stream<WalkingLocationFix>.empty();
+}
+
+class _FailingPreferencesStore extends SharedPreferencesStorePlatform {
+  _FailingPreferencesStore({
+    Map<String, Object> initialValues = const <String, Object>{},
+    Set<String> failRemoveKeys = const <String>{},
+    this.getAllFailuresRemaining = 0,
+  })  : values = Map<String, Object>.from(initialValues),
+        failRemoveKeysRemaining = Set<String>.from(failRemoveKeys);
+
+  final Map<String, Object> values;
+  final Set<String> failRemoveKeysRemaining;
+  final List<String> removeAttempts = <String>[];
+  int getAllFailuresRemaining;
+
+  @override
+  Future<Map<String, Object>> getAll() async {
+    if (getAllFailuresRemaining > 0) {
+      getAllFailuresRemaining -= 1;
+      throw StateError('simulated preferences read failure');
+    }
+    return Map<String, Object>.from(values);
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    removeAttempts.add(key);
+    if (failRemoveKeysRemaining.remove(key)) {
+      throw StateError('simulated preference removal failure');
+    }
+    values.remove(key);
+    return true;
+  }
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    values[key] = value;
+    return true;
+  }
+
+  @override
+  Future<bool> clear() async {
+    values.clear();
+    return true;
+  }
+}
+
+_FailingPreferencesStore _installFailingPreferencesStore({
+  Set<String> failRemoveKeys = const <String>{},
+  int getAllFailuresRemaining = 0,
+}) {
+  SharedPreferences.resetStatic();
+  final store = _FailingPreferencesStore(
+    initialValues: <String, Object>{
+      'flutter.last_known_lat': _stalePosition.latitude,
+      'flutter.last_known_lng': _stalePosition.longitude,
+    },
+    failRemoveKeys: failRemoveKeys,
+    getAllFailuresRemaining: getAllFailuresRemaining,
+  );
+  SharedPreferencesStorePlatform.instance = store;
+  return store;
+}
+
+({List<String> messages, void Function() restore}) _captureDebugMessages() {
+  final messages = <String>[];
+  final previousDebugPrint = debugPrint;
+  debugPrint = (String? message, {int? wrapWidth}) {
+    messages.add(message ?? '');
+  };
+  return (
+    messages: messages,
+    restore: () => debugPrint = previousDebugPrint,
+  );
 }
 
 Widget _wrap(Widget child) => MultiProvider(
@@ -185,6 +261,107 @@ void main() {
       tester,
       WalkingLocationAccessStatus.permissionDenied,
     );
+  });
+
+  testWidgets(
+      'longitude cleanup runs and failure is logged when latitude removal throws',
+      (tester) async {
+    final capture = _captureDebugMessages();
+    try {
+      final store = _installFailingPreferencesStore(
+        failRemoveKeys: const <String>{'flutter.last_known_lat'},
+      );
+      final location = _FixedLocation(
+        const WalkingLocationAccessResult(
+          WalkingLocationAccessStatus.permissionNotRequested,
+        ),
+      );
+      await _mount(tester, location);
+      final dynamic state = tester.state(find.byType(MapScreen));
+      await state.debugGetLocationForTest();
+
+      expect(location.acquireCount, 1);
+      expect(
+        store.removeAttempts,
+        containsAll(
+          <String>['flutter.last_known_lat', 'flutter.last_known_lng'],
+        ),
+      );
+      expect(store.values, contains('flutter.last_known_lat'));
+      expect(store.values, isNot(contains('flutter.last_known_lng')));
+      final cleanupMessages = capture.messages
+          .where((message) => message.contains('legacy location'));
+      expect(cleanupMessages, isNotEmpty);
+      expect(cleanupMessages.join('\n'), isNot(contains('48.2082')));
+      await tester.pumpWidget(const SizedBox.shrink());
+    } finally {
+      capture.restore();
+    }
+  });
+
+  testWidgets('a preferences load failure is logged and location still runs',
+      (tester) async {
+    final capture = _captureDebugMessages();
+    try {
+      final store = _installFailingPreferencesStore(getAllFailuresRemaining: 1);
+      final location = _FixedLocation(
+        const WalkingLocationAccessResult(
+          WalkingLocationAccessStatus.permissionNotRequested,
+        ),
+      );
+      await _mount(tester, location);
+      final dynamic state = tester.state(find.byType(MapScreen));
+      await state.debugGetLocationForTest();
+
+      expect(location.acquireCount, 1);
+      expect(store.getAllFailuresRemaining, 0);
+      expect(
+        capture.messages
+            .where((message) => message.contains('legacy location')),
+        isNotEmpty,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    } finally {
+      capture.restore();
+    }
+  });
+
+  testWidgets(
+      'a later map start retries legacy-key cleanup after a failed removal',
+      (tester) async {
+    final capture = _captureDebugMessages();
+    try {
+      final store = _installFailingPreferencesStore(
+        failRemoveKeys: const <String>{'flutter.last_known_lat'},
+      );
+      final location = _FixedLocation(
+        const WalkingLocationAccessResult(
+          WalkingLocationAccessStatus.permissionNotRequested,
+        ),
+      );
+
+      await _mount(tester, location);
+      dynamic state = tester.state(find.byType(MapScreen));
+      await state.debugGetLocationForTest();
+      expect(store.values, contains('flutter.last_known_lat'));
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      await _mount(tester, location);
+      state = tester.state(find.byType(MapScreen));
+      await state.debugGetLocationForTest();
+
+      expect(store.values, isNot(contains('flutter.last_known_lat')));
+      expect(store.values, isNot(contains('flutter.last_known_lng')));
+      expect(
+        capture.messages
+            .where((message) => message.contains('legacy location')),
+        isNotEmpty,
+        reason: 'the first failure must be reported before a later retry',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    } finally {
+      capture.restore();
+    }
   });
 
   testWidgets(
