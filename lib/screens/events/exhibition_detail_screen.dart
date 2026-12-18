@@ -39,7 +39,9 @@ import '../../services/public_entity_load_outcome.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/kubus_entity_semantics.dart';
 import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_kind_square.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
@@ -1483,9 +1485,7 @@ class _ExhibitionDetails extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(children: [
-          ColoredBox(
-              color: colors.artMember,
-              child: const SizedBox.square(dimension: KubusSpace.s13)),
+          const KubusKindSquare(kind: KubusEntityKind.exhibition),
           const SizedBox(width: KubusSpace.s8),
           Text(l10n.commonExhibition, style: type.smallStrong),
           if (venue != null || mapInstitutionId != null) ...[

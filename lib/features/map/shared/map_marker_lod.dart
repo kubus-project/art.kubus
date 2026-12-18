@@ -19,6 +19,10 @@ abstract final class KubusMarkerLod {
   static const double farMaxZoom = 6.0;
   static const double blendHalfWidth = 0.5;
 
+  /// Individual badges, cluster badges and their hit areas meet the map point
+  /// at the bottom of their icon geometry at every zoom.
+  static const String hitboxAnchor = 'bottom';
+
   /// The selected marker is pinned out of clustering, so its cover may show
   /// from here: well before nearby covers, at city scale.
   static const double selectedCoverMinZoom = 10.0;
@@ -302,15 +306,6 @@ abstract final class KubusMarkerLod {
     'cluster'
   ];
 
-  /// Stacks are bottom anchored from world zoom onwards. Individual markers
-  /// keep their original dot-to-badge handoff.
-  static Object hitboxAnchorExpression() => <Object>[
-        'step',
-        <Object>['zoom'],
-        <Object>['case', isCluster, 'bottom', 'center'],
-        blendStartZoom,
-        'bottom'
-      ];
   static Object dotRadiusExpression({required double dotRadius}) =>
       <Object>['case', isCluster, 0.0, dotRadius];
 }
