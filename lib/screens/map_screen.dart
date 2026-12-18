@@ -3837,13 +3837,16 @@ class _MapScreenState extends State<MapScreen>
       return;
     }
 
-    for (final key in const <String>['last_known_lat', 'last_known_lng']) {
-      try {
-        await prefs.remove(key);
-      } catch (_) {
-        AppConfig.debugPrint(
+    void logRemovalFailure() => AppConfig.debugPrint(
           'MapScreen: failed to remove a legacy location preference',
         );
+
+    for (final key in const <String>['last_known_lat', 'last_known_lng']) {
+      try {
+        final removed = await prefs.remove(key);
+        if (!removed) logRemovalFailure();
+      } catch (_) {
+        logRemovalFailure();
       }
     }
   }

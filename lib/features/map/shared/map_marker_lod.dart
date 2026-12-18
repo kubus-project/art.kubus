@@ -20,6 +20,7 @@ abstract final class KubusMarkerLod {
   /// this band. Entry opacity is shared across both tiers.
   static const double farMaxZoom = 6.0;
   static const double blendHalfWidth = 0.5;
+  static const double hitboxAnchorSwitchZoom = farMaxZoom;
 
   /// The selected marker is pinned out of clustering, so its cover may show
   /// from here: well before nearby covers, at city scale.
@@ -49,7 +50,7 @@ abstract final class KubusMarkerLod {
     // integer layout-zoom evaluation; see the expression specification at
     // https://maplibre.org/maplibre-style-spec/expressions/.
     final layoutZoom = zoom.isFinite ? zoom.floorToDouble() : zoom;
-    return cluster || layoutZoom >= blendStartZoom
+    return cluster || layoutZoom >= hitboxAnchorSwitchZoom
         ? KubusMarkerHitboxAnchor.bottom
         : KubusMarkerHitboxAnchor.center;
   }
@@ -323,7 +324,7 @@ abstract final class KubusMarkerLod {
         'step',
         <Object>['zoom'],
         <Object>['case', isCluster, 'bottom', 'center'],
-        blendStartZoom,
+        hitboxAnchorSwitchZoom,
         'bottom'
       ];
   static Object dotRadiusExpression({required double dotRadius}) =>

@@ -12,14 +12,21 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 class _ZoomMap extends Fake implements ml.MapLibreMapController {
   _ZoomMap({
     this.zoom = 4,
+    this.tilt = 0,
+    this.projectedPointsByLatitude = const <double, math.Point<double>>{},
   });
 
   final double zoom;
+  final double tilt;
+  final Map<double, math.Point<double>> projectedPointsByLatitude;
   final math.Point<double> projectedPoint = const math.Point<double>(100, 100);
 
   @override
-  ml.CameraPosition get cameraPosition =>
-      ml.CameraPosition(target: const ml.LatLng(53, 14), zoom: zoom);
+  ml.CameraPosition get cameraPosition => ml.CameraPosition(
+        target: const ml.LatLng(53, 14),
+        zoom: zoom,
+        tilt: tilt,
+      );
 
   @override
   final onFeatureTapped = <ml.OnFeatureInteractionCallback>[];
@@ -42,7 +49,7 @@ class _ZoomMap extends Fake implements ml.MapLibreMapController {
 
   @override
   Future<math.Point<double>> toScreenLocation(ml.LatLng latLng) async =>
-      projectedPoint;
+      projectedPointsByLatitude[latLng.latitude] ?? projectedPoint;
 }
 
 /// Wave 5B: the selected marker is a map invariant, not a UI state. These
@@ -190,6 +197,30 @@ void main() {
       const math.Point<double>(100, 99),
       isWeb: false,
     );
+    expect(controller.selectedMarkerId, 'b');
+  });
+
+  test('native isometric fallback picks the front marker before selection',
+      () async {
+    final a = marker('a', 46.05);
+    final b = marker('b', 46.06);
+    final map = _ZoomMap(
+      zoom: 18,
+      tilt: 54.736,
+      projectedPointsByLatitude: <double, math.Point<double>>{
+        46.05: const math.Point<double>(100, 99),
+        46.06: const math.Point<double>(100, 101),
+      },
+    );
+    controller.attachMapController(map);
+    controller.setMarkers(<ArtMarker>[a, b]);
+    controller.selectMarker(a);
+
+    await controller.handleMapClick(
+      const math.Point<double>(100, 100),
+      isWeb: false,
+    );
+
     expect(controller.selectedMarkerId, 'b');
   });
 
