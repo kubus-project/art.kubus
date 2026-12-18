@@ -410,6 +410,160 @@ Future<void> _dispose(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 21));
 }
 
+class _LocalHistoryTestShell extends StatefulWidget {
+  const _LocalHistoryTestShell();
+
+  @override
+  State<_LocalHistoryTestShell> createState() => _LocalHistoryTestShellState();
+}
+
+class _LocalHistoryTestShellState extends State<_LocalHistoryTestShell> {
+  final List<Widget> _screens = [];
+  final List<LocalHistoryEntry> _history = [];
+  final Map<Widget, bool Function()> _backHandlers = {};
+  BuildContext? _routeContext;
+
+  void _setBackHandler(Widget screen, bool Function()? handler) {
+    if (handler == null) {
+      _backHandlers.remove(screen);
+    } else {
+      _backHandlers[screen] = handler;
+    }
+  }
+
+  LocalHistoryEntry _newHistoryEntry(Widget screen) {
+    late final LocalHistoryEntry entry;
+    entry = LocalHistoryEntry(
+      impliesAppBarDismissal: false,
+      onRemove: () {
+        if (!mounted || _history.isEmpty || !identical(_history.last, entry)) {
+          return;
+        }
+        if (_backHandlers[screen]?.call() == true) {
+          final replacement = _newHistoryEntry(screen);
+          _history[_history.length - 1] = replacement;
+          ModalRoute.of(_routeContext!)?.addLocalHistoryEntry(replacement);
+        } else {
+          _popScreen();
+        }
+      },
+    );
+    return entry;
+  }
+
+  void _pushScreen(Widget screen) {
+    final context = _routeContext;
+    if (context == null) return;
+    final entry = _newHistoryEntry(screen);
+    _history.add(entry);
+    ModalRoute.of(context)?.addLocalHistoryEntry(entry);
+    setState(() => _screens.add(screen));
+  }
+
+  void _popScreen() {
+    if (_screens.isEmpty) return;
+    _backHandlers.remove(_screens.last);
+    setState(() {
+      _history.removeLast().remove();
+      _screens.removeLast();
+    });
+  }
+
+  @override
+  void dispose() {
+    while (_history.isNotEmpty) {
+      _history.removeLast().remove();
+    }
+    _screens.clear();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => DesktopShellScope(
+        pushScreen: _pushScreen,
+        popScreen: _popScreen,
+        navigateToRoute: (_) {},
+        openNotifications: () {},
+        openFunctionsPanel: (_, {Widget? content}) {},
+        setFunctionsPanelContent: (_) {},
+        closeFunctionsPanel: () {},
+        canPop: true,
+        onBackHandlerChanged: _setBackHandler,
+        child: Builder(
+          builder: (context) {
+            _routeContext = context;
+            return Material(
+              child: _screens.isEmpty
+                  ? const Center(
+                      child: Text('Shell home', key: Key('shell-home')),
+                    )
+                  : _screens.last,
+            );
+          },
+        ),
+      );
+}
+
+class _PendingGuardScreen extends StatefulWidget {
+  const _PendingGuardScreen();
+
+  @override
+  State<_PendingGuardScreen> createState() => _PendingGuardScreenState();
+}
+
+class _PendingGuardScreenState extends State<_PendingGuardScreen> {
+  bool _pending = true;
+  VoidCallback? _releaseBackHandler;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _releaseBackHandler?.call();
+    final shell = DesktopShellScope.of(context);
+    if (shell == null) return;
+    shell.setBackHandler(widget, _handleBack);
+    _releaseBackHandler = () => shell.setBackHandler(widget, null);
+  }
+
+  bool _handleBack() => _pending;
+
+  @override
+  void dispose() {
+    _releaseBackHandler?.call();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_pending ? 'Request pending' : 'Request complete'),
+            TextButton(
+              key: const Key('complete-pending-request'),
+              onPressed: () => setState(() => _pending = false),
+              child: const Text('Complete request'),
+            ),
+          ],
+        ),
+      );
+}
+
+Future<void> _openImportWalletFromActivity(WidgetTester tester) async {
+  final context = tester.element(find.byType(DesktopShellScope));
+  final opened = await ActivityNavigation.openDestination(
+    context,
+    ResolvedDestination(AppDestination.importWallet),
+  );
+  expect(opened, isTrue);
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+}
+
+Future<bool> _systemBack(WidgetTester tester) =>
+    Navigator.of(tester.element(find.byType(_LocalHistoryTestShell)))
+        .maybePop();
+
 void _oneTitle(WidgetTester tester, String title) {
   // A named cover or portrait is an image, not a second spoken heading.
   final host = find.byKey(const Key('host'));
@@ -701,6 +855,98 @@ void main() {
       }
     });
   }
+
+  testWidgets('system Back consumes the Activity import-wallet step',
+      (tester) async {
+    await _pump(tester, 1440, const _LocalHistoryTestShell());
+    try {
+      await _openImportWalletFromActivity(tester);
+      expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
+
+      await _systemBack(tester);
+      await tester.pump();
+
+      expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
+      expect(find.text('Connect wallet'), findsOneWidget);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('second system Back closes the Activity import-wallet screen',
+      (tester) async {
+    await _pump(tester, 1440, const _LocalHistoryTestShell());
+    try {
+      await _openImportWalletFromActivity(tester);
+      await _systemBack(tester);
+      await tester.pump();
+      expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
+      expect(find.text('Connect wallet'), findsOneWidget);
+
+      await _systemBack(tester);
+      await tester.pump();
+
+      expect(find.byType(DesktopConnectWalletScreen), findsNothing);
+      expect(find.byType(DesktopSubScreen), findsNothing);
+      expect(find.byType(_LocalHistoryTestShell), findsOneWidget);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('system Back closes a hosted page with no step handler first',
+      (tester) async {
+    await _pump(tester, 1440, const _LocalHistoryTestShell());
+    try {
+      final scope = tester.widget<DesktopShellScope>(
+        find.byType(DesktopShellScope),
+      );
+      scope.pushScreen(
+        const DesktopSubScreen(
+          title: 'Plain page',
+          child: Text('Plain hosted page', key: Key('plain-hosted-page')),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('plain-hosted-page')), findsOneWidget);
+
+      await _systemBack(tester);
+      await tester.pump();
+
+      expect(find.byKey(const Key('plain-hosted-page')), findsNothing);
+      expect(find.byType(_LocalHistoryTestShell), findsOneWidget);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('system Back preserves a hosted page while its guard consumes',
+      (tester) async {
+    await _pump(tester, 1440, const _LocalHistoryTestShell());
+    try {
+      final scope = tester.widget<DesktopShellScope>(
+        find.byType(DesktopShellScope),
+      );
+      scope.pushScreen(const _PendingGuardScreen());
+      await tester.pump();
+      expect(find.text('Request pending'), findsOneWidget);
+
+      await _systemBack(tester);
+      await tester.pump();
+      expect(find.text('Request pending'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('complete-pending-request')));
+      await tester.pump();
+      expect(find.text('Request complete'), findsOneWidget);
+      await _systemBack(tester);
+      await tester.pump();
+
+      expect(find.text('Shell home'), findsOneWidget);
+      expect(find.byType(_PendingGuardScreen), findsNothing);
+    } finally {
+      await _dispose(tester);
+    }
+  });
 
   testWidgets('collapsed collection title clears the fixed Back block',
       (tester) async {

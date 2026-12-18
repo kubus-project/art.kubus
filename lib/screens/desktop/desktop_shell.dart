@@ -217,8 +217,9 @@ class _DesktopShellState extends State<DesktopShell> {
   /// Stack of screens pushed via DesktopShellScope.pushScreen
   /// When empty, shows the route-based screen from _buildCurrentScreen
   final List<Widget> _screenStack = [];
-  // Local history lets the route consult the page's own PopScope before
-  // removing an in-shell page. An enclosing veto would mask that decision.
+  final Map<Widget, bool Function()> _backHandlers = {};
+  // A route-local entry lets platform Back remove one shell page while the
+  // desktop route itself remains active.
   final List<LocalHistoryEntry> _history = [];
 
   bool _pageRefusesDeparture() {
@@ -234,6 +235,42 @@ class _DesktopShellState extends State<DesktopShell> {
       _history.removeLast().remove();
     }
     _screenStack.clear();
+    _backHandlers.clear();
+  }
+
+  void _setBackHandler(Widget screen, bool Function()? handler) {
+    if (handler == null) {
+      _backHandlers.remove(screen);
+    } else {
+      _backHandlers[screen] = handler;
+    }
+  }
+
+  LocalHistoryEntry _newHistoryEntry(Widget screen) {
+    late final LocalHistoryEntry entry;
+    entry = LocalHistoryEntry(
+      impliesAppBarDismissal: false,
+      onRemove: () {
+        if (!mounted || !identical(_history.lastOrNull, entry)) return;
+        if (_backHandlers[screen]?.call() == true) {
+          _restoreHistoryEntry(entry, screen);
+        } else {
+          _popScreenFromStack();
+        }
+      },
+    );
+    return entry;
+  }
+
+  void _restoreHistoryEntry(LocalHistoryEntry removedEntry, Widget screen) {
+    if (!mounted ||
+        !identical(_history.lastOrNull, removedEntry) ||
+        !identical(_screenStack.lastOrNull, screen)) {
+      return;
+    }
+    final entry = _newHistoryEntry(screen);
+    _history[_history.length - 1] = entry;
+    ModalRoute.of(context)?.addLocalHistoryEntry(entry);
   }
 
   BuildContext? _shellScopeContext;
@@ -309,13 +346,7 @@ class _DesktopShellState extends State<DesktopShell> {
           ? ShellRouteNavigation.canonicalForward
           : ShellRouteNavigation.forward,
     );
-    late final LocalHistoryEntry entry;
-    entry = LocalHistoryEntry(
-      impliesAppBarDismissal: false,
-      onRemove: () {
-        if (mounted && _history.lastOrNull == entry) _popScreenFromStack();
-      },
-    );
+    final entry = _newHistoryEntry(screen);
     _history.add(entry);
     ModalRoute.of(context)?.addLocalHistoryEntry(entry);
     setState(() {
@@ -339,6 +370,7 @@ class _DesktopShellState extends State<DesktopShell> {
       PublicEntryNavigation.instance.recordShellRouteNavigation(
         ShellRouteNavigation.back,
       );
+      _backHandlers.remove(_screenStack.last);
       setState(() {
         _history.removeLast().remove();
         _screenStack.removeLast();
@@ -777,6 +809,7 @@ class _DesktopShellState extends State<DesktopShell> {
         controller: _tutorialOverlayController,
         child: DesktopShellScope(
           pushScreen: _pushScreenToStack,
+          onBackHandlerChanged: _setBackHandler,
           isCurrentScreen: (page) => identical(_screenStack.lastOrNull, page),
           openPlace: _goToPlace,
           popScreen: () {

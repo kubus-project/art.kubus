@@ -63,6 +63,7 @@ class _GroupCreationState extends State<CommunityGroupCreation> {
   late final TextEditingController _name;
   late final TextEditingController _description;
   late final VoidCallback _stop;
+  VoidCallback? _releaseBackHandler;
   bool _deliveryQueued = false;
   _GroupDraft get _draft => widget._draft;
 
@@ -80,6 +81,20 @@ class _GroupCreationState extends State<CommunityGroupCreation> {
       unawaited(_finish(request));
     }
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _releaseBackHandler?.call();
+    _releaseBackHandler = null;
+    if (!widget.embedded) return;
+    final shell = DesktopShellScope.of(context);
+    if (shell == null) return;
+    shell.setBackHandler(widget, _consumeBackWhilePending);
+    _releaseBackHandler = () => shell.setBackHandler(widget, null);
+  }
+
+  bool _consumeBackWhilePending() => _draft.pending != null;
 
   // The page can be behind a dialog, a bottom sheet, or another shell
   // entry. Only navigate after the current route has rebuilt with Back
@@ -122,6 +137,7 @@ class _GroupCreationState extends State<CommunityGroupCreation> {
 
   @override
   void dispose() {
+    _releaseBackHandler?.call();
     _stop();
     if (widget.account.isCurrent) {
       _draft.name = _name.text;
