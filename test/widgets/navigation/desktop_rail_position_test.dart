@@ -3,7 +3,6 @@ import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
-import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
@@ -56,6 +55,11 @@ Future<void> withDesktopShell(
   }
 }
 
+/// Ruling R1: the rail stands 40 px from the window edge at every desktop
+/// width. A literal on purpose, so the test cannot follow the shared helper if
+/// it drifts.
+const double railWindowX = 40;
+
 void main() {
   for (final width in const [1440.0, 1920.0, 2422.0]) {
     testWidgets('rail x is shared by Map and Home at $width px',
@@ -70,7 +74,7 @@ void main() {
           final mapLeft = railBounds(tester).left;
           expect(
             mapLeft,
-            closeTo(KubusIslandMetrics.uprightRailLeft(width), 0.01),
+            closeTo(railWindowX, 0.01),
           );
 
           final scope = DesktopShellScope.of(
@@ -84,7 +88,7 @@ void main() {
           expect(homeLeft, closeTo(mapLeft, 0.01));
           expect(
             homeLeft,
-            closeTo(KubusIslandMetrics.uprightRailLeft(width), 0.01),
+            closeTo(railWindowX, 0.01),
           );
         },
       );
@@ -177,7 +181,7 @@ void main() {
 
         expect(
           railLeft,
-          closeTo(KubusIslandMetrics.uprightRailLeft(2400), 0.01),
+          closeTo(railWindowX, 0.01),
         );
         expect(frame.left, 480);
         expect(frame.width, 1440);
