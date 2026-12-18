@@ -5,14 +5,68 @@ import '../../widgets/navigation/kubus_place.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_offset_block.dart';
 import '../../widgets/common/kubus_screen_header.dart';
+import '../../widgets/navigation/kubus_family_header.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../services/share/share_deep_link_parser.dart';
 import '../../services/share/share_types.dart';
 
-/// A shell page that draws its own approved visual and semantic screen title.
-abstract interface class DesktopSubScreenOwnTitle {
-  bool ownsDesktopTitle(double availableWidth);
+/// Pages that draw their own heading implement this contract. Unmarked
+/// content uses the strip. A canonical entry always retains the brand strip.
+mixin DesktopPageHead on Widget {
+  DesktopHeadOwner desktopHeadOwner(double availableWidth) =>
+      DesktopHeadOwner.page;
+
+  /// Only passive covers with a clear top-left corner can sit under Back.
+  bool get desktopBackOverCover => false;
+}
+
+enum DesktopHeadOwner { shell, page }
+
+/// A standalone page has no presentation, even inside a desktop shell.
+class DesktopPagePresentation extends InheritedWidget {
+  const DesktopPagePresentation._({
+    required this.owner,
+    required this.isCanonicalPublicEntry,
+    required this.onBack,
+    required this.onBackHandlerChanged,
+    required this.backHandlerTarget,
+    required _DesktopSubScreenState host,
+    required super.child,
+  }) : _host = host;
+
+  final DesktopHeadOwner owner;
+  final bool isCanonicalPublicEntry;
+  final VoidCallback? onBack;
+  final ValueChanged<bool Function()?> onBackHandlerChanged;
+
+  /// Exact shell entry owning the registered Back handler.
+  final Object backHandlerTarget;
+  final _DesktopSubScreenState _host;
+
+  static DesktopPagePresentation? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DesktopPagePresentation>();
+
+  /// A multi-step page can consume Back before it leaves the shell stack.
+  VoidCallback interceptBack(bool Function() handler) {
+    _host._stepBack = handler;
+    onBackHandlerChanged(handler);
+    return () {
+      if (_host._stepBack == handler) {
+        _host._stepBack = null;
+        onBackHandlerChanged(null);
+      }
+    };
+  }
+
+  @override
+  bool updateShouldNotify(DesktopPagePresentation oldWidget) =>
+      owner != oldWidget.owner ||
+      isCanonicalPublicEntry != oldWidget.isCanonicalPublicEntry ||
+      onBack != oldWidget.onBack ||
+      !identical(backHandlerTarget, oldWidget.backHandlerTarget);
 }
 
 /// Returns true only for the exact stable-ID canonical entity route that
@@ -97,8 +151,20 @@ bool isCanonicalPublicEntityEntry(
 class DesktopShellScope extends InheritedWidget {
   final void Function(Widget screen) pushScreen;
 
+  /// Stable identity of the shell stack entry currently being hosted.
+  final Object? currentScreenIdentity;
+
+  /// Keeps platform Back on the same registered decision as the page's Back.
+  final void Function(Object identity, bool Function()? handler)?
+      onBackHandlerChanged;
+
   /// A completed request may dismiss only the page that started it.
   final bool Function(Widget screen)? isCurrentScreen;
+
+  /// Read-only contract visibility for shell history cleanup tests.
+  @visibleForTesting
+  final int backHandlerCountForTesting;
+
   final VoidCallback popScreen;
   final void Function(String route) navigateToRoute;
   final bool Function()? activateMap;
@@ -115,7 +181,10 @@ class DesktopShellScope extends InheritedWidget {
   const DesktopShellScope({
     super.key,
     required this.pushScreen,
+    this.currentScreenIdentity,
+    this.onBackHandlerChanged,
     this.isCurrentScreen,
+    this.backHandlerCountForTesting = 0,
     required this.popScreen,
     required this.navigateToRoute,
     this.activateMap,
@@ -131,6 +200,9 @@ class DesktopShellScope extends InheritedWidget {
   });
 
   void openPublicEntryNavigation() => onOpenPublicEntryNavigation?.call();
+
+  void setBackHandlerFor(Object identity, bool Function()? handler) =>
+      onBackHandlerChanged?.call(identity, handler);
 
   static DesktopShellScope? of(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<DesktopShellScope>();
@@ -155,6 +227,7 @@ class DesktopShellScope extends InheritedWidget {
   @override
   bool updateShouldNotify(DesktopShellScope oldWidget) {
     return canPop != oldWidget.canPop ||
+        !identical(currentScreenIdentity, oldWidget.currentScreenIdentity) ||
         isCanonicalPublicEntry != oldWidget.isCanonicalPublicEntry ||
         onOpenPublicEntryNavigation != oldWidget.onOpenPublicEntryNavigation;
   }
@@ -198,7 +271,13 @@ enum DesktopFunctionsPanel {
 ///   ),
 /// );
 /// ```
-class DesktopSubScreen extends StatelessWidget {
+class DesktopSubScreen extends StatefulWidget {
+  // One block inside the corner, then the square, its block and a title gap.
+  static const _inset = KubusOffsetBlock.desktopDepth;
+  static const _leadingGap = KubusOffsetBlock.desktopDepth + KubusSpace.s13;
+  static const titleInset =
+      _inset + KubusHeaderMetrics.actionHitArea + _leadingGap;
+
   final String title;
   final Widget child;
   final List<Widget>? actions;
@@ -211,75 +290,110 @@ class DesktopSubScreen extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final shellScope = DesktopShellScope.of(context);
-    final isCanonicalPublicEntry = shellScope?.isCanonicalPublicEntry ?? false;
+  State<DesktopSubScreen> createState() => _DesktopSubScreenState();
+}
+
+class _DesktopSubScreenState extends State<DesktopSubScreen> {
+  bool Function()? _stepBack;
+
+  void _back() {
+    if (_stepBack?.call() != true) popDesktopShellAware(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) =>
+            _buildPage(context, constraints.maxWidth),
+      );
+
+  Widget _buildPage(BuildContext context, double width) {
+    final shell = DesktopShellScope.of(context);
+    final backHandlerTarget = shell?.currentScreenIdentity ?? widget;
+    final canonical = shell?.isCanonicalPublicEntry ?? false;
+    final pageContent = widget.child;
+    // Keep stacked same-type pages' state tied to their own shell entry.
+    final page = shell == null
+        ? pageContent
+        : KeyedSubtree(
+            key: ObjectKey(backHandlerTarget),
+            child: pageContent,
+          );
+    final owner = !canonical && pageContent is DesktopPageHead
+        ? pageContent.desktopHeadOwner(width)
+        : DesktopHeadOwner.shell;
+    final canPop = shell?.canPop ?? Navigator.canPop(context);
     final roles = KubusColorRoles.of(context);
-
-    Widget buildHeader({bool childOwnsTitle = false}) => KubusScreenHeaderBar(
-          title: isCanonicalPublicEntry
-              ? 'art.kubus'
-              : childOwnsTitle
-                  ? ''
-                  : title,
-          brandTitle: isCanonicalPublicEntry,
-          compact: true,
-          minHeight: KubusHeaderMetrics.actionHitArea,
-          titleStyle: KubusTextStyles.screenTitle,
-          titleColor: roles.foreground,
-          leading: shellScope?.canPop ?? false
-              ? IconButton(
-                  onPressed: () => popDesktopShellAware(context),
-                  icon: Icon(
-                    Icons.arrow_back,
-                    size: KubusHeaderMetrics.actionIcon,
-                    color: roles.foreground,
-                  ),
-                  tooltip: AppLocalizations.of(context)?.commonBack,
-                )
-              : null,
-          actions: [
-            ...?actions,
-            if (isCanonicalPublicEntry)
-              IconButton(
-                onPressed: shellScope?.openPublicEntryNavigation,
-                icon: const Icon(Icons.menu),
-                tooltip: AppLocalizations.of(context)?.commonMore,
+    const inset = DesktopSubScreen._inset;
+    const height = KubusHeaderMetrics.actionHitArea + 2 * inset;
+    const trailing = KubusHeaderMetrics.appBarHorizontalPadding * 2;
+    final back = canPop
+        ? KubusBackSquare(
+            onPressed: _back,
+            size: const Size.square(KubusHeaderMetrics.actionHitArea),
+            depth: KubusOffsetBlock.desktopDepth,
+          )
+        : null;
+    final actions = [
+      ...?widget.actions,
+      if (canonical)
+        IconButton(
+          onPressed: shell?.openPublicEntryNavigation,
+          icon: const Icon(Icons.menu),
+          tooltip: AppLocalizations.of(context)?.commonMore,
+        ),
+    ];
+    final padding = EdgeInsetsDirectional.only(
+      start: canPop ? inset : trailing,
+      end: trailing,
+    );
+    final strip = owner == DesktopHeadOwner.shell;
+    final overlay = !strip &&
+        pageContent is DesktopPageHead &&
+        pageContent.desktopBackOverCover;
+    final controls = SizedBox(
+      height: height,
+      child: strip
+          ? ColoredBox(
+              color: roles.ground,
+              child: KubusScreenHeaderBar(
+                title: canonical ? 'art.kubus' : widget.title,
+                brandTitle: canonical,
+                compact: true,
+                minHeight: KubusHeaderMetrics.actionHitArea,
+                titleStyle: KubusTextStyles.screenTitle,
+                titleColor: roles.foreground,
+                leading: back,
+                leadingGap: DesktopSubScreen._leadingGap,
+                actions: actions,
+                padding: padding,
               ),
-          ],
-          padding: const EdgeInsets.symmetric(
-            horizontal: KubusHeaderMetrics.appBarHorizontalPadding,
-          ),
-        );
-
-    Widget buildPage({bool childOwnsTitle = false}) => Column(
-          children: [
-            // Header with back button
-            SizedBox(
-              height: KubusHeaderMetrics.actionHitArea +
-                  (KubusHeaderMetrics.appBarVerticalPadding * 2),
-              child: ColoredBox(
-                color: roles.ground,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: KubusHeaderMetrics.appBarHorizontalPadding,
-                  ),
-                  child: buildHeader(childOwnsTitle: childOwnsTitle),
-                ),
-              ),
+            )
+          : Padding(
+              padding: padding,
+              child: Row(children: [
+                if (back != null) back,
+                const Spacer(),
+                ...actions,
+              ]),
             ),
-            // Content
-            Expanded(child: child),
-          ],
-        );
-
-    final page = child;
-    if (page is! DesktopSubScreenOwnTitle) return buildPage();
-    return LayoutBuilder(
-      builder: (context, constraints) => buildPage(
-        childOwnsTitle: (page as DesktopSubScreenOwnTitle)
-            .ownsDesktopTitle(constraints.maxWidth),
-      ),
+    );
+    return DesktopPagePresentation._(
+      owner: owner,
+      isCanonicalPublicEntry: canonical,
+      onBack: canPop ? _back : null,
+      backHandlerTarget: backHandlerTarget,
+      onBackHandlerChanged: (handler) =>
+          shell?.setBackHandlerFor(backHandlerTarget, handler),
+      host: this,
+      child: overlay
+          ? Stack(fit: StackFit.expand, children: [
+              page,
+              Align(alignment: Alignment.topCenter, child: controls),
+            ])
+          : Column(children: [
+              if (strip || back != null || actions.isNotEmpty) controls,
+              Expanded(child: page),
+            ]),
     );
   }
 }

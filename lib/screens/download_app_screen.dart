@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../providers/themeprovider.dart';
@@ -8,7 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 
 /// Screen shown to web users encouraging them to download the mobile app for AR features
-class DownloadAppScreen extends StatefulWidget {
+class DownloadAppScreen extends StatefulWidget with DesktopPageHead {
   final String feature;
   final String? description;
 
@@ -181,13 +182,14 @@ class _DownloadAppScreenState extends State<DownloadAppScreen>
 
                         // QR Code section
                         _buildQRSection(themeProvider, isLargeScreen),
-                        SizedBox(
-                          height:
-                              isLargeScreen ? KubusSpacing.lg : KubusSpacing.md,
-                        ),
-
-                        // Continue browsing button
-                        _buildContinueButton(themeProvider),
+                        if (DesktopPagePresentation.maybeOf(context) ==
+                            null) ...[
+                          SizedBox(
+                              height: isLargeScreen
+                                  ? KubusSpacing.lg
+                                  : KubusSpacing.md),
+                          _buildContinueButton(themeProvider),
+                        ],
                       ],
                     ),
                   ),

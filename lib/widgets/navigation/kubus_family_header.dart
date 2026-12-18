@@ -334,22 +334,31 @@ class _PullStripState extends State<_PullStrip> {
 
 /// Back on desktop: the arrow on the plate the family square stands on.
 class KubusBackSquare extends StatelessWidget {
-  const KubusBackSquare({super.key, required this.onPressed});
+  const KubusBackSquare({
+    super.key,
+    required this.onPressed,
+    this.size = KubusFamilySquare.size,
+    this.depth,
+  });
 
   final VoidCallback onPressed;
+  final Size size;
+  final double? depth;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final label = AppLocalizations.of(context)?.commonBack ??
+        MaterialLocalizations.of(context).backButtonTooltip;
     return MapOverlayBlocker(
       child: KubusPressable(
         key: const Key('page_back'),
-        label: l10n.commonBack,
-        tooltip: l10n.commonBack,
+        label: label,
+        tooltip: label,
         onPressed: onPressed,
         child: KubusOffsetBlock(
+          depth: depth,
           child: SizedBox.fromSize(
-            size: KubusFamilySquare.size,
+            size: size,
             child: const Center(child: KubusIcon(KubusGlyph.back)),
           ),
         ),

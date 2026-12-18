@@ -61,7 +61,7 @@ void main() {
       expect(find.byType(AppBar), findsNothing);
       expect(find.text('Post'), findsNothing);
       expect(find.bySemanticsLabel('Post'), findsOneWidget);
-      expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+      expect(find.byKey(const Key('page_back')), findsOneWidget);
     },
   );
 

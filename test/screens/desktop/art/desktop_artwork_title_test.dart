@@ -283,8 +283,7 @@ void main() {
     expect(_textCount(_title), 1);
   });
 
-  testWidgets(
-      'raw deep link: the shell shows the generic label, so the body keeps the title',
+  testWidgets('raw deep link keeps the record title without the generic strip',
       (tester) async {
     await pumpAt1440(
       tester,
@@ -293,7 +292,7 @@ void main() {
       ),
     );
 
-    expect(_textCount('Artwork'), 1);
+    expect(_textCount('Artwork'), 0);
     expect(_textCount(_title), 1);
   });
 
