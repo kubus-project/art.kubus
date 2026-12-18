@@ -32,7 +32,9 @@ import '../../services/share/share_service.dart';
 import '../../services/event_calendar_export.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/kubus_entity_semantics.dart';
 import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_kind_square.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_place.dart';
@@ -44,7 +46,6 @@ import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/programme_cover_fallback.dart';
 import '../../widgets/common/programme_source_credit.dart';
 import '../../widgets/common/kubus_family_brand.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../widgets/collaboration_panel.dart';
 import '../../widgets/promotion/promotion_builder_sheet.dart';
 import '../../widgets/detail/detail_shell_components.dart';
@@ -859,9 +860,7 @@ class _EventDetails extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: KubusSpace.s8,
                 children: [
-              ColoredBox(
-                  color: KubusColorRoles.of(context).statCoral,
-                  child: const SizedBox.square(dimension: KubusSpace.s13)),
+              const KubusKindSquare(kind: KubusEntityKind.event),
               Text(l10n.mapMarkerSubjectTypeEvent, style: type.smallStrong),
               if (scheduleLabel.isNotEmpty)
                 Text(scheduleLabel, style: type.smallStrong),

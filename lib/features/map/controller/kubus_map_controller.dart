@@ -14,6 +14,7 @@ import '../../../utils/map_tap_gating.dart';
 import '../../../widgets/map_marker_style_config.dart';
 import 'camera_arrival_tracker.dart';
 import '../shared/map_marker_collision_config.dart';
+import '../shared/map_screen_constants.dart';
 import '../shared/map_marker_overlay_acknowledgement.dart';
 import '../shared/map_marker_collision_utils.dart';
 import '../shared/map_marker_entrance_tracker.dart';
@@ -1348,7 +1349,7 @@ class KubusMapController {
 
       final features = await controller.queryRenderedFeaturesInRect(
         rect,
-        <String>[ids.layers.markerHitboxLayerId],
+        _markerHitboxQueryLayerIds(),
         null,
       );
 
@@ -1647,17 +1648,18 @@ class KubusMapController {
     return List<ArtMarker>.unmodifiable(stacked);
   }
 
+  bool _isRenderedMarkerCandidate(ArtMarker marker) =>
+      marker.hasValidPosition &&
+      ((_markerTypeVisibility[marker.displayType] ?? true) ||
+          marker.id == _selectedMarkerId);
+
   List<KubusRenderedMarker> buildRenderedMarkers() {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     // The selected marker is always rendered: hiding its content layer while
     // it is selected must not make the selection invisible on the map (the
     // filter pipeline pins it for the same reason).
-    final visibleMarkers = _markers
-        .where((m) =>
-            m.hasValidPosition &&
-            ((_markerTypeVisibility[m.displayType] ?? true) ||
-                m.id == _selectedMarkerId))
-        .toList(growable: false);
+    final visibleMarkers =
+        _markers.where(_isRenderedMarkerCandidate).toList(growable: false);
 
     final rendered = <KubusRenderedMarker>[];
     for (final marker in visibleMarkers) {
@@ -2450,35 +2452,79 @@ class KubusMapController {
     return false;
   }
 
+  List<String> _markerHitboxQueryLayerIds() {
+    final layerIds = <String>[ids.layers.markerHitboxLayerId];
+    final manager = _layersManager;
+    if (manager?.hasLayer(ids.layers.markerHitboxClusterLayerId) == true) {
+      layerIds.add(ids.layers.markerHitboxClusterLayerId);
+    }
+    return layerIds;
+  }
+
   Future<ArtMarker?> _fallbackPickMarkerAtPoint(
       math.Point<double> point) async {
     final controller = _mapController;
     if (controller == null) return null;
 
-    final double maxDistance = kIsWeb
+    ArtMarker? best;
+    double bestDistance = double.infinity;
+    bool bestIsSelected = false;
+    var bestScreenRow = -1 << 62;
+    var bestVisibleOrder = -1;
+    final fallbackRadius = kIsWeb
         ? MapMarkerCollisionConfig.webFallbackPickRadiusForZoom(_camera.zoom)
         : 22.0 * (_camera.zoom / 15.0).clamp(0.7, 1.4);
+    final isIsometricView = AppConfig.isFeatureEnabled('mapIsometricView') &&
+        _camera.pitch > MapScreenConstants.cubePitchThreshold;
+    final tapPoint = Offset(point.x, point.y);
 
-    ArtMarker? best;
-    double bestDistance = maxDistance;
+    final visibleMarkers = _markers.where(_isRenderedMarkerCandidate);
 
-    final visibleMarkers = _markers.where(
-      (m) => _markerTypeVisibility[m.displayType] ?? true,
-    );
-
+    var visibleOrder = 0;
     for (final marker in visibleMarkers) {
+      final markerVisibleOrder = visibleOrder++;
       try {
         final renderedPosition =
             _spiderfiedPositionByMarkerId[marker.id] ?? marker.position;
         final screen = await controller.toScreenLocation(
           ml.LatLng(renderedPosition.latitude, renderedPosition.longitude),
         );
+        final markerPoint = math.Point<double>(
+          screen.x.toDouble(),
+          screen.y.toDouble(),
+        );
+        final hitbox = MapMarkerCollisionConfig.hitboxRectForProjectedPoint(
+          markerPoint,
+          _camera.zoom,
+          web: kIsWeb,
+        );
         final dx = screen.x.toDouble() - point.x;
         final dy = screen.y.toDouble() - point.y;
         final distance = math.sqrt(dx * dx + dy * dy);
-        if (distance <= bestDistance) {
+        if (!hitbox.contains(tapPoint) && distance > fallbackRadius) continue;
+
+        final isSelected = marker.id == _selectedMarkerId;
+        final selectedWinsTie = isSelected && !bestIsSelected;
+        final laterWinsTie = isSelected == bestIsSelected &&
+            markerVisibleOrder > bestVisibleOrder;
+        // GL JS 5.24.0 sorts auto-z symbols by viewport Y rounded to a whole
+        // pixel, then reverse feature index. The later draw is on top: the
+        // larger screen row wins and an earlier source feature wins a tie in
+        // the same row. Native same-row order is not verified:
+        // https://github.com/maplibre/maplibre-gl-js/blob/v5.24.0/src/data/bucket/symbol_bucket.ts#L3574-L3609
+        final markerScreenRow = markerPoint.y.round();
+        final winsEqualDistance = distance == bestDistance &&
+            (isIsometricView
+                ? markerScreenRow > bestScreenRow ||
+                    (markerScreenRow == bestScreenRow &&
+                        markerVisibleOrder < bestVisibleOrder)
+                : selectedWinsTie || laterWinsTie);
+        if (distance < bestDistance || winsEqualDistance) {
           bestDistance = distance;
           best = marker;
+          bestIsSelected = isSelected;
+          bestScreenRow = markerScreenRow;
+          bestVisibleOrder = markerVisibleOrder;
         }
       } catch (_) {
         // Ignore.

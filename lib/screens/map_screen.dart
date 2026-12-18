@@ -238,6 +238,14 @@ class _MapScreenState extends State<MapScreen>
   double? _currentPositionAccuracyMeters;
   int? _currentPositionTimestampMs;
   bool _hasLiveLocationFix = false;
+  late final Future<void> _legacyLocationPreferencesCleanup;
+  @visibleForTesting
+  LatLng? get debugCurrentPositionForTest => _currentPosition;
+  @visibleForTesting
+  Future<WalkingLocationAccessResult?> debugGetLocationForTest({
+    bool promptForPermission = false,
+  }) =>
+      _getLocation(promptForPermission: promptForPermission);
   late final WalkingLocationApi _walkingLocationApi;
   Timer? _timer;
   ml.MapLibreMapController? _mapController;
@@ -776,6 +784,7 @@ class _MapScreenState extends State<MapScreen>
   @override
   void initState() {
     super.initState();
+    _legacyLocationPreferencesCleanup = _clearLegacyLocationPreferences();
     _walkingIntent = widget.walkingNavigationIntent;
     _programmeFlagsTracker = ProgrammeFlagsTracker(
       includeEvents: () => AppConfig.isFeatureEnabled('events'),
@@ -3815,6 +3824,33 @@ class _MapScreenState extends State<MapScreen>
   bool _ownsLocationRequest(WalkingNavigationSessionLease? lease) =>
       mounted && identical(lease, _walkingNavigationLease);
 
+  Future<void> _clearLegacyLocationPreferences() async {
+    // This runs on every phone-map start. If storage or either removal fails,
+    // the map continues and the next start retries both legacy keys.
+    late final SharedPreferences prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+    } catch (_) {
+      AppConfig.debugPrint(
+        'MapScreen: failed to load preferences for legacy location cleanup',
+      );
+      return;
+    }
+
+    void logRemovalFailure() => AppConfig.debugPrint(
+          'MapScreen: failed to remove a legacy location preference',
+        );
+
+    for (final key in const <String>['last_known_lat', 'last_known_lng']) {
+      try {
+        final removed = await prefs.remove(key);
+        if (!removed) logRemovalFailure();
+      } catch (_) {
+        logRemovalFailure();
+      }
+    }
+  }
+
   Future<WalkingLocationAccessResult?> _getLocation({
     bool fromTimer = false,
     bool promptForPermission = true,
@@ -3829,6 +3865,8 @@ class _MapScreenState extends State<MapScreen>
         moveCamera && (promptForPermission || _recenter.allowsPassiveCamera);
     final navigation = _walkingNavigationProvider;
     final lease = _walkingNavigationLease;
+    await _legacyLocationPreferencesCleanup;
+    if (!_ownsLocationRequest(lease)) return null;
     if (promptForPermission && navigation?.isVisible == true) {
       _hasLiveLocationFix = false;
       navigation!.beginLocationRequest(lease: lease);
@@ -3846,18 +3884,6 @@ class _MapScreenState extends State<MapScreen>
           lease: lease,
         );
       }
-      if (!promptForPermission) {
-        final prefs = await SharedPreferences.getInstance();
-        if (!_ownsLocationRequest(lease)) return null;
-        final fallback = _loadFallbackPosition(prefs);
-        if (fallback != null && mounted) {
-          _updateCurrentPosition(
-            fallback,
-            isLiveFix: false,
-            allowCamera: cameraAllowed(),
-          );
-        }
-      }
       if (promptForPermission &&
           _filterState.scope == KubusMapScope.nearMe &&
           mounted) {
@@ -3871,12 +3897,6 @@ class _MapScreenState extends State<MapScreen>
       return result;
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    if (!_ownsLocationRequest(lease)) return null;
-    try {
-      await prefs.setDouble('last_known_lat', fix.position.latitude);
-      await prefs.setDouble('last_known_lng', fix.position.longitude);
-    } catch (_) {}
     if (!_ownsLocationRequest(lease)) return null;
     _updateCurrentPosition(
       fix.position,
@@ -4364,17 +4384,6 @@ class _MapScreenState extends State<MapScreen>
       final double? rotation = _autoFollow ? _direction : null;
       unawaited(_animateMapTo(position, zoom: targetZoom, rotation: rotation));
     }
-  }
-
-  LatLng? _loadFallbackPosition(SharedPreferences prefs) {
-    try {
-      final lat = prefs.getDouble('last_known_lat');
-      final lng = prefs.getDouble('last_known_lng');
-      if (lat != null && lng != null) {
-        return LatLng(lat, lng);
-      }
-    } catch (_) {}
-    return null;
   }
 
   void _updateDirection(double? heading) {

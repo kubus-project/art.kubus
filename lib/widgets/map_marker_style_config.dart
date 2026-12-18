@@ -2,8 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../utils/design_tokens.dart';
-
 enum MapMarkerInteractionState {
   idle,
   hovered,
@@ -45,14 +43,6 @@ class MapMarkerStyleConfig {
   final double zoom;
   final MapMarkerInteractionState interaction;
 
-  static const double minZoom = 3.0;
-  static const double midZoom = 15.0;
-  static const double maxZoom = 24.0;
-
-  static const double minScale = 0.5;
-  static const double midScale = 1.0;
-  static const double maxScale = 1.5;
-
   // ---------------------------------------------------------------------------
   // Zoom-responsive badge sizing
   // ---------------------------------------------------------------------------
@@ -60,11 +50,13 @@ class MapMarkerStyleConfig {
   static const double stableFarZoom = 7.0;
   static const double stableNearZoom = 11.0;
   static const double stableFarScale = 0.58;
+  static const double symbolBaseSizePx = 56.0;
+  static const double maxSymbolScale = 2.0;
   // The atlas uses a 56px square, bottom-centre anchored at the map point.
   static const double stableBaseScale = 0.72;
   static const double stableCloseZoom = 19.0;
   static const double stableCloseScale = 1.94;
-  static const _stops = [
+  static const List<(double, double)> _stops = [
     (stableFarZoom, stableFarScale),
     (stableNearZoom, stableBaseScale),
     // At street scale let the object grow with its surroundings. Preserve
@@ -73,12 +65,16 @@ class MapMarkerStyleConfig {
     (16.0, 1.4),
     (18.0, 1.84),
     (stableCloseZoom, stableCloseScale),
-    (21.0, 2.0),
+    (21.0, maxSymbolScale),
   ];
 
   /// Same piecewise-linear curve as the MapLibre symbol, in screen pixels.
   static double symbolScale(double zoom, {bool pitched = false}) =>
       _zoomScale(zoom) * (pitched ? pitchedSymbolScale : 1);
+
+  /// The sole zoom stops used by the symbol and derived hitbox geometry.
+  static List<(double, double)> get symbolScaleStops =>
+      List<(double, double)>.unmodifiable(_stops);
 
   static double _zoomScale(double zoom) {
     if (zoom <= _stops.first.$1) return _stops.first.$2;
@@ -127,26 +123,12 @@ class MapMarkerStyleConfig {
   /// The geographic anchor never moves for animation.
   static List<Object> badgeBobOffset(double bobPx) => <Object>[0.0, 0.0];
 
-  static const double markerBodySizeAtZoom15 = 46.0;
-  static const double markerPngCanvasSizeAtZoom15 = 56.0;
-
   static const Duration interactionDuration = Duration(milliseconds: 140);
   static const Duration selectionPopDuration = Duration(milliseconds: 180);
 
   static const double hoverScaleFactor = 1.04;
   static const double pressedScaleFactor = 0.97;
   static const double selectedPopScaleFactor = 1.06;
-
-  static double scaleForZoom(double zoom) {
-    if (zoom <= minZoom) return minScale;
-    if (zoom <= midZoom) {
-      return _lerp(minScale, midScale, (zoom - minZoom) / (midZoom - minZoom));
-    }
-    if (zoom <= maxZoom) {
-      return _lerp(midScale, maxScale, (zoom - midZoom) / (maxZoom - midZoom));
-    }
-    return maxScale;
-  }
 
   /// Zoom-responsive screen-space icon size expression.
   ///
@@ -177,18 +159,6 @@ class MapMarkerStyleConfig {
       for (final (zoom, scale) in _stops) ...[zoom, scaled(scale)],
     ];
   }
-
-  double get markerScale => scaleForZoom(zoom);
-
-  double get markerBodySizePx => markerBodySizeAtZoom15 * markerScale;
-
-  double get markerCanvasSizePx => markerPngCanvasSizeAtZoom15 * markerScale;
-
-  double get markerOverlayVerticalOffsetPx =>
-      (markerBodySizePx / 2.0) + math.min(14.0, markerBodySizePx * 0.28);
-
-  double get markerCornerRadiusPx =>
-      math.min(KubusRadius.md, markerBodySizePx * 0.28);
 
   Color get iconForegroundColor => bestForegroundOn(subjectColor, brightness);
 
