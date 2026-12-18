@@ -265,6 +265,33 @@ void main() {
     expect(controller.selectedMarkerId, 'b');
   });
 
+  test('native isometric ties compare whole screen rows like the renderer',
+      () async {
+    // B is earlier in the source and a quarter pixel higher, A is later and a
+    // quarter pixel lower: both round to row 100, so the renderer draws the
+    // earlier B on top.
+    final a = marker('a', 46.05);
+    final b = marker('b', 46.06);
+    final map = _ZoomMap(
+      zoom: 18,
+      tilt: MapScreenConstants.cubePitchThreshold + 1,
+      projectedPointsByLatitude: <double, math.Point<double>>{
+        46.05: const math.Point<double>(100, 100.25),
+        46.06: const math.Point<double>(100, 99.75),
+      },
+    );
+    controller.attachMapController(map);
+    controller.setMarkers(<ArtMarker>[b, a]);
+    controller.selectMarker(a);
+
+    await controller.handleMapClick(
+      const math.Point<double>(100, 100),
+      isWeb: false,
+    );
+
+    expect(controller.selectedMarkerId, 'b');
+  });
+
   test('native fallback keeps selected hidden types and skips unselected ones',
       () async {
     final map = _ZoomMap(zoom: 18);
