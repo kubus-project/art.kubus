@@ -126,7 +126,7 @@ class _IslandPanelPage extends StatelessWidget {
         Positioned(
           top: insets.top + (compact ? 0 : KubusSpace.s21),
           bottom: bottom,
-          left: upright ? KubusIslandMetrics.uprightX(size.width) : 0,
+          left: upright ? KubusIslandMetrics.uprightRailLeft(size.width) : 0,
           right: upright ? null : 0,
           child: Align(
             alignment: upright ? Alignment.center : Alignment.bottomCenter,
@@ -315,7 +315,12 @@ class _KubusIslandPanelState extends State<KubusIslandPanel> {
                     Flexible(
                         child: SingleChildScrollView(
                       controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                      padding: EdgeInsets.fromLTRB(
+                        KubusIslandMetrics.edge,
+                        KubusIslandMetrics.edge,
+                        KubusIslandMetrics.edge,
+                        0,
+                      ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -433,7 +438,9 @@ class _PlaceRowState extends State<_PlaceRow> {
                         style: type.rowTitle.copyWith(color: ink)),
                     if (entry.detail case final detail?)
                       Padding(
-                          padding: const EdgeInsets.only(right: 1),
+                          padding: const EdgeInsets.only(
+                            right: KubusIslandMetrics.detailTrailingInset,
+                          ),
                           child: Text(detail,
                               style: type.small.copyWith(color: quiet))),
                   ],
@@ -443,7 +450,7 @@ class _PlaceRowState extends State<_PlaceRow> {
                   KubusUnreadSquare(
                     ring: entry.selected ? colors.ground : colors.ink,
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: KubusIslandMetrics.edge),
                   Text(
                     entry.unread > 99 ? '99+' : '${entry.unread}',
                     style: type.smallStrong.copyWith(color: ink),

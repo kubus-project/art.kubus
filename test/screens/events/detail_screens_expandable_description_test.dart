@@ -656,7 +656,7 @@ void main() {
               embedded: true),
         ),
         Positioned(
-            left: KubusIslandMetrics.uprightX(1440),
+            left: KubusIslandMetrics.uprightRailLeft(1440),
             width: KubusIslandMetrics.thickness,
             top: 0,
             bottom: 0,
