@@ -31,6 +31,7 @@ class DesktopPagePresentation extends InheritedWidget {
     required this.owner,
     required this.isCanonicalPublicEntry,
     required this.onBack,
+    required this.onBackHandlerChanged,
     required _DesktopSubScreenState host,
     required super.child,
   }) : _host = host;
@@ -38,6 +39,7 @@ class DesktopPagePresentation extends InheritedWidget {
   final DesktopHeadOwner owner;
   final bool isCanonicalPublicEntry;
   final VoidCallback? onBack;
+  final ValueChanged<bool Function()?> onBackHandlerChanged;
   final _DesktopSubScreenState _host;
 
   static DesktopPagePresentation? maybeOf(BuildContext context) =>
@@ -46,8 +48,12 @@ class DesktopPagePresentation extends InheritedWidget {
   /// A multi-step page can consume Back before it leaves the shell stack.
   VoidCallback interceptBack(bool Function() handler) {
     _host._stepBack = handler;
+    onBackHandlerChanged(handler);
     return () {
-      if (_host._stepBack == handler) _host._stepBack = null;
+      if (_host._stepBack == handler) {
+        _host._stepBack = null;
+        onBackHandlerChanged(null);
+      }
     };
   }
 
@@ -140,6 +146,10 @@ bool isCanonicalPublicEntityEntry(
 class DesktopShellScope extends InheritedWidget {
   final void Function(Widget screen) pushScreen;
 
+  /// Keeps platform Back on the same registered decision as the page's Back.
+  final void Function(Widget screen, bool Function()? handler)?
+      onBackHandlerChanged;
+
   /// A completed request may dismiss only the page that started it.
   final bool Function(Widget screen)? isCurrentScreen;
   final VoidCallback popScreen;
@@ -158,6 +168,7 @@ class DesktopShellScope extends InheritedWidget {
   const DesktopShellScope({
     super.key,
     required this.pushScreen,
+    this.onBackHandlerChanged,
     this.isCurrentScreen,
     required this.popScreen,
     required this.navigateToRoute,
@@ -174,6 +185,9 @@ class DesktopShellScope extends InheritedWidget {
   });
 
   void openPublicEntryNavigation() => onOpenPublicEntryNavigation?.call();
+
+  void setBackHandler(Widget screen, bool Function()? handler) =>
+      onBackHandlerChanged?.call(screen, handler);
 
   static DesktopShellScope? of(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<DesktopShellScope>();
@@ -342,6 +356,7 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
       owner: owner,
       isCanonicalPublicEntry: canonical,
       onBack: canPop ? _back : null,
+      onBackHandlerChanged: (handler) => shell?.setBackHandler(widget, handler),
       host: this,
       child: overlay
           ? Stack(fit: StackFit.expand, children: [
