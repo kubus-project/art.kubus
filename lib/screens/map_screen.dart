@@ -550,6 +550,7 @@ class _MapScreenState extends State<MapScreen>
   GeoBounds? _loadedViewportBounds;
   int? _loadedViewportZoomBucket;
   bool _initialLocaleViewportApplied = false;
+  bool _openingLocationPending = true;
   KubusMapSessionMemory? _sessionMemory;
   ArtMarker? _pendingRestoreMarker;
   bool _initialLocaleResolved = false;
@@ -624,7 +625,9 @@ class _MapScreenState extends State<MapScreen>
       onStyleReady: () async {
         if (!mounted) return;
         await _applyThemeToMapStyle(themeProvider: themeProvider);
-        await _applyIsometricCamera(enabled: _isometricViewEnabled);
+        if (_isometricViewEnabled != MapViewModePrefs.enabled) {
+          await _applyIsometricCamera(enabled: _isometricViewEnabled);
+        }
         await _syncUserLocation();
         if (_walkingIntent != null && mounted) {
           await _walkingCoordinator.sync(
@@ -645,7 +648,8 @@ class _MapScreenState extends State<MapScreen>
   }
 
   Future<void> _applyInitialLocaleViewportIfNeeded() async {
-    if (_initialLocaleViewportApplied ||
+    if (_openingLocationPending ||
+        _initialLocaleViewportApplied ||
         !MapInitialViewport.shouldApplyLocaleFallback(
           hasExplicitTarget: widget.initialCenter != null ||
               widget.initialZoom != null ||
@@ -1488,6 +1492,8 @@ class _MapScreenState extends State<MapScreen>
         )) {
       _cameraCenter = saved.center;
       _lastZoom = saved.zoom;
+      _kubusMapController.setAutoFollow(false);
+      _autoFollow = false;
       _initialLocaleViewportApplied = true;
       _filterState = memory.filters;
       _kubusMapController.setMarkerTypeVisibility(_markerLayerVisibility);
@@ -2476,7 +2482,12 @@ class _MapScreenState extends State<MapScreen>
     // Do not block first entry with OS permission dialogs. We'll still resolve
     // location immediately when already granted, and only prompt on explicit
     // user action (e.g. tapping the location controls).
-    _getLocation(promptForPermission: false);
+    unawaited(_getLocation(promptForPermission: false).whenComplete(() async {
+      _openingLocationPending = false;
+      if (mounted && _styleInitialized && _autoFollow) {
+        await _applyInitialLocaleViewportIfNeeded();
+      }
+    }));
     _startLocationTimer();
 
     final supportsCompass = !kIsWeb &&
@@ -2507,10 +2518,8 @@ class _MapScreenState extends State<MapScreen>
 
     WidgetsBinding.instance.addObserver(this);
 
-    if (kIsWeb) {
-      _startWebLocationStream();
-    }
-
+    // _getLocation starts the stream after a successful permission check.
+    // Starting it here too can prompt and race the initial camera move.
     // Socket listeners for real-time marker sync (all platforms).
     _initializeMarkerSocketListeners();
 
@@ -3871,7 +3880,7 @@ class _MapScreenState extends State<MapScreen>
     if (!_ownsLocationRequest(lease)) return null;
     _updateCurrentPosition(
       fix.position,
-      shouldCenter: !fromTimer,
+      shouldCenter: promptForPermission && !fromTimer,
       accuracyMeters: fix.accuracyMeters,
       timestampMs: fix.timestamp.millisecondsSinceEpoch,
       isLiveFix: true,
@@ -4319,15 +4328,16 @@ class _MapScreenState extends State<MapScreen>
     bool allowCamera = true,
   }) {
     if (!mounted) return;
-    final bool isInitial = _currentPosition == null;
     // The walking route overview owns the camera until the user resumes
     // following; otherwise the next fix instantly re-centres at close zoom and
     // pushes the freshly fitted route back out of the viewport.
     final bool routeOverviewOwnsCamera =
         _walkingNavigationMapCoordinator?.isRouteOverviewActive ?? false;
-    final bool allowCenter = allowCamera &&
-        !routeOverviewOwnsCamera &&
-        (shouldCenter || _autoFollow || isInitial);
+    final targetZoom = MapInitialViewport.followZoom(
+      following: _autoFollow,
+      deliberate: shouldCenter,
+      zoom: _lastZoom,
+    );
 
     setState(() {
       _currentPosition = position;
@@ -4350,8 +4360,7 @@ class _MapScreenState extends State<MapScreen>
       );
     }
 
-    if (allowCenter) {
-      final double targetZoom = isInitial ? 18.0 : _lastZoom;
+    if (allowCamera && !routeOverviewOwnsCamera && targetZoom != null) {
       final double? rotation = _autoFollow ? _direction : null;
       unawaited(_animateMapTo(position, zoom: targetZoom, rotation: rotation));
     }

@@ -825,6 +825,18 @@ class KubusMapController {
     detachMapController();
 
     _mapController = controller;
+    // The first platform frame often just repeats the opening camera.
+    // Compare against that camera, so a late fix still owns follow unless
+    // the visitor actually moved the map.
+    final initial = controller.cameraPosition;
+    if (initial != null) {
+      _camera = KubusMapCameraState(
+        center: LatLng(initial.target.latitude, initial.target.longitude),
+        zoom: initial.zoom,
+        bearing: initial.bearing,
+        pitch: initial.tilt,
+      );
+    }
 
     _layersManager = MapLayersManager(
       controller: MapLibreLayersController(controller),

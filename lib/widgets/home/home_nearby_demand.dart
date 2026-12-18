@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:latlong2/latlong.dart';
 
+import '../../features/map/filters/map_filter_state.dart';
 import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
 import '../../services/backend_api_service.dart';
@@ -60,7 +61,7 @@ class HomeNearbyDemand {
   HomeNearbyDemand({NearbyPublicMarkers? read})
       : _read = read ?? _publicMarkers;
 
-  static const radiusMeters = 1000.0;
+  static const radiusMeters = KubusMapFilterState.defaultNearMeRadiusKm * 1000;
   static const _distance = Distance();
   final NearbyPublicMarkers _read;
   final _placements = <String, LatLng>{};
@@ -116,8 +117,11 @@ class HomeNearbyDemand {
             DateTime.now().difference(last) < const Duration(minutes: 3))) {
       return;
     }
-    clear();
-    final epoch = _epoch;
+    // Re-rank known placements against the new center while refreshing.
+    // Replace them atomically only after the new public batch is hydrated.
+    _timer?.cancel();
+    failed = false;
+    final epoch = ++_epoch;
     _center = center;
     _requested = DateTime.now();
     loading = true;
@@ -145,16 +149,24 @@ class HomeNearbyDemand {
         }
         final ids = nearest.keys.toList()
           ..sort((a, b) => nearest[a]!.compareTo(nearest[b]!));
-        if (ids.isNotEmpty) {
-          final requested = ids.take(8).toList();
-          for (final id in requested) {
-            _placements[id] = positions[id]!;
-          }
+        final requested = ids.take(8).toList();
+        if (requested.isNotEmpty) {
           final missing = await hydrate(requested);
-          if (epoch == _epoch) failed = missing.length == requested.length;
+          if (epoch != _epoch) return;
+          failed = missing.length == requested.length;
+          for (final id in missing) {
+            positions.remove(id);
+          }
         }
+        _placements
+          ..clear()
+          ..addEntries(
+              positions.entries.where((e) => requested.contains(e.key)));
       } catch (_) {
-        if (epoch == _epoch) failed = true;
+        if (epoch == _epoch) {
+          _placements.clear();
+          failed = true;
+        }
       } finally {
         if (epoch == _epoch) {
           loading = false;

@@ -63,14 +63,15 @@ class MapMarkerStyleConfig {
   // The atlas uses a 56px square, bottom-centre anchored at the map point.
   static const double stableBaseScale = 0.72;
   static const double stableCloseZoom = 19.0;
-  static const double stableCloseScale = 1.76;
+  static const double stableCloseScale = 1.94;
   static const _stops = [
     (stableFarZoom, stableFarScale),
     (stableNearZoom, stableBaseScale),
     // At street scale let the object grow with its surroundings. Preserve
     // the city overview footprint and cap the sprite at two atlas widths.
     (14.0, 0.88),
-    (16.0, 1.16),
+    (16.0, 1.4),
+    (18.0, 1.84),
     (stableCloseZoom, stableCloseScale),
     (21.0, 2.0),
   ];

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/widgets/artwork_author_line.dart';
+import 'package:art_kubus/widgets/artwork_creator_byline.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,6 +57,48 @@ Widget _harness(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('a handle credit is visible and announced once', (tester) async {
+    const author = ArtworkAuthorProfile(
+      profileId: '11111111-1111-4111-8111-111111111111',
+      username: 'studio_example',
+      displayName: 'Example Studio',
+    );
+    const credit = '@Studio_Example';
+    final work = _artwork(artist: credit, author: author);
+    String? opened;
+    await tester.pumpWidget(_harness(work,
+        openProfile: (context, {required profileId, username}) async {
+      opened = profileId;
+    }));
+    await tester.pumpAndSettle();
+    expect(find.text(credit, findRichText: true), findsOneWidget);
+    expect(find.bySemanticsLabel('Open profile of $credit'), findsOneWidget);
+    await tester.tap(find.byType(InkWell));
+    expect(opened, author.profileId);
+
+    await tester.pumpWidget(
+      _harness(_artwork(artist: 'Studio_Example', author: author)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Studio_Example', findRichText: true), findsOneWidget);
+    expect(find.bySemanticsLabel('Open profile of Studio_Example'),
+        findsOneWidget);
+
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      home: Scaffold(
+        body: ArtworkCreatorByline(
+          artwork: work,
+          showUsername: true,
+          includeByPrefix: false,
+          linkToProfile: false,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text(credit, findRichText: true), findsOneWidget);
+  });
 
   testWidgets('with an author profile the line preserves cultural credit', (
     tester,
