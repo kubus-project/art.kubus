@@ -54,7 +54,7 @@ void main() {
 
     expect(find.text('Profile'), findsOneWidget);
     expect(find.text('Inner content'), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
   });
 
   testWidgets('popDesktopShellAware prefers shell stack over navigator',

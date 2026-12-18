@@ -69,7 +69,11 @@ import '../../services/telemetry/telemetry_service.dart';
 import '../../providers/activation_prompt_provider.dart';
 
 class ExhibitionDetailScreen extends StatefulWidget
+    with DesktopPageHead
     implements KubusIslandAware {
+  @override
+  bool get desktopBackOverCover => true;
+
   final String exhibitionId;
   final Exhibition? initialExhibition;
   final String? attendanceMarkerId;
@@ -937,6 +941,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     );
     final isDesktopCanonicalPublicEntry =
         DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false;
+    final hosted = DesktopPagePresentation.maybeOf(context) != null;
     final provider = context.watch<ExhibitionsProvider>();
     final savedItems = context.watch<SavedItemsProvider>();
     final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
@@ -966,7 +971,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
           entityLabel: l10n.commonExhibition,
           reason: _unavailableReason!,
           canonicalPublicEntry: isCanonicalPublicEntry,
-          showAppBar: !isDesktopCanonicalPublicEntry,
+          showAppBar: !hosted && !isDesktopCanonicalPublicEntry,
           onRetry: () {
             setState(() => _unavailableReason = null);
             unawaited(_load());
@@ -981,7 +986,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
 
     final canManage = ex.canManage;
     final actions = _exhibitionActions(ex);
-    final standalone = !widget.embedded && !isDesktopCanonicalPublicEntry;
+    final standalone =
+        !widget.embedded && !hosted && !isDesktopCanonicalPublicEntry;
     final appBar = standalone && isCanonicalPublicEntry
         ? AppBar(
             backgroundColor: colors.ground,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -36,7 +37,7 @@ import '../../../utils/wallet_utils.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../services/browser_solana_wallet_service.dart';
 
-class ConnectWallet extends StatefulWidget {
+class ConnectWallet extends StatefulWidget with DesktopPageHead {
   final int initialStep;
   final String? telemetryAuthFlow;
   final String? requiredWalletAddress;
@@ -106,8 +107,27 @@ class _ConnectWalletState extends State<ConnectWallet>
     }
   }
 
+  VoidCallback? _releaseBack;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _releaseBack?.call();
+    _releaseBack = widget.authInline
+        ? null
+        : DesktopPagePresentation.maybeOf(context)?.interceptBack(() {
+            if (_currentStep == 0 ||
+                (context.read<WalletProvider?>()?.canTransact ?? false)) {
+              return false;
+            }
+            _backToOptions();
+            return true;
+          });
+  }
+
   @override
   void dispose() {
+    _releaseBack?.call();
     _animationController.dispose();
     _mnemonicController.dispose();
     super.dispose();
@@ -638,6 +658,9 @@ class _ConnectWalletState extends State<ConnectWallet>
       return _buildAuthInlineContainer();
     }
 
+    final hosted = DesktopPagePresentation.maybeOf(context) != null;
+    final connected = context.watch<WalletProvider?>()?.canTransact ?? false;
+    final flow = connected ? _buildConnectedView() : _buildStepContent();
     if (widget.embedded) {
       final scheme = Theme.of(context).colorScheme;
       return Material(
@@ -652,57 +675,54 @@ class _ConnectWalletState extends State<ConnectWallet>
           ),
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  KubusSpacing.sm,
-                  KubusSpacing.sm,
-                  KubusSpacing.xs,
-                  KubusSpacing.xs,
-                ),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: Icon(
-                        _currentStep > 0 ? Icons.arrow_back : Icons.close,
-                        color: scheme.onSurface,
+              // The embedded chooser has no heading in the body. Every
+              // subsequent step, including the connected view, supplies one.
+              if (!hosted || (_currentStep == 0 && !connected)) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    KubusSpacing.sm,
+                    KubusSpacing.sm,
+                    KubusSpacing.xs,
+                    KubusSpacing.xs,
+                  ),
+                  child: Row(
+                    children: [
+                      if (!hosted)
+                        IconButton(
+                          icon: Icon(
+                            _currentStep > 0 ? Icons.arrow_back : Icons.close,
+                            color: scheme.onSurface,
+                          ),
+                          onPressed: _handlePrimaryBackOrClose,
+                        ),
+                      Expanded(
+                        child: Text(
+                          l10n.connectWalletChooseTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              KubusTypography.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: scheme.onSurface,
+                                  ) ??
+                                  KubusTypography.inter(
+                                    fontSize: KubusHeaderMetrics.sectionTitle,
+                                    fontWeight: FontWeight.bold,
+                                    color: scheme.onSurface,
+                                  ),
+                        ),
                       ),
-                      onPressed: _handlePrimaryBackOrClose,
-                    ),
-                    Expanded(
-                      child: Text(
-                        l10n.connectWalletChooseTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: KubusTypography.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: scheme.onSurface,
-                            ) ??
-                            KubusTypography.inter(
-                              fontSize: KubusHeaderMetrics.sectionTitle,
-                              fontWeight: FontWeight.bold,
-                              color: scheme.onSurface,
-                            ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const Divider(height: 1),
+                const Divider(height: 1),
+              ],
               Expanded(
                 child: DecoratedBox(
                   // Neutral surface: no per-step gradient on the embedded/desktop flow.
                   decoration: const BoxDecoration(),
                   child: SizedBox.expand(
-                    child: Builder(
-                      builder: (context) {
-                        final walletProvider =
-                            Provider.of<WalletProvider?>(context);
-                        if (walletProvider?.canTransact ?? false) {
-                          return _buildConnectedView();
-                        }
-                        return _buildStepContent();
-                      },
-                    ),
+                    child: flow,
                   ),
                 ),
               ),
@@ -715,45 +735,34 @@ class _ConnectWalletState extends State<ConnectWallet>
     return Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: _currentStep > 0
-            ? IconButton(
+      appBar: hosted
+          ? null
+          : AppBar(
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              leading: IconButton(
                 icon: Icon(Icons.arrow_back,
                     color: Theme.of(context).colorScheme.onSurface),
-                onPressed: _backToOptions,
-              )
-            : IconButton(
-                icon: Icon(Icons.arrow_back,
-                    color: Theme.of(context).colorScheme.onSurface),
-                onPressed: () => _closeFlow(),
+                onPressed:
+                    _currentStep > 0 ? _backToOptions : () => _closeFlow(),
               ),
-        title: Text(
-          _getStepTitle(l10n),
-          style: KubusTypography.inter(
-            fontSize: KubusHeaderMetrics.screenTitle,
-            fontWeight: FontWeight.bold,
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
-        ),
-      ),
+              title: Text(
+                _getStepTitle(l10n),
+                style: KubusTypography.inter(
+                  fontSize: KubusHeaderMetrics.screenTitle,
+                  fontWeight: FontWeight.bold,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
       body: AnimatedGradientBackground(
         duration: const Duration(seconds: 10),
         intensity: 0.2,
         colors: _backgroundPaletteForStep(context),
         child: SizedBox.expand(
-          child: Builder(
-            builder: (context) {
-              final walletProvider = Provider.of<WalletProvider?>(context);
-              if (walletProvider?.canTransact ?? false) {
-                return _buildConnectedView();
-              }
-              return _buildStepContent();
-            },
-          ),
+          child: flow,
         ),
       ),
     );

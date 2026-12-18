@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:provider/provider.dart';
@@ -35,7 +36,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 
-class MessagesScreen extends StatefulWidget {
+class MessagesScreen extends StatefulWidget with DesktopPageHead {
   const MessagesScreen({super.key, this.initialConversationId});
 
   final String? initialConversationId;
@@ -493,15 +494,16 @@ class _MessagesScreenState extends State<MessagesScreen> {
               maxWidth: 318,
             ),
           ),
-          Positioned(
-            left: 0,
-            top: 0,
-            child: IconButton(
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => Navigator.of(context).maybePop(),
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          if (DesktopPagePresentation.maybeOf(context) == null)
+            Positioned(
+              left: 0,
+              top: 0,
+              child: IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => Navigator.of(context).maybePop(),
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              ),
             ),
-          ),
           Positioned(
             right: 0,
             top: 0,

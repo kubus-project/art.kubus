@@ -354,6 +354,7 @@ class KubusScreenHeaderBar extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.leading,
+    this.leadingGap = KubusSpacing.sm,
     this.actions,
     this.padding,
     this.compact = false,
@@ -371,6 +372,7 @@ class KubusScreenHeaderBar extends StatelessWidget {
   /// See [KubusHeaderTitleBlock.brandTitle].
   final bool brandTitle;
   final Widget? leading;
+  final double leadingGap;
   final List<Widget>? actions;
   final EdgeInsetsGeometry? padding;
   final bool compact;
@@ -392,7 +394,7 @@ class KubusScreenHeaderBar extends StatelessWidget {
         children: [
           if (leading != null) ...[
             leading!,
-            const SizedBox(width: KubusSpacing.sm),
+            SizedBox(width: leadingGap),
           ],
           Expanded(
             child: KubusHeaderTitleBlock(

@@ -576,10 +576,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 style: KubusTextStyles.screenTitle
                     .copyWith(color: roles.foreground),
               )
-            : Text(
-                user!.name.isNotEmpty ? user!.name : l10n.userProfileTitle,
-                style: KubusTextStyles.mobileAppBarTitle,
-              ),
+            : null,
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: KubusSpacing.sm),

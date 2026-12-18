@@ -51,7 +51,7 @@ Finder _bodyTitle(String title) => find.descendant(
 
 void main() {
   testWidgets(
-    'hosted under a sub-screen titled with the event: the body does not repeat the title',
+    'a matching route label leaves the event title in the body',
     (tester) async {
       final renderErrors = await _pump(
         tester,
@@ -72,9 +72,10 @@ void main() {
       expect(find.byType(KubusPhoneIsland), findsNothing);
       expect(
         _bodyTitle(_eventTitle),
-        findsNothing,
-        reason: 'the shell header owns the event title',
+        findsOneWidget,
+        reason: 'the record owns the event title',
       );
+      expect(find.text(_eventTitle), findsOneWidget);
       expect(
         find.text('Event'),
         findsOneWidget,
